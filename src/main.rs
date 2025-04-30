@@ -1,329 +1,389 @@
-use anyhow::{Result, Context};
-use crossbeam_channel::{unbounded, Receiver, Sender};
+use anyhow::{Context, Result};
+use ast_grep_config::RuleConfig;
+use ast_grep_language::SupportLang;
+use clap::Parser;
+use crossbeam_channel::{bounded, Receiver, Sender};
+use csv::Writer;
 use gitlab_code_parser::{
-    parser::{parse_code, SupportedLang, load_rules_from_yaml},
+    parser::{load_rules_from_yaml, parse_code, SupportedLang},
     ruby::{
-        definitions::{find_definitions, DefinitionMatch},
-        references::{find_references, ReferenceMatch},
+        definitions::find_definitions,
+        references::find_references,
     },
-    rules::{run_rules, MatchInfo},
+    rules::run_rules,
     RUBY_RULES,
 };
 use ignore::{DirEntry, WalkBuilder, WalkParallel, WalkState};
 use log::{debug, error, info, warn};
 use std::{
-    fs,
+    fs::{self, File},
+    io::{BufWriter, Write},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, atomic::{AtomicUsize, Ordering}},
+    sync::{atomic::{AtomicUsize, Ordering}, Arc},
     thread,
     time::Instant,
 };
-// Need these imports because DefinitionMatch/ReferenceMatch contain Nodes which use these types
-use ast_grep_core::StrDoc;
-use ast_grep_language::SupportLang;
-// Import RuleConfig
-use ast_grep_config::RuleConfig;
 
-// Define a struct to hold results from file processing - improved to hold only what's needed
+// --- Constants ---
+const MAX_FILE_SIZE: usize = 5_000_000; // 5 MB limit
+const MAX_LINE_COUNT: usize = 200_000; // 200k lines limit
+const DEFAULT_WORKER_CAP: usize = 12; // Default cap for walker threads
+const CHANNEL_CAPACITY: usize = 100; // Capacity for the results channel
+
+// --- CLI Arguments ---
+#[derive(Parser, Debug)]
+#[command(author, version, about, long_about = None)]
+struct Cli {
+    /// Directory to scan
+    #[arg(default_value = ".")]
+    target_directory: PathBuf,
+
+    /// Max depth for reference tracing
+    #[arg(long, default_value_t = 5)]
+    max_trace_depth: usize,
+
+    /// Number of walker threads (0 means num_cpus capped at DEFAULT_WORKER_CAP)
+    #[arg(short, long, default_value_t = 0)]
+    threads: usize,
+
+    /// Output CSV file for definitions
+    #[arg(long, default_value = "definitions.csv")]
+    definitions_output: PathBuf,
+
+    /// Output CSV file for references
+    #[arg(long, default_value = "references.csv")]
+    references_output: PathBuf,
+
+    /// Output file for skipped files
+    #[arg(long, default_value = "skipped_files.log")]
+    skipped_output: PathBuf,
+}
+
+// --- Data Structures ---
+
+// Simplified result containing only owned data for CSV writing
 #[derive(Debug)]
 struct FileAnalysisResult {
-    file_path: PathBuf,
-    // Store FQNs as owned strings to avoid lifetime issues and improve thread safety
+    file_path: String, // Store as string for CSV
     definitions: Vec<(String, String)>, // (FQN, rule_id)
     references: Vec<(String, String, String)>, // (matched_text, origin_fqn, rule_id)
 }
 
-// Define worker message type
+// Messages for communication between walker and CSV writer
 enum WorkerMessage {
-    FileResult(FileAnalysisResult),
-    Error(PathBuf, String),
+    Result(FileAnalysisResult),
+    Skipped(PathBuf, String), // File path and reason
+    Error(PathBuf, String),   // File path and error message
 }
 
-// Global stats counters
+// --- Statistics Tracking ---
+#[derive(Default)]
 struct ScanStats {
-    files_processed: AtomicUsize,
-    files_skipped: AtomicUsize,
+    files_discovered: AtomicUsize,
+    files_sent_to_process: AtomicUsize,
+    files_processed_ok: AtomicUsize,
+    files_skipped_size: AtomicUsize,
+    files_skipped_lines: AtomicUsize,
+    files_skipped_empty: AtomicUsize,
+    files_skipped_nomatch: AtomicUsize,
     files_errored: AtomicUsize,
     definitions_found: AtomicUsize,
     references_found: AtomicUsize,
 }
 
-impl ScanStats {
-    fn new() -> Self {
-        Self {
-            files_processed: AtomicUsize::new(0),
-            files_skipped: AtomicUsize::new(0),
-            files_errored: AtomicUsize::new(0),
-            definitions_found: AtomicUsize::new(0),
-            references_found: AtomicUsize::new(0),
-        }
-    }
-}
-
+// --- Main Logic ---
 fn main() -> Result<()> {
     env_logger::init();
     let start_time = Instant::now();
+    let cli = Cli::parse();
 
-    // --- Configuration ---
-    let target_directory = PathBuf::from("/Users/angelo.rivera/gitlab/gdk/gitlab");
-    let max_trace_depth = 5;
-    // Limit the number of worker threads for the walker
-    let num_workers = num_cpus::get().saturating_sub(1).max(1); 
-    
+    // Determine number of walker threads
+    let num_workers = if cli.threads == 0 {
+        num_cpus::get().min(DEFAULT_WORKER_CAP)
+    } else {
+        cli.threads
+    };
+
     info!(
         "Starting scan in '{}' using {} walker threads",
-        target_directory.display(),
+        cli.target_directory.display(),
         num_workers
     );
 
-    // Create channel for results
-    let (result_sender, result_receiver) = unbounded();
-    
-    // Initialize shared statistics
-    let stats = Arc::new(ScanStats::new());
-    
-    // --- Load Rules Once ---
+    // Load rules once
     info!("Loading Ruby rules...");
-    let lang = SupportedLang::Ruby; // Assuming Ruby for now
-    let rules = Arc::new(load_rules_from_yaml(&RUBY_RULES, lang));
+    let lang = SupportedLang::Ruby;
+    let rules: Arc<Vec<RuleConfig<SupportLang>>> = Arc::new(load_rules_from_yaml(&RUBY_RULES, lang));
     info!("Loaded {} Ruby rules.", rules.len());
-    // ---------------------
 
-    // Build the walker
-    let walker = build_walker(&target_directory, num_workers)?;
-    
-    // Clone stats for the walker thread
-    let stats_clone = Arc::clone(&stats);
-    
-    // Clone result sender for walker thread
-    let sender_clone = result_sender.clone();
-    // Clone rules Arc for walker thread
-    let rules_clone = Arc::clone(&rules);
+    // Create bounded channel for results/errors/skipped
+    let (result_sender, result_receiver) = bounded(CHANNEL_CAPACITY);
 
-    // --- Start File Discovery and Processing ---
-    let walker_handle = thread::spawn(move || {
-        run_parallel_walker(walker, sender_clone, stats_clone, rules_clone, max_trace_depth);
-        // Drop sender when done to signal end of processing
-        drop(result_sender);
-    });
+    // Initialize shared statistics
+    let stats = Arc::new(ScanStats::default());
 
-    // --- In-Memory Storage for Results ---
-    let mut all_definitions = Vec::new();
-    let mut all_references = Vec::new();
-    
-    // --- Process Results ---
-    info!("Main thread processing results...");
-    for message in result_receiver {
-        match message {
-            WorkerMessage::FileResult(result) => {
-                debug!("Adding results from: {}", result.file_path.display());
-                all_definitions.extend(result.definitions);
-                all_references.extend(result.references);
+    // --- Clone Sender for Walker BEFORE moving original to Writer ---
+    let walker_sender = result_sender.clone();
+
+    // --- CSV Writer Thread ---
+    let writer_stats = Arc::clone(&stats);
+    let writer_defs_path = cli.definitions_output.clone();
+    let writer_refs_path = cli.references_output.clone();
+    let writer_skipped_path = cli.skipped_output.clone();
+    let writer_handle = thread::spawn(move || -> Result<()> {
+        info!("CSV writer thread started.");
+        let mut def_writer = Writer::from_path(&writer_defs_path)
+            .with_context(|| format!("Failed to create definitions CSV writer for {}", writer_defs_path.display()))?;
+        let mut ref_writer = Writer::from_path(&writer_refs_path)
+             .with_context(|| format!("Failed to create references CSV writer for {}", writer_refs_path.display()))?;
+        let skipped_file = File::create(&writer_skipped_path)
+             .with_context(|| format!("Failed to create skipped files log at {}", writer_skipped_path.display()))?;
+        let mut skipped_writer = BufWriter::new(skipped_file);
+
+        // Write CSV Headers
+        def_writer.write_record(["file_path", "fqn", "rule_id"])?;
+        ref_writer.write_record(["file_path", "matched_text", "origin_fqn", "rule_id"])?;
+
+        for message in result_receiver {
+            match message {
+                WorkerMessage::Result(result) => {
+                    writer_stats.files_processed_ok.fetch_add(1, Ordering::Relaxed);
+                    writer_stats.definitions_found.fetch_add(result.definitions.len(), Ordering::Relaxed);
+                    writer_stats.references_found.fetch_add(result.references.len(), Ordering::Relaxed);
+
+                    for (fqn, rule_id) in result.definitions {
+                        def_writer.write_record([&result.file_path, &fqn, &rule_id])?;
+                    }
+                    for (matched, origin, rule_id) in result.references {
+                        ref_writer.write_record([&result.file_path, &matched, &origin, &rule_id])?;
+                    }
+                }
+                WorkerMessage::Skipped(path, reason) => {
+                     writeln!(skipped_writer, "SKIPPED,{}: {}", reason, path.display())?;
+                }
+                WorkerMessage::Error(path, err_msg) => {
+                    writer_stats.files_errored.fetch_add(1, Ordering::Relaxed);
+                    // Also log error to skipped file for reference
+                    writeln!(skipped_writer, "ERROR,{}: {}", path.display(), err_msg)?;
+                }
             }
-            WorkerMessage::Error(path, err_msg) => {
-                error!("Error processing file {}: {}", path.display(), err_msg);
+             // Flush periodically to ensure data is written
+            if writer_stats.files_processed_ok.load(Ordering::Relaxed) % 100 == 0 {
+                def_writer.flush()?;
+                ref_writer.flush()?;
+                skipped_writer.flush()?;
             }
         }
-    }
+        // Final flush
+        def_writer.flush()?;
+        ref_writer.flush()?;
+        skipped_writer.flush()?;
+        info!("CSV writer thread finished.");
+        Ok(())
+    });
 
-    // --- Wait for Walker ---
+    // --- File Walker Thread ---
+    let walker_stats = Arc::clone(&stats);
+    let walker_rules = Arc::clone(&rules);
+    let walker_target = cli.target_directory.clone();
+    let walker_max_depth = cli.max_trace_depth;
+
+    let walker_handle = thread::spawn(move || {
+        info!("Walker thread started.");
+        let walker = build_walker(&walker_target, num_workers);
+        run_parallel_walker(walker, walker_sender, walker_stats, walker_rules, walker_max_depth);
+        info!("Walker thread finished processing.");
+    });
+
+    // --- Wait for Threads --- 
+    // Walker finishes first, closing the channel
     walker_handle.join().expect("Walker thread panicked");
+    info!("Walker thread joined.");
+    // Writer finishes when the channel is empty and closed
+    match writer_handle.join().expect("CSV Writer thread panicked") {
+        Ok(_) => info!("CSV writer finished successfully."),
+        Err(e) => error!("CSV writer failed: {}", e),
+    }
+    info!("CSV Writer thread joined.");
 
     // --- Final Stats ---
     let duration = start_time.elapsed();
-    let files_processed = stats.files_processed.load(Ordering::Relaxed);
-    let files_skipped = stats.files_skipped.load(Ordering::Relaxed);
-    let files_errored = stats.files_errored.load(Ordering::Relaxed);
-    let all_defs = stats.definitions_found.load(Ordering::Relaxed);
-    let all_refs = stats.references_found.load(Ordering::Relaxed);
-    
     info!("----------------------------------------");
     info!("Scan Complete!");
-    info!("Processed: {} files, Skipped: {}, Errors: {}", 
-        files_processed, files_skipped, files_errored);
-    info!("Found {} definitions and {} references", all_defs, all_refs);
+    info!("Discovered: {} files", stats.files_discovered.load(Ordering::Relaxed));
+    info!("Sent for Processing: {} files", stats.files_sent_to_process.load(Ordering::Relaxed));
+    info!("Successfully Processed: {} files", stats.files_processed_ok.load(Ordering::Relaxed));
+    info!("Skipped (Too Large Size): {} files", stats.files_skipped_size.load(Ordering::Relaxed));
+    info!("Skipped (Too Many Lines): {} files", stats.files_skipped_lines.load(Ordering::Relaxed));
+    info!("Skipped (Empty): {} files", stats.files_skipped_empty.load(Ordering::Relaxed));
+    info!("Skipped (No Matches): {} files", stats.files_skipped_nomatch.load(Ordering::Relaxed));
+    info!("Errored: {} files", stats.files_errored.load(Ordering::Relaxed));
+    info!("Found {} definitions and {} references",
+        stats.definitions_found.load(Ordering::Relaxed),
+        stats.references_found.load(Ordering::Relaxed));
     info!("Total scan time: {:.2?}", duration);
-    
-    // Calculate processing rate
-    if duration.as_secs() > 0 {
-        let files_per_sec = files_processed as f64 / duration.as_secs_f64();
+
+    if duration.as_secs_f64() > 0.0 {
+        let files_per_sec = stats.files_processed_ok.load(Ordering::Relaxed) as f64 / duration.as_secs_f64();
         info!("Processing rate: {:.1} files/second", files_per_sec);
     }
+    info!("Results written to {} and {}", cli.definitions_output.display(), cli.references_output.display());
+    info!("Skipped/Errored file details in {}", cli.skipped_output.display());
     info!("----------------------------------------");
-
-    // Print some sample results
-    if !all_definitions.is_empty() {
-        info!("Sample Definitions (up to 5):");
-        for (fqn, rule_id) in all_definitions.iter().take(5) {
-            info!("  - FQN: {}, Rule: {}", fqn, rule_id);
-        }
-    }
-    if !all_references.is_empty() {
-        info!("Sample References (up to 5):");
-        for (matched, origin, rule_id) in all_references.iter().take(5) {
-            info!("  - Match: '{}', Origin: {}, Rule: {}", 
-                 matched, origin, rule_id);
-        }
-    }
 
     Ok(())
 }
 
-/// Builds an optimized directory walker
-fn build_walker(target_directory: &Path, num_threads: usize) -> Result<WalkParallel> {
-    info!("Building walker with {} threads", num_threads);
-    let walker = WalkBuilder::new(target_directory)
-        .hidden(false) // Process hidden files
-        .git_global(true) // Use global gitignore
-        .git_ignore(true) // Use .gitignore
-        .git_exclude(true) // Use .git/info/exclude
-        .threads(num_threads) // Set number of threads explicitly
-        .build_parallel();
-    
-    Ok(walker)
+// --- Helper Functions ---
+
+/// Builds the directory walker
+fn build_walker(target_directory: &Path, num_threads: usize) -> WalkParallel {
+    info!("Building walker with {} threads for {}", num_threads, target_directory.display());
+    WalkBuilder::new(target_directory)
+        .hidden(false)
+        .git_global(true)
+        .git_ignore(true)
+        .git_exclude(true)
+        .threads(num_threads)
+        .build_parallel()
 }
 
-/// Runs the parallel walker with ast-grep's approach
+/// Runs the parallel walker, sending files/errors to the result channel
 fn run_parallel_walker(
     walker: WalkParallel,
     result_sender: Sender<WorkerMessage>,
     stats: Arc<ScanStats>,
     rules: Arc<Vec<RuleConfig<SupportLang>>>,
-    max_trace_depth: usize
+    max_trace_depth: usize,
 ) {
-    info!("Walker thread started.");
     walker.run(|| {
+        // Clone necessary Arcs and sender for the closure
         let result_sender = result_sender.clone();
         let stats = Arc::clone(&stats);
         let rules = Arc::clone(&rules);
-        
+
         Box::new(move |entry: Result<DirEntry, ignore::Error>| {
             match entry {
                 Ok(entry) => {
+                    stats.files_discovered.fetch_add(1, Ordering::Relaxed);
                     let path = entry.path();
-                    debug!("Walker examining: {}", path.display());
                     if !entry.file_type().map_or(false, |ft| ft.is_file()) {
                         return WalkState::Continue;
                     }
-                    
+
                     let path_buf = path.to_path_buf();
                     if path_buf.extension().map_or(false, |ext| ext == "rb") {
-                        debug!("Identified Ruby file: {}", path_buf.display());
+                        stats.files_sent_to_process.fetch_add(1, Ordering::Relaxed);
+                        debug!("Processing Ruby file: {}", path_buf.display());
                         match process_file_optimized(&path_buf, &rules, max_trace_depth) {
-                            Ok(Some(result)) => {
-                                debug!("Successfully processed: {}", path_buf.display());
-                                stats.files_processed.fetch_add(1, Ordering::Relaxed);
-                                stats.definitions_found.fetch_add(result.definitions.len(), Ordering::Relaxed);
-                                stats.references_found.fetch_add(result.references.len(), Ordering::Relaxed);
-                                
-                                if result_sender.send(WorkerMessage::FileResult(result)).is_err() {
-                                    error!("Failed to send result. Receiver dropped.");
+                            Ok(ProcessOutcome::Success(result)) => {
+                                if result_sender.send(WorkerMessage::Result(result)).is_err() {
+                                    error!("Result channel closed unexpectedly.");
                                     return WalkState::Quit;
                                 }
                             }
-                            Ok(None) => {
-                                debug!("Skipped (no matches/empty): {}", path_buf.display());
-                                stats.files_skipped.fetch_add(1, Ordering::Relaxed);
+                            Ok(ProcessOutcome::Skipped(reason)) => {
+                                if result_sender.send(WorkerMessage::Skipped(path_buf, reason)).is_err() {
+                                     error!("Result channel closed unexpectedly.");
+                                    return WalkState::Quit;
+                                }
                             }
                             Err(e) => {
-                                error!("Error processing {}: {}", path_buf.display(), e);
-                                stats.files_errored.fetch_add(1, Ordering::Relaxed);
+                                error!("Error in process_file_optimized for {}: {}", path_buf.display(), e);
                                 if result_sender.send(WorkerMessage::Error(path_buf, e.to_string())).is_err() {
-                                    error!("Failed to send error. Receiver dropped.");
+                                    error!("Result channel closed unexpectedly.");
                                     return WalkState::Quit;
                                 }
                             }
                         }
-                    } else {
-                        stats.files_skipped.fetch_add(1, Ordering::Relaxed);
-                    }
+                    } // else: ignore non-ruby files silently
                 }
                 Err(err) => {
-                    error!("Error walking directory: {}", err);
+                    error!("Error during directory walk: {}", err);
+                    // Attempt to send error, but don't quit walker if channel closed
+                    let _ = result_sender.send(WorkerMessage::Error(PathBuf::from("WALK_ERROR"), err.to_string()));
                     stats.files_errored.fetch_add(1, Ordering::Relaxed);
                 }
             }
             WalkState::Continue
         })
     });
-    info!("Walker thread finished.");
 }
 
-/// Optimized file processing function
-/// - Avoids lifetimes by immediately extracting owned data
-/// - Reduces memory usage by processing data in smaller chunks
+// Enum to represent outcomes of processing a file
+enum ProcessOutcome {
+    Success(FileAnalysisResult),
+    Skipped(String), // Reason for skipping
+}
+
+/// Optimized file processing function (reads file, checks size, parses, extracts)
 fn process_file_optimized(
-    file_path: &Path, 
+    file_path: &Path,
     rules: &Arc<Vec<RuleConfig<SupportLang>>>,
-    max_trace_depth: usize
-) -> Result<Option<FileAnalysisResult>> {
-    debug!("Starting process_file_optimized for {}", file_path.display());
-    // Skip non-Ruby files
-    if file_path.extension().map_or(true, |ext| ext != "rb") {
-        debug!("Exiting process_file_optimized (not Ruby): {}", file_path.display());
-        return Ok(None);
+    max_trace_depth: usize,
+) -> Result<ProcessOutcome> {
+    debug!("Attempting to process file: {}", file_path.display());
+
+    // 1. Check metadata first (size) - Less costly than reading
+    let metadata = fs::metadata(file_path)
+        .with_context(|| format!("Failed to get metadata for {}", file_path.display()))?;
+    let file_size = metadata.len() as usize;
+    if file_size == 0 {
+        debug!("Skipping empty file: {}", file_path.display());
+        return Ok(ProcessOutcome::Skipped("Empty file".to_string()));
     }
-    
-    // Read file with better error handling
+    if file_size > MAX_FILE_SIZE {
+        debug!("Skipping large file (size): {}", file_path.display());
+        return Ok(ProcessOutcome::Skipped(format!("File size {} > {}", file_size, MAX_FILE_SIZE)));
+    }
+
+    // 2. Read file content
+    // Consider using BufReader for potentially large files if memory becomes an issue,
+    // but full read is needed for parsing currently.
     let code = fs::read_to_string(file_path)
-        .with_context(|| format!("Failed to read file {}", file_path.display()))?;
-    
-    // Skip empty files early
-    if code.trim().is_empty() {
-        return Ok(None);
+        .with_context(|| format!("Failed to read file content of {}", file_path.display()))?;
+
+    // 3. Check line count (more expensive than size check)
+    // Use byte count approximation for speed if exact line count is too slow
+    let line_count = code.lines().count();
+    if line_count > MAX_LINE_COUNT {
+        debug!("Skipping large file (lines): {}", file_path.display());
+         return Ok(ProcessOutcome::Skipped(format!("Line count {} > {}", line_count, MAX_LINE_COUNT)));
     }
-    
+
+    // 4. Parse and run rules
     let lang = SupportedLang::Ruby;
-    
-    // Parse and run rules
     let grep = parse_code(&code, lang);
     let rule_refs: Vec<_> = rules.iter().collect();
     let all_matches = run_rules(&grep, &rule_refs, Some(file_path.to_str().unwrap_or("")));
-    
-    // If no matches, return early
+
     if all_matches.is_empty() {
-        return Ok(None);
+        debug!("Skipping file with no matches: {}", file_path.display());
+        return Ok(ProcessOutcome::Skipped("No matches found".to_string()));
     }
-    
-    // Extract definitions and references
+
+    // 5. Extract definitions and references
     let definitions_analysis = find_definitions(&all_matches, &grep);
     let references_analysis = find_references(&all_matches, &grep, max_trace_depth);
-    
-    // Convert to owned data immediately to avoid lifetime issues
+
+    // 6. Convert to owned data
     let mut definitions = Vec::with_capacity(definitions_analysis.len());
-    let mut references = Vec::with_capacity(references_analysis.len());
-    
-    // Extract only what we need from definitions
     for def in definitions_analysis {
-        let fqn_str = def.fqn.as_ref()
-            .map(|f| f.to_string())
-            .unwrap_or_else(|| "[No FQN]".to_string());
-        
-        let rule_id = def.match_info.rule_id.clone();
-        definitions.push((fqn_str, rule_id));
+        let fqn_str = def.fqn.as_ref().map(|f| f.to_string()).unwrap_or_else(|| "[No FQN]".to_string());
+        definitions.push((fqn_str, def.match_info.rule_id.clone()));
     }
-    
-    // Extract only what we need from references
+
+    let mut references = Vec::with_capacity(references_analysis.len());
     for refer in references_analysis {
-        let matched_text = refer.match_info.matched
-            .lines().next().unwrap_or("")
-            .trim().to_string();
-            
-        let origin_fqn = refer.origin_fqn.as_ref()
-            .map(|f| f.to_string())
-            .unwrap_or_else(|| "[Unresolved]".to_string());
-            
-        let rule_id = refer.match_info.rule_id.clone();
-        references.push((matched_text, origin_fqn, rule_id));
+        let matched_text = refer.match_info.matched.lines().next().unwrap_or("").trim().to_string();
+        let origin_fqn = refer.origin_fqn.as_ref().map(|f| f.to_string()).unwrap_or_else(|| "[Unresolved]".to_string());
+        references.push((matched_text, origin_fqn, refer.match_info.rule_id.clone()));
     }
-    
-    // Create result with owned data
-    let result = FileAnalysisResult {
-        file_path: file_path.to_path_buf(),
+
+    debug!("Successfully extracted data from {}", file_path.display());
+    Ok(ProcessOutcome::Success(FileAnalysisResult {
+        file_path: file_path.to_string_lossy().into_owned(), // Convert path to String
         definitions,
         references,
-    };
-    
-    debug!("Finished process_file_optimized successfully for {}", file_path.display());
-    Ok(Some(result))
+    }))
 }
