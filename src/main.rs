@@ -1,7 +1,7 @@
-use anyhow::Result;
+use anyhow::{Result, Context};
 use crossbeam_channel::{unbounded, Receiver, Sender};
 use gitlab_code_parser::{
-    parser::{parse_code, SupportedLang},
+    parser::{parse_code, SupportedLang, load_rules_from_yaml},
     ruby::{
         definitions::{find_definitions, DefinitionMatch},
         references::{find_references, ReferenceMatch},
@@ -9,288 +9,321 @@ use gitlab_code_parser::{
     rules::{run_rules, MatchInfo},
     RUBY_RULES,
 };
-use ignore::{WalkBuilder, WalkState};
-use log::{debug, error, info};
+use ignore::{DirEntry, WalkBuilder, WalkParallel, WalkState};
+use log::{debug, error, info, warn};
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, atomic::{AtomicUsize, Ordering}},
     thread,
     time::Instant,
 };
 // Need these imports because DefinitionMatch/ReferenceMatch contain Nodes which use these types
 use ast_grep_core::StrDoc;
 use ast_grep_language::SupportLang;
+// Import RuleConfig
+use ast_grep_config::RuleConfig;
 
-// Define a struct to hold results for a single file
+// Define a struct to hold results from file processing - improved to hold only what's needed
 #[derive(Debug)]
-struct FileAnalysisResult<'a> {
+struct FileAnalysisResult {
     file_path: PathBuf,
-    definitions: Vec<DefinitionMatch<'a>>,
-    references: Vec<ReferenceMatch<'a>>,
-    // Keep raw matches temporarily if needed for debugging FQN resolution
-    // raw_matches: Vec<MatchInfo>,
+    // Store FQNs as owned strings to avoid lifetime issues and improve thread safety
+    definitions: Vec<(String, String)>, // (FQN, rule_id)
+    references: Vec<(String, String, String)>, // (matched_text, origin_fqn, rule_id)
 }
 
-// Define a message type for the channel
-#[derive(Debug)]
+// Define worker message type
 enum WorkerMessage {
-    FileResult(FileAnalysisResult<'static>), // Use 'static lifetime here; requires careful handling or avoiding storing Nodes directly
+    FileResult(FileAnalysisResult),
     Error(PathBuf, String),
-    Done,
+}
+
+// Global stats counters
+struct ScanStats {
+    files_processed: AtomicUsize,
+    files_skipped: AtomicUsize,
+    files_errored: AtomicUsize,
+    definitions_found: AtomicUsize,
+    references_found: AtomicUsize,
+}
+
+impl ScanStats {
+    fn new() -> Self {
+        Self {
+            files_processed: AtomicUsize::new(0),
+            files_skipped: AtomicUsize::new(0),
+            files_errored: AtomicUsize::new(0),
+            definitions_found: AtomicUsize::new(0),
+            references_found: AtomicUsize::new(0),
+        }
+    }
 }
 
 fn main() -> Result<()> {
     env_logger::init();
     let start_time = Instant::now();
 
-    // --- Configuration (Replace with proper arg parsing later) ---
-    let target_directory = PathBuf::from("/Users/angelo.rivera/gitlab/gdk/gitlab"); // Example target
-    let max_trace_depth = 5; // For reference tracing
-    let num_workers = num_cpus::get().saturating_sub(1).max(1); // Use n-1 cores
+    // --- Configuration ---
+    let target_directory = PathBuf::from("/Users/angelo.rivera/gitlab/gdk/gitlab");
+    let max_trace_depth = 5;
+    // Limit the number of worker threads for the walker
+    let num_workers = num_cpus::get().saturating_sub(1).max(1); 
+    
     info!(
-        "Starting scan in '{}' with {} workers.",
+        "Starting scan in '{}' using {} walker threads",
         target_directory.display(),
         num_workers
     );
-    // ----------------------------------------------------------
 
-    let (result_sender, result_receiver): (Sender<WorkerMessage>, Receiver<WorkerMessage>) = unbounded();
-    let (job_sender, job_receiver): (Sender<PathBuf>, Receiver<PathBuf>) = unbounded();
-    let job_receiver = Arc::new(Mutex::new(job_receiver)); // Share receiver among workers
-    println!("start job receiver");
+    // Create channel for results
+    let (result_sender, result_receiver) = unbounded();
+    
+    // Initialize shared statistics
+    let stats = Arc::new(ScanStats::new());
+    
+    // --- Load Rules Once ---
+    info!("Loading Ruby rules...");
+    let lang = SupportedLang::Ruby; // Assuming Ruby for now
+    let rules = Arc::new(load_rules_from_yaml(&RUBY_RULES, lang));
+    info!("Loaded {} Ruby rules.", rules.len());
+    // ---------------------
 
-    // --- Worker Threads ---
-    let mut worker_handles = Vec::new();
-    for i in 0..num_workers {
-        let job_receiver_clone = Arc::clone(&job_receiver);
-        let result_sender_clone = result_sender.clone();
+    // Build the walker
+    let walker = build_walker(&target_directory, num_workers)?;
+    
+    // Clone stats for the walker thread
+    let stats_clone = Arc::clone(&stats);
+    
+    // Clone result sender for walker thread
+    let sender_clone = result_sender.clone();
+    // Clone rules Arc for walker thread
+    let rules_clone = Arc::clone(&rules);
 
-        let handle = thread::spawn(move || {
-            info!("Worker {} started", i);
-            loop {
-                let job_path = {
-                    // Lock receiver only briefly to get a job
-                    let receiver = job_receiver_clone.lock().unwrap();
-                    match receiver.recv() {
-                        Ok(path) => path,
-                        Err(_) => break, // Channel closed, no more jobs
-                    }
-                };
-
-                debug!("Worker {} processing: {}", i, job_path.display());
-                match process_file(&job_path, max_trace_depth) {
-                    Ok(Some(result)) => {
-                        if result_sender_clone.send(WorkerMessage::FileResult(result)).is_err() {
-                            error!("Worker {}: Failed to send result for {}", i, job_path.display());
-                            break; // Main thread likely terminated
-                        }
-                    }
-                    Ok(None) => {
-                        // Non-Ruby file or empty, skip sending
-                        debug!("Worker {} skipped (not Ruby or no results): {}", i, job_path.display());
-                    }
-                    Err(e) => {
-                         if result_sender_clone.send(WorkerMessage::Error(job_path.clone(), e.to_string())).is_err() {
-                            error!("Worker {}: Failed to send error for {}", i, job_path.display());
-                            break; // Main thread likely terminated
-                         }
-                    }
-                }
-            }
-            info!("Worker {} finished", i);
-        });
-        worker_handles.push(handle);
-    }
-    // Drop the sender for the main thread so workers know when it's done
-    drop(result_sender);
-
-    // --- File Discovery Thread ---
-    let target_clone = target_directory.clone();
-    let discovery_handle = thread::spawn(move || {
-        let walker = WalkBuilder::new(target_clone)
-            .git_ignore(true)
-            .build_parallel();
-
-        walker.run(|| {
-            let sender = job_sender.clone();
-            Box::new(move |entry| {
-                match entry {
-                    Ok(dir_entry) => {
-                        if dir_entry.file_type().map_or(false, |ft| ft.is_file()) {
-                           let path = dir_entry.path().to_path_buf();
-                            if path.extension().map_or(false, |ext| ext == "rb") {
-                                if sender.send(path).is_err() {
-                                     error!("Discovery: Failed to send job. Receiver closed.");
-                                     return WalkState::Quit;
-                                }
-                            }
-                        }
-                    }
-                    Err(e) => error!("Discovery Error: {}", e),
-                }
-                WalkState::Continue
-            })
-        });
-        // Close the job channel when discovery is done
-        drop(job_sender);
-        info!("File discovery finished.");
+    // --- Start File Discovery and Processing ---
+    let walker_handle = thread::spawn(move || {
+        run_parallel_walker(walker, sender_clone, stats_clone, rules_clone, max_trace_depth);
+        // Drop sender when done to signal end of processing
+        drop(result_sender);
     });
 
-
-    // --- Result Aggregation ---
-    let mut all_definitions: Vec<DefinitionMatch<'static>> = Vec::new();
-    let mut all_references: Vec<ReferenceMatch<'static>> = Vec::new();
-    let mut processed_files = 0;
-    let mut error_files = 0;
-
+    // --- In-Memory Storage for Results ---
+    let mut all_definitions = Vec::new();
+    let mut all_references = Vec::new();
+    
+    // --- Process Results ---
+    info!("Main thread processing results...");
     for message in result_receiver {
         match message {
-            WorkerMessage::FileResult(mut result) => {
-                processed_files += 1;
-                 debug!("Received results for: {}", result.file_path.display());
-                all_definitions.append(&mut result.definitions);
-                all_references.append(&mut result.references);
+            WorkerMessage::FileResult(result) => {
+                debug!("Adding results from: {}", result.file_path.display());
+                all_definitions.extend(result.definitions);
+                all_references.extend(result.references);
             }
             WorkerMessage::Error(path, err_msg) => {
-                error_files += 1;
                 error!("Error processing file {}: {}", path.display(), err_msg);
             }
-            WorkerMessage::Done => {
-                 // This Done message is actually not sent currently,
-                 // the loop ends when the channel is empty and senders are dropped.
-                 break;
-            }
         }
     }
 
-    // --- Wait for Threads ---
-    info!("Waiting for discovery thread to finish...");
-    discovery_handle.join().expect("Discovery thread panicked");
-    info!("Waiting for worker threads to finish...");
-    for handle in worker_handles {
-        handle.join().expect("Worker thread panicked");
-    }
+    // --- Wait for Walker ---
+    walker_handle.join().expect("Walker thread panicked");
 
-    // --- Final Output ---
+    // --- Final Stats ---
     let duration = start_time.elapsed();
+    let files_processed = stats.files_processed.load(Ordering::Relaxed);
+    let files_skipped = stats.files_skipped.load(Ordering::Relaxed);
+    let files_errored = stats.files_errored.load(Ordering::Relaxed);
+    let all_defs = stats.definitions_found.load(Ordering::Relaxed);
+    let all_refs = stats.references_found.load(Ordering::Relaxed);
+    
     info!("----------------------------------------");
     info!("Scan Complete!");
-    info!("Processed {} files ({} errors) in {:.2?}", processed_files, error_files, duration);
-    info!("Total Definitions Found: {}", all_definitions.len());
-    info!("Total References Found: {}", all_references.len());
+    info!("Processed: {} files, Skipped: {}, Errors: {}", 
+        files_processed, files_skipped, files_errored);
+    info!("Found {} definitions and {} references", all_defs, all_refs);
+    info!("Total scan time: {:.2?}", duration);
+    
+    // Calculate processing rate
+    if duration.as_secs() > 0 {
+        let files_per_sec = files_processed as f64 / duration.as_secs_f64();
+        info!("Processing rate: {:.1} files/second", files_per_sec);
+    }
     info!("----------------------------------------");
 
-    // Example: Print some details (optional)
+    // Print some sample results
     if !all_definitions.is_empty() {
         info!("Sample Definitions (up to 5):");
-        for def in all_definitions.iter().take(5) {
-            let fqn_str = def.fqn.as_ref().map(|f| f.to_string()).unwrap_or_else(|| "[No FQN]".to_string());
-            info!("  - Rule: {}, FQN: {}", def.match_info.rule_id, fqn_str);
+        for (fqn, rule_id) in all_definitions.iter().take(5) {
+            info!("  - FQN: {}, Rule: {}", fqn, rule_id);
         }
     }
-     if !all_references.is_empty() {
+    if !all_references.is_empty() {
         info!("Sample References (up to 5):");
-        for refer in all_references.iter().take(5) {
-             let origin_fqn_str = refer.origin_fqn.as_ref().map(|f| f.to_string()).unwrap_or_else(|| "[Unresolved]".to_string());
-             info!("  - Matched: '{}' (Rule: {}) -> Origin: {}",
-                refer.match_info.matched.lines().next().unwrap_or(""),
-                refer.match_info.rule_id,
-                origin_fqn_str
-            );
+        for (matched, origin, rule_id) in all_references.iter().take(5) {
+            info!("  - Match: '{}', Origin: {}, Rule: {}", 
+                 matched, origin, rule_id);
         }
     }
-
 
     Ok(())
 }
 
+/// Builds an optimized directory walker
+fn build_walker(target_directory: &Path, num_threads: usize) -> Result<WalkParallel> {
+    info!("Building walker with {} threads", num_threads);
+    let walker = WalkBuilder::new(target_directory)
+        .hidden(false) // Process hidden files
+        .git_global(true) // Use global gitignore
+        .git_ignore(true) // Use .gitignore
+        .git_exclude(true) // Use .git/info/exclude
+        .threads(num_threads) // Set number of threads explicitly
+        .build_parallel();
+    
+    Ok(walker)
+}
 
-/// Processes a single Ruby file to find definitions and references.
-///
-/// Returns `Ok(None)` if the file is not Ruby or cannot be read/parsed initially.
-/// Returns `Ok(Some(result))` on successful analysis.
-/// Returns `Err` for significant processing errors after initial parsing.
-///
-/// **Note on Lifetimes:** This function uses `'static` for the return type. This is a simplification
-/// that works because we are not *storing* the `AstGrep` or nodes containing non-'static references
-/// long-term within the `FileAnalysisResult`. The `DefinitionMatch` and `ReferenceMatch` structs
-/// currently *do* hold references (`&'a MatchInfo`), which might contain nodes (`Node<'a, ...>`).
-/// By using `'static`, we are essentially asserting that any data stored *within* the final
-/// `all_definitions` and `all_references` vectors in `main` does not borrow from the per-file ASTs.
-/// This is currently true because we extract FQNs (Strings) and don't keep the `Node` itself
-/// in the final aggregated data. If we needed to store the `Node`s, a more complex lifetime
-/// management strategy or data copying/cloning would be required.
-fn process_file(file_path: &Path, max_trace_depth: usize) -> Result<Option<FileAnalysisResult<'static>>> {
+/// Runs the parallel walker with ast-grep's approach
+fn run_parallel_walker(
+    walker: WalkParallel,
+    result_sender: Sender<WorkerMessage>,
+    stats: Arc<ScanStats>,
+    rules: Arc<Vec<RuleConfig<SupportLang>>>,
+    max_trace_depth: usize
+) {
+    info!("Walker thread started.");
+    walker.run(|| {
+        let result_sender = result_sender.clone();
+        let stats = Arc::clone(&stats);
+        let rules = Arc::clone(&rules);
+        
+        Box::new(move |entry: Result<DirEntry, ignore::Error>| {
+            match entry {
+                Ok(entry) => {
+                    let path = entry.path();
+                    debug!("Walker examining: {}", path.display());
+                    if !entry.file_type().map_or(false, |ft| ft.is_file()) {
+                        return WalkState::Continue;
+                    }
+                    
+                    let path_buf = path.to_path_buf();
+                    if path_buf.extension().map_or(false, |ext| ext == "rb") {
+                        debug!("Identified Ruby file: {}", path_buf.display());
+                        match process_file_optimized(&path_buf, &rules, max_trace_depth) {
+                            Ok(Some(result)) => {
+                                debug!("Successfully processed: {}", path_buf.display());
+                                stats.files_processed.fetch_add(1, Ordering::Relaxed);
+                                stats.definitions_found.fetch_add(result.definitions.len(), Ordering::Relaxed);
+                                stats.references_found.fetch_add(result.references.len(), Ordering::Relaxed);
+                                
+                                if result_sender.send(WorkerMessage::FileResult(result)).is_err() {
+                                    error!("Failed to send result. Receiver dropped.");
+                                    return WalkState::Quit;
+                                }
+                            }
+                            Ok(None) => {
+                                debug!("Skipped (no matches/empty): {}", path_buf.display());
+                                stats.files_skipped.fetch_add(1, Ordering::Relaxed);
+                            }
+                            Err(e) => {
+                                error!("Error processing {}: {}", path_buf.display(), e);
+                                stats.files_errored.fetch_add(1, Ordering::Relaxed);
+                                if result_sender.send(WorkerMessage::Error(path_buf, e.to_string())).is_err() {
+                                    error!("Failed to send error. Receiver dropped.");
+                                    return WalkState::Quit;
+                                }
+                            }
+                        }
+                    } else {
+                        stats.files_skipped.fetch_add(1, Ordering::Relaxed);
+                    }
+                }
+                Err(err) => {
+                    error!("Error walking directory: {}", err);
+                    stats.files_errored.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+            WalkState::Continue
+        })
+    });
+    info!("Walker thread finished.");
+}
+
+/// Optimized file processing function
+/// - Avoids lifetimes by immediately extracting owned data
+/// - Reduces memory usage by processing data in smaller chunks
+fn process_file_optimized(
+    file_path: &Path, 
+    rules: &Arc<Vec<RuleConfig<SupportLang>>>,
+    max_trace_depth: usize
+) -> Result<Option<FileAnalysisResult>> {
+    debug!("Starting process_file_optimized for {}", file_path.display());
+    // Skip non-Ruby files
     if file_path.extension().map_or(true, |ext| ext != "rb") {
-        return Ok(None); // Skip non-ruby files
+        debug!("Exiting process_file_optimized (not Ruby): {}", file_path.display());
+        return Ok(None);
     }
-
-    let code = match fs::read_to_string(file_path) {
-        Ok(c) => c,
-        Err(e) => {
-            // Log read error but return Ok(None) as it's a file-level issue before parsing
-             error!("Failed to read file {}: {}", file_path.display(), e);
-            return Ok(None);
-        }
-    };
-
-    let lang = SupportedLang::Ruby; // Hardcoded for now
-
-    // --- Parsing and Rule Execution ---
-    // These operations allocate, creating owned data or data tied to 'code' lifetime
-    let grep = parse_code(&code, lang); // grep borrows 'code'
-    let rules = gitlab_code_parser::parser::load_rules_from_yaml(&RUBY_RULES, lang);
-    let rule_refs: Vec<_> = rules.iter().collect(); // rule_refs borrows 'rules'
-    // `run_rules` returns `MatchInfo` which might contain `Node<'a>` borrowing from `grep` (and thus 'code')
-    let all_matches: Vec<MatchInfo> = run_rules(&grep, &rule_refs, Some(file_path.to_str().unwrap_or(""))); // all_matches borrows 'grep' and 'rules'
-
+    
+    // Read file with better error handling
+    let code = fs::read_to_string(file_path)
+        .with_context(|| format!("Failed to read file {}", file_path.display()))?;
+    
+    // Skip empty files early
+    if code.trim().is_empty() {
+        return Ok(None);
+    }
+    
+    let lang = SupportedLang::Ruby;
+    
+    // Parse and run rules
+    let grep = parse_code(&code, lang);
+    let rule_refs: Vec<_> = rules.iter().collect();
+    let all_matches = run_rules(&grep, &rule_refs, Some(file_path.to_str().unwrap_or("")));
+    
+    // If no matches, return early
     if all_matches.is_empty() {
-         debug!("No matches found in {}", file_path.display());
-        return Ok(None); // No need to proceed if no matches
+        return Ok(None);
     }
-
-    // --- Definition & Reference Extraction ---
-    // These functions take references to 'all_matches' and 'grep'.
-    // The returned structs (`DefinitionMatch`, `ReferenceMatch`) contain `&'a MatchInfo`.
+    
+    // Extract definitions and references
     let definitions_analysis = find_definitions(&all_matches, &grep);
     let references_analysis = find_references(&all_matches, &grep, max_trace_depth);
-
-    // --- Data Transformation for 'static ---
-    // Create owned data that can be sent across threads.
-    // Currently, FQN is String (owned), MatchInfo is cloned or relevant parts extracted.
-    // If MatchInfo contained Nodes, we would need to extract text/ranges here.
-    // We assume/ensure DefinitionMatch and ReferenceMatch can be made 'static
-    // by copying necessary data or relying on the fact that the underlying
-    // AstGrep object is dropped after this function, making the lifetime issue moot
-    // IF AND ONLY IF we don't actually store the Nodes long term.
-    // This requires careful handling of the types inside DefinitionMatch/ReferenceMatch.
-    // A safer approach might be to define 'static versions of these structs.
-
-    // **Unsafe Transmute (Simplified Example - POTENTIALLY DANGEROUS):**
-    // This bypasses the borrow checker. Only use if you are *absolutely sure*
-    // the borrowed data (from `grep` and `all_matches`) will not be accessed
-    // after this function returns and the data structures (`DefinitionMatch`, `ReferenceMatch`)
-    // don't actually rely on those borrows long-term (e.g., only store owned Strings).
-    let static_definitions: Vec<DefinitionMatch<'static>> = unsafe {
-        std::mem::transmute::<Vec<DefinitionMatch<'_>>, Vec<DefinitionMatch<'static>>>(definitions_analysis)
-    };
-    let static_references: Vec<ReferenceMatch<'static>> = unsafe {
-        std::mem::transmute::<Vec<ReferenceMatch<'_>>, Vec<ReferenceMatch<'static>>>(references_analysis)
-    };
-    // **End Unsafe Transmute**
-
-    // **Safer Approach (If necessary):** Define new structs `StaticDefinitionMatch`, `StaticReferenceMatch`
-    // that only contain owned data (Strings, Ranges, etc.) and map the results here.
-    // let static_definitions = definitions_analysis.into_iter().map(|def| StaticDefinitionMatch::from(def)).collect();
-    // let static_references = references_analysis.into_iter().map(|refer| StaticReferenceMatch::from(refer)).collect();
-    info!("finished processing file {}", file_path.display());
-
-
-    Ok(Some(FileAnalysisResult {
+    
+    // Convert to owned data immediately to avoid lifetime issues
+    let mut definitions = Vec::with_capacity(definitions_analysis.len());
+    let mut references = Vec::with_capacity(references_analysis.len());
+    
+    // Extract only what we need from definitions
+    for def in definitions_analysis {
+        let fqn_str = def.fqn.as_ref()
+            .map(|f| f.to_string())
+            .unwrap_or_else(|| "[No FQN]".to_string());
+        
+        let rule_id = def.match_info.rule_id.clone();
+        definitions.push((fqn_str, rule_id));
+    }
+    
+    // Extract only what we need from references
+    for refer in references_analysis {
+        let matched_text = refer.match_info.matched
+            .lines().next().unwrap_or("")
+            .trim().to_string();
+            
+        let origin_fqn = refer.origin_fqn.as_ref()
+            .map(|f| f.to_string())
+            .unwrap_or_else(|| "[Unresolved]".to_string());
+            
+        let rule_id = refer.match_info.rule_id.clone();
+        references.push((matched_text, origin_fqn, rule_id));
+    }
+    
+    // Create result with owned data
+    let result = FileAnalysisResult {
         file_path: file_path.to_path_buf(),
-        definitions: static_definitions,
-        references: static_references,
-        // raw_matches: all_matches // Avoid sending this if it borrows heavily unless cloned deeply
-    }))
+        definitions,
+        references,
+    };
+    
+    debug!("Finished process_file_optimized successfully for {}", file_path.display());
+    Ok(Some(result))
 }
