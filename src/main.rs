@@ -15,6 +15,7 @@ use gitlab_code_parser::{
 };
 use ignore::{DirEntry, WalkBuilder, WalkParallel, WalkState};
 use log::{debug, error, info, warn};
+use memmap2::Mmap;
 use std::{
     fs::{self, File},
     io::{BufWriter, Write},
@@ -23,12 +24,15 @@ use std::{
     thread,
     time::Instant,
 };
+// Import MatchInfo from the parser
+use gitlab_code_parser::rules::MatchInfo;
 
 // --- Constants ---
 const MAX_FILE_SIZE: usize = 5_000_000; // 5 MB limit
 const MAX_LINE_COUNT: usize = 200_000; // 200k lines limit
 const DEFAULT_WORKER_CAP: usize = 12; // Default cap for walker threads
 const CHANNEL_CAPACITY: usize = 100; // Capacity for the results channel
+const MIN_FILE_SIZE: usize = 10; // Skip files smaller than 10 bytes
 
 // --- CLI Arguments ---
 #[derive(Parser, Debug)]
@@ -61,19 +65,19 @@ struct Cli {
 
 // --- Data Structures ---
 
-// Simplified result containing only owned data for CSV writing
+// Restore structure to hold definition and reference data (owned)
 #[derive(Debug)]
 struct FileAnalysisResult {
-    file_path: String, // Store as string for CSV
+    file_path: String,
     definitions: Vec<(String, String)>, // (FQN, rule_id)
     references: Vec<(String, String, String)>, // (matched_text, origin_fqn, rule_id)
 }
 
-// Messages for communication between walker and CSV writer
+// Messages for communication
 enum WorkerMessage {
     Result(FileAnalysisResult),
-    Skipped(PathBuf, String), // File path and reason
-    Error(PathBuf, String),   // File path and error message
+    Skipped(PathBuf, String),
+    Error(PathBuf, String),
 }
 
 // --- Statistics Tracking ---
@@ -105,7 +109,7 @@ fn main() -> Result<()> {
     };
 
     info!(
-        "Starting scan in '{}' using {} walker threads",
+        "Starting full scan in '{}' using {} walker threads",
         cli.target_directory.display(),
         num_workers
     );
@@ -116,7 +120,7 @@ fn main() -> Result<()> {
     let rules: Arc<Vec<RuleConfig<SupportLang>>> = Arc::new(load_rules_from_yaml(&RUBY_RULES, lang));
     info!("Loaded {} Ruby rules.", rules.len());
 
-    // Create bounded channel for results/errors/skipped
+    // Create bounded channel
     let (result_sender, result_receiver) = bounded(CHANNEL_CAPACITY);
 
     // Initialize shared statistics
@@ -131,7 +135,7 @@ fn main() -> Result<()> {
     let writer_refs_path = cli.references_output.clone();
     let writer_skipped_path = cli.skipped_output.clone();
     let writer_handle = thread::spawn(move || -> Result<()> {
-        info!("CSV writer thread started.");
+        info!("Writer thread started.");
         let mut def_writer = Writer::from_path(&writer_defs_path)
             .with_context(|| format!("Failed to create definitions CSV writer for {}", writer_defs_path.display()))?;
         let mut ref_writer = Writer::from_path(&writer_refs_path)
@@ -144,12 +148,20 @@ fn main() -> Result<()> {
         def_writer.write_record(["file_path", "fqn", "rule_id"])?;
         ref_writer.write_record(["file_path", "matched_text", "origin_fqn", "rule_id"])?;
 
+        let mut processed_count = 0; // Local counter for flushing & logging
+        let mut current_processed = 0; // Track count for logging
+
         for message in result_receiver {
             match message {
                 WorkerMessage::Result(result) => {
-                    writer_stats.files_processed_ok.fetch_add(1, Ordering::Relaxed);
-                    writer_stats.definitions_found.fetch_add(result.definitions.len(), Ordering::Relaxed);
-                    writer_stats.references_found.fetch_add(result.references.len(), Ordering::Relaxed);
+                    processed_count += 1;
+                    current_processed = writer_stats.files_processed_ok.fetch_add(1, Ordering::Relaxed) + 1; // Update count
+                    let def_count = result.definitions.len();
+                    let ref_count = result.references.len();
+                    writer_stats.definitions_found.fetch_add(def_count, Ordering::Relaxed);
+                    writer_stats.references_found.fetch_add(ref_count, Ordering::Relaxed);
+
+                    debug!("Writer received results for {} (Defs: {}, Refs: {})", result.file_path, def_count, ref_count);
 
                     for (fqn, rule_id) in result.definitions {
                         def_writer.write_record([&result.file_path, &fqn, &rule_id])?;
@@ -163,12 +175,16 @@ fn main() -> Result<()> {
                 }
                 WorkerMessage::Error(path, err_msg) => {
                     writer_stats.files_errored.fetch_add(1, Ordering::Relaxed);
-                    // Also log error to skipped file for reference
                     writeln!(skipped_writer, "ERROR,{}: {}", path.display(), err_msg)?;
                 }
             }
-             // Flush periodically to ensure data is written
-            if writer_stats.files_processed_ok.load(Ordering::Relaxed) % 100 == 0 {
+             // Flush periodically and log progress more frequently
+            if processed_count % 100 == 0 { // Log every 100 files processed by writer
+                info!("Writer processed {} files so far... (Defs: {}, Refs: {})",
+                    current_processed,
+                    writer_stats.definitions_found.load(Ordering::Relaxed),
+                    writer_stats.references_found.load(Ordering::Relaxed)
+                );
                 def_writer.flush()?;
                 ref_writer.flush()?;
                 skipped_writer.flush()?;
@@ -178,7 +194,7 @@ fn main() -> Result<()> {
         def_writer.flush()?;
         ref_writer.flush()?;
         skipped_writer.flush()?;
-        info!("CSV writer thread finished.");
+        info!("Writer thread finished. Processed a total of {} files.", current_processed);
         Ok(())
     });
 
@@ -275,7 +291,7 @@ fn run_parallel_walker(
                     if path_buf.extension().map_or(false, |ext| ext == "rb") {
                         stats.files_sent_to_process.fetch_add(1, Ordering::Relaxed);
                         debug!("Processing Ruby file: {}", path_buf.display());
-                        match process_file_optimized(&path_buf, &rules, max_trace_depth) {
+                        match process_file(&path_buf, &rules, &stats, max_trace_depth) {
                             Ok(ProcessOutcome::Success(result)) => {
                                 if result_sender.send(WorkerMessage::Result(result)).is_err() {
                                     error!("Result channel closed unexpectedly.");
@@ -289,7 +305,7 @@ fn run_parallel_walker(
                                 }
                             }
                             Err(e) => {
-                                error!("Error in process_file_optimized for {}: {}", path_buf.display(), e);
+                                error!("Error in process_file for {}: {}", path_buf.display(), e);
                                 if result_sender.send(WorkerMessage::Error(path_buf, e.to_string())).is_err() {
                                     error!("Result channel closed unexpectedly.");
                                     return WalkState::Quit;
@@ -313,66 +329,81 @@ fn run_parallel_walker(
 // Enum to represent outcomes of processing a file
 enum ProcessOutcome {
     Success(FileAnalysisResult),
-    Skipped(String), // Reason for skipping
+    Skipped(String),
 }
 
-/// Optimized file processing function (reads file, checks size, parses, extracts)
-fn process_file_optimized(
+/// Processes a file fully using memory mapping
+fn process_file(
     file_path: &Path,
     rules: &Arc<Vec<RuleConfig<SupportLang>>>,
+    stats: &Arc<ScanStats>,
     max_trace_depth: usize,
 ) -> Result<ProcessOutcome> {
-    debug!("Attempting to process file: {}", file_path.display());
+    debug!("Attempting full processing for file: {}", file_path.display());
 
-    // 1. Check metadata first (size) - Less costly than reading
-    let metadata = fs::metadata(file_path)
+    // 1. Open the file
+    let file = File::open(file_path)
+        .with_context(|| format!("Failed to open file {}", file_path.display()))?;
+
+    // 2. Check metadata (size)
+    let metadata = file.metadata()
         .with_context(|| format!("Failed to get metadata for {}", file_path.display()))?;
     let file_size = metadata.len() as usize;
-    if file_size == 0 {
-        debug!("Skipping empty file: {}", file_path.display());
-        return Ok(ProcessOutcome::Skipped("Empty file".to_string()));
+
+    if file_size < MIN_FILE_SIZE { // Check minimum size
+        stats.files_skipped_empty.fetch_add(1, Ordering::Relaxed);
+        return Ok(ProcessOutcome::Skipped("File too small".to_string()));
     }
     if file_size > MAX_FILE_SIZE {
-        debug!("Skipping large file (size): {}", file_path.display());
+        stats.files_skipped_size.fetch_add(1, Ordering::Relaxed);
         return Ok(ProcessOutcome::Skipped(format!("File size {} > {}", file_size, MAX_FILE_SIZE)));
     }
 
-    // 2. Read file content
-    // Consider using BufReader for potentially large files if memory becomes an issue,
-    // but full read is needed for parsing currently.
-    let code = fs::read_to_string(file_path)
-        .with_context(|| format!("Failed to read file content of {}", file_path.display()))?;
+    // 3. Memory map the file
+    // Using unsafe is required by mmap, but it's generally safe for read-only access.
+    let mmap = unsafe { Mmap::map(&file)? };
 
-    // 3. Check line count (more expensive than size check)
-    // Use byte count approximation for speed if exact line count is too slow
+    // Treat the mmap slice as a string slice - POTENTIAL ISSUE if not valid UTF-8
+    // For robustness, consider UTF-8 validation or lossy conversion if necessary.
+    // Tree-sitter itself often handles raw bytes, but our subsequent processing might expect UTF-8.
+    let code: &str = match std::str::from_utf8(&mmap) {
+        Ok(s) => s,
+        Err(e) => {
+            warn!("File {} is not valid UTF-8: {}. Skipping.", file_path.display(), e);
+            stats.files_errored.fetch_add(1, Ordering::Relaxed); // Count as error
+            return Ok(ProcessOutcome::Skipped("Invalid UTF-8".to_string()));
+        }
+    };
+
+    // 4. Check line count (more expensive)
     let line_count = code.lines().count();
     if line_count > MAX_LINE_COUNT {
-        debug!("Skipping large file (lines): {}", file_path.display());
-         return Ok(ProcessOutcome::Skipped(format!("Line count {} > {}", line_count, MAX_LINE_COUNT)));
+        stats.files_skipped_lines.fetch_add(1, Ordering::Relaxed);
+        return Ok(ProcessOutcome::Skipped(format!("Line count {} > {}", line_count, MAX_LINE_COUNT)));
     }
 
-    // 4. Parse and run rules
+    // 5. Parse and run rules (passing the &str slice from mmap)
     let lang = SupportedLang::Ruby;
-    let grep = parse_code(&code, lang);
+    let grep = parse_code(code, lang); // parse_code takes &str
     let rule_refs: Vec<_> = rules.iter().collect();
-    let all_matches = run_rules(&grep, &rule_refs, Some(file_path.to_str().unwrap_or("")));
+    let file_path_str = file_path.to_string_lossy();
+    let all_matches = run_rules(&grep, &rule_refs, Some(&file_path_str));
 
     if all_matches.is_empty() {
-        debug!("Skipping file with no matches: {}", file_path.display());
+        stats.files_skipped_nomatch.fetch_add(1, Ordering::Relaxed);
         return Ok(ProcessOutcome::Skipped("No matches found".to_string()));
     }
 
-    // 5. Extract definitions and references
+    // 6. Extract definitions and references
     let definitions_analysis = find_definitions(&all_matches, &grep);
     let references_analysis = find_references(&all_matches, &grep, max_trace_depth);
 
-    // 6. Convert to owned data
+    // 7. Convert to owned data (remains the same)
     let mut definitions = Vec::with_capacity(definitions_analysis.len());
     for def in definitions_analysis {
         let fqn_str = def.fqn.as_ref().map(|f| f.to_string()).unwrap_or_else(|| "[No FQN]".to_string());
         definitions.push((fqn_str, def.match_info.rule_id.clone()));
     }
-
     let mut references = Vec::with_capacity(references_analysis.len());
     for refer in references_analysis {
         let matched_text = refer.match_info.matched.lines().next().unwrap_or("").trim().to_string();
@@ -380,9 +411,9 @@ fn process_file_optimized(
         references.push((matched_text, origin_fqn, refer.match_info.rule_id.clone()));
     }
 
-    debug!("Successfully extracted data from {}", file_path.display());
+    debug!("Successfully extracted defs/refs from {}", file_path.display());
     Ok(ProcessOutcome::Success(FileAnalysisResult {
-        file_path: file_path.to_string_lossy().into_owned(), // Convert path to String
+        file_path: file_path_str.into_owned(),
         definitions,
         references,
     }))
