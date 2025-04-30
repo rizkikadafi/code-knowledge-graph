@@ -1,0 +1,22 @@
+[package]
+name = "knowledge-graph"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+anyhow = "1.0"
+ignore = "0.4"
+crossbeam-channel = "0.5"
+log = "0.4"
+env_logger = "0.11" # Or your preferred logger version
+num_cpus = "1.16"
+
+# Path dependency to the code parser
+gitlab-code-parser = { path = "../gitlab-code-parser" }
+
+ast-grep-core = "0.37"
+ast-grep-config = "0.37"
+ast-grep-language = "0.37"
+serde = { version = "1", features = ["derive"] }
+serde_yaml = "0.9"
+once_cell = "1.21.3"
