@@ -4,12 +4,12 @@ use ast_grep_language::SupportLang;
 use clap::Parser;
 use crossbeam_channel::{bounded, Receiver, Sender};
 use csv::Writer;
+use gitlab_code_parser::ruby::analyzer::RubyAnalyzer;
+use gitlab_code_parser::ruby::ruby_ast::{RUBY_RULES, RULES_CONFIG};
 use gitlab_code_parser::rules::MatchInfo;
 use gitlab_code_parser::{
     parser::{load_rules_from_yaml, parse_code, SupportedLang},
     rules::run_rules,
-    RubyAnalysisResult,
-    RUBY_RULES,
 };
 use ignore::{DirEntry, WalkBuilder};
 use log::{debug, error, info, warn};
@@ -539,8 +539,8 @@ fn process_file(
     // --- 5. Parse and run rules --- //
     let parse_start = Instant::now();
     let lang = SupportedLang::Ruby; // Assuming only Ruby for now based on collection logic
-    // let grep = parse_code(code, lang); // parse_code likely handles empty string gracefully
-    // let parse_duration = parse_start.elapsed();
+                                    // let grep = parse_code(code, lang); // parse_code likely handles empty string gracefully
+                                    // let parse_duration = parse_start.elapsed();
 
     // let match_start = Instant::now();
     // let rule_refs: Vec<_> = rules.iter().collect(); // Collect refs to rules
@@ -567,14 +567,17 @@ fn process_file(
     // Note: We re-parse here. Ideally, we'd reuse the `grep` object if `analyze` accepted it.
     // For now, stick to the public API.
     // TODO: Explore passing `AstGrep` or `&[MatchInfo]` to `RubyAnalysisResult::analyze` if performance dictates.
-    let analysis = RubyAnalysisResult::analyze(code, lang);
+    let ast = parse_code(&code, lang);
+    let rules = &RULES_CONFIG;
+    let analyzer = RubyAnalyzer::new(code, file_path.to_string_lossy().into_owned(), ast, &rules);
+    let matches = analyzer.matches();
+    let analysis = analyzer.analyze(&matches);
 
     // Get definitions and node index
-    let definitions_matches = analysis.get_definitions(); // Returns Vec<DefinitionMatch>
-    let node_index = analysis.get_node_index();           // Get NodeIndex separately
+    let definitions_matches = analysis.definitions; // Returns Vec<DefinitionMatch>
 
     // Get references using the node index
-    let references_matches = analysis.get_references(&node_index, max_trace_depth);
+    let references_matches = analysis.references;
 
     let analysis_duration = analysis_start.elapsed();
 
@@ -593,14 +596,7 @@ fn process_file(
         // Map DefinitionMatch results
         definitions: definitions_matches
             .iter()
-            .map(|d| {
-                (
-                    d.fqn
-                        .as_ref()
-                        .map_or_else(|| "None".to_string(), |fqn| fqn.to_string()),
-                    d.match_info.rule_id.to_string(),
-                )
-            })
+            .map(|d| (d.fqn.to_string(), d.match_info.rule_id.to_string()))
             .collect(),
         // Map ReferenceMatch results
         references: references_matches
@@ -608,9 +604,7 @@ fn process_file(
             .map(|r| {
                 (
                     r.match_info.matched.to_string(),
-                    r.origin_fqn
-                        .as_ref()
-                        .map_or_else(|| "None".to_string(), |fqn| fqn.to_string()),
+                    r.fqn.to_string(),
                     r.match_info.rule_id.to_string(),
                 )
             })
