@@ -1,21 +1,17 @@
 use anyhow::{Context, Result};
-use ast_grep_config::RuleConfig;
-use ast_grep_language::SupportLang;
 use clap::Parser;
 use crossbeam_channel::{bounded, Receiver, Sender};
 use csv::Writer;
-use parser_core::ruby::analyzer::RubyAnalyzer;
-use parser_core::ruby::ruby_ast::{RUBY_RULES, RULES_CONFIG};
-use parser_core::rules::MatchInfo;
-use parser_core::{
-    parser::{load_rules_from_yaml, parse_code, SupportedLang},
-    rules::run_rules,
-};
-use ignore::{DirEntry, WalkBuilder};
+use ignore::WalkBuilder;
 use log::{debug, error, info, warn};
 use memmap2::Mmap;
+use parser_core::parser::SupportLang;
+use parser_core::ruby::analyzer::RubyAnalyzer;
+use parser_core::ruby::ruby_ast::{RUBY_RULES, RULES_CONFIG};
+use parser_core::rules::RuleConfig;
+use parser_core::parser::{load_rules_from_yaml, parse_code, SupportedLang};
 use std::{
-    fs::{self, File},
+    fs::File,
     io::{BufWriter, Write},
     path::{Path, PathBuf},
     sync::{
@@ -207,7 +203,7 @@ fn main() -> Result<()> {
 
         // Write CSV Headers
         def_writer.write_record(["file_path", "fqn", "rule_id"])?;
-        ref_writer.write_record(["file_path",  "origin_fqn", "rule_id"])?;
+        ref_writer.write_record(["file_path", "origin_fqn", "rule_id"])?;
 
         let mut processed_count = 0; // Local counter for flushing & logging
         let mut current_processed_ok = 0; // Track OK count for logging
@@ -239,11 +235,7 @@ fn main() -> Result<()> {
                         def_writer.write_record([&result.file_path, &fqn, &rule_id])?;
                     }
                     for (matched, origin, rule_id) in result.references {
-                        ref_writer.write_record([
-                            &result.file_path,
-                            &origin,
-                            &rule_id,
-                        ])?;
+                        ref_writer.write_record([&result.file_path, &origin, &rule_id])?;
                     }
                 }
                 WorkerMessage::Skipped(path, reason) => {
