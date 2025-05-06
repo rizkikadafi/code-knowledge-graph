@@ -1,0 +1,7 @@
+[workspace]
+members = ["crates/indexer", "crates/cli"]
+resolver = "2"
+
+[workspace.dependencies]
+parser-core = { path = "../gitlab-code-parser/crates/parser-core" }
+gitalisk-core = { path = "../gitalisk/crates/gitalisk-core" }
