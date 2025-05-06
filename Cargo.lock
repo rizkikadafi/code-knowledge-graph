@@ -493,10 +493,8 @@ dependencies = [
  "ast-grep-config",
  "ast-grep-core",
  "ast-grep-language",
- "ignore",
  "once_cell",
  "serde",
- "serde_yaml",
 ]
 
 [[package]]
