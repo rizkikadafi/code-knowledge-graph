@@ -16,7 +16,7 @@ memmap2 = "0.9"
 rayon = "1.10"
 
 # Path dependency to the code parser
-gitlab-code-parser = { path = "../gitlab-code-parser" }
+parser-core = { path = "../gitlab-code-parser/crates/parser-core" }
 
 # Explicitly add ast-grep crates needed due to types in gitlab-code-parser
 ast-grep-core = "0.37"

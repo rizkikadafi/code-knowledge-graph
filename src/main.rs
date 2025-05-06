@@ -4,10 +4,10 @@ use ast_grep_language::SupportLang;
 use clap::Parser;
 use crossbeam_channel::{bounded, Receiver, Sender};
 use csv::Writer;
-use gitlab_code_parser::ruby::analyzer::RubyAnalyzer;
-use gitlab_code_parser::ruby::ruby_ast::{RUBY_RULES, RULES_CONFIG};
-use gitlab_code_parser::rules::MatchInfo;
-use gitlab_code_parser::{
+use parser_core::ruby::analyzer::RubyAnalyzer;
+use parser_core::ruby::ruby_ast::{RUBY_RULES, RULES_CONFIG};
+use parser_core::rules::MatchInfo;
+use parser_core::{
     parser::{load_rules_from_yaml, parse_code, SupportedLang},
     rules::run_rules,
 };
