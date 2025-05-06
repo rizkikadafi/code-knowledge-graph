@@ -207,7 +207,7 @@ fn main() -> Result<()> {
 
         // Write CSV Headers
         def_writer.write_record(["file_path", "fqn", "rule_id"])?;
-        ref_writer.write_record(["file_path", "matched_text", "origin_fqn", "rule_id"])?;
+        ref_writer.write_record(["file_path",  "origin_fqn", "rule_id"])?;
 
         let mut processed_count = 0; // Local counter for flushing & logging
         let mut current_processed_ok = 0; // Track OK count for logging
@@ -241,7 +241,6 @@ fn main() -> Result<()> {
                     for (matched, origin, rule_id) in result.references {
                         ref_writer.write_record([
                             &result.file_path,
-                            &matched,
                             &origin,
                             &rule_id,
                         ])?;
