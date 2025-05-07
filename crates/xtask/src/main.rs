@@ -1,15 +1,15 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+extern crate anyhow;
 extern crate clap;
 extern crate ignore;
 extern crate toml;
-extern crate anyhow;
 
+use anyhow::{anyhow, Context};
 use clap::Parser;
 use ignore::WalkBuilder;
 use std::sync::Mutex;
 use toml::Value;
-use anyhow::{anyhow, Context};
 
 /// A utility for performing repository tasks.
 #[derive(Parser, Debug)]
@@ -62,7 +62,7 @@ fn check_versions() -> anyhow::Result<()> {
         Box::new(|entry_result| {
             match entry_result {
                 Ok(entry) => {
-                    if entry.file_type().map_or(false, |ft| ft.is_file())
+                    if entry.file_type().is_some_and(|ft| ft.is_file())
                         && entry.file_name().to_string_lossy() == "Cargo.toml"
                     {
                         let cargo_toml_path = entry.path();
