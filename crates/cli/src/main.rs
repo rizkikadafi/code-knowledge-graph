@@ -37,6 +37,6 @@ mod tests {
         println!("File count: {}", status.files.len());
         assert_eq!(status.repository_path, repository_root.to_str().unwrap());
         assert!(status.branch_name.is_some());
-        assert!(status.files.len() > 0);
+        assert!(!status.files.is_empty());
     }
 }
