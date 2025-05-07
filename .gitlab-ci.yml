@@ -1,6 +1,9 @@
 stages:
   - test
 
+variables:
+  GLAB_VERSION: "1.55.0"
+
 .rust-job-template:
   image: rust:1.86.0
   needs: []

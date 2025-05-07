@@ -6,3 +6,4 @@ edition = "2021"
 [dependencies]
 indexer = { path = "../indexer" }
 gitalisk-core = { workspace = true }
+parser-core = { workspace = true }

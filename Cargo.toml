@@ -3,5 +3,5 @@ members = ["crates/indexer", "crates/cli"]
 resolver = "2"
 
 [workspace.dependencies]
-parser-core = { path = "../gitlab-code-parser/crates/parser-core" }
-gitalisk-core = { path = "../gitalisk/crates/gitalisk-core" }
+parser-core = { git = "https://gitlab.com/gitlab-org/rust/gitlab-code-parser.git", tag = "v0.1.0" }
+gitalisk-core = { git = "https://gitlab.com/gitlab-org/rust/gitalisk.git", tag = "v0.1.0" }
