@@ -530,8 +530,8 @@ fn process_file(
     // --- 5. Parse and run rules --- //
     let parse_start = Instant::now();
     let lang = SupportedLang::Ruby; // Assuming only Ruby for now based on collection logic
-                                    // let grep = parse_code(code, lang); // parse_code likely handles empty string gracefully
-                                    // let parse_duration = parse_start.elapsed();
+    // let grep = parse_code(code, lang); // parse_code likely handles empty string gracefully
+    // let parse_duration = parse_start.elapsed();
 
     // let match_start = Instant::now();
     // let rule_refs: Vec<_> = rules.iter().collect(); // Collect refs to rules

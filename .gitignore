@@ -2,3 +2,5 @@
 *.csv
 *.svg
 *.log
+.DS_Store
+*.parquet

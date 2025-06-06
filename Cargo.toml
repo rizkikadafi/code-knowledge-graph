@@ -17,3 +17,4 @@ rayon = "1.10"
 
 # Path dependency to the code parser
 parser-core = { path = "../gitlab-code-parser/crates/parser-core" }
+parquet = "55.1.0"
