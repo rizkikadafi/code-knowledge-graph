@@ -1,4 +1,4 @@
-use log::info;
+
 use parser_core::{
     parser::{detect_language_from_path, GenericParser, LanguageParser, SupportedLanguage},
     rules::{run_rules, RuleManager},

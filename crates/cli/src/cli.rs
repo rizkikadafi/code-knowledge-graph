@@ -167,10 +167,15 @@ pub fn run_indexing(workspace_path: PathBuf, threads: usize) -> Result<()> {
     let total_time = start_time.elapsed();
     println!("\n🎉 Indexing completed in {:?}", total_time);
     println!("📊 Summary:");
-    println!("  • Repositories processed: {}", repo_count);
+    println!("  • Repositories processed: {}", repositories_processed);
     println!("  • Files processed: {}", total_files_processed);
     println!("  • Files skipped: {}", total_files_skipped);
     println!("  • Files with errors: {}", total_files_errored);
+    
+    if total_files_processed > 0 {
+        let files_per_sec = total_files_processed as f64 / total_time.as_secs_f64();
+        println!("  • Processing rate: {:.1} files/second", files_per_sec);
+    }
     
     if !total_errors.is_empty() && total_errors.len() <= 10 {
         println!("  • Recent errors:");

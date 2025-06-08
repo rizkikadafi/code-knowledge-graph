@@ -1,4 +1,6 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::collections::{HashMap, HashSet};
 
 /// Statistics tracking for the indexing process
 #[derive(Debug)]
@@ -11,6 +13,10 @@ pub struct IndexingStats {
     repositories_errored: AtomicUsize,
     definitions_found: AtomicUsize,
     references_found: AtomicUsize,
+    // File type statistics (extension -> count)
+    file_types_processed: Arc<Mutex<HashMap<String, usize>>>,
+    file_types_skipped: Arc<Mutex<HashMap<String, usize>>>,
+    file_types_errored: Arc<Mutex<HashMap<String, usize>>>,
 }
 
 impl IndexingStats {
@@ -24,6 +30,9 @@ impl IndexingStats {
             repositories_errored: AtomicUsize::new(0),
             definitions_found: AtomicUsize::new(0),
             references_found: AtomicUsize::new(0),
+            file_types_processed: Arc::new(Mutex::new(HashMap::new())),
+            file_types_skipped: Arc::new(Mutex::new(HashMap::new())),
+            file_types_errored: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -42,6 +51,25 @@ impl IndexingStats {
 
     pub fn increment_files_errored(&self) {
         self.files_errored.fetch_add(1, Ordering::Relaxed);
+    }
+
+    // File type statistics
+    pub fn increment_file_type_processed(&self, file_extension: &str) {
+        self.increment_files_processed();
+        let mut map = self.file_types_processed.lock().unwrap();
+        *map.entry(file_extension.to_string()).or_insert(0) += 1;
+    }
+
+    pub fn increment_file_type_skipped(&self, file_extension: &str) {
+        self.increment_files_skipped();
+        let mut map = self.file_types_skipped.lock().unwrap();
+        *map.entry(file_extension.to_string()).or_insert(0) += 1;
+    }
+
+    pub fn increment_file_type_errored(&self, file_extension: &str) {
+        self.increment_files_errored();
+        let mut map = self.file_types_errored.lock().unwrap();
+        *map.entry(file_extension.to_string()).or_insert(0) += 1;
     }
 
     // Repository statistics
@@ -93,6 +121,75 @@ impl IndexingStats {
 
     pub fn references_found(&self) -> usize {
         self.references_found.load(Ordering::Relaxed)
+    }
+
+    // File type getters
+    pub fn file_types_processed(&self) -> HashMap<String, usize> {
+        self.file_types_processed.lock().unwrap().clone()
+    }
+
+    pub fn file_types_skipped(&self) -> HashMap<String, usize> {
+        self.file_types_skipped.lock().unwrap().clone()
+    }
+
+    pub fn file_types_errored(&self) -> HashMap<String, usize> {
+        self.file_types_errored.lock().unwrap().clone()
+    }
+
+    // Progress calculation
+    pub fn total_files_processed(&self) -> usize {
+        self.files_processed() + self.files_skipped() + self.files_errored()
+    }
+
+    pub fn progress_percentage(&self, total_expected: usize) -> f64 {
+        if total_expected == 0 {
+            100.0
+        } else {
+            (self.total_files_processed() as f64 / total_expected as f64) * 100.0
+        }
+    }
+
+    // Helper to extract file extension
+    pub fn extract_extension(file_path: &str) -> String {
+        std::path::Path::new(file_path)
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or("unknown")
+            .to_string()
+    }
+
+    // Pretty print file type statistics
+    pub fn format_file_type_stats(&self) -> String {
+        let mut result = String::new();
+        
+        let processed = self.file_types_processed();
+        let skipped = self.file_types_skipped();
+        let errored = self.file_types_errored();
+        
+        // Collect all file types
+        let mut all_types: HashSet<String> = HashSet::new();
+        all_types.extend(processed.keys().cloned());
+        all_types.extend(skipped.keys().cloned());
+        all_types.extend(errored.keys().cloned());
+        
+        let mut types: Vec<String> = all_types.into_iter().collect();
+        types.sort();
+        
+        for file_type in types {
+            let proc_count = processed.get(&file_type).unwrap_or(&0);
+            let skip_count = skipped.get(&file_type).unwrap_or(&0);
+            let err_count = errored.get(&file_type).unwrap_or(&0);
+            let total = proc_count + skip_count + err_count;
+            
+            if total > 0 {
+                result.push_str(&format!(
+                    "  • .{}: {} total (✅ {} processed, ⏭️ {} skipped, ❌ {} errors)\n",
+                    file_type, total, proc_count, skip_count, err_count
+                ));
+            }
+        }
+        
+        result
     }
 }
 

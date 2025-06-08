@@ -1,13 +1,14 @@
 use std::path::PathBuf;
 use std::thread;
 use std::time::{Duration, Instant};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use crossbeam_channel::{bounded, Receiver, Sender, RecvTimeoutError};
 use log::{debug, error, info, warn};
 use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
 // Simplified imports - file processing is now handled by the File module
 
 use crate::file::File;
+use crate::stats::IndexingStats;
 
 // Constants for channel capacity and threading
 const DEFAULT_WORKER_THREADS: usize = 8;
@@ -16,37 +17,7 @@ const RESULT_QUEUE_CAPACITY: usize = 10000; // Increased capacity
 const PROGRESS_UPDATE_INTERVAL: usize = 50; // Update progress every 50 files
 const RESULT_TIMEOUT_SECS: u64 = 30; // Timeout for result collection
 
-/// Progress tracking for repository indexing
-#[derive(Debug, Clone)]
-pub struct IndexingProgress {
-    pub total_files: usize,
-    pub processed: usize,
-    pub skipped: usize,
-    pub errored: usize,
-}
 
-impl IndexingProgress {
-    pub fn new(total_files: usize) -> Self {
-        Self {
-            total_files,
-            processed: 0,
-            skipped: 0,
-            errored: 0,
-        }
-    }
-
-    pub fn completed(&self) -> usize {
-        self.processed + self.skipped + self.errored
-    }
-
-    pub fn progress_percentage(&self) -> f64 {
-        if self.total_files == 0 {
-            100.0
-        } else {
-            (self.completed() as f64 / self.total_files as f64) * 100.0
-        }
-    }
-}
 
 /// Core repository structure that manages file discovery and parallel processing
 #[derive(Debug, Clone)]
@@ -211,8 +182,8 @@ impl Repository {
         let total_files = self.files.len();
         info!("Processing {} files using {} worker threads", total_files, worker_count);
 
-        // Create progress tracker
-        let progress = Arc::new(Mutex::new(IndexingProgress::new(total_files)));
+        // Create stats tracker
+        let stats = Arc::new(IndexingStats::new());
 
         // Create channels for work distribution and result collection
         let (work_sender, work_receiver) = bounded::<WorkMessage>(WORK_QUEUE_CAPACITY.max(total_files));
@@ -268,36 +239,38 @@ impl Repository {
                 Ok(result_msg) => {
                     messages_received += 1;
                     
-                    // Update progress
-                    {
-                        let mut prog = progress.lock().unwrap();
-                        match &result_msg {
-                            ResultMessage::Success(_) => {
-                                prog.processed += 1;
-                                total_files_processed += 1;
-                            }
-                            ResultMessage::Skipped(_, _) => {
-                                prog.skipped += 1;
-                                total_files_skipped += 1;
-                            }
-                            ResultMessage::Error(_, _) => {
-                                prog.errored += 1;
-                                total_files_errored += 1;
-                            }
+                    // Update stats and track file types
+                    match &result_msg {
+                        ResultMessage::Success(file_result) => {
+                            let file_extension = IndexingStats::extract_extension(&file_result.file_path);
+                            stats.increment_file_type_processed(&file_extension);
+                            total_files_processed += 1;
                         }
+                        ResultMessage::Skipped(file_path, _) => {
+                            let file_extension = IndexingStats::extract_extension(file_path);
+                            stats.increment_file_type_skipped(&file_extension);
+                            total_files_skipped += 1;
+                        }
+                        ResultMessage::Error(file_path, _) => {
+                            let file_extension = IndexingStats::extract_extension(file_path);
+                            stats.increment_file_type_errored(&file_extension);
+                            total_files_errored += 1;
+                        }
+                    }
 
-                        // Log progress every PROGRESS_UPDATE_INTERVAL messages
-                        if messages_received % PROGRESS_UPDATE_INTERVAL == 0 {
-                            info!(
-                                "🔄 Progress: {:.1}% ({}/{} files) - {} processed, {} skipped, {} errors",
-                                prog.progress_percentage(),
-                                prog.completed(),
-                                prog.total_files,
-                                prog.processed,
-                                prog.skipped,
-                                prog.errored
-                            );
-                        }
+                    // Log progress every PROGRESS_UPDATE_INTERVAL messages
+                    if messages_received % PROGRESS_UPDATE_INTERVAL == 0 {
+                        let progress_pct = stats.progress_percentage(total_files);
+                        let completed = stats.total_files_processed();
+                        info!(
+                            "🔄 Progress: {:.1}% ({}/{} files) - {} processed, {} skipped, {} errors",
+                            progress_pct,
+                            completed,
+                            total_files,
+                            stats.files_processed(),
+                            stats.files_skipped(),
+                            stats.files_errored()
+                        );
                     }
 
                     // Process the result
@@ -359,19 +332,24 @@ impl Repository {
 
         let total_processing_time = start_time.elapsed();
         
-        // Final progress report
-        let final_progress = progress.lock().unwrap();
+        // Final progress report with file type breakdown
         info!(
             "✅ Repository indexing completed for '{}' in {:?}",
             self.name, total_processing_time
         );
         info!(
             "📊 Final results: {:.1}% complete - {} processed, {} skipped, {} errors",
-            final_progress.progress_percentage(),
-            final_progress.processed,
-            final_progress.skipped,
-            final_progress.errored
+            stats.progress_percentage(total_files),
+            stats.files_processed(),
+            stats.files_skipped(),
+            stats.files_errored()
         );
+        
+        // Log file type statistics
+        let file_type_stats = stats.format_file_type_stats();
+        if !file_type_stats.trim().is_empty() {
+            info!("📁 File type breakdown:\n{}", file_type_stats);
+        }
 
         Ok(RepositoryIndexingResult {
             repository_name: self.name.clone(),
