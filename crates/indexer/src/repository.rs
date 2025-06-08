@@ -4,10 +4,10 @@ use std::time::{Duration, Instant};
 use std::sync::Arc;
 use crossbeam_channel::{bounded, Receiver, Sender, RecvTimeoutError};
 use log::{debug, error, info, warn};
-use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
+use gitalisk_core::repository::gitalisk_repository::{CoreGitaliskRepository, FileInfo};
 // Simplified imports - file processing is now handled by the File module
 
-use crate::file::File;
+use crate::file::{File, process_file_info};
 use crate::stats::IndexingStats;
 
 // Constants for channel capacity and threading
@@ -26,8 +26,8 @@ pub struct Repository {
     pub gitalisk_repo: CoreGitaliskRepository,
     /// Repository name for identification
     pub name: String,
-    /// Files discovered in the repository
-    pub files: Vec<File>,
+    /// Files discovered in the repository with pre-computed metadata
+    pub files: Vec<FileInfo>,
 }
 
 /// Configuration for repository indexing
@@ -76,7 +76,7 @@ pub struct RepositoryIndexingResult {
 
 /// Internal messages for worker communication
 enum WorkMessage {
-    ProcessFile(String), // file_path
+    ProcessFile(FileInfo), // file_info with pre-computed metadata
 }
 
 /// Internal messages for result collection
@@ -121,25 +121,19 @@ impl Repository {
         &self.gitalisk_repo.workspace_path
     }
 
-    /// Discover files in the repository using gitalisk
+    /// Discover files in the repository using gitalisk with pre-computed metadata
     pub fn discover_files(&mut self, config: &IndexingConfig) -> Result<(), String> {
         info!("Discovering files in repository: {}", self.name);
         let start_time = Instant::now();
 
-        // Use gitalisk to find repository files
-        let file_paths = self.gitalisk_repo.find_repo_files()
+        // Use gitalisk to find repository files with metadata
+        let file_infos = self.gitalisk_repo.find_repo_file_info()
             .map_err(|e| format!("Failed to discover files: {}", e))?;
 
-        // Filter files based on configuration
-        let filtered_files: Vec<String> = file_paths
+        // Filter files based on configuration (using pre-computed metadata)
+        self.files = file_infos
             .into_iter()
-            .filter(|path| self.should_process_file(path, config))
-            .collect();
-
-        // Convert to File structs (we'll load content during processing)
-        self.files = filtered_files
-            .into_iter()
-            .map(|path| File::new_empty(path))
+            .filter(|file_info| self.should_process_file_info(file_info, config))
             .collect();
 
         let discovery_time = start_time.elapsed();
@@ -189,13 +183,13 @@ impl Repository {
         let (work_sender, work_receiver) = bounded::<WorkMessage>(WORK_QUEUE_CAPACITY.max(total_files));
         let (result_sender, result_receiver) = bounded::<ResultMessage>(RESULT_QUEUE_CAPACITY);
 
-        // Spawn feeder thread to distribute work
-        let files_to_process: Vec<String> = self.files.iter().map(|f| f.path().to_string()).collect();
+        // Spawn feeder thread to distribute work using FileInfo
+        let files_to_process: Vec<FileInfo> = self.files.clone();
         let feeder_work_sender = work_sender;
         let feeder_handle = thread::spawn(move || {
             info!("Feeder thread started, distributing {} files", files_to_process.len());
-            for file_path in files_to_process {
-                if feeder_work_sender.send(WorkMessage::ProcessFile(file_path)).is_err() {
+            for file_info in files_to_process {
+                if feeder_work_sender.send(WorkMessage::ProcessFile(file_info)).is_err() {
                     error!("Work channel closed unexpectedly");
                     break;
                 }
@@ -239,7 +233,7 @@ impl Repository {
                 Ok(result_msg) => {
                     messages_received += 1;
                     
-                    // Update stats and track file types
+                    // Update stats using pre-computed file extensions (no re-parsing!)
                     match &result_msg {
                         ResultMessage::Success(file_result) => {
                             let file_extension = IndexingStats::extract_extension(&file_result.file_path);
@@ -363,7 +357,7 @@ impl Repository {
         })
     }
 
-    /// Worker thread task for processing files
+    /// Worker thread task for processing files with FileInfo
     fn worker_task(
         worker_id: usize,
         work_receiver: Receiver<WorkMessage>,
@@ -373,13 +367,13 @@ impl Repository {
     ) {
         while let Ok(work_msg) = work_receiver.recv() {
             match work_msg {
-                WorkMessage::ProcessFile(file_path) => {
-                    let result = Self::process_single_file(&file_path, &repo_path, max_file_size);
+                WorkMessage::ProcessFile(file_info) => {
+                    let result = Self::process_single_file_info(file_info, &repo_path, max_file_size);
                     
                     let result_msg = match result {
                         Ok(file_result) => ResultMessage::Success(file_result),
-                        Err(ProcessingError::Skipped(reason)) => ResultMessage::Skipped(file_path, reason),
-                        Err(ProcessingError::Error(error_msg)) => ResultMessage::Error(file_path, error_msg),
+                        Err(ProcessingError::Skipped(file_path, reason)) => ResultMessage::Skipped(file_path, reason),
+                        Err(ProcessingError::Error(file_path, error_msg)) => ResultMessage::Error(file_path, error_msg),
                     };
 
                     if result_sender.send(result_msg).is_err() {
@@ -391,46 +385,50 @@ impl Repository {
         }
     }
 
-    /// Process a single file through the File processing logic
-    fn process_single_file(
-        file_path: &str,
+    fn process_single_file_info(
+        file_info: FileInfo,
         repo_path: &str,
         max_file_size: usize,
     ) -> Result<FileProcessingResult, ProcessingError> {
+        let file_path = file_info.path().to_string();
+        
         // Construct full file path
         let full_path = if file_path.starts_with(repo_path) {
-            file_path.to_string()
+            file_path.clone()
         } else {
             format!("{}/{}", repo_path, file_path)
         };
 
         // Check file size
         let metadata = std::fs::metadata(&full_path)
-            .map_err(|e| ProcessingError::Error(format!("Failed to read metadata: {}", e)))?;
+            .map_err(|e| ProcessingError::Error(
+                file_path.clone(), 
+                format!("Failed to read metadata: {}", e)
+            ))?;
         
         if metadata.len() as usize > max_file_size {
-            return Err(ProcessingError::Skipped(format!("File too large: {} bytes", metadata.len())));
+            return Err(ProcessingError::Skipped(
+                file_path.clone(), 
+                format!("File too large: {} bytes", metadata.len())
+            ));
         }
 
         // Read file content
         let content = std::fs::read_to_string(&full_path)
-            .map_err(|e| ProcessingError::Error(format!("Failed to read file: {}", e)))?;
+            .map_err(|e| ProcessingError::Error(
+                file_path.clone(), 
+                format!("Failed to read file: {}", e)
+            ))?;
 
-        // Use the file processing logic
-        let file = File::new(file_path.to_string(), content);
-        file.process().map_err(|e| ProcessingError::Error(e.to_string()))
+        process_file_info(file_info, &content)
+            .map_err(|e| ProcessingError::Error(file_path, e.to_string()))
     }
 
-    /// Check if a file should be processed based on configuration
-    fn should_process_file(&self, file_path: &str, config: &IndexingConfig) -> bool {
-        // Check file extension
-        let path_buf = PathBuf::from(file_path);
-        if let Some(extension) = path_buf.extension().and_then(|ext| ext.to_str()) {
-            if !config.file_extensions.iter().any(|ext| ext == extension) {
-                return false;
-            }
-        } else {
-            return false; // Skip files without extensions
+    fn should_process_file_info(&self, file_info: &FileInfo, config: &IndexingConfig) -> bool {
+        let extension = file_info.extension();
+        
+        if !config.file_extensions.iter().any(|ext| ext == extension) {
+            return false;
         }
 
         // Additional filtering could be added here
@@ -443,6 +441,6 @@ impl Repository {
 /// Internal error types for file processing
 #[derive(Debug)]
 enum ProcessingError {
-    Skipped(String),
-    Error(String),
+    Skipped(String, String), // file_path, reason
+    Error(String, String),   // file_path, error_message
 }

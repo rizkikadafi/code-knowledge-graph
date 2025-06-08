@@ -1,12 +1,12 @@
-
 use parser_core::{
-    parser::{detect_language_from_path, GenericParser, LanguageParser, SupportedLanguage},
+    parser::{detect_language_from_extension, GenericParser, LanguageParser, SupportedLanguage},
     rules::{run_rules, RuleManager},
     ruby::{
         analyzer::RubyAnalyzer,
         definitions::DefinitionInfo,
     },
 };
+use gitalisk_core::repository::gitalisk_repository::FileInfo;
 use anyhow::Result;
 use std::time::{Duration, Instant};
 
@@ -14,19 +14,43 @@ use std::time::{Duration, Instant};
 pub struct File {
     pub path: String,
     pub content: String,
+    /// Pre-computed file extension to avoid duplicate parsing
+    pub extension: String,
 }
 
 impl File {
     /// Create a new File with the given path and content
     pub fn new(path: String, content: String) -> Self {
-        Self { path, content }
+        let extension = std::path::Path::new(&path)
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or("unknown")
+            .to_string();
+            
+        Self { path, content, extension }
+    }
+
+    /// Create a new File from FileInfo with pre-computed metadata
+    pub fn from_file_info(file_info: FileInfo, content: String) -> Self {
+        Self {
+            path: file_info.path,
+            content,
+            extension: file_info.extension,
+        }
     }
 
     /// Create a new File with empty content (for lazy loading)
     pub fn new_empty(path: String) -> Self {
+        let extension = std::path::Path::new(&path)
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or("unknown")
+            .to_string();
+            
         Self {
             path,
             content: String::new(),
+            extension,
         }
     }
 
@@ -40,6 +64,11 @@ impl File {
         &self.content
     }
 
+    /// Get the file extension
+    pub fn extension(&self) -> &str {
+        &self.extension
+    }
+
     /// Set the file content
     pub fn set_content(&mut self, content: String) {
         self.content = content;
@@ -49,8 +78,8 @@ impl File {
     pub fn process(&self) -> Result<FileProcessingResult> {
         let start_time = Instant::now();
 
-        // 1. Detect language
-        let language = detect_language_from_path(&self.path)
+        // 1. Detect language using pre-computed extension (avoids duplicate parsing)
+        let language = detect_language_from_extension(&self.extension)
             .map_err(|e| anyhow::anyhow!("Failed to detect language for '{}': {}", self.path, e))?;
 
         // For now, only process Ruby files
@@ -144,7 +173,13 @@ pub struct ProcessingStats {
     pub definitions_count: usize,
 }
 
-/// Process a file from its content
+/// Process a file from its content with pre-computed file info
+pub fn process_file_info(file_info: FileInfo, content: &str) -> Result<FileProcessingResult> {
+    let file = File::from_file_info(file_info, content.to_string());
+    file.process()
+}
+
+/// Process a file from its content (legacy method)
 pub fn process_file_content(file_path: &str, content: &str) -> Result<FileProcessingResult> {
     let file = File::new(file_path.to_string(), content.to_string());
     file.process()
