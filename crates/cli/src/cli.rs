@@ -93,16 +93,20 @@ pub fn run_indexing(workspace_path: PathBuf, threads: usize) -> Result<()> {
     let mut total_files_skipped = 0;
     let mut total_files_errored = 0;
     let mut total_errors = Vec::new();
+    let mut repositories_processed = 0;
     
     for (index, gitalisk_repo) in gitalisk_repos.into_iter().enumerate() {
-        println!("\n📖 Processing repository {}/{}: {}", index + 1, repo_count, gitalisk_repo.path);
+        let repo_progress = (index + 1) as f64 / repo_count as f64 * 100.0;
+        println!("\n📖 Processing repository {}/{} ({:.1}%): {}", 
+            index + 1, repo_count, repo_progress, gitalisk_repo.path);
         
         // Create Repository wrapper
         let mut repository = Repository::new(gitalisk_repo);
         
         // Discover files in the repository
+        println!("  🔍 Discovering files...");
         if let Err(e) = repository.discover_files(&config) {
-            eprintln!("❌ Failed to discover files in repository '{}': {}", repository.name, e);
+            eprintln!("  ❌ Failed to discover files in repository '{}': {}", repository.name, e);
             continue;
         }
         
@@ -110,24 +114,34 @@ pub fn run_indexing(workspace_path: PathBuf, threads: usize) -> Result<()> {
         
         if repository.files.is_empty() {
             println!("  ⏭️ Skipping repository (no files to process)");
+            repositories_processed += 1;
             continue;
         }
         
         // Index the repository
+        println!("  🚀 Starting indexing with {} worker threads...", 
+            if config.worker_threads == 0 { num_cpus::get() } else { config.worker_threads });
+        
         match repository.index_repository(&config) {
             Ok(result) => {
-                println!("  ✅ Completed: {} processed, {} skipped, {} errors in {:?}", 
+                repositories_processed += 1;
+                println!("  ✅ Completed repository {}/{}: {} processed, {} skipped, {} errors in {:?}", 
+                    repositories_processed,
+                    repo_count,
                     result.total_files_processed,
                     result.total_files_skipped, 
                     result.total_files_errored,
                     result.total_processing_time
                 );
                 
-                // Log errors if any
+                // Log errors if any (limit to first 5 to avoid spam)
                 if !result.errors.is_empty() {
-                    println!("  ⚠️ Errors encountered:");
-                    for (file_path, error_msg) in &result.errors {
+                    println!("  ⚠️ Errors encountered ({} total):", result.errors.len());
+                    for (file_path, error_msg) in result.errors.iter().take(5) {
                         println!("    • {}: {}", file_path, error_msg);
+                    }
+                    if result.errors.len() > 5 {
+                        println!("    • ... and {} more errors", result.errors.len() - 5);
                     }
                 }
                 
@@ -136,6 +150,11 @@ pub fn run_indexing(workspace_path: PathBuf, threads: usize) -> Result<()> {
                 total_files_skipped += result.total_files_skipped;
                 total_files_errored += result.total_files_errored;
                 total_errors.extend(result.errors);
+                
+                // Show overall progress
+                let overall_progress = repositories_processed as f64 / repo_count as f64 * 100.0;
+                println!("  📊 Overall progress: {:.1}% ({}/{} repositories completed)", 
+                    overall_progress, repositories_processed, repo_count);
             }
             Err(e) => {
                 eprintln!("  ❌ Failed to index repository '{}': {}", repository.name, e);

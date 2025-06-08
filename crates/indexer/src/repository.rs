@@ -1,7 +1,8 @@
 use std::path::PathBuf;
 use std::thread;
 use std::time::{Duration, Instant};
-use crossbeam_channel::{bounded, Receiver, Sender};
+use std::sync::{Arc, Mutex};
+use crossbeam_channel::{bounded, Receiver, Sender, RecvTimeoutError};
 use log::{debug, error, info, warn};
 use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
 // Simplified imports - file processing is now handled by the File module
@@ -10,8 +11,42 @@ use crate::file::File;
 
 // Constants for channel capacity and threading
 const DEFAULT_WORKER_THREADS: usize = 8;
-const WORK_QUEUE_CAPACITY: usize = 1000;
-const RESULT_QUEUE_CAPACITY: usize = 1000;
+const WORK_QUEUE_CAPACITY: usize = 10000; // Increased capacity
+const RESULT_QUEUE_CAPACITY: usize = 10000; // Increased capacity
+const PROGRESS_UPDATE_INTERVAL: usize = 50; // Update progress every 50 files
+const RESULT_TIMEOUT_SECS: u64 = 30; // Timeout for result collection
+
+/// Progress tracking for repository indexing
+#[derive(Debug, Clone)]
+pub struct IndexingProgress {
+    pub total_files: usize,
+    pub processed: usize,
+    pub skipped: usize,
+    pub errored: usize,
+}
+
+impl IndexingProgress {
+    pub fn new(total_files: usize) -> Self {
+        Self {
+            total_files,
+            processed: 0,
+            skipped: 0,
+            errored: 0,
+        }
+    }
+
+    pub fn completed(&self) -> usize {
+        self.processed + self.skipped + self.errored
+    }
+
+    pub fn progress_percentage(&self) -> f64 {
+        if self.total_files == 0 {
+            100.0
+        } else {
+            (self.completed() as f64 / self.total_files as f64) * 100.0
+        }
+    }
+}
 
 /// Core repository structure that manages file discovery and parallel processing
 #[derive(Debug, Clone)]
@@ -173,15 +208,19 @@ impl Repository {
             config.worker_threads
         };
 
-        info!("Processing {} files using {} worker threads", self.files.len(), worker_count);
+        let total_files = self.files.len();
+        info!("Processing {} files using {} worker threads", total_files, worker_count);
+
+        // Create progress tracker
+        let progress = Arc::new(Mutex::new(IndexingProgress::new(total_files)));
 
         // Create channels for work distribution and result collection
-        let (work_sender, work_receiver) = bounded::<WorkMessage>(WORK_QUEUE_CAPACITY);
+        let (work_sender, work_receiver) = bounded::<WorkMessage>(WORK_QUEUE_CAPACITY.max(total_files));
         let (result_sender, result_receiver) = bounded::<ResultMessage>(RESULT_QUEUE_CAPACITY);
 
         // Spawn feeder thread to distribute work
         let files_to_process: Vec<String> = self.files.iter().map(|f| f.path().to_string()).collect();
-        let feeder_work_sender = work_sender.clone();
+        let feeder_work_sender = work_sender;
         let feeder_handle = thread::spawn(move || {
             info!("Feeder thread started, distributing {} files", files_to_process.len());
             for file_path in files_to_process {
@@ -214,41 +253,124 @@ impl Repository {
         drop(work_receiver);
         drop(result_sender);
 
-        // Collect results
+        // Collect results with progress tracking
         let mut file_results = Vec::new();
         let mut total_files_processed = 0;
         let mut total_files_skipped = 0;
         let mut total_files_errored = 0;
         let mut errors = Vec::new();
+        let mut messages_received = 0;
 
-        for result_msg in result_receiver {
-            match result_msg {
-                ResultMessage::Success(file_result) => {
-                    total_files_processed += 1;
-                    file_results.push(file_result);
+        // Use timeout-based result collection to prevent hanging
+        loop {
+            let timeout = Duration::from_secs(RESULT_TIMEOUT_SECS);
+            match result_receiver.recv_timeout(timeout) {
+                Ok(result_msg) => {
+                    messages_received += 1;
+                    
+                    // Update progress
+                    {
+                        let mut prog = progress.lock().unwrap();
+                        match &result_msg {
+                            ResultMessage::Success(_) => {
+                                prog.processed += 1;
+                                total_files_processed += 1;
+                            }
+                            ResultMessage::Skipped(_, _) => {
+                                prog.skipped += 1;
+                                total_files_skipped += 1;
+                            }
+                            ResultMessage::Error(_, _) => {
+                                prog.errored += 1;
+                                total_files_errored += 1;
+                            }
+                        }
+
+                        // Log progress every PROGRESS_UPDATE_INTERVAL messages
+                        if messages_received % PROGRESS_UPDATE_INTERVAL == 0 {
+                            info!(
+                                "🔄 Progress: {:.1}% ({}/{} files) - {} processed, {} skipped, {} errors",
+                                prog.progress_percentage(),
+                                prog.completed(),
+                                prog.total_files,
+                                prog.processed,
+                                prog.skipped,
+                                prog.errored
+                            );
+                        }
+                    }
+
+                    // Process the result
+                    match result_msg {
+                        ResultMessage::Success(file_result) => {
+                            file_results.push(file_result);
+                        }
+                        ResultMessage::Skipped(file_path, reason) => {
+                            debug!("Skipped {}: {}", file_path, reason);
+                        }
+                        ResultMessage::Error(file_path, error_msg) => {
+                            errors.push((file_path.clone(), error_msg.clone()));
+                            error!("Error processing {}: {}", file_path, error_msg);
+                        }
+                    }
+
+                    // Check if we've processed all files
+                    if messages_received >= total_files {
+                        info!("All {} files processed, finishing result collection", total_files);
+                        break;
+                    }
                 }
-                ResultMessage::Skipped(file_path, reason) => {
-                    total_files_skipped += 1;
-                    debug!("Skipped {}: {}", file_path, reason);
+                Err(RecvTimeoutError::Timeout) => {
+                    warn!(
+                        "Result collection timeout after {}s. Received {}/{} messages. Checking if workers are still alive...",
+                        RESULT_TIMEOUT_SECS, messages_received, total_files
+                    );
+                    
+                    // Check if any worker threads are still running
+                    let mut active_workers = 0;
+                    for handle in &worker_handles {
+                        if !handle.is_finished() {
+                            active_workers += 1;
+                        }
+                    }
+                    
+                    if active_workers == 0 {
+                        warn!("No active workers remaining, breaking from result collection");
+                        break;
+                    } else {
+                        info!("{} workers still active, continuing to wait...", active_workers);
+                    }
                 }
-                ResultMessage::Error(file_path, error_msg) => {
-                    total_files_errored += 1;
-                    errors.push((file_path.clone(), error_msg.clone()));
-                    error!("Error processing {}: {}", file_path, error_msg);
+                Err(RecvTimeoutError::Disconnected) => {
+                    info!("Result channel closed, all workers finished");
+                    break;
                 }
             }
         }
 
         // Wait for all threads to complete
+        info!("Waiting for feeder thread to complete...");
         feeder_handle.join().map_err(|_| "Feeder thread panicked")?;
-        for handle in worker_handles {
-            handle.join().map_err(|_| "Worker thread panicked")?;
+        
+        info!("Waiting for {} worker threads to complete...", worker_handles.len());
+        for (i, handle) in worker_handles.into_iter().enumerate() {
+            handle.join().map_err(|_| format!("Worker thread {} panicked", i))?;
         }
 
         let total_processing_time = start_time.elapsed();
+        
+        // Final progress report
+        let final_progress = progress.lock().unwrap();
         info!(
-            "Repository indexing completed for '{}' in {:?}. Processed: {}, Skipped: {}, Errors: {}",
-            self.name, total_processing_time, total_files_processed, total_files_skipped, total_files_errored
+            "✅ Repository indexing completed for '{}' in {:?}",
+            self.name, total_processing_time
+        );
+        info!(
+            "📊 Final results: {:.1}% complete - {} processed, {} skipped, {} errors",
+            final_progress.progress_percentage(),
+            final_progress.processed,
+            final_progress.skipped,
+            final_progress.errored
         );
 
         Ok(RepositoryIndexingResult {

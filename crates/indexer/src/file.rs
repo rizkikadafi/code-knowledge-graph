@@ -95,8 +95,6 @@ impl File {
 
         let total_time = start_time.elapsed();
         let definitions_count = analysis_result.definitions.len();
-        
-        info!("Processed file: {}", self.path);
 
         Ok(FileProcessingResult {
             file_path: self.path.clone(),
