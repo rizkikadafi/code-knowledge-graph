@@ -1,0 +1,167 @@
+use clap::{Parser, Subcommand};
+use std::path::PathBuf;
+use std::time::Instant;
+use anyhow::Result;
+use gitalisk_core::workspace::gitalisk_workspace::CoreGitaliskWorkspace;
+use indexer::repository::{Repository, IndexingConfig};
+
+#[derive(Parser, Debug)]
+#[command(
+    name = "knowledge-graph",
+    author = "GitLab Inc.",
+    version = "0.1.0",
+    about = "GitLab Knowledge Graph",
+    long_about = "Creates a structured, queryable representation of code repositories."
+)]
+pub struct Cli {
+    #[command(subcommand)]
+    pub command: Commands,
+}
+
+impl Cli {
+    pub fn parse_args() -> Self {
+        Self::parse()
+    }
+}
+
+#[derive(Subcommand, Debug)]
+pub enum Commands {
+    /// Index repositories in a workspace
+    Index {
+        /// Directory to scan for repositories
+        #[arg(default_value = ".")]
+        workspace_path: PathBuf,
+
+        /// Number of worker threads (0 means auto-detect based on CPU cores)
+        #[arg(short, long, default_value_t = 0)]
+        threads: usize,
+
+        /// Enable verbose logging
+        #[arg(short, long)]
+        verbose: bool,
+    },
+}
+
+pub fn run_indexing(workspace_path: PathBuf, threads: usize) -> Result<()> {
+    let start_time = Instant::now();
+    println!("🚀 Starting knowledge graph indexing...");
+    println!("📂 Workspace: {}", workspace_path.display());
+    println!("🧵 Threads: {}", if threads == 0 { num_cpus::get() } else { threads });
+    
+    // Convert PathBuf to String for gitalisk
+    let workspace_path_str = workspace_path
+        .to_str()
+        .ok_or_else(|| anyhow::anyhow!("Invalid workspace path: contains non-UTF8 characters"))?;
+    
+    // Create gitalisk workspace
+    println!("🔍 Discovering repositories...");
+    let gitalisk_workspace = CoreGitaliskWorkspace::new(workspace_path_str.to_string());
+    
+    // Discover repositories in the workspace
+    let gitalisk_repos = gitalisk_workspace.index_repositories()
+        .map_err(|e| anyhow::anyhow!("Failed to discover repositories: {}", e))?;
+    
+    let repo_count = gitalisk_repos.len();
+    println!("📚 Found {} repositories", repo_count);
+    
+    if repo_count == 0 {
+        println!("ℹ️ No repositories found in workspace");
+        return Ok(());
+    }
+    
+    // Configure indexing
+    let config = IndexingConfig {
+        worker_threads: threads,
+        file_extensions: vec![
+            "rb".to_string(),
+            "rake".to_string(),
+            "gemspec".to_string(),
+            "rbw".to_string(),
+        ],
+        max_file_size: 5_000_000, // 5MB
+        respect_gitignore: true,
+    };
+    
+    println!("⚙️ Indexing configuration:");
+    println!("  • Worker threads: {}", if config.worker_threads == 0 { num_cpus::get() } else { config.worker_threads });
+    println!("  • File extensions: {}", config.file_extensions.join(", "));
+    println!("  • Max file size: {} MB", config.max_file_size / 1_000_000);
+    println!("  • Respect .gitignore: {}", config.respect_gitignore);
+    
+    // Process each repository
+    let mut total_files_processed = 0;
+    let mut total_files_skipped = 0;
+    let mut total_files_errored = 0;
+    let mut total_errors = Vec::new();
+    
+    for (index, gitalisk_repo) in gitalisk_repos.into_iter().enumerate() {
+        println!("\n📖 Processing repository {}/{}: {}", index + 1, repo_count, gitalisk_repo.path);
+        
+        // Create Repository wrapper
+        let mut repository = Repository::new(gitalisk_repo);
+        
+        // Discover files in the repository
+        if let Err(e) = repository.discover_files(&config) {
+            eprintln!("❌ Failed to discover files in repository '{}': {}", repository.name, e);
+            continue;
+        }
+        
+        println!("  📄 Found {} files to process", repository.files.len());
+        
+        if repository.files.is_empty() {
+            println!("  ⏭️ Skipping repository (no files to process)");
+            continue;
+        }
+        
+        // Index the repository
+        match repository.index_repository(&config) {
+            Ok(result) => {
+                println!("  ✅ Completed: {} processed, {} skipped, {} errors in {:?}", 
+                    result.total_files_processed,
+                    result.total_files_skipped, 
+                    result.total_files_errored,
+                    result.total_processing_time
+                );
+                
+                // Log errors if any
+                if !result.errors.is_empty() {
+                    println!("  ⚠️ Errors encountered:");
+                    for (file_path, error_msg) in &result.errors {
+                        println!("    • {}: {}", file_path, error_msg);
+                    }
+                }
+                
+                // Accumulate totals
+                total_files_processed += result.total_files_processed;
+                total_files_skipped += result.total_files_skipped;
+                total_files_errored += result.total_files_errored;
+                total_errors.extend(result.errors);
+            }
+            Err(e) => {
+                eprintln!("  ❌ Failed to index repository '{}': {}", repository.name, e);
+                continue;
+            }
+        }
+    }
+    
+    // Print final summary
+    let total_time = start_time.elapsed();
+    println!("\n🎉 Indexing completed in {:?}", total_time);
+    println!("📊 Summary:");
+    println!("  • Repositories processed: {}", repo_count);
+    println!("  • Files processed: {}", total_files_processed);
+    println!("  • Files skipped: {}", total_files_skipped);
+    println!("  • Files with errors: {}", total_files_errored);
+    
+    if !total_errors.is_empty() && total_errors.len() <= 10 {
+        println!("  • Recent errors:");
+        for (file_path, error_msg) in total_errors.iter().take(10) {
+            println!("    • {}: {}", file_path, error_msg);
+        }
+        if total_errors.len() > 10 {
+            println!("    • ... and {} more errors", total_errors.len() - 10);
+        }
+    }
+    
+    Ok(())
+}

@@ -8,3 +8,9 @@ path = "src/lib.rs"
 
 [dependencies]
 parser-core = { workspace = true }
+gitalisk-core = { workspace = true }
+anyhow = { workspace = true }
+crossbeam-channel = { workspace = true }
+log = { workspace = true }
+num_cpus = { workspace = true }
+
