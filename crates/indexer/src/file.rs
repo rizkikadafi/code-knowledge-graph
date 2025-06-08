@@ -143,6 +143,7 @@ impl File {
 }
 
 /// Result of processing a single file using Ruby analyzer
+#[derive(Clone)]
 pub struct FileProcessingResult {
     /// File path
     pub file_path: String,

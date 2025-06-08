@@ -10,10 +10,11 @@ fn main() -> anyhow::Result<()> {
         Commands::Index {
             workspace_path,
             threads,
+            output,
             verbose,
         } => {
             init_logging(verbose);
-            run_indexing(workspace_path, threads)
+            run_indexing(workspace_path, threads, output)
         }
     }
 }

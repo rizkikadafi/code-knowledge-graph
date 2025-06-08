@@ -36,22 +36,35 @@ pub enum Commands {
         #[arg(short, long, default_value_t = 0)]
         threads: usize,
 
+        /// Output directory for Parquet files
+        #[arg(short, long, default_value = "./output")]
+        output: PathBuf,
+
         /// Enable verbose logging
         #[arg(short, long)]
         verbose: bool,
     },
 }
 
-pub fn run_indexing(workspace_path: PathBuf, threads: usize) -> Result<()> {
+pub fn run_indexing(workspace_path: PathBuf, threads: usize, output_path: PathBuf) -> Result<()> {
     let start_time = Instant::now();
     println!("🚀 Starting knowledge graph indexing...");
     println!("📂 Workspace: {}", workspace_path.display());
+    println!("📁 Output: {}", output_path.display());
     println!("🧵 Threads: {}", if threads == 0 { num_cpus::get() } else { threads });
     
-    // Convert PathBuf to String for gitalisk
+    // Convert PathBuf to String for gitalisk and output path
     let workspace_path_str = workspace_path
         .to_str()
         .ok_or_else(|| anyhow::anyhow!("Invalid workspace path: contains non-UTF8 characters"))?;
+    
+    let _output_path_str = output_path
+        .to_str()
+        .ok_or_else(|| anyhow::anyhow!("Invalid output path: contains non-UTF8 characters"))?;
+    
+    // Create output directory if it doesn't exist
+    std::fs::create_dir_all(&output_path)
+        .map_err(|e| anyhow::anyhow!("Failed to create output directory: {}", e))?;
     
     // Create gitalisk workspace
     println!("🔍 Discovering repositories...");
@@ -103,26 +116,16 @@ pub fn run_indexing(workspace_path: PathBuf, threads: usize) -> Result<()> {
         // Create Repository wrapper
         let mut repository = Repository::new(gitalisk_repo);
         
-        // Discover files in the repository
-        println!("  🔍 Discovering files...");
-        if let Err(e) = repository.discover_files(&config) {
-            eprintln!("  ❌ Failed to discover files in repository '{}': {}", repository.name, e);
-            continue;
-        }
+        // Create output directory for this repository
+        let repo_output_dir = output_path.join(&repository.name);
+        let repo_output_str = repo_output_dir
+            .to_str()
+            .ok_or_else(|| anyhow::anyhow!("Invalid repository output path"))?;
         
-        println!("  📄 Found {} files to process", repository.files.len());
+        // Process repository: discover, index, analyze, and write to Parquet
+        println!("  🚀 Starting full processing (discover → index → analyze → write)...");
         
-        if repository.files.is_empty() {
-            println!("  ⏭️ Skipping repository (no files to process)");
-            repositories_processed += 1;
-            continue;
-        }
-        
-        // Index the repository
-        println!("  🚀 Starting indexing with {} worker threads...", 
-            if config.worker_threads == 0 { num_cpus::get() } else { config.worker_threads });
-        
-        match repository.index_repository(&config) {
+        match repository.process_repository_full(&config, repo_output_str) {
             Ok(result) => {
                 repositories_processed += 1;
                 println!("  ✅ Completed repository {}/{}: {} processed, {} skipped, {} errors in {:?}", 
@@ -133,6 +136,22 @@ pub fn run_indexing(workspace_path: PathBuf, threads: usize) -> Result<()> {
                     result.total_files_errored,
                     result.total_processing_time
                 );
+                
+                // Show analysis and writer results if available
+                if let Some(ref graph_data) = result.graph_data {
+                    println!("  📊 Graph data: {} files, {} definitions, {} relationships", 
+                        graph_data.file_nodes.len(),
+                        graph_data.definition_nodes.len(),
+                        graph_data.file_definition_relationships.len()
+                    );
+                }
+                
+                if let Some(ref writer_result) = result.writer_result {
+                    println!("  📁 Parquet files: {} files written to {}", 
+                        writer_result.files_written.len(),
+                        repo_output_dir.display()
+                    );
+                }
                 
                 // Log errors if any (limit to first 5 to avoid spam)
                 if !result.errors.is_empty() {

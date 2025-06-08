@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+
 use std::thread;
 use std::time::{Duration, Instant};
 use std::sync::Arc;
@@ -7,8 +7,10 @@ use log::{debug, error, info, warn};
 use gitalisk_core::repository::gitalisk_repository::{CoreGitaliskRepository, FileInfo};
 // Simplified imports - file processing is now handled by the File module
 
-use crate::file::{File, process_file_info};
+use crate::file::process_file_info;
 use crate::stats::IndexingStats;
+use crate::analysis::{AnalysisService, GraphData};
+use crate::writer::{WriterService, WriterResult};
 
 // Constants for channel capacity and threading
 const DEFAULT_WORKER_THREADS: usize = 8;
@@ -72,6 +74,8 @@ pub struct RepositoryIndexingResult {
     pub total_files_errored: usize,
     pub total_processing_time: Duration,
     pub errors: Vec<(String, String)>, // (file_path, error_message)
+    pub graph_data: Option<GraphData>,
+    pub writer_result: Option<WriterResult>,
 }
 
 /// Internal messages for worker communication
@@ -163,6 +167,8 @@ impl Repository {
                 total_files_errored: 0,
                 total_processing_time: start_time.elapsed(),
                 errors: Vec::new(),
+                graph_data: None,
+                writer_result: None,
             });
         }
 
@@ -354,7 +360,72 @@ impl Repository {
             total_files_errored,
             total_processing_time,
             errors,
+            graph_data: None,
+            writer_result: None,
         })
+    }
+
+    /// Analyze processed files and write graph data to Parquet files
+    pub fn analyze_and_write_graph_data(
+        &self,
+        indexing_result: &mut RepositoryIndexingResult,
+        output_directory: &str,
+    ) -> Result<(), String> {
+        info!("Starting analysis and writing phase for repository: {}", self.name);
+        let start_time = Instant::now();
+
+        // Create analysis service
+        let analysis_service = AnalysisService::new(self.name.clone(), self.gitalisk_repo.path.clone());
+        
+        // Analyze the file processing results to create graph data
+        let graph_data = analysis_service.analyze_results(
+            indexing_result.file_results.clone(),
+        ).map_err(|e| format!("Analysis failed: {}", e))?;
+
+        info!(
+            "Analysis completed: {} files, {} definitions, {} relationships",
+            graph_data.file_nodes.len(),
+            graph_data.definition_nodes.len(),
+            graph_data.file_definition_relationships.len()
+        );
+
+        // Create writer service and write parquet files
+        let writer_service = WriterService::new(output_directory)
+            .map_err(|e| format!("Failed to create writer service: {}", e))?;
+
+        let writer_result = writer_service.write_graph_data(&graph_data)
+            .map_err(|e| format!("Writing failed: {}", e))?;
+
+        let analysis_duration = start_time.elapsed();
+        info!(
+            "✅ Analysis and writing completed in {:?}. Parquet files created: {}",
+            analysis_duration,
+            writer_result.files_written.len()
+        );
+
+        // Update the indexing result with the analysis and writer results
+        indexing_result.graph_data = Some(graph_data);
+        indexing_result.writer_result = Some(writer_result);
+
+        Ok(())
+    }
+
+    /// Full repository processing pipeline: discover, index, analyze, and write
+    pub fn process_repository_full(
+        &mut self,
+        config: &IndexingConfig,
+        output_directory: &str,
+    ) -> Result<RepositoryIndexingResult, String> {
+        // Step 1: Discover files
+        self.discover_files(config)?;
+
+        // Step 2: Index repository (parse and process files)
+        let mut indexing_result = self.index_repository(config)?;
+
+        // Step 3: Analyze and write graph data to Parquet files
+        self.analyze_and_write_graph_data(&mut indexing_result, output_directory)?;
+
+        Ok(indexing_result)
     }
 
     /// Worker thread task for processing files with FileInfo
