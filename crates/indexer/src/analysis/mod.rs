@@ -185,6 +185,7 @@ impl AnalysisService {
 
         // Track created directories and merged definitions
         let mut created_directories = HashSet::new();
+        let mut created_dir_relationships = HashSet::new();
         let mut merged_definitions = HashMap::new();
 
         for file_result in file_results {
@@ -194,16 +195,20 @@ impl AnalysisService {
                 &mut directory_nodes,
                 &mut directory_relationships,
                 &mut created_directories,
+                &mut created_dir_relationships,
             )?;
 
             // Create file node
             let file_node = self.filesystem_analyzer.create_file_node(&file_result)?;
             
-            // Create directory-to-file relationship
+            // Store the relative path before moving file_node
+            let relative_file_path = file_node.path.clone();
+            
+            // Create directory-to-file relationship using the same relative path as the FileNode
             if let Some(parent_dir) = self.filesystem_analyzer.get_parent_directory(&file_result.file_path) {
                 directory_relationships.push(DirectoryRelationship {
                     from_path: parent_dir,
-                    to_path: file_result.file_path.clone(),
+                    to_path: relative_file_path.clone(),
                     relationship_type: "DIR_CONTAINS_FILE".to_string(),
                 });
             }
@@ -212,8 +217,10 @@ impl AnalysisService {
 
             // Process definitions from this file (currently Ruby-specific)
             if file_result.is_supported {
+                // Pass the relative path to ensure consistency with FileNode primary keys
                 self.ruby_analyzer.process_definitions(
                     &file_result,
+                    &relative_file_path,
                     &mut merged_definitions,
                     &mut file_definition_relationships,
                 )?;

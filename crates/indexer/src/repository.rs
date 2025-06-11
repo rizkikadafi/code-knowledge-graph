@@ -1,4 +1,16 @@
-
+// ██╗  ██╗███╗   ██╗ ██████╗ ██╗    ██╗██╗     ███████╗██████╗  ██████╗ ███████╗
+// ██║ ██╔╝████╗  ██║██╔═══██╗██║    ██║██║     ██╔════╝██╔══██╗██╔════╝ ██╔════╝
+// █████╔╝ ██╔██╗ ██║██║   ██║██║ █╗ ██║██║     █████╗  ██║  ██║██║  ███╗█████╗  
+// ██╔═██╗ ██║╚██╗██║██║   ██║██║███╗██║██║     ██╔══╝  ██║  ██║██║   ██║██╔══╝  
+// ██║  ██╗██║ ╚████║╚██████╔╝╚███╔███╔╝███████╗███████╗██████╔╝╚██████╔╝███████╗
+// ╚═╝  ╚═╝╚═╝  ╚═══╝ ╚═════╝  ╚══╝╚══╝ ╚══════╝╚══════╝╚═════╝  ╚═════╝ ╚══════╝
+//                                                                                
+//  ██████╗ ██████╗  █████╗ ██████╗ ██╗  ██╗                                     
+// ██╔════╝ ██╔══██╗██╔══██╗██╔══██╗██║  ██║                                     
+// ██║  ███╗██████╔╝███████║██████╔╝███████║                                     
+// ██║   ██║██╔══██╗██╔══██║██╔═══╝ ██╔══██║                                     
+// ╚██████╔╝██║  ██║██║  ██║██║     ██║  ██║                                     
+//  ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝     ╚═╝  ╚═╝                                     
 use std::thread;
 use std::time::{Duration, Instant};
 use std::sync::Arc;
@@ -11,6 +23,8 @@ use crate::file::process_file_info;
 use crate::stats::IndexingStats;
 use crate::analysis::{AnalysisService, GraphData};
 use crate::writer::{WriterService, WriterResult};
+use crate::database::{KuzuConnection, SchemaManager, DatabaseConfig};
+
 
 // Constants for channel capacity and threading
 const DEFAULT_WORKER_THREADS: usize = 8;
@@ -76,6 +90,8 @@ pub struct RepositoryIndexingResult {
     pub errors: Vec<(String, String)>, // (file_path, error_message)
     pub graph_data: Option<GraphData>,
     pub writer_result: Option<WriterResult>,
+    pub database_path: Option<String>,
+    pub database_loaded: bool,
 }
 
 /// Internal messages for worker communication
@@ -169,6 +185,8 @@ impl Repository {
                 errors: Vec::new(),
                 graph_data: None,
                 writer_result: None,
+                database_path: None,
+                database_loaded: false,
             });
         }
 
@@ -362,14 +380,17 @@ impl Repository {
             errors,
             graph_data: None,
             writer_result: None,
+            database_path: None,
+            database_loaded: false,
         })
     }
 
-    /// Analyze processed files and write graph data to Parquet files
+    /// Analyze processed files, write graph data to Parquet files, and load into Kuzu database
     pub fn analyze_and_write_graph_data(
         &self,
         indexing_result: &mut RepositoryIndexingResult,
         output_directory: &str,
+        database_path: Option<&str>,
     ) -> Result<(), String> {
         info!("Starting analysis and writing phase for repository: {}", self.name);
         let start_time = Instant::now();
@@ -407,6 +428,25 @@ impl Repository {
         indexing_result.graph_data = Some(graph_data);
         indexing_result.writer_result = Some(writer_result);
 
+        // Load data into Kuzu database if database path is provided
+        if let Some(db_path) = database_path {
+            info!("Loading graph data into Kuzu database at: {}", db_path);
+            match self.load_into_database(output_directory, db_path) {
+                Ok(_) => {
+                    info!("✅ Successfully loaded graph data into Kuzu database");
+                    indexing_result.database_path = Some(db_path.to_string());
+                    indexing_result.database_loaded = true;
+                }
+                Err(e) => {
+                    warn!("⚠️ Failed to load graph data into database: {}", e);
+                    indexing_result.database_path = Some(db_path.to_string());
+                    indexing_result.database_loaded = false;
+                    // Note: We don't return an error here to avoid breaking the entire pipeline
+                    // The Parquet files are still successfully created
+                }
+            }
+        }
+
         Ok(())
     }
 
@@ -416,16 +456,66 @@ impl Repository {
         config: &IndexingConfig,
         output_directory: &str,
     ) -> Result<RepositoryIndexingResult, String> {
+        self.process_repository_full_with_database(config, output_directory, None)
+    }
+
+    /// Full repository processing pipeline with optional database loading
+    pub fn process_repository_full_with_database(
+        &mut self,
+        config: &IndexingConfig,
+        output_directory: &str,
+        database_path: Option<&str>,
+    ) -> Result<RepositoryIndexingResult, String> {
         // Step 1: Discover files
         self.discover_files(config)?;
 
         // Step 2: Index repository (parse and process files)
         let mut indexing_result = self.index_repository(config)?;
 
-        // Step 3: Analyze and write graph data to Parquet files
-        self.analyze_and_write_graph_data(&mut indexing_result, output_directory)?;
+        // Step 3: Analyze and write graph data to Parquet files and optionally load into database
+        self.analyze_and_write_graph_data(&mut indexing_result, output_directory, database_path)?;
 
         Ok(indexing_result)
+    }
+
+    /// Load Parquet data into Kuzu database
+    fn load_into_database(&self, parquet_directory: &str, database_path: &str) -> Result<(), String> {
+        info!("Initializing Kuzu database and loading graph data...");
+        
+        // Create database configuration
+        let config = DatabaseConfig::new(database_path)
+            .with_buffer_size(512 * 1024 * 1024) // 512MB buffer
+            .with_compression(true);
+            
+        // Create database
+        let database = KuzuConnection::create_database(config)
+            .map_err(|e| format!("Failed to create database: {:?}", e))?;
+            
+        // Create connection manager with reference to database
+        let connection_manager = KuzuConnection::new(&database, database_path.to_string())
+            .map_err(|e| format!("Failed to create database connection: {:?}", e))?;
+        
+        // Create schema manager and initialize schema
+        let schema_manager = SchemaManager::new();
+        schema_manager.initialize_schema(&connection_manager)
+            .map_err(|e| format!("Failed to initialize database schema: {:?}", e))?;
+            
+        // Import graph data from Parquet files
+        schema_manager.import_graph_data(&connection_manager, parquet_directory)
+            .map_err(|e| format!("Failed to import graph data: {:?}", e))?;
+            
+        // Get and log database statistics
+        match schema_manager.get_schema_stats(&connection_manager) {
+            Ok(stats) => {
+                info!("Database loading completed successfully:");
+                info!("{}", stats);
+            }
+            Err(e) => {
+                warn!("Failed to get database statistics: {:?}", e);
+            }
+        }
+        
+        Ok(())
     }
 
     /// Worker thread task for processing files with FileInfo

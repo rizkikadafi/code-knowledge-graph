@@ -1,7 +1,8 @@
-pub mod repository;
-pub mod file;
-pub mod stats;
 pub mod analysis;
+pub mod database;
+pub mod file;
+pub mod repository;
+pub mod stats;
 pub mod writer;
 
 #[cfg(test)]

@@ -2,3 +2,4 @@ target
 report.xml
 .cargo/
 output
+kuzu_db

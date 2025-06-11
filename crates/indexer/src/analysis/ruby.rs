@@ -14,16 +14,17 @@ impl RubyAnalyzer {
     pub fn new() -> Self {
         Self
     }
-
+    
     /// Process definitions from a file result and update the merged definitions map
     pub fn process_definitions(
         &self,
         file_result: &FileProcessingResult,
+        relative_file_path: &str,
         merged_definitions: &mut HashMap<String, (DefinitionNode, RubyFqn)>,
         file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
     ) -> Result<(), String> {
         for definition in &file_result.definitions {
-            if let Some((location, ruby_fqn)) = self.create_definition_location(definition, &file_result.file_path)? {
+            if let Some((location, ruby_fqn)) = self.create_definition_location(definition, relative_file_path)? {
                 let fqn_string = ruby_fqn_to_string(&ruby_fqn);
 
                 // Check if we already have this definition
@@ -31,12 +32,12 @@ impl RubyAnalyzer {
                     if existing_def.definition_type == definition.definition_type {
                         // Same type - this is normal in Ruby (method redefinition, module reopening, etc.)
                         existing_def.add_location(location);
-                        log::debug!("Merged definition '{}' from file '{}'", fqn_string, file_result.file_path);
+                        log::debug!("Merged definition '{}' from file '{}'", fqn_string, relative_file_path);
                     } else {
                         // Different types - this is a true conflict
                         log::warn!(
                             "Conflicting definition types for FQN '{}': existing {:?} vs new {:?} in file '{}'",
-                            fqn_string, existing_def.definition_type, definition.definition_type, file_result.file_path
+                            fqn_string, existing_def.definition_type, definition.definition_type, relative_file_path
                         );
                         // Still add the location for completeness
                         existing_def.add_location(location);
@@ -53,9 +54,9 @@ impl RubyAnalyzer {
                 }
 
                 // Always create file-definition relationship for this specific location
-                // Note: file_result.file_path should already be normalized by FileSystemAnalyzer
+                // Use relative path to match FileNode primary keys
                 file_definition_relationships.push(FileDefinitionRelationship {
-                    file_path: file_result.file_path.clone(),
+                    file_path: relative_file_path.to_string(),
                     definition_fqn: fqn_string,
                     relationship_type: "DEFINES".to_string(),
                 });

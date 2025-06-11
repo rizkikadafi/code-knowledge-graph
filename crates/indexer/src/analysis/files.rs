@@ -27,6 +27,7 @@ impl FileSystemAnalyzer {
         directory_nodes: &mut Vec<DirectoryNode>,
         directory_relationships: &mut Vec<DirectoryRelationship>,
         created_directories: &mut HashSet<String>,
+        created_relationships: &mut HashSet<(String, String)>,
     ) -> Result<(), String> {
         // Convert absolute path to relative path by stripping repository path prefix
         let relative_file_path = self.get_relative_path(file_path);
@@ -56,6 +57,7 @@ impl FileSystemAnalyzer {
                         .to_string_lossy()
                         .to_string();
 
+                    log::debug!("Creating directory node: '{}' (from file: '{}')", current_path, file_path);
                     directory_nodes.push(DirectoryNode {
                         path: current_path.clone(),
                         absolute_path,
@@ -63,15 +65,21 @@ impl FileSystemAnalyzer {
                         name: dir_name,
                     });
                     created_directories.insert(current_path.clone());
+                } else {
+                    log::debug!("Directory already exists: '{}' (from file: '{}')", current_path, file_path);
                 }
 
-                // Create directory-to-directory relationship
+                // Create directory-to-directory relationship if it doesn't already exist
                 if let Some(ref parent) = parent_path {
-                    directory_relationships.push(DirectoryRelationship {
-                        from_path: parent.clone(),
-                        to_path: current_path.clone(),
-                        relationship_type: "DIR_CONTAINS_DIR".to_string(),
-                    });
+                    let rel_tuple = (parent.clone(), current_path.clone());
+                    if !created_relationships.contains(&rel_tuple) {
+                        directory_relationships.push(DirectoryRelationship {
+                            from_path: parent.clone(),
+                            to_path: current_path.clone(),
+                            relationship_type: "DIR_CONTAINS_DIR".to_string(),
+                        });
+                        created_relationships.insert(rel_tuple);
+                    }
                 }
 
                 parent_path = Some(current_path.clone());
