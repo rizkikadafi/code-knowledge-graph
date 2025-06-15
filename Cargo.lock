@@ -333,9 +333,9 @@ dependencies = [
 
 [[package]]
 name = "ast-grep-config"
-version = "0.38.4"
+version = "0.38.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d87b76e500c6429d356f7875d5aeedea7dcbdd430dd073eee676605f978edd3c"
+checksum = "742665858253c18b0db5ee9da5739f1dd617c82b58ec11458644dcafed1c7f1d"
 dependencies = [
  "ast-grep-core",
  "bit-set",
@@ -349,9 +349,9 @@ dependencies = [
 
 [[package]]
 name = "ast-grep-core"
-version = "0.38.4"
+version = "0.38.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fd7c30177b3cd4398f6597be7f57471d8f9f4cccf3a98a1370605d2819509b3d"
+checksum = "506bcd7f8c73ac53af75d0c11a31df48ce0af9bd35b42e9675bc5009cf7d951a"
 dependencies = [
  "bit-set",
  "regex",
@@ -361,9 +361,9 @@ dependencies = [
 
 [[package]]
 name = "ast-grep-language"
-version = "0.38.4"
+version = "0.38.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9151601d640a17788dbbf02c6cc2ebaa9aa04da1aa724075a45c12ff4269a0f8"
+checksum = "17ea9bac30a02aa37de78e38de2f0f2b12072fe005787c8da069db51dd589d00"
 dependencies = [
  "ast-grep-core",
  "ignore",
@@ -1333,8 +1333,10 @@ dependencies = [
  "ast-grep-language",
  "once_cell",
  "paste",
+ "rustc-hash",
  "serde",
  "serde_json",
+ "smallvec",
  "thiserror",
  "toml",
  "tracing",
@@ -1441,6 +1443,12 @@ dependencies = [
  "arrayvec",
  "num-traits",
 ]
+
+[[package]]
+name = "rustc-hash"
+version = "2.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "357703d41365b4b27c590e3ed91eabb1b663f07c4c084095e60cbed4362dff0d"
 
 [[package]]
 name = "rustc_version"
@@ -1864,9 +1872,9 @@ dependencies = [
 
 [[package]]
 name = "tree-sitter-bash"
-version = "0.23.3"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "329a4d48623ac337d42b1df84e81a1c9dbb2946907c102ca72db158c1964a52e"
+checksum = "871b0606e667e98a1237ebdc1b0d7056e0aebfdc3141d12b399865d4cb6ed8a6"
 dependencies = [
  "cc",
  "tree-sitter-language",

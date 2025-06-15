@@ -2,8 +2,8 @@ pub mod connection;
 pub mod schema;
 
 // Re-export main types for easier access
-pub use connection::{KuzuConnection, DatabaseError, DbResult};
-pub use schema::{SchemaManager, NodeTable, RelationshipTable};
+pub use connection::{DatabaseError, DbResult, KuzuConnection};
+pub use schema::{NodeTable, RelationshipTable, SchemaManager};
 
 /// Database configuration options
 #[derive(Debug, Clone)]
@@ -59,4 +59,4 @@ impl DatabaseConfig {
         self.max_db_size = Some(size);
         self
     }
-} 
+}

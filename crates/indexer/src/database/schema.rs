@@ -1,4 +1,4 @@
-use crate::database::{KuzuConnection, DatabaseError, DbResult};
+use crate::database::{DatabaseError, DbResult, KuzuConnection};
 use tracing::{info, warn};
 
 /// Represents a Kuzu node table definition
@@ -61,6 +61,12 @@ impl std::fmt::Display for KuzuDataType {
 /// Manages database schema creation and operations
 pub struct SchemaManager;
 
+impl Default for SchemaManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SchemaManager {
     pub fn new() -> Self {
         Self
@@ -69,7 +75,7 @@ impl SchemaManager {
     /// Initialize the complete schema for the knowledge graph
     pub fn initialize_schema(&self, connection: &KuzuConnection) -> DbResult<()> {
         info!("Initializing knowledge graph schema...");
-        
+
         // Check if schema already exists
         if self.schema_exists(connection)? {
             info!("Schema already exists, skipping creation");
@@ -78,33 +84,31 @@ impl SchemaManager {
 
         // Create node tables
         self.create_node_tables(connection)?;
-        
+
         // Create relationship tables
         self.create_relationship_tables(connection)?;
-        
+
         info!("Knowledge graph schema initialized successfully");
         Ok(())
     }
 
     /// Check if the schema already exists by looking for key tables
     fn schema_exists(&self, connection: &KuzuConnection) -> DbResult<bool> {
-        let required_tables = vec![
-            "DirectoryNode", "FileNode", "DefinitionNode"
-        ];
-        
+        let required_tables = vec!["DirectoryNode", "FileNode", "DefinitionNode"];
+
         for table in required_tables {
             if !connection.table_exists(table)? {
                 return Ok(false);
             }
         }
-        
+
         Ok(true)
     }
 
     /// Create all node tables
     fn create_node_tables(&self, connection: &KuzuConnection) -> DbResult<()> {
         info!("Creating node tables...");
-        
+
         // Directory nodes
         let directory_table = NodeTable {
             name: "DirectoryNode".to_string(),
@@ -253,13 +257,11 @@ impl SchemaManager {
             name: "FILE_DEFINES".to_string(),
             from_table: "FileNode".to_string(),
             to_table: "DefinitionNode".to_string(),
-            columns: vec![
-                ColumnDefinition {
-                    name: "relationship_type".to_string(),
-                    data_type: KuzuDataType::String,
-                    is_primary_key: false,
-                },
-            ],
+            columns: vec![ColumnDefinition {
+                name: "relationship_type".to_string(),
+                data_type: KuzuDataType::String,
+                is_primary_key: false,
+            }],
         };
 
         // Definition relationships for various types
@@ -272,16 +274,28 @@ impl SchemaManager {
             ("CLASS_TO_CONSTANT", "DefinitionNode", "DefinitionNode"),
             ("CLASS_INHERITS_FROM", "DefinitionNode", "DefinitionNode"),
             ("METHOD_CALLS", "DefinitionNode", "DefinitionNode"),
-            ("MODULE_TO_SINGLETON_METHOD", "DefinitionNode", "DefinitionNode"),
+            (
+                "MODULE_TO_SINGLETON_METHOD",
+                "DefinitionNode",
+                "DefinitionNode",
+            ),
             ("MODULE_TO_CONSTANT", "DefinitionNode", "DefinitionNode"),
             ("MODULE_TO_LAMBDA", "DefinitionNode", "DefinitionNode"),
             ("MODULE_TO_PROC", "DefinitionNode", "DefinitionNode"),
-            ("CLASS_TO_SINGLETON_METHOD", "DefinitionNode", "DefinitionNode"),
+            (
+                "CLASS_TO_SINGLETON_METHOD",
+                "DefinitionNode",
+                "DefinitionNode",
+            ),
             ("CLASS_TO_CLASS", "DefinitionNode", "DefinitionNode"),
             ("CLASS_TO_LAMBDA", "DefinitionNode", "DefinitionNode"),
             ("CLASS_TO_PROC", "DefinitionNode", "DefinitionNode"),
             ("METHOD_TO_BLOCK", "DefinitionNode", "DefinitionNode"),
-            ("SINGLETON_METHOD_TO_BLOCK", "DefinitionNode", "DefinitionNode"),
+            (
+                "SINGLETON_METHOD_TO_BLOCK",
+                "DefinitionNode",
+                "DefinitionNode",
+            ),
         ];
 
         // Create basic relationship tables
@@ -305,7 +319,8 @@ impl SchemaManager {
 
     /// Create a single node table
     fn create_node_table(&self, connection: &KuzuConnection, table: &NodeTable) -> DbResult<()> {
-        let columns_str = table.columns
+        let columns_str = table
+            .columns
             .iter()
             .map(|col| {
                 let mut col_def = format!("{} {}", col.name, col.data_type);
@@ -330,14 +345,19 @@ impl SchemaManager {
     }
 
     /// Create a single relationship table
-    fn create_relationship_table(&self, connection: &KuzuConnection, table: &RelationshipTable) -> DbResult<()> {
+    fn create_relationship_table(
+        &self,
+        connection: &KuzuConnection,
+        table: &RelationshipTable,
+    ) -> DbResult<()> {
         let mut query = format!(
             "CREATE REL TABLE IF NOT EXISTS {} (FROM {} TO {}",
             table.name, table.from_table, table.to_table
         );
 
         if !table.columns.is_empty() {
-            let columns_str = table.columns
+            let columns_str = table
+                .columns
                 .iter()
                 .map(|col| format!("{} {}", col.name, col.data_type))
                 .collect::<Vec<_>>()
@@ -354,57 +374,17 @@ impl SchemaManager {
         Ok(())
     }
 
-    /// Clear existing data from all tables
-    fn clear_existing_data(&self, connection: &KuzuConnection) -> DbResult<()> {
-        info!("Clearing existing data from all tables...");
-        
-        // Define all tables that need to be cleared (relationships first, then nodes)
-        let relationship_tables = vec![
-            "DIR_CONTAINS_DIR",
-            "DIR_CONTAINS_FILE", 
-            "FILE_DEFINES",
-            "MODULE_TO_CLASS",
-            "MODULE_TO_MODULE",
-            "MODULE_TO_METHOD",
-            "CLASS_TO_METHOD",
-            "CLASS_TO_ATTRIBUTE",
-            "CLASS_TO_CONSTANT",
-            "CLASS_INHERITS_FROM",
-            "METHOD_CALLS",
-        ];
-        
-        let node_tables = vec![
-            "DefinitionNode",
-            "FileNode",
-            "DirectoryNode",
-        ];
-        
-        // Clear relationship tables first (to avoid foreign key constraint issues)
-        for table_name in relationship_tables {
-            if connection.table_exists(table_name)? {
-                let query = format!("DELETE FROM {}", table_name);
-                info!("Clearing relationship table: {}", table_name);
-                connection.execute_ddl(&query)?;
-            }
-        }
-        
-        // Clear node tables
-        for table_name in node_tables {
-            if connection.table_exists(table_name)? {
-                let query = format!("DELETE FROM {}", table_name);
-                info!("Clearing node table: {}", table_name);
-                connection.execute_ddl(&query)?;
-            }
-        }
-        
-        info!("Successfully cleared existing data from all tables");
-        Ok(())
-    }
-
     /// Import graph data from Parquet files
-    pub fn import_graph_data(&self, connection: &KuzuConnection, parquet_dir: &str) -> DbResult<()> {
-        info!("Importing graph data from Parquet files in: {}", parquet_dir);
-        
+    pub fn import_graph_data(
+        &self,
+        connection: &KuzuConnection,
+        parquet_dir: &str,
+    ) -> DbResult<()> {
+        info!(
+            "Importing graph data from Parquet files in: {}",
+            parquet_dir
+        );
+
         let parquet_path = std::path::Path::new(parquet_dir);
         if !parquet_path.exists() {
             return Err(DatabaseError::Io(std::io::Error::new(
@@ -415,7 +395,7 @@ impl SchemaManager {
 
         // Import node data
         self.import_nodes(connection, parquet_dir)?;
-        
+
         // Import relationship data
         self.import_relationships(connection, parquet_dir)?;
 
@@ -437,7 +417,10 @@ impl SchemaManager {
                 info!("Importing {} from {}", table_name, file_path.display());
                 connection.copy_from_parquet(table_name, file_path.to_str().unwrap())?;
             } else {
-                warn!("Parquet file not found: {}, skipping import", file_path.display());
+                warn!(
+                    "Parquet file not found: {}, skipping import",
+                    file_path.display()
+                );
             }
         }
 
@@ -449,7 +432,12 @@ impl SchemaManager {
         let rel_files = vec![
             ("DIR_CONTAINS_DIR", "dir_contains_dir.parquet", None, None),
             ("DIR_CONTAINS_FILE", "dir_contains_file.parquet", None, None),
-            ("FILE_DEFINES", "file_definition_relationships.parquet", None, None),
+            (
+                "FILE_DEFINES",
+                "file_definition_relationships.parquet",
+                None,
+                None,
+            ),
         ];
 
         for (table_name, file_name, from_table, to_table) in rel_files {
@@ -463,20 +451,29 @@ impl SchemaManager {
                     to_table,
                 )?;
             } else {
-                warn!("Parquet file not found: {}, skipping import", file_path.display());
+                warn!(
+                    "Parquet file not found: {}, skipping import",
+                    file_path.display()
+                );
             }
         }
 
         // Import definition relationships from their individual Parquet files
         let definition_relationship_types = vec![
-            "MODULE_TO_CLASS", "MODULE_TO_MODULE", "MODULE_TO_METHOD", 
-            "MODULE_TO_SINGLETON_METHOD", "MODULE_TO_CONSTANT", "MODULE_TO_LAMBDA", 
-            "MODULE_TO_PROC", "CLASS_TO_METHOD", "CLASS_TO_SINGLETON_METHOD", 
-            "CLASS_TO_CONSTANT", "CLASS_TO_ATTRIBUTE", "CLASS_TO_CLASS", 
-            "CLASS_TO_LAMBDA", "CLASS_TO_PROC", "METHOD_TO_BLOCK", 
-            "SINGLETON_METHOD_TO_BLOCK"
+            "MODULE_TO_CLASS",
+            "MODULE_TO_MODULE",
+            "MODULE_TO_METHOD",
+            "MODULE_TO_SINGLETON_METHOD",
+            "MODULE_TO_LAMBDA",
+            "MODULE_TO_PROC",
+            "CLASS_TO_METHOD",
+            "CLASS_TO_SINGLETON_METHOD",
+            "CLASS_TO_CLASS",
+            "CLASS_TO_LAMBDA",
+            "CLASS_TO_PROC",
+            "SINGLETON_METHOD_TO_BLOCK",
         ];
-        
+
         for rel_type in definition_relationship_types {
             let file_name = format!("{}.parquet", rel_type.to_lowercase());
             let file_path = std::path::Path::new(parquet_dir).join(&file_name);
@@ -498,7 +495,7 @@ impl SchemaManager {
     pub fn get_schema_stats(&self, connection: &KuzuConnection) -> DbResult<SchemaStats> {
         let db_stats = connection.get_database_stats()?;
         let table_names = connection.get_table_names()?;
-        
+
         Ok(SchemaStats {
             total_tables: db_stats.total_tables,
             node_tables: db_stats.node_tables,
@@ -510,12 +507,21 @@ impl SchemaManager {
     }
 
     /// Run a custom query for analysis
-    pub fn query<'a>(&self, connection: &'a KuzuConnection<'a>, query: &str) -> DbResult<kuzu::QueryResult<'a>> {
+    pub fn query<'a>(
+        &self,
+        connection: &'a KuzuConnection<'a>,
+        query: &str,
+    ) -> DbResult<kuzu::QueryResult<'a>> {
         connection.query(query)
     }
 
     /// Execute a parameterized query
-    pub fn execute_query<'a>(&self, connection: &'a KuzuConnection<'a>, query: &str, params: Vec<(&str, kuzu::Value)>) -> DbResult<kuzu::QueryResult<'a>> {
+    pub fn execute_query<'a>(
+        &self,
+        connection: &'a KuzuConnection<'a>,
+        query: &str,
+        params: Vec<(&str, kuzu::Value)>,
+    ) -> DbResult<kuzu::QueryResult<'a>> {
         let mut prepared = connection.prepare(query)?;
         connection.execute(&mut prepared, params)
     }
@@ -545,4 +551,4 @@ impl std::fmt::Display for SchemaStats {
             self.table_names.join(", ")
         )
     }
-} 
+}

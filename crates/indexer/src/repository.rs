@@ -1,30 +1,29 @@
 // ██╗  ██╗███╗   ██╗ ██████╗ ██╗    ██╗██╗     ███████╗██████╗  ██████╗ ███████╗
 // ██║ ██╔╝████╗  ██║██╔═══██╗██║    ██║██║     ██╔════╝██╔══██╗██╔════╝ ██╔════╝
-// █████╔╝ ██╔██╗ ██║██║   ██║██║ █╗ ██║██║     █████╗  ██║  ██║██║  ███╗█████╗  
-// ██╔═██╗ ██║╚██╗██║██║   ██║██║███╗██║██║     ██╔══╝  ██║  ██║██║   ██║██╔══╝  
+// █████╔╝ ██╔██╗ ██║██║   ██║██║ █╗ ██║██║     █████╗  ██║  ██║██║  ███╗█████╗
+// ██╔═██╗ ██║╚██╗██║██║   ██║██║███╗██║██║     ██╔══╝  ██║  ██║██║   ██║██╔══╝
 // ██║  ██╗██║ ╚████║╚██████╔╝╚███╔███╔╝███████╗███████╗██████╔╝╚██████╔╝███████╗
 // ╚═╝  ╚═╝╚═╝  ╚═══╝ ╚═════╝  ╚══╝╚══╝ ╚══════╝╚══════╝╚═════╝  ╚═════╝ ╚══════╝
-//                                                                                
-//  ██████╗ ██████╗  █████╗ ██████╗ ██╗  ██╗                                     
-// ██╔════╝ ██╔══██╗██╔══██╗██╔══██╗██║  ██║                                     
-// ██║  ███╗██████╔╝███████║██████╔╝███████║                                     
-// ██║   ██║██╔══██╗██╔══██║██╔═══╝ ██╔══██║                                     
-// ╚██████╔╝██║  ██║██║  ██║██║     ██║  ██║                                     
-//  ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝     ╚═╝  ╚═╝                                     
+//
+//  ██████╗ ██████╗  █████╗ ██████╗ ██╗  ██╗
+// ██╔════╝ ██╔══██╗██╔══██╗██╔══██╗██║  ██║
+// ██║  ███╗██████╔╝███████║██████╔╝███████║
+// ██║   ██║██╔══██╗██╔══██║██╔═══╝ ██╔══██║
+// ╚██████╔╝██║  ██║██║  ██║██║     ██║  ██║
+//  ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝     ╚═╝  ╚═╝
+use crossbeam_channel::{bounded, Receiver, RecvTimeoutError, Sender};
+use gitalisk_core::repository::gitalisk_repository::{CoreGitaliskRepository, FileInfo};
+use log::{debug, error, info, warn};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
-use std::sync::Arc;
-use crossbeam_channel::{bounded, Receiver, Sender, RecvTimeoutError};
-use log::{debug, error, info, warn};
-use gitalisk_core::repository::gitalisk_repository::{CoreGitaliskRepository, FileInfo};
 // Simplified imports - file processing is now handled by the File module
 
+use crate::analysis::{AnalysisService, GraphData};
+use crate::database::{DatabaseConfig, KuzuConnection, SchemaManager};
 use crate::file::process_file_info;
 use crate::stats::IndexingStats;
-use crate::analysis::{AnalysisService, GraphData};
-use crate::writer::{WriterService, WriterResult};
-use crate::database::{KuzuConnection, SchemaManager, DatabaseConfig};
-
+use crate::writer::{WriterResult, WriterService};
 
 // Constants for channel capacity and threading
 const DEFAULT_WORKER_THREADS: usize = 8;
@@ -32,8 +31,6 @@ const WORK_QUEUE_CAPACITY: usize = 10000; // Increased capacity
 const RESULT_QUEUE_CAPACITY: usize = 10000; // Increased capacity
 const PROGRESS_UPDATE_INTERVAL: usize = 50; // Update progress every 50 files
 const RESULT_TIMEOUT_SECS: u64 = 30; // Timeout for result collection
-
-
 
 /// Core repository structure that manages file discovery and parallel processing
 #[derive(Debug, Clone)]
@@ -65,7 +62,7 @@ impl Default for IndexingConfig {
             worker_threads: 0, // Auto-detect
             file_extensions: vec![
                 "rb".to_string(),
-                "py".to_string(), 
+                "py".to_string(),
                 "js".to_string(),
                 "ts".to_string(),
             ],
@@ -109,12 +106,13 @@ enum ResultMessage {
 impl Repository {
     /// Create a new repository from a gitalisk repository
     pub fn new(gitalisk_repo: CoreGitaliskRepository) -> Self {
-        let name = gitalisk_repo.path
+        let name = gitalisk_repo
+            .path
             .split('/')
-            .last()
+            .next_back()
             .unwrap_or("unknown")
             .to_string();
-        
+
         Self {
             gitalisk_repo,
             name,
@@ -147,7 +145,9 @@ impl Repository {
         let start_time = Instant::now();
 
         // Use gitalisk to find repository files with metadata
-        let file_infos = self.gitalisk_repo.find_repo_file_info()
+        let file_infos = self
+            .gitalisk_repo
+            .find_repo_file_info()
             .map_err(|e| format!("Failed to discover files: {}", e))?;
 
         // Filter files based on configuration (using pre-computed metadata)
@@ -168,7 +168,10 @@ impl Repository {
     }
 
     /// Index the repository by processing all discovered files in parallel
-    pub fn index_repository(&self, config: &IndexingConfig) -> Result<RepositoryIndexingResult, String> {
+    pub fn index_repository(
+        &self,
+        config: &IndexingConfig,
+    ) -> Result<RepositoryIndexingResult, String> {
         let start_time = Instant::now();
         info!("Starting repository indexing for: {}", self.name);
 
@@ -198,22 +201,32 @@ impl Repository {
         };
 
         let total_files = self.files.len();
-        info!("Processing {} files using {} worker threads", total_files, worker_count);
+        info!(
+            "Processing {} files using {} worker threads",
+            total_files, worker_count
+        );
 
         // Create stats tracker
         let stats = Arc::new(IndexingStats::new());
 
         // Create channels for work distribution and result collection
-        let (work_sender, work_receiver) = bounded::<WorkMessage>(WORK_QUEUE_CAPACITY.max(total_files));
+        let (work_sender, work_receiver) =
+            bounded::<WorkMessage>(WORK_QUEUE_CAPACITY.max(total_files));
         let (result_sender, result_receiver) = bounded::<ResultMessage>(RESULT_QUEUE_CAPACITY);
 
         // Spawn feeder thread to distribute work using FileInfo
         let files_to_process: Vec<FileInfo> = self.files.clone();
         let feeder_work_sender = work_sender;
         let feeder_handle = thread::spawn(move || {
-            info!("Feeder thread started, distributing {} files", files_to_process.len());
+            info!(
+                "Feeder thread started, distributing {} files",
+                files_to_process.len()
+            );
             for file_info in files_to_process {
-                if feeder_work_sender.send(WorkMessage::ProcessFile(file_info)).is_err() {
+                if feeder_work_sender
+                    .send(WorkMessage::ProcessFile(file_info))
+                    .is_err()
+                {
                     error!("Work channel closed unexpectedly");
                     break;
                 }
@@ -232,7 +245,13 @@ impl Repository {
 
             let handle = thread::spawn(move || {
                 debug!("Worker {} started", worker_id);
-                Self::worker_task(worker_id, worker_receiver, worker_sender, repo_path, max_file_size);
+                Self::worker_task(
+                    worker_id,
+                    worker_receiver,
+                    worker_sender,
+                    repo_path,
+                    max_file_size,
+                );
                 debug!("Worker {} finished", worker_id);
             });
             worker_handles.push(handle);
@@ -256,11 +275,12 @@ impl Repository {
             match result_receiver.recv_timeout(timeout) {
                 Ok(result_msg) => {
                     messages_received += 1;
-                    
+
                     // Update stats using pre-computed file extensions (no re-parsing!)
                     match &result_msg {
                         ResultMessage::Success(file_result) => {
-                            let file_extension = IndexingStats::extract_extension(&file_result.file_path);
+                            let file_extension =
+                                IndexingStats::extract_extension(&file_result.file_path);
                             stats.increment_file_type_processed(&file_extension);
                             total_files_processed += 1;
                         }
@@ -307,7 +327,10 @@ impl Repository {
 
                     // Check if we've processed all files
                     if messages_received >= total_files {
-                        info!("All {} files processed, finishing result collection", total_files);
+                        info!(
+                            "All {} files processed, finishing result collection",
+                            total_files
+                        );
                         break;
                     }
                 }
@@ -316,7 +339,7 @@ impl Repository {
                         "Result collection timeout after {}s. Received {}/{} messages. Checking if workers are still alive...",
                         RESULT_TIMEOUT_SECS, messages_received, total_files
                     );
-                    
+
                     // Check if any worker threads are still running
                     let mut active_workers = 0;
                     for handle in &worker_handles {
@@ -324,12 +347,15 @@ impl Repository {
                             active_workers += 1;
                         }
                     }
-                    
+
                     if active_workers == 0 {
                         warn!("No active workers remaining, breaking from result collection");
                         break;
                     } else {
-                        info!("{} workers still active, continuing to wait...", active_workers);
+                        info!(
+                            "{} workers still active, continuing to wait...",
+                            active_workers
+                        );
                     }
                 }
                 Err(RecvTimeoutError::Disconnected) => {
@@ -342,14 +368,19 @@ impl Repository {
         // Wait for all threads to complete
         info!("Waiting for feeder thread to complete...");
         feeder_handle.join().map_err(|_| "Feeder thread panicked")?;
-        
-        info!("Waiting for {} worker threads to complete...", worker_handles.len());
+
+        info!(
+            "Waiting for {} worker threads to complete...",
+            worker_handles.len()
+        );
         for (i, handle) in worker_handles.into_iter().enumerate() {
-            handle.join().map_err(|_| format!("Worker thread {} panicked", i))?;
+            handle
+                .join()
+                .map_err(|_| format!("Worker thread {} panicked", i))?;
         }
 
         let total_processing_time = start_time.elapsed();
-        
+
         // Final progress report with file type breakdown
         info!(
             "✅ Repository indexing completed for '{}' in {:?}",
@@ -362,7 +393,7 @@ impl Repository {
             stats.files_skipped(),
             stats.files_errored()
         );
-        
+
         // Log file type statistics
         let file_type_stats = stats.format_file_type_stats();
         if !file_type_stats.trim().is_empty() {
@@ -392,16 +423,20 @@ impl Repository {
         output_directory: &str,
         database_path: Option<&str>,
     ) -> Result<(), String> {
-        info!("Starting analysis and writing phase for repository: {}", self.name);
+        info!(
+            "Starting analysis and writing phase for repository: {}",
+            self.name
+        );
         let start_time = Instant::now();
 
         // Create analysis service
-        let analysis_service = AnalysisService::new(self.name.clone(), self.gitalisk_repo.path.clone());
-        
+        let analysis_service =
+            AnalysisService::new(self.name.clone(), self.gitalisk_repo.path.clone());
+
         // Analyze the file processing results to create graph data
-        let graph_data = analysis_service.analyze_results(
-            indexing_result.file_results.clone(),
-        ).map_err(|e| format!("Analysis failed: {}", e))?;
+        let graph_data = analysis_service
+            .analyze_results(indexing_result.file_results.clone())
+            .map_err(|e| format!("Analysis failed: {}", e))?;
 
         info!(
             "Analysis completed: {} files, {} definitions, {} relationships",
@@ -414,7 +449,8 @@ impl Repository {
         let writer_service = WriterService::new(output_directory)
             .map_err(|e| format!("Failed to create writer service: {}", e))?;
 
-        let writer_result = writer_service.write_graph_data(&graph_data)
+        let writer_result = writer_service
+            .write_graph_data(&graph_data)
             .map_err(|e| format!("Writing failed: {}", e))?;
 
         let analysis_duration = start_time.elapsed();
@@ -479,31 +515,37 @@ impl Repository {
     }
 
     /// Load Parquet data into Kuzu database
-    fn load_into_database(&self, parquet_directory: &str, database_path: &str) -> Result<(), String> {
+    fn load_into_database(
+        &self,
+        parquet_directory: &str,
+        database_path: &str,
+    ) -> Result<(), String> {
         info!("Initializing Kuzu database and loading graph data...");
-        
+
         // Create database configuration
         let config = DatabaseConfig::new(database_path)
             .with_buffer_size(512 * 1024 * 1024) // 512MB buffer
             .with_compression(true);
-            
+
         // Create database
         let database = KuzuConnection::create_database(config)
             .map_err(|e| format!("Failed to create database: {:?}", e))?;
-            
+
         // Create connection manager with reference to database
         let connection_manager = KuzuConnection::new(&database, database_path.to_string())
             .map_err(|e| format!("Failed to create database connection: {:?}", e))?;
-        
+
         // Create schema manager and initialize schema
         let schema_manager = SchemaManager::new();
-        schema_manager.initialize_schema(&connection_manager)
+        schema_manager
+            .initialize_schema(&connection_manager)
             .map_err(|e| format!("Failed to initialize database schema: {:?}", e))?;
-            
+
         // Import graph data from Parquet files
-        schema_manager.import_graph_data(&connection_manager, parquet_directory)
+        schema_manager
+            .import_graph_data(&connection_manager, parquet_directory)
             .map_err(|e| format!("Failed to import graph data: {:?}", e))?;
-            
+
         // Get and log database statistics
         match schema_manager.get_schema_stats(&connection_manager) {
             Ok(stats) => {
@@ -514,7 +556,7 @@ impl Repository {
                 warn!("Failed to get database statistics: {:?}", e);
             }
         }
-        
+
         Ok(())
     }
 
@@ -529,12 +571,17 @@ impl Repository {
         while let Ok(work_msg) = work_receiver.recv() {
             match work_msg {
                 WorkMessage::ProcessFile(file_info) => {
-                    let result = Self::process_single_file_info(file_info, &repo_path, max_file_size);
-                    
+                    let result =
+                        Self::process_single_file_info(file_info, &repo_path, max_file_size);
+
                     let result_msg = match result {
                         Ok(file_result) => ResultMessage::Success(file_result),
-                        Err(ProcessingError::Skipped(file_path, reason)) => ResultMessage::Skipped(file_path, reason),
-                        Err(ProcessingError::Error(file_path, error_msg)) => ResultMessage::Error(file_path, error_msg),
+                        Err(ProcessingError::Skipped(file_path, reason)) => {
+                            ResultMessage::Skipped(file_path, reason)
+                        }
+                        Err(ProcessingError::Error(file_path, error_msg)) => {
+                            ResultMessage::Error(file_path, error_msg)
+                        }
                     };
 
                     if result_sender.send(result_msg).is_err() {
@@ -552,7 +599,7 @@ impl Repository {
         max_file_size: usize,
     ) -> Result<FileProcessingResult, ProcessingError> {
         let file_path = file_info.path().to_string();
-        
+
         // Construct full file path
         let full_path = if file_path.starts_with(repo_path) {
             file_path.clone()
@@ -561,25 +608,21 @@ impl Repository {
         };
 
         // Check file size
-        let metadata = std::fs::metadata(&full_path)
-            .map_err(|e| ProcessingError::Error(
-                file_path.clone(), 
-                format!("Failed to read metadata: {}", e)
-            ))?;
-        
+        let metadata = std::fs::metadata(&full_path).map_err(|e| {
+            ProcessingError::Error(file_path.clone(), format!("Failed to read metadata: {}", e))
+        })?;
+
         if metadata.len() as usize > max_file_size {
             return Err(ProcessingError::Skipped(
-                file_path.clone(), 
-                format!("File too large: {} bytes", metadata.len())
+                file_path.clone(),
+                format!("File too large: {} bytes", metadata.len()),
             ));
         }
 
         // Read file content
-        let content = std::fs::read_to_string(&full_path)
-            .map_err(|e| ProcessingError::Error(
-                file_path.clone(), 
-                format!("Failed to read file: {}", e)
-            ))?;
+        let content = std::fs::read_to_string(&full_path).map_err(|e| {
+            ProcessingError::Error(file_path.clone(), format!("Failed to read file: {}", e))
+        })?;
 
         process_file_info(file_info, &content)
             .map_err(|e| ProcessingError::Error(file_path, e.to_string()))
@@ -587,14 +630,14 @@ impl Repository {
 
     fn should_process_file_info(&self, file_info: &FileInfo, config: &IndexingConfig) -> bool {
         let extension = file_info.extension();
-        
+
         if !config.file_extensions.iter().any(|ext| ext == extension) {
             return false;
         }
 
         // Additional filtering could be added here
         // (e.g., gitignore patterns, hidden files, etc.)
-        
+
         true
     }
 }

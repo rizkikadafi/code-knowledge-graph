@@ -2,7 +2,7 @@ pub mod files;
 pub mod ruby;
 
 use crate::file::FileProcessingResult;
-use parser_core::ruby::definitions::DefinitionType;
+use parser_core::{definitions::DefinitionTypeInfo, ruby::types::RubyDefinitionType};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
@@ -81,14 +81,19 @@ pub struct DefinitionNode {
     /// Simple name of the definition
     pub name: String,
     /// Type of definition (Class, Module, Method, etc.)
-    pub definition_type: DefinitionType,
+    pub definition_type: RubyDefinitionType,
     /// All file locations where this definition is found (for Ruby module reopening)
     pub file_locations: Vec<DefinitionLocation>,
 }
 
 impl DefinitionNode {
     /// Create a new DefinitionNode with a single location
-    pub fn new(fqn: String, name: String, definition_type: DefinitionType, location: DefinitionLocation) -> Self {
+    pub fn new(
+        fqn: String,
+        name: String,
+        definition_type: RubyDefinitionType,
+        location: DefinitionLocation,
+    ) -> Self {
         Self {
             fqn,
             name,
@@ -106,8 +111,6 @@ impl DefinitionNode {
     pub fn primary_location(&self) -> Option<&DefinitionLocation> {
         self.file_locations.first()
     }
-
-
 }
 
 /// Represents a relationship between directories and files
@@ -154,9 +157,10 @@ pub struct AnalysisService {
 impl AnalysisService {
     /// Create a new analysis service
     pub fn new(repository_name: String, repository_path: String) -> Self {
-        let filesystem_analyzer = FileSystemAnalyzer::new(repository_name.clone(), repository_path.clone());
+        let filesystem_analyzer =
+            FileSystemAnalyzer::new(repository_name.clone(), repository_path.clone());
         let ruby_analyzer = RubyAnalyzer::new();
-        
+
         Self {
             repository_name,
             repository_path,
@@ -172,9 +176,10 @@ impl AnalysisService {
     ) -> Result<GraphData, String> {
         let start_time = Instant::now();
         log::info!(
-            "Starting analysis of {} file results for repository '{}'",
+            "Starting analysis of {} file results for repository '{}' at '{}'",
             file_results.len(),
-            self.repository_name
+            self.repository_name,
+            self.repository_path
         );
 
         let mut directory_nodes = Vec::new();
@@ -200,12 +205,15 @@ impl AnalysisService {
 
             // Create file node
             let file_node = self.filesystem_analyzer.create_file_node(&file_result)?;
-            
+
             // Store the relative path before moving file_node
             let relative_file_path = file_node.path.clone();
-            
+
             // Create directory-to-file relationship using the same relative path as the FileNode
-            if let Some(parent_dir) = self.filesystem_analyzer.get_parent_directory(&file_result.file_path) {
+            if let Some(parent_dir) = self
+                .filesystem_analyzer
+                .get_parent_directory(&file_result.file_path)
+            {
                 directory_relationships.push(DirectoryRelationship {
                     from_path: parent_dir,
                     to_path: relative_file_path.clone(),
@@ -329,8 +337,14 @@ impl AnalysisStats {
             "📊 Analysis Statistics (completed in {:?}):\n",
             self.analysis_duration
         ));
-        result.push_str(&format!("  • Directories created: {}\n", self.total_directories_created));
-        result.push_str(&format!("  • Files analyzed: {}\n", self.total_files_analyzed));
+        result.push_str(&format!(
+            "  • Directories created: {}\n",
+            self.total_directories_created
+        ));
+        result.push_str(&format!(
+            "  • Files analyzed: {}\n",
+            self.total_files_analyzed
+        ));
         result.push_str(&format!(
             "  • Definitions created: {}\n",
             self.total_definitions_created
@@ -371,4 +385,4 @@ impl AnalysisStats {
 
         result
     }
-} 
+}

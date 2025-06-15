@@ -1,6 +1,6 @@
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::collections::{HashMap, HashSet};
 
 /// Statistics tracking for the indexing process
 #[derive(Debug)]
@@ -161,26 +161,26 @@ impl IndexingStats {
     // Pretty print file type statistics
     pub fn format_file_type_stats(&self) -> String {
         let mut result = String::new();
-        
+
         let processed = self.file_types_processed();
         let skipped = self.file_types_skipped();
         let errored = self.file_types_errored();
-        
+
         // Collect all file types
         let mut all_types: HashSet<String> = HashSet::new();
         all_types.extend(processed.keys().cloned());
         all_types.extend(skipped.keys().cloned());
         all_types.extend(errored.keys().cloned());
-        
+
         let mut types: Vec<String> = all_types.into_iter().collect();
         types.sort();
-        
+
         for file_type in types {
             let proc_count = processed.get(&file_type).unwrap_or(&0);
             let skip_count = skipped.get(&file_type).unwrap_or(&0);
             let err_count = errored.get(&file_type).unwrap_or(&0);
             let total = proc_count + skip_count + err_count;
-            
+
             if total > 0 {
                 result.push_str(&format!(
                     "  • .{}: {} total (✅ {} processed, ⏭️ {} skipped, ❌ {} errors)\n",
@@ -188,7 +188,7 @@ impl IndexingStats {
                 ));
             }
         }
-        
+
         result
     }
 }
@@ -197,4 +197,4 @@ impl Default for IndexingStats {
     fn default() -> Self {
         Self::new()
     }
-} 
+}

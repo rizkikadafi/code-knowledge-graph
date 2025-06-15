@@ -1,13 +1,10 @@
+use anyhow::Result;
+use gitalisk_core::repository::gitalisk_repository::FileInfo;
 use parser_core::{
     parser::{detect_language_from_extension, GenericParser, LanguageParser, SupportedLanguage},
+    ruby::{analyzer::RubyAnalyzer, definitions::RubyDefinitionInfo},
     rules::{run_rules, RuleManager},
-    ruby::{
-        analyzer::RubyAnalyzer,
-        definitions::DefinitionInfo,
-    },
 };
-use gitalisk_core::repository::gitalisk_repository::FileInfo;
-use anyhow::Result;
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone)]
@@ -26,8 +23,12 @@ impl File {
             .and_then(|ext| ext.to_str())
             .unwrap_or("unknown")
             .to_string();
-            
-        Self { path, content, extension }
+
+        Self {
+            path,
+            content,
+            extension,
+        }
     }
 
     /// Create a new File from FileInfo with pre-computed metadata
@@ -46,7 +47,7 @@ impl File {
             .and_then(|ext| ext.to_str())
             .unwrap_or("unknown")
             .to_string();
-            
+
         Self {
             path,
             content: String::new(),
@@ -150,7 +151,7 @@ pub struct FileProcessingResult {
     /// Detected language
     pub language: SupportedLanguage,
     /// Extracted definitions from Ruby analyzer
-    pub definitions: Vec<DefinitionInfo>,
+    pub definitions: Vec<RubyDefinitionInfo>,
     /// Processing statistics
     pub stats: ProcessingStats,
     /// Whether this language is supported for analysis

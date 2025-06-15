@@ -1,9 +1,6 @@
+use super::{DirectoryNode, DirectoryRelationship, FileNode};
 use crate::file::FileProcessingResult;
-use super::{DirectoryNode, FileNode, DirectoryRelationship};
-use std::{
-    collections::HashSet,
-    path::Path,
-};
+use std::{collections::HashSet, path::Path};
 
 /// Handles filesystem-related analysis operations
 pub struct FileSystemAnalyzer {
@@ -39,14 +36,14 @@ impl FileSystemAnalyzer {
         for component in path.parent().unwrap_or(Path::new("")).components() {
             if let std::path::Component::Normal(name) = component {
                 let dir_name = name.to_string_lossy().to_string();
-                
+
                 if current_path.is_empty() {
                     current_path = dir_name.clone();
                 } else {
                     // Use Path joining and normalize for consistent storage
-                    current_path = Self::normalize_path(&Path::new(&current_path)
-                        .join(&dir_name)
-                        .to_string_lossy());
+                    current_path = Self::normalize_path(
+                        &Path::new(&current_path).join(&dir_name).to_string_lossy(),
+                    );
                 }
 
                 // Create directory node if not already created
@@ -57,7 +54,11 @@ impl FileSystemAnalyzer {
                         .to_string_lossy()
                         .to_string();
 
-                    log::debug!("Creating directory node: '{}' (from file: '{}')", current_path, file_path);
+                    log::debug!(
+                        "Creating directory node: '{}' (from file: '{}')",
+                        current_path,
+                        file_path
+                    );
                     directory_nodes.push(DirectoryNode {
                         path: current_path.clone(),
                         absolute_path,
@@ -66,7 +67,11 @@ impl FileSystemAnalyzer {
                     });
                     created_directories.insert(current_path.clone());
                 } else {
-                    log::debug!("Directory already exists: '{}' (from file: '{}')", current_path, file_path);
+                    log::debug!(
+                        "Directory already exists: '{}' (from file: '{}')",
+                        current_path,
+                        file_path
+                    );
                 }
 
                 // Create directory-to-directory relationship if it doesn't already exist
@@ -93,9 +98,9 @@ impl FileSystemAnalyzer {
     fn get_relative_path(&self, file_path: &str) -> String {
         let file_path_buf = Path::new(file_path);
         let repo_path_buf = Path::new(&self.repository_path);
-        
+
         // Try to strip the repository path prefix using Path methods (cross-platform)
-        if let Ok(relative_path) = file_path_buf.strip_prefix(&repo_path_buf) {
+        if let Ok(relative_path) = file_path_buf.strip_prefix(repo_path_buf) {
             // Convert to string using forward slashes for consistent storage
             Self::normalize_path(&relative_path.to_string_lossy())
         } else {
@@ -111,14 +116,14 @@ impl FileSystemAnalyzer {
             .parent()
             .and_then(|p| p.to_str())
             .filter(|s| !s.is_empty())
-            .map(|s| Self::normalize_path(s))
+            .map(Self::normalize_path)
     }
 
     /// Create a file node from a file processing result
     pub fn create_file_node(&self, file_result: &FileProcessingResult) -> Result<FileNode, String> {
         // Convert to relative path for storage
         let relative_path = self.get_relative_path(&file_result.file_path);
-        
+
         // Construct proper absolute path using cross-platform path joining
         let absolute_path = Path::new(&self.repository_path)
             .join(&relative_path)
@@ -186,4 +191,4 @@ impl FileSystemAnalyzer {
     pub fn calculate_path_depth(path: &str) -> usize {
         path.matches('/').count()
     }
-} 
+}

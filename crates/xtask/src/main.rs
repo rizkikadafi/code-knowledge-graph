@@ -5,7 +5,7 @@ extern crate clap;
 extern crate ignore;
 extern crate toml;
 
-use anyhow::{anyhow, Context};
+use anyhow::{Context, anyhow};
 use clap::{Parser, ValueEnum};
 use ignore::WalkBuilder;
 use std::sync::Mutex;
@@ -60,8 +60,7 @@ fn set_mode(mode: Mode) -> anyhow::Result<()> {
     match mode {
         Mode::Dev => {
             // Ensure .cargo directory exists
-            fs::create_dir_all(&cargo_config_dir)
-                .context("Failed to create .cargo directory")?;
+            fs::create_dir_all(&cargo_config_dir).context("Failed to create .cargo directory")?;
 
             // Create the config.toml with patch overrides
             let config_content = r#"# Override git dependencies with local paths for development

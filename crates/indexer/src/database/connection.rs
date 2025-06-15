@@ -1,8 +1,8 @@
-use kuzu::{Connection, Database, SystemConfig, QueryResult};
+use crate::database::DatabaseConfig;
+use kuzu::{Connection, Database, QueryResult, SystemConfig};
 use std::path::Path;
 use thiserror::Error;
 use tracing::{debug, info};
-use crate::database::DatabaseConfig;
 
 #[derive(Error, Debug)]
 pub enum DatabaseError {
@@ -11,10 +11,7 @@ pub enum DatabaseError {
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
     #[error("Failed to execute query: {query}. Error: {error}")]
-    QueryExecutionError {
-        query: String,
-        error: kuzu::Error,
-    },
+    QueryExecutionError { query: String, error: kuzu::Error },
     #[error("Failed to check existing schema state: {0}")]
     SchemaCheckFailed(kuzu::Error),
     #[error("Database initialization failed: {0}")]
@@ -39,7 +36,7 @@ impl<'db> KuzuConnection<'db> {
         info!("Creating Kuzu database connection");
         let connection = Connection::new(database)?;
         info!("Successfully created Kuzu database connection");
-        
+
         Ok(Self {
             connection,
             database_path,
@@ -48,50 +45,59 @@ impl<'db> KuzuConnection<'db> {
 
     /// Create a database from configuration
     pub fn create_database(config: DatabaseConfig) -> DbResult<Database> {
-        info!("Creating Kuzu database from config at: {}", config.database_path);
-        
+        info!(
+            "Creating Kuzu database from config at: {}",
+            config.database_path
+        );
+
         // Delete existing database if it exists to start fresh
         let db_path = Path::new(&config.database_path);
         if db_path.exists() {
             info!("Removing existing database at: {}", config.database_path);
             if db_path.is_dir() {
-                std::fs::remove_dir_all(&db_path)
-                    .map_err(|e| DatabaseError::InitializationFailed(
-                        format!("Failed to remove existing database directory: {}", e)
-                    ))?;
+                std::fs::remove_dir_all(db_path).map_err(|e| {
+                    DatabaseError::InitializationFailed(format!(
+                        "Failed to remove existing database directory: {}",
+                        e
+                    ))
+                })?;
             } else {
-                std::fs::remove_file(&db_path)
-                    .map_err(|e| DatabaseError::InitializationFailed(
-                        format!("Failed to remove existing database file: {}", e)
-                    ))?;
+                std::fs::remove_file(db_path).map_err(|e| {
+                    DatabaseError::InitializationFailed(format!(
+                        "Failed to remove existing database file: {}",
+                        e
+                    ))
+                })?;
             }
         }
-        
+
         // Create database directory if it doesn't exist
         if let Some(parent) = Path::new(&config.database_path).parent() {
             if !parent.exists() {
-                std::fs::create_dir_all(parent)
-                    .map_err(|e| DatabaseError::InitializationFailed(
-                        format!("Failed to create database directory: {}", e)
-                    ))?;
+                std::fs::create_dir_all(parent).map_err(|e| {
+                    DatabaseError::InitializationFailed(format!(
+                        "Failed to create database directory: {}",
+                        e
+                    ))
+                })?;
             }
         }
 
         // Configure system settings
         let mut system_config = SystemConfig::default();
-        
+
         if let Some(buffer_size) = config.buffer_pool_size {
             system_config = system_config.buffer_pool_size(buffer_size as u64);
         }
-        
+
         if let Some(compression) = config.enable_compression {
             system_config = system_config.enable_compression(compression);
         }
-        
+
         if let Some(read_only) = config.read_only {
             system_config = system_config.read_only(read_only);
         }
-        
+
         if let Some(max_size) = config.max_db_size {
             system_config = system_config.max_db_size(max_size as u64);
         }
@@ -99,15 +105,16 @@ impl<'db> KuzuConnection<'db> {
         // Create database
         let database = Database::new(&config.database_path, system_config)?;
         info!("Successfully created Kuzu database");
-        
+
         Ok(database)
     }
 
     /// Execute a query and return the result
     pub fn query(&self, query: &str) -> DbResult<QueryResult> {
         debug!("Executing query: {}", query);
-        
-        self.connection.query(query)
+
+        self.connection
+            .query(query)
             .map_err(|e| DatabaseError::QueryExecutionError {
                 query: query.to_string(),
                 error: e,
@@ -117,46 +124,53 @@ impl<'db> KuzuConnection<'db> {
     /// Prepare a statement for repeated execution
     pub fn prepare(&self, query: &str) -> DbResult<kuzu::PreparedStatement> {
         debug!("Preparing statement: {}", query);
-        
-        self.connection.prepare(query)
-            .map_err(|e| DatabaseError::PreparedStatementError(
-                format!("Failed to prepare statement '{}': {}", query, e)
+
+        self.connection.prepare(query).map_err(|e| {
+            DatabaseError::PreparedStatementError(format!(
+                "Failed to prepare statement '{}': {}",
+                query, e
             ))
+        })
     }
 
     /// Execute a prepared statement with parameters
     pub fn execute(
-        &self, 
-        statement: &mut kuzu::PreparedStatement, 
-        params: Vec<(&str, kuzu::Value)>
+        &self,
+        statement: &mut kuzu::PreparedStatement,
+        params: Vec<(&str, kuzu::Value)>,
     ) -> DbResult<QueryResult> {
-        debug!("Executing prepared statement with {} parameters", params.len());
-        
-        self.connection.execute(statement, params)
-            .map_err(|e| DatabaseError::Kuzu(e))
+        debug!(
+            "Executing prepared statement with {} parameters",
+            params.len()
+        );
+
+        self.connection
+            .execute(statement, params)
+            .map_err(DatabaseError::Kuzu)
     }
 
     /// Execute a query that doesn't return results (DDL, DML)
     pub fn execute_ddl(&self, query: &str) -> DbResult<()> {
         debug!("Executing DDL: {}", query);
-        
+
         let mut result = self.query(query)?;
-        
+
         // Consume the result to ensure the query executed
         while result.next().is_some() {
             // DDL queries typically don't return data, but we consume any results
         }
-        
+
         Ok(())
     }
 
     /// Check if a table exists in the database
     pub fn table_exists(&self, table_name: &str) -> DbResult<bool> {
         let query = "CALL SHOW_TABLES() RETURN *";
-        let mut result = self.query(query)?;
-        
-        while let Some(row) = result.next() {
-            if let Some(name_val) = row.get(1) {  // Index 1 contains the table name
+        let result = self.query(query)?;
+
+        for row in result {
+            if let Some(name_val) = row.get(1) {
+                // Index 1 contains the table name
                 if let kuzu::Value::String(existing_table_name) = name_val {
                     if existing_table_name.eq_ignore_ascii_case(table_name) {
                         return Ok(true);
@@ -164,24 +178,25 @@ impl<'db> KuzuConnection<'db> {
                 }
             }
         }
-        
+
         Ok(false)
     }
 
     /// Get all existing table names
     pub fn get_table_names(&self) -> DbResult<Vec<String>> {
         let query = "CALL SHOW_TABLES() RETURN *";
-        let mut result = self.query(query)?;
+        let result = self.query(query)?;
         let mut table_names = Vec::new();
-        
-        while let Some(row) = result.next() {
-            if let Some(name_val) = row.get(1) {  // Index 1 contains the table name
+
+        for row in result {
+            if let Some(name_val) = row.get(1) {
+                // Index 1 contains the table name
                 if let kuzu::Value::String(table_name) = name_val {
                     table_names.push(table_name.to_string());
                 }
             }
         }
-        
+
         Ok(table_names)
     }
 
@@ -189,57 +204,59 @@ impl<'db> KuzuConnection<'db> {
     pub fn copy_from_parquet(&self, table_name: &str, file_path: &str) -> DbResult<()> {
         let absolute_path = std::path::Path::new(file_path)
             .canonicalize()
-            .map_err(|e| DatabaseError::Io(e))?;
-        
+            .map_err(DatabaseError::Io)?;
+
         // For Parquet files, we don't need HEADER option as schema is embedded
         // Schema information is stored in Parquet metadata
-        let query = format!(
-            "COPY {} FROM '{}'", 
-            table_name, 
-            absolute_path.display()
-        );
-        
+        let query = format!("COPY {} FROM '{}'", table_name, absolute_path.display());
+
         info!("Importing data into {}: {}", table_name, file_path);
         self.execute_ddl(&query)?;
         info!("Successfully imported data into {}", table_name);
-        
+
         Ok(())
     }
 
     /// Bulk import relationships from a Parquet file with specific FROM/TO types
     pub fn copy_relationship_from_parquet(
-        &self, 
-        table_name: &str, 
+        &self,
+        table_name: &str,
         file_path: &str,
         from_table: Option<&str>,
-        to_table: Option<&str>
+        to_table: Option<&str>,
     ) -> DbResult<()> {
         let absolute_path = std::path::Path::new(file_path)
             .canonicalize()
-            .map_err(|e| DatabaseError::Io(e))?;
-        
+            .map_err(DatabaseError::Io)?;
+
         let mut query = format!("COPY {} FROM '{}'", table_name, absolute_path.display());
-        
+
         // For Parquet files, only from/to options are needed for relationship tables
         // HEADER is not needed as schema is embedded in Parquet metadata
         let mut options = Vec::new();
         if let Some(from) = from_table {
             options.push(format!("from='{}'", from));
         }
-        
+
         if let Some(to) = to_table {
             options.push(format!("to='{}'", to));
         }
-        
+
         if !options.is_empty() {
             let options_str: Vec<&str> = options.iter().map(|s| s.as_str()).collect();
             query.push_str(&format!(" ({})", options_str.join(", ")));
         }
-        
-        info!("Importing relationship data into {}: {}", table_name, file_path);
+
+        info!(
+            "Importing relationship data into {}: {}",
+            table_name, file_path
+        );
         self.execute_ddl(&query)?;
-        info!("Successfully imported relationship data into {}", table_name);
-        
+        info!(
+            "Successfully imported relationship data into {}",
+            table_name
+        );
+
         Ok(())
     }
 
@@ -256,7 +273,7 @@ impl<'db> KuzuConnection<'db> {
             let count_query = format!("MATCH (n:{}) RETURN count(n)", table_name);
             if let Ok(mut result) = self.query(&count_query) {
                 if let Some(row) = result.next() {
-                    if let Some(kuzu::Value::Int64(count)) = row.get(0) {
+                    if let Some(kuzu::Value::Int64(count)) = row.first() {
                         total_nodes += count;
                         node_tables += 1;
                     }
@@ -266,7 +283,7 @@ impl<'db> KuzuConnection<'db> {
                 let rel_count_query = format!("MATCH ()-[r:{}]-() RETURN count(r)", table_name);
                 if let Ok(mut result) = self.query(&rel_count_query) {
                     if let Some(row) = result.next() {
-                        if let Some(kuzu::Value::Int64(count)) = row.get(0) {
+                        if let Some(kuzu::Value::Int64(count)) = row.first() {
                             total_relationships += count;
                             rel_tables += 1;
                         }
@@ -322,4 +339,4 @@ impl std::fmt::Display for DatabaseStats {
             self.total_relationships
         )
     }
-} 
+}

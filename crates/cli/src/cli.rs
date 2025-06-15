@@ -166,7 +166,7 @@ pub fn run_indexing(
                 cwd.join("kuzu_db")
             }
         };
-        
+
         let database_str = default_db_path.to_str();
         println!("database_path: {:?}", database_str);
 
