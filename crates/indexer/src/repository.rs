@@ -12,7 +12,9 @@
 // ╚██████╔╝██║  ██║██║  ██║██║     ██║  ██║
 //  ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝     ╚═╝  ╚═╝
 use crossbeam_channel::{bounded, Receiver, RecvTimeoutError, Sender};
-use gitalisk_core::repository::gitalisk_repository::{CoreGitaliskRepository, FileInfo};
+use gitalisk_core::repository::gitalisk_repository::{
+    CoreGitaliskRepository, FileInfo, IterFileOptions,
+};
 use log::{debug, error, info, warn};
 use std::sync::Arc;
 use std::thread;
@@ -147,7 +149,10 @@ impl Repository {
         // Use gitalisk to find repository files with metadata
         let file_infos = self
             .gitalisk_repo
-            .find_repo_file_info()
+            .get_repo_files(IterFileOptions {
+                include_ignored: false,
+                include_hidden: false,
+            })
             .map_err(|e| format!("Failed to discover files: {}", e))?;
 
         // Filter files based on configuration (using pre-computed metadata)
@@ -598,7 +603,7 @@ impl Repository {
         repo_path: &str,
         max_file_size: usize,
     ) -> Result<FileProcessingResult, ProcessingError> {
-        let file_path = file_info.path().to_string();
+        let file_path = file_info.path.to_string_lossy().to_string();
 
         // Construct full file path
         let full_path = if file_path.starts_with(repo_path) {

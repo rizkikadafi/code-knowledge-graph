@@ -1,6 +1,6 @@
 use anyhow::Result;
 use clap::{Parser, Subcommand};
-use gitalisk_core::workspace::gitalisk_workspace::CoreGitaliskWorkspace;
+use gitalisk_core::workspace_folder::gitalisk_workspace::CoreGitaliskWorkspaceFolder;
 use indexer::repository::{IndexingConfig, Repository};
 use std::path::PathBuf;
 use std::time::Instant;
@@ -84,17 +84,16 @@ pub fn run_indexing(
 
     // Create gitalisk workspace
     println!("🔍 Discovering repositories...");
-    let gitalisk_workspace = CoreGitaliskWorkspace::new(workspace_path_str.to_string());
+    let gitalisk_workspace = CoreGitaliskWorkspaceFolder::new(workspace_path_str.to_string());
 
     // Discover repositories in the workspace
-    let gitalisk_repos = gitalisk_workspace
+    let stats = gitalisk_workspace
         .index_repositories()
         .map_err(|e| anyhow::anyhow!("Failed to discover repositories: {}", e))?;
 
-    let repo_count = gitalisk_repos.len();
-    println!("📚 Found {} repositories", repo_count);
+    println!("📚 Found {} repositories", stats.repo_count);
 
-    if repo_count == 0 {
+    if stats.repo_count == 0 {
         println!("ℹ️ No repositories found in workspace");
         return Ok(());
     }
@@ -131,19 +130,20 @@ pub fn run_indexing(
     let mut total_files_errored = 0;
     let mut total_errors = Vec::new();
     let mut repositories_processed = 0;
+    let repos = gitalisk_workspace.get_repositories();
 
-    for (index, gitalisk_repo) in gitalisk_repos.into_iter().enumerate() {
-        let repo_progress = (index + 1) as f64 / repo_count as f64 * 100.0;
+    for (index, gitalisk_repo) in repos.iter().enumerate() {
+        let repo_progress = (index + 1) as f64 / repos.len() as f64 * 100.0;
         println!(
             "\n📖 Processing repository {}/{} ({:.1}%): {}",
             index + 1,
-            repo_count,
+            repos.len(),
             repo_progress,
             gitalisk_repo.path
         );
 
         // Create Repository wrapper
-        let mut repository = Repository::new(gitalisk_repo);
+        let mut repository = Repository::new(gitalisk_repo.clone());
 
         // Create output directory for this repository
         let repo_output_dir = output_path.join(&repository.name);
@@ -180,7 +180,7 @@ pub fn run_indexing(
                 println!(
                     "  ✅ Completed repository {}/{}: {} processed, {} skipped, {} errors in {:?}",
                     repositories_processed,
-                    repo_count,
+                    repos.len(),
                     result.total_files_processed,
                     result.total_files_skipped,
                     result.total_files_errored,
@@ -235,10 +235,12 @@ pub fn run_indexing(
                 total_errors.extend(result.errors);
 
                 // Show overall progress
-                let overall_progress = repositories_processed as f64 / repo_count as f64 * 100.0;
+                let overall_progress = repositories_processed as f64 / repos.len() as f64 * 100.0;
                 println!(
                     "  📊 Overall progress: {:.1}% ({}/{} repositories completed)",
-                    overall_progress, repositories_processed, repo_count
+                    overall_progress,
+                    repositories_processed,
+                    repos.len()
                 );
             }
             Err(e) => {

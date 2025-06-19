@@ -34,9 +34,14 @@ impl File {
     /// Create a new File from FileInfo with pre-computed metadata
     pub fn from_file_info(file_info: FileInfo, content: String) -> Self {
         Self {
-            path: file_info.path,
+            path: file_info.path.to_string_lossy().to_string(),
             content,
-            extension: file_info.extension,
+            extension: file_info
+                .path
+                .extension()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string(),
         }
     }
 
