@@ -1,7 +1,7 @@
 use super::{
     DefinitionLocation, DefinitionNode, DefinitionRelationship, FileDefinitionRelationship,
 };
-use crate::file::FileProcessingResult;
+use crate::parsing::file::FileProcessingResult;
 use parser_core::ruby::{
     definitions::RubyDefinitionInfo,
     fqn::{ruby_fqn_to_string, RubyFqn},

@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 
 use crate::analysis::{AnalysisService, GraphData};
 use crate::database::{DatabaseConfig, KuzuConnection, SchemaManager};
-use crate::file::process_file_info;
+use crate::parsing::file::process_file_info;
 use crate::stats::IndexingStats;
 use crate::writer::{WriterResult, WriterService};
 
@@ -75,7 +75,7 @@ impl Default for IndexingConfig {
 }
 
 // Re-export from file module
-pub use crate::file::{FileProcessingResult, ProcessingStats};
+pub use crate::parsing::file::{FileProcessingResult, ProcessingStats};
 
 /// Aggregated results from repository indexing
 pub struct RepositoryIndexingResult {

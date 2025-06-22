@@ -169,12 +169,10 @@ impl<'db> KuzuConnection<'db> {
         let result = self.query(query)?;
 
         for row in result {
-            if let Some(name_val) = row.get(1) {
+            if let Some(kuzu::Value::String(existing_table_name)) = row.get(1) {
                 // Index 1 contains the table name
-                if let kuzu::Value::String(existing_table_name) = name_val {
-                    if existing_table_name.eq_ignore_ascii_case(table_name) {
-                        return Ok(true);
-                    }
+                if existing_table_name.eq_ignore_ascii_case(table_name) {
+                    return Ok(true);
                 }
             }
         }
@@ -189,11 +187,9 @@ impl<'db> KuzuConnection<'db> {
         let mut table_names = Vec::new();
 
         for row in result {
-            if let Some(name_val) = row.get(1) {
+            if let Some(kuzu::Value::String(table_name)) = row.get(1) {
                 // Index 1 contains the table name
-                if let kuzu::Value::String(table_name) = name_val {
-                    table_names.push(table_name.to_string());
-                }
+                table_names.push(table_name.to_string());
             }
         }
 

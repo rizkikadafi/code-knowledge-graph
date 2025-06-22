@@ -1,6 +1,6 @@
 pub mod analysis;
 pub mod database;
-pub mod file;
+pub mod parsing;
 pub mod repository;
 pub mod stats;
 pub mod writer;

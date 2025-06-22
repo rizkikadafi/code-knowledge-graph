@@ -850,7 +850,7 @@ dependencies = [
 
 [[package]]
 name = "gitalisk-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "ignore",
  "serde",
@@ -1326,7 +1326,7 @@ dependencies = [
 
 [[package]]
 name = "parser-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "ast-grep-config",
  "ast-grep-core",

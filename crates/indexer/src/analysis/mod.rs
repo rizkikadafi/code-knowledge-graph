@@ -1,7 +1,7 @@
 pub mod files;
 pub mod ruby;
 
-use crate::file::FileProcessingResult;
+use crate::parsing::file::FileProcessingResult;
 use parser_core::{definitions::DefinitionTypeInfo, ruby::types::RubyDefinitionType};
 use serde::{Deserialize, Serialize};
 use std::{
