@@ -32,7 +32,7 @@ variables:
 rust-unit-tests:
   stage: test
   script:
-    - cargo test -- --nocapture
+    - cargo test --workspace -- --nocapture   
   extends: .rust-job-template
 
 rust-unit-test-report:
