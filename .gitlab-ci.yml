@@ -71,7 +71,7 @@ xtask-version-check:
   
 lint:mr-title:
   image: ${GITLAB_DEPENDENCY_PROXY}node:lts-alpine
-  stage: test
+  stage: lint
   needs: []
   before_script:
     - npm install -g @commitlint/cli @commitlint/config-conventional
