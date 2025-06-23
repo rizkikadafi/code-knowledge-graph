@@ -6,7 +6,7 @@ resolver = "2"
 version = "0.1.0"
 license = "MIT"
 authors = ["GitLab Inc."]
-description = "Knowledge Graph is a tool for analyzing code and generating knowledge graphs."
+description = "A framework to create a structured, queryable graph database from code repositories to power AI features and enhance developer productivity."
 repository = "https://gitlab.com/gitlab-org/rust/knowledge-graph"
 
 [workspace.dependencies]
