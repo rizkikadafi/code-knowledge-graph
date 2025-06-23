@@ -8,16 +8,16 @@ use parser_core::{
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone)]
-pub struct File {
+pub struct File<'a> {
     pub path: String,
-    pub content: String,
+    pub content: &'a str,
     /// Pre-computed file extension to avoid duplicate parsing
     pub extension: String,
 }
 
-impl File {
+impl<'a> File<'a> {
     /// Create a new File with the given path and content
-    pub fn new(path: String, content: String) -> Self {
+    pub fn new(path: String, content: &'a str) -> Self {
         let extension = std::path::Path::new(&path)
             .extension()
             .and_then(|ext| ext.to_str())
@@ -32,7 +32,7 @@ impl File {
     }
 
     /// Create a new File from FileInfo with pre-computed metadata
-    pub fn from_file_info(file_info: FileInfo, content: String) -> Self {
+    pub fn from_file_info(file_info: FileInfo, content: &'a str) -> Self {
         Self {
             path: file_info.path.to_string_lossy().to_string(),
             content,
@@ -55,7 +55,7 @@ impl File {
 
         Self {
             path,
-            content: String::new(),
+            content: "",
             extension,
         }
     }
@@ -76,7 +76,7 @@ impl File {
     }
 
     /// Set the file content
-    pub fn set_content(&mut self, content: String) {
+    pub fn set_content(&mut self, content: &'a str) {
         self.content = content;
     }
 
@@ -182,12 +182,12 @@ pub struct ProcessingStats {
 
 /// Process a file from its content with pre-computed file info
 pub fn process_file_info(file_info: FileInfo, content: &str) -> Result<FileProcessingResult> {
-    let file = File::from_file_info(file_info, content.to_string());
+    let file = File::from_file_info(file_info, content);
     file.process()
 }
 
 /// Process a file from its content (legacy method)
 pub fn process_file_content(file_path: &str, content: &str) -> Result<FileProcessingResult> {
-    let file = File::new(file_path.to_string(), content.to_string());
+    let file = File::new(file_path.to_string(), content);
     file.process()
 }
