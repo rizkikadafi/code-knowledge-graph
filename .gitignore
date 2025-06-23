@@ -1,5 +1,14 @@
+# Rust
+.cargo/
 target
 report.xml
-.cargo/
+
+# Output
 output
 kuzu_db
+
+# Node.js
+node_modules
+npm-debug.log
+yarn-error.log
+yarn-debug.log
