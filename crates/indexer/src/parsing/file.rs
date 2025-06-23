@@ -67,7 +67,7 @@ impl<'a> File<'a> {
 
     /// Get the file content
     pub fn content(&self) -> &str {
-        &self.content
+        self.content
     }
 
     /// Get the file extension
@@ -110,7 +110,7 @@ impl<'a> File<'a> {
         let parse_start = Instant::now();
         let parser = GenericParser::default_for_language(language);
         let parse_result = parser
-            .parse(&self.content, Some(&self.path))
+            .parse(self.content, Some(&self.path))
             .map_err(|e| anyhow::anyhow!("Failed to parse '{}': {}", self.path, e))?;
         let parse_time = parse_start.elapsed();
 

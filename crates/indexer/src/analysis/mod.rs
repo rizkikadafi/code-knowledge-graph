@@ -204,7 +204,7 @@ impl AnalysisService {
             )?;
 
             // Create file node
-            let file_node = self.filesystem_analyzer.create_file_node(&file_result)?;
+            let file_node = self.filesystem_analyzer.create_file_node(file_result)?;
 
             // Store the relative path before moving file_node
             let relative_file_path = file_node.path.clone();
@@ -227,7 +227,7 @@ impl AnalysisService {
             if file_result.is_supported {
                 // Pass the relative path to ensure consistency with FileNode primary keys
                 self.ruby_analyzer.process_definitions(
-                    &file_result,
+                    file_result,
                     &relative_file_path,
                     &mut merged_definitions,
                     &mut file_definition_relationships,
