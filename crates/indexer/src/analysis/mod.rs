@@ -172,7 +172,7 @@ impl AnalysisService {
     /// Analyze file processing results and transform them into graph data
     pub fn analyze_results(
         &self,
-        file_results: Vec<FileProcessingResult>,
+        file_results: &Vec<FileProcessingResult>,
     ) -> Result<GraphData, String> {
         let start_time = Instant::now();
         log::info!(

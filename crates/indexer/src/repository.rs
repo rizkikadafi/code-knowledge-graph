@@ -440,7 +440,7 @@ impl Repository {
 
         // Analyze the file processing results to create graph data
         let graph_data = analysis_service
-            .analyze_results(indexing_result.file_results.clone())
+            .analyze_results(&indexing_result.file_results)
             .map_err(|e| format!("Analysis failed: {}", e))?;
 
         info!(
