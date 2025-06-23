@@ -215,7 +215,7 @@ fn test_module_reopening_merge() {
     );
 
     let graph_data = analysis_service
-        .analyze_results(index_result.file_results)
+        .analyze_results(&index_result.file_results)
         .expect("Failed to analyze results");
 
     // Find the Authentication module definition
