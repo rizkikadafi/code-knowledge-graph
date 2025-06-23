@@ -9,6 +9,7 @@ variables:
   image: rust:latest
   needs: []
   before_script:
+    - apt update && apt install -y build-essential cmake gcc g++ python3
     - rustc --version && cargo --version
     - export PATH=$PATH:$CARGO_HOME/bin
   only:
