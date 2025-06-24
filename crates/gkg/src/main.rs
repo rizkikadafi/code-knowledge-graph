@@ -1,6 +1,6 @@
 mod cli;
 
-use cli::{GkgCli, Commands, run_indexing};
+use cli::{Commands, GkgCli, run_indexing};
 
 fn main() -> anyhow::Result<()> {
     let cli = GkgCli::parse_args();
