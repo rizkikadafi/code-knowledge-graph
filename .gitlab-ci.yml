@@ -2,76 +2,75 @@ stages:
   - lint
   - test
   - deploy
-  
+
 variables:
   GLAB_VERSION: "1.55.0"
+  # Use specific Rust version
+  RUST_VERSION: "1.87.0"
+  # Optimization variables
+  CARGO_HOME: ${CI_PROJECT_DIR}/.cargo
+  CARGO_INCREMENTAL: 0
+  RUSTFLAGS: "-C linker=clang -C link-arg=-fuse-ld=lld"
+  RUST_BACKTRACE: 1
 
-.rust-job-template:
+.rust-template:
+  image: rust:${RUST_VERSION}
   tags:
     - saas-linux-large-amd64
-  image: rust:latest
-  needs: []
   before_script:
-    - apt update && apt install -y build-essential cmake
+    # Install fast linker and build tools
+    - apt update && apt install -y build-essential cmake clang lld
     - rustc --version && cargo --version
-    - export PATH=$PATH:$CARGO_HOME/bin
-  only:
-    - main
-    - merge_requests
-  variables:
-    CARGO_HOME: ${CI_PROJECT_DIR}/.cargo
+    # Configure faster builds
+    - mkdir -p .cargo
+    - echo '[profile.dev]' >> Cargo.toml
+    - echo 'debug = 0' >> Cargo.toml
+    - echo '[profile.dev.package."*"]' >> Cargo.toml  
+    - echo 'opt-level = 1' >> Cargo.toml
   cache:
     key:
       files:
-        - Cargo.toml
         - Cargo.lock
     paths:
-      - .cargo/bin
-      - .cargo/registry/index
-      - .cargo/registry/cache
+      - .cargo/
       - target/
     policy: pull-push
 
-rust-unit-tests:
-  stage: test
+# Lint checks
+rust-fmt-check:
+  stage: lint
+  extends: .rust-template
   script:
-    - cargo test --workspace -- --nocapture   
-  extends: .rust-job-template
+    - cargo fmt --check
 
-rust-unit-test-report:
-  stage: test
-  before_script:
-    - apt update && apt install -y build-essential cmake
-    - rustup toolchain install nightly
-    - cargo install --root . cargo2junit
+rust-lint-check:
+  stage: lint
+  extends: .rust-template
   script:
-    - cargo +nightly test -- -Z unstable-options --format json --report-time | bin/cargo2junit > report.xml
-  extends: .rust-job-template
+    - rustup component add clippy
+    - cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+# Build and test
+rust-build-and-test:
+  stage: test
+  extends: .rust-template
+  script:
+    # Build everything
+    - cargo build --workspace
+    # Run tests
+    - cargo test --workspace -- --nocapture
   artifacts:
     when: always
     reports:
       junit:
         - report.xml
 
-rust-fmt-check:
-  stage: test
-  script:
-    - cargo fmt --check
-  extends: .rust-job-template
-
-rust-lint-check:
-  stage: test
-  script:
-    - rustup component add clippy
-    - cargo clippy --all-targets --all-features -- -D warnings  
-  extends: .rust-job-template
-
 xtask-version-check:
   stage: test
+  extends: .rust-template
   script:
     - cargo run --package xtask --manifest-path crates/xtask/Cargo.toml -- check-versions
-  extends: .rust-job-template
-  
+
 lint:mr-title:
   image: ${GITLAB_DEPENDENCY_PROXY}node:lts-alpine
   stage: lint
