@@ -5,16 +5,20 @@ edition = "2024"
 description = "GitLab Knowledge Graph CLI"
 
 [dependencies]
-indexer = { path = "../indexer" }
-parser-core = { workspace = true }
 gitalisk-core = { workspace = true }
+indexer = { path = "../indexer" }
 clap = { workspace = true, features = ["derive"] }
 anyhow = { workspace = true }
-serde = { workspace = true }
-serde_json = { workspace = true }
-tracing = { workspace = true }
-tracing-subscriber = { workspace = true }
 num_cpus = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["env-filter"] }
+http-server = { path = "../http-server" }
+single-instance = { workspace = true }
+home = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+ctrlc = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
