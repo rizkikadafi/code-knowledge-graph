@@ -4,14 +4,14 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-anyhow = { workspace = true }
-axum = { workspace = true }
-http = { workspace = true }
-serde = { workspace = true, features = ["derive"] }
-serde_json = { workspace = true }
-tokio = { workspace = true }
+anyhow = "1.0.81"
+axum = "0.7.4"
+futures-util = "0.3.30"
+http = "1.1.0"
+once_cell = "1.19.0"
+serde = { version = "1.0.197", features = ["derive"] }
+tokio = { version = "1.36.0", features = ["full"] }
+tokio-stream = "0.1.15"
 tower-http = { workspace = true, features = ["cors"] }
 tracing = { workspace = true }
-uuid = { workspace = true, features = ["v4"] }
-futures-util = { workspace = true }
-tokio-stream = { workspace = true } 
+uuid = { workspace = true, features = ["v4"] } 

@@ -1,15 +1,18 @@
+use crate::{
+    api::{
+        IndexRequest, IndexingProgressResponse, ServerInfoResponse, StatusResponse,
+        WorkspacePathRequest, WorkspaceResponse,
+    },
+    workspace::{WORKSPACE_MANAGER},
+};
 use anyhow::Result;
 use axum::{
-    response::{
-        sse::{Event, Sse},
-        Json,
-    },
+    http::StatusCode,
+    response::{sse::Event, IntoResponse, Json, Sse},
     routing::{get, post},
     Router,
 };
-use futures_util::stream::Stream;
 use http::HeaderValue;
-use serde::{Deserialize, Serialize};
 use std::convert::Infallible;
 use std::net::{SocketAddr, TcpListener};
 use std::time::Duration;
@@ -17,85 +20,136 @@ use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 use tokio_stream::StreamExt;
 use tower_http::cors::CorsLayer;
-use uuid::Uuid;
 
-#[derive(Serialize)]
-struct ServerInfo {
-    port: u16,
+mod api;
+mod workspace;
+
+async fn root_handler(port: u16) -> Json<ServerInfoResponse> {
+    Json(ServerInfoResponse { port })
 }
 
-#[derive(Deserialize)]
-pub struct IndexRequest {
-    project: String,
+async fn load_workspace_handler(
+    Json(payload): Json<WorkspacePathRequest>,
+) -> impl IntoResponse {
+    let path = std::path::Path::new(&payload.workspace);
+    if !path.is_dir() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(StatusResponse {
+                status: "path_is_not_a_directory".to_string(),
+            }),
+        )
+            .into_response();
+    }
+
+    let workspace = WORKSPACE_MANAGER.get_or_create(&payload.workspace);
+    let response = WorkspaceResponse {
+        path: workspace.path.clone(),
+    };
+    (StatusCode::CREATED, Json(response)).into_response()
 }
 
-#[derive(Debug, Serialize, Clone)]
-pub enum TaskStatus {
-    Started,
-    Running,
-    Finished,
-    Canceled,
-    Failed,
+async fn unload_workspace_handler(
+    Json(payload): Json<WorkspacePathRequest>,
+) -> impl IntoResponse {
+    let path = std::path::Path::new(&payload.workspace);
+    if !path.is_dir() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(StatusResponse {
+                status: "path_is_not_a_directory".to_string(),
+            }),
+        )
+            .into_response();
+    }
+
+    if WORKSPACE_MANAGER.remove(&payload.workspace).is_some() {
+        (
+            StatusCode::OK,
+            Json(StatusResponse {
+                status: "unloaded".to_string(),
+            }),
+        )
+            .into_response()
+    } else {
+        (
+            StatusCode::NOT_FOUND,
+            Json(StatusResponse {
+                status: "not_found".to_string(),
+            }),
+        )
+            .into_response()
+    }
 }
 
-#[derive(Debug, Serialize, Clone)]
-pub struct TaskEvent {
-    job_id: String,
-    project_id: String,
-    status: TaskStatus,
-    progress: u8,
+async fn dummy_indexing_task(workspace_path: String, tx: mpsc::Sender<String>) {
+    tracing::info!("Indexing started for {}", workspace_path);
+
+    for i in 1..=10 {
+        let _ = tx.send(format!("{}0%", i)).await;
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+
+    let mut workspaces = WORKSPACE_MANAGER.workspaces.lock().unwrap();
+    if let Some(workspace) = workspaces.get_mut(&workspace_path) {
+        workspace.indexing = false;
+        tracing::info!("Indexing finished for {}", workspace.path);
+    }
 }
 
-async fn root_handler(port: u16) -> Json<ServerInfo> {
-    Json(ServerInfo { port })
-}
+async fn index_handler(Json(payload): Json<IndexRequest>) -> impl IntoResponse {
+    let path = std::path::Path::new(&payload.workspace);
+    if !path.is_dir() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(StatusResponse {
+                status: "path_is_not_a_directory".to_string(),
+            }),
+        )
+            .into_response();
+    }
 
-async fn index_handler(
-    Json(payload): Json<IndexRequest>,
-) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
-    let job_id = Uuid::new_v4().to_string();
+    let workspace_path = payload.workspace;
+    let mut workspaces = WORKSPACE_MANAGER.workspaces.lock().unwrap();
+
+    let workspace = match workspaces.get_mut(&workspace_path) {
+        Some(workspace) => workspace,
+        None => {
+            return (
+                StatusCode::NOT_FOUND,
+                Json(StatusResponse {
+                    status: "workspace_not_loaded".to_string(),
+                }),
+            )
+                .into_response();
+        }
+    };
+
+    if workspace.indexing {
+        return (
+            StatusCode::CONFLICT,
+            Json(StatusResponse {
+                status: "indexing_in_progress".to_string(),
+            }),
+        )
+            .into_response();
+    } else {
+        workspace.indexing = true;
+    }
+
     let (tx, rx) = mpsc::channel(10);
 
-    tokio::spawn(async move {
-        let mut progress = 0;
-        let _ = tx
-            .send(TaskEvent {
-                job_id: job_id.clone(),
-                project_id: payload.project.clone(),
-                status: TaskStatus::Started,
-                progress,
-            })
-            .await;
+    tokio::spawn(dummy_indexing_task(workspace_path.clone(), tx));
 
-        while progress < 100 {
-            tokio::time::sleep(Duration::from_millis(500)).await;
-            progress += 10;
-            let _ = tx
-                .send(TaskEvent {
-                    job_id: job_id.clone(),
-                    project_id: payload.project.clone(),
-                    status: TaskStatus::Running,
-                    progress,
-                })
-                .await;
-        }
-
-        tokio::time::sleep(Duration::from_millis(500)).await;
-        let _ = tx
-            .send(TaskEvent {
-                job_id: job_id.clone(),
-                project_id: payload.project.clone(),
-                status: TaskStatus::Finished,
-                progress: 100,
+    let stream = ReceiverStream::new(rx).map(|progress| {
+        Ok(Event::default()
+            .json_data(IndexingProgressResponse {
+                message: progress,
             })
-            .await;
+            .unwrap()) as Result<_, Infallible>
     });
 
-    let stream = ReceiverStream::new(rx).map(|task_event| {
-        Ok(Event::default().json_data(task_event).unwrap())
-    });
-
-    Sse::new(stream)
+    Sse::new(stream).into_response()
 }
 
 pub async fn run(port: u16) -> Result<()> {
@@ -119,6 +173,8 @@ pub async fn run(port: u16) -> Result<()> {
             }),
         )
         .route("/index", post(index_handler))
+        .route("/workspace/load", post(load_workspace_handler))
+        .route("/workspace/unload", post(unload_workspace_handler))
         .layer(cors_layer);
 
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
