@@ -212,17 +212,21 @@ impl LocalStateService {
     /// Get all projects across all workspace folders
     pub fn get_all_projects(&self) -> Vec<(String, String, crate::manifest::ProjectMetadata)> {
         self.with_manifest(|manifest| {
-            manifest
-                .get_all_projects()
-                .into_iter()
-                .map(|(workspace_path, project_path, project_metadata)| {
-                    (
-                        workspace_path.to_string(),
-                        project_path.to_string(),
+            let workspace_folders = manifest.workspace_folders();
+            let total_projects: usize = workspace_folders.values().map(|w| w.project_count()).sum();
+            let mut projects = Vec::with_capacity(total_projects);
+
+            for (workspace_path, workspace_metadata) in workspace_folders {
+                for (project_path, project_metadata) in &workspace_metadata.projects {
+                    projects.push((
+                        workspace_path.clone(),
+                        project_path.clone(),
                         project_metadata.clone(),
-                    )
-                })
-                .collect()
+                    ));
+                }
+            }
+
+            projects
         })
     }
 
@@ -356,8 +360,7 @@ mod tests {
             .unwrap();
 
         // Add project
-        let project_metadata = ProjectMetadata::new("project_hash".to_string())
-            .with_git_remote(Some("git@gitlab.com:test/repo.git".to_string()));
+        let project_metadata = ProjectMetadata::new("project_hash".to_string());
         service
             .add_project(&workspace_path, project_path.clone(), project_metadata)
             .unwrap();

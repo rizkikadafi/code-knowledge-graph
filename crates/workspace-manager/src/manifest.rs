@@ -48,11 +48,6 @@ impl ProjectMetadata {
         }
     }
 
-    pub fn with_git_remote(mut self, git_remote: Option<String>) -> Self {
-        self.git_remote = git_remote;
-        self
-    }
-
     pub fn with_status(mut self, status: Status) -> Self {
         self.status = status;
         self
@@ -211,7 +206,13 @@ impl Manifest {
 
     /// Get all projects across all workspace folders
     pub fn get_all_projects(&self) -> Vec<(&str, &str, &ProjectMetadata)> {
-        let mut projects = Vec::with_capacity(self.workspace_folders.len() * 4);
+        let total_projects: usize = self
+            .workspace_folders
+            .values()
+            .map(|w| w.project_count())
+            .sum();
+        let mut projects = Vec::with_capacity(total_projects);
+
         for (workspace_path, workspace_metadata) in &self.workspace_folders {
             for (project_path, project_metadata) in &workspace_metadata.projects {
                 projects.push((
@@ -239,7 +240,9 @@ impl Manifest {
         &self,
         project_path: &str,
     ) -> Option<&WorkspaceFolderMetadata> {
-        self.workspace_folders.values().find(|&workspace_metadata| workspace_metadata.projects.contains_key(project_path))
+        self.workspace_folders
+            .values()
+            .find(|&workspace_metadata| workspace_metadata.projects.contains_key(project_path))
     }
 }
 
@@ -248,12 +251,13 @@ pub fn generate_path_hash(path: &str) -> String {
     use sha2::{Digest, Sha256};
     let canonical_path = PathBuf::from(path)
         .canonicalize()
-        .unwrap_or_else(|_| PathBuf::from(path))
-        .to_string_lossy()
-        .to_string();
+        .unwrap_or_else(|_| PathBuf::from(path));
+
     let mut hasher = Sha256::new();
-    hasher.update(canonical_path.as_bytes());
-    hex::encode(hasher.finalize())[..16].to_string()
+    hasher.update(canonical_path.to_string_lossy().as_bytes());
+    let hash_bytes = hasher.finalize();
+
+    hex::encode(&hash_bytes[..8])
 }
 
 #[cfg(test)]
@@ -262,8 +266,7 @@ mod tests {
 
     #[test]
     fn test_project_metadata_lifecycle() {
-        let mut project = ProjectMetadata::new("test_hash".to_string())
-            .with_git_remote(Some("git@gitlab.com:test/repo.git".to_string()));
+        let mut project = ProjectMetadata::new("test_hash".to_string());
 
         assert_eq!(project.status, Status::Pending);
         assert_eq!(project.project_hash, "test_hash");

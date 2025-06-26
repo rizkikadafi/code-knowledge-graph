@@ -74,5 +74,5 @@ pub use manifest::{
 };
 pub use state_service::LocalStateService;
 pub use workspace_manager::{
-    DiscoveryResult, ProjectDiscovery, ProjectInfo, WorkspaceInfo, WorkspaceManager,
+    DiscoveryResult, ProjectDiscovery, ProjectInfo, WorkspaceFolderInfo, WorkspaceManager,
 };

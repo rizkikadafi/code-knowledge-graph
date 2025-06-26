@@ -4,7 +4,7 @@ use crate::manifest::{ProjectMetadata, Status, WorkspaceFolderMetadata, generate
 use crate::state_service::LocalStateService;
 use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
 use gitalisk_core::workspace_folder::gitalisk_workspace::CoreGitaliskWorkspaceFolder;
-use log::{debug, info};
+use log::info;
 use std::path::{Path, PathBuf};
 
 /// Current framework version for tracking compatibility
@@ -19,7 +19,7 @@ pub struct WorkspaceManager {
 
 /// Information about a registered workspace folder
 #[derive(Debug, Clone)]
-pub struct WorkspaceInfo {
+pub struct WorkspaceFolderInfo {
     pub workspace_path: String,
     pub data_directory_name: String,
     pub status: Status,
@@ -35,7 +35,6 @@ pub struct ProjectInfo {
     pub workspace_path: String,
     pub project_hash: String,
     pub status: Status,
-    pub git_remote: Option<String>,
     pub framework_version: Option<String>,
     pub last_indexed_at: Option<chrono::DateTime<chrono::Utc>>,
     pub error_message: Option<String>,
@@ -56,7 +55,6 @@ pub struct DiscoveryResult {
 #[derive(Debug)]
 pub struct ProjectDiscovery {
     pub project_path: String,
-    pub git_remote: Option<String>,
     pub repository: CoreGitaliskRepository,
 }
 
@@ -108,9 +106,9 @@ impl WorkspaceManager {
 
         // Use gitalisk to discover repositories in the workspace
         let gitalisk_workspace = CoreGitaliskWorkspaceFolder::new(workspace_path_str.clone());
-        let stats = gitalisk_workspace.index_repositories().map_err(|e| {
-            WorkspaceManagerError::Io(std::io::Error::other(e))
-        })?;
+        let stats = gitalisk_workspace
+            .index_repositories()
+            .map_err(|e| WorkspaceManagerError::Io(std::io::Error::other(e)))?;
 
         info!(
             "Found {} repositories with {} files in workspace",
@@ -129,16 +127,8 @@ impl WorkspaceManager {
             let project_path = repository.path.clone();
             let project_hash = generate_path_hash(&project_path);
 
-            // Detect Git remote
-            let git_remote = self.detect_git_remote(&repository);
-
-            if let Some(ref remote) = git_remote {
-                debug!("Detected Git remote for {}: {}", project_path, remote);
-            }
-
             // Create project metadata
-            let project_metadata =
-                ProjectMetadata::new(project_hash.clone()).with_git_remote(git_remote.clone());
+            let project_metadata = ProjectMetadata::new(project_hash.clone());
 
             // Add to workspace metadata
             workspace_metadata.add_project(project_path.clone(), project_metadata);
@@ -146,7 +136,6 @@ impl WorkspaceManager {
             // Add to discovery result
             projects_found.push(ProjectDiscovery {
                 project_path,
-                git_remote,
                 repository,
             });
         }
@@ -188,14 +177,8 @@ impl WorkspaceManager {
 
         let project_hash = generate_path_hash(&project_path_str);
 
-        // Create gitalisk repository to detect Git remote
-        let repository =
-            CoreGitaliskRepository::new(project_path_str.clone(), workspace_path.to_string());
-        let git_remote = self.detect_git_remote(&repository);
-
         // Create project metadata
-        let project_metadata =
-            ProjectMetadata::new(project_hash.clone()).with_git_remote(git_remote.clone());
+        let project_metadata = ProjectMetadata::new(project_hash.clone());
 
         // Add project to workspace
         self.state_service.add_project(
@@ -232,7 +215,6 @@ impl WorkspaceManager {
             workspace_path: workspace_path.to_string(),
             project_hash,
             status: project_metadata.status,
-            git_remote,
             framework_version: project_metadata.framework_version,
             last_indexed_at: project_metadata.last_indexed_at,
             error_message: project_metadata.error_message,
@@ -242,10 +224,10 @@ impl WorkspaceManager {
     }
 
     /// Get information about a workspace folder
-    pub fn get_workspace_info(&self, workspace_path: &str) -> Option<WorkspaceInfo> {
+    pub fn get_workspace_folder_info(&self, workspace_path: &str) -> Option<WorkspaceFolderInfo> {
         self.state_service
             .get_workspace_folder(workspace_path)
-            .map(|metadata| WorkspaceInfo {
+            .map(|metadata| WorkspaceFolderInfo {
                 workspace_path: workspace_path.to_string(),
                 data_directory_name: metadata.data_directory_name.clone(),
                 status: metadata.status.clone(),
@@ -278,7 +260,6 @@ impl WorkspaceManager {
             workspace_path: workspace_path.to_string(),
             project_hash: project_metadata.project_hash.clone(),
             status: project_metadata.status.clone(),
-            git_remote: project_metadata.git_remote.clone(),
             framework_version: project_metadata.framework_version.clone(),
             last_indexed_at: project_metadata.last_indexed_at,
             error_message: project_metadata.error_message.clone(),
@@ -299,12 +280,12 @@ impl WorkspaceManager {
     }
 
     /// List all registered workspace folders
-    pub fn list_workspace_folders(&self) -> Vec<WorkspaceInfo> {
+    pub fn list_workspace_folders(&self) -> Vec<WorkspaceFolderInfo> {
         self.state_service.with_manifest(|manifest| {
             manifest
                 .workspace_folders()
                 .iter()
-                .map(|(workspace_path, metadata)| WorkspaceInfo {
+                .map(|(workspace_path, metadata)| WorkspaceFolderInfo {
                     workspace_path: workspace_path.clone(),
                     data_directory_name: metadata.data_directory_name.clone(),
                     status: metadata.status.clone(),
@@ -318,38 +299,39 @@ impl WorkspaceManager {
 
     /// List all registered projects across all workspaces
     pub fn list_all_projects(&self) -> Vec<ProjectInfo> {
-        let projects = self.state_service.get_all_projects();
-        let mut project_infos = Vec::with_capacity(projects.len());
+        self.state_service.with_manifest(|manifest| {
+            let workspace_folders = manifest.workspace_folders();
+            let total_projects: usize = workspace_folders.values().map(|w| w.project_count()).sum();
+            let mut project_infos = Vec::with_capacity(total_projects);
 
-        for (workspace_path, project_path, project_metadata) in projects {
-            if let Some(workspace_metadata) =
-                self.state_service.get_workspace_folder(&workspace_path)
-            {
-                let database_path = self.data_directory.project_database_path(
-                    &workspace_metadata.data_directory_name,
-                    &project_metadata.project_hash,
-                );
-                let parquet_directory = self.data_directory.project_parquet_directory(
-                    &workspace_metadata.data_directory_name,
-                    &project_metadata.project_hash,
-                );
+            for (workspace_path, workspace_metadata) in workspace_folders {
+                let workspace_dir_name = &workspace_metadata.data_directory_name;
 
-                project_infos.push(ProjectInfo {
-                    project_path,
-                    workspace_path,
-                    project_hash: project_metadata.project_hash,
-                    status: project_metadata.status,
-                    git_remote: project_metadata.git_remote,
-                    framework_version: project_metadata.framework_version,
-                    last_indexed_at: project_metadata.last_indexed_at,
-                    error_message: project_metadata.error_message,
-                    database_path,
-                    parquet_directory,
-                });
+                for (project_path, project_metadata) in &workspace_metadata.projects {
+                    let database_path = self
+                        .data_directory
+                        .project_database_path(workspace_dir_name, &project_metadata.project_hash);
+                    let parquet_directory = self.data_directory.project_parquet_directory(
+                        workspace_dir_name,
+                        &project_metadata.project_hash,
+                    );
+
+                    project_infos.push(ProjectInfo {
+                        project_path: project_path.clone(),
+                        workspace_path: workspace_path.clone(),
+                        project_hash: project_metadata.project_hash.clone(),
+                        status: project_metadata.status.clone(),
+                        framework_version: project_metadata.framework_version.clone(),
+                        last_indexed_at: project_metadata.last_indexed_at,
+                        error_message: project_metadata.error_message.clone(),
+                        database_path,
+                        parquet_directory,
+                    });
+                }
             }
-        }
 
-        project_infos
+            project_infos
+        })
     }
 
     /// List projects in a specific workspace folder
@@ -360,23 +342,21 @@ impl WorkspaceManager {
         };
 
         let mut project_infos = Vec::with_capacity(workspace_metadata.project_count());
+        let workspace_dir_name = &workspace_metadata.data_directory_name;
 
         for (project_path, project_metadata) in &workspace_metadata.projects {
-            let database_path = self.data_directory.project_database_path(
-                &workspace_metadata.data_directory_name,
-                &project_metadata.project_hash,
-            );
-            let parquet_directory = self.data_directory.project_parquet_directory(
-                &workspace_metadata.data_directory_name,
-                &project_metadata.project_hash,
-            );
+            let database_path = self
+                .data_directory
+                .project_database_path(workspace_dir_name, &project_metadata.project_hash);
+            let parquet_directory = self
+                .data_directory
+                .project_parquet_directory(workspace_dir_name, &project_metadata.project_hash);
 
             project_infos.push(ProjectInfo {
                 project_path: project_path.clone(),
                 workspace_path: workspace_path.to_string(),
                 project_hash: project_metadata.project_hash.clone(),
                 status: project_metadata.status.clone(),
-                git_remote: project_metadata.git_remote.clone(),
                 framework_version: project_metadata.framework_version.clone(),
                 last_indexed_at: project_metadata.last_indexed_at,
                 error_message: project_metadata.error_message.clone(),
@@ -523,27 +503,6 @@ impl WorkspaceManager {
         self.data_directory.get_info()
     }
 
-    /// Detect Git remote for a repository using gitalisk
-    fn detect_git_remote(&self, repository: &CoreGitaliskRepository) -> Option<String> {
-        // Use git command to get remote URL
-        // This is a simple implementation - could be enhanced with more sophisticated remote detection
-        match std::process::Command::new("git")
-            .args(["remote", "get-url", "origin"])
-            .current_dir(&repository.path)
-            .output()
-        {
-            Ok(output) if output.status.success() => {
-                let remote_url = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                if !remote_url.is_empty() {
-                    Some(remote_url)
-                } else {
-                    None
-                }
-            }
-            _ => None,
-        }
-    }
-
     pub fn data_directory(&self) -> &DataDirectory {
         &self.data_directory
     }
@@ -647,7 +606,7 @@ mod tests {
         assert_eq!(result.projects_found.len(), 2);
 
         // Verify workspace is registered
-        let workspace_info = manager.get_workspace_info(&result.workspace_path);
+        let workspace_info = manager.get_workspace_folder_info(&result.workspace_path);
         assert!(workspace_info.is_some());
         assert_eq!(workspace_info.unwrap().project_count, 2);
     }
