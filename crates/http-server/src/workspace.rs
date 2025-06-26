@@ -1,6 +1,6 @@
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
 #[derive(Debug, Clone)]
 pub struct Workspace {
@@ -30,17 +30,9 @@ impl WorkspaceManager {
             .clone()
     }
 
-    pub fn get(&self, path: &str) -> Option<Workspace> {
-        self.workspaces.lock().unwrap().get(path).cloned()
-    }
-
     pub fn remove(&self, path: &str) -> Option<Workspace> {
         self.workspaces.lock().unwrap().remove(path)
     }
-
-    pub fn all(&self) -> Vec<Workspace> {
-        self.workspaces.lock().unwrap().values().cloned().collect()
-    }
 }
 
-pub static WORKSPACE_MANAGER: Lazy<WorkspaceManager> = Lazy::new(WorkspaceManager::new); 
+pub static WORKSPACE_MANAGER: Lazy<WorkspaceManager> = Lazy::new(WorkspaceManager::new);

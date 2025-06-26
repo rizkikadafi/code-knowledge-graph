@@ -1136,6 +1136,7 @@ dependencies = [
  "axum",
  "futures-util",
  "http",
+ "indexer",
  "once_cell",
  "serde",
  "tokio",

@@ -3,7 +3,7 @@ use crate::{
         IndexRequest, IndexingProgressResponse, ServerInfoResponse, StatusResponse,
         WorkspacePathRequest, WorkspaceResponse,
     },
-    workspace::{WORKSPACE_MANAGER},
+    workspace::WORKSPACE_MANAGER,
 };
 use anyhow::Result;
 use axum::{
@@ -12,10 +12,10 @@ use axum::{
     routing::{get, post},
     Router,
 };
-use http::HeaderValue;
+use indexer::runner::run_indexing_core;
 use std::convert::Infallible;
 use std::net::{SocketAddr, TcpListener};
-use std::time::Duration;
+use std::path::PathBuf;
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 use tokio_stream::StreamExt;
@@ -28,15 +28,36 @@ async fn root_handler(port: u16) -> Json<ServerInfoResponse> {
     Json(ServerInfoResponse { port })
 }
 
-async fn load_workspace_handler(
-    Json(payload): Json<WorkspacePathRequest>,
-) -> impl IntoResponse {
+async fn load_workspace_handler(Json(payload): Json<WorkspacePathRequest>) -> impl IntoResponse {
     let path = std::path::Path::new(&payload.workspace);
     if !path.is_dir() {
         return (
             StatusCode::BAD_REQUEST,
             Json(StatusResponse {
                 status: "path_is_not_a_directory".to_string(),
+            }),
+        )
+            .into_response();
+    }
+
+    let gkg_output_path = path.join(".gkg/output");
+    let gkg_db_path = path.join(".gkg/db");
+
+    if let Err(e) = std::fs::create_dir_all(&gkg_output_path) {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(StatusResponse {
+                status: format!("failed_to_create_output_dir: {}", e),
+            }),
+        )
+            .into_response();
+    }
+
+    if let Err(e) = std::fs::create_dir_all(&gkg_db_path) {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(StatusResponse {
+                status: format!("failed_to_create_db_dir: {}", e),
             }),
         )
             .into_response();
@@ -49,9 +70,7 @@ async fn load_workspace_handler(
     (StatusCode::CREATED, Json(response)).into_response()
 }
 
-async fn unload_workspace_handler(
-    Json(payload): Json<WorkspacePathRequest>,
-) -> impl IntoResponse {
+async fn unload_workspace_handler(Json(payload): Json<WorkspacePathRequest>) -> impl IntoResponse {
     let path = std::path::Path::new(&payload.workspace);
     if !path.is_dir() {
         return (
@@ -82,12 +101,37 @@ async fn unload_workspace_handler(
     }
 }
 
-async fn dummy_indexing_task(workspace_path: String, tx: mpsc::Sender<String>) {
-    tracing::info!("Indexing started for {}", workspace_path);
+async fn run_indexing_task(workspace_path: String, tx: mpsc::Sender<String>) {
+    let output_path = PathBuf::from(&workspace_path).join(".gkg/output");
+    let db_path = PathBuf::from(&workspace_path).join(".gkg/db");
 
-    for i in 1..=10 {
-        let _ = tx.send(format!("{}0%", i)).await;
-        tokio::time::sleep(Duration::from_millis(250)).await;
+    let workspace_path_clone = workspace_path.clone();
+
+    let result = tokio::task::spawn_blocking(move || {
+        let progress_reporter = |msg: &str| {
+            if tx.blocking_send(msg.to_string()).is_err() {
+                tracing::warn!("Failed to send progress update");
+            }
+        };
+
+        run_indexing_core(
+            PathBuf::from(&workspace_path_clone),
+            0,
+            output_path,
+            Some(db_path),
+            &progress_reporter,
+        )
+    })
+    .await;
+
+    match result {
+        Ok(Err(e)) => {
+            tracing::error!("Indexing failed: {}", e);
+        }
+        Err(e) => {
+            tracing::error!("Task failed: {}", e);
+        }
+        _ => {}
     }
 
     let mut workspaces = WORKSPACE_MANAGER.workspaces.lock().unwrap();
@@ -137,15 +181,13 @@ async fn index_handler(Json(payload): Json<IndexRequest>) -> impl IntoResponse {
         workspace.indexing = true;
     }
 
-    let (tx, rx) = mpsc::channel(10);
+    let (tx, rx) = mpsc::channel(100);
 
-    tokio::spawn(dummy_indexing_task(workspace_path.clone(), tx));
+    tokio::spawn(run_indexing_task(workspace_path.clone(), tx));
 
     let stream = ReceiverStream::new(rx).map(|progress| {
         Ok(Event::default()
-            .json_data(IndexingProgressResponse {
-                message: progress,
-            })
+            .json_data(IndexingProgressResponse { message: progress })
             .unwrap()) as Result<_, Infallible>
     });
 
@@ -153,7 +195,8 @@ async fn index_handler(Json(payload): Json<IndexRequest>) -> impl IntoResponse {
 }
 
 pub async fn run(port: u16) -> Result<()> {
-    let cors_layer = CorsLayer::new().allow_origin(tower_http::cors::AllowOrigin::predicate(
+    // TODO: Use proper CORS policy to allow only localhost
+    /* let cors_layer = CorsLayer::new().allow_origin(tower_http::cors::AllowOrigin::predicate(
         |origin: &HeaderValue, _| {
             if let Ok(origin_str) = origin.to_str() {
                 if let Ok(uri) = origin_str.parse::<http::Uri>() {
@@ -162,7 +205,8 @@ pub async fn run(port: u16) -> Result<()> {
             }
             false
         },
-    ));
+    )); */
+    let cors_layer = CorsLayer::new().allow_origin(tower_http::cors::AllowOrigin::any());
 
     let app = Router::new()
         .route(
@@ -172,7 +216,7 @@ pub async fn run(port: u16) -> Result<()> {
                 move || root_handler(shared_port)
             }),
         )
-        .route("/index", post(index_handler))
+        .route("/workspace/index", post(index_handler))
         .route("/workspace/load", post(load_workspace_handler))
         .route("/workspace/unload", post(unload_workspace_handler))
         .layer(cors_layer);
