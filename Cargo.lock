@@ -1145,6 +1145,7 @@ dependencies = [
  "indexer",
  "once_cell",
  "serde",
+ "serde_json",
  "tokio",
  "tokio-stream",
  "tower-http",

@@ -1,7 +1,8 @@
 use crate::{
     api::{
-        IndexRequest, IndexingProgressResponse, ServerInfoResponse, StatusResponse,
-        WorkspacePathRequest, WorkspaceResponse,
+        CallToolRequest, CallToolResponse, IndexRequest, IndexingProgressResponse,
+        ListToolsResponse, ServerInfoResponse, StatusResponse, TextContent, ToolAnnotations,
+        ToolDefinition, WorkspacePathRequest, WorkspaceResponse,
     },
     workspace::{Workspace, WORKSPACE_MANAGER},
 };
@@ -90,10 +91,7 @@ async fn load_workspace_handler(Json(payload): Json<WorkspacePathRequest>) -> im
                 handle,
             });
         } else {
-            tracing::info!(
-                "Indexing job already in progress for {}",
-                &workspace_path
-            );
+            tracing::info!("Indexing job already in progress for {}", &workspace_path);
         }
     }
 
@@ -243,6 +241,101 @@ async fn index_handler(Json(payload): Json<IndexRequest>) -> impl IntoResponse {
     Sse::new(stream).into_response()
 }
 
+async fn list_tools_handler() -> Json<ListToolsResponse> {
+    let neighbours_tool = ToolDefinition {
+        name: "knowledge-graph-neighbours".to_string(),
+        description: "Get neighbours for a fully qualified name (FQN).".to_string(),
+        input_schema: serde_json::json!({
+            "type": "object",
+            "properties": {
+                "fqn": { "type": "string" }
+            },
+            "required": ["fqn"]
+        }),
+        annotations: ToolAnnotations {
+            title: "Knowledge Graph Neighbours".to_string(),
+            read_only_hint: true,
+            open_world_hint: false,
+        },
+    };
+
+    let search_tool = ToolDefinition {
+        name: "knowledge-graph-search".to_string(),
+        description: "Search the knowledge graph.".to_string(),
+        input_schema: serde_json::json!({
+            "type": "object",
+            "properties": {
+                "query": { "type": "string" }
+            },
+            "required": ["query"]
+        }),
+        annotations: ToolAnnotations {
+            title: "Knowledge Graph Search".to_string(),
+            read_only_hint: true,
+            open_world_hint: false,
+        },
+    };
+
+    Json(ListToolsResponse {
+        tools: vec![neighbours_tool, search_tool],
+    })
+}
+
+async fn call_tool_handler(
+    Json(payload): Json<CallToolRequest>,
+) -> (StatusCode, Json<CallToolResponse>) {
+    match payload.name.as_str() {
+        "knowledge-graph-neighbours" => {
+            let fqn = payload
+                .arguments
+                .get("fqn")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default();
+            let dummy_neighbours = vec![
+                format!("neighbour.one.for.{}", fqn),
+                format!("neighbour.two.for.{}", fqn),
+            ];
+            let response = CallToolResponse {
+                content: vec![TextContent {
+                    r#type: "text".to_string(),
+                    text: serde_json::to_string(&dummy_neighbours).unwrap(),
+                }],
+                is_error: None,
+            };
+            (StatusCode::OK, Json(response))
+        }
+        "knowledge-graph-search" => {
+            let query = payload
+                .arguments
+                .get("query")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default();
+            let dummy_results = vec![
+                format!("search.result.one.for.{}", query),
+                format!("search.result.two.for.{}", query),
+            ];
+            let response = CallToolResponse {
+                content: vec![TextContent {
+                    r#type: "text".to_string(),
+                    text: serde_json::to_string(&dummy_results).unwrap(),
+                }],
+                is_error: None,
+            };
+            (StatusCode::OK, Json(response))
+        }
+        _ => {
+            let response = CallToolResponse {
+                content: vec![TextContent {
+                    r#type: "text".to_string(),
+                    text: format!("Tool not found: {}", payload.name),
+                }],
+                is_error: Some(true),
+            };
+            (StatusCode::NOT_FOUND, Json(response))
+        }
+    }
+}
+
 pub async fn run(port: u16) -> Result<()> {
     // TODO: Use proper CORS policy to allow only localhost
     /* let cors_layer = CorsLayer::new().allow_origin(tower_http::cors::AllowOrigin::predicate(
@@ -265,6 +358,8 @@ pub async fn run(port: u16) -> Result<()> {
                 move || root_handler(shared_port)
             }),
         )
+        .route("/tool/list", get(list_tools_handler))
+        .route("/tool", post(call_tool_handler))
         .route("/workspace/index", post(index_handler))
         .route("/workspace/load", post(load_workspace_handler))
         .route("/workspace/unload", post(unload_workspace_handler))
