@@ -67,15 +67,24 @@ impl DataDirectory {
     }
 
     pub fn project_directory(&self, workspace_folder_name: &str, project_name: &str) -> PathBuf {
-        self.workspace_folder_data_directory(workspace_folder_name).join(project_name)
+        self.workspace_folder_data_directory(workspace_folder_name)
+            .join(project_name)
     }
 
-    pub fn project_database_path(&self, workspace_folder_name: &str, project_name: &str) -> PathBuf {
+    pub fn project_database_path(
+        &self,
+        workspace_folder_name: &str,
+        project_name: &str,
+    ) -> PathBuf {
         self.project_directory(workspace_folder_name, project_name)
             .join(GKG_KUZU_DB_NAME)
     }
 
-    pub fn project_parquet_directory(&self, workspace_folder_name: &str, project_name: &str) -> PathBuf {
+    pub fn project_parquet_directory(
+        &self,
+        workspace_folder_name: &str,
+        project_name: &str,
+    ) -> PathBuf {
         self.project_directory(workspace_folder_name, project_name)
             .join(GKG_PARQUET_FILES_NAME)
     }
@@ -123,7 +132,11 @@ impl DataDirectory {
         Ok(())
     }
 
-    pub fn ensure_project_directory(&self, workspace_folder_name: &str, project_name: &str) -> Result<()> {
+    pub fn ensure_project_directory(
+        &self,
+        workspace_folder_name: &str,
+        project_name: &str,
+    ) -> Result<()> {
         self.ensure_workspace_folder_directory(workspace_folder_name)?;
 
         let project_dir = self.project_directory(workspace_folder_name, project_name);
@@ -171,7 +184,11 @@ impl DataDirectory {
         Ok(())
     }
 
-    pub fn remove_project_directory(&self, workspace_folder_name: &str, project_name: &str) -> Result<()> {
+    pub fn remove_project_directory(
+        &self,
+        workspace_folder_name: &str,
+        project_name: &str,
+    ) -> Result<()> {
         let project_dir = self.project_directory(workspace_folder_name, project_name);
 
         if project_dir.exists() {
@@ -187,7 +204,11 @@ impl DataDirectory {
         Self::calculate_directory_size(&workspace_folder_dir)
     }
 
-    pub fn get_project_directory_size(&self, workspace_folder_name: &str, project_name: &str) -> Result<u64> {
+    pub fn get_project_directory_size(
+        &self,
+        workspace_folder_name: &str,
+        project_name: &str,
+    ) -> Result<u64> {
         let project_dir = self.project_directory(workspace_folder_name, project_name);
         Self::calculate_directory_size(&project_dir)
     }
@@ -198,8 +219,8 @@ impl DataDirectory {
         }
 
         use ignore::WalkBuilder;
-        use std::sync::atomic::{AtomicU64, Ordering};
         use std::sync::Arc;
+        use std::sync::atomic::{AtomicU64, Ordering};
 
         let total_size = Arc::new(AtomicU64::new(0));
         let walker = WalkBuilder::new(dir)
@@ -209,18 +230,16 @@ impl DataDirectory {
         let size_clone = Arc::clone(&total_size);
         walker.run(|| {
             let size_ref = Arc::clone(&size_clone);
-            Box::new(move |entry| {
-                match entry {
-                    Ok(dir_entry) => {
-                        if let Ok(metadata) = dir_entry.metadata() {
-                            if metadata.is_file() {
-                                size_ref.fetch_add(metadata.len(), Ordering::Relaxed);
-                            }
+            Box::new(move |entry| match entry {
+                Ok(dir_entry) => {
+                    if let Ok(metadata) = dir_entry.metadata() {
+                        if metadata.is_file() {
+                            size_ref.fetch_add(metadata.len(), Ordering::Relaxed);
                         }
-                        ignore::WalkState::Continue
                     }
-                    Err(_) => ignore::WalkState::Continue,
+                    ignore::WalkState::Continue
                 }
+                Err(_) => ignore::WalkState::Continue,
             })
         });
 
@@ -409,18 +428,26 @@ mod tests {
             .ensure_project_directory(workspace_folder_name, project_name)
             .unwrap();
 
-        assert!(data_dir
-            .workspace_folder_data_directory(workspace_folder_name)
-            .exists());
-        assert!(data_dir
-            .project_directory(workspace_folder_name, project_name)
-            .exists());
-        assert!(data_dir
-            .project_database_path(workspace_folder_name, project_name)
-            .exists());
-        assert!(data_dir
-            .project_parquet_directory(workspace_folder_name, project_name)
-            .exists());
+        assert!(
+            data_dir
+                .workspace_folder_data_directory(workspace_folder_name)
+                .exists()
+        );
+        assert!(
+            data_dir
+                .project_directory(workspace_folder_name, project_name)
+                .exists()
+        );
+        assert!(
+            data_dir
+                .project_database_path(workspace_folder_name, project_name)
+                .exists()
+        );
+        assert!(
+            data_dir
+                .project_parquet_directory(workspace_folder_name, project_name)
+                .exists()
+        );
     }
 
     #[test]
@@ -437,10 +464,7 @@ mod tests {
         assert_eq!(data_dir.manifest_path, expected_manifest);
 
         let expected_workspace_folders = temp_dir.path().join(GKG_WORKSPACE_FOLDERS_NAME);
-        assert_eq!(
-            data_dir.workspace_folders_dir,
-            expected_workspace_folders
-        );
+        assert_eq!(data_dir.workspace_folders_dir, expected_workspace_folders);
 
         let expected_workspace_dir = expected_workspace_folders.join(workspace_name);
         assert_eq!(
@@ -477,16 +501,20 @@ mod tests {
         data_dir
             .ensure_workspace_folder_directory(workspace_name)
             .unwrap();
-        assert!(data_dir
-            .workspace_folder_data_directory(workspace_name)
-            .exists());
+        assert!(
+            data_dir
+                .workspace_folder_data_directory(workspace_name)
+                .exists()
+        );
 
         data_dir
             .remove_workspace_folder_directory(workspace_name)
             .unwrap();
-        assert!(!data_dir
-            .workspace_folder_data_directory(workspace_name)
-            .exists());
+        assert!(
+            !data_dir
+                .workspace_folder_data_directory(workspace_name)
+                .exists()
+        );
 
         data_dir
             .remove_workspace_folder_directory("non-existent")
@@ -598,8 +626,12 @@ mod tests {
         let project1 = "project-1";
         let project2 = "project-2";
 
-        data_dir.ensure_project_directory(workspace_name, project1).unwrap();
-        data_dir.ensure_project_directory(workspace_name, project2).unwrap();
+        data_dir
+            .ensure_project_directory(workspace_name, project1)
+            .unwrap();
+        data_dir
+            .ensure_project_directory(workspace_name, project2)
+            .unwrap();
 
         let projects = data_dir.list_project_directories(workspace_name).unwrap();
         assert_eq!(projects.len(), 2);
@@ -608,12 +640,16 @@ mod tests {
         let count = data_dir.count_project_directories(workspace_name).unwrap();
         assert_eq!(count, 2);
 
-        data_dir.remove_project_directory(workspace_name, project1).unwrap();
+        data_dir
+            .remove_project_directory(workspace_name, project1)
+            .unwrap();
         let projects = data_dir.list_project_directories(workspace_name).unwrap();
         assert_eq!(projects.len(), 1);
         assert_eq!(projects, vec!["project-2"]);
 
-        let project_size = data_dir.get_project_directory_size(workspace_name, project2).unwrap();
+        let project_size = data_dir
+            .get_project_directory_size(workspace_name, project2)
+            .unwrap();
         assert_eq!(project_size, 0);
     }
 
