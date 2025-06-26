@@ -7,7 +7,8 @@
 //! - Centralized data directory management  
 //! - State persistence for indexed workspaces
 //! - Project metadata and status tracking
-//! - Git remote detection and integration
+//! - Direct access to Gitalisk repositories for projects
+//! - For more information on `gitalisk`, see the [Gitalisk](https://gitlab.com/gitlab-org/rust/gitalisk) crate
 //!
 //! ## Usage
 //!
@@ -21,9 +22,9 @@
 //! // Create a workspace manager with system default data directory
 //! let manager = WorkspaceManager::new_system_default()?;
 //!
-//! // Discover and register a workspace folder
+//! // Register a workspace folder
 //! let workspace_path = Path::new("/path/to/workspace");
-//! let discovery_result = manager.discover_and_register_workspace(workspace_path)?;
+//! let discovery_result = manager.register_workspace_folder(workspace_path)?;
 //!
 //! println!("Found {} projects in workspace", discovery_result.projects_found.len());
 //!
@@ -35,8 +36,14 @@
 //!
 //! // Mark a project as being indexed
 //! if let Some(project) = discovery_result.projects_found.first() {
-//!     manager.mark_project_indexing(&discovery_result.workspace_path, &project.project_path)?;
+//!     manager.mark_project_indexing(&discovery_result.workspace_folder_path, &project.project_path)?;
+//!
+//!     // Access Gitalisk repository for a project
+//!     let project_info = manager.get_project_info(&discovery_result.workspace_folder_path, &project.project_path)
+//!         .ok_or("Project not found")?;
+//!     println!("Repository Branch: {}", project_info.repository.get_current_branch().unwrap_or_else(|_| "unknown".to_string()));
 //! }
+//!
 //! # Ok(())
 //! # }
 //! ```
@@ -50,7 +57,7 @@
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! // Create dependencies with custom configuration
 //! let data_directory = DataDirectory::new(PathBuf::from("/custom/data/path"))?;
-//! let state_service = LocalStateService::new(data_directory.manifest_path())?;
+//! let state_service = LocalStateService::new(&data_directory.manifest_path)?;
 //!
 //! // Create workspace manager with dependency injection
 //! let manager = WorkspaceManager::new(data_directory, state_service);

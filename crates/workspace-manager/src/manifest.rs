@@ -28,8 +28,6 @@ pub struct ProjectMetadata {
     pub last_indexed_at: Option<DateTime<Utc>>,
     /// Current status of the project
     pub status: Status,
-    /// Git remote URL if available
-    pub git_remote: Option<String>,
     /// Framework version used for last indexing
     pub framework_version: Option<String>,
     /// Error message if status is Error
@@ -42,7 +40,6 @@ impl ProjectMetadata {
             project_hash,
             last_indexed_at: None,
             status: Status::default(),
-            git_remote: None,
             framework_version: None,
             error_message: None,
         }
@@ -204,7 +201,6 @@ impl Manifest {
         &mut self.workspace_folders
     }
 
-    /// Get all projects across all workspace folders
     pub fn get_all_projects(&self) -> Vec<(&str, &str, &ProjectMetadata)> {
         let total_projects: usize = self
             .workspace_folders
@@ -225,7 +221,6 @@ impl Manifest {
         projects
     }
 
-    /// Find a project by its path across all workspaces
     pub fn find_project(&self, project_path: &str) -> Option<(&str, &ProjectMetadata)> {
         for (workspace_path, workspace_metadata) in &self.workspace_folders {
             if let Some(project_metadata) = workspace_metadata.get_project(project_path) {
@@ -235,7 +230,6 @@ impl Manifest {
         None
     }
 
-    /// Get workspace folder containing a specific project
     pub fn get_workspace_for_project(
         &self,
         project_path: &str,
@@ -270,10 +264,6 @@ mod tests {
 
         assert_eq!(project.status, Status::Pending);
         assert_eq!(project.project_hash, "test_hash");
-        assert_eq!(
-            project.git_remote,
-            Some("git@gitlab.com:test/repo.git".to_string())
-        );
 
         project = project.mark_indexing();
         assert_eq!(project.status, Status::Indexing);

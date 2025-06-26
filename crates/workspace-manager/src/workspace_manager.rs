@@ -5,16 +5,19 @@ use crate::state_service::LocalStateService;
 use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
 use gitalisk_core::workspace_folder::gitalisk_workspace::CoreGitaliskWorkspaceFolder;
 use log::info;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, RwLock};
 
 /// Current framework version for tracking compatibility
 const FRAMEWORK_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Main workspace management service that orchestrates all workspace and project operations
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct WorkspaceManager {
     data_directory: DataDirectory,
     state_service: LocalStateService,
+    gitalisk_workspaces: Arc<RwLock<HashMap<String, Arc<CoreGitaliskWorkspaceFolder>>>>,
 }
 
 /// Information about a registered workspace folder
@@ -28,7 +31,6 @@ pub struct WorkspaceFolderInfo {
     pub project_count: usize,
 }
 
-/// Information about a registered project
 #[derive(Debug, Clone)]
 pub struct ProjectInfo {
     pub project_path: String,
@@ -40,9 +42,9 @@ pub struct ProjectInfo {
     pub error_message: Option<String>,
     pub database_path: PathBuf,
     pub parquet_directory: PathBuf,
+    pub repository: CoreGitaliskRepository,
 }
 
-/// Result from workspace discovery operation
 #[derive(Debug)]
 pub struct DiscoveryResult {
     pub workspace_folder_path: String,
@@ -51,7 +53,6 @@ pub struct DiscoveryResult {
     pub total_repositories: u32,
 }
 
-/// Information about a discovered project during workspace scanning
 #[derive(Debug)]
 pub struct ProjectDiscovery {
     pub project_path: String,
@@ -67,6 +68,7 @@ impl WorkspaceManager {
         Self {
             data_directory,
             state_service,
+            gitalisk_workspaces: Arc::new(RwLock::new(HashMap::with_capacity(16))),
         }
     }
 
@@ -76,7 +78,7 @@ impl WorkspaceManager {
     /// the dependencies using system defaults.
     pub fn new_system_default() -> Result<Self> {
         let data_directory = DataDirectory::new_system_default()?;
-        let state_service = LocalStateService::new(data_directory.manifest_path())?;
+        let state_service = LocalStateService::new(&data_directory.manifest_path)?;
 
         Ok(Self::new(data_directory, state_service))
     }
@@ -87,25 +89,27 @@ impl WorkspaceManager {
     /// the dependencies using the provided data directory path.
     pub fn new_with_directory(data_directory_path: PathBuf) -> Result<Self> {
         let data_directory = DataDirectory::new(data_directory_path)?;
-        let state_service = LocalStateService::new(data_directory.manifest_path())?;
+        let state_service = LocalStateService::new(&data_directory.manifest_path)?;
 
         Ok(Self::new(data_directory, state_service))
     }
 
-    /// Discover and register a workspace folder with its projects
-    pub fn discover_and_register_workspace(
+    pub fn register_workspace_folder(
         &self,
         workspace_folder_path: &Path,
     ) -> Result<DiscoveryResult> {
         let canonical_workspace_folder_path = workspace_folder_path
             .canonicalize()
             .map_err(WorkspaceManagerError::Io)?;
-        let workspace_folder_path_str = canonical_workspace_folder_path.to_string_lossy().to_string();
+        let workspace_folder_path_str = canonical_workspace_folder_path
+            .to_string_lossy()
+            .to_string();
 
         info!("Discovering workspace: {}", workspace_folder_path_str);
 
-        // Use gitalisk to discover repositories in the workspace
-        let gitalisk_workspace = CoreGitaliskWorkspaceFolder::new(workspace_folder_path_str.clone());
+        let gitalisk_workspace = Arc::new(CoreGitaliskWorkspaceFolder::new(
+            workspace_folder_path_str.clone(),
+        ));
         let stats = gitalisk_workspace
             .index_repositories()
             .map_err(|e| WorkspaceManagerError::Io(std::io::Error::other(e)))?;
@@ -118,35 +122,31 @@ impl WorkspaceManager {
         let repositories = gitalisk_workspace.get_repositories();
         let mut projects_found = Vec::with_capacity(repositories.len());
 
-        // Create workspace folder metadata
         let workspace_hash = generate_path_hash(&workspace_folder_path_str);
         let mut workspace_metadata = WorkspaceFolderMetadata::new(workspace_hash.clone());
 
-        // Process each discovered repository as a project
         for repository in repositories {
             let project_path = repository.path.clone();
             let project_hash = generate_path_hash(&project_path);
-
-            // Create project metadata
             let project_metadata = ProjectMetadata::new(project_hash.clone());
 
-            // Add to workspace metadata
             workspace_metadata.add_project(project_path.clone(), project_metadata);
-
-            // Add to discovery result
             projects_found.push(ProjectDiscovery {
                 project_path,
                 repository,
             });
         }
 
-        // Register workspace in state service
         self.state_service
             .add_workspace_folder(workspace_folder_path_str.clone(), workspace_metadata)?;
 
-        // Ensure workspace folder directory structure exists
         self.data_directory
             .ensure_workspace_folder_directory(&workspace_hash)?;
+
+        {
+            let mut workspaces = self.gitalisk_workspaces.write().unwrap();
+            workspaces.insert(workspace_folder_path_str.clone(), gitalisk_workspace);
+        }
 
         Ok(DiscoveryResult {
             workspace_folder_path: workspace_folder_path_str,
@@ -156,7 +156,6 @@ impl WorkspaceManager {
         })
     }
 
-    /// Register a single project in an existing workspace
     pub fn register_project(
         &self,
         workspace_folder_path: &str,
@@ -167,8 +166,12 @@ impl WorkspaceManager {
             .map_err(WorkspaceManagerError::Io)?;
         let project_path_str = canonical_project_path.to_string_lossy().to_string();
 
-        // Check if workspace exists
-        if !self.state_service.has_workspace_folder(workspace_folder_path) {
+        Self::validate_git_repository(&project_path_str)?;
+
+        if !self
+            .state_service
+            .has_workspace_folder(workspace_folder_path)
+        {
             return Err(WorkspaceManagerError::Io(std::io::Error::new(
                 std::io::ErrorKind::NotFound,
                 format!("Workspace not found: {}", workspace_folder_path),
@@ -176,18 +179,14 @@ impl WorkspaceManager {
         }
 
         let project_hash = generate_path_hash(&project_path_str);
-
-        // Create project metadata
         let project_metadata = ProjectMetadata::new(project_hash.clone());
 
-        // Add project to workspace
         self.state_service.add_project(
             workspace_folder_path,
             project_path_str.clone(),
             project_metadata.clone(),
         )?;
 
-        // Get workspace metadata to determine paths
         let workspace_metadata = self
             .state_service
             .get_workspace_folder(workspace_folder_path)
@@ -198,17 +197,19 @@ impl WorkspaceManager {
                 ))
             })?;
 
-        // Ensure project directory structure exists
         self.data_directory
             .ensure_project_directory(&workspace_metadata.data_directory_name, &project_hash)?;
 
-        // Build project info
         let database_path = self
             .data_directory
             .project_database_path(&workspace_metadata.data_directory_name, &project_hash);
         let parquet_directory = self
             .data_directory
             .project_parquet_directory(&workspace_metadata.data_directory_name, &project_hash);
+
+        self.ensure_workspace_loaded(workspace_folder_path)?;
+        let repository =
+            self.get_repository_for_project(workspace_folder_path, &project_path_str)?;
 
         Ok(ProjectInfo {
             project_path: project_path_str,
@@ -220,11 +221,82 @@ impl WorkspaceManager {
             error_message: project_metadata.error_message,
             database_path,
             parquet_directory,
+            repository,
         })
     }
 
-    /// Get information about a workspace folder
-    pub fn get_workspace_folder_info(&self, workspace_folder_path: &str) -> Option<WorkspaceFolderInfo> {
+    fn get_repository_for_project(
+        &self,
+        workspace_folder_path: &str,
+        project_path: &str,
+    ) -> Result<CoreGitaliskRepository> {
+        let workspaces = self.gitalisk_workspaces.read().unwrap();
+        let workspace = workspaces.get(workspace_folder_path).ok_or_else(|| {
+            WorkspaceManagerError::Io(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "Workspace not loaded",
+            ))
+        })?;
+
+        workspace
+            .get_repositories()
+            .into_iter()
+            .find(|repo| repo.path == project_path)
+            .ok_or_else(|| {
+                WorkspaceManagerError::Io(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    format!("Repository not found for project: {}", project_path),
+                ))
+            })
+    }
+
+    fn ensure_workspace_loaded(&self, workspace_folder_path: &str) -> Result<()> {
+        {
+            let workspaces = self.gitalisk_workspaces.read().unwrap();
+            if workspaces.contains_key(workspace_folder_path) {
+                return Ok(());
+            }
+        }
+
+        let gitalisk_workspace = Arc::new(CoreGitaliskWorkspaceFolder::new(
+            workspace_folder_path.to_string(),
+        ));
+        let _ = gitalisk_workspace
+            .index_repositories()
+            .map_err(|e| WorkspaceManagerError::Io(std::io::Error::other(e)))?;
+
+        {
+            let mut workspaces = self.gitalisk_workspaces.write().unwrap();
+            workspaces.insert(workspace_folder_path.to_string(), gitalisk_workspace);
+        }
+
+        Ok(())
+    }
+
+    fn validate_git_repository(project_path: &str) -> Result<()> {
+        let git_dir = PathBuf::from(project_path).join(".git");
+        if !git_dir.exists() {
+            return Err(WorkspaceManagerError::Io(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("Not a git repository: {}", project_path),
+            )));
+        }
+
+        let config_file = git_dir.join("config");
+        if !config_file.is_file() {
+            return Err(WorkspaceManagerError::Io(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("Invalid git repository: {}", project_path),
+            )));
+        }
+
+        Ok(())
+    }
+
+    pub fn get_workspace_folder_info(
+        &self,
+        workspace_folder_path: &str,
+    ) -> Option<WorkspaceFolderInfo> {
         self.state_service
             .get_workspace_folder(workspace_folder_path)
             .map(|metadata| WorkspaceFolderInfo {
@@ -237,13 +309,14 @@ impl WorkspaceManager {
             })
     }
 
-    /// Get information about a project
     pub fn get_project_info(
         &self,
         workspace_folder_path: &str,
         project_path: &str,
     ) -> Option<ProjectInfo> {
-        let workspace_metadata = self.state_service.get_workspace_folder(workspace_folder_path)?;
+        let workspace_metadata = self
+            .state_service
+            .get_workspace_folder(workspace_folder_path)?;
         let project_metadata = workspace_metadata.get_project(project_path)?;
 
         let database_path = self.data_directory.project_database_path(
@@ -255,6 +328,11 @@ impl WorkspaceManager {
             &project_metadata.project_hash,
         );
 
+        let _ = self.ensure_workspace_loaded(workspace_folder_path);
+        let repository = self
+            .get_repository_for_project(workspace_folder_path, project_path)
+            .ok()?;
+
         Some(ProjectInfo {
             project_path: project_path.to_string(),
             workspace_folder_path: workspace_folder_path.to_string(),
@@ -265,10 +343,10 @@ impl WorkspaceManager {
             error_message: project_metadata.error_message.clone(),
             database_path,
             parquet_directory,
+            repository,
         })
     }
 
-    /// Get project info by project path (searches across all workspaces)
     pub fn get_project_for_path(&self, project_path: &str) -> Option<ProjectInfo> {
         if let Some((workspace_folder_path, _project_metadata)) =
             self.state_service.find_project(project_path)
@@ -279,7 +357,6 @@ impl WorkspaceManager {
         }
     }
 
-    /// List all registered workspace folders
     pub fn list_workspace_folders(&self) -> Vec<WorkspaceFolderInfo> {
         self.state_service.with_manifest(|manifest| {
             manifest
@@ -297,15 +374,15 @@ impl WorkspaceManager {
         })
     }
 
-    /// List all registered projects across all workspaces
     pub fn list_all_projects(&self) -> Vec<ProjectInfo> {
+        let mut project_infos = Vec::new();
+
         self.state_service.with_manifest(|manifest| {
             let workspace_folders = manifest.workspace_folders();
-            let total_projects: usize = workspace_folders.values().map(|w| w.project_count()).sum();
-            let mut project_infos = Vec::with_capacity(total_projects);
 
             for (workspace_folder_path, workspace_metadata) in workspace_folders {
                 let workspace_dir_name = &workspace_metadata.data_directory_name;
+                let _ = self.ensure_workspace_loaded(workspace_folder_path);
 
                 for (project_path, project_metadata) in &workspace_metadata.projects {
                     let database_path = self
@@ -316,33 +393,41 @@ impl WorkspaceManager {
                         &project_metadata.project_hash,
                     );
 
-                    project_infos.push(ProjectInfo {
-                        project_path: project_path.clone(),
-                        workspace_folder_path: workspace_folder_path.clone(),
-                        project_hash: project_metadata.project_hash.clone(),
-                        status: project_metadata.status.clone(),
-                        framework_version: project_metadata.framework_version.clone(),
-                        last_indexed_at: project_metadata.last_indexed_at,
-                        error_message: project_metadata.error_message.clone(),
-                        database_path,
-                        parquet_directory,
-                    });
+                    if let Ok(repository) =
+                        self.get_repository_for_project(workspace_folder_path, project_path)
+                    {
+                        project_infos.push(ProjectInfo {
+                            project_path: project_path.clone(),
+                            workspace_folder_path: workspace_folder_path.clone(),
+                            project_hash: project_metadata.project_hash.clone(),
+                            status: project_metadata.status.clone(),
+                            framework_version: project_metadata.framework_version.clone(),
+                            last_indexed_at: project_metadata.last_indexed_at,
+                            error_message: project_metadata.error_message.clone(),
+                            database_path,
+                            parquet_directory,
+                            repository,
+                        });
+                    }
                 }
             }
+        });
 
-            project_infos
-        })
+        project_infos
     }
 
-    /// List projects in a specific workspace folder
     pub fn list_projects_in_workspace(&self, workspace_folder_path: &str) -> Vec<ProjectInfo> {
-        let workspace_metadata = match self.state_service.get_workspace_folder(workspace_folder_path) {
+        let workspace_metadata = match self
+            .state_service
+            .get_workspace_folder(workspace_folder_path)
+        {
             Some(metadata) => metadata,
             None => return Vec::new(),
         };
 
-        let mut project_infos = Vec::with_capacity(workspace_metadata.project_count());
+        let mut project_infos = Vec::new();
         let workspace_dir_name = &workspace_metadata.data_directory_name;
+        let _ = self.ensure_workspace_loaded(workspace_folder_path);
 
         for (project_path, project_metadata) in &workspace_metadata.projects {
             let database_path = self
@@ -352,39 +437,49 @@ impl WorkspaceManager {
                 .data_directory
                 .project_parquet_directory(workspace_dir_name, &project_metadata.project_hash);
 
-            project_infos.push(ProjectInfo {
-                project_path: project_path.clone(),
-                workspace_folder_path: workspace_folder_path.to_string(),
-                project_hash: project_metadata.project_hash.clone(),
-                status: project_metadata.status.clone(),
-                framework_version: project_metadata.framework_version.clone(),
-                last_indexed_at: project_metadata.last_indexed_at,
-                error_message: project_metadata.error_message.clone(),
-                database_path,
-                parquet_directory,
-            });
+            if let Ok(repository) =
+                self.get_repository_for_project(workspace_folder_path, project_path)
+            {
+                project_infos.push(ProjectInfo {
+                    project_path: project_path.clone(),
+                    workspace_folder_path: workspace_folder_path.to_string(),
+                    project_hash: project_metadata.project_hash.clone(),
+                    status: project_metadata.status.clone(),
+                    framework_version: project_metadata.framework_version.clone(),
+                    last_indexed_at: project_metadata.last_indexed_at,
+                    error_message: project_metadata.error_message.clone(),
+                    database_path,
+                    parquet_directory,
+                    repository,
+                });
+            }
         }
 
         project_infos
     }
 
-    /// Mark a project as being indexed
-    pub fn mark_project_indexing(&self, workspace_folder_path: &str, project_path: &str) -> Result<bool> {
+    pub fn mark_project_indexing(
+        &self,
+        workspace_folder_path: &str,
+        project_path: &str,
+    ) -> Result<bool> {
         self.state_service
             .update_project(workspace_folder_path, project_path, |project| {
                 *project = project.clone().mark_indexing();
             })
     }
 
-    /// Mark a project as successfully indexed
-    pub fn mark_project_indexed(&self, workspace_folder_path: &str, project_path: &str) -> Result<bool> {
+    pub fn mark_project_indexed(
+        &self,
+        workspace_folder_path: &str,
+        project_path: &str,
+    ) -> Result<bool> {
         self.state_service
             .update_project(workspace_folder_path, project_path, |project| {
                 *project = project.clone().mark_indexed(FRAMEWORK_VERSION.to_string());
             })
     }
 
-    /// Mark a project as having an error
     pub fn mark_project_error(
         &self,
         workspace_folder_path: &str,
@@ -397,19 +492,26 @@ impl WorkspaceManager {
             })
     }
 
-    /// Remove a workspace folder and all its projects
     pub fn remove_workspace_folder(&self, workspace_folder_path: &str) -> Result<bool> {
-        let workspace_metadata = match self.state_service.get_workspace_folder(workspace_folder_path) {
+        let workspace_metadata = match self
+            .state_service
+            .get_workspace_folder(workspace_folder_path)
+        {
             Some(metadata) => metadata,
             None => return Ok(false),
         };
 
-        // Remove physical directories
         self.data_directory
             .remove_workspace_folder_directory(&workspace_metadata.data_directory_name)?;
 
-        // Remove from manifest
-        let removed = self.state_service.remove_workspace_folder(workspace_folder_path)?;
+        let removed = self
+            .state_service
+            .remove_workspace_folder(workspace_folder_path)?;
+
+        {
+            let mut workspaces = self.gitalisk_workspaces.write().unwrap();
+            workspaces.remove(workspace_folder_path);
+        }
 
         if removed.is_some() {
             info!("Removed workspace folder: {}", workspace_folder_path);
@@ -419,9 +521,11 @@ impl WorkspaceManager {
         }
     }
 
-    /// Remove a specific project
     pub fn remove_project(&self, workspace_folder_path: &str, project_path: &str) -> Result<bool> {
-        let workspace_metadata = match self.state_service.get_workspace_folder(workspace_folder_path) {
+        let workspace_metadata = match self
+            .state_service
+            .get_workspace_folder(workspace_folder_path)
+        {
             Some(metadata) => metadata,
             None => return Ok(false),
         };
@@ -431,13 +535,11 @@ impl WorkspaceManager {
             None => return Ok(false),
         };
 
-        // Remove physical project directory
         self.data_directory.remove_project_directory(
             &workspace_metadata.data_directory_name,
             &project_metadata.project_hash,
         )?;
 
-        // Remove from manifest
         let removed = self
             .state_service
             .remove_project(workspace_folder_path, project_path)?;
@@ -453,7 +555,6 @@ impl WorkspaceManager {
         }
     }
 
-    /// Get the size of a workspace folder's data
     pub fn get_workspace_folder_size(&self, workspace_folder_path: &str) -> Result<u64> {
         let workspace_metadata = self
             .state_service
@@ -469,7 +570,6 @@ impl WorkspaceManager {
             .get_workspace_folder_directory_size(&workspace_metadata.data_directory_name)
     }
 
-    /// Get the size of a project's data
     pub fn get_project_size(&self, workspace_folder_path: &str, project_path: &str) -> Result<u64> {
         let workspace_metadata = self
             .state_service
@@ -496,19 +596,10 @@ impl WorkspaceManager {
         )
     }
 
-    /// Get data directory information
     pub fn get_data_directory_info(
         &self,
     ) -> Result<crate::data_directory::WorkspaceFolderDataDirectoryInfo> {
         self.data_directory.get_info()
-    }
-
-    pub fn data_directory(&self) -> &DataDirectory {
-        &self.data_directory
-    }
-
-    pub fn state_service(&self) -> &LocalStateService {
-        &self.state_service
     }
 }
 
@@ -521,18 +612,15 @@ mod tests {
     fn create_test_git_repo(path: &Path) {
         fs::create_dir_all(path).unwrap();
 
-        // Initialize git repo
         std::process::Command::new("git")
             .args(["init"])
             .current_dir(path)
             .output()
             .unwrap();
 
-        // Create test files
         fs::write(path.join("README.md"), "# Test Repo").unwrap();
         fs::write(path.join("main.rb"), "puts 'Hello, World!'").unwrap();
 
-        // Configure git
         std::process::Command::new("git")
             .args(["config", "user.email", "test@example.com"])
             .current_dir(path)
@@ -545,7 +633,6 @@ mod tests {
             .output()
             .unwrap();
 
-        // Add and commit files
         std::process::Command::new("git")
             .args(["add", "."])
             .current_dir(path)
@@ -572,11 +659,9 @@ mod tests {
     fn test_workspace_manager_with_dependencies() {
         let temp_dir = TempDir::new().unwrap();
 
-        // Create dependencies manually for more control
         let data_directory = DataDirectory::new(temp_dir.path().to_path_buf()).unwrap();
-        let state_service = LocalStateService::new(data_directory.manifest_path()).unwrap();
+        let state_service = LocalStateService::new(&data_directory.manifest_path).unwrap();
 
-        // Use dependency injection constructor
         let manager = WorkspaceManager::new(data_directory, state_service);
 
         let info = manager.get_data_directory_info().unwrap();
@@ -589,7 +674,6 @@ mod tests {
         let workspace_folder_path = temp_dir.path().join("test_workspace");
         fs::create_dir_all(&workspace_folder_path).unwrap();
 
-        // Create test repositories
         let repo1_path = workspace_folder_path.join("repo1");
         let repo2_path = workspace_folder_path.join("repo2");
         create_test_git_repo(&repo1_path);
@@ -599,13 +683,12 @@ mod tests {
         let manager = WorkspaceManager::new_with_directory(data_dir.path().to_path_buf()).unwrap();
 
         let result = manager
-            .discover_and_register_workspace(&workspace_folder_path)
+            .register_workspace_folder(&workspace_folder_path)
             .unwrap();
 
         assert_eq!(result.total_repositories, 2);
         assert_eq!(result.projects_found.len(), 2);
 
-        // Verify workspace is registered
         let workspace_info = manager.get_workspace_folder_info(&result.workspace_folder_path);
         assert!(workspace_info.is_some());
         assert_eq!(workspace_info.unwrap().project_count, 2);
@@ -623,22 +706,18 @@ mod tests {
         let data_dir = TempDir::new().unwrap();
         let manager = WorkspaceManager::new_with_directory(data_dir.path().to_path_buf()).unwrap();
 
-        // Register workspace first
         let result = manager
-            .discover_and_register_workspace(&workspace_folder_path)
+            .register_workspace_folder(&workspace_folder_path)
             .unwrap();
         let workspace_folder_path_str = result.workspace_folder_path;
 
-        // Use the actual project path from the discovery result
         assert!(!result.projects_found.is_empty());
         let project_path_str = result.projects_found[0].project_path.clone();
 
-        // Get project info
         let project_info = manager.get_project_info(&workspace_folder_path_str, &project_path_str);
         assert!(project_info.is_some());
         assert_eq!(project_info.as_ref().unwrap().status, Status::Pending);
 
-        // Mark as indexing
         let updated = manager
             .mark_project_indexing(&workspace_folder_path_str, &project_path_str)
             .unwrap();
@@ -649,7 +728,6 @@ mod tests {
             .unwrap();
         assert_eq!(project_info.status, Status::Indexing);
 
-        // Mark as indexed
         let updated = manager
             .mark_project_indexed(&workspace_folder_path_str, &project_path_str)
             .unwrap();
@@ -661,7 +739,6 @@ mod tests {
         assert_eq!(project_info.status, Status::Indexed);
         assert!(project_info.last_indexed_at.is_some());
 
-        // Mark as error
         let updated = manager
             .mark_project_error(
                 &workspace_folder_path_str,
@@ -690,12 +767,10 @@ mod tests {
         let data_dir = TempDir::new().unwrap();
         let manager = WorkspaceManager::new_with_directory(data_dir.path().to_path_buf()).unwrap();
 
-        // Register workspace
         let result = manager
-            .discover_and_register_workspace(&workspace_folder_path)
+            .register_workspace_folder(&workspace_folder_path)
             .unwrap();
 
-        // Test list operations
         let workspaces = manager.list_workspace_folders();
         assert_eq!(workspaces.len(), 1);
         assert_eq!(workspaces[0].project_count, 1);
@@ -719,17 +794,14 @@ mod tests {
         let data_dir = TempDir::new().unwrap();
         let manager = WorkspaceManager::new_with_directory(data_dir.path().to_path_buf()).unwrap();
 
-        // Register workspace
         let result = manager
-            .discover_and_register_workspace(&workspace_folder_path)
+            .register_workspace_folder(&workspace_folder_path)
             .unwrap();
         let workspace_folder_path_str = result.workspace_folder_path;
 
-        // Use the actual project path from the discovery result
         assert!(!result.projects_found.is_empty());
         let project_path_str = result.projects_found[0].project_path.clone();
 
-        // Remove project
         let removed = manager
             .remove_project(&workspace_folder_path_str, &project_path_str)
             .unwrap();
@@ -738,7 +810,6 @@ mod tests {
         let workspace_projects = manager.list_projects_in_workspace(&workspace_folder_path_str);
         assert_eq!(workspace_projects.len(), 0);
 
-        // Remove workspace
         let removed = manager
             .remove_workspace_folder(&workspace_folder_path_str)
             .unwrap();
