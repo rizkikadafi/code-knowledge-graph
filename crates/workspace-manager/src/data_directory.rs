@@ -5,7 +5,7 @@
 //! The typical structure of the data directory would look like this:
 //!
 //! ```text
-//! gkg_data_directory/
+//! gkg/
 //! ├── gkg_workspace_folders/
 //! │   ├── workspace_folder_1_hash/
 //! │   │   ├── kuzu_db/  
@@ -19,9 +19,11 @@
 use crate::errors::{Result, WorkspaceManagerError};
 use std::path::{Path, PathBuf};
 
-const GKG_DATA_DIR_NAME: &str = "gkg_data_directory";
+const GKG_DATA_DIR_NAME: &str = "gkg";
 const GKG_WORKSPACE_FOLDERS_NAME: &str = "gkg_workspace_folders";
 const GKG_MANIFEST_FILE_NAME: &str = "gkg_manifest.json";
+const GKG_KUZU_DB_NAME: &str = "kuzu_db";
+const GKG_PARQUET_FILES_NAME: &str = "parquet_files";
 
 /// Manages the centralized data directory for the Knowledge Graph framework
 #[derive(Debug, Clone)]
@@ -73,16 +75,15 @@ impl DataDirectory {
 
     pub fn workspace_folder_database_path(&self, data_directory_name: &str) -> PathBuf {
         self.workspace_folder_data_directory(data_directory_name)
-            .join("kuzu_db")
+            .join(GKG_KUZU_DB_NAME)
     }
 
     pub fn workspace_folder_parquet_directory(&self, data_directory_name: &str) -> PathBuf {
         self.workspace_folder_data_directory(data_directory_name)
-            .join("parquet_files")
+            .join(GKG_PARQUET_FILES_NAME)
     }
 
     pub fn ensure_directory_structure(&self) -> Result<()> {
-        // Create root directory
         if !self.root_path.exists() {
             std::fs::create_dir_all(&self.root_path).map_err(|_| {
                 WorkspaceManagerError::DataDirectoryCreationFailed {
@@ -92,7 +93,6 @@ impl DataDirectory {
             log::info!("Created data directory: {}", self.root_path.display());
         }
 
-        // Create workspace folders directory
         let workspace_folders_dir = self.workspace_folders_directory();
         if !workspace_folders_dir.exists() {
             std::fs::create_dir_all(workspace_folders_dir).map_err(|_| {
@@ -124,7 +124,6 @@ impl DataDirectory {
             );
         }
 
-        // Create subdirectories
         let kuzu_dir = self.workspace_folder_database_path(data_directory_name);
         if !kuzu_dir.exists() {
             std::fs::create_dir_all(&kuzu_dir).map_err(|_| {
@@ -192,7 +191,7 @@ impl DataDirectory {
                         }
                         ignore::WalkState::Continue
                     }
-                    Err(_) => ignore::WalkState::Continue, // Skip errors and continue
+                    Err(_) => ignore::WalkState::Continue,
                 }
             })
         });
@@ -207,7 +206,6 @@ impl DataDirectory {
             return Ok(Vec::new());
         }
 
-        // Pre-allocate with estimated capacity to reduce allocations
         let mut workspace_folder_dirs = Vec::with_capacity(16);
 
         for entry in std::fs::read_dir(workspace_folder_dir)? {
@@ -359,13 +357,13 @@ mod tests {
             expected_data_dir
         );
 
-        let expected_db_path = expected_data_dir.join("kuzu_db");
+        let expected_db_path = expected_data_dir.join(GKG_KUZU_DB_NAME);
         assert_eq!(
             data_dir.workspace_folder_database_path(workspace_name),
             expected_db_path
         );
 
-        let expected_parquet_path = expected_data_dir.join("parquet_files");
+        let expected_parquet_path = expected_data_dir.join(GKG_PARQUET_FILES_NAME);
         assert_eq!(
             data_dir.workspace_folder_parquet_directory(workspace_name),
             expected_parquet_path
@@ -426,23 +424,19 @@ mod tests {
             .ensure_workspace_folder_directory(workspace_name)
             .unwrap();
 
-        // Initially should be small (just empty directories)
         let initial_size = data_dir
             .get_workspace_folder_directory_size(workspace_name)
             .unwrap();
 
-        // Create some test files
         let workspace_dir = data_dir.workspace_folder_data_directory(workspace_name);
         let test_file = workspace_dir.join("test.txt");
         fs::write(&test_file, "Hello, World!").unwrap();
 
-        // Size should increase
         let new_size = data_dir
             .get_workspace_folder_directory_size(workspace_name)
             .unwrap();
         assert!(new_size > initial_size);
 
-        // Test with non-existent directory
         let non_existent_size = data_dir
             .get_workspace_folder_directory_size("non-existent")
             .unwrap();
@@ -461,7 +455,6 @@ mod tests {
 
         let workspace_dir = data_dir.workspace_folder_data_directory(workspace_name);
 
-        // Create nested directories with files
         let nested_dir = workspace_dir.join("nested").join("deep");
         fs::create_dir_all(&nested_dir).unwrap();
 
