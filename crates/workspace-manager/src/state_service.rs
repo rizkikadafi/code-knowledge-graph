@@ -1,9 +1,9 @@
 use crate::errors::{Result, WorkspaceManagerError};
 use crate::manifest::Manifest;
+use log::{debug, info, warn};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
-use log::{debug, info, warn};
 
 /// Service for managing the local state manifest JSON file
 /// Provides thread-safe access to the manifest with optimized I/O operations
@@ -21,54 +21,55 @@ impl LocalStateService {
             manifest_path,
             manifest: Arc::new(RwLock::new(Manifest::new())),
         };
-        
+
         // Load existing manifest if it exists
         if service.manifest_path.exists() {
             service.load_manifest()?;
         } else {
             // Create parent directory if it doesn't exist
             if let Some(parent) = service.manifest_path.parent() {
-                fs::create_dir_all(parent).map_err(|e| {
-                    WorkspaceManagerError::Io(e)
-                })?;
+                fs::create_dir_all(parent).map_err(WorkspaceManagerError::Io)?;
             }
             // Save initial empty manifest
             service.save_manifest()?;
         }
-        
+
         Ok(service)
     }
 
     /// Load the manifest from disk
     fn load_manifest(&self) -> Result<()> {
         debug!("Loading manifest from: {}", self.manifest_path.display());
-        
+
         let content = fs::read_to_string(&self.manifest_path)?;
         let loaded_manifest: Manifest = serde_json::from_str(&content)?;
-        
+
         {
             let mut manifest = self.manifest.write().unwrap();
             *manifest = loaded_manifest;
         }
-        
-        info!("Loaded manifest with {} workspace folders", self.get_workspace_folder_count());
+
+        info!(
+            "Loaded manifest with {} workspace folders",
+            self.get_workspace_folder_count()
+        );
         Ok(())
     }
 
     /// Save the manifest to disk with atomic write operation
     fn save_manifest(&self) -> Result<()> {
         debug!("Saving manifest to: {}", self.manifest_path.display());
-        
+
         let content = {
             let manifest = self.manifest.read().unwrap();
             serde_json::to_string_pretty(&*manifest)?
         };
-        
+
         // Atomic write: write to temp file first, then rename
         let temp_path = self.manifest_path.with_extension("tmp");
         fs::write(&temp_path, content)?;
         fs::rename(&temp_path, &self.manifest_path)?;
-        
+
         debug!("Manifest saved successfully");
         Ok(())
     }
@@ -79,7 +80,7 @@ impl LocalStateService {
         F: FnOnce(&Manifest) -> R,
     {
         let manifest = self.manifest.read().unwrap();
-        f(&*manifest)
+        f(&manifest)
     }
 
     /// Get a mutable reference to the manifest and save changes
@@ -89,9 +90,9 @@ impl LocalStateService {
     {
         let result = {
             let mut manifest = self.manifest.write().unwrap();
-            f(&mut *manifest)
+            f(&mut manifest)
         };
-        
+
         // Save after modifications
         self.save_manifest()?;
         Ok(result)
@@ -105,7 +106,11 @@ impl LocalStateService {
     /// Get all workspace folder paths
     pub fn get_workspace_folder_paths(&self) -> Vec<String> {
         self.with_manifest(|manifest| {
-            manifest.workspace_folder_paths().into_iter().cloned().collect()
+            manifest
+                .workspace_folder_paths()
+                .into_iter()
+                .cloned()
+                .collect()
         })
     }
 
@@ -115,10 +120,11 @@ impl LocalStateService {
     }
 
     /// Get workspace folder metadata
-    pub fn get_workspace_folder(&self, workspace_path: &str) -> Option<crate::manifest::WorkspaceFolderMetadata> {
-        self.with_manifest(|manifest| {
-            manifest.get_workspace_folder(workspace_path).cloned()
-        })
+    pub fn get_workspace_folder(
+        &self,
+        workspace_path: &str,
+    ) -> Option<crate::manifest::WorkspaceFolderMetadata> {
+        self.with_manifest(|manifest| manifest.get_workspace_folder(workspace_path).cloned())
     }
 
     /// Add or update a workspace folder in the manifest
@@ -133,10 +139,11 @@ impl LocalStateService {
     }
 
     /// Remove a workspace folder from the manifest
-    pub fn remove_workspace_folder(&self, workspace_path: &str) -> Result<Option<crate::manifest::WorkspaceFolderMetadata>> {
-        self.with_manifest_mut(|manifest| {
-            manifest.remove_workspace_folder(workspace_path)
-        })
+    pub fn remove_workspace_folder(
+        &self,
+        workspace_path: &str,
+    ) -> Result<Option<crate::manifest::WorkspaceFolderMetadata>> {
+        self.with_manifest_mut(|manifest| manifest.remove_workspace_folder(workspace_path))
     }
 
     /// Add or update a project in a workspace folder
@@ -155,7 +162,11 @@ impl LocalStateService {
     }
 
     /// Remove a project from a workspace folder
-    pub fn remove_project(&self, workspace_path: &str, project_path: &str) -> Result<Option<crate::manifest::ProjectMetadata>> {
+    pub fn remove_project(
+        &self,
+        workspace_path: &str,
+        project_path: &str,
+    ) -> Result<Option<crate::manifest::ProjectMetadata>> {
         self.with_manifest_mut(|manifest| {
             if let Some(workspace_metadata) = manifest.get_workspace_folder_mut(workspace_path) {
                 let result = workspace_metadata.remove_project(project_path);
@@ -168,9 +179,14 @@ impl LocalStateService {
     }
 
     /// Get a project from any workspace folder
-    pub fn get_project(&self, workspace_path: &str, project_path: &str) -> Option<crate::manifest::ProjectMetadata> {
+    pub fn get_project(
+        &self,
+        workspace_path: &str,
+        project_path: &str,
+    ) -> Option<crate::manifest::ProjectMetadata> {
         self.with_manifest(|manifest| {
-            manifest.get_workspace_folder(workspace_path)
+            manifest
+                .get_workspace_folder(workspace_path)
                 .and_then(|workspace| workspace.get_project(project_path))
                 .cloned()
         })
@@ -196,19 +212,28 @@ impl LocalStateService {
     /// Get all projects across all workspace folders
     pub fn get_all_projects(&self) -> Vec<(String, String, crate::manifest::ProjectMetadata)> {
         self.with_manifest(|manifest| {
-            manifest.get_all_projects()
+            manifest
+                .get_all_projects()
                 .into_iter()
                 .map(|(workspace_path, project_path, project_metadata)| {
-                    (workspace_path.to_string(), project_path.to_string(), project_metadata.clone())
+                    (
+                        workspace_path.to_string(),
+                        project_path.to_string(),
+                        project_metadata.clone(),
+                    )
                 })
                 .collect()
         })
     }
 
     /// Find a project by its path across all workspaces
-    pub fn find_project(&self, project_path: &str) -> Option<(String, crate::manifest::ProjectMetadata)> {
+    pub fn find_project(
+        &self,
+        project_path: &str,
+    ) -> Option<(String, crate::manifest::ProjectMetadata)> {
         self.with_manifest(|manifest| {
-            manifest.find_project(project_path)
+            manifest
+                .find_project(project_path)
                 .map(|(workspace_path, project_metadata)| {
                     (workspace_path.to_string(), project_metadata.clone())
                 })
@@ -220,7 +245,10 @@ impl LocalStateService {
         if self.manifest_path.exists() {
             self.load_manifest()
         } else {
-            warn!("Manifest file not found during reload: {}", self.manifest_path.display());
+            warn!(
+                "Manifest file not found during reload: {}",
+                self.manifest_path.display()
+            );
             Ok(())
         }
     }
@@ -246,12 +274,10 @@ impl LocalStateService {
     /// Restore from a backup file
     pub fn restore_from_backup(&self, backup_path: &Path) -> Result<()> {
         if !backup_path.exists() {
-            return Err(WorkspaceManagerError::Io(
-                std::io::Error::new(
-                    std::io::ErrorKind::NotFound,
-                    format!("Backup file not found: {}", backup_path.display())
-                )
-            ));
+            return Err(WorkspaceManagerError::Io(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                format!("Backup file not found: {}", backup_path.display()),
+            )));
         }
 
         fs::copy(backup_path, &self.manifest_path)?;
@@ -273,16 +299,16 @@ impl Clone for LocalStateService {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::manifest::{ProjectMetadata, WorkspaceFolderMetadata, Status};
+    use crate::manifest::{ProjectMetadata, Status, WorkspaceFolderMetadata};
     use tempfile::TempDir;
 
     #[test]
     fn test_local_state_service_creation() {
         let temp_dir = TempDir::new().unwrap();
         let manifest_path = temp_dir.path().join("test_manifest.json");
-        
+
         let service = LocalStateService::new(manifest_path.clone()).unwrap();
-        
+
         assert!(manifest_path.exists());
         assert_eq!(service.get_workspace_folder_count(), 0);
     }
@@ -297,7 +323,9 @@ mod tests {
         let workspace_path = "/path/to/workspace".to_string();
 
         // Add workspace folder
-        service.add_workspace_folder(workspace_path.clone(), workspace_metadata).unwrap();
+        service
+            .add_workspace_folder(workspace_path.clone(), workspace_metadata)
+            .unwrap();
         assert_eq!(service.get_workspace_folder_count(), 1);
         assert!(service.has_workspace_folder(&workspace_path));
 
@@ -323,12 +351,16 @@ mod tests {
         let project_path = "/path/to/project".to_string();
 
         // Add workspace folder first
-        service.add_workspace_folder(workspace_path.clone(), workspace_metadata).unwrap();
+        service
+            .add_workspace_folder(workspace_path.clone(), workspace_metadata)
+            .unwrap();
 
         // Add project
         let project_metadata = ProjectMetadata::new("project_hash".to_string())
             .with_git_remote(Some("git@gitlab.com:test/repo.git".to_string()));
-        service.add_project(&workspace_path, project_path.clone(), project_metadata).unwrap();
+        service
+            .add_project(&workspace_path, project_path.clone(), project_metadata)
+            .unwrap();
 
         // Get project
         let retrieved = service.get_project(&workspace_path, &project_path);
@@ -336,9 +368,11 @@ mod tests {
         assert_eq!(retrieved.unwrap().project_hash, "project_hash");
 
         // Update project
-        let updated = service.update_project(&workspace_path, &project_path, |project| {
-            project.status = Status::Indexed;
-        }).unwrap();
+        let updated = service
+            .update_project(&workspace_path, &project_path, |project| {
+                project.status = Status::Indexed;
+            })
+            .unwrap();
         assert!(updated);
 
         // Verify update
@@ -346,9 +380,15 @@ mod tests {
         assert_eq!(updated_project.status, Status::Indexed);
 
         // Remove project
-        let removed = service.remove_project(&workspace_path, &project_path).unwrap();
+        let removed = service
+            .remove_project(&workspace_path, &project_path)
+            .unwrap();
         assert!(removed.is_some());
-        assert!(service.get_project(&workspace_path, &project_path).is_none());
+        assert!(
+            service
+                .get_project(&workspace_path, &project_path)
+                .is_none()
+        );
     }
 
     #[test]
@@ -360,7 +400,9 @@ mod tests {
         {
             let service = LocalStateService::new(manifest_path.clone()).unwrap();
             let workspace_metadata = WorkspaceFolderMetadata::new("test_hash".to_string());
-            service.add_workspace_folder("/test/workspace".to_string(), workspace_metadata).unwrap();
+            service
+                .add_workspace_folder("/test/workspace".to_string(), workspace_metadata)
+                .unwrap();
         }
 
         // Create new service with same path and verify data persisted
@@ -382,10 +424,14 @@ mod tests {
         let workspace_path = "/path/to/workspace".to_string();
         let project_path = "/path/to/project".to_string();
 
-        service.add_workspace_folder(workspace_path.clone(), workspace_metadata).unwrap();
-        
+        service
+            .add_workspace_folder(workspace_path.clone(), workspace_metadata)
+            .unwrap();
+
         let project_metadata = ProjectMetadata::new("project_hash".to_string());
-        service.add_project(&workspace_path, project_path.clone(), project_metadata).unwrap();
+        service
+            .add_project(&workspace_path, project_path.clone(), project_metadata)
+            .unwrap();
 
         // Find project
         let found = service.find_project(&project_path);
@@ -401,7 +447,9 @@ mod tests {
 
         // Add some data
         let workspace_metadata = WorkspaceFolderMetadata::new("test_hash".to_string());
-        service.add_workspace_folder("/test/workspace".to_string(), workspace_metadata).unwrap();
+        service
+            .add_workspace_folder("/test/workspace".to_string(), workspace_metadata)
+            .unwrap();
 
         // Create backup
         let backup_path = service.create_backup().unwrap();
@@ -416,4 +464,4 @@ mod tests {
         assert_eq!(service.get_workspace_folder_count(), 1);
         assert!(service.has_workspace_folder("/test/workspace"));
     }
-} 
+}

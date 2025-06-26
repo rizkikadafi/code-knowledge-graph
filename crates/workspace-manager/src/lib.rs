@@ -11,6 +11,8 @@
 //!
 //! ## Usage
 //!
+//! ### Simple Usage with Factory Methods
+//!
 //! ```rust,no_run
 //! use workspace_manager::WorkspaceManager;
 //! use std::path::Path;
@@ -38,6 +40,25 @@
 //! # Ok(())
 //! # }
 //! ```
+//!
+//! ### Advanced Usage with Dependency Injection
+//!
+//! ```rust,no_run
+//! use workspace_manager::{WorkspaceManager, DataDirectory, LocalStateService};
+//! use std::path::PathBuf;
+//!
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! // Create dependencies with custom configuration
+//! let data_directory = DataDirectory::new(PathBuf::from("/custom/data/path"))?;
+//! let state_service = LocalStateService::new(data_directory.manifest_path())?;
+//!
+//! // Create workspace manager with dependency injection
+//! let manager = WorkspaceManager::new(data_directory, state_service);
+//!
+//! // Use manager as normal...
+//! # Ok(())
+//! # }
+//! ```
 
 pub mod data_directory;
 pub mod errors;
@@ -53,5 +74,5 @@ pub use manifest::{
 };
 pub use state_service::LocalStateService;
 pub use workspace_manager::{
-    WorkspaceManager, WorkspaceInfo, ProjectInfo, DiscoveryResult, ProjectDiscovery,
+    DiscoveryResult, ProjectDiscovery, ProjectInfo, WorkspaceInfo, WorkspaceManager,
 };

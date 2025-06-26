@@ -186,7 +186,10 @@ impl Manifest {
         self.workspace_folders.get_mut(workspace_path)
     }
 
-    pub fn remove_workspace_folder(&mut self, workspace_path: &str) -> Option<WorkspaceFolderMetadata> {
+    pub fn remove_workspace_folder(
+        &mut self,
+        workspace_path: &str,
+    ) -> Option<WorkspaceFolderMetadata> {
         self.workspace_folders.remove(workspace_path)
     }
 
@@ -211,7 +214,11 @@ impl Manifest {
         let mut projects = Vec::with_capacity(self.workspace_folders.len() * 4);
         for (workspace_path, workspace_metadata) in &self.workspace_folders {
             for (project_path, project_metadata) in &workspace_metadata.projects {
-                projects.push((workspace_path.as_str(), project_path.as_str(), project_metadata));
+                projects.push((
+                    workspace_path.as_str(),
+                    project_path.as_str(),
+                    project_metadata,
+                ));
             }
         }
         projects
@@ -228,13 +235,11 @@ impl Manifest {
     }
 
     /// Get workspace folder containing a specific project
-    pub fn get_workspace_for_project(&self, project_path: &str) -> Option<&WorkspaceFolderMetadata> {
-        for workspace_metadata in self.workspace_folders.values() {
-            if workspace_metadata.projects.contains_key(project_path) {
-                return Some(workspace_metadata);
-            }
-        }
-        None
+    pub fn get_workspace_for_project(
+        &self,
+        project_path: &str,
+    ) -> Option<&WorkspaceFolderMetadata> {
+        self.workspace_folders.values().find(|&workspace_metadata| workspace_metadata.projects.contains_key(project_path))
     }
 }
 
@@ -262,7 +267,10 @@ mod tests {
 
         assert_eq!(project.status, Status::Pending);
         assert_eq!(project.project_hash, "test_hash");
-        assert_eq!(project.git_remote, Some("git@gitlab.com:test/repo.git".to_string()));
+        assert_eq!(
+            project.git_remote,
+            Some("git@gitlab.com:test/repo.git".to_string())
+        );
 
         project = project.mark_indexing();
         assert_eq!(project.status, Status::Indexing);
@@ -280,11 +288,11 @@ mod tests {
     #[test]
     fn test_workspace_folder_metadata() {
         let mut workspace = WorkspaceFolderMetadata::new("workspace_hash".to_string());
-        
-        let project1 = ProjectMetadata::new("project1_hash".to_string())
-            .mark_indexed("0.1.0".to_string());
-        let project2 = ProjectMetadata::new("project2_hash".to_string())
-            .with_error("Test error".to_string());
+
+        let project1 =
+            ProjectMetadata::new("project1_hash".to_string()).mark_indexed("0.1.0".to_string());
+        let project2 =
+            ProjectMetadata::new("project2_hash".to_string()).with_error("Test error".to_string());
 
         workspace.add_project("/path/to/project1".to_string(), project1);
         workspace.add_project("/path/to/project2".to_string(), project2);
@@ -304,7 +312,7 @@ mod tests {
     #[test]
     fn test_manifest_operations() {
         let mut manifest = Manifest::new();
-        
+
         let mut workspace = WorkspaceFolderMetadata::new("workspace_hash".to_string());
         let project = ProjectMetadata::new("project_hash".to_string());
         workspace.add_project("/path/to/project".to_string(), project);
@@ -312,8 +320,12 @@ mod tests {
         manifest.add_workspace_folder("/path/to/workspace".to_string(), workspace);
 
         assert_eq!(manifest.workspace_folder_count(), 1);
-        assert!(manifest.get_workspace_folder("/path/to/workspace").is_some());
-        
+        assert!(
+            manifest
+                .get_workspace_folder("/path/to/workspace")
+                .is_some()
+        );
+
         let all_projects = manifest.get_all_projects();
         assert_eq!(all_projects.len(), 1);
         assert_eq!(all_projects[0].0, "/path/to/workspace");
@@ -334,4 +346,4 @@ mod tests {
         assert_ne!(hash1, hash3);
         assert_eq!(hash1.len(), 16);
     }
-} 
+}
