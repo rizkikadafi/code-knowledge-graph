@@ -1,8 +1,57 @@
 use crate::repository::{IndexingConfig, Repository};
 use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tempfile::TempDir;
+use std::process::Command;
+
+fn init_test_workspace_with_repo(workspace_path: &Path, repo_name: &str) -> PathBuf {
+    let repo_path = workspace_path.join(repo_name);
+
+    // Initialize a new git repo
+    fs::create_dir_all(&repo_path).unwrap();
+    Command::new("git")
+        .args(["init"])
+        .current_dir(&repo_path)
+        .output()
+        .unwrap();
+
+    // Configure git author for this repository
+    Command::new("git")
+        .args(["config", "--local", "user.name", "test-gl-user"])
+        .current_dir(&repo_path)
+        .output()
+        .unwrap();
+
+    Command::new("git")
+        .args(["config", "--local", "user.email", "test-gl-user@gitlab.com"])
+        .current_dir(&repo_path)
+        .output()
+        .unwrap();
+        
+
+    // Copy fixture files from the existing fixtures directory
+    let fixtures_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join("fixtures/test-repo");
+
+    println!("fixtures_path: {:?}", fixtures_path);
+
+    copy_dir_all(&fixtures_path, &repo_path).expect("Failed to copy fixture files");
+
+    // Run git add .
+    Command::new("git")
+    .args(["add", "."])
+    .current_dir(&repo_path)
+    .output()
+    .unwrap();
+
+    repo_path
+}
+
 
 /// Helper function to create a temporary git repository by copying existing fixture files
 fn create_test_repository() -> TempDir {
@@ -169,6 +218,130 @@ fn test_full_indexing_pipeline() {
         "📁 Wrote {} Parquet files",
         writer_result.files_written.len()
     );
+}
+
+
+#[test]
+fn test_full_reindexing_pipeline() {
+    // Create temporary repository with test files
+    let temp_dir = TempDir::new().expect("Failed to create temp directory");
+    let repo_path = init_test_workspace_with_repo(temp_dir.path(), "test-repo");
+    let repo_path_str = repo_path.to_str().unwrap();
+
+
+    // Create a gitalisk repository wrapper
+    let gitalisk_repo = CoreGitaliskRepository {
+        path: repo_path_str.to_string(),
+        workspace_path: repo_path_str.to_string(),
+    };
+
+    // Create our Repository wrapper
+    let mut repository = Repository::new(gitalisk_repo);
+
+    // Configure indexing for Ruby files
+    let config = IndexingConfig {
+        worker_threads: 1, // Use single thread for deterministic testing
+        file_extensions: vec!["rb".to_string()],
+        max_file_size: 5_000_000,
+        respect_gitignore: false, // Don't use gitignore in tests
+    };
+
+    // Create output directory for this test
+    // let output_dir = tsemp_repo.path().join("output");
+    // let output_path = output_dir.to_str().unwrap();
+
+    // Run the full processing pipeline
+    let result = repository
+        .reindex_repository(&config, None)
+        .expect("Failed to process repository");
+
+
+    // // Verify we processed files
+    // assert!(
+    //     result.total_files_processed > 0,
+    //     "Should have processed some files"
+    // );
+    // assert_eq!(result.total_files_errored, 0, "Should have no errors");
+
+    // // Verify graph data was created
+    // let graph_data = result.graph_data.expect("Should have graph data");
+
+    // // Check we have the expected file nodes
+    // assert!(
+    //     graph_data.file_nodes.len() >= 6,
+    //     "Should have at least 6 file nodes"
+    // );
+
+    // // Check we have definition nodes
+    // assert!(
+    //     !graph_data.definition_nodes.is_empty(),
+    //     "Should have definition nodes"
+    // );
+
+    // // Verify Authentication module is properly merged (should have multiple file locations)
+    // let auth_module = graph_data
+    //     .definition_nodes
+    //     .iter()
+    //     .find(|def| def.fqn == "Authentication")
+    //     .expect("Should find Authentication module");
+
+    // assert!(
+    //     auth_module.file_locations.len() >= 3,
+    //     "Authentication module should have multiple file locations (got {})",
+    //     auth_module.file_locations.len()
+    // );
+
+    // // Check that we have file-definition relationships
+    // assert!(
+    //     !graph_data.file_definition_relationships.is_empty(),
+    //     "Should have file-definition relationships"
+    // );
+
+    // // Check that we have definition relationships (parent-child)
+    // assert!(
+    //     !graph_data.definition_relationships.is_empty(),
+    //     "Should have definition relationships"
+    // );
+
+    // // Verify writer result
+    // let writer_result = result.writer_result.expect("Should have writer result");
+    // assert!(
+    //     !writer_result.files_written.is_empty(),
+    //     "Should have written Parquet files"
+    // );
+
+    // // Verify Parquet files exist
+    // for written_file in &writer_result.files_written {
+    //     assert!(
+    //         written_file.file_path.exists(),
+    //         "Parquet file should exist: {}",
+    //         written_file.file_path.display()
+    //     );
+    //     assert!(
+    //         written_file.file_size_bytes > 0,
+    //         "Parquet file should not be empty: {}",
+    //         written_file.file_path.display()
+    //     );
+    // }
+
+    // println!("✅ Test completed successfully!");
+    // println!("📊 Processed {} files", result.total_files_processed);
+    // println!(
+    //     "📊 Created {} definition nodes",
+    //     graph_data.definition_nodes.len()
+    // );
+    // println!(
+    //     "📊 Created {} file-definition relationships",
+    //     graph_data.file_definition_relationships.len()
+    // );
+    // println!(
+    //     "📊 Created {} definition relationships",
+    //     graph_data.definition_relationships.len()
+    // );
+    // println!(
+    //     "📁 Wrote {} Parquet files",
+    //     writer_result.files_written.len()
+    // );
 }
 
 #[test]

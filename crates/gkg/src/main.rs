@@ -1,6 +1,6 @@
 mod cli;
 
-use cli::{Commands, GkgCli, run_indexing};
+use cli::{Commands, GkgCli, run_indexing, run_reindexing};
 
 fn main() -> anyhow::Result<()> {
     let cli = GkgCli::parse_args();
@@ -15,6 +15,15 @@ fn main() -> anyhow::Result<()> {
         } => {
             init_logging(verbose);
             run_indexing(workspace_path, threads, output, database)
+        }
+        Commands::Reindex {
+            workspace_path,
+            database,
+            threads,
+            verbose,
+        } => {
+            init_logging(verbose);
+            run_reindexing(workspace_path, database, threads)
         }
     }
 }

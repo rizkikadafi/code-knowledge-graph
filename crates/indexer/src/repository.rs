@@ -93,6 +93,16 @@ pub struct RepositoryIndexingResult {
     pub database_loaded: bool,
 }
 
+pub struct RepositoryReindexingResult {
+    pub repository_name: String,
+    pub repository_path: String,
+    pub database_path: Option<String>,
+    pub database_loaded: bool,
+    pub file_results: Vec<FileProcessingResult>,
+    pub total_files_processed: usize,
+    pub total_files_skipped: usize,
+}
+
 /// Internal messages for worker communication
 enum WorkMessage {
     ProcessFile(FileInfo), // file_info with pre-computed metadata
@@ -517,6 +527,72 @@ impl Repository {
         self.analyze_and_write_graph_data(&mut indexing_result, output_directory, database_path)?;
 
         Ok(indexing_result)
+    }
+
+    pub fn reindex_repository(
+        &mut self,
+        config: &IndexingConfig,
+        database_path: Option<&str>,
+    ) -> Result<RepositoryReindexingResult, String> {
+        // Step 1: Discover files
+        self.discover_files(config)?;
+
+        let status = self.gitalisk_repo.get_status().map_err(|e| e.to_string())?;
+        
+        for file in &status {
+            println!("file from git status: {:?}", file);
+        }
+        for file in &self.files {
+            println!("file from self.files: {:?}", file);
+        }
+
+        // get the files that are in both
+        let files_in_both = self
+            .files
+            .iter()
+            .filter(|file| {
+                status
+                    .iter()
+                    .any(|status| status.path == file.path.to_string_lossy().to_string())
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+    
+        // reassign self.files to files_in_both
+        self.files = files_in_both;
+
+        for file in &self.files {
+            println!("changed file from self.files after reassigning: {:?}", file);
+        }
+
+        // Step 2: Index repository (parse and process files)
+        let indexing_result = self.index_repository(config)?;
+
+        for file in &indexing_result.file_results {
+            let definitions = file.definitions.iter().map(|def| def.fqn.clone()).collect::<Vec<_>>();
+            for definition in definitions {
+                println!("definition: {:?}", definition);
+            }
+        }
+
+        // TODO: Need to split up the analysis and the writing into two separate steps
+
+        // We just need analysis here for now...
+
+        // We also can consider our 3 phases here
+
+        // Step 3: Analyze and write graph data to Parquet files and optionally load into database
+        // self.analyze_and_write_graph_data(&mut indexing_result, output_directory, database_path)?;
+
+        Ok(RepositoryReindexingResult {
+            repository_name: self.name.clone(),
+            repository_path: self.gitalisk_repo.path.clone(),
+            database_path: database_path.map(|s| s.to_string()),
+            database_loaded: false,
+            file_results: Vec::new(),
+            total_files_processed: 0,
+            total_files_skipped: 0,
+        })
     }
 
     /// Load Parquet data into Kuzu database

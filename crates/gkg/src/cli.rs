@@ -48,6 +48,23 @@ pub enum Commands {
         #[arg(short, long)]
         verbose: bool,
     },
+    Reindex {
+        /// Directory to scan for repositories
+        #[arg(default_value = ".")]
+        workspace_path: PathBuf,
+
+        /// Optional path to Kuzu database for loading graph data
+        #[arg(short = 'd', long)]
+        database: Option<PathBuf>,
+
+        /// Number of worker threads (0 means auto-detect based on CPU cores)
+        #[arg(short, long, default_value_t = 0)]
+        threads: usize,
+
+        /// Enable verbose logging
+        #[arg(short, long)]
+        verbose: bool,
+    },
 }
 
 pub fn run_indexing(
@@ -167,13 +184,13 @@ pub fn run_indexing(
             }
         };
 
-        let database_str = default_db_path.to_str();
+        let database_str: Option<String> = default_db_path.to_str().map(|s| s.to_owned());
         println!("database_path: {:?}", database_str);
 
         match repository.process_repository_full_with_database(
             &config,
             repo_output_str,
-            database_str,
+            database_str.as_deref(),
         ) {
             Ok(result) => {
                 repositories_processed += 1;
@@ -275,6 +292,73 @@ pub fn run_indexing(
         if total_errors.len() > 10 {
             println!("    • ... and {} more errors", total_errors.len() - 10);
         }
+    }
+
+    Ok(())
+}
+
+pub fn run_reindexing(
+    workspace_path: PathBuf,
+    database_path: Option<PathBuf>,
+    mut threads: usize,
+) -> Result<()> {
+    let start_time = Instant::now();
+    println!("🚀 Starting knowledge graph reindexing...");
+    println!("📂 Workspace: {}", workspace_path.display());
+    println!("🗄️ Database: {:?}", database_path);
+    if threads == 0 {
+        threads = num_cpus::get();
+    }
+
+    let workspace_path_str = workspace_path
+        .to_str()
+        .ok_or_else(|| anyhow::anyhow!("Invalid workspace path: contains non-UTF8 characters"))?;
+
+    // Create gitalisk workspace
+    println!("🔍 Discovering repositories...");
+    let gitalisk_workspace = CoreGitaliskWorkspaceFolder::new(workspace_path_str.to_string());
+
+    // Discover repositories in the workspace
+    let stats = gitalisk_workspace
+        .index_repositories()
+        .map_err(|e| anyhow::anyhow!("Failed to discover repositories: {}", e))?;
+
+    let repos = gitalisk_workspace.get_repositories();
+
+    // Configure indexing
+    let config = IndexingConfig {
+        worker_threads: threads,
+        file_extensions: vec![
+            "rb".to_string(),
+            "rake".to_string(),
+            "gemspec".to_string(),
+            "rbw".to_string(),
+        ],
+        max_file_size: 5_000_000, // 5MB
+        respect_gitignore: true,
+    };
+
+    for (index, gitalisk_repo) in repos.iter().enumerate() {
+        let repo_progress = (index + 1) as f64 / repos.len() as f64 * 100.0;
+        println!(
+            "\n📖 Processing repository {}/{} ({:.1}%): {}",
+            index + 1,
+            repos.len(),
+            repo_progress,
+            gitalisk_repo.path
+        );
+
+        // Create Repository wrapper
+        let mut repository = Repository::new(gitalisk_repo.clone());
+
+        // Process repository: discover, index, analyze, write to Parquet, and optionally load to database
+        println!(
+            "  🚀 Starting full processing (discover → index → analyze → write → database)..."
+        );
+        
+        // Not a pretty string hack, will figure out why later
+        let database_str: Option<String> = database_path.to_owned().and_then(|p| p.to_str().map(|s| s.to_owned()));
+        let result = repository.reindex_repository(&config, database_str.as_deref());
     }
 
     Ok(())
