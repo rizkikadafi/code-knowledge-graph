@@ -3,7 +3,7 @@ use crate::{
         IndexRequest, IndexingProgressResponse, ServerInfoResponse, StatusResponse,
         WorkspacePathRequest, WorkspaceResponse,
     },
-    workspace::WORKSPACE_MANAGER,
+    workspace::{Workspace, WORKSPACE_MANAGER},
 };
 use anyhow::Result;
 use axum::{
@@ -16,8 +16,9 @@ use indexer::runner::run_indexing_core;
 use std::convert::Infallible;
 use std::net::{SocketAddr, TcpListener};
 use std::path::PathBuf;
-use tokio::sync::mpsc;
-use tokio_stream::wrappers::ReceiverStream;
+use std::sync::{Arc, Mutex};
+use tokio::sync::broadcast;
+use tokio_stream::wrappers::{errors::BroadcastStreamRecvError, BroadcastStream};
 use tokio_stream::StreamExt;
 use tower_http::cors::CorsLayer;
 
@@ -63,7 +64,8 @@ async fn load_workspace_handler(Json(payload): Json<WorkspacePathRequest>) -> im
             .into_response();
     }
 
-    let workspace = WORKSPACE_MANAGER.get_or_create(&payload.workspace);
+    let workspace_arc = WORKSPACE_MANAGER.get_or_create(&payload.workspace);
+    let workspace = workspace_arc.lock().unwrap();
     let response = WorkspaceResponse {
         path: workspace.path.clone(),
     };
@@ -101,7 +103,11 @@ async fn unload_workspace_handler(Json(payload): Json<WorkspacePathRequest>) -> 
     }
 }
 
-async fn run_indexing_task(workspace_path: String, tx: mpsc::Sender<String>) {
+async fn run_indexing_task(
+    workspace_path: String,
+    tx: broadcast::Sender<String>,
+    workspace_arc: Arc<Mutex<Workspace>>,
+) {
     let output_path = PathBuf::from(&workspace_path).join(".gkg/output");
     let db_path = PathBuf::from(&workspace_path).join(".gkg/db");
 
@@ -109,7 +115,7 @@ async fn run_indexing_task(workspace_path: String, tx: mpsc::Sender<String>) {
 
     let result = tokio::task::spawn_blocking(move || {
         let progress_reporter = |msg: &str| {
-            if tx.blocking_send(msg.to_string()).is_err() {
+            if tx.send(msg.to_string()).is_err() {
                 tracing::warn!("Failed to send progress update");
             }
         };
@@ -134,11 +140,9 @@ async fn run_indexing_task(workspace_path: String, tx: mpsc::Sender<String>) {
         _ => {}
     }
 
-    let mut workspaces = WORKSPACE_MANAGER.workspaces.lock().unwrap();
-    if let Some(workspace) = workspaces.get_mut(&workspace_path) {
-        workspace.indexing = false;
-        tracing::info!("Indexing finished for {}", workspace.path);
-    }
+    let mut workspace = workspace_arc.lock().unwrap();
+    workspace.indexing_job = None;
+    tracing::info!("Indexing finished for {}", workspace.path);
 }
 
 async fn index_handler(Json(payload): Json<IndexRequest>) -> impl IntoResponse {
@@ -153,43 +157,53 @@ async fn index_handler(Json(payload): Json<IndexRequest>) -> impl IntoResponse {
             .into_response();
     }
 
-    let workspace_path = payload.workspace;
-    let mut workspaces = WORKSPACE_MANAGER.workspaces.lock().unwrap();
+    let workspace_arc = WORKSPACE_MANAGER.get_or_create(&payload.workspace);
+    let mut workspace = workspace_arc.lock().unwrap();
 
-    let workspace = match workspaces.get_mut(&workspace_path) {
-        Some(workspace) => workspace,
-        None => {
-            return (
-                StatusCode::NOT_FOUND,
-                Json(StatusResponse {
-                    status: "workspace_not_loaded".to_string(),
-                }),
-            )
-                .into_response();
+    if let Some(job) = &workspace.indexing_job {
+        if !job.handle.is_finished() {
+            let rx = job.progress_tx.subscribe();
+            let stream = BroadcastStream::new(rx)
+                .map(|result: Result<String, BroadcastStreamRecvError>| {
+                    let progress = match result {
+                        Ok(p) => p,
+                        Err(e) => format!("Error receiving progress: {}", e),
+                    };
+                    Event::default()
+                        .json_data(IndexingProgressResponse { message: progress })
+                        .unwrap()
+                })
+                .map(|e| Ok(e) as Result<Event, Infallible>);
+
+            return Sse::new(stream).into_response();
         }
-    };
-
-    if workspace.indexing {
-        return (
-            StatusCode::CONFLICT,
-            Json(StatusResponse {
-                status: "indexing_in_progress".to_string(),
-            }),
-        )
-            .into_response();
-    } else {
-        workspace.indexing = true;
     }
 
-    let (tx, rx) = mpsc::channel(100);
+    let (tx, rx) = broadcast::channel(100);
 
-    tokio::spawn(run_indexing_task(workspace_path.clone(), tx));
+    let workspace_path = payload.workspace;
+    let handle = tokio::spawn(run_indexing_task(
+        workspace_path.clone(),
+        tx.clone(),
+        workspace_arc.clone(),
+    ));
 
-    let stream = ReceiverStream::new(rx).map(|progress| {
-        Ok(Event::default()
-            .json_data(IndexingProgressResponse { message: progress })
-            .unwrap()) as Result<_, Infallible>
+    workspace.indexing_job = Some(crate::workspace::IndexingJob {
+        progress_tx: tx,
+        handle,
     });
+
+    let stream = BroadcastStream::new(rx)
+        .map(|result: Result<String, BroadcastStreamRecvError>| {
+            let progress = match result {
+                Ok(p) => p,
+                Err(e) => format!("Error receiving progress: {}", e),
+            };
+            Event::default()
+                .json_data(IndexingProgressResponse { message: progress })
+                .unwrap()
+        })
+        .map(|e| Ok(e) as Result<Event, Infallible>);
 
     Sse::new(stream).into_response()
 }
