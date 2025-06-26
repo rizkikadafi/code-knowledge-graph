@@ -23,8 +23,8 @@
 //! let manager = WorkspaceManager::new_system_default()?;
 //!
 //! // Register a workspace folder
-//! let workspace_path = Path::new("/path/to/workspace");
-//! let discovery_result = manager.register_workspace_folder(workspace_path)?;
+//! let workspace_folder_path = Path::new("/path/to/workspace");
+//! let discovery_result = manager.register_workspace_folder(workspace_folder_path)?;
 //!
 //! println!("Found {} projects in workspace", discovery_result.projects_found.len());
 //!
