@@ -99,17 +99,15 @@ async fn main() -> anyhow::Result<()> {
                 })?;
 
                 http_server::run(port).await
+            } else if let Some(port) = is_server_running()? {
+                let server_info = ServerInfo { port };
+                println!("{}", serde_json::to_string(&server_info)?);
+                Ok(())
             } else {
-                if let Some(port) = is_server_running()? {
-                    let server_info = ServerInfo { port };
-                    println!("{}", serde_json::to_string(&server_info)?);
-                    Ok(())
-                } else {
-                    eprintln!(
-                        "gkg server is in an inconsistent state. Please remove ~/.gkg/gkg-server.lock and try again."
-                    );
-                    process::exit(1);
-                }
+                eprintln!(
+                    "gkg server is in an inconsistent state. Please remove ~/.gkg/gkg-server.lock and try again."
+                );
+                process::exit(1);
             }
         }
     }

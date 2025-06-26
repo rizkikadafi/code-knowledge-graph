@@ -12,7 +12,7 @@ pub fn run_indexing_core(
     progress_reporter: &impl Fn(&str),
 ) -> Result<()> {
     let start_time = Instant::now();
-    progress_reporter(&format!("🚀 Starting knowledge graph indexing..."));
+    progress_reporter("🚀 Starting knowledge graph indexing...");
     progress_reporter(&format!("📂 Workspace: {}", workspace_path.display()));
     progress_reporter(&format!("📁 Output: {}", output_path.display()));
     progress_reporter(&format!(
