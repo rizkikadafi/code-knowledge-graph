@@ -818,4 +818,103 @@ mod tests {
         let workspaces = manager.list_workspace_folders();
         assert_eq!(workspaces.len(), 0);
     }
+    
+    /// Test concurrent operations for tokio server thread safety
+    /// Validates: concurrent reads/writes, workspace reloading, and data integrity
+    #[test]
+    fn test_concurrent_operations() {
+        let temp_dir = TempDir::new().unwrap();
+        let workspace_folder_path = temp_dir.path().join("test_workspace");
+        fs::create_dir_all(&workspace_folder_path).unwrap();
+
+        let repo1_path = workspace_folder_path.join("repo1");
+        let repo2_path = workspace_folder_path.join("repo2");
+        create_test_git_repo(&repo1_path);
+        create_test_git_repo(&repo2_path);
+
+        let data_dir = TempDir::new().unwrap();
+        let manager = WorkspaceManager::new_with_directory(data_dir.path().to_path_buf()).unwrap();
+
+        let result = manager.register_workspace_folder(&workspace_folder_path).unwrap();
+        let workspace_path = result.workspace_folder_path.clone();
+        let project_paths: Vec<String> = result.projects_found
+            .iter()
+            .map(|p| p.project_path.clone())
+            .collect();
+
+        // Test 1: Concurrent reads + writes (simulates tokio server load)
+        let handles: Vec<std::thread::JoinHandle<()>> = (0..20)
+            .map(|i| {
+                let manager_clone = manager.clone();
+                let workspace_path = workspace_path.clone();
+                let project_path = project_paths[i % project_paths.len()].clone();
+                
+                std::thread::spawn(move || {
+                    match i % 4 {
+                        0 => {
+                            // Read operations
+                            let _project_info = manager_clone.get_project_info(&workspace_path, &project_path);
+                            let _all_projects = manager_clone.list_all_projects();
+                        }
+                        1 => {
+                            // Status updates
+                            let _ = manager_clone.mark_project_indexing(&workspace_path, &project_path);
+                        }
+                        2 => {
+                            // Repository access
+                            if let Some(project) = manager_clone.get_project_info(&workspace_path, &project_path) {
+                                let _ = project.repository.get_current_branch();
+                            }
+                        }
+                        3 => {
+                            // More read operations
+                            let _ = manager_clone.get_workspace_folder_info(&workspace_path);
+                            let _ = manager_clone.get_project_for_path(&project_path);
+                        }
+                        _ => unreachable!(),
+                    }
+                })
+            })
+            .collect();
+
+        for handle in handles {
+            handle.join().unwrap();
+        }
+
+        // Test 2: Workspace reloading under concurrency
+        {
+            let mut workspaces = manager.gitalisk_workspaces.write().unwrap();
+            workspaces.clear(); // Force reload
+        }
+
+        let handles: Vec<std::thread::JoinHandle<()>> = (0..10)
+            .map(|_| {
+                let manager_clone = manager.clone();
+                let workspace_path = workspace_path.clone();
+                let project_path = project_paths[0].clone();
+                
+                std::thread::spawn(move || {
+                    // Should trigger safe workspace reloading
+                    let _project_info = manager_clone.get_project_info(&workspace_path, &project_path);
+                })
+            })
+            .collect();
+
+        for handle in handles {
+            handle.join().unwrap();
+        }
+
+        // Verify data integrity after concurrent operations
+        let final_projects = manager.list_all_projects();
+        assert_eq!(final_projects.len(), 2);
+        
+        for project in &final_projects {
+            assert!(!project.project_path.is_empty());
+            let _ = project.repository.get_current_branch(); // Repository should be accessible
+        }
+
+        // Verify workspace is still loaded correctly
+        let workspace_info = manager.get_workspace_folder_info(&workspace_path).unwrap();
+        assert_eq!(workspace_info.project_count, 2);
+    }
 }
