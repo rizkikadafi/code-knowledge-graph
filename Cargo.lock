@@ -2562,6 +2562,7 @@ dependencies = [
  "dirs",
  "gitalisk-core",
  "hex",
+ "ignore",
  "log",
  "serde",
  "serde_json",

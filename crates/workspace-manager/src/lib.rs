@@ -1,7 +1,7 @@
 //! # Workspace Manager
 //!
 //! A stateful project management system for the GitLab Knowledge Graph framework.
-//! 
+//!
 //! This crate provides:
 //! - Workspace folder registration and lifecycle management
 //! - Centralized data directory management  
