@@ -340,6 +340,14 @@ impl DataDirectory {
             manifest_exists,
         })
     }
+
+    pub fn manifest_path(&self) -> &PathBuf {
+        &self.manifest_path
+    }
+
+    pub fn root_path(&self) -> &PathBuf {
+        &self.root_path
+    }
 }
 
 #[derive(Debug, Clone)]
