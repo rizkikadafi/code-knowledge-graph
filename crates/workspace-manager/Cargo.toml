@@ -5,6 +5,7 @@ license = "MIT"
 authors = ["GitLab Inc."]
 description = "Workspace management service for the GitLab Knowledge Graph framework"
 repository = "https://gitlab.com/gitlab-org/rust/knowledge-graph"
+edition = "2024"
 
 [dependencies]
 # Workspace dependencies

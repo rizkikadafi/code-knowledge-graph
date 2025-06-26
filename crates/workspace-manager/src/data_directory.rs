@@ -62,20 +62,8 @@ impl DataDirectory {
             .ok_or(WorkspaceManagerError::SystemDataDirectoryNotFound)
     }
 
-    pub fn root_path(&self) -> &Path {
-        &self.root_path
-    }
-
-    pub fn manifest_path(&self) -> &Path {
-        &self.manifest_path
-    }
-
-    pub fn workspace_folders_directory(&self) -> &Path {
-        &self.workspace_folders_dir
-    }
-
-    pub fn workspace_folder_data_directory(&self, data_directory_name: &str) -> PathBuf {
-        self.workspace_folders_directory().join(data_directory_name)
+    pub fn workspace_folder_data_directory(&self, workspace_folder_name: &str) -> PathBuf {
+        self.workspace_folders_dir.join(workspace_folder_name)
     }
 
     pub fn project_directory(&self, workspace_folder_name: &str, project_name: &str) -> PathBuf {
@@ -102,16 +90,15 @@ impl DataDirectory {
             log::info!("Created data directory: {}", self.root_path.display());
         }
 
-        let workspace_folders_dir = self.workspace_folders_directory();
-        if !workspace_folders_dir.exists() {
-            std::fs::create_dir_all(workspace_folders_dir).map_err(|_| {
+        if !self.workspace_folders_dir.exists() {
+            std::fs::create_dir_all(&self.workspace_folders_dir).map_err(|_| {
                 WorkspaceManagerError::DataDirectoryCreationFailed {
-                    path: workspace_folders_dir.to_path_buf(),
+                    path: self.workspace_folders_dir.to_path_buf(),
                 }
             })?;
             log::debug!(
                 "Created workspace folders directory: {}",
-                workspace_folders_dir.display()
+                self.workspace_folders_dir.display()
             );
         }
 
@@ -241,7 +228,7 @@ impl DataDirectory {
     }
 
     pub fn list_workspace_folder_directories(&self) -> Result<Vec<String>> {
-        let workspace_folder_dir = self.workspace_folders_directory();
+        let workspace_folder_dir = &self.workspace_folders_dir;
 
         if !workspace_folder_dir.exists() {
             return Ok(Vec::with_capacity(16));
@@ -285,7 +272,7 @@ impl DataDirectory {
     }
 
     pub fn count_workspace_folder_directories(&self) -> Result<usize> {
-        let workspace_folder_dir = self.workspace_folders_directory();
+        let workspace_folder_dir = &self.workspace_folders_dir;
 
         if !workspace_folder_dir.exists() {
             return Ok(0);
@@ -324,7 +311,7 @@ impl DataDirectory {
         let total_size = Self::calculate_directory_size(&self.root_path)?;
         let workspace_folder_directories = self.list_workspace_folder_directories()?;
         let workspace_folder_count = workspace_folder_directories.len();
-        let manifest_exists = self.manifest_path().exists();
+        let manifest_exists = self.manifest_path.exists();
 
         Ok(WorkspaceFolderDataDirectoryInfo {
             root_path: self.root_path.clone(),
@@ -386,19 +373,19 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let data_dir = DataDirectory::new(temp_dir.path().to_path_buf()).unwrap();
 
-        assert!(data_dir.root_path().exists());
-        assert!(data_dir.workspace_folders_directory().exists());
-        assert!(data_dir.manifest_path().parent().unwrap().exists());
+        assert!(data_dir.root_path.exists());
+        assert!(data_dir.workspace_folders_dir.exists());
+        assert!(data_dir.manifest_path.parent().unwrap().exists());
     }
 
     #[test]
     fn test_new_system_default() {
         match DataDirectory::new_system_default() {
             Ok(data_dir) => {
-                assert!(data_dir.root_path().exists());
-                assert!(data_dir.workspace_folders_directory().exists());
+                assert!(data_dir.root_path.exists());
+                assert!(data_dir.workspace_folders_dir.exists());
 
-                if let Err(e) = std::fs::remove_dir_all(data_dir.root_path()) {
+                if let Err(e) = std::fs::remove_dir_all(data_dir.root_path) {
                     eprintln!("Warning: Failed to cleanup test data directory: {}", e);
                 }
             }
@@ -444,14 +431,14 @@ mod tests {
         let workspace_name = "test-workspace";
         let project_name = "test-project";
 
-        assert_eq!(data_dir.root_path(), temp_dir.path());
+        assert_eq!(data_dir.root_path, temp_dir.path());
 
         let expected_manifest = temp_dir.path().join(GKG_MANIFEST_FILE_NAME);
-        assert_eq!(data_dir.manifest_path(), expected_manifest);
+        assert_eq!(data_dir.manifest_path, expected_manifest);
 
         let expected_workspace_folders = temp_dir.path().join(GKG_WORKSPACE_FOLDERS_NAME);
         assert_eq!(
-            data_dir.workspace_folders_directory(),
+            data_dir.workspace_folders_dir,
             expected_workspace_folders
         );
 
