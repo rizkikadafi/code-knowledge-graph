@@ -8,11 +8,16 @@
 //! gkg/
 //! ├── gkg_workspace_folders/
 //! │   ├── workspace_folder_1_hash/
-//! │   │   ├── kuzu_db/  
-//! │   │   ├── parquet_files/
+//! │   │   ├── project_1_hash/
+//! │   │   │   ├── kuzu_db/  
+//! │   │   │   ├── parquet_files/
+//! │   │   ├── project_2_hash/
+//! │   │   │   ├── kuzu_db/
+//! │   │   │   ├── parquet_files/
 //! │   ├── workspace_folder_2_hash/
-//! │   │   ├── kuzu_db/
-//! │   │   ├── parquet_files/
+//! │   │   ├── project_1_hash/
+//! │   │   │   ├── kuzu_db/
+//! │   │   │   ├── parquet_files/
 //! ├── gkg_manifest.json
 //! ```
 
@@ -73,13 +78,17 @@ impl DataDirectory {
         self.workspace_folders_directory().join(data_directory_name)
     }
 
-    pub fn workspace_folder_database_path(&self, data_directory_name: &str) -> PathBuf {
-        self.workspace_folder_data_directory(data_directory_name)
+    pub fn project_directory(&self, workspace_folder_name: &str, project_name: &str) -> PathBuf {
+        self.workspace_folder_data_directory(workspace_folder_name).join(project_name)
+    }
+
+    pub fn project_database_path(&self, workspace_folder_name: &str, project_name: &str) -> PathBuf {
+        self.project_directory(workspace_folder_name, project_name)
             .join(GKG_KUZU_DB_NAME)
     }
 
-    pub fn workspace_folder_parquet_directory(&self, data_directory_name: &str) -> PathBuf {
-        self.workspace_folder_data_directory(data_directory_name)
+    pub fn project_parquet_directory(&self, workspace_folder_name: &str, project_name: &str) -> PathBuf {
+        self.project_directory(workspace_folder_name, project_name)
             .join(GKG_PARQUET_FILES_NAME)
     }
 
@@ -124,7 +133,23 @@ impl DataDirectory {
             );
         }
 
-        let kuzu_dir = self.workspace_folder_database_path(data_directory_name);
+        Ok(())
+    }
+
+    pub fn ensure_project_directory(&self, workspace_folder_name: &str, project_name: &str) -> Result<()> {
+        self.ensure_workspace_folder_directory(workspace_folder_name)?;
+
+        let project_dir = self.project_directory(workspace_folder_name, project_name);
+        if !project_dir.exists() {
+            std::fs::create_dir_all(&project_dir).map_err(|_| {
+                WorkspaceManagerError::DataDirectoryCreationFailed {
+                    path: project_dir.clone(),
+                }
+            })?;
+            log::debug!("Created project directory: {}", project_dir.display());
+        }
+
+        let kuzu_dir = self.project_database_path(workspace_folder_name, project_name);
         if !kuzu_dir.exists() {
             std::fs::create_dir_all(&kuzu_dir).map_err(|_| {
                 WorkspaceManagerError::DataDirectoryCreationFailed {
@@ -133,7 +158,7 @@ impl DataDirectory {
             })?;
         }
 
-        let parquet_dir = self.workspace_folder_parquet_directory(data_directory_name);
+        let parquet_dir = self.project_parquet_directory(workspace_folder_name, project_name);
         if !parquet_dir.exists() {
             std::fs::create_dir_all(&parquet_dir).map_err(|_| {
                 WorkspaceManagerError::DataDirectoryCreationFailed {
@@ -159,9 +184,25 @@ impl DataDirectory {
         Ok(())
     }
 
+    pub fn remove_project_directory(&self, workspace_folder_name: &str, project_name: &str) -> Result<()> {
+        let project_dir = self.project_directory(workspace_folder_name, project_name);
+
+        if project_dir.exists() {
+            std::fs::remove_dir_all(&project_dir)?;
+            log::info!("Removed project directory: {}", project_dir.display());
+        }
+
+        Ok(())
+    }
+
     pub fn get_workspace_folder_directory_size(&self, data_directory_name: &str) -> Result<u64> {
         let workspace_folder_dir = self.workspace_folder_data_directory(data_directory_name);
         Self::calculate_directory_size(&workspace_folder_dir)
+    }
+
+    pub fn get_project_directory_size(&self, workspace_folder_name: &str, project_name: &str) -> Result<u64> {
+        let project_dir = self.project_directory(workspace_folder_name, project_name);
+        Self::calculate_directory_size(&project_dir)
     }
 
     fn calculate_directory_size(dir: &Path) -> Result<u64> {
@@ -203,7 +244,7 @@ impl DataDirectory {
         let workspace_folder_dir = self.workspace_folders_directory();
 
         if !workspace_folder_dir.exists() {
-            return Ok(Vec::new());
+            return Ok(Vec::with_capacity(16));
         }
 
         let mut workspace_folder_dirs = Vec::with_capacity(16);
@@ -219,6 +260,64 @@ impl DataDirectory {
 
         workspace_folder_dirs.sort();
         Ok(workspace_folder_dirs)
+    }
+
+    pub fn list_project_directories(&self, workspace_folder_name: &str) -> Result<Vec<String>> {
+        let workspace_folder_dir = self.workspace_folder_data_directory(workspace_folder_name);
+
+        if !workspace_folder_dir.exists() {
+            return Ok(Vec::with_capacity(8));
+        }
+
+        let mut project_dirs = Vec::with_capacity(8);
+
+        for entry in std::fs::read_dir(workspace_folder_dir)? {
+            let entry = entry?;
+            if entry.metadata()?.is_dir() {
+                if let Some(dir_name) = entry.file_name().to_str() {
+                    project_dirs.push(dir_name.to_string());
+                }
+            }
+        }
+
+        project_dirs.sort();
+        Ok(project_dirs)
+    }
+
+    pub fn count_workspace_folder_directories(&self) -> Result<usize> {
+        let workspace_folder_dir = self.workspace_folders_directory();
+
+        if !workspace_folder_dir.exists() {
+            return Ok(0);
+        }
+
+        let mut count = 0;
+        for entry in std::fs::read_dir(workspace_folder_dir)? {
+            let entry = entry?;
+            if entry.metadata()?.is_dir() {
+                count += 1;
+            }
+        }
+
+        Ok(count)
+    }
+
+    pub fn count_project_directories(&self, workspace_folder_name: &str) -> Result<usize> {
+        let workspace_folder_dir = self.workspace_folder_data_directory(workspace_folder_name);
+
+        if !workspace_folder_dir.exists() {
+            return Ok(0);
+        }
+
+        let mut count = 0;
+        for entry in std::fs::read_dir(workspace_folder_dir)? {
+            let entry = entry?;
+            if entry.metadata()?.is_dir() {
+                count += 1;
+            }
+        }
+
+        Ok(count)
     }
 
     pub fn get_info(&self) -> Result<WorkspaceFolderDataDirectoryInfo> {
@@ -313,23 +412,27 @@ mod tests {
     }
 
     #[test]
-    fn test_workspace_folder_directory_creation() {
+    fn test_project_directory_creation() {
         let temp_dir = TempDir::new().unwrap();
         let data_dir = DataDirectory::new(temp_dir.path().to_path_buf()).unwrap();
 
         let workspace_folder_name = "test-workspace-folder-name";
+        let project_name = "test-project-name";
         data_dir
-            .ensure_workspace_folder_directory(workspace_folder_name)
+            .ensure_project_directory(workspace_folder_name, project_name)
             .unwrap();
 
         assert!(data_dir
             .workspace_folder_data_directory(workspace_folder_name)
             .exists());
         assert!(data_dir
-            .workspace_folder_database_path(workspace_folder_name)
+            .project_directory(workspace_folder_name, project_name)
             .exists());
         assert!(data_dir
-            .workspace_folder_parquet_directory(workspace_folder_name)
+            .project_database_path(workspace_folder_name, project_name)
+            .exists());
+        assert!(data_dir
+            .project_parquet_directory(workspace_folder_name, project_name)
             .exists());
     }
 
@@ -339,6 +442,7 @@ mod tests {
         let data_dir = DataDirectory::new(temp_dir.path().to_path_buf()).unwrap();
 
         let workspace_name = "test-workspace";
+        let project_name = "test-project";
 
         assert_eq!(data_dir.root_path(), temp_dir.path());
 
@@ -351,21 +455,27 @@ mod tests {
             expected_workspace_folders
         );
 
-        let expected_data_dir = expected_workspace_folders.join(workspace_name);
+        let expected_workspace_dir = expected_workspace_folders.join(workspace_name);
         assert_eq!(
             data_dir.workspace_folder_data_directory(workspace_name),
-            expected_data_dir
+            expected_workspace_dir
         );
 
-        let expected_db_path = expected_data_dir.join(GKG_KUZU_DB_NAME);
+        let expected_project_dir = expected_workspace_dir.join(project_name);
         assert_eq!(
-            data_dir.workspace_folder_database_path(workspace_name),
+            data_dir.project_directory(workspace_name, project_name),
+            expected_project_dir
+        );
+
+        let expected_db_path = expected_project_dir.join(GKG_KUZU_DB_NAME);
+        assert_eq!(
+            data_dir.project_database_path(workspace_name, project_name),
             expected_db_path
         );
 
-        let expected_parquet_path = expected_data_dir.join(GKG_PARQUET_FILES_NAME);
+        let expected_parquet_path = expected_project_dir.join(GKG_PARQUET_FILES_NAME);
         assert_eq!(
-            data_dir.workspace_folder_parquet_directory(workspace_name),
+            data_dir.project_parquet_directory(workspace_name, project_name),
             expected_parquet_path
         );
     }
@@ -490,6 +600,34 @@ mod tests {
         for name in workspace_names {
             assert!(dirs.contains(&name.to_string()));
         }
+    }
+
+    #[test]
+    fn test_project_operations() {
+        let temp_dir = TempDir::new().unwrap();
+        let data_dir = DataDirectory::new(temp_dir.path().to_path_buf()).unwrap();
+
+        let workspace_name = "test-workspace";
+        let project1 = "project-1";
+        let project2 = "project-2";
+
+        data_dir.ensure_project_directory(workspace_name, project1).unwrap();
+        data_dir.ensure_project_directory(workspace_name, project2).unwrap();
+
+        let projects = data_dir.list_project_directories(workspace_name).unwrap();
+        assert_eq!(projects.len(), 2);
+        assert_eq!(projects, vec!["project-1", "project-2"]);
+
+        let count = data_dir.count_project_directories(workspace_name).unwrap();
+        assert_eq!(count, 2);
+
+        data_dir.remove_project_directory(workspace_name, project1).unwrap();
+        let projects = data_dir.list_project_directories(workspace_name).unwrap();
+        assert_eq!(projects.len(), 1);
+        assert_eq!(projects, vec!["project-2"]);
+
+        let project_size = data_dir.get_project_directory_size(workspace_name, project2).unwrap();
+        assert_eq!(project_size, 0);
     }
 
     #[test]
