@@ -1,11 +1,10 @@
 [package]
 name = "workspace-manager"
-version.workspace = true
-edition = "2021"
-license.workspace = true
-authors.workspace = true
+version = "0.1.0"
+license = "MIT"
+authors = ["GitLab Inc."]
 description = "Workspace management service for the GitLab Knowledge Graph framework"
-repository.workspace = true
+repository = "https://gitlab.com/gitlab-org/rust/knowledge-graph"
 
 [dependencies]
 # Workspace dependencies
@@ -21,7 +20,7 @@ chrono.workspace = true
 sha2.workspace = true
 hex.workspace = true
 uuid.workspace = true
-ignore = "0.4"
+ignore.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true 
