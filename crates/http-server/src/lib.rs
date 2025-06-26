@@ -65,10 +65,45 @@ async fn load_workspace_handler(Json(payload): Json<WorkspacePathRequest>) -> im
     }
 
     let workspace_arc = WORKSPACE_MANAGER.get_or_create(&payload.workspace);
-    let workspace = workspace_arc.lock().unwrap();
-    let response = WorkspaceResponse {
-        path: workspace.path.clone(),
+    let workspace_path = payload.workspace.clone();
+
+    {
+        let mut workspace = workspace_arc.lock().unwrap();
+        let should_start_job = if let Some(job) = &workspace.indexing_job {
+            job.handle.is_finished()
+        } else {
+            true
+        };
+
+        if should_start_job {
+            tracing::info!("Starting indexing job for {}", &workspace_path);
+            let (tx, _rx) = broadcast::channel(100);
+
+            let handle = tokio::spawn(run_indexing_task(
+                workspace_path,
+                tx.clone(),
+                workspace_arc.clone(),
+            ));
+
+            workspace.indexing_job = Some(crate::workspace::IndexingJob {
+                progress_tx: tx,
+                handle,
+            });
+        } else {
+            tracing::info!(
+                "Indexing job already in progress for {}",
+                &workspace_path
+            );
+        }
+    }
+
+    let response = {
+        let workspace = workspace_arc.lock().unwrap();
+        WorkspaceResponse {
+            path: workspace.path.clone(),
+        }
     };
+
     (StatusCode::CREATED, Json(response)).into_response()
 }
 
