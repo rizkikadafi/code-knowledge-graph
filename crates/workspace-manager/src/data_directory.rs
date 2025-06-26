@@ -271,6 +271,7 @@ pub fn format_bytes(bytes: u64) -> String {
 mod tests {
     use super::*;
     use tempfile::TempDir;
+    use std::fs;
 
     #[test]
     fn test_data_directory_creation() {
@@ -280,6 +281,30 @@ mod tests {
         assert!(data_dir.root_path().exists());
         assert!(data_dir.workspace_folders_directory().exists());
         assert!(data_dir.manifest_path().parent().unwrap().exists());
+    }
+
+    #[test]
+    fn test_new_system_default() {
+        // Test that new_system_default either succeeds or fails gracefully
+        match DataDirectory::new_system_default() {
+            Ok(data_dir) => {
+                // If it succeeds, verify the basic structure
+                assert!(data_dir.root_path().exists());
+                assert!(data_dir.workspace_folders_directory().exists());
+                
+                // Cleanup by removing the created directory to avoid polluting the system
+                if let Err(e) = std::fs::remove_dir_all(data_dir.root_path()) {
+                    // Log but don't fail the test if cleanup fails
+                    eprintln!("Warning: Failed to cleanup test data directory: {}", e);
+                }
+            }
+            Err(WorkspaceManagerError::SystemDataDirectoryNotFound) => {
+                // This is expected on some systems, test passes
+            }
+            Err(e) => {
+                panic!("Unexpected error from new_system_default: {:?}", e);
+            }
+        }
     }
 
     #[test]
@@ -296,6 +321,215 @@ mod tests {
     }
 
     #[test]
+    fn test_path_getters() {
+        let temp_dir = TempDir::new().unwrap();
+        let data_dir = DataDirectory::new(temp_dir.path().to_path_buf()).unwrap();
+        
+        let workspace_name = "test-workspace";
+        
+        // Test root path
+        assert_eq!(data_dir.root_path(), temp_dir.path());
+        
+        // Test manifest path
+        let expected_manifest = temp_dir.path().join(GKG_MANIFEST_FILE_NAME);
+        assert_eq!(data_dir.manifest_path(), expected_manifest);
+        
+        // Test workspace folders directory
+        let expected_workspace_folders = temp_dir.path().join(GKG_WORKSPACE_FOLDERS_NAME);
+        assert_eq!(data_dir.workspace_folders_directory(), expected_workspace_folders);
+        
+        // Test workspace folder data directory
+        let expected_data_dir = expected_workspace_folders.join(workspace_name);
+        assert_eq!(data_dir.workspace_folder_data_directory(workspace_name), expected_data_dir);
+        
+        // Test database path
+        let expected_db_path = expected_data_dir.join("kuzu_db");
+        assert_eq!(data_dir.workspace_folder_database_path(workspace_name), expected_db_path);
+        
+        // Test parquet directory path
+        let expected_parquet_path = expected_data_dir.join("parquet_files");
+        assert_eq!(data_dir.workspace_folder_parquet_directory(workspace_name), expected_parquet_path);
+    }
+
+    #[test]
+    fn test_remove_workspace_folder_directory() {
+        let temp_dir = TempDir::new().unwrap();
+        let data_dir = DataDirectory::new(temp_dir.path().to_path_buf()).unwrap();
+        
+        let workspace_name = "test-workspace-to-remove";
+        
+        // Create the workspace folder directory
+        data_dir.ensure_workspace_folder_directory(workspace_name).unwrap();
+        assert!(data_dir.workspace_folder_data_directory(workspace_name).exists());
+        
+        // Remove it
+        data_dir.remove_workspace_folder_directory(workspace_name).unwrap();
+        assert!(!data_dir.workspace_folder_data_directory(workspace_name).exists());
+        
+        // Removing non-existent directory should not error
+        data_dir.remove_workspace_folder_directory("non-existent").unwrap();
+    }
+
+    #[test]
+    fn test_list_workspace_folder_directories() {
+        let temp_dir = TempDir::new().unwrap();
+        let data_dir = DataDirectory::new(temp_dir.path().to_path_buf()).unwrap();
+        
+        // Initially empty
+        let dirs = data_dir.list_workspace_folder_directories().unwrap();
+        assert!(dirs.is_empty());
+        
+        // Create several workspace folders
+        let workspace_names = vec!["workspace-z", "workspace-a", "workspace-m"];
+        for name in &workspace_names {
+            data_dir.ensure_workspace_folder_directory(name).unwrap();
+        }
+        
+        // List should return sorted names
+        let dirs = data_dir.list_workspace_folder_directories().unwrap();
+        assert_eq!(dirs.len(), 3);
+        assert_eq!(dirs, vec!["workspace-a", "workspace-m", "workspace-z"]);
+    }
+
+    #[test]
+    fn test_directory_size_calculation() {
+        let temp_dir = TempDir::new().unwrap();
+        let data_dir = DataDirectory::new(temp_dir.path().to_path_buf()).unwrap();
+        
+        let workspace_name = "test-workspace-size";
+        data_dir.ensure_workspace_folder_directory(workspace_name).unwrap();
+        
+        // Initially should be small (just empty directories)
+        let initial_size = data_dir.get_workspace_folder_directory_size(workspace_name).unwrap();
+        
+        // Create some test files
+        let workspace_dir = data_dir.workspace_folder_data_directory(workspace_name);
+        let test_file = workspace_dir.join("test.txt");
+        fs::write(&test_file, "Hello, World!").unwrap();
+        
+        // Size should increase
+        let new_size = data_dir.get_workspace_folder_directory_size(workspace_name).unwrap();
+        assert!(new_size > initial_size);
+        assert!(new_size >= 13); // "Hello, World!" is 13 bytes
+        
+        // Test with non-existent directory
+        let non_existent_size = data_dir.get_workspace_folder_directory_size("non-existent").unwrap();
+        assert_eq!(non_existent_size, 0);
+    }
+
+    #[test]
+    fn test_nested_directory_size_calculation() {
+        let temp_dir = TempDir::new().unwrap();
+        let data_dir = DataDirectory::new(temp_dir.path().to_path_buf()).unwrap();
+        
+        let workspace_name = "test-nested-size";
+        data_dir.ensure_workspace_folder_directory(workspace_name).unwrap();
+        
+        let workspace_dir = data_dir.workspace_folder_data_directory(workspace_name);
+        
+        // Create nested directories with files
+        let nested_dir = workspace_dir.join("nested").join("deep");
+        fs::create_dir_all(&nested_dir).unwrap();
+        
+        fs::write(workspace_dir.join("root.txt"), "root").unwrap();
+        fs::write(nested_dir.join("deep.txt"), "deep file content").unwrap();
+        
+        let total_size = data_dir.get_workspace_folder_directory_size(workspace_name).unwrap();
+        assert!(total_size >= 21); // "root" (4) + "deep file content" (17) = 21 bytes minimum
+    }
+
+    #[test]
+    fn test_get_info() {
+        let temp_dir = TempDir::new().unwrap();
+        let data_dir = DataDirectory::new(temp_dir.path().to_path_buf()).unwrap();
+        
+        // Create some workspace folders
+        data_dir.ensure_workspace_folder_directory("workspace-1").unwrap();
+        data_dir.ensure_workspace_folder_directory("workspace-2").unwrap();
+        
+        // Create a test file to add some size
+        let workspace_dir = data_dir.workspace_folder_data_directory("workspace-1");
+        fs::write(workspace_dir.join("test.txt"), "test content").unwrap();
+        
+        let info = data_dir.get_info().unwrap();
+        
+        assert_eq!(info.root_path, temp_dir.path());
+        assert_eq!(info.workspace_folder_count, 2);
+        assert!(info.workspace_folder_directories.contains(&"workspace-1".to_string()));
+        assert!(info.workspace_folder_directories.contains(&"workspace-2".to_string()));
+        assert!(info.total_size > 0);
+        assert!(!info.manifest_exists); // We haven't created a manifest file
+    }
+
+    #[test]
+    fn test_get_info_with_manifest() {
+        let temp_dir = TempDir::new().unwrap();
+        let data_dir = DataDirectory::new(temp_dir.path().to_path_buf()).unwrap();
+        
+        // Create a manifest file
+        fs::write(data_dir.manifest_path(), r#"{"version": "1.0"}"#).unwrap();
+        
+        let info = data_dir.get_info().unwrap();
+        assert!(info.manifest_exists);
+    }
+
+    #[test]
+    fn test_ensure_directory_structure_idempotent() {
+        let temp_dir = TempDir::new().unwrap();
+        let data_dir = DataDirectory::new(temp_dir.path().to_path_buf()).unwrap();
+        
+        // Should be able to call multiple times without error
+        data_dir.ensure_directory_structure().unwrap();
+        data_dir.ensure_directory_structure().unwrap();
+        
+        assert!(data_dir.root_path().exists());
+        assert!(data_dir.workspace_folders_directory().exists());
+    }
+
+    #[test]
+    fn test_ensure_workspace_folder_directory_idempotent() {
+        let temp_dir = TempDir::new().unwrap();
+        let data_dir = DataDirectory::new(temp_dir.path().to_path_buf()).unwrap();
+        
+        let workspace_name = "test-idempotent";
+        
+        // Should be able to call multiple times without error
+        data_dir.ensure_workspace_folder_directory(workspace_name).unwrap();
+        data_dir.ensure_workspace_folder_directory(workspace_name).unwrap();
+        
+        assert!(data_dir.workspace_folder_data_directory(workspace_name).exists());
+        assert!(data_dir.workspace_folder_database_path(workspace_name).exists());
+        assert!(data_dir.workspace_folder_parquet_directory(workspace_name).exists());
+    }
+
+    #[test]
+    fn test_workspace_folder_names_with_special_characters() {
+        let temp_dir = TempDir::new().unwrap();
+        let data_dir = DataDirectory::new(temp_dir.path().to_path_buf()).unwrap();
+        
+        // Test with various characters that might be in hash strings
+        let workspace_names = vec![
+            "workspace-with-dashes",
+            "workspace_with_underscores",
+            "workspace123with456numbers",
+            "WorkspaceWithCamelCase",
+        ];
+        
+        for name in &workspace_names {
+            data_dir.ensure_workspace_folder_directory(name).unwrap();
+            assert!(data_dir.workspace_folder_data_directory(name).exists());
+        }
+        
+        let dirs = data_dir.list_workspace_folder_directories().unwrap();
+        assert_eq!(dirs.len(), workspace_names.len());
+        
+        // All names should be present
+        for name in workspace_names {
+            assert!(dirs.contains(&name.to_string()));
+        }
+    }
+
+    #[test]
     fn test_format_bytes() {
         assert_eq!(format_bytes(0), "0 B");
         assert_eq!(format_bytes(512), "512 B");
@@ -303,5 +537,62 @@ mod tests {
         assert_eq!(format_bytes(1536), "1.5 KB");
         assert_eq!(format_bytes(1024 * 1024), "1.0 MB");
         assert_eq!(format_bytes(1024 * 1024 * 1024), "1.0 GB");
+        assert_eq!(format_bytes(1024_u64.pow(4)), "1.0 TB");
+    }
+
+    #[test]
+    fn test_format_total_size() {
+        let temp_dir = TempDir::new().unwrap();
+        let data_dir = DataDirectory::new(temp_dir.path().to_path_buf()).unwrap();
+        
+        let info = data_dir.get_info().unwrap();
+        let formatted = info.format_total_size();
+        
+        // Should be a valid formatted string (ends with a unit)
+        assert!(formatted.ends_with(" B") || 
+                formatted.ends_with(" KB") || 
+                formatted.ends_with(" MB") || 
+                formatted.ends_with(" GB") || 
+                formatted.ends_with(" TB"));
+    }
+
+    #[test]
+    fn test_list_workspace_folders_with_files_mixed() {
+        let temp_dir = TempDir::new().unwrap();
+        let data_dir = DataDirectory::new(temp_dir.path().to_path_buf()).unwrap();
+        
+        // Create some workspace folders
+        data_dir.ensure_workspace_folder_directory("workspace-1").unwrap();
+        data_dir.ensure_workspace_folder_directory("workspace-2").unwrap();
+        
+        // Create a regular file in the workspace folders directory (should be ignored)
+        let workspace_folders_dir = data_dir.workspace_folders_directory();
+        fs::write(workspace_folders_dir.join("regular-file.txt"), "content").unwrap();
+        
+        let dirs = data_dir.list_workspace_folder_directories().unwrap();
+        assert_eq!(dirs.len(), 2);
+        assert!(dirs.contains(&"workspace-1".to_string()));
+        assert!(dirs.contains(&"workspace-2".to_string()));
+        // Should not contain the regular file
+        assert!(!dirs.contains(&"regular-file.txt".to_string()));
+    }
+
+    #[test]
+    fn test_directory_size_with_empty_subdirectories() {
+        let temp_dir = TempDir::new().unwrap();
+        let data_dir = DataDirectory::new(temp_dir.path().to_path_buf()).unwrap();
+        
+        let workspace_name = "test-empty-subdirs";
+        data_dir.ensure_workspace_folder_directory(workspace_name).unwrap();
+        
+        let workspace_dir = data_dir.workspace_folder_data_directory(workspace_name);
+        
+        // Create several levels of empty directories
+        let deep_dir = workspace_dir.join("level1").join("level2").join("level3");
+        fs::create_dir_all(&deep_dir).unwrap();
+        
+        // Size calculation should work even with just empty directories
+        let _size = data_dir.get_workspace_folder_directory_size(workspace_name).unwrap();
+        // Test passes if no errors are thrown during size calculation
     }
 } 
