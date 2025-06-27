@@ -355,9 +355,11 @@ pub fn run_reindexing(
         println!(
             "  🚀 Starting full processing (discover → index → analyze → write → database)..."
         );
-        
+
         // Not a pretty string hack, will figure out why later
-        let database_str: Option<String> = database_path.to_owned().and_then(|p| p.to_str().map(|s| s.to_owned()));
+        let database_str: Option<String> = database_path
+            .to_owned()
+            .and_then(|p| p.to_str().map(|s| s.to_owned()));
         let result = repository.reindex_repository(&config, database_str.as_deref());
     }
 

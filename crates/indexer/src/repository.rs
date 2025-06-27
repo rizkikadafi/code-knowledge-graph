@@ -21,14 +21,14 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 // Simplified imports - file processing is now handled by the File module
-use std::collections::HashMap;
 use crate::analysis::{AnalysisService, GraphData};
+use std::collections::HashMap;
 
+use crate::analysis::DefinitionNode;
 use crate::database::{DatabaseConfig, KuzuConnection, SchemaManager};
 use crate::parsing::file::process_file_info;
 use crate::stats::IndexingStats;
 use crate::writer::{WriterResult, WriterService};
-use crate::analysis::DefinitionNode;
 use kuzu::Database;
 use kuzu::SystemConfig;
 use kuzu::Value;
@@ -60,20 +60,52 @@ impl DefinitionNodeFromKuzu {
             total_locations: 0,
         }
     }
-    
+
     pub fn from_kuzu_node(node: &Value) -> Self {
         if let Value::Node(node_val) = node {
             let mut node = Self::empty();
             for (prop_name, prop_value) in node_val.get_properties().iter() {
                 match prop_name.as_str() {
-                    "fqn" => if let Value::String(s) = prop_value { node.fqn = s.to_string() },
-                    "name" => if let Value::String(s) = prop_value { node.name = s.to_string() },
-                    "definition_type" => if let Value::String(s) = prop_value { node.definition_type = s.to_string() },
-                    "primary_file_path" => if let Value::String(s) = prop_value { node.primary_file_path = s.to_string() },
-                    "primary_start_byte" => if let Value::Int64(i) = prop_value { node.primary_start_byte = *i },
-                    "primary_end_byte" => if let Value::Int64(i) = prop_value { node.primary_end_byte = *i },
-                    "primary_line_number" => if let Value::Int32(i) = prop_value { node.primary_line_number = *i },
-                    "total_locations" => if let Value::Int32(i) = prop_value { node.total_locations = *i },
+                    "fqn" => {
+                        if let Value::String(s) = prop_value {
+                            node.fqn = s.to_string()
+                        }
+                    }
+                    "name" => {
+                        if let Value::String(s) = prop_value {
+                            node.name = s.to_string()
+                        }
+                    }
+                    "definition_type" => {
+                        if let Value::String(s) = prop_value {
+                            node.definition_type = s.to_string()
+                        }
+                    }
+                    "primary_file_path" => {
+                        if let Value::String(s) = prop_value {
+                            node.primary_file_path = s.to_string()
+                        }
+                    }
+                    "primary_start_byte" => {
+                        if let Value::Int64(i) = prop_value {
+                            node.primary_start_byte = *i
+                        }
+                    }
+                    "primary_end_byte" => {
+                        if let Value::Int64(i) = prop_value {
+                            node.primary_end_byte = *i
+                        }
+                    }
+                    "primary_line_number" => {
+                        if let Value::Int32(i) = prop_value {
+                            node.primary_line_number = *i
+                        }
+                    }
+                    "total_locations" => {
+                        if let Value::Int32(i) = prop_value {
+                            node.total_locations = *i
+                        }
+                    }
                     _ => (),
                 }
             }
@@ -586,6 +618,21 @@ impl Repository {
         Ok(indexing_result)
     }
 
+    // pub struct GraphData {
+    //     /// Directory nodes to be written to directories.parquet
+    //     pub directory_nodes: Vec<DirectoryNode>,
+    //     /// File nodes to be written to files.parquet
+    //     pub file_nodes: Vec<FileNode>,
+    //     /// Definition nodes to be written to definitions.parquet
+    //     pub definition_nodes: Vec<DefinitionNode>,
+    //     /// Directory relationships to be written to directory_relationships.parquet
+    //     pub directory_relationships: Vec<DirectoryRelationship>,
+    //     /// File-to-definition relationships to be written to file_definition_relationships.parquet
+    //     pub file_definition_relationships: Vec<FileDefinitionRelationship>,
+    //     /// Definition-to-definition relationships to be written to definition_relationships.parquet
+    //     pub definition_relationships: Vec<DefinitionRelationship>,
+    // }
+
     pub fn reindex_repository(
         &mut self,
         config: &IndexingConfig,
@@ -595,7 +642,7 @@ impl Repository {
         self.discover_files(config)?;
 
         let status = self.gitalisk_repo.get_status().map_err(|e| e.to_string())?;
-        
+
         for file in &status {
             println!("file from git status: {:?}", file);
         }
@@ -614,7 +661,7 @@ impl Repository {
             })
             .cloned()
             .collect::<Vec<_>>();
-    
+
         // reassign self.files to files_in_both
         self.files = files_in_both;
 
@@ -629,7 +676,7 @@ impl Repository {
 
         // Create analysis service
         let analysis_service =
-        AnalysisService::new(self.name.clone(), self.gitalisk_repo.path.clone());
+            AnalysisService::new(self.name.clone(), self.gitalisk_repo.path.clone());
 
         // Analyze the file processing results to create graph data
         let graph_data = analysis_service
@@ -637,21 +684,20 @@ impl Repository {
             .map_err(|e| format!("Analysis failed: {}", e))?;
 
         let db_path = database_path.expect("Database path is required");
-        let database = Database::new(db_path, SystemConfig::default()).expect("Failed to create database");
-        let connection = KuzuConnection::new(&database, db_path.to_string()).expect("Failed to create connection");
-
-        // let tables = connection.get_table_names().expect("Failed to get table names");
-        // let db_stats = connection.get_database_stats().expect("Failed to get database stats");
-        // println!("db_stats: {:?}", db_stats);
-        // println!("tables: {:?}", tables);
+        let database =
+            Database::new(db_path, SystemConfig::default()).expect("Failed to create database");
+        let connection = KuzuConnection::new(&database, db_path.to_string())
+            .expect("Failed to create connection");
 
         let mut file_to_definitions = HashMap::new();
         for file in &indexing_result.file_results {
-            let file_path = file.file_path.strip_prefix(&self.gitalisk_repo.path)
+            let file_path = file
+                .file_path
+                .strip_prefix(&self.gitalisk_repo.path)
                 .unwrap_or(&file.file_path)
                 .trim_start_matches('/')
                 .to_string();
-            
+
             let definitions = file.definitions.iter().cloned().collect::<Vec<_>>();
             for definition in definitions {
                 file_to_definitions
@@ -665,7 +711,8 @@ impl Repository {
         println!("file_to_definitions keys: {:?}", file_to_definitions.keys());
 
         // Build the file paths condition for the query
-        let file_paths = file_to_definitions.keys()
+        let file_paths = file_to_definitions
+            .keys()
             .map(|path| format!("'{}'", path))
             .collect::<Vec<_>>()
             .join(", ");
@@ -689,7 +736,6 @@ impl Repository {
             })
             .collect();
 
-        
         // DIFF DEFINITIONS
         let mut flattened_definitions: Vec<DefinitionNode> = Vec::new();
         for def in &graph_data.definition_nodes {
@@ -705,35 +751,50 @@ impl Repository {
         }
 
         // Find changed definitions (existing in both but with different byte ranges)
-        let changed_definitions = flattened_definitions.iter().filter(|def| {
-            if let Some(kuzu_def) = kuzu_definitions.iter().find(|kuzu_def| {
-                kuzu_def.fqn == def.fqn && 
-                kuzu_def.primary_file_path == def.file_locations[0].file_path
-            }) {
-                // Only keep if the byte range is different
-                let file_location = &def.file_locations[0];
-                kuzu_def.primary_start_byte != file_location.start_byte as i64 ||
-                kuzu_def.primary_end_byte != file_location.end_byte as i64
-            } else {
-                false
-            }
-        }).cloned().collect::<Vec<_>>();
+        let changed_definitions = flattened_definitions
+            .iter()
+            .filter(|def| {
+                if let Some(kuzu_def) = kuzu_definitions.iter().find(|kuzu_def| {
+                    kuzu_def.fqn == def.fqn
+                        && kuzu_def.primary_file_path == def.file_locations[0].file_path
+                }) {
+                    // Only keep if the byte range is different
+                    let file_location = &def.file_locations[0];
+                    kuzu_def.primary_start_byte != file_location.start_byte as i64
+                        || kuzu_def.primary_end_byte != file_location.end_byte as i64
+                } else {
+                    false
+                }
+            })
+            .cloned()
+            .collect::<Vec<_>>();
 
         // Find added definitions (exist in new but not in kuzu)
-        let added_definitions = flattened_definitions.iter().filter(|def| {
-            !kuzu_definitions.iter().any(|kuzu_def| {
-                kuzu_def.fqn == def.fqn && 
-                kuzu_def.primary_file_path == def.file_locations[0].file_path
+        let added_definitions = flattened_definitions
+            .iter()
+            .filter(|def| {
+                !kuzu_definitions.iter().any(|kuzu_def| {
+                    kuzu_def.fqn == def.fqn
+                        && kuzu_def.primary_file_path == def.file_locations[0].file_path
+                })
             })
-        }).cloned().collect::<Vec<_>>();
+            .cloned()
+            .collect::<Vec<_>>();
+
+        let added_or_changed_definitions =
+            [added_definitions.clone(), changed_definitions.clone()].concat();
 
         // Find removed definitions (exist in kuzu but not in new)
-        let removed_definitions = kuzu_definitions.iter().filter(|kuzu_def| {
-            !flattened_definitions.iter().any(|def| {
-                def.fqn == kuzu_def.fqn && 
-                def.file_locations[0].file_path == kuzu_def.primary_file_path
+        let removed_definitions = kuzu_definitions
+            .iter()
+            .filter(|kuzu_def| {
+                !flattened_definitions.iter().any(|def| {
+                    def.fqn == kuzu_def.fqn
+                        && def.file_locations[0].file_path == kuzu_def.primary_file_path
+                })
             })
-        }).cloned().collect::<Vec<_>>();
+            .cloned()
+            .collect::<Vec<_>>();
 
         println!("changed_definitions: {:?}", changed_definitions);
         println!("added_definitions: {:?}", added_definitions);
@@ -742,7 +803,7 @@ impl Repository {
         // Handle removed definitions first
         if !removed_definitions.is_empty() {
             println!("Removing {} definitions", removed_definitions.len());
-            
+
             // Build FQNs condition for the delete query
             let fqns = removed_definitions
                 .iter()
@@ -758,11 +819,76 @@ impl Repository {
                 fqns, file_paths
             );
 
-            connection.query(&delete_query)
+            connection
+                .query(&delete_query)
                 .expect("Failed to delete removed definitions");
-            
-            println!("Successfully removed definitions: {:?}", 
-                removed_definitions.iter().map(|d| &d.fqn).collect::<Vec<_>>());
+
+            println!(
+                "Successfully removed definitions: {:?}",
+                removed_definitions
+                    .iter()
+                    .map(|d| &d.fqn)
+                    .collect::<Vec<_>>()
+            );
+        }
+
+        // Handle added or changed definitions
+        if !added_or_changed_definitions.is_empty() {
+            println!(
+                "Updating {} definitions",
+                added_or_changed_definitions.len()
+            );
+
+            // We should not be breaking these up by file_locations
+
+            // Process each changed definition individually for the MERGE operation
+            for def in &added_or_changed_definitions {
+                let file_location = &def.file_locations[0]; // We know there's exactly one location per flattened definition
+
+                let merge_query = format!(
+                    "MERGE (n:DefinitionNode {{fqn: '{}', primary_file_path: '{}'}})
+                     ON MATCH SET
+                        n.name = '{}',
+                        n.definition_type = '{:?}',
+                        n.primary_start_byte = {},
+                        n.primary_end_byte = {},
+                        n.primary_line_number = {},
+                        n.total_locations = {}
+                     ON CREATE SET
+                        n.name = '{}',
+                        n.definition_type = '{:?}',
+                        n.primary_start_byte = {},
+                        n.primary_end_byte = {},
+                        n.primary_line_number = {},
+                        n.total_locations = {}",
+                    def.fqn,
+                    file_location.file_path,
+                    def.name,
+                    def.definition_type,
+                    file_location.start_byte,
+                    file_location.end_byte,
+                    file_location.line_number,
+                    1, // Since these are flattened definitions
+                    def.name,
+                    def.definition_type,
+                    file_location.start_byte,
+                    file_location.end_byte,
+                    file_location.line_number,
+                    1
+                );
+
+                connection
+                    .query(&merge_query)
+                    .expect("Failed to merge definition");
+            }
+
+            println!(
+                "Successfully updated definitions: {:?}",
+                changed_definitions
+                    .iter()
+                    .map(|d| &d.fqn)
+                    .collect::<Vec<_>>()
+            );
         }
 
         Ok(RepositoryReindexingResult {
