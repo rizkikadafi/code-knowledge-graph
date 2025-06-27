@@ -52,7 +52,32 @@ fn init_test_workspace_with_repo(workspace_path: &Path, repo_name: &str) -> Path
     .output()
     .unwrap();
 
+    // Run git commit
+    Command::new("git")
+    .args(["commit", "-m", "Initial commit"])
+    .current_dir(&repo_path)
+    .output()
+    .unwrap();
+
     repo_path
+}
+
+pub fn modify_test_repo(workspace_path: &Path, repo_name: &str) -> Result<(), std::io::Error> {
+    let repo_path = workspace_path.join(repo_name);
+
+    // Create the path to base_model.rb
+    let base_model_path = repo_path.join("app/models/base_model.rb");
+    
+    // Read the current content
+    let content = std::fs::read_to_string(&base_model_path)?;
+    
+    // Add whitespace to the top
+    let modified_content = format!("\n\n{}", content);
+    
+    // Write back the modified content
+    std::fs::write(&base_model_path, modified_content)?;
+    
+    Ok(())
 }
 
 
@@ -262,6 +287,9 @@ fn test_full_reindexing_pipeline() {
         .expect("Failed to process repository");
 
     println!("db_path: {:?}", indexing_result.database_path);
+
+    // Modify the test repo
+    modify_test_repo(temp_dir.path(), "test-repo").expect("Failed to modify test repo");
 
     // Run the full processing pipeline (to reindex the repo)
     let result = repository

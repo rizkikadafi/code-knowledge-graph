@@ -35,7 +35,7 @@ use kuzu::Value;
 
 // TEMPORARILY PUTTING STRUCT HEREs
 // props: [("fqn", String("UserModel::activate!")), ("name", String("activate!")), ("definition_type", String("Method")), ("primary_file_path", String("app/models/user_model.rb")), ("primary_start_byte", Int64(861)), ("primary_end_byte", Int64(905)), ("primary_line_number", Int32(39)), ("total_locations", Int32(1))]
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct DefinitionNodeFromKuzu {
     pub fqn: String,
     pub name: String,
@@ -640,17 +640,10 @@ impl Repository {
         let database = Database::new(db_path, SystemConfig::default()).expect("Failed to create database");
         let connection = KuzuConnection::new(&database, db_path.to_string()).expect("Failed to create connection");
 
-        let tables = connection.get_table_names().expect("Failed to get table names");
-        let db_stats = connection.get_database_stats().expect("Failed to get database stats");
-        println!("db_stats: {:?}", db_stats);
-        println!("tables: {:?}", tables);
-
-        // TEST QUERY (GET FILES)
-        // let query = "MATCH (n:FileNode) RETURN n";
-        // let result = connection.query(query).expect("Failed to execute query");
-        // for row in result {
-        //     println!("row: {:?}", row);
-        // }
+        // let tables = connection.get_table_names().expect("Failed to get table names");
+        // let db_stats = connection.get_database_stats().expect("Failed to get database stats");
+        // println!("db_stats: {:?}", db_stats);
+        // println!("tables: {:?}", tables);
 
         let mut file_to_definitions = HashMap::new();
         for file in &indexing_result.file_results {
@@ -671,9 +664,21 @@ impl Repository {
         // print keys
         println!("file_to_definitions keys: {:?}", file_to_definitions.keys());
 
-        // GET DEFINITIONS
-        let query = "MATCH (n:DefinitionNode) RETURN n";
-        let result = connection.query(query).expect("Failed to execute query");
+        // Build the file paths condition for the query
+        let file_paths = file_to_definitions.keys()
+            .map(|path| format!("'{}'", path))
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        // GET DEFINITIONS only from modified files
+        let query = format!(
+            "MATCH (n:DefinitionNode) 
+             WHERE n.primary_file_path IN [{}] 
+             RETURN n",
+            file_paths
+        );
+
+        let result = connection.query(&query).expect("Failed to execute query");
         let kuzu_definitions: Vec<DefinitionNodeFromKuzu> = result
             .filter_map(|row| {
                 if let Value::Node(_node_val) = &row[0] {
@@ -683,98 +688,82 @@ impl Repository {
                 }
             })
             .collect();
-        
-        // 
 
         
-        //println!("kuzu_definitions: {:?}", kuzu_definitions);
-        // println!("all_files: {:?}", self.files);
-        // let workspace_path = self.gitalisk_repo.workspace_path.clone();
-        // println!("workspace_path: {:?}", workspace_path);
-
         // DIFF DEFINITIONS
-        let analyzed_definitions: Vec<DefinitionNode> = Vec::new();
+        let mut flattened_definitions: Vec<DefinitionNode> = Vec::new();
         for def in &graph_data.definition_nodes {
-            let file_locations = def.file_locations.clone();
-            println!("file_locations: {:?}", file_locations);
-
-            // println!("pruned_file_locations: {:?}", pruned_file_locations);
-
-            // if pruned_file_locations.len() == 0 {
-            //     continue;
-            // }
-
-            // let pruned_definition = DefinitionNode {
-            //     fqn: def.fqn.clone(),
-            //     definition_type: def.definition_type.clone(),
-            //     name: def.name.clone(),
-            //     file_locations: pruned_file_locations.clone(),
-            // };
-
-            // for kuzu_def in &kuzu_definitions {
-            //     if kuzu_def.fqn == pruned_definition.fqn {
-            //         println!("kuzu_def matched: {:?}", kuzu_def);
-            //     }
-            // }
-            
-            // for row in result {
-            //     let node = &row[0];
-            //     if let Value::Node(node_val) = node {
-            //         let props = node_val.get_properties();
-            //         println!("props: {:?}", props);
-            //     }
-            // }
+            for file_location in &def.file_locations {
+                let flattened_definition = DefinitionNode {
+                    fqn: def.fqn.clone(),
+                    definition_type: def.definition_type.clone(),
+                    name: def.name.clone(),
+                    file_locations: vec![file_location.clone()],
+                };
+                flattened_definitions.push(flattened_definition);
+            }
         }
 
-        println!("analyzed_definitions: {:?}", analyzed_definitions);
+        // Find changed definitions (existing in both but with different byte ranges)
+        let changed_definitions = flattened_definitions.iter().filter(|def| {
+            if let Some(kuzu_def) = kuzu_definitions.iter().find(|kuzu_def| {
+                kuzu_def.fqn == def.fqn && 
+                kuzu_def.primary_file_path == def.file_locations[0].file_path
+            }) {
+                // Only keep if the byte range is different
+                let file_location = &def.file_locations[0];
+                kuzu_def.primary_start_byte != file_location.start_byte as i64 ||
+                kuzu_def.primary_end_byte != file_location.end_byte as i64
+            } else {
+                false
+            }
+        }).cloned().collect::<Vec<_>>();
 
-        // GET RELATIONSHIPS
-        // Next steps... find where the kuzu schema lives...
-        // SchemaManager::initialize_schema(&connection_manager)
+        // Find added definitions (exist in new but not in kuzu)
+        let added_definitions = flattened_definitions.iter().filter(|def| {
+            !kuzu_definitions.iter().any(|kuzu_def| {
+                kuzu_def.fqn == def.fqn && 
+                kuzu_def.primary_file_path == def.file_locations[0].file_path
+            })
+        }).cloned().collect::<Vec<_>>();
 
-        // And create some exploratory queries... to see which relationships we don't even need to update...
+        // Find removed definitions (exist in kuzu but not in new)
+        let removed_definitions = kuzu_definitions.iter().filter(|kuzu_def| {
+            !flattened_definitions.iter().any(|def| {
+                def.fqn == kuzu_def.fqn && 
+                def.file_locations[0].file_path == kuzu_def.primary_file_path
+            })
+        }).cloned().collect::<Vec<_>>();
 
-        // Then we can handle additive relationships...
+        println!("changed_definitions: {:?}", changed_definitions);
+        println!("added_definitions: {:?}", added_definitions);
+        println!("removed_definitions: {:?}", removed_definitions);
 
-        // Then destructive relationships...
+        // Handle removed definitions first
+        if !removed_definitions.is_empty() {
+            println!("Removing {} definitions", removed_definitions.len());
+            
+            // Build FQNs condition for the delete query
+            let fqns = removed_definitions
+                .iter()
+                .map(|def| format!("'{}'", def.fqn))
+                .collect::<Vec<_>>()
+                .join(", ");
 
-        // Or maybe destructive relationships... first, then additive...
-        
-        // NOTE: This will be deleted, we just need to
-        // for file in &graph_data.file_nodes {
-        //     println!("file from graph_data: {:?}", file);
-        // }
+            // Delete the nodes and their relationships
+            let delete_query = format!(
+                "MATCH (n:DefinitionNode) 
+                 WHERE n.fqn IN [{}] AND n.primary_file_path IN [{}]
+                 DETACH DELETE n",
+                fqns, file_paths
+            );
 
-        // for definition in &graph_data.definition_nodes {
-        //     println!("definition from graph_data: {:?}", definition);
-        // }
-
-        // for relationship in &graph_data.file_definition_relationships {
-        //     println!("relationship from graph_data: {:?}", relationship);
-        // }
-
-        // for relationship in &graph_data.definition_relationships {
-        //     println!("definition relationship from graph_data: {:?}", relationship);
-        // }
-
-        // info!(
-        //     "Analysis completed: {} files, {} definitions, {} relationships",
-        //     graph_data.file_nodes.len(),
-        //     graph_data.definition_nodes.len(),
-        //     graph_data.file_definition_relationships.len()
-        // );
-
-
-        // TO summarize... the 
-
-        // TODO: Need to split up the analysis and the writing into two separate steps
-
-        // We just need analysis here for now...
-
-        // We also can consider our 3 phases here
-
-        // Step 3: Analyze and write graph data to Parquet files and optionally load into database
-        // self.analyze_and_write_graph_data(&mut indexing_result, output_directory, database_path)?;
+            connection.query(&delete_query)
+                .expect("Failed to delete removed definitions");
+            
+            println!("Successfully removed definitions: {:?}", 
+                removed_definitions.iter().map(|d| &d.fqn).collect::<Vec<_>>());
+        }
 
         Ok(RepositoryReindexingResult {
             repository_name: self.name.clone(),
