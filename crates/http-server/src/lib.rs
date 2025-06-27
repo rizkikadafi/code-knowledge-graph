@@ -9,6 +9,7 @@ use axum::{
     routing::{get, post},
     Router,
 };
+use http::HeaderValue;
 use indexer::runner::run_client_indexer;
 use once_cell::sync::Lazy;
 use std::convert::Infallible;
@@ -158,8 +159,7 @@ fn spawn_indexing_task(workspace_path: String, progress_tx: Option<broadcast::Se
 }
 
 pub async fn run(port: u16) -> Result<()> {
-    // TODO: Use proper CORS policy to allow only localhost
-    /* let cors_layer = CorsLayer::new().allow_origin(tower_http::cors::AllowOrigin::predicate(
+    let cors_layer = CorsLayer::new().allow_origin(tower_http::cors::AllowOrigin::predicate(
         |origin: &HeaderValue, _| {
             if let Ok(origin_str) = origin.to_str() {
                 if let Ok(uri) = origin_str.parse::<http::Uri>() {
@@ -168,8 +168,7 @@ pub async fn run(port: u16) -> Result<()> {
             }
             false
         },
-    )); */
-    let cors_layer = CorsLayer::new().allow_origin(tower_http::cors::AllowOrigin::any());
+    ));
 
     let app = Router::new()
         .route(
