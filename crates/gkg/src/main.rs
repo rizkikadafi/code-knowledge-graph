@@ -22,7 +22,8 @@ struct ServerInfo {
 
 #[derive(Serialize, Deserialize, Default)]
 struct McpConfig {
-    mcpServers: HashMap<String, McpServer>,
+    #[serde(rename = "mcpServers")]
+    mcp_servers: HashMap<String, McpServer>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -63,7 +64,7 @@ fn update_mcp_config(port: u16) -> Result<()> {
         McpConfig::default()
     };
 
-    config.mcpServers.insert(
+    config.mcp_servers.insert(
         MCP_NAME.to_string(),
         McpServer::Url {
             url: format!("http://localhost:{}/mcp", port),
