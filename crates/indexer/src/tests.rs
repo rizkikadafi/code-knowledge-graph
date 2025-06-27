@@ -328,7 +328,7 @@ fn test_full_reindexing_pipeline() {
     modify_test_repo(temp_dir.path(), "test-repo").expect("Failed to modify test repo");
 
     // Run the full processing pipeline (to reindex the repo)
-    let result = repository
+    let _result = repository
         .reindex_repository(&config, Some(&database_path))
         .expect("Failed to process repository");
 }
