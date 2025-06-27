@@ -208,9 +208,7 @@ pub fn run_indexing(
                 // Show database results if applicable
                 if let Some(ref db_path) = result.database_path {
                     if result.database_loaded {
-                        println!(
-                            "  🗄️ Database: Successfully loaded graph data into {db_path}"
-                        );
+                        println!("  🗄️ Database: Successfully loaded graph data into {db_path}");
                     } else {
                         println!("  ⚠️ Database: Failed to load graph data into {db_path}");
                     }

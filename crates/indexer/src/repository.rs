@@ -206,9 +206,7 @@ impl Repository {
         };
 
         let total_files = self.files.len();
-        info!(
-            "Processing {total_files} files using {worker_count} worker threads"
-        );
+        info!("Processing {total_files} files using {worker_count} worker threads");
 
         // Create stats tracker
         let stats = Arc::new(IndexingStats::new());
@@ -331,9 +329,7 @@ impl Repository {
 
                     // Check if we've processed all files
                     if messages_received >= total_files {
-                        info!(
-                            "All {total_files} files processed, finishing result collection"
-                        );
+                        info!("All {total_files} files processed, finishing result collection");
                         break;
                     }
                 }
@@ -354,9 +350,7 @@ impl Repository {
                         warn!("No active workers remaining, breaking from result collection");
                         break;
                     } else {
-                        info!(
-                            "{active_workers} workers still active, continuing to wait..."
-                        );
+                        info!("{active_workers} workers still active, continuing to wait...");
                     }
                 }
                 Err(RecvTimeoutError::Disconnected) => {
