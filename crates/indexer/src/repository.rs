@@ -15,6 +15,7 @@ use crossbeam_channel::{bounded, Receiver, RecvTimeoutError, Sender};
 use gitalisk_core::repository::gitalisk_repository::{
     CoreGitaliskRepository, FileInfo, IterFileOptions,
 };
+use gitalisk_core::repository::gitalisk_repository::{StatusCode, FileStatus};
 use log::{debug, error, info, warn};
 use std::sync::Arc;
 use std::thread;
@@ -633,6 +634,31 @@ impl Repository {
     //     pub definition_relationships: Vec<DefinitionRelationship>,
     // }
 
+    pub fn definition_count(&self, file_paths: &Vec<String>, connection: &KuzuConnection) -> i64 {
+        // Build the file paths condition for the query
+        let file_paths_str = file_paths
+            .into_iter()
+            .map(|path| format!("'{}'", path))
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        let definition_count_query = format!(
+            "MATCH (n:DefinitionNode) WHERE n.primary_file_path IN [{}] RETURN COUNT(n)",
+            file_paths_str
+        );
+        let mut definition_count_result = connection.query(&definition_count_query).expect("Failed to execute query");
+        let definition_count: i64 = if let Some(row) = definition_count_result.next() {
+            if let Value::Int64(count) = row[0] {
+                count
+            } else {
+                0
+            }
+        } else {
+            0
+        };
+        definition_count
+    }
+
     pub fn reindex_repository(
         &mut self,
         config: &IndexingConfig,
@@ -642,6 +668,11 @@ impl Repository {
         self.discover_files(config)?;
 
         let status = self.gitalisk_repo.get_status().map_err(|e| e.to_string())?;
+
+        // Note: Doesn't handle deleted files yet, or moved files (probably)
+
+        // // 4. Moved
+        // let moved_files = status.iter().filter(|file| file.status.index == StatusCode::Renamed || file.status.worktree == StatusCode::Renamed).collect::<Vec<_>>();
 
         for file in &status {
             println!("file from git status: {:?}", file);
@@ -800,6 +831,10 @@ impl Repository {
         println!("added_definitions: {:?}", added_definitions);
         println!("removed_definitions: {:?}", removed_definitions);
 
+
+        let definition_count = self.definition_count(&file_to_definitions.keys().cloned().collect::<Vec<_>>(), &connection);
+        println!("definition_count: {:?}", definition_count);
+
         // Handle removed definitions first
         if !removed_definitions.is_empty() {
             println!("Removing {} definitions", removed_definitions.len());
@@ -846,21 +881,7 @@ impl Repository {
                 let file_location = &def.file_locations[0]; // We know there's exactly one location per flattened definition
 
                 let merge_query = format!(
-                    "MERGE (n:DefinitionNode {{fqn: '{}', primary_file_path: '{}'}})
-                     ON MATCH SET
-                        n.name = '{}',
-                        n.definition_type = '{:?}',
-                        n.primary_start_byte = {},
-                        n.primary_end_byte = {},
-                        n.primary_line_number = {},
-                        n.total_locations = {}
-                     ON CREATE SET
-                        n.name = '{}',
-                        n.definition_type = '{:?}',
-                        n.primary_start_byte = {},
-                        n.primary_end_byte = {},
-                        n.primary_line_number = {},
-                        n.total_locations = {}",
+                    "MERGE (n:DefinitionNode {{fqn: '{}', primary_file_path: '{}'}}) ON MATCH SET n.name = '{}', n.definition_type = '{:?}', n.primary_start_byte = {}, n.primary_end_byte = {}, n.primary_line_number = {} ON CREATE SET n.name = '{}', n.definition_type = '{:?}', n.primary_start_byte = {}, n.primary_end_byte = {}, n.primary_line_number = {}, n.total_locations = {}",
                     def.fqn,
                     file_location.file_path,
                     def.name,
@@ -868,7 +889,6 @@ impl Repository {
                     file_location.start_byte,
                     file_location.end_byte,
                     file_location.line_number,
-                    1, // Since these are flattened definitions
                     def.name,
                     def.definition_type,
                     file_location.start_byte,
@@ -889,6 +909,9 @@ impl Repository {
                     .map(|d| &d.fqn)
                     .collect::<Vec<_>>()
             );
+
+            let definition_count_after = self.definition_count(&file_to_definitions.keys().cloned().collect::<Vec<_>>(), &connection);
+            println!("definition_count_after: {:?}", definition_count_after);
         }
 
         Ok(RepositoryReindexingResult {

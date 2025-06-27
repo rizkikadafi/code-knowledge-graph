@@ -64,17 +64,57 @@ fn init_test_workspace_with_repo(workspace_path: &Path, repo_name: &str) -> Path
 pub fn modify_test_repo(workspace_path: &Path, repo_name: &str) -> Result<(), std::io::Error> {
     let repo_path = workspace_path.join(repo_name);
 
-    // Create the path to base_model.rb
+    // 1. Modify existing file - add whitespace and a new method
     let base_model_path = repo_path.join("app/models/base_model.rb");
-
-    // Read the current content
     let content = std::fs::read_to_string(&base_model_path)?;
-
-    // Add whitespace to the top
-    let modified_content = format!("\n\n{}", content);
-
-    // Write back the modified content
+    
+    // Insert the new method after the existing class methods (after self.create)
+    let modified_content = content.replace(
+        "  def self.create(attributes)\n    instance = new(attributes)\n    instance.save\n    instance\n  end",
+        "  def self.create(attributes)\n    instance = new(attributes)\n    instance.save\n    instance\n  end\n\n  def self.find_by_attributes(attrs)\n    where(attrs)\n  end"
+    );
+    
+    // Add some whitespace at the top
+    let modified_content = format!("\n\n{}", modified_content);
     std::fs::write(&base_model_path, modified_content)?;
+
+    // 2. Add a new utility file
+    let utils_path = repo_path.join("app/utils/string_utils.rb");
+    std::fs::create_dir_all(utils_path.parent().unwrap())?;
+    let utils_content = r#"module StringUtils
+  def self.sanitize(str)
+    str.strip.downcase
+  end
+
+  def self.titleize(str)
+    str.split(' ').map(&:capitalize).join(' ')
+  end
+end"#;
+    std::fs::write(utils_path, utils_content)?;
+
+    // 3. Modify another existing file to use the new utils
+    let user_model_path = repo_path.join("app/models/user_model.rb");
+    let user_content = std::fs::read_to_string(&user_model_path)?;
+    let modified_user_content = format!(
+        "require_relative '../utils/string_utils'\n\n{}\n  # Add name formatting\n  def format_name\n    StringUtils.titleize(name)\n  end",
+        user_content
+    );
+    std::fs::write(user_model_path, modified_user_content)?;
+
+    //4. Delete a method 
+    let base_model_content = std::fs::read_to_string(&base_model_path)?;
+    let modified_base_model = base_model_content.replace(
+        r#"  def to_h
+    instance_variables.each_with_object({}) do |var, hash|
+      key = var.to_s.delete('@').to_sym
+      hash[key] = instance_variable_get(var)
+    end
+  end
+
+"#,
+        ""
+    );
+    std::fs::write(&base_model_path, modified_base_model)?;
 
     Ok(())
 }
