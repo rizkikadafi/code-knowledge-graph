@@ -19,13 +19,70 @@ use log::{debug, error, info, warn};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
-// Simplified imports - file processing is now handled by the File module
 
+// Simplified imports - file processing is now handled by the File module
+use std::collections::HashMap;
 use crate::analysis::{AnalysisService, GraphData};
+
 use crate::database::{DatabaseConfig, KuzuConnection, SchemaManager};
 use crate::parsing::file::process_file_info;
 use crate::stats::IndexingStats;
 use crate::writer::{WriterResult, WriterService};
+use crate::analysis::DefinitionNode;
+use kuzu::Database;
+use kuzu::SystemConfig;
+use kuzu::Value;
+
+// TEMPORARILY PUTTING STRUCT HEREs
+// props: [("fqn", String("UserModel::activate!")), ("name", String("activate!")), ("definition_type", String("Method")), ("primary_file_path", String("app/models/user_model.rb")), ("primary_start_byte", Int64(861)), ("primary_end_byte", Int64(905)), ("primary_line_number", Int32(39)), ("total_locations", Int32(1))]
+#[derive(Debug)]
+pub struct DefinitionNodeFromKuzu {
+    pub fqn: String,
+    pub name: String,
+    pub definition_type: String,
+    pub primary_file_path: String,
+    pub primary_start_byte: i64,
+    pub primary_end_byte: i64,
+    pub primary_line_number: i32,
+    pub total_locations: i32,
+}
+
+impl DefinitionNodeFromKuzu {
+    pub fn empty() -> Self {
+        Self {
+            fqn: String::new(),
+            name: String::new(),
+            definition_type: String::new(),
+            primary_file_path: String::new(),
+            primary_start_byte: 0,
+            primary_end_byte: 0,
+            primary_line_number: 0,
+            total_locations: 0,
+        }
+    }
+    
+    pub fn from_kuzu_node(node: &Value) -> Self {
+        if let Value::Node(node_val) = node {
+            let mut node = Self::empty();
+            for (prop_name, prop_value) in node_val.get_properties().iter() {
+                match prop_name.as_str() {
+                    "fqn" => if let Value::String(s) = prop_value { node.fqn = s.to_string() },
+                    "name" => if let Value::String(s) = prop_value { node.name = s.to_string() },
+                    "definition_type" => if let Value::String(s) = prop_value { node.definition_type = s.to_string() },
+                    "primary_file_path" => if let Value::String(s) = prop_value { node.primary_file_path = s.to_string() },
+                    "primary_start_byte" => if let Value::Int64(i) = prop_value { node.primary_start_byte = *i },
+                    "primary_end_byte" => if let Value::Int64(i) = prop_value { node.primary_end_byte = *i },
+                    "primary_line_number" => if let Value::Int32(i) = prop_value { node.primary_line_number = *i },
+                    "total_locations" => if let Value::Int32(i) = prop_value { node.total_locations = *i },
+                    _ => (),
+                }
+            }
+            node
+        } else {
+            panic!("Expected Node value")
+        }
+    }
+}
 
 // Constants for channel capacity and threading
 const DEFAULT_WORKER_THREADS: usize = 8;
@@ -565,15 +622,150 @@ impl Repository {
             println!("changed file from self.files after reassigning: {:?}", file);
         }
 
+        // files in both
+
         // Step 2: Index repository (parse and process files)
         let indexing_result = self.index_repository(config)?;
 
+        // Create analysis service
+        let analysis_service =
+        AnalysisService::new(self.name.clone(), self.gitalisk_repo.path.clone());
+
+        // Analyze the file processing results to create graph data
+        let graph_data = analysis_service
+            .analyze_results(&indexing_result.file_results)
+            .map_err(|e| format!("Analysis failed: {}", e))?;
+
+        let db_path = database_path.expect("Database path is required");
+        let database = Database::new(db_path, SystemConfig::default()).expect("Failed to create database");
+        let connection = KuzuConnection::new(&database, db_path.to_string()).expect("Failed to create connection");
+
+        let tables = connection.get_table_names().expect("Failed to get table names");
+        let db_stats = connection.get_database_stats().expect("Failed to get database stats");
+        println!("db_stats: {:?}", db_stats);
+        println!("tables: {:?}", tables);
+
+        // TEST QUERY (GET FILES)
+        // let query = "MATCH (n:FileNode) RETURN n";
+        // let result = connection.query(query).expect("Failed to execute query");
+        // for row in result {
+        //     println!("row: {:?}", row);
+        // }
+
+        let mut file_to_definitions = HashMap::new();
         for file in &indexing_result.file_results {
-            let definitions = file.definitions.iter().map(|def| def.fqn.clone()).collect::<Vec<_>>();
+            let file_path = file.file_path.strip_prefix(&self.gitalisk_repo.path)
+                .unwrap_or(&file.file_path)
+                .trim_start_matches('/')
+                .to_string();
+            
+            let definitions = file.definitions.iter().cloned().collect::<Vec<_>>();
             for definition in definitions {
-                println!("definition: {:?}", definition);
+                file_to_definitions
+                    .entry(file_path.clone())
+                    .or_insert_with(Vec::new)
+                    .push(definition);
             }
         }
+
+        // print keys
+        println!("file_to_definitions keys: {:?}", file_to_definitions.keys());
+
+        // GET DEFINITIONS
+        let query = "MATCH (n:DefinitionNode) RETURN n";
+        let result = connection.query(query).expect("Failed to execute query");
+        let kuzu_definitions: Vec<DefinitionNodeFromKuzu> = result
+            .filter_map(|row| {
+                if let Value::Node(_node_val) = &row[0] {
+                    Some(DefinitionNodeFromKuzu::from_kuzu_node(&row[0]))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        
+        // 
+
+        
+        //println!("kuzu_definitions: {:?}", kuzu_definitions);
+        // println!("all_files: {:?}", self.files);
+        // let workspace_path = self.gitalisk_repo.workspace_path.clone();
+        // println!("workspace_path: {:?}", workspace_path);
+
+        // DIFF DEFINITIONS
+        let analyzed_definitions: Vec<DefinitionNode> = Vec::new();
+        for def in &graph_data.definition_nodes {
+            let file_locations = def.file_locations.clone();
+            println!("file_locations: {:?}", file_locations);
+
+            // println!("pruned_file_locations: {:?}", pruned_file_locations);
+
+            // if pruned_file_locations.len() == 0 {
+            //     continue;
+            // }
+
+            // let pruned_definition = DefinitionNode {
+            //     fqn: def.fqn.clone(),
+            //     definition_type: def.definition_type.clone(),
+            //     name: def.name.clone(),
+            //     file_locations: pruned_file_locations.clone(),
+            // };
+
+            // for kuzu_def in &kuzu_definitions {
+            //     if kuzu_def.fqn == pruned_definition.fqn {
+            //         println!("kuzu_def matched: {:?}", kuzu_def);
+            //     }
+            // }
+            
+            // for row in result {
+            //     let node = &row[0];
+            //     if let Value::Node(node_val) = node {
+            //         let props = node_val.get_properties();
+            //         println!("props: {:?}", props);
+            //     }
+            // }
+        }
+
+        println!("analyzed_definitions: {:?}", analyzed_definitions);
+
+        // GET RELATIONSHIPS
+        // Next steps... find where the kuzu schema lives...
+        // SchemaManager::initialize_schema(&connection_manager)
+
+        // And create some exploratory queries... to see which relationships we don't even need to update...
+
+        // Then we can handle additive relationships...
+
+        // Then destructive relationships...
+
+        // Or maybe destructive relationships... first, then additive...
+        
+        // NOTE: This will be deleted, we just need to
+        // for file in &graph_data.file_nodes {
+        //     println!("file from graph_data: {:?}", file);
+        // }
+
+        // for definition in &graph_data.definition_nodes {
+        //     println!("definition from graph_data: {:?}", definition);
+        // }
+
+        // for relationship in &graph_data.file_definition_relationships {
+        //     println!("relationship from graph_data: {:?}", relationship);
+        // }
+
+        // for relationship in &graph_data.definition_relationships {
+        //     println!("definition relationship from graph_data: {:?}", relationship);
+        // }
+
+        // info!(
+        //     "Analysis completed: {} files, {} definitions, {} relationships",
+        //     graph_data.file_nodes.len(),
+        //     graph_data.definition_nodes.len(),
+        //     graph_data.file_definition_relationships.len()
+        // );
+
+
+        // TO summarize... the 
 
         // TODO: Need to split up the analysis and the writing into two separate steps
 

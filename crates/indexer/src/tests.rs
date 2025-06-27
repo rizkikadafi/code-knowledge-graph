@@ -4,6 +4,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 use std::process::Command;
+use kuzu::Database;
+use kuzu::SystemConfig;
+use crate::database::connection::KuzuConnection;
 
 fn init_test_workspace_with_repo(workspace_path: &Path, repo_name: &str) -> PathBuf {
     let repo_path = workspace_path.join(repo_name);
@@ -140,7 +143,7 @@ fn test_full_indexing_pipeline() {
     assert_eq!(result.total_files_errored, 0, "Should have no errors");
 
     // Verify graph data was created
-    let graph_data = result.graph_data.expect("Should have graph data");
+    let graph_data: crate::analysis::GraphData = result.graph_data.expect("Should have graph data");
 
     // Check we have the expected file nodes
     assert!(
@@ -232,7 +235,7 @@ fn test_full_reindexing_pipeline() {
     // Create a gitalisk repository wrapper
     let gitalisk_repo = CoreGitaliskRepository {
         path: repo_path_str.to_string(),
-        workspace_path: repo_path_str.to_string(),
+        workspace_path: temp_dir.path().to_str().unwrap().to_string(),
     };
 
     // Create our Repository wrapper
@@ -247,12 +250,22 @@ fn test_full_reindexing_pipeline() {
     };
 
     // Create output directory for this test
-    // let output_dir = tsemp_repo.path().join("output");
-    // let output_path = output_dir.to_str().unwrap();
+    let output_dir = repo_path.join("output");
+    let output_path = output_dir.to_str().unwrap();
+    let database_path = output_dir.join("kuzu_db").to_str().unwrap().to_string();
 
-    // Run the full processing pipeline
+    println!("output_path: {:?}", output_path);
+
+    // Run the full processing pipeline (to index the repo once)
+    let indexing_result = repository
+        .process_repository_full_with_database(&config, output_path, Some(&database_path))
+        .expect("Failed to process repository");
+
+    println!("db_path: {:?}", indexing_result.database_path);
+
+    // Run the full processing pipeline (to reindex the repo)
     let result = repository
-        .reindex_repository(&config, None)
+        .reindex_repository(&config, Some(&database_path))
         .expect("Failed to process repository");
 
 
