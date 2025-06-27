@@ -33,9 +33,9 @@ const GKG_PARQUET_FILES_NAME: &str = "parquet_files";
 /// Manages the centralized data directory for the Knowledge Graph framework
 #[derive(Debug, Clone)]
 pub struct DataDirectory {
-    root_path: PathBuf,
-    workspace_folders_dir: PathBuf,
-    manifest_path: PathBuf,
+    pub root_path: PathBuf,
+    pub workspace_folders_dir: PathBuf,
+    pub manifest_path: PathBuf,
 }
 
 impl DataDirectory {
