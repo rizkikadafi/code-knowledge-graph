@@ -158,7 +158,7 @@ fn handle_dependency_path_tool(arguments: &serde_json::Value) -> Option<serde_js
         .collect::<Vec<_>>();
     let full_path = vec![source.to_string()]
         .into_iter()
-        .chain(path.into_iter())
+        .chain(path)
         .chain(vec![target.to_string()])
         .collect::<Vec<_>>();
 
