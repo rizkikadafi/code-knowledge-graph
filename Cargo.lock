@@ -834,7 +834,6 @@ dependencies = [
 [[package]]
 name = "gitalisk-core"
 version = "0.2.1"
-source = "git+https://gitlab.com/gitlab-org/rust/gitalisk.git?tag=v0.2.1#8320cf845d4c3f06a37394b05de62951613b81a3"
 dependencies = [
  "ignore",
  "serde",
@@ -2493,3 +2492,7 @@ dependencies = [
  "cc",
  "pkg-config",
 ]
+
+[[patch.unused]]
+name = "parser-core"
+version = "0.4.0"
