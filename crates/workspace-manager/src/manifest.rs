@@ -143,11 +143,11 @@ pub struct Manifest {
     /// Map of workspace folder canonical paths to their metadata
     workspace_folders: HashMap<String, WorkspaceFolderMetadata>,
     /// Framework version used for migrations / updating gkg / etc.
-    pub framework_version: Option<String>,
+    pub framework_version: String,
 }
 
 impl Manifest {
-    pub fn new(framework_version: Option<String>) -> Self {
+    pub fn new(framework_version: String) -> Self {
         Self {
             workspace_folders: HashMap::with_capacity(16),
             framework_version,
@@ -276,8 +276,7 @@ mod tests {
     fn test_workspace_folder_metadata() {
         let mut workspace = WorkspaceFolderMetadata::new("workspace_hash".to_string());
 
-        let project1 =
-            ProjectMetadata::new("project1_hash".to_string()).mark_indexed();
+        let project1 = ProjectMetadata::new("project1_hash".to_string()).mark_indexed();
         let project2 =
             ProjectMetadata::new("project2_hash".to_string()).with_error("Test error".to_string());
 
@@ -298,7 +297,7 @@ mod tests {
 
     #[test]
     fn test_manifest_operations() {
-        let mut manifest = Manifest::new(Some("0.1.0".to_string()));
+        let mut manifest = Manifest::new("0.1.0".to_string());
 
         let mut workspace = WorkspaceFolderMetadata::new("workspace_hash".to_string());
         let project = ProjectMetadata::new("project_hash".to_string());
