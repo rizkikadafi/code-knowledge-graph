@@ -330,17 +330,33 @@ fn test_full_reindexing_pipeline() {
     let connection = KuzuConnection::new(&database, database_path.clone())
        .expect("Failed to create connection");
 
+    // file_paths: ["app/models/user_model.rb", "app/models/base_model.rb"]
+    let file_paths = vec!["app/models/user_model.rb".to_string(), "app/models/base_model.rb".to_string()];
+    let definition_count = connection.definition_count(&file_paths);
+    assert_eq!(definition_count, 33, "Should have 33 definitions after initial indexing (user_model.rb and base_model.rb)");
+
     // Modify the test repo
     modify_test_repo(temp_dir.path(), "test-repo").expect("Failed to modify test repo");
+
+    // Close the connection explicitly before reindexing
+    drop(connection);
+    drop(database);
 
     // Run the full processing pipeline (to reindex the repo)
     let _result = repository
         .reindex_repository(&config, Some(&database_path))
         .expect("Failed to process repository");
 
-    // Todo: re-open the database connection and verify the definition counts
+    // re-open a database connection to verify the definition counts
+    let database =
+       Database::new(&database_path, SystemConfig::default()).expect("Failed to create database");
+    let connection = KuzuConnection::new(&database, database_path.clone())
+       .expect("Failed to create connection");
 
-    
+    // file_paths: ["app/models/user_model.rb", "app/models/base_model.rb"]
+    let file_paths = vec!["app/models/user_model.rb".to_string(), "app/models/base_model.rb".to_string()];
+    let definition_count = connection.definition_count(&file_paths);
+    assert_eq!(definition_count, 34, "Should have 34 definitions after reindexing (user_model.rb and base_model.rb)");
 }
 
 #[test]

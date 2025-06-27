@@ -644,6 +644,7 @@ impl Repository {
 
         // Deleted includes: deleted, deleted (w/o --cached)
         let workspace_path = Path::new(&self.gitalisk_repo.workspace_path);
+
         let deleted_file_paths = status
             .iter()
             .filter(|file| {
@@ -657,37 +658,6 @@ impl Repository {
                     .replace('\\', "/")
             })
             .collect::<Vec<_>>();
-        
-        // Changed includes: added, modified, renamed, copied, and type changed
-        let changed_files = status
-            .iter()
-            .filter(|file| {
-                file.status.index != StatusCode::Deleted && file.status.worktree != StatusCode::Deleted
-            })
-            .map(|file| {
-                // Normalize path by:
-                // 1. Stripping gitalisk repo path prefix
-                // 2. Converting backslashes to forward slashes for Windows
-                // 3. Removing leading slash if present
-                let normalized_path = file.path
-                    .strip_prefix(&self.gitalisk_repo.path)
-                    .unwrap_or(&file.path)
-                    .replace('\\', "/")
-                    .trim_start_matches('/')
-                    .to_string();
-                (normalized_path, file)
-            })
-            .collect::<Vec<_>>();
-
-        println!("deleted_files: {:?}", deleted_file_paths);
-        println!("changed_files: {:?}", changed_files);
-
-        // for file in &status {
-        //     println!("file from git status: {:?}", file);
-        // }
-        // for file in &self.files {
-        //     println!("file from self.files: {:?}", file);
-        // }
 
         // get the files that are in both (Note: this doesn't account for deleted files, which will be handled separately)
         let files_in_both = self
@@ -701,14 +671,12 @@ impl Repository {
             .cloned()
             .collect::<Vec<_>>();
 
-        // reassign self.files to files_in_both
-        self.files = files_in_both;
+        // reassign self.files to files_in_both clone
+        self.files = files_in_both.clone();
 
         for file in &self.files {
             println!("changed file from self.files after reassigning: {:?}", file);
         }
-
-        // files in both
 
         // Step 2: Index repository (parse and process files)
         let indexing_result = self.index_repository(config)?;
@@ -728,40 +696,35 @@ impl Repository {
         let connection = KuzuConnection::new(&database, db_path.to_string())
             .expect("Failed to create connection");
 
-        let mut file_to_definitions = HashMap::new();
-        for file in &indexing_result.file_results {
-            let file_path = file
-                .file_path
-                .strip_prefix(&self.gitalisk_repo.path)
-                .unwrap_or(&file.file_path)
-                .trim_start_matches('/')
-                .to_string();
-
-            let definitions = file.definitions.iter().cloned().collect::<Vec<_>>();
-            for definition in definitions {
-                file_to_definitions
-                    .entry(file_path.clone())
-                    .or_insert_with(Vec::new)
-                    .push(definition);
-            }
-        }
-
-        // print keys
-        println!("file_to_definitions keys: {:?}", file_to_definitions.keys());
-
         // Build the file paths condition for the query
-        let file_paths = file_to_definitions
-            .keys()
+        let file_paths: Vec<String> = files_in_both
+            .iter()
+            .map(|file| {
+                let path_str = file.path.to_string_lossy();
+                if path_str.starts_with(&self.gitalisk_repo.path) {
+                    path_str[self.gitalisk_repo.path.len()..]
+                        .trim_start_matches('/')
+                        .to_string()
+                } else {
+                    path_str.into_owned()
+                }
+            })
+            .collect();
+
+        let file_paths_query = file_paths
+            .iter()
             .map(|path| format!("'{}'", path))
             .collect::<Vec<_>>()
             .join(", ");
+
+        println!("file_paths: {:?}", file_paths);
 
         // GET DEFINITIONS only from modified files
         let query = format!(
             "MATCH (n:DefinitionNode) 
              WHERE n.primary_file_path IN [{}] 
              RETURN n",
-            file_paths
+            file_paths_query
         );
 
         let result = connection.query(&query).expect("Failed to execute query");
@@ -835,19 +798,19 @@ impl Repository {
             .cloned()
             .collect::<Vec<_>>();
 
-        println!("changed_definitions: {:?}", changed_definitions);
-        println!("added_definitions: {:?}", added_definitions);
-        println!("removed_definitions: {:?}", removed_definitions);
+        // println!("changed_definitions: {:?}", changed_definitions);
+        // println!("added_definitions: {:?}", added_definitions);
+        // println!("removed_definitions: {:?}", removed_definitions);
 
-        let definition_count = connection.definition_count(&file_to_definitions.keys().cloned().collect::<Vec<_>>());
+        let definition_count = connection.definition_count(&file_paths);
         println!("definition_count: {:?}", definition_count);
 
         // Handle deleted files
         if !deleted_file_paths.is_empty() {
             println!("Deleting {} deleted files", deleted_file_paths.len());
 
-            // Build FQNs condition for the delete query
-            let fqns = deleted_file_paths
+            // Build deleted file paths condition for the delete query
+            let deleted_paths_query = deleted_file_paths
                 .iter()
                 .map(|file| format!("'{}'", file))
                 .collect::<Vec<_>>()
@@ -856,9 +819,9 @@ impl Repository {
             // Delete the nodes and their relationships
             let delete_query = format!(
                 "MATCH (n:DefinitionNode) 
-                 WHERE n.primary_file_path IN [{}]
+                 WHERE n.primary_file_path IN [{}] 
                  DETACH DELETE n",
-                fqns
+                deleted_paths_query
             );
 
             connection
@@ -884,7 +847,7 @@ impl Repository {
                 "MATCH (n:DefinitionNode) 
                  WHERE n.fqn IN [{}] AND n.primary_file_path IN [{}]
                  DETACH DELETE n",
-                fqns, file_paths
+                fqns, file_paths_query
             );
 
             connection
@@ -948,7 +911,7 @@ impl Repository {
                 .query(&batch_merge_query)
                 .expect("Failed to merge definitions in batch");
 
-            let definition_count_after = connection.definition_count(&file_to_definitions.keys().cloned().collect::<Vec<_>>());
+            let definition_count_after = connection.definition_count(&file_paths);
             println!("definition_count_after: {:?}", definition_count_after);
         }
 
