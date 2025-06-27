@@ -322,7 +322,13 @@ fn test_full_reindexing_pipeline() {
         .process_repository_full_with_database(&config, output_path, Some(&database_path))
         .expect("Failed to process repository");
 
-    println!("db_path: {:?}", indexing_result.database_path);
+    assert_eq!(*database_path, indexing_result.database_path.unwrap());
+
+    // Open a database connection to verify the definition count
+    let database =
+       Database::new(&database_path, SystemConfig::default()).expect("Failed to create database");
+    let connection = KuzuConnection::new(&database, database_path.clone())
+       .expect("Failed to create connection");
 
     // Modify the test repo
     modify_test_repo(temp_dir.path(), "test-repo").expect("Failed to modify test repo");
@@ -331,6 +337,10 @@ fn test_full_reindexing_pipeline() {
     let _result = repository
         .reindex_repository(&config, Some(&database_path))
         .expect("Failed to process repository");
+
+    // Todo: re-open the database connection and verify the definition counts
+
+    
 }
 
 #[test]

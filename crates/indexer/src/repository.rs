@@ -13,13 +13,13 @@
 //  ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝     ╚═╝  ╚═╝
 use crossbeam_channel::{bounded, Receiver, RecvTimeoutError, Sender};
 use gitalisk_core::repository::gitalisk_repository::{
-    CoreGitaliskRepository, FileInfo, IterFileOptions,
+    CoreGitaliskRepository, FileInfo, IterFileOptions, StatusCode,
 };
-use gitalisk_core::repository::gitalisk_repository::{FileStatus, StatusCode};
 use log::{debug, error, info, warn};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
+use std::path::Path;
 
 // Simplified imports - file processing is now handled by the File module
 use crate::analysis::{AnalysisService, GraphData};
@@ -30,9 +30,7 @@ use crate::database::{DatabaseConfig, KuzuConnection, SchemaManager};
 use crate::parsing::file::process_file_info;
 use crate::stats::IndexingStats;
 use crate::writer::{WriterResult, WriterService};
-use kuzu::Database;
-use kuzu::SystemConfig;
-use kuzu::Value;
+use kuzu::{Database, SystemConfig, Value};
 
 // TEMPORARILY PUTTING STRUCT HEREs
 // props: [("fqn", String("UserModel::activate!")), ("name", String("activate!")), ("definition_type", String("Method")), ("primary_file_path", String("app/models/user_model.rb")), ("primary_start_byte", Int64(861)), ("primary_end_byte", Int64(905)), ("primary_line_number", Int32(39)), ("total_locations", Int32(1))]
@@ -634,33 +632,6 @@ impl Repository {
     //     pub definition_relationships: Vec<DefinitionRelationship>,
     // }
 
-    pub fn definition_count(&self, file_paths: &Vec<String>, connection: &KuzuConnection) -> i64 {
-        // Build the file paths condition for the query
-        let file_paths_str = file_paths
-            .into_iter()
-            .map(|path| format!("'{}'", path))
-            .collect::<Vec<_>>()
-            .join(", ");
-
-        let definition_count_query = format!(
-            "MATCH (n:DefinitionNode) WHERE n.primary_file_path IN [{}] RETURN COUNT(n)",
-            file_paths_str
-        );
-        let mut definition_count_result = connection
-            .query(&definition_count_query)
-            .expect("Failed to execute query");
-        let definition_count: i64 = if let Some(row) = definition_count_result.next() {
-            if let Value::Int64(count) = row[0] {
-                count
-            } else {
-                0
-            }
-        } else {
-            0
-        };
-        definition_count
-    }
-
     pub fn reindex_repository(
         &mut self,
         config: &IndexingConfig,
@@ -671,19 +642,54 @@ impl Repository {
 
         let status = self.gitalisk_repo.get_status().map_err(|e| e.to_string())?;
 
-        // Note: Doesn't handle deleted files yet, or moved files (probably)
+        // Deleted includes: deleted, deleted (w/o --cached)
+        let workspace_path = Path::new(&self.gitalisk_repo.workspace_path);
+        let deleted_file_paths = status
+            .iter()
+            .filter(|file| {
+                file.status.index == StatusCode::Deleted || file.status.worktree == StatusCode::Deleted
+            })
+            .map(|file| {
+                let full_path = workspace_path.join(&file.path);
+                full_path.strip_prefix(workspace_path)
+                    .unwrap_or(&full_path)
+                    .to_string_lossy()
+                    .replace('\\', "/")
+            })
+            .collect::<Vec<_>>();
+        
+        // Changed includes: added, modified, renamed, copied, and type changed
+        let changed_files = status
+            .iter()
+            .filter(|file| {
+                file.status.index != StatusCode::Deleted && file.status.worktree != StatusCode::Deleted
+            })
+            .map(|file| {
+                // Normalize path by:
+                // 1. Stripping gitalisk repo path prefix
+                // 2. Converting backslashes to forward slashes for Windows
+                // 3. Removing leading slash if present
+                let normalized_path = file.path
+                    .strip_prefix(&self.gitalisk_repo.path)
+                    .unwrap_or(&file.path)
+                    .replace('\\', "/")
+                    .trim_start_matches('/')
+                    .to_string();
+                (normalized_path, file)
+            })
+            .collect::<Vec<_>>();
 
-        // // 4. Moved
-        // let moved_files = status.iter().filter(|file| file.status.index == StatusCode::Renamed || file.status.worktree == StatusCode::Renamed).collect::<Vec<_>>();
+        println!("deleted_files: {:?}", deleted_file_paths);
+        println!("changed_files: {:?}", changed_files);
 
-        for file in &status {
-            println!("file from git status: {:?}", file);
-        }
-        for file in &self.files {
-            println!("file from self.files: {:?}", file);
-        }
+        // for file in &status {
+        //     println!("file from git status: {:?}", file);
+        // }
+        // for file in &self.files {
+        //     println!("file from self.files: {:?}", file);
+        // }
 
-        // get the files that are in both
+        // get the files that are in both (Note: this doesn't account for deleted files, which will be handled separately)
         let files_in_both = self
             .files
             .iter()
@@ -833,11 +839,34 @@ impl Repository {
         println!("added_definitions: {:?}", added_definitions);
         println!("removed_definitions: {:?}", removed_definitions);
 
-        let definition_count = self.definition_count(
-            &file_to_definitions.keys().cloned().collect::<Vec<_>>(),
-            &connection,
-        );
+        let definition_count = connection.definition_count(&file_to_definitions.keys().cloned().collect::<Vec<_>>());
         println!("definition_count: {:?}", definition_count);
+
+        // Handle deleted files
+        if !deleted_file_paths.is_empty() {
+            println!("Deleting {} deleted files", deleted_file_paths.len());
+
+            // Build FQNs condition for the delete query
+            let fqns = deleted_file_paths
+                .iter()
+                .map(|file| format!("'{}'", file))
+                .collect::<Vec<_>>()
+                .join(", ");
+
+            // Delete the nodes and their relationships
+            let delete_query = format!(
+                "MATCH (n:DefinitionNode) 
+                 WHERE n.primary_file_path IN [{}]
+                 DETACH DELETE n",
+                fqns
+            );
+
+            connection
+                .query(&delete_query)
+                .expect("Failed to delete deleted files");
+
+            println!("Successfully deleted {} deleted files", deleted_file_paths.len());
+        }
 
         // Handle removed definitions first
         if !removed_definitions.is_empty() {
@@ -878,46 +907,48 @@ impl Repository {
                 added_or_changed_definitions.len()
             );
 
-            // We should not be breaking these up by file_locations
+            // Process all changed definitions in a single batch operation
+            let definitions_params: Vec<String> = added_or_changed_definitions
+                .iter()
+                .map(|def| {
+                    let file_location = &def.file_locations[0];
+                    format!(
+                        "{{fqn: '{}', primary_file_path: '{}', name: '{}', definition_type: '{:?}', primary_start_byte: {}, primary_end_byte: {}, primary_line_number: {}, total_locations: 1}}",
+                        def.fqn,
+                        file_location.file_path,
+                        def.name,
+                        def.definition_type,
+                        file_location.start_byte,
+                        file_location.end_byte,
+                        file_location.line_number
+                    )
+                })
+                .collect();
 
-            // Process each changed definition individually for the MERGE operation
-            for def in &added_or_changed_definitions {
-                let file_location = &def.file_locations[0]; // We know there's exactly one location per flattened definition
-
-                let merge_query = format!(
-                    "MERGE (n:DefinitionNode {{fqn: '{}', primary_file_path: '{}'}}) ON MATCH SET n.name = '{}', n.definition_type = '{:?}', n.primary_start_byte = {}, n.primary_end_byte = {}, n.primary_line_number = {} ON CREATE SET n.name = '{}', n.definition_type = '{:?}', n.primary_start_byte = {}, n.primary_end_byte = {}, n.primary_line_number = {}, n.total_locations = {}",
-                    def.fqn,
-                    file_location.file_path,
-                    def.name,
-                    def.definition_type,
-                    file_location.start_byte,
-                    file_location.end_byte,
-                    file_location.line_number,
-                    def.name,
-                    def.definition_type,
-                    file_location.start_byte,
-                    file_location.end_byte,
-                    file_location.line_number,
-                    1
-                );
-
-                connection
-                    .query(&merge_query)
-                    .expect("Failed to merge definition");
-            }
-
-            println!(
-                "Successfully updated definitions: {:?}",
-                changed_definitions
-                    .iter()
-                    .map(|d| &d.fqn)
-                    .collect::<Vec<_>>()
+            let batch_merge_query = format!(
+                "UNWIND [{}] as props
+                 MERGE (n:DefinitionNode {{fqn: props.fqn, primary_file_path: props.primary_file_path}})
+                 ON MATCH SET
+                    n.name = props.name,
+                    n.definition_type = props.definition_type,
+                    n.primary_start_byte = props.primary_start_byte,
+                    n.primary_end_byte = props.primary_end_byte,
+                    n.primary_line_number = props.primary_line_number
+                 ON CREATE SET
+                    n.name = props.name,
+                    n.definition_type = props.definition_type,
+                    n.primary_start_byte = props.primary_start_byte,
+                    n.primary_end_byte = props.primary_end_byte,
+                    n.primary_line_number = props.primary_line_number,
+                    n.total_locations = props.total_locations",
+                definitions_params.join(", ")
             );
 
-            let definition_count_after = self.definition_count(
-                &file_to_definitions.keys().cloned().collect::<Vec<_>>(),
-                &connection,
-            );
+            connection
+                .query(&batch_merge_query)
+                .expect("Failed to merge definitions in batch");
+
+            let definition_count_after = connection.definition_count(&file_to_definitions.keys().cloned().collect::<Vec<_>>());
             println!("definition_count_after: {:?}", definition_count_after);
         }
 
