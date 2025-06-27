@@ -13,8 +13,11 @@ use axum::{
     Router,
 };
 use indexer::runner::run_indexing_core;
-use mcp::{handlers::{handle_mcp_batch, handle_mcp_request}, health_status};
 use mcp::types::{McpBatchResponse, McpRequest, McpResponse};
+use mcp::{
+    handlers::{handle_mcp_batch, handle_mcp_request},
+    health_status,
+};
 use std::convert::Infallible;
 use std::net::{SocketAddr, TcpListener};
 use std::path::PathBuf;

@@ -1,5 +1,8 @@
-use crate::{tools::{get_available_tools, handle_tool_call_internal}, MCP_NAME};
 use crate::types::*;
+use crate::{
+    tools::{get_available_tools, handle_tool_call_internal},
+    MCP_NAME,
+};
 use serde_json;
 
 pub fn health_status() -> serde_json::Value {
