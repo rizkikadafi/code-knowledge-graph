@@ -886,46 +886,6 @@ impl WriterService {
         Ok(())
     }
 
-    // Legacy methods for backward compatibility (will be deprecated)
-
-    /// Write directory nodes to a Parquet file (legacy method)
-    #[deprecated(note = "Use write_directory_nodes_with_ids instead")]
-    fn write_directory_nodes(
-        &self,
-        file_path: &Path,
-        directory_nodes: &[DirectoryNode],
-    ) -> Result<()> {
-        let mut id_generator = NodeIdGenerator::new();
-        for dir_node in directory_nodes {
-            id_generator.get_or_assign_directory_id(&dir_node.path);
-        }
-        self.write_directory_nodes_with_ids(file_path, directory_nodes, &id_generator)
-    }
-
-    /// Write file nodes to a Parquet file (legacy method)
-    #[deprecated(note = "Use write_file_nodes_with_ids instead")]
-    fn write_file_nodes(&self, file_path: &Path, file_nodes: &[FileNode]) -> Result<()> {
-        let mut id_generator = NodeIdGenerator::new();
-        for file_node in file_nodes {
-            id_generator.get_or_assign_file_id(&file_node.path);
-        }
-        self.write_file_nodes_with_ids(file_path, file_nodes, &id_generator)
-    }
-
-    /// Write definition nodes to a Parquet file (legacy method)
-    #[deprecated(note = "Use write_definition_nodes_with_ids instead")]
-    fn write_definition_nodes(
-        &self,
-        file_path: &Path,
-        definition_nodes: &[DefinitionNode],
-    ) -> Result<usize> {
-        let mut id_generator = NodeIdGenerator::new();
-        for def_node in definition_nodes {
-            id_generator.get_or_assign_definition_id(&def_node.fqn);
-        }
-        self.write_definition_nodes_with_ids(file_path, definition_nodes, &id_generator)
-    }
-
     /// Get file size in bytes
     fn get_file_size(&self, file_path: &Path) -> Result<u64> {
         let metadata = std::fs::metadata(file_path)

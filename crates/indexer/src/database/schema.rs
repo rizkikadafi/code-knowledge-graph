@@ -332,94 +332,6 @@ impl SchemaManager {
         self.create_relationship_table(connection, &file_relationships)?;
         self.create_relationship_table(connection, &definition_relationships)?;
 
-        // Create legacy relationship tables for backward compatibility
-        self.create_legacy_relationship_tables(connection)?;
-
-        Ok(())
-    }
-
-    /// Create legacy relationship tables for backward compatibility
-    fn create_legacy_relationship_tables(&self, connection: &KuzuConnection) -> DbResult<()> {
-        info!("Creating legacy relationship tables for backward compatibility...");
-
-        // Directory contains directory relationship
-        let dir_contains_dir = RelationshipTable {
-            name: "DIR_CONTAINS_DIR".to_string(),
-            from_table: "DirectoryNode".to_string(),
-            to_table: "DirectoryNode".to_string(),
-            columns: vec![],
-        };
-
-        // Directory contains file relationship
-        let dir_contains_file = RelationshipTable {
-            name: "DIR_CONTAINS_FILE".to_string(),
-            from_table: "DirectoryNode".to_string(),
-            to_table: "FileNode".to_string(),
-            columns: vec![],
-        };
-
-        // File defines relationship
-        let file_defines = RelationshipTable {
-            name: "FILE_DEFINES".to_string(),
-            from_table: "FileNode".to_string(),
-            to_table: "DefinitionNode".to_string(),
-            columns: vec![ColumnDefinition {
-                name: "relationship_type".to_string(),
-                data_type: KuzuDataType::String,
-                is_primary_key: false,
-            }],
-        };
-
-        // Definition relationships for various types
-        let definition_relationships = vec![
-            ("MODULE_TO_CLASS", "DefinitionNode", "DefinitionNode"),
-            ("MODULE_TO_MODULE", "DefinitionNode", "DefinitionNode"),
-            ("MODULE_TO_METHOD", "DefinitionNode", "DefinitionNode"),
-            ("CLASS_TO_METHOD", "DefinitionNode", "DefinitionNode"),
-            ("CLASS_TO_ATTRIBUTE", "DefinitionNode", "DefinitionNode"),
-            ("CLASS_TO_CONSTANT", "DefinitionNode", "DefinitionNode"),
-            ("CLASS_INHERITS_FROM", "DefinitionNode", "DefinitionNode"),
-            ("METHOD_CALLS", "DefinitionNode", "DefinitionNode"),
-            (
-                "MODULE_TO_SINGLETON_METHOD",
-                "DefinitionNode",
-                "DefinitionNode",
-            ),
-            ("MODULE_TO_CONSTANT", "DefinitionNode", "DefinitionNode"),
-            ("MODULE_TO_LAMBDA", "DefinitionNode", "DefinitionNode"),
-            ("MODULE_TO_PROC", "DefinitionNode", "DefinitionNode"),
-            (
-                "CLASS_TO_SINGLETON_METHOD",
-                "DefinitionNode",
-                "DefinitionNode",
-            ),
-            ("CLASS_TO_CLASS", "DefinitionNode", "DefinitionNode"),
-            ("CLASS_TO_LAMBDA", "DefinitionNode", "DefinitionNode"),
-            ("CLASS_TO_PROC", "DefinitionNode", "DefinitionNode"),
-            ("METHOD_TO_BLOCK", "DefinitionNode", "DefinitionNode"),
-            (
-                "SINGLETON_METHOD_TO_BLOCK",
-                "DefinitionNode",
-                "DefinitionNode",
-            ),
-        ];
-
-        // Create basic legacy relationship tables
-        self.create_relationship_table(connection, &dir_contains_dir)?;
-        self.create_relationship_table(connection, &dir_contains_file)?;
-        self.create_relationship_table(connection, &file_defines)?;
-
-        // Create definition relationship tables
-        for (rel_name, from_table, to_table) in definition_relationships {
-            let rel_table = RelationshipTable {
-                name: rel_name.to_string(),
-                from_table: from_table.to_string(),
-                to_table: to_table.to_string(),
-                columns: vec![],
-            };
-            self.create_relationship_table(connection, &rel_table)?;
-        }
-
         Ok(())
     }
 
@@ -508,7 +420,6 @@ impl SchemaManager {
             .is_err()
         {
             warn!("Failed to import consolidated relationships, trying legacy format...");
-            self.import_legacy_relationships(connection, parquet_dir)?;
         }
 
         info!("Successfully imported graph data from Parquet files");
@@ -567,74 +478,6 @@ impl SchemaManager {
                         file_path.display()
                     ),
                 )));
-            }
-        }
-
-        Ok(())
-    }
-
-    /// Import legacy relationship data from Parquet files
-    fn import_legacy_relationships(
-        &self,
-        connection: &KuzuConnection,
-        parquet_dir: &str,
-    ) -> DbResult<()> {
-        let rel_files = vec![
-            ("DIR_CONTAINS_DIR", "dir_contains_dir.parquet", None, None),
-            ("DIR_CONTAINS_FILE", "dir_contains_file.parquet", None, None),
-            (
-                "FILE_DEFINES",
-                "file_definition_relationships.parquet",
-                None,
-                None,
-            ),
-        ];
-
-        for (table_name, file_name, from_table, to_table) in rel_files {
-            let file_path = std::path::Path::new(parquet_dir).join(file_name);
-            if file_path.exists() {
-                info!("Importing {} from {}", table_name, file_path.display());
-                connection.copy_relationship_from_parquet(
-                    table_name,
-                    file_path.to_str().unwrap(),
-                    from_table,
-                    to_table,
-                )?;
-            } else {
-                warn!(
-                    "Parquet file not found: {}, skipping import",
-                    file_path.display()
-                );
-            }
-        }
-
-        // Import definition relationships from their individual Parquet files
-        let definition_relationship_types = vec![
-            "MODULE_TO_CLASS",
-            "MODULE_TO_MODULE",
-            "MODULE_TO_METHOD",
-            "MODULE_TO_SINGLETON_METHOD",
-            "MODULE_TO_LAMBDA",
-            "MODULE_TO_PROC",
-            "CLASS_TO_METHOD",
-            "CLASS_TO_SINGLETON_METHOD",
-            "CLASS_TO_CLASS",
-            "CLASS_TO_LAMBDA",
-            "CLASS_TO_PROC",
-            "SINGLETON_METHOD_TO_BLOCK",
-        ];
-
-        for rel_type in definition_relationship_types {
-            let file_name = format!("{}.parquet", rel_type.to_lowercase());
-            let file_path = std::path::Path::new(parquet_dir).join(&file_name);
-            if file_path.exists() {
-                info!("Importing {} from {}", rel_type, file_path.display());
-                connection.copy_relationship_from_parquet(
-                    rel_type,
-                    file_path.to_str().unwrap(),
-                    Some("DefinitionNode"),
-                    Some("DefinitionNode"),
-                )?;
             }
         }
 
