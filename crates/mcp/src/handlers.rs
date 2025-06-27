@@ -1,5 +1,14 @@
-use crate::tools::{get_available_tools, handle_tool_call_internal};
+use crate::{tools::{get_available_tools, handle_tool_call_internal}, MCP_NAME};
 use crate::types::*;
+use serde_json;
+
+pub fn health_status() -> serde_json::Value {
+    serde_json::json!({
+        "status": "healthy",
+        "service": MCP_NAME,
+        "version": env!("CARGO_PKG_VERSION")
+    })
+}
 
 pub fn handle_mcp_request(payload: McpRequest) -> McpResponse<serde_json::Value> {
     match payload.method.as_str() {
@@ -10,7 +19,7 @@ pub fn handle_mcp_request(payload: McpRequest) -> McpResponse<serde_json::Value>
                     "tools": {}
                 },
                 "serverInfo": {
-                    "name": "knowledge-graph",
+                    "name": MCP_NAME,
                     "version": env!("CARGO_PKG_VERSION")
                 }
             });
@@ -68,7 +77,7 @@ pub fn handle_mcp_batch(requests: Vec<McpRequest>) -> McpBatchResponse {
                         "tools": {}
                     },
                     "serverInfo": {
-                        "name": "knowledge-graph",
+                        "name": MCP_NAME,
                         "version": env!("CARGO_PKG_VERSION")
                     }
                 });

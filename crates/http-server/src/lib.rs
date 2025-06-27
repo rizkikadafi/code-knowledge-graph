@@ -13,7 +13,7 @@ use axum::{
     Router,
 };
 use indexer::runner::run_indexing_core;
-use mcp::handlers::{handle_mcp_batch, handle_mcp_request};
+use mcp::{handlers::{handle_mcp_batch, handle_mcp_request}, health_status};
 use mcp::types::{McpBatchResponse, McpRequest, McpResponse};
 use std::convert::Infallible;
 use std::net::{SocketAddr, TcpListener};
@@ -29,14 +29,6 @@ mod workspace;
 
 async fn root_handler(port: u16) -> Json<ServerInfoResponse> {
     Json(ServerInfoResponse { port })
-}
-
-async fn health_handler() -> Json<serde_json::Value> {
-    Json(serde_json::json!({
-        "status": "healthy",
-        "service": "knowledge-graph-mcp-server",
-        "version": env!("CARGO_PKG_VERSION")
-    }))
 }
 
 async fn load_workspace_handler(Json(payload): Json<WorkspacePathRequest>) -> impl IntoResponse {
@@ -259,6 +251,10 @@ async fn mcp_batch_handler(Json(requests): Json<Vec<McpRequest>>) -> Json<McpBat
     Json(handle_mcp_batch(requests))
 }
 
+async fn mcp_health_handler() -> Json<serde_json::Value> {
+    Json(health_status())
+}
+
 pub async fn run(port: u16) -> Result<()> {
     // TODO: Use proper CORS policy to allow only localhost
     /* let cors_layer = CorsLayer::new().allow_origin(tower_http::cors::AllowOrigin::predicate(
@@ -286,7 +282,7 @@ pub async fn run(port: u16) -> Result<()> {
         .route("/workspace/unload", post(unload_workspace_handler))
         .route("/mcp", post(mcp_handler))
         .route("/mcp/batch", post(mcp_batch_handler))
-        .route("/mcp/health", get(health_handler))
+        .route("/mcp/health", get(mcp_health_handler))
         .layer(cors_layer);
 
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
