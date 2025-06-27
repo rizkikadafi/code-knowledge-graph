@@ -64,23 +64,19 @@ pub fn run_client_indexer(workspace_path: PathBuf, threads: usize) -> Result<()>
     let workspace_folder_path = discovery_result.workspace_folder_path;
     let projects = discovery_result.projects_found;
 
-    for (index, project_discovery) in projects.iter().enumerate() {
+    for (index, project_info) in projects.iter().enumerate() {
         let repo_progress = (index + 1) as f64 / projects.len() as f64 * 100.0;
         println!(
             "\n📖 Processing repository {}/{} ({:.1}%): {}",
             index + 1,
             projects.len(),
             repo_progress,
-            project_discovery.project_path
+            project_info.project_path
         );
 
         workspace_manager
-            .mark_project_indexing(&workspace_folder_path, &project_discovery.project_path)
+            .mark_project_indexing(&workspace_folder_path, &project_info.project_path)
             .map_err(|e| anyhow::anyhow!("Failed to mark project as indexing: {}", e))?;
-
-        let project_info = workspace_manager
-            .get_project_info(&workspace_folder_path, &project_discovery.project_path)
-            .ok_or_else(|| anyhow::anyhow!("Project not found after registration"))?;
 
         let repo_name = project_info
             .project_path
@@ -89,7 +85,6 @@ pub fn run_client_indexer(workspace_path: PathBuf, threads: usize) -> Result<()>
             .unwrap_or("unknown")
             .to_string();
 
-        // Use workspace manager's managed paths
         let parquet_directory = project_info.parquet_directory.to_string_lossy().to_string();
         let database_path = project_info.database_path.to_string_lossy().to_string();
 
@@ -97,7 +92,7 @@ pub fn run_client_indexer(workspace_path: PathBuf, threads: usize) -> Result<()>
         println!("  🗄️ Database path (workspace-managed): {database_path}");
 
         let indexer = RepositoryIndexer::new(repo_name.clone(), project_info.project_path.clone());
-        let file_source = GitaliskFileSource::new(project_info.repository);
+        let file_source = GitaliskFileSource::new(project_info.repository.clone());
 
         println!("  🚀 Starting full processing (index → analyze → write → database)...");
 
@@ -111,7 +106,7 @@ pub fn run_client_indexer(workspace_path: PathBuf, threads: usize) -> Result<()>
                 repositories_processed += 1;
 
                 workspace_manager
-                    .mark_project_indexed(&workspace_folder_path, &project_discovery.project_path)
+                    .mark_project_indexed(&workspace_folder_path, &project_info.project_path)
                     .map_err(|e| anyhow::anyhow!("Failed to mark project as indexed: {}", e))?;
 
                 println!(
@@ -179,7 +174,7 @@ pub fn run_client_indexer(workspace_path: PathBuf, threads: usize) -> Result<()>
                 workspace_manager
                     .mark_project_error(
                         &workspace_folder_path,
-                        &project_discovery.project_path,
+                        &project_info.project_path,
                         error_msg.clone(),
                     )
                     .map_err(|e| anyhow::anyhow!("Failed to mark project error: {}", e))?;
