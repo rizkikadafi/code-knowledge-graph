@@ -127,7 +127,7 @@ async fn main() -> anyhow::Result<()> {
             init_logging(verbose);
             run_indexing(workspace_path, threads, output, database)
         }
-        Commands::Server => {
+        Commands::Server { register_mcp } => {
             let instance = SingleInstance::new(GKG_HTTP_SERVER)?;
             if instance.is_single() {
                 let port = http_server::find_unused_port()?;
@@ -136,8 +136,10 @@ async fn main() -> anyhow::Result<()> {
                 let mut file = fs::File::create(&lock_file_path)?;
                 write!(file, "{}", port)?;
 
-                // Update MCP configuration with the new server
-                update_mcp_config(port)?;
+                // Update MCP configuration with the new server only if flag is provided
+                if register_mcp {
+                    update_mcp_config(port)?;
+                }
 
                 let server_info = ServerInfo { port };
                 println!("{}", serde_json::to_string(&server_info)?);
@@ -150,8 +152,10 @@ async fn main() -> anyhow::Result<()> {
 
                 http_server::run(port).await
             } else if let Some(port) = is_server_running()? {
-                // Update MCP configuration with existing server
-                update_mcp_config(port)?;
+                // Update MCP configuration with existing server only if flag is provided
+                if register_mcp {
+                    update_mcp_config(port)?;
+                }
 
                 let server_info = ServerInfo { port };
                 println!("{}", serde_json::to_string(&server_info)?);
