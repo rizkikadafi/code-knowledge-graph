@@ -5,14 +5,15 @@ stages:
   
 variables:
   GLAB_VERSION: "1.55.0"
+  RUST_VERSION: "1.87.0"
 
 .rust-job-template:
   tags:
     - saas-linux-large-amd64
-  image: rust:latest
+  image: rust:${RUST_VERSION}
   needs: []
   before_script:
-    - apt update && apt install -y build-essential cmake
+    - apt install -y build-essential cmake
     - rustc --version && cargo --version
     - export PATH=$PATH:$CARGO_HOME/bin
   only:
@@ -41,7 +42,7 @@ rust-unit-tests:
 rust-unit-test-report:
   stage: test
   before_script:
-    - apt update && apt install -y build-essential cmake
+    - apt install -y build-essential cmake
     - rustup toolchain install nightly
     - cargo install --root . cargo2junit
   script:
@@ -62,7 +63,7 @@ rust-fmt-check:
 rust-lint-check:
   stage: test
   script:
-    - rustup component add clippy
+    - rustup component add clippy@${RUST_VERSION}
     - cargo clippy --all-targets --all-features -- -D warnings  
   extends: .rust-job-template
 
