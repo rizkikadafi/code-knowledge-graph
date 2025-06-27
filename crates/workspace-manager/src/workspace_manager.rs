@@ -26,7 +26,6 @@ pub struct WorkspaceFolderInfo {
     pub workspace_folder_path: String,
     pub data_directory_name: String,
     pub status: Status,
-    pub framework_version: Option<String>,
     pub last_indexed_at: Option<chrono::DateTime<chrono::Utc>>,
     pub project_count: usize,
 }
@@ -37,7 +36,6 @@ pub struct ProjectInfo {
     pub workspace_folder_path: String,
     pub project_hash: String,
     pub status: Status,
-    pub framework_version: Option<String>,
     pub last_indexed_at: Option<chrono::DateTime<chrono::Utc>>,
     pub error_message: Option<String>,
     pub database_path: PathBuf,
@@ -78,7 +76,8 @@ impl WorkspaceManager {
     /// the dependencies using system defaults.
     pub fn new_system_default() -> Result<Self> {
         let data_directory = DataDirectory::new_system_default()?;
-        let state_service = LocalStateService::new(&data_directory.manifest_path)?;
+        let state_service =
+            LocalStateService::new(&data_directory.manifest_path, FRAMEWORK_VERSION.to_string())?;
 
         Ok(Self::new(data_directory, state_service))
     }
@@ -89,7 +88,8 @@ impl WorkspaceManager {
     /// the dependencies using the provided data directory path.
     pub fn new_with_directory(data_directory_path: PathBuf) -> Result<Self> {
         let data_directory = DataDirectory::new(data_directory_path)?;
-        let state_service = LocalStateService::new(&data_directory.manifest_path)?;
+        let state_service =
+            LocalStateService::new(&data_directory.manifest_path, FRAMEWORK_VERSION.to_string())?;
 
         Ok(Self::new(data_directory, state_service))
     }
@@ -216,7 +216,6 @@ impl WorkspaceManager {
             workspace_folder_path: workspace_folder_path.to_string(),
             project_hash,
             status: project_metadata.status,
-            framework_version: project_metadata.framework_version,
             last_indexed_at: project_metadata.last_indexed_at,
             error_message: project_metadata.error_message,
             database_path,
@@ -303,7 +302,6 @@ impl WorkspaceManager {
                 workspace_folder_path: workspace_folder_path.to_string(),
                 data_directory_name: metadata.data_directory_name.clone(),
                 status: metadata.status.clone(),
-                framework_version: metadata.framework_version.clone(),
                 last_indexed_at: metadata.last_indexed_at,
                 project_count: metadata.project_count(),
             })
@@ -338,7 +336,6 @@ impl WorkspaceManager {
             workspace_folder_path: workspace_folder_path.to_string(),
             project_hash: project_metadata.project_hash.clone(),
             status: project_metadata.status.clone(),
-            framework_version: project_metadata.framework_version.clone(),
             last_indexed_at: project_metadata.last_indexed_at,
             error_message: project_metadata.error_message.clone(),
             database_path,
@@ -366,7 +363,6 @@ impl WorkspaceManager {
                     workspace_folder_path: workspace_folder_path.clone(),
                     data_directory_name: metadata.data_directory_name.clone(),
                     status: metadata.status.clone(),
-                    framework_version: metadata.framework_version.clone(),
                     last_indexed_at: metadata.last_indexed_at,
                     project_count: metadata.project_count(),
                 })
@@ -401,7 +397,6 @@ impl WorkspaceManager {
                             workspace_folder_path: workspace_folder_path.clone(),
                             project_hash: project_metadata.project_hash.clone(),
                             status: project_metadata.status.clone(),
-                            framework_version: project_metadata.framework_version.clone(),
                             last_indexed_at: project_metadata.last_indexed_at,
                             error_message: project_metadata.error_message.clone(),
                             database_path,
@@ -445,7 +440,6 @@ impl WorkspaceManager {
                     workspace_folder_path: workspace_folder_path.to_string(),
                     project_hash: project_metadata.project_hash.clone(),
                     status: project_metadata.status.clone(),
-                    framework_version: project_metadata.framework_version.clone(),
                     last_indexed_at: project_metadata.last_indexed_at,
                     error_message: project_metadata.error_message.clone(),
                     database_path,
@@ -476,7 +470,7 @@ impl WorkspaceManager {
     ) -> Result<bool> {
         self.state_service
             .update_project(workspace_folder_path, project_path, |project| {
-                *project = project.clone().mark_indexed(FRAMEWORK_VERSION.to_string());
+                *project = project.clone().mark_indexed();
             })
     }
 
@@ -598,6 +592,12 @@ impl WorkspaceManager {
     ) -> Result<crate::data_directory::WorkspaceFolderDataDirectoryInfo> {
         self.data_directory.get_info()
     }
+
+    pub fn get_framework_version(&self) -> Result<String> {
+        Ok(self
+            .state_service
+            .with_manifest(|manifest| manifest.framework_version.clone()))
+    }
 }
 
 #[cfg(test)]
@@ -657,7 +657,9 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
 
         let data_directory = DataDirectory::new(temp_dir.path().to_path_buf()).unwrap();
-        let state_service = LocalStateService::new(&data_directory.manifest_path).unwrap();
+        let state_service =
+            LocalStateService::new(&data_directory.manifest_path, FRAMEWORK_VERSION.to_string())
+                .unwrap();
 
         let manager = WorkspaceManager::new(data_directory, state_service);
 
@@ -750,6 +752,9 @@ mod tests {
             .unwrap();
         assert_eq!(project_info.status, Status::Error);
         assert_eq!(project_info.error_message, Some("Test error".to_string()));
+
+        let framework_version = manager.get_framework_version().unwrap();
+        assert_eq!(framework_version, FRAMEWORK_VERSION);
     }
 
     #[test]

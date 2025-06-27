@@ -57,7 +57,7 @@
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! // Create dependencies with custom configuration
 //! let data_directory = DataDirectory::new(PathBuf::from("/custom/data/path"))?;
-//! let state_service = LocalStateService::new(&data_directory.manifest_path)?;
+//! let state_service = LocalStateService::new(&data_directory.manifest_path, "0.1.0".to_string())?;
 //!
 //! // Create workspace manager with dependency injection
 //! let manager = WorkspaceManager::new(data_directory, state_service);
