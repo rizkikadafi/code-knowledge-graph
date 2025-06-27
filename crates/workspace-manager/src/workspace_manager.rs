@@ -105,7 +105,7 @@ impl WorkspaceManager {
             .to_string_lossy()
             .to_string();
 
-        info!("Discovering workspace: {}", workspace_folder_path_str);
+        info!("Discovering workspace: {workspace_folder_path_str}");
 
         let gitalisk_workspace = Arc::new(CoreGitaliskWorkspaceFolder::new(
             workspace_folder_path_str.clone(),
@@ -174,7 +174,7 @@ impl WorkspaceManager {
         {
             return Err(WorkspaceManagerError::Io(std::io::Error::new(
                 std::io::ErrorKind::NotFound,
-                format!("Workspace not found: {}", workspace_folder_path),
+                format!("Workspace not found: {workspace_folder_path}"),
             )));
         }
 
@@ -245,7 +245,7 @@ impl WorkspaceManager {
             .ok_or_else(|| {
                 WorkspaceManagerError::Io(std::io::Error::new(
                     std::io::ErrorKind::NotFound,
-                    format!("Repository not found for project: {}", project_path),
+                    format!("Repository not found for project: {project_path}"),
                 ))
             })
     }
@@ -278,7 +278,7 @@ impl WorkspaceManager {
         if !git_dir.exists() {
             return Err(WorkspaceManagerError::Io(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
-                format!("Not a git repository: {}", project_path),
+                format!("Not a git repository: {project_path}"),
             )));
         }
 
@@ -286,7 +286,7 @@ impl WorkspaceManager {
         if !config_file.is_file() {
             return Err(WorkspaceManagerError::Io(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
-                format!("Invalid git repository: {}", project_path),
+                format!("Invalid git repository: {project_path}"),
             )));
         }
 
@@ -514,7 +514,7 @@ impl WorkspaceManager {
         }
 
         if removed.is_some() {
-            info!("Removed workspace folder: {}", workspace_folder_path);
+            info!("Removed workspace folder: {workspace_folder_path}");
             Ok(true)
         } else {
             Ok(false)
@@ -545,10 +545,7 @@ impl WorkspaceManager {
             .remove_project(workspace_folder_path, project_path)?;
 
         if removed.is_some() {
-            info!(
-                "Removed project: {} from workspace: {}",
-                project_path, workspace_folder_path
-            );
+            info!("Removed project: {project_path} from workspace: {workspace_folder_path}");
             Ok(true)
         } else {
             Ok(false)
