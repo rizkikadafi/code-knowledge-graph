@@ -104,7 +104,7 @@ impl RepositoryIndexer {
 
         let files = file_source
             .get_files(config)
-            .map_err(|e| format!("Failed to get files: {}", e))?;
+            .map_err(|e| format!("Failed to get files: {e}"))?;
 
         if files.is_empty() {
             warn!("No files to process in repository: {}", self.name);
@@ -131,10 +131,7 @@ impl RepositoryIndexer {
         };
 
         let total_files = files.len();
-        info!(
-            "Processing {} files using {} worker threads",
-            total_files, worker_count
-        );
+        info!("Processing {total_files} files using {worker_count} worker threads");
 
         let stats = Arc::new(IndexingStats::new());
 
