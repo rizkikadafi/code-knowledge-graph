@@ -1,6 +1,4 @@
-use crate::analysis::{
-    DefinitionNode, DirectoryNode, FileNode, GraphData,
-};
+use crate::analysis::{DefinitionNode, DirectoryNode, FileNode, GraphData};
 use anyhow::{Context, Result};
 use arrow::{
     array::{Int32Array, Int64Array, StringArray, UInt8Array, UInt32Array},
