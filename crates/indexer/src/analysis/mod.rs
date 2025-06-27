@@ -1,7 +1,7 @@
 pub mod files;
 pub mod ruby;
 
-use crate::parsing::file::FileProcessingResult;
+use crate::parsing::processor::FileProcessingResult;
 use parser_core::{definitions::DefinitionTypeInfo, ruby::types::RubyDefinitionType};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -224,6 +224,8 @@ impl AnalysisService {
             file_nodes.push(file_node);
 
             // Process definitions from this file (currently Ruby-specific)
+            // TODO: refactor this so that we have a cleaner architecture on
+            // parsing detection, language detection, indexer language management, etc.
             if file_result.is_supported {
                 // Pass the relative path to ensure consistency with FileNode primary keys
                 self.ruby_analyzer.process_definitions(
@@ -248,8 +250,13 @@ impl AnalysisService {
             directory_nodes.len(),
             file_nodes.len(),
             definition_nodes.len(),
-            definition_nodes.iter().map(|d| d.file_locations.len()).sum::<usize>(),
-            directory_relationships.len() + file_definition_relationships.len() + definition_relationships.len()
+            definition_nodes
+                .iter()
+                .map(|d| d.file_locations.len())
+                .sum::<usize>(),
+            directory_relationships.len()
+                + file_definition_relationships.len()
+                + definition_relationships.len()
         );
 
         Ok(GraphData {
@@ -365,21 +372,21 @@ impl AnalysisStats {
         if !self.files_by_language.is_empty() {
             result.push_str("  • Files by language:\n");
             for (language, count) in &self.files_by_language {
-                result.push_str(&format!("    - {}: {}\n", language, count));
+                result.push_str(&format!("    - {language}: {count}\n"));
             }
         }
 
         if !self.definitions_by_type.is_empty() {
             result.push_str("  • Definitions by type:\n");
             for (def_type, count) in &self.definitions_by_type {
-                result.push_str(&format!("    - {}: {}\n", def_type, count));
+                result.push_str(&format!("    - {def_type}: {count}\n"));
             }
         }
 
         if !self.relationships_by_type.is_empty() {
             result.push_str("  • Relationships by type:\n");
             for (rel_type, count) in &self.relationships_by_type {
-                result.push_str(&format!("    - {}: {}\n", rel_type, count));
+                result.push_str(&format!("    - {rel_type}: {count}\n"));
             }
         }
 

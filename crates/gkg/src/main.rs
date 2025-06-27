@@ -1,8 +1,9 @@
 mod cli;
 
-use crate::cli::{Commands, GkgCli, run_indexing};
+use crate::cli::{Commands, GkgCli};
 use anyhow::Result;
 use home::home_dir;
+use indexer::runner::run_client_indexer;
 use mcp::{MCP_LOCAL_FILE, MCP_NAME};
 use serde::{Deserialize, Serialize};
 use single_instance::SingleInstance;
@@ -93,7 +94,7 @@ fn is_server_running() -> Result<Option<u16>> {
         .map_err(|e| anyhow::anyhow!("Could not parse port from file: {}", e))?;
 
     if TcpStream::connect_timeout(
-        &format!("127.0.0.1:{}", port).parse()?,
+        &format!("127.0.0.1:{port}").parse()?,
         Duration::from_millis(100),
     )
     .is_ok()
@@ -114,19 +115,26 @@ async fn main() -> anyhow::Result<()> {
         Commands::Index {
             workspace_path,
             threads,
-            output,
-            database,
             verbose,
         } => {
             if let Some(port) = is_server_running()? {
                 eprintln!(
-                    "Error: gkg server is running on port {}. Please stop it to run indexing.",
-                    port
+                    "Error: gkg server is running on port {port}. Please stop it to run indexing."
                 );
                 process::exit(1);
             }
-            init_logging(verbose);
-            run_indexing(workspace_path, threads, output, database)
+
+            if verbose {
+                tracing_subscriber::fmt()
+                    .with_max_level(tracing::Level::DEBUG)
+                    .init();
+            } else {
+                tracing_subscriber::fmt()
+                    .with_max_level(tracing::Level::INFO)
+                    .init();
+            }
+
+            run_client_indexer(workspace_path, threads, |msg| println!("{msg}"))
         }
         Commands::Server { register_mcp } => {
             let instance = SingleInstance::new(GKG_HTTP_SERVER)?;
@@ -135,7 +143,7 @@ async fn main() -> anyhow::Result<()> {
 
                 let lock_file_path = get_lock_file_path()?;
                 let mut file = fs::File::create(&lock_file_path)?;
-                write!(file, "{}", port)?;
+                write!(file, "{port}")?;
 
                 // Update MCP configuration with the new server only if flag is provided
                 if register_mcp {
@@ -169,19 +177,4 @@ async fn main() -> anyhow::Result<()> {
             }
         }
     }
-}
-
-fn init_logging(verbose: bool) {
-    let log_level = if verbose { "debug" } else { "info" };
-
-    // Initialize tracing subscriber
-    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(log_level));
-
-    tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_target(false)
-        .init();
-
-    println!("Logging level set to: {}", log_level);
 }

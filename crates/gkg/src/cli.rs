@@ -1,6 +1,4 @@
-use anyhow::Result;
 use clap::{Parser, Subcommand};
-use indexer::runner::run_indexing_core;
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
@@ -34,14 +32,6 @@ pub enum Commands {
         #[arg(short, long, default_value_t = 0)]
         threads: usize,
 
-        /// Output directory for Parquet files
-        #[arg(short, long, default_value = "./output")]
-        output: PathBuf,
-
-        /// Optional path to Kuzu database for loading graph data
-        #[arg(short = 'd', long)]
-        database: Option<PathBuf>,
-
         /// Enable verbose logging
         #[arg(short, long)]
         verbose: bool,
@@ -52,19 +42,4 @@ pub enum Commands {
         #[arg(long)]
         register_mcp: bool,
     },
-}
-
-pub fn run_indexing(
-    workspace_path: PathBuf,
-    threads: usize,
-    output_path: PathBuf,
-    database_path: Option<PathBuf>,
-) -> Result<()> {
-    run_indexing_core(
-        workspace_path,
-        threads,
-        output_path,
-        database_path,
-        &|msg| println!("{}", msg),
-    )
 }
