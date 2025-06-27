@@ -5,35 +5,42 @@ use std::path::PathBuf;
 use std::time::Instant;
 use workspace_manager::WorkspaceManager;
 
-pub fn run_client_indexer(workspace_path: PathBuf, threads: usize) -> Result<()> {
+pub fn run_client_indexer<F>(
+    workspace_path: PathBuf,
+    threads: usize,
+    mut progress: F,
+) -> Result<()>
+where
+    F: FnMut(&str),
+{
     let start_time = Instant::now();
-    println!("🚀 Starting knowledge graph indexing...");
-    println!("📂 Workspace: {}", workspace_path.display());
-    println!(
+    progress("🚀 Starting knowledge graph indexing...");
+    progress(&format!("📂 Workspace: {}", workspace_path.display()));
+    progress(&format!(
         "🧵 Threads: {}",
         if threads == 0 {
             num_cpus::get()
         } else {
             threads
         }
-    );
+    ));
 
-    println!("🔍 Initializing workspace manager...");
+    progress("🔍 Initializing workspace manager...");
     let workspace_manager = WorkspaceManager::new_system_default()
         .map_err(|e| anyhow::anyhow!("Failed to create workspace manager: {}", e))?;
 
-    println!("📚 Discovering and registering workspace...");
+    progress("📚 Discovering and registering workspace...");
     let discovery_result = workspace_manager
         .register_workspace_folder(&workspace_path)
         .map_err(|e| anyhow::anyhow!("Failed to register workspace: {}", e))?;
 
-    println!(
+    progress(&format!(
         "📚 Found {} repositories in workspace",
         discovery_result.projects_found.len()
-    );
+    ));
 
     if discovery_result.projects_found.is_empty() {
-        println!("ℹ️ No repositories found in workspace");
+        progress("ℹ️ No repositories found in workspace");
         return Ok(());
     }
 
@@ -43,17 +50,23 @@ pub fn run_client_indexer(workspace_path: PathBuf, threads: usize) -> Result<()>
         respect_gitignore: true,
     };
 
-    println!("⚙️ Indexing configuration:");
-    println!(
+    progress("⚙️ Indexing configuration:");
+    progress(&format!(
         "  • Worker threads: {}",
         if config.worker_threads == 0 {
             num_cpus::get()
         } else {
             config.worker_threads
         }
-    );
-    println!("  • Max file size: {} MB", config.max_file_size / 1_000_000);
-    println!("  • Respect .gitignore: {}", config.respect_gitignore);
+    ));
+    progress(&format!(
+        "  • Max file size: {} MB",
+        config.max_file_size / 1_000_000
+    ));
+    progress(&format!(
+        "  • Respect .gitignore: {}",
+        config.respect_gitignore
+    ));
 
     let mut total_files_processed = 0;
     let mut total_files_skipped = 0;
@@ -66,13 +79,13 @@ pub fn run_client_indexer(workspace_path: PathBuf, threads: usize) -> Result<()>
 
     for (index, project_discovery) in projects.iter().enumerate() {
         let repo_progress = (index + 1) as f64 / projects.len() as f64 * 100.0;
-        println!(
+        progress(&format!(
             "\n📖 Processing repository {}/{} ({:.1}%): {}",
             index + 1,
             projects.len(),
             repo_progress,
             project_discovery.project_path
-        );
+        ));
 
         workspace_manager
             .mark_project_indexing(&workspace_folder_path, &project_discovery.project_path)
@@ -93,13 +106,17 @@ pub fn run_client_indexer(workspace_path: PathBuf, threads: usize) -> Result<()>
         let parquet_directory = project_info.parquet_directory.to_string_lossy().to_string();
         let database_path = project_info.database_path.to_string_lossy().to_string();
 
-        println!("  📁 Parquet directory (workspace-managed): {parquet_directory}");
-        println!("  🗄️ Database path (workspace-managed): {database_path}");
+        progress(&format!(
+            "  📁 Parquet directory (workspace-managed): {parquet_directory}"
+        ));
+        progress(&format!(
+            "  🗄️ Database path (workspace-managed): {database_path}"
+        ));
 
         let indexer = RepositoryIndexer::new(repo_name.clone(), project_info.project_path.clone());
         let file_source = GitaliskFileSource::new(project_info.repository);
 
-        println!("  🚀 Starting full processing (index → analyze → write → database)...");
+        progress("  🚀 Starting full processing (index → analyze → write → database)...");
 
         match indexer.process_files_full_with_database(
             file_source,
@@ -114,7 +131,7 @@ pub fn run_client_indexer(workspace_path: PathBuf, threads: usize) -> Result<()>
                     .mark_project_indexed(&workspace_folder_path, &project_discovery.project_path)
                     .map_err(|e| anyhow::anyhow!("Failed to mark project as indexed: {}", e))?;
 
-                println!(
+                progress(&format!(
                     "  ✅ Completed repository {}/{}: {} processed, {} skipped, {} errors in {:?}",
                     repositories_processed,
                     projects.len(),
@@ -122,40 +139,48 @@ pub fn run_client_indexer(workspace_path: PathBuf, threads: usize) -> Result<()>
                     result.total_files_skipped,
                     result.total_files_errored,
                     result.total_processing_time
-                );
+                ));
 
                 if let Some(ref graph_data) = result.graph_data {
-                    println!(
+                    progress(&format!(
                         "  📊 Graph data: {} files, {} definitions, {} relationships",
                         graph_data.file_nodes.len(),
                         graph_data.definition_nodes.len(),
                         graph_data.file_definition_relationships.len()
-                    );
+                    ));
                 }
 
                 if let Some(ref writer_result) = result.writer_result {
-                    println!(
+                    progress(&format!(
                         "  📁 Parquet files: {} files written to {}",
                         writer_result.files_written.len(),
                         parquet_directory
-                    );
+                    ));
                 }
 
                 if let Some(ref db_path) = result.database_path {
                     if result.database_loaded {
-                        println!("  🗄️ Database: Successfully loaded graph data into {db_path}");
+                        progress(&format!(
+                            "  🗄️ Database: Successfully loaded graph data into {db_path}"
+                        ));
                     } else {
-                        println!("  ⚠️ Database: Failed to load graph data into {db_path}");
+                        progress(&format!("  ⚠️ Database: Failed to load graph data into {db_path}"));
                     }
                 }
 
                 if !result.errors.is_empty() {
-                    println!("  ⚠️ Errors encountered ({} total):", result.errors.len());
+                    progress(&format!(
+                        "  ⚠️ Errors encountered ({} total):",
+                        result.errors.len()
+                    ));
                     for (file_path, error_msg) in result.errors.iter().take(5) {
-                        println!("    • {file_path}: {error_msg}");
+                        progress(&format!("    • {file_path}: {error_msg}"));
                     }
                     if result.errors.len() > 5 {
-                        println!("    • ... and {} more errors", result.errors.len() - 5);
+                        progress(&format!(
+                            "    • ... and {} more errors",
+                            result.errors.len() - 5
+                        ));
                     }
                 }
 
@@ -166,12 +191,12 @@ pub fn run_client_indexer(workspace_path: PathBuf, threads: usize) -> Result<()>
 
                 let overall_progress =
                     repositories_processed as f64 / projects.len() as f64 * 100.0;
-                println!(
+                progress(&format!(
                     "  📊 Overall progress: {:.1}% ({}/{} repositories completed)",
                     overall_progress,
                     repositories_processed,
                     projects.len()
-                );
+                ));
             }
             Err(e) => {
                 let error_msg = format!("Failed to index repository: {e}");
@@ -191,45 +216,58 @@ pub fn run_client_indexer(workspace_path: PathBuf, threads: usize) -> Result<()>
     }
 
     let total_time = start_time.elapsed();
-    println!("\n🎉 Indexing completed in {total_time:?}");
-    println!("📊 Summary:");
-    println!("  • Repositories processed: {repositories_processed}");
-    println!("  • Files processed: {total_files_processed}");
-    println!("  • Files skipped: {total_files_skipped}");
-    println!("  • Files with errors: {total_files_errored}");
+    progress(&format!("\n🎉 Indexing completed in {total_time:?}"));
+    progress("📊 Summary:");
+    progress(&format!(
+        "  • Repositories processed: {repositories_processed}"
+    ));
+    progress(&format!("  • Files processed: {total_files_processed}"));
+    progress(&format!("  • Files skipped: {total_files_skipped}"));
+    progress(&format!("  • Files with errors: {total_files_errored}"));
 
     if total_files_processed > 0 {
         let files_per_sec = total_files_processed as f64 / total_time.as_secs_f64();
-        println!("  • Processing rate: {files_per_sec:.1} files/second");
+        progress(&format!(
+            "  • Processing rate: {files_per_sec:.1} files/second"
+        ));
     }
 
     if !total_errors.is_empty() && total_errors.len() <= 10 {
-        println!("  • Recent errors:");
+        progress("  • Recent errors:");
         for (file_path, error_msg) in total_errors.iter().take(10) {
-            println!("    • {file_path}: {error_msg}");
+            progress(&format!("    • {file_path}: {error_msg}"));
         }
         if total_errors.len() > 10 {
-            println!("    • ... and {} more errors", total_errors.len() - 10);
+            progress(&format!(
+                "    • ... and {} more errors",
+                total_errors.len() - 10
+            ));
         }
     }
 
-    println!("\n📈 Workspace status:");
+    progress("\n📈 Workspace status:");
     let workspace_info = workspace_manager
         .get_workspace_folder_info(&workspace_folder_path)
         .ok_or_else(|| anyhow::anyhow!("Failed to get workspace info"))?;
 
-    println!("  • Workspace: {}", workspace_info.workspace_folder_path);
-    println!("  • Total projects: {}", workspace_info.project_count);
-    println!("  • Status: {:?}", workspace_info.status);
+    progress(&format!(
+        "  • Workspace: {}",
+        workspace_info.workspace_folder_path
+    ));
+    progress(&format!("  • Total projects: {}", workspace_info.project_count));
+    progress(&format!("  • Status: {:?}", workspace_info.status));
 
     // Show data directory information
     if let Ok(data_info) = workspace_manager.get_data_directory_info() {
-        println!("\n📁 Data directory: {}", data_info.root_path.display());
-        println!("  • Total size: {}", data_info.format_total_size());
-        println!(
+        progress(&format!(
+            "\n📁 Data directory: {}",
+            data_info.root_path.display()
+        ));
+        progress(&format!("  • Total size: {}", data_info.format_total_size()));
+        progress(&format!(
             "  • Workspace folders: {}",
             data_info.workspace_folder_count
-        );
+        ));
     }
 
     Ok(())

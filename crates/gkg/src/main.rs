@@ -87,7 +87,7 @@ async fn main() -> anyhow::Result<()> {
                     .init();
             }
 
-            run_client_indexer(workspace_path, threads)
+            run_client_indexer(workspace_path, threads, |msg| println!("{}", msg))
         }
         Commands::Server => {
             let instance = SingleInstance::new(GKG_HTTP_SERVER)?;

@@ -1231,6 +1231,7 @@ dependencies = [
  "tower-http",
  "tracing",
  "uuid",
+ "workspace-manager",
 ]
 
 [[package]]

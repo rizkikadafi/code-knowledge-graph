@@ -1,10 +1,9 @@
 use crate::{
     api::{
-        CallToolRequest, CallToolResponse, IndexRequest, IndexingProgressResponse,
-        ListToolsResponse, ServerInfoResponse, StatusResponse, TextContent, ToolAnnotations,
-        ToolDefinition, WorkspacePathRequest, WorkspaceResponse,
+        IndexRequest, IndexingProgressResponse,
+        ServerInfoResponse, StatusResponse,
+        WorkspacePathRequest, WorkspaceResponse,
     },
-    workspace::{Workspace, WORKSPACE_MANAGER},
 };
 use anyhow::Result;
 use axum::{
@@ -14,17 +13,19 @@ use axum::{
     Router,
 };
 use indexer::runner::run_client_indexer;
+use once_cell::sync::Lazy;
+use workspace_manager::WorkspaceManager;
 use std::convert::Infallible;
 use std::net::{SocketAddr, TcpListener};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
 use tokio::sync::broadcast;
 use tokio_stream::wrappers::{errors::BroadcastStreamRecvError, BroadcastStream};
 use tokio_stream::StreamExt;
 use tower_http::cors::CorsLayer;
 
 mod api;
-mod workspace;
+
+pub static WORKSPACE_MANAGER: Lazy<WorkspaceManager> = Lazy::new(|| WorkspaceManager::new_system_default().unwrap());
 
 async fn root_handler(port: u16) -> Json<ServerInfoResponse> {
     Json(ServerInfoResponse { port })
@@ -42,137 +43,32 @@ async fn load_workspace_handler(Json(payload): Json<WorkspacePathRequest>) -> im
             .into_response();
     }
 
-    let gkg_output_path = path.join(".gkg/output");
-    let gkg_db_path = path.join(".gkg/db");
-
-    if let Err(e) = std::fs::create_dir_all(&gkg_output_path) {
-        return (
+    match WORKSPACE_MANAGER.register_workspace_folder(path) {
+        Ok(discovery_result) => (
+            StatusCode::CREATED,
+            Json(WorkspaceResponse {
+                path: discovery_result.workspace_folder_path,
+            }),
+        )
+            .into_response(),
+        Err(e) => (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(StatusResponse {
-                status: format!("failed_to_create_output_dir: {}", e),
+                status: format!("failed_to_load_workspace: {}", e),
             }),
         )
-            .into_response();
-    }
-
-    if let Err(e) = std::fs::create_dir_all(&gkg_db_path) {
-        return (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(StatusResponse {
-                status: format!("failed_to_create_db_dir: {}", e),
-            }),
-        )
-            .into_response();
-    }
-
-    let workspace_arc = WORKSPACE_MANAGER.get_or_create(&payload.workspace);
-    let workspace_path = payload.workspace.clone();
-
-    {
-        let mut workspace = workspace_arc.lock().unwrap();
-        let should_start_job = if let Some(job) = &workspace.indexing_job {
-            job.handle.is_finished()
-        } else {
-            true
-        };
-
-        if should_start_job {
-            tracing::info!("Starting indexing job for {}", &workspace_path);
-            let (tx, _rx) = broadcast::channel(100);
-
-            let handle = tokio::spawn(run_indexing_task(
-                workspace_path,
-                tx.clone(),
-                workspace_arc.clone(),
-            ));
-
-            workspace.indexing_job = Some(crate::workspace::IndexingJob {
-                progress_tx: tx,
-                handle,
-            });
-        } else {
-            tracing::info!("Indexing job already in progress for {}", &workspace_path);
-        }
-    }
-
-    let response = {
-        let workspace = workspace_arc.lock().unwrap();
-        WorkspaceResponse {
-            path: workspace.path.clone(),
-        }
-    };
-
-    (StatusCode::CREATED, Json(response)).into_response()
-}
-
-async fn unload_workspace_handler(Json(payload): Json<WorkspacePathRequest>) -> impl IntoResponse {
-    let path = std::path::Path::new(&payload.workspace);
-    if !path.is_dir() {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(StatusResponse {
-                status: "path_is_not_a_directory".to_string(),
-            }),
-        )
-            .into_response();
-    }
-
-    if WORKSPACE_MANAGER.remove(&payload.workspace).is_some() {
-        (
-            StatusCode::OK,
-            Json(StatusResponse {
-                status: "unloaded".to_string(),
-            }),
-        )
-            .into_response()
-    } else {
-        (
-            StatusCode::NOT_FOUND,
-            Json(StatusResponse {
-                status: "not_found".to_string(),
-            }),
-        )
-            .into_response()
+            .into_response(),
     }
 }
 
-async fn run_indexing_task(
-    workspace_path: String,
-    tx: broadcast::Sender<String>,
-    workspace_arc: Arc<Mutex<Workspace>>,
-) {
-    let output_path = PathBuf::from(&workspace_path).join(".gkg/output");
-    let db_path = PathBuf::from(&workspace_path).join(".gkg/db");
-
-    let workspace_path_clone = workspace_path.clone();
-
-    let result = tokio::task::spawn_blocking(move || {
-        let progress_reporter = |msg: &str| {
-            if tx.send(msg.to_string()).is_err() {
-                tracing::warn!("Failed to send progress update");
-            }
-        };
-
-        run_client_indexer(
-            PathBuf::from(&workspace_path_clone),
-            0,
-        )
-    })
-    .await;
-
-    match result {
-        Ok(Err(e)) => {
-            tracing::error!("Indexing failed: {}", e);
-        }
-        Err(e) => {
-            tracing::error!("Task failed: {}", e);
-        }
-        _ => {}
-    }
-
-    let mut workspace = workspace_arc.lock().unwrap();
-    workspace.indexing_job = None;
-    tracing::info!("Indexing finished for {}", workspace.path);
+async fn unload_workspace_handler(_: Json<WorkspacePathRequest>) -> impl IntoResponse {
+    (
+        StatusCode::NOT_IMPLEMENTED,
+        Json(StatusResponse {
+            status: "not_implemented".to_string(),
+        }),
+    )
+        .into_response()
 }
 
 async fn index_handler(Json(payload): Json<IndexRequest>) -> impl IntoResponse {
@@ -187,40 +83,47 @@ async fn index_handler(Json(payload): Json<IndexRequest>) -> impl IntoResponse {
             .into_response();
     }
 
-    let workspace_arc = WORKSPACE_MANAGER.get_or_create(&payload.workspace);
-    let mut workspace = workspace_arc.lock().unwrap();
-
-    if let Some(job) = &workspace.indexing_job {
-        if !job.handle.is_finished() {
-            let rx = job.progress_tx.subscribe();
-            let stream = BroadcastStream::new(rx)
-                .map(|result: Result<String, BroadcastStreamRecvError>| {
-                    let progress = match result {
-                        Ok(p) => p,
-                        Err(e) => format!("Error receiving progress: {}", e),
-                    };
-                    Event::default()
-                        .json_data(IndexingProgressResponse { message: progress })
-                        .unwrap()
-                })
-                .map(|e| Ok(e) as Result<Event, Infallible>);
-
-            return Sse::new(stream).into_response();
-        }
+    if WORKSPACE_MANAGER
+        .get_workspace_folder_info(&payload.workspace)
+        .is_none()
+    {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(StatusResponse {
+                status: "workspace_not_loaded".to_string(),
+            }),
+        )
+            .into_response();
     }
 
     let (tx, rx) = broadcast::channel(100);
 
-    let workspace_path = payload.workspace;
-    let handle = tokio::spawn(run_indexing_task(
-        workspace_path.clone(),
-        tx.clone(),
-        workspace_arc.clone(),
-    ));
+    tokio::spawn(async move {
+        let workspace_path = PathBuf::from(payload.workspace);
+        let progress_tx = tx.clone();
 
-    workspace.indexing_job = Some(crate::workspace::IndexingJob {
-        progress_tx: tx,
-        handle,
+        let task_result = tokio::task::spawn_blocking(move || {
+            run_client_indexer(workspace_path, 0, move |msg| {
+                if progress_tx.send(msg.to_string()).is_err() {
+                    tracing::warn!("SSE client disconnected.");
+                }
+            })
+        })
+        .await;
+
+        match task_result {
+            Ok(Ok(())) => tracing::info!("Indexing completed successfully."),
+            Ok(Err(e)) => {
+                let error_msg = format!("Indexing failed: {}", e);
+                tracing::error!("{}", error_msg);
+                let _ = tx.send(error_msg);
+            }
+            Err(e) => {
+                let error_msg = format!("Indexing task panicked: {}", e);
+                tracing::error!("{}", error_msg);
+                let _ = tx.send(error_msg);
+            }
+        }
     });
 
     let stream = BroadcastStream::new(rx)
@@ -236,101 +139,6 @@ async fn index_handler(Json(payload): Json<IndexRequest>) -> impl IntoResponse {
         .map(|e| Ok(e) as Result<Event, Infallible>);
 
     Sse::new(stream).into_response()
-}
-
-async fn list_tools_handler() -> Json<ListToolsResponse> {
-    let neighbours_tool = ToolDefinition {
-        name: "knowledge-graph-neighbours".to_string(),
-        description: "Get neighbours for a fully qualified name (FQN).".to_string(),
-        input_schema: serde_json::json!({
-            "type": "object",
-            "properties": {
-                "fqn": { "type": "string" }
-            },
-            "required": ["fqn"]
-        }),
-        annotations: ToolAnnotations {
-            title: "Knowledge Graph Neighbours".to_string(),
-            read_only_hint: true,
-            open_world_hint: false,
-        },
-    };
-
-    let search_tool = ToolDefinition {
-        name: "knowledge-graph-search".to_string(),
-        description: "Search the knowledge graph.".to_string(),
-        input_schema: serde_json::json!({
-            "type": "object",
-            "properties": {
-                "query": { "type": "string" }
-            },
-            "required": ["query"]
-        }),
-        annotations: ToolAnnotations {
-            title: "Knowledge Graph Search".to_string(),
-            read_only_hint: true,
-            open_world_hint: false,
-        },
-    };
-
-    Json(ListToolsResponse {
-        tools: vec![neighbours_tool, search_tool],
-    })
-}
-
-async fn call_tool_handler(
-    Json(payload): Json<CallToolRequest>,
-) -> (StatusCode, Json<CallToolResponse>) {
-    match payload.name.as_str() {
-        "knowledge-graph-neighbours" => {
-            let fqn = payload
-                .arguments
-                .get("fqn")
-                .and_then(|v| v.as_str())
-                .unwrap_or_default();
-            let dummy_neighbours = vec![
-                format!("neighbour.one.for.{}", fqn),
-                format!("neighbour.two.for.{}", fqn),
-            ];
-            let response = CallToolResponse {
-                content: vec![TextContent {
-                    r#type: "text".to_string(),
-                    text: serde_json::to_string(&dummy_neighbours).unwrap(),
-                }],
-                is_error: None,
-            };
-            (StatusCode::OK, Json(response))
-        }
-        "knowledge-graph-search" => {
-            let query = payload
-                .arguments
-                .get("query")
-                .and_then(|v| v.as_str())
-                .unwrap_or_default();
-            let dummy_results = vec![
-                format!("search.result.one.for.{}", query),
-                format!("search.result.two.for.{}", query),
-            ];
-            let response = CallToolResponse {
-                content: vec![TextContent {
-                    r#type: "text".to_string(),
-                    text: serde_json::to_string(&dummy_results).unwrap(),
-                }],
-                is_error: None,
-            };
-            (StatusCode::OK, Json(response))
-        }
-        _ => {
-            let response = CallToolResponse {
-                content: vec![TextContent {
-                    r#type: "text".to_string(),
-                    text: format!("Tool not found: {}", payload.name),
-                }],
-                is_error: Some(true),
-            };
-            (StatusCode::NOT_FOUND, Json(response))
-        }
-    }
 }
 
 pub async fn run(port: u16) -> Result<()> {
@@ -355,8 +163,6 @@ pub async fn run(port: u16) -> Result<()> {
                 move || root_handler(shared_port)
             }),
         )
-        .route("/tool/list", get(list_tools_handler))
-        .route("/tool", post(call_tool_handler))
         .route("/workspace/index", post(index_handler))
         .route("/workspace/load", post(load_workspace_handler))
         .route("/workspace/unload", post(unload_workspace_handler))
