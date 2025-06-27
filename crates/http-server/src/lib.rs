@@ -43,13 +43,18 @@ async fn load_workspace_handler(Json(payload): Json<WorkspacePathRequest>) -> im
     }
 
     match WORKSPACE_MANAGER.register_workspace_folder(path) {
-        Ok(discovery_result) => (
-            StatusCode::CREATED,
-            Json(WorkspaceResponse {
-                path: discovery_result.workspace_folder_path,
-            }),
-        )
-            .into_response(),
+        Ok(discovery_result) => {
+            let workspace_path = discovery_result.workspace_folder_path.clone();
+            spawn_indexing_task(workspace_path, None);
+
+            (
+                StatusCode::CREATED,
+                Json(WorkspaceResponse {
+                    path: discovery_result.workspace_folder_path,
+                }),
+            )
+                .into_response()
+        }
         Err(e) => (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(StatusResponse {
@@ -58,16 +63,6 @@ async fn load_workspace_handler(Json(payload): Json<WorkspacePathRequest>) -> im
         )
             .into_response(),
     }
-}
-
-async fn unload_workspace_handler(_: Json<WorkspacePathRequest>) -> impl IntoResponse {
-    (
-        StatusCode::OK,
-        Json(StatusResponse {
-            status: "ok".to_string(),
-        }),
-    )
-        .into_response()
 }
 
 async fn index_handler(Json(payload): Json<IndexRequest>) -> impl IntoResponse {
@@ -109,34 +104,7 @@ async fn index_handler(Json(payload): Json<IndexRequest>) -> impl IntoResponse {
     }
 
     let (tx, rx) = broadcast::channel(100);
-
-    tokio::spawn(async move {
-        let workspace_path = PathBuf::from(payload.workspace);
-        let progress_tx = tx.clone();
-
-        let task_result = tokio::task::spawn_blocking(move || {
-            run_client_indexer(workspace_path, 0, move |msg| {
-                if progress_tx.send(msg.to_string()).is_err() {
-                    tracing::warn!("SSE client disconnected.");
-                }
-            })
-        })
-        .await;
-
-        match task_result {
-            Ok(Ok(())) => tracing::info!("Indexing completed successfully."),
-            Ok(Err(e)) => {
-                let error_msg = format!("Indexing failed: {}", e);
-                tracing::error!("{}", error_msg);
-                let _ = tx.send(error_msg);
-            }
-            Err(e) => {
-                let error_msg = format!("Indexing task panicked: {}", e);
-                tracing::error!("{}", error_msg);
-                let _ = tx.send(error_msg);
-            }
-        }
-    });
+    spawn_indexing_task(payload.workspace, Some(tx));
 
     let stream = BroadcastStream::new(rx)
         .map(|result: Result<String, BroadcastStreamRecvError>| {
@@ -151,6 +119,42 @@ async fn index_handler(Json(payload): Json<IndexRequest>) -> impl IntoResponse {
         .map(|e| Ok(e) as Result<Event, Infallible>);
 
     Sse::new(stream).into_response()
+}
+
+fn spawn_indexing_task(workspace_path: String, progress_tx: Option<broadcast::Sender<String>>) {
+    tokio::spawn(async move {
+        let workspace_path_buf = PathBuf::from(workspace_path);
+        let progress_tx_clone = progress_tx.clone();
+
+        let task_result = tokio::task::spawn_blocking(move || {
+            run_client_indexer(workspace_path_buf, 0, move |msg| {
+                if let Some(tx) = &progress_tx_clone {
+                    if tx.send(msg.to_string()).is_err() {
+                        tracing::warn!("SSE client disconnected.");
+                    }
+                }
+            })
+        })
+        .await;
+
+        match task_result {
+            Ok(Ok(())) => tracing::info!("Indexing completed successfully."),
+            Ok(Err(e)) => {
+                let error_msg = format!("Indexing failed: {}", e);
+                tracing::error!("{}", error_msg);
+                if let Some(tx) = progress_tx {
+                    let _ = tx.send(error_msg);
+                }
+            }
+            Err(e) => {
+                let error_msg = format!("Indexing task panicked: {}", e);
+                tracing::error!("{}", error_msg);
+                if let Some(tx) = progress_tx {
+                    let _ = tx.send(error_msg);
+                }
+            }
+        }
+    });
 }
 
 pub async fn run(port: u16) -> Result<()> {
@@ -177,7 +181,6 @@ pub async fn run(port: u16) -> Result<()> {
         )
         .route("/workspace/index", post(index_handler))
         .route("/workspace/load", post(load_workspace_handler))
-        .route("/workspace/unload", post(unload_workspace_handler))
         .layer(cors_layer);
 
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
