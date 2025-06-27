@@ -68,7 +68,7 @@ fn update_mcp_config(port: u16) -> Result<()> {
     config.mcp_servers.insert(
         MCP_NAME.to_string(),
         McpServer::Url {
-            url: format!("http://localhost:{}/mcp", port),
+            url: format!("http://localhost:{port}/mcp"),
         },
     );
 
