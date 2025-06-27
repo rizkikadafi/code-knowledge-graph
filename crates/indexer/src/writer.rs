@@ -1,6 +1,5 @@
 use crate::analysis::{
-    DefinitionNode, DefinitionRelationship, DirectoryNode, DirectoryRelationship,
-    FileDefinitionRelationship, FileNode, GraphData,
+    DefinitionNode, DirectoryNode, FileNode, GraphData,
 };
 use anyhow::{Context, Result};
 use arrow::{
@@ -28,6 +27,12 @@ pub struct RelationshipTypeMapping {
     id_to_type: HashMap<u8, String>,
     /// Next available ID
     next_id: u8,
+}
+
+impl Default for RelationshipTypeMapping {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl RelationshipTypeMapping {
@@ -117,6 +122,12 @@ pub struct NodeIdGenerator {
     next_directory_id: u32,
     next_file_id: u32,
     next_definition_id: u32,
+}
+
+impl Default for NodeIdGenerator {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl NodeIdGenerator {

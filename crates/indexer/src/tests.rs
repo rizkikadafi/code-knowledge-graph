@@ -784,8 +784,7 @@ fn test_parquet_file_structure() {
     for required_file in required_relationship_files {
         assert!(
             file_types.contains(&required_file),
-            "Should have created {} Parquet file (consolidated schema)",
-            required_file
+            "Should have created {required_file} Parquet file (consolidated schema)"
         );
     }
 
@@ -804,8 +803,7 @@ fn test_parquet_file_structure() {
     for old_pattern in old_file_patterns {
         assert!(
             !file_types.contains(&old_pattern),
-            "Should NOT have created old-style {} file (should use consolidated schema)",
-            old_pattern
+            "Should NOT have created old-style {old_pattern} file (should use consolidated schema)"
         );
     }
 
@@ -839,8 +837,7 @@ fn test_parquet_file_structure() {
     for expected_type in expected_rel_types {
         assert!(
             mapping_content.contains(expected_type),
-            "Relationship mapping should contain {}",
-            expected_type
+            "Relationship mapping should contain {expected_type}"
         );
     }
 
