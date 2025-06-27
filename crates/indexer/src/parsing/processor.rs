@@ -1,5 +1,5 @@
+use crate::project::file_info::FileInfo;
 use anyhow::Result;
-use gitalisk_core::repository::gitalisk_repository::FileInfo;
 use parser_core::{
     parser::{GenericParser, LanguageParser, SupportedLanguage, detect_language_from_extension},
     ruby::{analyzer::RubyAnalyzer, definitions::RubyDefinitionInfo},
@@ -8,14 +8,14 @@ use parser_core::{
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone)]
-pub struct File<'a> {
+pub struct FileProcessor<'a> {
     pub path: String,
     pub content: &'a str,
     /// Pre-computed file extension to avoid duplicate parsing
     pub extension: String,
 }
 
-impl<'a> File<'a> {
+impl<'a> FileProcessor<'a> {
     /// Create a new File with the given path and content
     pub fn new(path: String, content: &'a str) -> Self {
         let extension = std::path::Path::new(&path)
@@ -182,12 +182,12 @@ pub struct ProcessingStats {
 
 /// Process a file from its content with pre-computed file info
 pub fn process_file_info(file_info: FileInfo, content: &str) -> Result<FileProcessingResult> {
-    let file = File::from_file_info(file_info, content);
+    let file = FileProcessor::from_file_info(file_info, content);
     file.process()
 }
 
 /// Process a file from its content (legacy method)
 pub fn process_file_content(file_path: &str, content: &str) -> Result<FileProcessingResult> {
-    let file = File::new(file_path.to_string(), content);
+    let file = FileProcessor::new(file_path.to_string(), content);
     file.process()
 }
