@@ -435,8 +435,7 @@ impl WriterService {
 
         let total_records = fqn_values.len();
         log::info!(
-            "Created {} definition records (one per unique FQN)",
-            total_records
+            "Created {total_records} definition records (one per unique FQN)"
         );
 
         // Define Arrow schema matching the database schema
@@ -489,8 +488,7 @@ impl WriterService {
         writer.close()?;
 
         log::info!(
-            "✅ Successfully wrote {} definition records to Parquet",
-            total_records
+            "✅ Successfully wrote {total_records} definition records to Parquet"
         );
         Ok(total_records)
     }
