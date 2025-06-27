@@ -1,7 +1,6 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::fmt;
 use std::path::PathBuf;
 
 /// Status of a workspace folder or project
@@ -12,17 +11,6 @@ pub enum Status {
     Indexing,
     Error,
     Pending,
-}
-
-impl fmt::Display for Status {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Status::Indexed => write!(f, "indexed"),
-            Status::Indexing => write!(f, "indexing"),
-            Status::Error => write!(f, "error"),
-            Status::Pending => write!(f, "pending"),
-        }
-    }
 }
 
 impl Default for Status {
@@ -40,8 +28,6 @@ pub struct ProjectMetadata {
     pub last_indexed_at: Option<DateTime<Utc>>,
     /// Current status of the project
     pub status: Status,
-    /// Framework version used for last indexing
-    pub framework_version: Option<String>,
     /// Error message if status is Error
     pub error_message: Option<String>,
 }
@@ -52,7 +38,6 @@ impl ProjectMetadata {
             project_hash,
             last_indexed_at: None,
             status: Status::default(),
-            framework_version: None,
             error_message: None,
         }
     }
@@ -68,9 +53,8 @@ impl ProjectMetadata {
         self
     }
 
-    pub fn mark_indexed(mut self, framework_version: String) -> Self {
+    pub fn mark_indexed(mut self) -> Self {
         self.status = Status::Indexed;
-        self.framework_version = Some(framework_version);
         self.last_indexed_at = Some(Utc::now());
         self.error_message = None;
         self
@@ -90,8 +74,6 @@ pub struct WorkspaceFolderMetadata {
     pub data_directory_name: String,
     /// When this workspace folder was last indexed
     pub last_indexed_at: Option<DateTime<Utc>>,
-    /// Framework version used for last indexing
-    pub framework_version: Option<String>,
     /// Current status of the workspace folder
     pub status: Status,
     /// Map of project paths to their metadata
@@ -103,7 +85,6 @@ impl WorkspaceFolderMetadata {
         Self {
             data_directory_name,
             last_indexed_at: None,
-            framework_version: None,
             status: Status::default(),
             projects: HashMap::with_capacity(8),
         }
@@ -129,9 +110,8 @@ impl WorkspaceFolderMetadata {
         self.projects.len()
     }
 
-    pub fn mark_indexed(&mut self, framework_version: String) {
+    pub fn mark_indexed(&mut self) {
         self.status = Status::Indexed;
-        self.framework_version = Some(framework_version);
         self.last_indexed_at = Some(Utc::now());
     }
 
@@ -162,12 +142,15 @@ impl WorkspaceFolderMetadata {
 pub struct Manifest {
     /// Map of workspace folder canonical paths to their metadata
     workspace_folders: HashMap<String, WorkspaceFolderMetadata>,
+    /// Framework version used for migrations / updating gkg / etc.
+    pub framework_version: String,
 }
 
 impl Manifest {
-    pub fn new() -> Self {
+    pub fn new(framework_version: String) -> Self {
         Self {
             workspace_folders: HashMap::with_capacity(16),
+            framework_version,
         }
     }
 
@@ -280,9 +263,8 @@ mod tests {
         project = project.mark_indexing();
         assert_eq!(project.status, Status::Indexing);
 
-        project = project.mark_indexed("0.1.0".to_string());
+        project = project.mark_indexed();
         assert_eq!(project.status, Status::Indexed);
-        assert_eq!(project.framework_version, Some("0.1.0".to_string()));
         assert!(project.last_indexed_at.is_some());
 
         project = project.with_error("Test error".to_string());
@@ -294,8 +276,7 @@ mod tests {
     fn test_workspace_folder_metadata() {
         let mut workspace = WorkspaceFolderMetadata::new("workspace_hash".to_string());
 
-        let project1 =
-            ProjectMetadata::new("project1_hash".to_string()).mark_indexed("0.1.0".to_string());
+        let project1 = ProjectMetadata::new("project1_hash".to_string()).mark_indexed();
         let project2 =
             ProjectMetadata::new("project2_hash".to_string()).with_error("Test error".to_string());
 
@@ -316,7 +297,7 @@ mod tests {
 
     #[test]
     fn test_manifest_operations() {
-        let mut manifest = Manifest::new();
+        let mut manifest = Manifest::new("0.1.0".to_string());
 
         let mut workspace = WorkspaceFolderMetadata::new("workspace_hash".to_string());
         let project = ProjectMetadata::new("project_hash".to_string());

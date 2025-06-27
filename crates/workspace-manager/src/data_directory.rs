@@ -213,6 +213,7 @@ impl DataDirectory {
         Self::calculate_directory_size(&project_dir)
     }
 
+    // Note: kuzu_db typically saves its "database" as a directory with the same name as the database.
     fn calculate_directory_size(dir: &Path) -> Result<u64> {
         if !dir.exists() {
             return Ok(0);
