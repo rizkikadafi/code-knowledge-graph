@@ -1,7 +1,7 @@
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use gitalisk_core::workspace_folder::gitalisk_workspace::CoreGitaliskWorkspaceFolder;
-use indexer::repository::{IndexingConfig, Repository};
+use indexer::indexer::{IndexingConfig, Repository};
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -209,7 +209,8 @@ pub fn run_indexing(
                 if let Some(ref db_path) = result.database_path {
                     if result.database_loaded {
                         println!(
-                            "  🗄️ Database: Successfully loaded graph data into {db_path}"
+                            "  🗄️ Database: Successfully loaded graph data into {}",
+                            db_path
                         );
                     } else {
                         println!("  ⚠️ Database: Failed to load graph data into {db_path}");
