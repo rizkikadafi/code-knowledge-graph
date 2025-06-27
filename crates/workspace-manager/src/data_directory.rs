@@ -366,7 +366,7 @@ pub fn format_bytes(bytes: u64) -> String {
     }
 
     if bytes < THRESHOLD {
-        return format!("{} B", bytes);
+        return format!("{bytes} B");
     }
 
     let mut unit_index = 0;
@@ -405,14 +405,14 @@ mod tests {
                 assert!(data_dir.workspace_folders_dir.exists());
 
                 if let Err(e) = std::fs::remove_dir_all(data_dir.root_path) {
-                    eprintln!("Warning: Failed to cleanup test data directory: {}", e);
+                    eprintln!("Warning: Failed to cleanup test data directory: {e}");
                 }
             }
             Err(WorkspaceManagerError::SystemDataDirectoryNotFound) => {
                 panic!("System data directory not found");
             }
             Err(e) => {
-                panic!("Unexpected error from new_system_default: {:?}", e);
+                panic!("Unexpected error from new_system_default: {e:?}");
             }
         }
     }
