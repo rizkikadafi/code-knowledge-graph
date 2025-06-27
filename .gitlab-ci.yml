@@ -63,7 +63,7 @@ rust-fmt-check:
 rust-lint-check:
   stage: test
   script:
-    - rustup component add clippy@${RUST_VERSION}
+    - rustup component add --toolchain ${RUST_VERSION} clippy
     - cargo clippy --all-targets --all-features -- -D warnings  
   extends: .rust-job-template
 
