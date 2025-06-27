@@ -503,7 +503,10 @@ impl SchemaManager {
         self.import_nodes(connection, parquet_dir)?;
 
         // Import relationship data (try consolidated format first, fall back to legacy)
-        if self.import_consolidated_relationships(connection, parquet_dir).is_err() {
+        if self
+            .import_consolidated_relationships(connection, parquet_dir)
+            .is_err()
+        {
             warn!("Failed to import consolidated relationships, trying legacy format...");
             self.import_legacy_relationships(connection, parquet_dir)?;
         }
@@ -537,11 +540,18 @@ impl SchemaManager {
     }
 
     /// Import consolidated relationship data from Parquet files
-    fn import_consolidated_relationships(&self, connection: &KuzuConnection, parquet_dir: &str) -> DbResult<()> {
+    fn import_consolidated_relationships(
+        &self,
+        connection: &KuzuConnection,
+        parquet_dir: &str,
+    ) -> DbResult<()> {
         let consolidated_rel_files = vec![
             ("DIRECTORY_RELATIONSHIPS", "directory_relationships.parquet"),
             ("FILE_RELATIONSHIPS", "file_relationships.parquet"),
-            ("DEFINITION_RELATIONSHIPS", "definition_relationships.parquet"),
+            (
+                "DEFINITION_RELATIONSHIPS",
+                "definition_relationships.parquet",
+            ),
         ];
 
         for (table_name, file_name) in consolidated_rel_files {
@@ -552,7 +562,10 @@ impl SchemaManager {
             } else {
                 return Err(DatabaseError::Io(std::io::Error::new(
                     std::io::ErrorKind::NotFound,
-                    format!("Consolidated relationship file not found: {}", file_path.display()),
+                    format!(
+                        "Consolidated relationship file not found: {}",
+                        file_path.display()
+                    ),
                 )));
             }
         }
@@ -561,7 +574,11 @@ impl SchemaManager {
     }
 
     /// Import legacy relationship data from Parquet files
-    fn import_legacy_relationships(&self, connection: &KuzuConnection, parquet_dir: &str) -> DbResult<()> {
+    fn import_legacy_relationships(
+        &self,
+        connection: &KuzuConnection,
+        parquet_dir: &str,
+    ) -> DbResult<()> {
         let rel_files = vec![
             ("DIR_CONTAINS_DIR", "dir_contains_dir.parquet", None, None),
             ("DIR_CONTAINS_FILE", "dir_contains_file.parquet", None, None),

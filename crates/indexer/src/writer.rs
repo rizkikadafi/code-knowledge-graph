@@ -249,7 +249,11 @@ impl WriterService {
         if !graph_data.directory_nodes.is_empty() {
             let file_path = self.output_directory.join("directories.parquet");
             let record_count = graph_data.directory_nodes.len();
-            self.write_directory_nodes_with_ids(&file_path, &graph_data.directory_nodes, &node_id_generator)?;
+            self.write_directory_nodes_with_ids(
+                &file_path,
+                &graph_data.directory_nodes,
+                &node_id_generator,
+            )?;
 
             files_written.push(WrittenFile {
                 file_path: file_path.clone(),
@@ -274,8 +278,11 @@ impl WriterService {
 
         if !graph_data.definition_nodes.is_empty() {
             let file_path = self.output_directory.join("definitions.parquet");
-            let record_count =
-                self.write_definition_nodes_with_ids(&file_path, &graph_data.definition_nodes, &node_id_generator)?;
+            let record_count = self.write_definition_nodes_with_ids(
+                &file_path,
+                &graph_data.definition_nodes,
+                &node_id_generator,
+            )?;
 
             files_written.push(WrittenFile {
                 file_path: file_path.clone(),
@@ -287,14 +294,16 @@ impl WriterService {
 
         // Write consolidated relationship tables
         let (dir_rels, file_rels, def_rels) = self.consolidate_relationships(
-            graph_data, 
-            &node_id_generator, 
-            &mut relationship_mapping
+            graph_data,
+            &node_id_generator,
+            &mut relationship_mapping,
         )?;
 
         // Write directory relationships (DIR_CONTAINS_DIR + DIR_CONTAINS_FILE)
         if !dir_rels.is_empty() {
-            let file_path = self.output_directory.join("directory_relationships.parquet");
+            let file_path = self
+                .output_directory
+                .join("directory_relationships.parquet");
             let record_count = dir_rels.len();
             self.write_consolidated_relationships(&file_path, &dir_rels)?;
 
@@ -322,7 +331,9 @@ impl WriterService {
 
         // Write definition relationships (all MODULE_TO_*, CLASS_TO_*, METHOD_*)
         if !def_rels.is_empty() {
-            let file_path = self.output_directory.join("definition_relationships.parquet");
+            let file_path = self
+                .output_directory
+                .join("definition_relationships.parquet");
             let record_count = def_rels.len();
             self.write_consolidated_relationships(&file_path, &def_rels)?;
 
@@ -358,7 +369,11 @@ impl WriterService {
     }
 
     /// Pre-assign integer IDs to all nodes
-    fn assign_node_ids(&self, id_generator: &mut NodeIdGenerator, graph_data: &GraphData) -> Result<()> {
+    fn assign_node_ids(
+        &self,
+        id_generator: &mut NodeIdGenerator,
+        graph_data: &GraphData,
+    ) -> Result<()> {
         // Assign directory IDs
         for dir_node in &graph_data.directory_nodes {
             id_generator.get_or_assign_directory_id(&dir_node.path);
@@ -383,31 +398,43 @@ impl WriterService {
         graph_data: &GraphData,
         id_generator: &NodeIdGenerator,
         relationship_mapping: &mut RelationshipTypeMapping,
-    ) -> Result<(Vec<ConsolidatedRelationship>, Vec<ConsolidatedRelationship>, Vec<ConsolidatedRelationship>)> {
+    ) -> Result<(
+        Vec<ConsolidatedRelationship>,
+        Vec<ConsolidatedRelationship>,
+        Vec<ConsolidatedRelationship>,
+    )> {
         let mut directory_relationships = Vec::new();
         let mut file_relationships = Vec::new();
         let mut definition_relationships = Vec::new();
 
         // Process directory relationships
         for dir_rel in &graph_data.directory_relationships {
-            let source_id = id_generator.get_directory_id(&dir_rel.from_path)
-                .ok_or_else(|| anyhow::anyhow!("Source directory ID not found: {}", dir_rel.from_path))?;
-            
+            let source_id = id_generator
+                .get_directory_id(&dir_rel.from_path)
+                .ok_or_else(|| {
+                    anyhow::anyhow!("Source directory ID not found: {}", dir_rel.from_path)
+                })?;
+
             let relationship_type = relationship_mapping.register_type(&dir_rel.relationship_type);
 
             if dir_rel.relationship_type == "DIR_CONTAINS_DIR" {
-                let target_id = id_generator.get_directory_id(&dir_rel.to_path)
-                    .ok_or_else(|| anyhow::anyhow!("Target directory ID not found: {}", dir_rel.to_path))?;
-                
+                let target_id =
+                    id_generator
+                        .get_directory_id(&dir_rel.to_path)
+                        .ok_or_else(|| {
+                            anyhow::anyhow!("Target directory ID not found: {}", dir_rel.to_path)
+                        })?;
+
                 directory_relationships.push(ConsolidatedRelationship {
                     source_id,
                     target_id,
                     relationship_type,
                 });
             } else if dir_rel.relationship_type == "DIR_CONTAINS_FILE" {
-                let target_id = id_generator.get_file_id(&dir_rel.to_path)
-                    .ok_or_else(|| anyhow::anyhow!("Target file ID not found: {}", dir_rel.to_path))?;
-                
+                let target_id = id_generator.get_file_id(&dir_rel.to_path).ok_or_else(|| {
+                    anyhow::anyhow!("Target file ID not found: {}", dir_rel.to_path)
+                })?;
+
                 directory_relationships.push(ConsolidatedRelationship {
                     source_id,
                     target_id,
@@ -418,10 +445,19 @@ impl WriterService {
 
         // Process file-definition relationships
         for file_rel in &graph_data.file_definition_relationships {
-            let source_id = id_generator.get_file_id(&file_rel.file_path)
-                .ok_or_else(|| anyhow::anyhow!("Source file ID not found: {}", file_rel.file_path))?;
-            let target_id = id_generator.get_definition_id(&file_rel.definition_fqn)
-                .ok_or_else(|| anyhow::anyhow!("Target definition ID not found: {}", file_rel.definition_fqn))?;
+            let source_id = id_generator
+                .get_file_id(&file_rel.file_path)
+                .ok_or_else(|| {
+                    anyhow::anyhow!("Source file ID not found: {}", file_rel.file_path)
+                })?;
+            let target_id = id_generator
+                .get_definition_id(&file_rel.definition_fqn)
+                .ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "Target definition ID not found: {}",
+                        file_rel.definition_fqn
+                    )
+                })?;
             let relationship_type = relationship_mapping.register_type(&file_rel.relationship_type);
 
             file_relationships.push(ConsolidatedRelationship {
@@ -433,10 +469,22 @@ impl WriterService {
 
         // Process definition relationships
         for def_rel in &graph_data.definition_relationships {
-            let source_id = id_generator.get_definition_id(&def_rel.from_definition_fqn)
-                .ok_or_else(|| anyhow::anyhow!("Source definition ID not found: {}", def_rel.from_definition_fqn))?;
-            let target_id = id_generator.get_definition_id(&def_rel.to_definition_fqn)
-                .ok_or_else(|| anyhow::anyhow!("Target definition ID not found: {}", def_rel.to_definition_fqn))?;
+            let source_id = id_generator
+                .get_definition_id(&def_rel.from_definition_fqn)
+                .ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "Source definition ID not found: {}",
+                        def_rel.from_definition_fqn
+                    )
+                })?;
+            let target_id = id_generator
+                .get_definition_id(&def_rel.to_definition_fqn)
+                .ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "Target definition ID not found: {}",
+                        def_rel.to_definition_fqn
+                    )
+                })?;
             let relationship_type = relationship_mapping.register_type(&def_rel.relationship_type);
 
             definition_relationships.push(ConsolidatedRelationship {
@@ -446,7 +494,11 @@ impl WriterService {
             });
         }
 
-        Ok((directory_relationships, file_relationships, definition_relationships))
+        Ok((
+            directory_relationships,
+            file_relationships,
+            definition_relationships,
+        ))
     }
 
     /// Write directory nodes with integer IDs
@@ -664,7 +716,11 @@ impl WriterService {
 
             // Use primary (first) location for the record
             if let Some(primary_location) = definition_node.primary_location() {
-                id_values.push(id_generator.get_definition_id(&definition_node.fqn).unwrap());
+                id_values.push(
+                    id_generator
+                        .get_definition_id(&definition_node.fqn)
+                        .unwrap(),
+                );
                 fqn_values.push(definition_node.fqn.as_str());
                 name_values.push(definition_node.name.as_str());
                 definition_type_values.push(definition_node.definition_type.as_str());
@@ -817,14 +873,18 @@ impl WriterService {
     /// Write relationship type mapping for reference
     fn write_relationship_mapping(&self, mapping: &RelationshipTypeMapping) -> Result<()> {
         let file_path = self.output_directory.join("relationship_types.json");
-        
+
         let mapping_data: HashMap<u8, String> = mapping.id_to_type.clone();
         let json_data = serde_json::to_string_pretty(&mapping_data)
             .context("Failed to serialize relationship mapping")?;
-        
-        std::fs::write(&file_path, json_data)
-            .with_context(|| format!("Failed to write relationship mapping: {}", file_path.display()))?;
-        
+
+        std::fs::write(&file_path, json_data).with_context(|| {
+            format!(
+                "Failed to write relationship mapping: {}",
+                file_path.display()
+            )
+        })?;
+
         log::info!(
             "✅ Successfully wrote relationship type mapping with {} types",
             mapping_data.len()
@@ -833,7 +893,7 @@ impl WriterService {
     }
 
     // Legacy methods for backward compatibility (will be deprecated)
-    
+
     /// Write directory nodes to a Parquet file (legacy method)
     #[deprecated(note = "Use write_directory_nodes_with_ids instead")]
     fn write_directory_nodes(

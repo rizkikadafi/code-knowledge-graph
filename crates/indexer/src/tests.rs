@@ -718,11 +718,7 @@ fn test_parquet_file_structure() {
         .collect();
 
     // Check for core node files (now with integer IDs)
-    let required_node_files = vec![
-        "directories",
-        "files", 
-        "definitions",
-    ];
+    let required_node_files = vec!["directories", "files", "definitions"];
     for required_file in required_node_files {
         assert!(
             file_types.contains(&required_file),
@@ -734,10 +730,10 @@ fn test_parquet_file_structure() {
     // Check for consolidated relationship files (NEW STRUCTURE)
     let required_relationship_files = vec![
         "directory_relationships",  // Replaces dir_contains_dir + dir_contains_file
-        "file_relationships",       // Replaces file_definition_relationships  
+        "file_relationships",       // Replaces file_definition_relationships
         "definition_relationships", // Replaces all MODULE_TO_*, CLASS_TO_*, METHOD_* files
     ];
-    
+
     for required_file in required_relationship_files {
         assert!(
             file_types.contains(&required_file),
@@ -749,7 +745,7 @@ fn test_parquet_file_structure() {
     // Verify we DON'T have the old separate relationship files
     let old_file_patterns = [
         "dir_contains_dir",
-        "dir_contains_file", 
+        "dir_contains_file",
         "file_definition_relationships",
         "MODULE_TO_CLASS",
         "CLASS_TO_METHOD",
@@ -757,7 +753,7 @@ fn test_parquet_file_structure() {
         "CLASS_TO_SINGLETON_METHOD",
         "MODULE_TO_SINGLETON_METHOD",
     ];
-    
+
     for old_pattern in old_file_patterns {
         assert!(
             !file_types.contains(&old_pattern),
@@ -776,20 +772,23 @@ fn test_parquet_file_structure() {
     // Read and verify the mapping file contains expected relationship types
     let mapping_content = fs::read_to_string(&mapping_file)
         .expect("Should be able to read relationship mapping file");
-    
+
     println!("\n📊 Relationship Type Mapping:");
     println!("  📄 File: {}", mapping_file.display());
-    println!("  📋 Content preview: {}", &mapping_content[..std::cmp::min(mapping_content.len(), 200)]);
-    
+    println!(
+        "  📋 Content preview: {}",
+        &mapping_content[..std::cmp::min(mapping_content.len(), 200)]
+    );
+
     // Verify mapping contains expected relationship types
     let expected_rel_types = [
         "DIR_CONTAINS_DIR",
-        "DIR_CONTAINS_FILE", 
+        "DIR_CONTAINS_FILE",
         "FILE_DEFINES",
         "MODULE_TO_CLASS",
         "CLASS_TO_METHOD",
     ];
-    
+
     for expected_type in expected_rel_types {
         assert!(
             mapping_content.contains(expected_type),
@@ -847,29 +846,35 @@ fn test_parquet_file_structure() {
 
     // Verify consolidated relationship files contain expected data
     println!("\n📊 Consolidated Relationship Files:");
-    
+
     // Directory relationships (DIR_CONTAINS_DIR + DIR_CONTAINS_FILE)
     let dir_rels_file = writer_result
         .files_written
         .iter()
         .find(|f| f.file_type == "directory_relationships")
         .expect("Should have directory_relationships file");
-    
-    println!("  📁 Directory relationships: {} records", dir_rels_file.record_count);
+
+    println!(
+        "  📁 Directory relationships: {} records",
+        dir_rels_file.record_count
+    );
     assert!(
         dir_rels_file.record_count > 0,
         "Should have directory relationship records"
     );
 
-    // File relationships (FILE_DEFINES)  
+    // File relationships (FILE_DEFINES)
     let file_rels_file = writer_result
         .files_written
         .iter()
         .find(|f| f.file_type == "file_relationships")
         .expect("Should have file_relationships file");
-    
-    println!("  📄 File relationships: {} records", file_rels_file.record_count);
-    
+
+    println!(
+        "  📄 File relationships: {} records",
+        file_rels_file.record_count
+    );
+
     // Should equal total definition locations (one FILE_DEFINES relationship per definition location)
     assert_eq!(
         file_rels_file.record_count, total_locations,
@@ -882,22 +887,24 @@ fn test_parquet_file_structure() {
         .iter()
         .find(|f| f.file_type == "definition_relationships")
         .expect("Should have definition_relationships file");
-    
-    println!("  🔗 Definition relationships: {} records", def_rels_file.record_count);
+
+    println!(
+        "  🔗 Definition relationships: {} records",
+        def_rels_file.record_count
+    );
     assert!(
         def_rels_file.record_count > 0,
         "Should have definition relationship records"
     );
 
     // Verify total relationship count matches expectation
-    let total_relationship_records = dir_rels_file.record_count 
-        + file_rels_file.record_count 
-        + def_rels_file.record_count;
-    
+    let total_relationship_records =
+        dir_rels_file.record_count + file_rels_file.record_count + def_rels_file.record_count;
+
     let expected_total_relationships = writer_result.total_directory_relationships
-        + writer_result.total_file_definition_relationships  
+        + writer_result.total_file_definition_relationships
         + writer_result.total_definition_relationships;
-    
+
     assert_eq!(
         total_relationship_records, expected_total_relationships,
         "Total relationship records should match expected count"
