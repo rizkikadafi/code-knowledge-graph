@@ -29,7 +29,7 @@ pub fn handle_tool_call_internal(payload: McpRequest) -> McpResponse<serde_json:
                     result: None,
                     error: Some(McpError {
                         code: -32601,
-                        message: format!("Method not found: {}", name),
+                        message: format!("Method not found: {name}"),
                         data: None,
                     }),
                 },
@@ -71,7 +71,7 @@ fn handle_neighbours_tool(arguments: &serde_json::Value) -> Option<serde_json::V
         .unwrap_or(10) as usize;
 
     let neighbours = (1..=max_results.min(5))
-        .map(|i| format!("neighbour.{}.for.{}", i, fqn))
+        .map(|i| format!("neighbour.{i}.for.{fqn}"))
         .collect::<Vec<_>>();
 
     Some(serde_json::json!({
@@ -97,7 +97,7 @@ fn handle_search_tool(arguments: &serde_json::Value) -> Option<serde_json::Value
         .unwrap_or(20) as usize;
 
     let results = (1..=max_results.min(10))
-        .map(|i| format!("{}.result.{}.for.{}", entity_type, i, query))
+        .map(|i| format!("{entity_type}.result.{i}.for.{query}"))
         .collect::<Vec<_>>();
 
     Some(serde_json::json!({
@@ -154,7 +154,7 @@ fn handle_dependency_path_tool(arguments: &serde_json::Value) -> Option<serde_js
         .unwrap_or(5) as usize;
 
     let path = (1..=max_path_length.min(3))
-        .map(|i| format!("intermediate.node.{}", i))
+        .map(|i| format!("intermediate.node.{i}"))
         .collect::<Vec<_>>();
     let full_path = vec![source.to_string()]
         .into_iter()
