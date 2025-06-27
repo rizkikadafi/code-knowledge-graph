@@ -80,6 +80,4 @@ pub use manifest::{
     Manifest, ProjectMetadata, Status, WorkspaceFolderMetadata, generate_path_hash,
 };
 pub use state_service::LocalStateService;
-pub use workspace_manager::{
-    DiscoveryResult, ProjectDiscovery, ProjectInfo, WorkspaceFolderInfo, WorkspaceManager,
-};
+pub use workspace_manager::{DiscoveryResult, ProjectInfo, WorkspaceFolderInfo, WorkspaceManager};

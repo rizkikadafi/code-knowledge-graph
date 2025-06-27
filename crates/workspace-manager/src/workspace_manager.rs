@@ -46,15 +46,9 @@ pub struct ProjectInfo {
 #[derive(Debug)]
 pub struct DiscoveryResult {
     pub workspace_folder_path: String,
-    pub projects_found: Vec<ProjectDiscovery>,
+    pub projects_found: Vec<ProjectInfo>,
     pub total_files: u32,
     pub total_repositories: u32,
-}
-
-#[derive(Debug)]
-pub struct ProjectDiscovery {
-    pub project_path: String,
-    pub repository: CoreGitaliskRepository,
 }
 
 impl WorkspaceManager {
@@ -94,6 +88,38 @@ impl WorkspaceManager {
         Ok(Self::new(data_directory, state_service))
     }
 
+    fn register_project_internal(
+        &self,
+        workspace_folder_path: &str,
+        workspace_metadata: &WorkspaceFolderMetadata,
+        project_path: String,
+        project_hash: String,
+        project_metadata: &ProjectMetadata,
+        repository: CoreGitaliskRepository,
+    ) -> Result<ProjectInfo> {
+        self.data_directory
+            .ensure_project_directory(&workspace_metadata.data_directory_name, &project_hash)?;
+
+        let database_path = self
+            .data_directory
+            .project_database_path(&workspace_metadata.data_directory_name, &project_hash);
+        let parquet_directory = self
+            .data_directory
+            .project_parquet_directory(&workspace_metadata.data_directory_name, &project_hash);
+
+        Ok(ProjectInfo {
+            project_path,
+            workspace_folder_path: workspace_folder_path.to_string(),
+            project_hash,
+            status: project_metadata.status.clone(),
+            last_indexed_at: project_metadata.last_indexed_at,
+            error_message: project_metadata.error_message.clone(),
+            database_path,
+            parquet_directory,
+            repository,
+        })
+    }
+
     pub fn register_workspace_folder(
         &self,
         workspace_folder_path: &Path,
@@ -125,23 +151,37 @@ impl WorkspaceManager {
         let workspace_hash = generate_path_hash(&workspace_folder_path_str);
         let mut workspace_metadata = WorkspaceFolderMetadata::new(workspace_hash.clone());
 
-        for repository in repositories {
+        for repository in &repositories {
             let project_path = repository.path.clone();
             let project_hash = generate_path_hash(&project_path);
             let project_metadata = ProjectMetadata::new(project_hash.clone());
 
             workspace_metadata.add_project(project_path.clone(), project_metadata);
-            projects_found.push(ProjectDiscovery {
-                project_path,
-                repository,
-            });
         }
 
-        self.state_service
-            .add_workspace_folder(workspace_folder_path_str.clone(), workspace_metadata)?;
+        self.state_service.add_workspace_folder(
+            workspace_folder_path_str.clone(),
+            workspace_metadata.clone(),
+        )?;
 
         self.data_directory
             .ensure_workspace_folder_directory(&workspace_hash)?;
+
+        for repository in repositories {
+            let project_path = repository.path.clone();
+            let project_hash = generate_path_hash(&project_path);
+            let project_metadata = workspace_metadata.projects.get(&project_path).unwrap();
+
+            let project_info = self.register_project_internal(
+                &workspace_folder_path_str,
+                &workspace_metadata,
+                project_path,
+                project_hash,
+                project_metadata,
+                repository,
+            )?;
+            projects_found.push(project_info);
+        }
 
         {
             let mut workspaces = self.gitalisk_workspaces.write().unwrap();
@@ -165,8 +205,6 @@ impl WorkspaceManager {
             .canonicalize()
             .map_err(WorkspaceManagerError::Io)?;
         let project_path_str = canonical_project_path.to_string_lossy().to_string();
-
-        Self::validate_git_repository(&project_path_str)?;
 
         if !self
             .state_service
@@ -197,31 +235,18 @@ impl WorkspaceManager {
                 ))
             })?;
 
-        self.data_directory
-            .ensure_project_directory(&workspace_metadata.data_directory_name, &project_hash)?;
-
-        let database_path = self
-            .data_directory
-            .project_database_path(&workspace_metadata.data_directory_name, &project_hash);
-        let parquet_directory = self
-            .data_directory
-            .project_parquet_directory(&workspace_metadata.data_directory_name, &project_hash);
-
         self.ensure_workspace_loaded(workspace_folder_path)?;
         let repository =
             self.get_repository_for_project(workspace_folder_path, &project_path_str)?;
 
-        Ok(ProjectInfo {
-            project_path: project_path_str,
-            workspace_folder_path: workspace_folder_path.to_string(),
+        self.register_project_internal(
+            workspace_folder_path,
+            &workspace_metadata,
+            project_path_str,
             project_hash,
-            status: project_metadata.status,
-            last_indexed_at: project_metadata.last_indexed_at,
-            error_message: project_metadata.error_message,
-            database_path,
-            parquet_directory,
+            &project_metadata,
             repository,
-        })
+        )
     }
 
     fn get_repository_for_project(
@@ -272,26 +297,6 @@ impl WorkspaceManager {
         Ok(())
     }
 
-    fn validate_git_repository(project_path: &str) -> Result<()> {
-        let git_dir = PathBuf::from(project_path).join(".git");
-        if !git_dir.exists() {
-            return Err(WorkspaceManagerError::Io(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                format!("Not a git repository: {project_path}"),
-            )));
-        }
-
-        let config_file = git_dir.join("config");
-        if !config_file.is_file() {
-            return Err(WorkspaceManagerError::Io(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                format!("Invalid git repository: {project_path}"),
-            )));
-        }
-
-        Ok(())
-    }
-
     pub fn get_workspace_folder_info(
         &self,
         workspace_folder_path: &str,
@@ -317,31 +322,20 @@ impl WorkspaceManager {
             .get_workspace_folder(workspace_folder_path)?;
         let project_metadata = workspace_metadata.get_project(project_path)?;
 
-        let database_path = self.data_directory.project_database_path(
-            &workspace_metadata.data_directory_name,
-            &project_metadata.project_hash,
-        );
-        let parquet_directory = self.data_directory.project_parquet_directory(
-            &workspace_metadata.data_directory_name,
-            &project_metadata.project_hash,
-        );
-
         let _ = self.ensure_workspace_loaded(workspace_folder_path);
         let repository = self
             .get_repository_for_project(workspace_folder_path, project_path)
             .ok()?;
 
-        Some(ProjectInfo {
-            project_path: project_path.to_string(),
-            workspace_folder_path: workspace_folder_path.to_string(),
-            project_hash: project_metadata.project_hash.clone(),
-            status: project_metadata.status.clone(),
-            last_indexed_at: project_metadata.last_indexed_at,
-            error_message: project_metadata.error_message.clone(),
-            database_path,
-            parquet_directory,
+        self.register_project_internal(
+            workspace_folder_path,
+            &workspace_metadata,
+            project_path.to_string(),
+            project_metadata.project_hash.clone(),
+            project_metadata,
             repository,
-        })
+        )
+        .ok()
     }
 
     pub fn get_project_for_path(&self, project_path: &str) -> Option<ProjectInfo> {
@@ -377,32 +371,22 @@ impl WorkspaceManager {
             let workspace_folders = manifest.workspace_folders();
 
             for (workspace_folder_path, workspace_metadata) in workspace_folders {
-                let workspace_dir_name = &workspace_metadata.data_directory_name;
                 let _ = self.ensure_workspace_loaded(workspace_folder_path);
 
                 for (project_path, project_metadata) in &workspace_metadata.projects {
-                    let database_path = self
-                        .data_directory
-                        .project_database_path(workspace_dir_name, &project_metadata.project_hash);
-                    let parquet_directory = self.data_directory.project_parquet_directory(
-                        workspace_dir_name,
-                        &project_metadata.project_hash,
-                    );
-
                     if let Ok(repository) =
                         self.get_repository_for_project(workspace_folder_path, project_path)
                     {
-                        project_infos.push(ProjectInfo {
-                            project_path: project_path.clone(),
-                            workspace_folder_path: workspace_folder_path.clone(),
-                            project_hash: project_metadata.project_hash.clone(),
-                            status: project_metadata.status.clone(),
-                            last_indexed_at: project_metadata.last_indexed_at,
-                            error_message: project_metadata.error_message.clone(),
-                            database_path,
-                            parquet_directory,
+                        if let Ok(project_info) = self.register_project_internal(
+                            workspace_folder_path,
+                            workspace_metadata,
+                            project_path.clone(),
+                            project_metadata.project_hash.clone(),
+                            project_metadata,
                             repository,
-                        });
+                        ) {
+                            project_infos.push(project_info);
+                        }
                     }
                 }
             }
@@ -421,31 +405,22 @@ impl WorkspaceManager {
         };
 
         let mut project_infos = Vec::new();
-        let workspace_dir_name = &workspace_metadata.data_directory_name;
         let _ = self.ensure_workspace_loaded(workspace_folder_path);
 
         for (project_path, project_metadata) in &workspace_metadata.projects {
-            let database_path = self
-                .data_directory
-                .project_database_path(workspace_dir_name, &project_metadata.project_hash);
-            let parquet_directory = self
-                .data_directory
-                .project_parquet_directory(workspace_dir_name, &project_metadata.project_hash);
-
             if let Ok(repository) =
                 self.get_repository_for_project(workspace_folder_path, project_path)
             {
-                project_infos.push(ProjectInfo {
-                    project_path: project_path.clone(),
-                    workspace_folder_path: workspace_folder_path.to_string(),
-                    project_hash: project_metadata.project_hash.clone(),
-                    status: project_metadata.status.clone(),
-                    last_indexed_at: project_metadata.last_indexed_at,
-                    error_message: project_metadata.error_message.clone(),
-                    database_path,
-                    parquet_directory,
+                if let Ok(project_info) = self.register_project_internal(
+                    workspace_folder_path,
+                    &workspace_metadata,
+                    project_path.clone(),
+                    project_metadata.project_hash.clone(),
+                    project_metadata,
                     repository,
-                });
+                ) {
+                    project_infos.push(project_info);
+                }
             }
         }
 
