@@ -46,7 +46,7 @@ fn is_server_running() -> Result<Option<u16>> {
         .map_err(|e| anyhow::anyhow!("Could not parse port from file: {}", e))?;
 
     if TcpStream::connect_timeout(
-        &format!("127.0.0.1:{}", port).parse()?,
+        &format!("127.0.0.1:{port}").parse()?,
         Duration::from_millis(100),
     )
     .is_ok()
@@ -71,8 +71,7 @@ async fn main() -> anyhow::Result<()> {
         } => {
             if let Some(port) = is_server_running()? {
                 eprintln!(
-                    "Error: gkg server is running on port {}. Please stop it to run indexing.",
-                    port
+                    "Error: gkg server is running on port {port}. Please stop it to run indexing."
                 );
                 process::exit(1);
             }
@@ -87,7 +86,7 @@ async fn main() -> anyhow::Result<()> {
                     .init();
             }
 
-            run_client_indexer(workspace_path, threads, |msg| println!("{}", msg))
+            run_client_indexer(workspace_path, threads, |msg| println!("{msg}"))
         }
         Commands::Server => {
             let instance = SingleInstance::new(GKG_HTTP_SERVER)?;
@@ -96,7 +95,7 @@ async fn main() -> anyhow::Result<()> {
 
                 let lock_file_path = get_lock_file_path()?;
                 let mut file = fs::File::create(&lock_file_path)?;
-                write!(file, "{}", port)?;
+                write!(file, "{port}")?;
 
                 let server_info = ServerInfo { port };
                 println!("{}", serde_json::to_string(&server_info)?);

@@ -58,7 +58,7 @@ async fn load_workspace_handler(Json(payload): Json<WorkspacePathRequest>) -> im
         Err(e) => (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(StatusResponse {
-                status: format!("failed_to_load_workspace: {}", e),
+                status: format!("failed_to_load_workspace: {e}"),
             }),
         )
             .into_response(),
@@ -110,7 +110,7 @@ async fn index_handler(Json(payload): Json<IndexRequest>) -> impl IntoResponse {
         .map(|result: Result<String, BroadcastStreamRecvError>| {
             let progress = match result {
                 Ok(p) => p,
-                Err(e) => format!("Error receiving progress: {}", e),
+                Err(e) => format!("Error receiving progress: {e}"),
             };
             Event::default()
                 .json_data(IndexingProgressResponse { message: progress })
@@ -140,14 +140,14 @@ fn spawn_indexing_task(workspace_path: String, progress_tx: Option<broadcast::Se
         match task_result {
             Ok(Ok(())) => tracing::info!("Indexing completed successfully."),
             Ok(Err(e)) => {
-                let error_msg = format!("Indexing failed: {}", e);
+                let error_msg = format!("Indexing failed: {e}");
                 tracing::error!("{}", error_msg);
                 if let Some(tx) = progress_tx {
                     let _ = tx.send(error_msg);
                 }
             }
             Err(e) => {
-                let error_msg = format!("Indexing task panicked: {}", e);
+                let error_msg = format!("Indexing task panicked: {e}");
                 tracing::error!("{}", error_msg);
                 if let Some(tx) = progress_tx {
                     let _ = tx.send(error_msg);
