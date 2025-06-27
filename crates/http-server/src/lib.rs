@@ -3,6 +3,7 @@ use crate::api::{
     WorkspacePathRequest, WorkspaceResponse,
 };
 use anyhow::Result;
+use axum::http::HeaderValue;
 use axum::{
     http::StatusCode,
     response::{sse::Event, IntoResponse, Json, Sse},
@@ -176,8 +177,7 @@ async fn mcp_health_handler() -> Json<serde_json::Value> {
 }
 
 pub async fn run(port: u16) -> Result<()> {
-    // TODO: Use proper CORS policy to allow only localhost
-    /* let cors_layer = CorsLayer::new().allow_origin(tower_http::cors::AllowOrigin::predicate(
+    let cors_layer = CorsLayer::new().allow_origin(tower_http::cors::AllowOrigin::predicate(
         |origin: &HeaderValue, _| {
             if let Ok(origin_str) = origin.to_str() {
                 if let Ok(uri) = origin_str.parse::<http::Uri>() {
@@ -186,8 +186,7 @@ pub async fn run(port: u16) -> Result<()> {
             }
             false
         },
-    )); */
-    let cors_layer = CorsLayer::new().allow_origin(tower_http::cors::AllowOrigin::any());
+    ));
 
     let app = Router::new()
         .route(
