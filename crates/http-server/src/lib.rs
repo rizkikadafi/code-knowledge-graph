@@ -13,7 +13,7 @@ use axum::{
     routing::{get, post},
     Router,
 };
-use indexer::runner::run_indexing_core;
+use indexer::runner::run_client_indexer;
 use std::convert::Infallible;
 use std::net::{SocketAddr, TcpListener};
 use std::path::PathBuf;
@@ -153,12 +153,9 @@ async fn run_indexing_task(
             }
         };
 
-        run_indexing_core(
+        run_client_indexer(
             PathBuf::from(&workspace_path_clone),
             0,
-            output_path,
-            Some(db_path),
-            &progress_reporter,
         )
     })
     .await;
