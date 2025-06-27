@@ -3,6 +3,7 @@ mod cli;
 use crate::cli::{Commands, GkgCli, run_indexing};
 use anyhow::Result;
 use home::home_dir;
+use mcp::{MCP_LOCAL_FILE, MCP_NAME};
 use serde::{Deserialize, Serialize};
 use single_instance::SingleInstance;
 use std::collections::HashMap;
@@ -42,7 +43,7 @@ fn get_mcp_config_path() -> Result<PathBuf> {
     let home = home_dir().ok_or_else(|| anyhow::anyhow!("Could not find home directory"))?;
     let mcp_dir = home.join(".gitlab").join("duo");
     fs::create_dir_all(&mcp_dir)?;
-    Ok(mcp_dir.join("mcp.json"))
+    Ok(mcp_dir.join(MCP_LOCAL_FILE))
 }
 
 fn get_lock_file_path() -> Result<PathBuf> {
@@ -63,7 +64,7 @@ fn update_mcp_config(port: u16) -> Result<()> {
     };
 
     config.mcpServers.insert(
-        "knowledge-graph".to_string(),
+        MCP_NAME.to_string(),
         McpServer::Url {
             url: format!("http://localhost:{}/mcp", port),
         },
@@ -71,7 +72,7 @@ fn update_mcp_config(port: u16) -> Result<()> {
 
     let json = serde_json::to_string_pretty(&config)?;
     fs::write(&mcp_path, json)?;
-    
+
     Ok(())
 }
 
@@ -151,7 +152,7 @@ async fn main() -> anyhow::Result<()> {
             } else if let Some(port) = is_server_running()? {
                 // Update MCP configuration with existing server
                 update_mcp_config(port)?;
-                
+
                 let server_info = ServerInfo { port };
                 println!("{}", serde_json::to_string(&server_info)?);
                 Ok(())
