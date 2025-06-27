@@ -15,7 +15,7 @@ use crossbeam_channel::{bounded, Receiver, RecvTimeoutError, Sender};
 use gitalisk_core::repository::gitalisk_repository::{
     CoreGitaliskRepository, FileInfo, IterFileOptions,
 };
-use gitalisk_core::repository::gitalisk_repository::{StatusCode, FileStatus};
+use gitalisk_core::repository::gitalisk_repository::{FileStatus, StatusCode};
 use log::{debug, error, info, warn};
 use std::sync::Arc;
 use std::thread;
@@ -646,7 +646,9 @@ impl Repository {
             "MATCH (n:DefinitionNode) WHERE n.primary_file_path IN [{}] RETURN COUNT(n)",
             file_paths_str
         );
-        let mut definition_count_result = connection.query(&definition_count_query).expect("Failed to execute query");
+        let mut definition_count_result = connection
+            .query(&definition_count_query)
+            .expect("Failed to execute query");
         let definition_count: i64 = if let Some(row) = definition_count_result.next() {
             if let Value::Int64(count) = row[0] {
                 count
@@ -831,8 +833,10 @@ impl Repository {
         println!("added_definitions: {:?}", added_definitions);
         println!("removed_definitions: {:?}", removed_definitions);
 
-
-        let definition_count = self.definition_count(&file_to_definitions.keys().cloned().collect::<Vec<_>>(), &connection);
+        let definition_count = self.definition_count(
+            &file_to_definitions.keys().cloned().collect::<Vec<_>>(),
+            &connection,
+        );
         println!("definition_count: {:?}", definition_count);
 
         // Handle removed definitions first
@@ -910,7 +914,10 @@ impl Repository {
                     .collect::<Vec<_>>()
             );
 
-            let definition_count_after = self.definition_count(&file_to_definitions.keys().cloned().collect::<Vec<_>>(), &connection);
+            let definition_count_after = self.definition_count(
+                &file_to_definitions.keys().cloned().collect::<Vec<_>>(),
+                &connection,
+            );
             println!("definition_count_after: {:?}", definition_count_after);
         }
 

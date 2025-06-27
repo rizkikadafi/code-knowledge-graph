@@ -67,13 +67,13 @@ pub fn modify_test_repo(workspace_path: &Path, repo_name: &str) -> Result<(), st
     // 1. Modify existing file - add whitespace and a new method
     let base_model_path = repo_path.join("app/models/base_model.rb");
     let content = std::fs::read_to_string(&base_model_path)?;
-    
+
     // Insert the new method after the existing class methods (after self.create)
     let modified_content = content.replace(
         "  def self.create(attributes)\n    instance = new(attributes)\n    instance.save\n    instance\n  end",
         "  def self.create(attributes)\n    instance = new(attributes)\n    instance.save\n    instance\n  end\n\n  def self.find_by_attributes(attrs)\n    where(attrs)\n  end"
     );
-    
+
     // Add some whitespace at the top
     let modified_content = format!("\n\n{}", modified_content);
     std::fs::write(&base_model_path, modified_content)?;
@@ -101,7 +101,7 @@ end"#;
     );
     std::fs::write(user_model_path, modified_user_content)?;
 
-    //4. Delete a method 
+    //4. Delete a method
     let base_model_content = std::fs::read_to_string(&base_model_path)?;
     let modified_base_model = base_model_content.replace(
         r#"  def to_h
@@ -112,7 +112,7 @@ end"#;
   end
 
 "#,
-        ""
+        "",
     );
     std::fs::write(&base_model_path, modified_base_model)?;
 
