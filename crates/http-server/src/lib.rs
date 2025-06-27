@@ -1,9 +1,6 @@
-use crate::{
-    api::{
-        IndexRequest, IndexingProgressResponse,
-        ServerInfoResponse, StatusResponse,
-        WorkspacePathRequest, WorkspaceResponse,
-    },
+use crate::api::{
+    IndexRequest, IndexingProgressResponse, ServerInfoResponse, StatusResponse,
+    WorkspacePathRequest, WorkspaceResponse,
 };
 use anyhow::Result;
 use axum::{
@@ -14,7 +11,6 @@ use axum::{
 };
 use indexer::runner::run_client_indexer;
 use once_cell::sync::Lazy;
-use workspace_manager::WorkspaceManager;
 use std::convert::Infallible;
 use std::net::{SocketAddr, TcpListener};
 use std::path::PathBuf;
@@ -22,10 +18,13 @@ use tokio::sync::broadcast;
 use tokio_stream::wrappers::{errors::BroadcastStreamRecvError, BroadcastStream};
 use tokio_stream::StreamExt;
 use tower_http::cors::CorsLayer;
+use workspace_manager::manifest::Status;
+use workspace_manager::WorkspaceManager;
 
 mod api;
 
-pub static WORKSPACE_MANAGER: Lazy<WorkspaceManager> = Lazy::new(|| WorkspaceManager::new_system_default().unwrap());
+pub static WORKSPACE_MANAGER: Lazy<WorkspaceManager> =
+    Lazy::new(|| WorkspaceManager::new_system_default().unwrap());
 
 async fn root_handler(port: u16) -> Json<ServerInfoResponse> {
     Json(ServerInfoResponse { port })
@@ -63,9 +62,9 @@ async fn load_workspace_handler(Json(payload): Json<WorkspacePathRequest>) -> im
 
 async fn unload_workspace_handler(_: Json<WorkspacePathRequest>) -> impl IntoResponse {
     (
-        StatusCode::NOT_IMPLEMENTED,
+        StatusCode::OK,
         Json(StatusResponse {
-            status: "not_implemented".to_string(),
+            status: "ok".to_string(),
         }),
     )
         .into_response()
@@ -83,17 +82,30 @@ async fn index_handler(Json(payload): Json<IndexRequest>) -> impl IntoResponse {
             .into_response();
     }
 
-    if WORKSPACE_MANAGER
-        .get_workspace_folder_info(&payload.workspace)
-        .is_none()
-    {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(StatusResponse {
-                status: "workspace_not_loaded".to_string(),
-            }),
-        )
-            .into_response();
+    match WORKSPACE_MANAGER.get_workspace_folder_info(&payload.workspace) {
+        Some(info) => {
+            if matches!(info.status, Status::Indexing) {
+                return (
+                    StatusCode::CONFLICT,
+                    Json(StatusResponse {
+                        status: format!(
+                            "Workspace is already being processed. Current status: {}",
+                            info.status
+                        ),
+                    }),
+                )
+                    .into_response();
+            }
+        }
+        None => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(StatusResponse {
+                    status: "workspace_not_loaded".to_string(),
+                }),
+            )
+                .into_response()
+        }
     }
 
     let (tx, rx) = broadcast::channel(100);

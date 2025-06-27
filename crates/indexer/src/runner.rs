@@ -5,11 +5,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 use workspace_manager::WorkspaceManager;
 
-pub fn run_client_indexer<F>(
-    workspace_path: PathBuf,
-    threads: usize,
-    mut progress: F,
-) -> Result<()>
+pub fn run_client_indexer<F>(workspace_path: PathBuf, threads: usize, mut progress: F) -> Result<()>
 where
     F: FnMut(&str),
 {
@@ -164,7 +160,9 @@ where
                             "  🗄️ Database: Successfully loaded graph data into {db_path}"
                         ));
                     } else {
-                        progress(&format!("  ⚠️ Database: Failed to load graph data into {db_path}"));
+                        progress(&format!(
+                            "  ⚠️ Database: Failed to load graph data into {db_path}"
+                        ));
                     }
                 }
 
@@ -254,7 +252,10 @@ where
         "  • Workspace: {}",
         workspace_info.workspace_folder_path
     ));
-    progress(&format!("  • Total projects: {}", workspace_info.project_count));
+    progress(&format!(
+        "  • Total projects: {}",
+        workspace_info.project_count
+    ));
     progress(&format!("  • Status: {:?}", workspace_info.status));
 
     // Show data directory information
@@ -263,7 +264,10 @@ where
             "\n📁 Data directory: {}",
             data_info.root_path.display()
         ));
-        progress(&format!("  • Total size: {}", data_info.format_total_size()));
+        progress(&format!(
+            "  • Total size: {}",
+            data_info.format_total_size()
+        ));
         progress(&format!(
             "  • Workspace folders: {}",
             data_info.workspace_folder_count

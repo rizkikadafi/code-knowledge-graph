@@ -2,8 +2,8 @@ mod cli;
 
 use crate::cli::{Commands, GkgCli};
 use anyhow::Result;
-use indexer::runner::run_client_indexer;
 use home::home_dir;
+use indexer::runner::run_client_indexer;
 use serde::{Deserialize, Serialize};
 use single_instance::SingleInstance;
 use std::io::{Read, Write};
