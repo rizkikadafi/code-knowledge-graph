@@ -15,11 +15,11 @@ pub struct LocalStateService {
 
 impl LocalStateService {
     /// Create a new LocalStateService with the given manifest file path
-    pub fn new(manifest_path: impl Into<PathBuf>) -> Result<Self> {
+    pub fn new(manifest_path: impl Into<PathBuf>, framework_version: String) -> Result<Self> {
         let manifest_path = manifest_path.into();
         let service = Self {
             manifest_path,
-            manifest: Arc::new(RwLock::new(Manifest::new())),
+            manifest: Arc::new(RwLock::new(Manifest::new(framework_version))),
         };
 
         if service.manifest_path.exists() {
@@ -285,7 +285,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let manifest_path = temp_dir.path().join("test_manifest.json");
 
-        let service = LocalStateService::new(manifest_path.clone()).unwrap();
+        let service = LocalStateService::new(manifest_path.clone(), "0.1.0".to_string()).unwrap();
 
         assert!(manifest_path.exists());
         assert_eq!(service.get_workspace_folder_count(), 0);
@@ -295,7 +295,7 @@ mod tests {
     fn test_workspace_folder_operations() {
         let temp_dir = TempDir::new().unwrap();
         let manifest_path = temp_dir.path().join("test_manifest.json");
-        let service = LocalStateService::new(manifest_path).unwrap();
+        let service = LocalStateService::new(manifest_path, "0.1.0".to_string()).unwrap();
 
         let workspace_metadata = WorkspaceFolderMetadata::new("test_hash".to_string());
         let workspace_path = "/path/to/workspace".to_string();
@@ -319,7 +319,7 @@ mod tests {
     fn test_project_operations() {
         let temp_dir = TempDir::new().unwrap();
         let manifest_path = temp_dir.path().join("test_manifest.json");
-        let service = LocalStateService::new(manifest_path).unwrap();
+        let service = LocalStateService::new(manifest_path, "0.1.0".to_string()).unwrap();
 
         let workspace_metadata = WorkspaceFolderMetadata::new("workspace_hash".to_string());
         let workspace_path = "/path/to/workspace".to_string();
@@ -365,7 +365,8 @@ mod tests {
         let manifest_path = temp_dir.path().join("test_manifest.json");
 
         {
-            let service = LocalStateService::new(manifest_path.clone()).unwrap();
+            let service =
+                LocalStateService::new(manifest_path.clone(), "0.1.0".to_string()).unwrap();
             let workspace_metadata = WorkspaceFolderMetadata::new("test_hash".to_string());
             service
                 .add_workspace_folder("/test/workspace".to_string(), workspace_metadata)
@@ -373,9 +374,19 @@ mod tests {
         }
 
         {
-            let service = LocalStateService::new(manifest_path).unwrap();
+            let service =
+                LocalStateService::new(manifest_path.clone(), "0.1.0".to_string()).unwrap();
             assert_eq!(service.get_workspace_folder_count(), 1);
             assert!(service.has_workspace_folder("/test/workspace"));
+        }
+
+        {
+            let service =
+                LocalStateService::new(manifest_path.clone(), "0.1.0".to_string()).unwrap();
+            assert_eq!(
+                service.with_manifest(|manifest| manifest.framework_version.clone()),
+                "0.1.0".to_string()
+            );
         }
     }
 
@@ -383,7 +394,7 @@ mod tests {
     fn test_find_project() {
         let temp_dir = TempDir::new().unwrap();
         let manifest_path = temp_dir.path().join("test_manifest.json");
-        let service = LocalStateService::new(manifest_path).unwrap();
+        let service = LocalStateService::new(manifest_path, "0.1.0".to_string()).unwrap();
 
         let workspace_metadata = WorkspaceFolderMetadata::new("workspace_hash".to_string());
         let workspace_path = "/path/to/workspace".to_string();
@@ -407,7 +418,7 @@ mod tests {
     fn test_backup_and_restore() {
         let temp_dir = TempDir::new().unwrap();
         let manifest_path = temp_dir.path().join("test_manifest.json");
-        let service = LocalStateService::new(manifest_path).unwrap();
+        let service = LocalStateService::new(manifest_path, "0.1.0".to_string()).unwrap();
 
         let workspace_metadata = WorkspaceFolderMetadata::new("test_hash".to_string());
         service
