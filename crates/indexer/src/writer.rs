@@ -4,7 +4,7 @@ use crate::analysis::{
 };
 use anyhow::{Context, Result};
 use arrow::{
-    array::{Int32Array, Int64Array, StringArray, UInt32Array, UInt8Array},
+    array::{Int32Array, Int64Array, StringArray, UInt8Array, UInt32Array},
     datatypes::{DataType, Field, Schema},
     record_batch::RecordBatch,
 };
