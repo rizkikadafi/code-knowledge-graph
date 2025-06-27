@@ -4,6 +4,7 @@ use crate::{
         ListToolsResponse, ServerInfoResponse, StatusResponse, TextContent, ToolAnnotations,
         ToolDefinition, WorkspacePathRequest, WorkspaceResponse,
     },
+    mcp::{handle_mcp_request, handle_mcp_batch, get_available_tools},
     workspace::{Workspace, WORKSPACE_MANAGER},
 };
 use anyhow::Result;
@@ -24,10 +25,19 @@ use tokio_stream::StreamExt;
 use tower_http::cors::CorsLayer;
 
 mod api;
+mod mcp;
 mod workspace;
 
 async fn root_handler(port: u16) -> Json<ServerInfoResponse> {
     Json(ServerInfoResponse { port })
+}
+
+async fn health_handler() -> Json<serde_json::Value> {
+    Json(serde_json::json!({
+        "status": "healthy",
+        "service": "knowledge-graph-mcp-server",
+        "version": env!("CARGO_PKG_VERSION")
+    }))
 }
 
 async fn load_workspace_handler(Json(payload): Json<WorkspacePathRequest>) -> impl IntoResponse {
@@ -242,42 +252,8 @@ async fn index_handler(Json(payload): Json<IndexRequest>) -> impl IntoResponse {
 }
 
 async fn list_tools_handler() -> Json<ListToolsResponse> {
-    let neighbours_tool = ToolDefinition {
-        name: "knowledge-graph-neighbours".to_string(),
-        description: "Get neighbours for a fully qualified name (FQN).".to_string(),
-        input_schema: serde_json::json!({
-            "type": "object",
-            "properties": {
-                "fqn": { "type": "string" }
-            },
-            "required": ["fqn"]
-        }),
-        annotations: ToolAnnotations {
-            title: "Knowledge Graph Neighbours".to_string(),
-            read_only_hint: true,
-            open_world_hint: false,
-        },
-    };
-
-    let search_tool = ToolDefinition {
-        name: "knowledge-graph-search".to_string(),
-        description: "Search the knowledge graph.".to_string(),
-        input_schema: serde_json::json!({
-            "type": "object",
-            "properties": {
-                "query": { "type": "string" }
-            },
-            "required": ["query"]
-        }),
-        annotations: ToolAnnotations {
-            title: "Knowledge Graph Search".to_string(),
-            read_only_hint: true,
-            open_world_hint: false,
-        },
-    };
-
     Json(ListToolsResponse {
-        tools: vec![neighbours_tool, search_tool],
+        tools: get_available_tools(),
     })
 }
 
@@ -291,14 +267,18 @@ async fn call_tool_handler(
                 .get("fqn")
                 .and_then(|v| v.as_str())
                 .unwrap_or_default();
-            let dummy_neighbours = vec![
-                format!("neighbour.one.for.{}", fqn),
-                format!("neighbour.two.for.{}", fqn),
-            ];
+            let max_results = payload
+                .arguments
+                .get("max_results")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(10) as usize;
+            let neighbours = (1..=max_results.min(5))
+                .map(|i| format!("neighbour.{}.for.{}", i, fqn))
+                .collect::<Vec<_>>();
             let response = CallToolResponse {
                 content: vec![TextContent {
                     r#type: "text".to_string(),
-                    text: serde_json::to_string(&dummy_neighbours).unwrap(),
+                    text: serde_json::to_string(&neighbours).unwrap(),
                 }],
                 is_error: None,
             };
@@ -310,14 +290,87 @@ async fn call_tool_handler(
                 .get("query")
                 .and_then(|v| v.as_str())
                 .unwrap_or_default();
-            let dummy_results = vec![
-                format!("search.result.one.for.{}", query),
-                format!("search.result.two.for.{}", query),
-            ];
+            let entity_type = payload
+                .arguments
+                .get("type")
+                .and_then(|v| v.as_str())
+                .unwrap_or("all");
+            let max_results = payload
+                .arguments
+                .get("max_results")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(20) as usize;
+            let results = (1..=max_results.min(10))
+                .map(|i| format!("{}.result.{}.for.{}", entity_type, i, query))
+                .collect::<Vec<_>>();
             let response = CallToolResponse {
                 content: vec![TextContent {
                     r#type: "text".to_string(),
-                    text: serde_json::to_string(&dummy_results).unwrap(),
+                    text: serde_json::to_string(&results).unwrap(),
+                }],
+                is_error: None,
+            };
+            (StatusCode::OK, Json(response))
+        }
+        "knowledge-graph-entity-details" => {
+            let fqn = payload
+                .arguments
+                .get("fqn")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default();
+            let details = serde_json::json!({
+                "fqn": fqn,
+                "type": "class",
+                "properties": [
+                    {"name": "id", "type": "string"},
+                    {"name": "name", "type": "string"}
+                ],
+                "methods": [
+                    {"name": "save", "return_type": "void"},
+                    {"name": "delete", "return_type": "boolean"}
+                ],
+                "relationships": [
+                    {"type": "inherits_from", "target": "BaseModel"},
+                    {"type": "has_many", "target": "UserProfile"}
+                ]
+            });
+            let response = CallToolResponse {
+                content: vec![TextContent {
+                    r#type: "text".to_string(),
+                    text: serde_json::to_string(&details).unwrap(),
+                }],
+                is_error: None,
+            };
+            (StatusCode::OK, Json(response))
+        }
+        "knowledge-graph-dependency-path" => {
+            let source = payload
+                .arguments
+                .get("source")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default();
+            let target = payload
+                .arguments
+                .get("target")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default();
+            let max_path_length = payload
+                .arguments
+                .get("max_path_length")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(5) as usize;
+            let path = (1..=max_path_length.min(3))
+                .map(|i| format!("intermediate.node.{}", i))
+                .collect::<Vec<_>>();
+            let full_path = vec![source.to_string()]
+                .into_iter()
+                .chain(path.into_iter())
+                .chain(vec![target.to_string()])
+                .collect::<Vec<_>>();
+            let response = CallToolResponse {
+                content: vec![TextContent {
+                    r#type: "text".to_string(),
+                    text: serde_json::to_string(&full_path).unwrap(),
                 }],
                 is_error: None,
             };
@@ -336,7 +389,18 @@ async fn call_tool_handler(
     }
 }
 
+// MCP route handlers
+async fn mcp_handler(Json(payload): Json<crate::api::McpRequest>) -> Json<crate::api::McpResponse<serde_json::Value>> {
+    handle_mcp_request(payload).await
+}
+
+async fn mcp_batch_handler(Json(requests): Json<Vec<crate::api::McpRequest>>) -> Json<crate::api::McpBatchResponse> {
+    handle_mcp_batch(requests).await
+}
+
 pub async fn run(port: u16) -> Result<()> {
+    
+
     // TODO: Use proper CORS policy to allow only localhost
     /* let cors_layer = CorsLayer::new().allow_origin(tower_http::cors::AllowOrigin::predicate(
         |origin: &HeaderValue, _| {
@@ -358,11 +422,15 @@ pub async fn run(port: u16) -> Result<()> {
                 move || root_handler(shared_port)
             }),
         )
+        .route("/", post(mcp_handler))
         .route("/tool/list", get(list_tools_handler))
         .route("/tool", post(call_tool_handler))
         .route("/workspace/index", post(index_handler))
         .route("/workspace/load", post(load_workspace_handler))
         .route("/workspace/unload", post(unload_workspace_handler))
+        .route("/mcp", post(mcp_handler))
+        .route("/mcp/batch", post(mcp_batch_handler))
+        .route("/health", get(health_handler))
         .layer(cors_layer);
 
     let addr = SocketAddr::from(([127, 0, 0, 1], port));

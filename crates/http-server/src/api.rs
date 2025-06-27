@@ -31,7 +31,7 @@ pub struct IndexRequest {
     pub workspace: String,
 }
 
-// Tool-related structs based on Model Context Protocol
+// MCP-compliant tool-related structs
 
 /// A response containing a list of available tools.
 #[derive(serde::Serialize)]
@@ -93,4 +93,36 @@ pub struct TextContent {
     pub r#type: String,
     /// The text content.
     pub text: String,
+}
+
+// MCP-specific response structures
+#[derive(serde::Serialize)]
+pub struct McpResponse<T> {
+    pub jsonrpc: String,
+    pub id: Option<serde_json::Value>,
+    pub result: Option<T>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<McpError>,
+}
+
+#[derive(serde::Serialize)]
+pub struct McpError {
+    pub code: i32,
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data: Option<serde_json::Value>,
+}
+
+#[derive(serde::Deserialize)]
+pub struct McpRequest {
+    pub jsonrpc: String,
+    pub id: Option<serde_json::Value>,
+    pub method: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub params: Option<serde_json::Value>,
+}
+
+#[derive(serde::Serialize)]
+pub struct McpBatchResponse {
+    pub responses: Vec<McpResponse<serde_json::Value>>,
 }
