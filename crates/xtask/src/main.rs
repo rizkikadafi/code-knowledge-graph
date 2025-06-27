@@ -112,7 +112,7 @@ fn check_versions() -> anyhow::Result<()> {
         .trim()
         .to_string();
 
-    println!("Expected version: {}", expected_version);
+    println!("Expected version: {expected_version}");
 
     let mismatches = Mutex::new(false);
     let errors = Mutex::new(Vec::new());
@@ -152,6 +152,14 @@ fn check_versions() -> anyhow::Result<()> {
                         };
 
                         if let Some(package) = toml_value.get("package") {
+                            // don't check self
+                            if let Some(name_value) = package.get("name") {
+                                if let Some(name_str) = name_value.as_str() {
+                                    if name_str == "xtask" {
+                                        return ignore::WalkState::Continue;
+                                    }
+                                }
+                            }
                             if let Some(version_value) = package.get("version") {
                                 if let Some(version_str) = version_value.as_str() {
                                     if version_str != expected_version {
@@ -188,7 +196,7 @@ fn check_versions() -> anyhow::Result<()> {
     let collected_errors = errors.into_inner().unwrap();
     if !collected_errors.is_empty() {
         for err in collected_errors {
-            eprintln!("{:?}", err);
+            eprintln!("{err:?}");
         }
         return Err(anyhow!("Errors occurred during version check"));
     }
