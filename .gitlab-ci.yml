@@ -5,11 +5,12 @@ stages:
   
 variables:
   GLAB_VERSION: "1.55.0"
+  RUST_VERSION: "1.87.0"
 
 .rust-job-template:
   tags:
     - saas-linux-large-amd64
-  image: rust:latest
+  image: rust:${RUST_VERSION}
   needs: []
   before_script:
     - apt update && apt install -y build-essential cmake
@@ -51,7 +52,7 @@ rust-fmt-check:
 rust-lint-check:
   stage: test
   script:
-    - rustup component add clippy
+    - rustup component add --toolchain ${RUST_VERSION} clippy
     - cargo clippy --all-targets --all-features -- -D warnings  
   extends: .rust-job-template
 
