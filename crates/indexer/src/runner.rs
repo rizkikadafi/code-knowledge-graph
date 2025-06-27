@@ -93,11 +93,8 @@ pub fn run_client_indexer(workspace_path: PathBuf, threads: usize) -> Result<()>
         let parquet_directory = project_info.parquet_directory.to_string_lossy().to_string();
         let database_path = project_info.database_path.to_string_lossy().to_string();
 
-        println!(
-            "  📁 Parquet directory (workspace-managed): {}",
-            parquet_directory
-        );
-        println!("  🗄️ Database path (workspace-managed): {}", database_path);
+        println!("  📁 Parquet directory (workspace-managed): {parquet_directory}");
+        println!("  🗄️ Database path (workspace-managed): {database_path}");
 
         let indexer = RepositoryIndexer::new(repo_name.clone(), project_info.project_path.clone());
         let file_source = GitaliskFileSource::new(project_info.repository);
@@ -146,19 +143,16 @@ pub fn run_client_indexer(workspace_path: PathBuf, threads: usize) -> Result<()>
 
                 if let Some(ref db_path) = result.database_path {
                     if result.database_loaded {
-                        println!(
-                            "  🗄️ Database: Successfully loaded graph data into {}",
-                            db_path
-                        );
+                        println!("  🗄️ Database: Successfully loaded graph data into {db_path}");
                     } else {
-                        println!("  ⚠️ Database: Failed to load graph data into {}", db_path);
+                        println!("  ⚠️ Database: Failed to load graph data into {db_path}");
                     }
                 }
 
                 if !result.errors.is_empty() {
                     println!("  ⚠️ Errors encountered ({} total):", result.errors.len());
                     for (file_path, error_msg) in result.errors.iter().take(5) {
-                        println!("    • {}: {}", file_path, error_msg);
+                        println!("    • {file_path}: {error_msg}");
                     }
                     if result.errors.len() > 5 {
                         println!("    • ... and {} more errors", result.errors.len() - 5);
@@ -180,7 +174,7 @@ pub fn run_client_indexer(workspace_path: PathBuf, threads: usize) -> Result<()>
                 );
             }
             Err(e) => {
-                let error_msg = format!("Failed to index repository: {}", e);
+                let error_msg = format!("Failed to index repository: {e}");
 
                 workspace_manager
                     .mark_project_error(
@@ -190,32 +184,29 @@ pub fn run_client_indexer(workspace_path: PathBuf, threads: usize) -> Result<()>
                     )
                     .map_err(|e| anyhow::anyhow!("Failed to mark project error: {}", e))?;
 
-                eprintln!(
-                    "  ❌ Failed to index repository '{}': {}",
-                    repo_name, error_msg
-                );
+                eprintln!("  ❌ Failed to index repository '{repo_name}': {error_msg}");
                 continue;
             }
         }
     }
 
     let total_time = start_time.elapsed();
-    println!("\n🎉 Indexing completed in {:?}", total_time);
+    println!("\n🎉 Indexing completed in {total_time:?}");
     println!("📊 Summary:");
-    println!("  • Repositories processed: {}", repositories_processed);
-    println!("  • Files processed: {}", total_files_processed);
-    println!("  • Files skipped: {}", total_files_skipped);
-    println!("  • Files with errors: {}", total_files_errored);
+    println!("  • Repositories processed: {repositories_processed}");
+    println!("  • Files processed: {total_files_processed}");
+    println!("  • Files skipped: {total_files_skipped}");
+    println!("  • Files with errors: {total_files_errored}");
 
     if total_files_processed > 0 {
         let files_per_sec = total_files_processed as f64 / total_time.as_secs_f64();
-        println!("  • Processing rate: {:.1} files/second", files_per_sec);
+        println!("  • Processing rate: {files_per_sec:.1} files/second");
     }
 
     if !total_errors.is_empty() && total_errors.len() <= 10 {
         println!("  • Recent errors:");
         for (file_path, error_msg) in total_errors.iter().take(10) {
-            println!("    • {}: {}", file_path, error_msg);
+            println!("    • {file_path}: {error_msg}");
         }
         if total_errors.len() > 10 {
             println!("    • ... and {} more errors", total_errors.len() - 10);
