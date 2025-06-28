@@ -1,7 +1,7 @@
 [package]
 name = "gkg"
 version = "0.2.0"
-edition = "2024"
+edition = "2021"
 description = "GitLab Knowledge Graph CLI"
 
 [dependencies]
