@@ -26,6 +26,8 @@ use crate::stats::IndexingStats;
 use crate::writer::{WriterResult, WriterService};
 
 pub use crate::parsing::processor::{FileProcessingResult, ProcessingStats};
+use crate::database::utils::NodeIdGenerator;
+
 
 const DEFAULT_WORKER_THREADS: usize = 8;
 const WORK_QUEUE_CAPACITY: usize = 10000;
@@ -347,8 +349,10 @@ impl RepositoryIndexer {
         let writer_service = WriterService::new(output_directory)
             .map_err(|e| format!("Failed to create writer service: {e}"))?;
 
+        let mut node_id_generator = NodeIdGenerator::new();
+
         let writer_result = writer_service
-            .write_graph_data(&graph_data)
+            .write_graph_data(&graph_data, &mut node_id_generator)
             .map_err(|e| format!("Writing failed: {e}"))?;
 
         let analysis_duration = start_time.elapsed();
