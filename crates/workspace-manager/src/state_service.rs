@@ -352,9 +352,11 @@ mod tests {
             .remove_project(&workspace_path, &project_path)
             .unwrap();
         assert!(removed.is_some());
-        assert!(service
-            .get_project(&workspace_path, &project_path)
-            .is_none());
+        assert!(
+            service
+                .get_project(&workspace_path, &project_path)
+                .is_none()
+        );
     }
 
     #[test]
