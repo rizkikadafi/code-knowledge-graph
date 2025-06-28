@@ -74,10 +74,10 @@ pub mod state_service;
 pub mod workspace_manager;
 
 // Re-export main types for easier access
-pub use data_directory::{DataDirectory, WorkspaceFolderDataDirectoryInfo, format_bytes};
+pub use data_directory::{format_bytes, DataDirectory, WorkspaceFolderDataDirectoryInfo};
 pub use errors::{Result, WorkspaceManagerError};
 pub use manifest::{
-    Manifest, ProjectMetadata, Status, WorkspaceFolderMetadata, generate_path_hash,
+    generate_path_hash, Manifest, ProjectMetadata, Status, WorkspaceFolderMetadata,
 };
 pub use state_service::LocalStateService;
 pub use workspace_manager::{DiscoveryResult, ProjectInfo, WorkspaceFolderInfo, WorkspaceManager};

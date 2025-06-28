@@ -4,7 +4,7 @@ use super::{
 use crate::parsing::processor::FileProcessingResult;
 use parser_core::ruby::{
     definitions::RubyDefinitionInfo,
-    fqn::{RubyFqn, ruby_fqn_to_string},
+    fqn::{ruby_fqn_to_string, RubyFqn},
     types::RubyDefinitionType,
 };
 use std::collections::HashMap;

@@ -1,7 +1,7 @@
 use crate::analysis::{DefinitionNode, DirectoryNode, FileNode, GraphData};
 use anyhow::{Context, Result};
 use arrow::{
-    array::{Int32Array, Int64Array, StringArray, UInt8Array, UInt32Array},
+    array::{Int32Array, Int64Array, StringArray, UInt32Array, UInt8Array},
     datatypes::{DataType, Field, Schema},
     record_batch::RecordBatch,
 };

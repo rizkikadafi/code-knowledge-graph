@@ -220,8 +220,8 @@ impl DataDirectory {
         }
 
         use ignore::WalkBuilder;
-        use std::sync::Arc;
         use std::sync::atomic::{AtomicU64, Ordering};
+        use std::sync::Arc;
 
         let total_size = Arc::new(AtomicU64::new(0));
         let walker = WalkBuilder::new(dir)
@@ -429,26 +429,18 @@ mod tests {
             .ensure_project_directory(workspace_folder_name, project_name)
             .unwrap();
 
-        assert!(
-            data_dir
-                .workspace_folder_data_directory(workspace_folder_name)
-                .exists()
-        );
-        assert!(
-            data_dir
-                .project_directory(workspace_folder_name, project_name)
-                .exists()
-        );
-        assert!(
-            data_dir
-                .project_database_path(workspace_folder_name, project_name)
-                .exists()
-        );
-        assert!(
-            data_dir
-                .project_parquet_directory(workspace_folder_name, project_name)
-                .exists()
-        );
+        assert!(data_dir
+            .workspace_folder_data_directory(workspace_folder_name)
+            .exists());
+        assert!(data_dir
+            .project_directory(workspace_folder_name, project_name)
+            .exists());
+        assert!(data_dir
+            .project_database_path(workspace_folder_name, project_name)
+            .exists());
+        assert!(data_dir
+            .project_parquet_directory(workspace_folder_name, project_name)
+            .exists());
     }
 
     #[test]
@@ -502,20 +494,16 @@ mod tests {
         data_dir
             .ensure_workspace_folder_directory(workspace_name)
             .unwrap();
-        assert!(
-            data_dir
-                .workspace_folder_data_directory(workspace_name)
-                .exists()
-        );
+        assert!(data_dir
+            .workspace_folder_data_directory(workspace_name)
+            .exists());
 
         data_dir
             .remove_workspace_folder_directory(workspace_name)
             .unwrap();
-        assert!(
-            !data_dir
-                .workspace_folder_data_directory(workspace_name)
-                .exists()
-        );
+        assert!(!data_dir
+            .workspace_folder_data_directory(workspace_name)
+            .exists());
 
         data_dir
             .remove_workspace_folder_directory("non-existent")

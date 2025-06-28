@@ -318,11 +318,9 @@ mod tests {
         manifest.add_workspace_folder("/path/to/workspace".to_string(), workspace);
 
         assert_eq!(manifest.workspace_folder_count(), 1);
-        assert!(
-            manifest
-                .get_workspace_folder("/path/to/workspace")
-                .is_some()
-        );
+        assert!(manifest
+            .get_workspace_folder("/path/to/workspace")
+            .is_some());
 
         let all_projects = manifest.get_all_projects();
         assert_eq!(all_projects.len(), 1);

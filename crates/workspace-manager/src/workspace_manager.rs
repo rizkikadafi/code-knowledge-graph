@@ -1,6 +1,6 @@
 use crate::data_directory::DataDirectory;
 use crate::errors::{Result, WorkspaceManagerError};
-use crate::manifest::{ProjectMetadata, Status, WorkspaceFolderMetadata, generate_path_hash};
+use crate::manifest::{generate_path_hash, ProjectMetadata, Status, WorkspaceFolderMetadata};
 use crate::state_service::LocalStateService;
 use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
 use gitalisk_core::workspace_folder::gitalisk_workspace::CoreGitaliskWorkspaceFolder;

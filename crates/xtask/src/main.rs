@@ -5,7 +5,7 @@ extern crate clap;
 extern crate ignore;
 extern crate toml;
 
-use anyhow::{Context, anyhow};
+use anyhow::{anyhow, Context};
 use clap::{Parser, ValueEnum};
 use ignore::WalkBuilder;
 use std::sync::Mutex;
