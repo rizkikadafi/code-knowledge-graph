@@ -22,6 +22,7 @@ uuid = { workspace = true, features = ["v4"] }
 axum-embed = { workspace = true }
 rust-embed = { workspace = true }
 tracing-subscriber = { workspace = true }
+chrono = { workspace = true }
 
 [[bin]]
 name = "dev"

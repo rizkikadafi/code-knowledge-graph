@@ -15,10 +15,46 @@ export interface IndexProgress {
   timestamp?: string
 }
 
+export interface IndexingProgressResponse {
+  message: string
+}
+
 export interface IndexStreamCallbacks {
   onProgress?: (progress: IndexProgress) => void
   onError?: (error: Error) => void
   onComplete?: () => void
+}
+
+export interface DeleteWorkspaceRequest {
+  workspace_folder: string
+}
+
+export interface DeleteWorkspaceResponse {
+  success: boolean
+  message: string
+}
+
+export interface ProjectResponse {
+  project_path: string
+  project_hash: string
+  status: string
+  last_indexed_at: string | null
+  error_message: string | null
+  database_path: string
+  parquet_directory: string
+}
+
+export interface WorkspaceFolderResponse {
+  workspace_folder_path: string
+  data_directory_name: string
+  status: string
+  last_indexed_at: string | null
+  project_count: number
+  projects: ProjectResponse[]
+}
+
+export interface WorkspaceListResponse {
+  workspaces: WorkspaceFolderResponse[]
 }
 
 export interface LoadWorkspaceRequest {

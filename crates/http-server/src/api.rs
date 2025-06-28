@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use chrono::{DateTime, Utc};
 
 #[derive(Serialize)]
 pub struct ServerInfoResponse {
@@ -18,4 +19,41 @@ pub struct IndexingProgressResponse {
 #[derive(Deserialize)]
 pub struct IndexRequest {
     pub workspace_folder: String,
+}
+
+#[derive(Deserialize)]
+pub struct DeleteWorkspaceRequest {
+    pub workspace_folder: String,
+}
+
+#[derive(Serialize)]
+pub struct ProjectResponse {
+    pub project_path: String,
+    pub project_hash: String,
+    pub status: String,
+    pub last_indexed_at: Option<DateTime<Utc>>,
+    pub error_message: Option<String>,
+    pub database_path: String,
+    pub parquet_directory: String,
+}
+
+#[derive(Serialize)]
+pub struct WorkspaceFolderResponse {
+    pub workspace_folder_path: String,
+    pub data_directory_name: String,
+    pub status: String,
+    pub last_indexed_at: Option<DateTime<Utc>>,
+    pub project_count: usize,
+    pub projects: Vec<ProjectResponse>,
+}
+
+#[derive(Serialize)]
+pub struct WorkspaceListResponse {
+    pub workspaces: Vec<WorkspaceFolderResponse>,
+}
+
+#[derive(Serialize)]
+pub struct DeleteWorkspaceResponse {
+    pub success: bool,
+    pub message: String,
 }

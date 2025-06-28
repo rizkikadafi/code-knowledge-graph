@@ -5,6 +5,10 @@ import type {
   IndexProgress,
   IndexStreamCallbacks,
   HealthStatus,
+  WorkspaceListResponse,
+  DeleteWorkspaceRequest,
+  DeleteWorkspaceResponse,
+  IndexingProgressResponse,
 } from './types'
 
 class ApiError extends Error {
@@ -60,6 +64,17 @@ class ApiClient {
     return this.request<ServerInfo>('/info')
   }
 
+  async getWorkspaces(): Promise<WorkspaceListResponse> {
+    return this.request<WorkspaceListResponse>('/workspace/list')
+  }
+
+  async deleteWorkspace(data: DeleteWorkspaceRequest): Promise<DeleteWorkspaceResponse> {
+    return this.request<DeleteWorkspaceResponse>('/workspace/delete', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+  }
+
   async indexWorkspaceStream(
     data: IndexRequest,
     callbacks: IndexStreamCallbacks = {}
@@ -87,15 +102,14 @@ class ApiClient {
     const parser = createParser({
       onEvent: (event: EventSourceMessage) => {
         try {
-          console.log('event', event)
-          if (event.event === 'progress' && event.data) {
-            const progress: IndexProgress = JSON.parse(event.data)
+          if (event.data) {
+            const progressData: IndexingProgressResponse = JSON.parse(event.data)
+            const progress: IndexProgress = {
+              phase: 'indexing',
+              message: progressData.message,
+              timestamp: new Date().toISOString(),
+            }
             callbacks.onProgress?.(progress)
-          } else if (event.event === 'complete') {
-            callbacks.onComplete?.()
-          } else if (event.event === 'error' && event.data) {
-            const errorData = JSON.parse(event.data)
-            callbacks.onError?.(new Error(errorData.message || 'Index error'))
           }
         } catch (error) {
           callbacks.onError?.(error as Error)
@@ -116,9 +130,8 @@ class ApiClient {
     try {
       while (true) {
         const { done, value } = await reader.read()
-        console.log('done', done)
-        console.log('value', value)
         if (done) {
+          callbacks.onComplete?.()
           break
         }
 
@@ -131,7 +144,7 @@ class ApiClient {
   }
 
   async getHealth(): Promise<HealthStatus> {
-    return this.request<HealthStatus>('/mcp/health')
+    return this.request<HealthStatus>('/health')
   }
 }
 

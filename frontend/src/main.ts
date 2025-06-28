@@ -1,13 +1,17 @@
 import { createApp } from 'vue'
-import { VueQueryPlugin } from '@tanstack/vue-query'
-import { queryClient } from '@/lib/query'
+import { VueQueryPlugin, QueryClient } from '@tanstack/vue-query'
 import './style.css'
 import App from './App.vue'
 
-const app = createApp(App)
-
-app.use(VueQueryPlugin, {
-  queryClient,
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 2,
+      staleTime: 30000,
+    },
+  },
 })
 
+const app = createApp(App)
+app.use(VueQueryPlugin, { queryClient })
 app.mount('#app')

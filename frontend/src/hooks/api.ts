@@ -1,9 +1,10 @@
-import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { useQuery, useQueryClient, useMutation } from '@tanstack/vue-query'
 import { ref } from 'vue'
 import { apiClient } from '@/api/client'
-import type {
-  IndexRequest,
-  IndexProgress,
+import type { 
+  IndexRequest, 
+  IndexProgress, 
+  DeleteWorkspaceRequest,
 } from '@/api/types'
 
 export const useServerInfo = () => {
@@ -12,6 +13,24 @@ export const useServerInfo = () => {
     queryFn: () => apiClient.getServerInfo(),
     staleTime: 5 * 60 * 1000, // 5 minutes
     retry: 3,
+  })
+}
+
+export const useWorkspaces = () => {
+  return useQuery({
+    queryKey: ['workspaces'],
+    queryFn: () => apiClient.getWorkspaces(),
+  })
+}
+
+export const useDeleteWorkspace = () => {
+  const queryClient = useQueryClient()
+  
+  return useMutation({
+    mutationFn: (data: DeleteWorkspaceRequest) => apiClient.deleteWorkspace(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['workspaces'] })
+    },
   })
 }
 
@@ -50,7 +69,7 @@ export const useIndexWorkspace = () => {
         },
         onComplete: () => {
           isIndexing.value = false
-          queryClient.invalidateQueries({ queryKey: ['workspace'] })
+          queryClient.invalidateQueries({ queryKey: ['workspaces'] })
         },
       })
     } catch (err) {

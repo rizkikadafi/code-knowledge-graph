@@ -1,5 +1,7 @@
 use crate::api::{
     IndexRequest, IndexingProgressResponse, ServerInfoResponse, StatusResponse,
+    DeleteWorkspaceRequest, WorkspaceListResponse, WorkspaceFolderResponse, 
+    ProjectResponse, DeleteWorkspaceResponse,
 };
 use anyhow::Result;
 use axum::http::HeaderValue;
@@ -138,7 +140,114 @@ fn spawn_indexing_task(workspace_path: String, progress_tx: Option<broadcast::Se
     });
 }
 
-// MCP route handlers
+async fn list_workspaces_handler() -> impl IntoResponse {
+    let workspace_folders = WORKSPACE_MANAGER.list_workspace_folders();
+    
+    let mut workspace_responses = Vec::with_capacity(workspace_folders.len());
+
+    let mut workspace_tasks = Vec::with_capacity(workspace_folders.len());
+    
+    for workspace_folder in workspace_folders {
+        let workspace_folder_path = workspace_folder.workspace_folder_path.clone();
+        let workspace_folder_clone = workspace_folder.clone();
+        
+        let task = tokio::spawn(async move {
+            let projects = load_workspace_projects_efficiently(&workspace_folder_path).await;
+            
+            let mut project_responses = Vec::with_capacity(projects.len());
+
+            for project in projects {
+                project_responses.push(ProjectResponse {
+                    project_path: project.project_path,
+                    project_hash: project.project_hash,
+                    status: project.status.to_string(),
+                    last_indexed_at: project.last_indexed_at,
+                    error_message: project.error_message,
+                    database_path: project.database_path.to_string_lossy().into_owned(),
+                    parquet_directory: project.parquet_directory.to_string_lossy().into_owned(),
+                });
+            }
+
+            WorkspaceFolderResponse {
+                workspace_folder_path: workspace_folder_clone.workspace_folder_path,
+                data_directory_name: workspace_folder_clone.data_directory_name,
+                status: workspace_folder_clone.status.to_string(),
+                last_indexed_at: workspace_folder_clone.last_indexed_at,
+                project_count: workspace_folder_clone.project_count,
+                projects: project_responses,
+            }
+        });
+        
+        workspace_tasks.push(task);
+    }
+
+    for task in workspace_tasks {
+        if let Ok(workspace_response) = task.await {
+            workspace_responses.push(workspace_response);
+        }
+    }
+
+    Json(WorkspaceListResponse {
+        workspaces: workspace_responses,
+    }).into_response()
+}
+
+async fn load_workspace_projects_efficiently(workspace_folder_path: &str) -> Vec<workspace_manager::ProjectInfo> {
+    let workspace_path = workspace_folder_path.to_string();
+    
+    match tokio::task::spawn_blocking(move || {
+        WORKSPACE_MANAGER.list_projects_in_workspace(&workspace_path)
+    }).await {
+        Ok(projects) => projects,
+        Err(_) => Vec::new(),
+    }
+}
+
+async fn delete_workspace_handler(Json(payload): Json<DeleteWorkspaceRequest>) -> impl IntoResponse {
+    let workspace_path = &payload.workspace_folder;
+    
+    if WORKSPACE_MANAGER.get_workspace_folder_info(workspace_path).is_none() {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(DeleteWorkspaceResponse {
+                success: false,
+                message: format!("Workspace not found: {}", workspace_path),
+            }),
+        ).into_response();
+    }
+
+    match WORKSPACE_MANAGER.remove_workspace_folder(workspace_path) {
+        Ok(true) => {
+            (
+                StatusCode::OK,
+                Json(DeleteWorkspaceResponse {
+                    success: true,
+                    message: format!("Successfully removed workspace: {}", workspace_path),
+                }),
+            ).into_response()
+        }
+        Ok(false) => {
+            (
+                StatusCode::NOT_FOUND,
+                Json(DeleteWorkspaceResponse {
+                    success: false,
+                    message: format!("Workspace not found: {}", workspace_path),
+                }),
+            ).into_response()
+        }
+        Err(e) => {
+            tracing::error!("Failed to remove workspace {}: {}", workspace_path, e);
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(DeleteWorkspaceResponse {
+                    success: false,
+                    message: format!("Failed to remove workspace: {}", e),
+                }),
+            ).into_response()
+        }
+    }
+}
+
 async fn mcp_handler(Json(payload): Json<McpRequest>) -> Json<McpResponse<serde_json::Value>> {
     Json(handle_mcp_request(payload))
 }
@@ -178,6 +287,8 @@ pub async fn run(port: u16) -> Result<()> {
             }),
         )
         .route("/workspace/index", post(index_handler))
+        .route("/workspace/list", get(list_workspaces_handler))
+        .route("/workspace/delete", post(delete_workspace_handler))
         .route("/mcp", post(mcp_handler))
         .route("/mcp/batch", post(mcp_batch_handler))
         .route("/mcp/health", get(mcp_health_handler));
