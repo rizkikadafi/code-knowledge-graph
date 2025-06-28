@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import ServerStatus from '@/components/ServerStatus.vue'
 import WorkspaceManager from '@/components/WorkspaceManager.vue'
-import McpExplorer from '@/components/McpExplorer.vue'
 </script>
 
 <template>

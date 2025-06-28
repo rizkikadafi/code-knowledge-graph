@@ -4,12 +4,6 @@ import type {
   IndexRequest,
   IndexProgress,
   IndexStreamCallbacks,
-  LoadWorkspaceRequest,
-  WorkspaceData,
-  McpRequest,
-  McpResponse,
-  McpBatchRequest,
-  McpBatchResponse,
   HealthStatus,
 } from './types'
 
@@ -93,6 +87,7 @@ class ApiClient {
     const parser = createParser({
       onEvent: (event: EventSourceMessage) => {
         try {
+          console.log('event', event)
           if (event.event === 'progress' && event.data) {
             const progress: IndexProgress = JSON.parse(event.data)
             callbacks.onProgress?.(progress)
@@ -121,7 +116,8 @@ class ApiClient {
     try {
       while (true) {
         const { done, value } = await reader.read()
-        
+        console.log('done', done)
+        console.log('value', value)
         if (done) {
           break
         }
@@ -132,27 +128,6 @@ class ApiClient {
     } finally {
       reader.releaseLock()
     }
-  }
-
-  async loadWorkspace(data: LoadWorkspaceRequest): Promise<WorkspaceData> {
-    return this.request<WorkspaceData>('/workspace/load', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    })
-  }
-
-  async mcpCall(data: McpRequest): Promise<McpResponse> {
-    return this.request<McpResponse>('/mcp', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    })
-  }
-
-  async mcpBatch(data: McpBatchRequest): Promise<McpBatchResponse> {
-    return this.request<McpBatchResponse>('/mcp/batch', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    })
   }
 
   async getHealth(): Promise<HealthStatus> {

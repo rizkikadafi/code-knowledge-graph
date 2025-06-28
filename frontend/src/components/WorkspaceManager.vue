@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { useLoadWorkspace, useIndexWorkspace } from '@/hooks/api'
+import { useIndexWorkspace } from '@/hooks/api'
 import { Button } from '@/components/ui/button'
 import type { WorkspaceData } from '@/api/types'
 
@@ -8,7 +8,6 @@ const workspacePath = ref('')
 const projectName = ref('')
 const workspaceData = ref<WorkspaceData | null>(null)
 
-const { mutate: loadWorkspace, isPending: isLoadingWorkspace, error: loadError } = useLoadWorkspace()
 const { 
   startIndexing, 
   stopIndexing, 
@@ -18,21 +17,8 @@ const {
   progressHistory 
 } = useIndexWorkspace()
 
-const canLoad = computed(() => workspacePath.value.trim() && !isLoadingWorkspace.value)
 const canIndex = computed(() => workspacePath.value.trim() && !isIndexing.value)
 
-const handleLoadWorkspace = () => {
-  if (!canLoad.value) return
-  
-  loadWorkspace(
-    { workspace_folder: workspacePath.value.trim() },
-    {
-      onSuccess: (data) => {
-        workspaceData.value = data
-      },
-    }
-  )
-}
 
 const handleIndexWorkspace = async () => {
   if (!canIndex.value) return
@@ -98,13 +84,6 @@ const getProgressPercentage = (current?: number, total?: number) => {
     </div>
     
     <div class="flex gap-2">
-      <Button 
-        @click="handleLoadWorkspace" 
-        :disabled="!canLoad"
-        :class="{ 'opacity-50': isLoadingWorkspace }"
-      >
-        {{ isLoadingWorkspace ? 'Loading...' : 'Load Workspace' }}
-      </Button>
       
       <Button 
         v-if="!isIndexing"
@@ -186,10 +165,6 @@ const getProgressPercentage = (current?: number, total?: number) => {
           </div>
         </div>
       </details>
-    </div>
-    
-    <div v-if="loadError" class="text-sm text-red-600">
-      Load error: {{ loadError.message }}
     </div>
     
     <div v-if="indexError" class="text-sm text-red-600">

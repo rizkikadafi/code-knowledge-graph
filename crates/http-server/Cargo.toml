@@ -21,3 +21,8 @@ tracing = { workspace = true }
 uuid = { workspace = true, features = ["v4"] } 
 axum-embed = { workspace = true }
 rust-embed = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[[bin]]
+name = "dev"
+path = "src/bin/dev.rs"
