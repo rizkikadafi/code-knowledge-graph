@@ -22,6 +22,12 @@ pub struct IndexRequest {
 }
 
 #[derive(Deserialize)]
+pub struct IndexProjectRequest {
+    pub workspace_folder: String,
+    pub project_path: String,
+}
+
+#[derive(Deserialize)]
 pub struct DeleteWorkspaceRequest {
     pub workspace_folder: String,
 }

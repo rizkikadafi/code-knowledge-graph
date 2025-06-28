@@ -3,7 +3,8 @@ mod cli;
 use crate::cli::{Commands, GkgCli};
 use anyhow::Result;
 use home::home_dir;
-use indexer::runner::run_client_indexer;
+use indexer::indexer::IndexingConfig;
+use indexer::runner::run_workspace_indexer;
 use mcp::{MCP_LOCAL_FILE, MCP_NAME};
 use serde::{Deserialize, Serialize};
 use single_instance::SingleInstance;
@@ -13,6 +14,7 @@ use std::net::TcpStream;
 use std::path::PathBuf;
 use std::time::Duration;
 use std::{fs, process, vec::Vec};
+use workspace_manager::WorkspaceManager;
 
 const GKG_HTTP_SERVER: &str = "gkg-http-server";
 
@@ -124,47 +126,33 @@ async fn main() -> anyhow::Result<()> {
                 process::exit(1);
             }
             init_logging(verbose);
-            run_client_indexer(workspace_path, threads, |msg| println!("{msg}"))
+            
+            let workspace_manager = WorkspaceManager::new_system_default()
+                .map_err(|e| anyhow::anyhow!("Failed to create workspace manager: {}", e))?;
+            
+            let config = IndexingConfig {
+                worker_threads: threads,
+                max_file_size: 5_000_000,
+                respect_gitignore: true,
+            };
+            
+            run_workspace_indexer(&workspace_manager, workspace_path, &config, |msg| println!("{msg}")).map(|_| ())
         }
         Commands::Server { register_mcp } => {
-            let instance = SingleInstance::new(GKG_HTTP_SERVER)?;
-            if instance.is_single() {
-                let port = http_server::find_unused_port()?;
-
-                let lock_file_path = get_lock_file_path()?;
-                let mut file = fs::File::create(&lock_file_path)?;
-                write!(file, "{port}")?;
-
-                // Update MCP configuration with the new server only if flag is provided
-                if register_mcp {
-                    update_mcp_config(port)?;
-                }
-
-                let server_info = ServerInfo { port };
-                println!("{}", serde_json::to_string(&server_info)?);
-
-                let l_file = lock_file_path.clone();
-                ctrlc::set_handler(move || {
-                    let _ = fs::remove_file(&l_file);
-                    process::exit(0);
-                })?;
-
-                http_server::run(port).await
-            } else if let Some(port) = is_server_running()? {
-                // Update MCP configuration with existing server only if flag is provided
-                if register_mcp {
-                    update_mcp_config(port)?;
-                }
-
-                let server_info = ServerInfo { port };
-                println!("{}", serde_json::to_string(&server_info)?);
-                Ok(())
-            } else {
-                eprintln!(
-                    "gkg server is in an inconsistent state. Please remove ~/.gkg/gkg-server.lock and try again."
-                );
+            if let Err(e) = ensure_single_instance() {
+                eprintln!("Error: {e}");
                 process::exit(1);
             }
+
+            let workspace_manager = WorkspaceManager::new_system_default()
+                .map_err(|e| anyhow::anyhow!("Failed to create workspace manager: {}", e))?;
+
+            let port = find_or_start_server(workspace_manager, register_mcp).await?;
+            println!("✅ Server is running on port {port}");
+            println!("🌐 Open http://localhost:{port} in your browser");
+
+            wait_for_shutdown().await;
+            Ok(())
         }
     }
 }
@@ -182,4 +170,61 @@ fn init_logging(verbose: bool) {
         .init();
 
     println!("Logging level set to: {log_level}");
+}
+
+fn ensure_single_instance() -> Result<()> {
+    let instance = SingleInstance::new(GKG_HTTP_SERVER)?;
+    if !instance.is_single() {
+        return Err(anyhow::anyhow!("Another gkg server instance is already running"));
+    }
+    Ok(())
+}
+
+async fn find_or_start_server(workspace_manager: WorkspaceManager, register_mcp: bool) -> Result<u16> {
+    if let Some(port) = is_server_running()? {
+        println!("✅ Server already running on port {}", port);
+        
+        // Update MCP configuration with existing server if flag is provided
+        if register_mcp {
+            update_mcp_config(port)?;
+            println!("✅ Registered gkg server (port {}) with MCP", port);
+        }
+        
+        return Ok(port);
+    }
+
+    let port = http_server::find_unused_port()?;
+    
+    let lock_file_path = get_lock_file_path()?;
+    let mut file = fs::File::create(&lock_file_path)?;
+    write!(file, "{port}")?;
+
+    // Update MCP configuration with the new server if flag is provided
+    if register_mcp {
+        update_mcp_config(port)?;
+        println!("✅ Registered gkg server (port {}) with MCP", port);
+    }
+
+    let server_info = ServerInfo { port };
+    println!("{}", serde_json::to_string(&server_info)?);
+
+    let l_file = lock_file_path.clone();
+    ctrlc::set_handler(move || {
+        let _ = fs::remove_file(&l_file);
+        process::exit(0);
+    })?;
+
+    tokio::spawn(async move {
+        if let Err(e) = http_server::run_with_workspace_manager(port, workspace_manager).await {
+            eprintln!("Server error: {}", e);
+            process::exit(1);
+        }
+    });
+
+    println!("🚀 Started new server on port {}", port);
+    Ok(port)
+}
+
+async fn wait_for_shutdown() {
+    tokio::signal::ctrl_c().await.expect("Failed to listen for ctrl+c");
 }

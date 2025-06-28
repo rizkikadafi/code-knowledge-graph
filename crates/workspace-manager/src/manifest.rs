@@ -130,12 +130,37 @@ impl WorkspaceFolderMetadata {
     pub fn update_status_from_projects(&mut self) {
         if self.projects.is_empty() {
             self.status = Status::Pending;
+            self.last_indexed_at = None;
             return;
         }
 
-        let has_error = self.projects.values().any(|p| p.status == Status::Error);
-        let has_indexing = self.projects.values().any(|p| p.status == Status::Indexing);
-        let all_indexed = self.projects.values().all(|p| p.status == Status::Indexed);
+        let mut latest_indexed_at: Option<DateTime<Utc>> = None;
+        let mut has_error = false;
+        let mut has_indexing = false;
+        let mut all_indexed = true;
+
+        // First pass: collect all information
+        for project in self.projects.values() {
+            match project.status {
+                Status::Error => has_error = true,
+                Status::Indexing => has_indexing = true,
+                Status::Pending => all_indexed = false,
+                Status::Indexed => {} // already true by default
+            }
+
+            // Collect timestamps from all projects that have been indexed
+            if let Some(indexed_at) = project.last_indexed_at {
+                match latest_indexed_at {
+                    Some(latest) if indexed_at > latest => {
+                        latest_indexed_at = Some(indexed_at);
+                    }
+                    None => {
+                        latest_indexed_at = Some(indexed_at);
+                    }
+                    _ => {} // current latest is still the latest
+                }
+            }
+        }
 
         self.status = if has_error {
             Status::Error
@@ -146,6 +171,8 @@ impl WorkspaceFolderMetadata {
         } else {
             Status::Pending
         };
+
+        self.last_indexed_at = latest_indexed_at;
     }
 }
 
@@ -264,6 +291,7 @@ pub fn generate_path_hash(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::{Duration, Utc};
 
     #[test]
     fn test_project_metadata_lifecycle() {
@@ -282,6 +310,109 @@ mod tests {
         project = project.with_error("Test error".to_string());
         assert_eq!(project.status, Status::Error);
         assert_eq!(project.error_message, Some("Test error".to_string()));
+    }
+
+    #[test]
+    fn test_workspace_status_aggregation_single_project() {
+        let mut workspace = WorkspaceFolderMetadata::new("workspace_hash".to_string());
+        
+        // Empty workspace should be pending
+        workspace.update_status_from_projects();
+        assert_eq!(workspace.status, Status::Pending);
+        assert!(workspace.last_indexed_at.is_none());
+
+        // Add pending project
+        let project = ProjectMetadata::new("project_hash".to_string());
+        workspace.add_project("/path/to/project".to_string(), project);
+        workspace.update_status_from_projects();
+        assert_eq!(workspace.status, Status::Pending);
+        assert!(workspace.last_indexed_at.is_none());
+
+        // Mark project as indexing
+        workspace.get_project_mut("/path/to/project").unwrap().status = Status::Indexing;
+        workspace.update_status_from_projects();
+        assert_eq!(workspace.status, Status::Indexing);
+        assert!(workspace.last_indexed_at.is_none());
+
+        // Mark project as indexed
+        let now = Utc::now();
+        let project = workspace.get_project_mut("/path/to/project").unwrap();
+        project.status = Status::Indexed;
+        project.last_indexed_at = Some(now);
+        workspace.update_status_from_projects();
+        assert_eq!(workspace.status, Status::Indexed);
+        assert_eq!(workspace.last_indexed_at, Some(now));
+
+        // Mark project as error
+        workspace.get_project_mut("/path/to/project").unwrap().status = Status::Error;
+        workspace.update_status_from_projects();
+        assert_eq!(workspace.status, Status::Error);
+        assert_eq!(workspace.last_indexed_at, Some(now)); // Should keep the timestamp
+    }
+
+    #[test]
+    fn test_workspace_status_aggregation_multiple_projects() {
+        let mut workspace = WorkspaceFolderMetadata::new("workspace_hash".to_string());
+        
+        let now = Utc::now();
+        let earlier = now - Duration::hours(1);
+        let later = now + Duration::hours(1);
+
+        // Add multiple projects with different states and timestamps
+        let mut project1 = ProjectMetadata::new("project1_hash".to_string());
+        project1.status = Status::Indexed;
+        project1.last_indexed_at = Some(earlier);
+        
+        let mut project2 = ProjectMetadata::new("project2_hash".to_string());
+        project2.status = Status::Indexed;
+        project2.last_indexed_at = Some(later);
+        
+        let project3 = ProjectMetadata::new("project3_hash".to_string());
+        // project3 remains pending
+        
+        workspace.add_project("/path/to/project1".to_string(), project1);
+        workspace.add_project("/path/to/project2".to_string(), project2);
+        workspace.add_project("/path/to/project3".to_string(), project3);
+        
+        workspace.update_status_from_projects();
+        
+        // Should be pending because project3 is pending
+        assert_eq!(workspace.status, Status::Pending);
+        // Should use the latest timestamp (later)
+        assert_eq!(workspace.last_indexed_at, Some(later));
+
+        // Mark project3 as indexed
+        let project3 = workspace.get_project_mut("/path/to/project3").unwrap();
+        project3.status = Status::Indexed;
+        project3.last_indexed_at = Some(now);
+        workspace.update_status_from_projects();
+        
+        // Now all are indexed
+        assert_eq!(workspace.status, Status::Indexed);
+        // Should still use the latest timestamp (later)
+        assert_eq!(workspace.last_indexed_at, Some(later));
+
+        // Add an indexing project
+        let project4 = ProjectMetadata::new("project4_hash".to_string());
+        let project4 = project4.mark_indexing();
+        workspace.add_project("/path/to/project4".to_string(), project4);
+        workspace.update_status_from_projects();
+        
+        // Should be indexing because project4 is indexing
+        assert_eq!(workspace.status, Status::Indexing);
+        // Should still keep the latest indexed timestamp
+        assert_eq!(workspace.last_indexed_at, Some(later));
+
+        // Add an error project
+        let project5 = ProjectMetadata::new("project5_hash".to_string());
+        let project5 = project5.with_error("Test error".to_string());
+        workspace.add_project("/path/to/project5".to_string(), project5);
+        workspace.update_status_from_projects();
+        
+        // Should be error because project5 has error (highest priority)
+        assert_eq!(workspace.status, Status::Error);
+        // Should still keep the latest indexed timestamp
+        assert_eq!(workspace.last_indexed_at, Some(later));
     }
 
     #[test]

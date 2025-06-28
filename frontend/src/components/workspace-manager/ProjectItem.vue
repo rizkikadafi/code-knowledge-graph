@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Card } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
 import type { ProjectResponse } from '@/api/types'
 import { AlertCircle } from 'lucide-vue-next'
 import WorkspaceListItemHeader from './WorkspaceListItemHeader.vue'

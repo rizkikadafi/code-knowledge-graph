@@ -1,9 +1,10 @@
 use crate::api::{
-    IndexRequest, IndexingProgressResponse, ServerInfoResponse, StatusResponse,
+    IndexRequest, IndexProjectRequest, IndexingProgressResponse, ServerInfoResponse, StatusResponse,
     DeleteWorkspaceRequest, WorkspaceListResponse, WorkspaceFolderResponse, 
     ProjectResponse, DeleteWorkspaceResponse,
 };
 use anyhow::Result;
+use axum::extract::State;
 use axum::http::HeaderValue;
 use axum::{
     http::StatusCode,
@@ -11,16 +12,16 @@ use axum::{
     routing::{get, post},
     Router,
 };
-use indexer::runner::run_client_indexer;
+use indexer;
 use mcp::types::{McpBatchResponse, McpRequest, McpResponse};
 use mcp::{
     handlers::{handle_mcp_batch, handle_mcp_request},
     health_status,
 };
-use once_cell::sync::Lazy;
 use std::convert::Infallible;
 use std::net::{SocketAddr, TcpListener};
 use std::path::PathBuf;
+use std::sync::Arc;
 use tokio::sync::broadcast;
 use tokio_stream::wrappers::{errors::BroadcastStreamRecvError, BroadcastStream};
 use tokio_stream::StreamExt;
@@ -32,14 +33,19 @@ use rust_embed::Embed;
 
 mod api;
 
-pub static WORKSPACE_MANAGER: Lazy<WorkspaceManager> =
-    Lazy::new(|| WorkspaceManager::new_system_default().unwrap());
+#[derive(Clone)]
+struct AppState {
+    workspace_manager: Arc<WorkspaceManager>,
+}
 
 async fn info_handler(port: u16) -> Json<ServerInfoResponse> {
     Json(ServerInfoResponse { port })
 }
 
-async fn index_handler(Json(payload): Json<IndexRequest>) -> impl IntoResponse {
+async fn index_handler(
+    State(state): State<AppState>,
+    Json(payload): Json<IndexRequest>,
+) -> impl IntoResponse {
     let path = std::path::Path::new(&payload.workspace_folder);
     if !path.is_dir() {
         return (
@@ -51,7 +57,7 @@ async fn index_handler(Json(payload): Json<IndexRequest>) -> impl IntoResponse {
             .into_response();
     }
 
-    match WORKSPACE_MANAGER.get_workspace_folder_info(&payload.workspace_folder) {
+    match state.workspace_manager.get_workspace_folder_info(&payload.workspace_folder) {
         Some(info) => {
             if matches!(info.status, Status::Indexing) {
                 return (
@@ -67,7 +73,7 @@ async fn index_handler(Json(payload): Json<IndexRequest>) -> impl IntoResponse {
             }
         }
         None => {
-            match WORKSPACE_MANAGER.register_workspace_folder(path) {
+            match state.workspace_manager.register_workspace_folder(path) {
                 Ok(_discovery_result) => {
                     // Registration successful, continue with indexing
                 }
@@ -87,7 +93,7 @@ async fn index_handler(Json(payload): Json<IndexRequest>) -> impl IntoResponse {
     println!("Indexing workspace folder: {:?}", payload.workspace_folder);
 
     let (tx, rx) = broadcast::channel(100);
-    spawn_indexing_task(payload.workspace_folder, Some(tx));
+    spawn_indexing_task(payload.workspace_folder, Some(tx), state.workspace_manager.clone());
 
     let stream = BroadcastStream::new(rx)
         .map(|result: Result<String, BroadcastStreamRecvError>| {
@@ -104,24 +110,39 @@ async fn index_handler(Json(payload): Json<IndexRequest>) -> impl IntoResponse {
     Sse::new(stream).into_response()
 }
 
-fn spawn_indexing_task(workspace_path: String, progress_tx: Option<broadcast::Sender<String>>) {
+fn spawn_indexing_task(
+    workspace_path: String, 
+    progress_tx: Option<broadcast::Sender<String>>,
+    workspace_manager: Arc<WorkspaceManager>,
+) {
     tokio::spawn(async move {
         let workspace_path_buf = PathBuf::from(workspace_path);
         let progress_tx_clone = progress_tx.clone();
 
         let task_result = tokio::task::spawn_blocking(move || {
-            run_client_indexer(workspace_path_buf, 0, move |msg| {
-                if let Some(tx) = &progress_tx_clone {
-                    if tx.send(msg.to_string()).is_err() {
-                        tracing::warn!("SSE client disconnected.");
+            let config = indexer::indexer::IndexingConfig {
+                worker_threads: 0,
+                max_file_size: 5_000_000,
+                respect_gitignore: true,
+            };
+
+            indexer::runner::run_workspace_indexer(
+                &*workspace_manager,
+                workspace_path_buf,
+                &config,
+                move |msg| {
+                    if let Some(tx) = &progress_tx_clone {
+                        if tx.send(msg.to_string()).is_err() {
+                            tracing::warn!("SSE client disconnected.");
+                        }
                     }
                 }
-            })
+            )
         })
         .await;
 
         match task_result {
-            Ok(Ok(())) => tracing::info!("Indexing completed successfully."),
+            Ok(Ok(_stats)) => tracing::info!("Indexing completed successfully."),
             Ok(Err(e)) => {
                 let error_msg = format!("Indexing failed: {e}");
                 tracing::error!("{}", error_msg);
@@ -140,19 +161,19 @@ fn spawn_indexing_task(workspace_path: String, progress_tx: Option<broadcast::Se
     });
 }
 
-async fn list_workspaces_handler() -> impl IntoResponse {
-    let workspace_folders = WORKSPACE_MANAGER.list_workspace_folders();
+async fn list_workspaces_handler(State(state): State<AppState>) -> impl IntoResponse {
+    let workspace_folders = state.workspace_manager.list_workspace_folders();
     
     let mut workspace_responses = Vec::with_capacity(workspace_folders.len());
-
     let mut workspace_tasks = Vec::with_capacity(workspace_folders.len());
     
     for workspace_folder in workspace_folders {
         let workspace_folder_path = workspace_folder.workspace_folder_path.clone();
         let workspace_folder_clone = workspace_folder.clone();
+        let workspace_manager = state.workspace_manager.clone();
         
         let task = tokio::spawn(async move {
-            let projects = load_workspace_projects_efficiently(&workspace_folder_path).await;
+            let projects = load_workspace_projects_efficiently(&workspace_folder_path, workspace_manager).await;
             
             let mut project_responses = Vec::with_capacity(projects.len());
 
@@ -192,21 +213,27 @@ async fn list_workspaces_handler() -> impl IntoResponse {
     }).into_response()
 }
 
-async fn load_workspace_projects_efficiently(workspace_folder_path: &str) -> Vec<workspace_manager::ProjectInfo> {
+async fn load_workspace_projects_efficiently(
+    workspace_folder_path: &str, 
+    workspace_manager: Arc<WorkspaceManager>
+) -> Vec<workspace_manager::ProjectInfo> {
     let workspace_path = workspace_folder_path.to_string();
     
     match tokio::task::spawn_blocking(move || {
-        WORKSPACE_MANAGER.list_projects_in_workspace(&workspace_path)
+        workspace_manager.list_projects_in_workspace(&workspace_path)
     }).await {
         Ok(projects) => projects,
         Err(_) => Vec::new(),
     }
 }
 
-async fn delete_workspace_handler(Json(payload): Json<DeleteWorkspaceRequest>) -> impl IntoResponse {
+async fn delete_workspace_handler(
+    State(state): State<AppState>,
+    Json(payload): Json<DeleteWorkspaceRequest>,
+) -> impl IntoResponse {
     let workspace_path = &payload.workspace_folder;
     
-    if WORKSPACE_MANAGER.get_workspace_folder_info(workspace_path).is_none() {
+    if state.workspace_manager.get_workspace_folder_info(workspace_path).is_none() {
         return (
             StatusCode::NOT_FOUND,
             Json(DeleteWorkspaceResponse {
@@ -216,7 +243,7 @@ async fn delete_workspace_handler(Json(payload): Json<DeleteWorkspaceRequest>) -
         ).into_response();
     }
 
-    match WORKSPACE_MANAGER.remove_workspace_folder(workspace_path) {
+    match state.workspace_manager.remove_workspace_folder(workspace_path) {
         Ok(true) => {
             (
                 StatusCode::OK,
@@ -260,11 +287,139 @@ async fn mcp_health_handler() -> Json<serde_json::Value> {
     Json(health_status())
 }
 
+async fn index_project_handler(
+    State(state): State<AppState>,
+    Json(payload): Json<IndexProjectRequest>,
+) -> impl IntoResponse {
+    let workspace_path = &payload.workspace_folder;
+    let project_path = &payload.project_path;
+    
+    let path = std::path::Path::new(workspace_path);
+    if !path.is_dir() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(StatusResponse {
+                status: "workspace_path_is_not_a_directory".to_string(),
+            }),
+        )
+            .into_response();
+    }
+
+    let project_info = match state.workspace_manager.get_project_info(workspace_path, project_path) {
+        Some(info) => info,
+        None => {
+            return (
+                StatusCode::NOT_FOUND,
+                Json(StatusResponse {
+                    status: format!("Project not found: {}", project_path),
+                }),
+            )
+                .into_response();
+        }
+    };
+
+    if matches!(project_info.status, Status::Indexing) {
+        return (
+            StatusCode::CONFLICT,
+            Json(StatusResponse {
+                status: format!(
+                    "Project is already being processed. Current status: {}",
+                    project_info.status
+                ),
+            }),
+        )
+            .into_response();
+    }
+    
+    println!("Indexing project: {} in workspace: {}", project_path, workspace_path);
+
+    let (tx, rx) = broadcast::channel(100);
+    spawn_project_indexing_task(
+        workspace_path.clone(), 
+        project_path.clone(), 
+        Some(tx),
+        state.workspace_manager.clone(),
+    );
+
+    let stream = BroadcastStream::new(rx)
+        .map(|result: Result<String, BroadcastStreamRecvError>| {
+            let progress = match result {
+                Ok(p) => p,
+                Err(e) => format!("Error receiving progress: {e}"),
+            };
+            Event::default()
+                .json_data(IndexingProgressResponse { message: progress })
+                .unwrap()
+        })
+        .map(|e| Ok(e) as Result<Event, Infallible>);
+
+    Sse::new(stream).into_response()
+}
+
+fn spawn_project_indexing_task(
+    workspace_path: String, 
+    project_path: String, 
+    progress_tx: Option<broadcast::Sender<String>>,
+    workspace_manager: Arc<WorkspaceManager>,
+) {
+    tokio::spawn(async move {
+        let progress_tx_clone = progress_tx.clone();
+
+        let task_result = tokio::task::spawn_blocking(move || {
+            let config = indexer::indexer::IndexingConfig {
+                worker_threads: 0,
+                max_file_size: 5_000_000,
+                respect_gitignore: true,
+            };
+
+            indexer::runner::run_project_indexer(
+                &*workspace_manager,
+                workspace_path,
+                project_path,
+                &config,
+                move |msg| {
+                    if let Some(tx) = &progress_tx_clone {
+                        if tx.send(msg.to_string()).is_err() {
+                            tracing::warn!("SSE client disconnected.");
+                        }
+                    }
+                }
+            )
+        })
+        .await;
+
+        match task_result {
+            Ok(Ok(_result)) => tracing::info!("Project indexing completed successfully."),
+            Ok(Err(e)) => {
+                let error_msg = format!("Project indexing failed: {e}");
+                tracing::error!("{}", error_msg);
+                if let Some(tx) = progress_tx {
+                    let _ = tx.send(error_msg);
+                }
+            }
+            Err(e) => {
+                let error_msg = format!("Project indexing task panicked: {e}");
+                tracing::error!("{}", error_msg);
+                if let Some(tx) = progress_tx {
+                    let _ = tx.send(error_msg);
+                }
+            }
+        }
+    });
+}
+
 #[derive(Embed, Clone)]
 #[folder = "../../frontend/dist/"]
 struct Assets;
 
-pub async fn run(port: u16) -> Result<()> {
+pub async fn run_with_workspace_manager(
+    port: u16, 
+    workspace_manager: WorkspaceManager
+) -> Result<()> {
+    let state = AppState {
+        workspace_manager: Arc::new(workspace_manager),
+    };
+
     let cors_layer = CorsLayer::new().allow_origin(tower_http::cors::AllowOrigin::predicate(
         |origin: &HeaderValue, _| {
             if let Ok(origin_str) = origin.to_str() {
@@ -291,7 +446,9 @@ pub async fn run(port: u16) -> Result<()> {
         .route("/workspace/delete", post(delete_workspace_handler))
         .route("/mcp", post(mcp_handler))
         .route("/mcp/batch", post(mcp_batch_handler))
-        .route("/mcp/health", get(mcp_health_handler));
+        .route("/mcp/health", get(mcp_health_handler))
+        .route("/project/index", post(index_project_handler))
+        .with_state(state);
 
     let app = Router::new()
         .nest("/api", api_router)
@@ -303,6 +460,13 @@ pub async fn run(port: u16) -> Result<()> {
     let listener = tokio::net::TcpListener::bind(addr).await?;
     axum::serve(listener, app).await?;
     Ok(())
+}
+
+pub async fn run(port: u16) -> Result<()> {
+    let workspace_manager = WorkspaceManager::new_system_default()
+        .map_err(|e| anyhow::anyhow!("Failed to create workspace manager: {}", e))?;
+    
+    run_with_workspace_manager(port, workspace_manager).await
 }
 
 pub fn find_unused_port() -> Result<u16> {
