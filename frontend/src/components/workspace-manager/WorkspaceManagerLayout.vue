@@ -10,12 +10,15 @@ import DropdownMenuItem from '@/components/ui/dropdown-menu/DropdownMenuItem.vue
 import DropdownMenuTrigger from '@/components/ui/dropdown-menu/DropdownMenuTrigger.vue'
 import WorkspaceManagerSidebar from './WorkspaceManagerSidebar.vue'
 import { Moon, Sun, Monitor } from 'lucide-vue-next'
+import { useWorkspaceStream } from '@/hooks/api'
 
 const isSmallScreen = ref(false)
 const sidebarOpen = ref(true)
 
 // Use @vueuse/core's useColorMode for better theme management
 const mode = useColorMode()
+
+const { startStream, stopStream } = useWorkspaceStream()
 
 const checkScreenSize = () => {
   isSmallScreen.value = window.innerWidth < 768
@@ -29,10 +32,12 @@ const checkScreenSize = () => {
 onMounted(() => {
   checkScreenSize()
   window.addEventListener('resize', checkScreenSize)
+  startStream()
 })
 
 onUnmounted(() => {
   window.removeEventListener('resize', checkScreenSize)
+  stopStream()
 })
 </script>
 

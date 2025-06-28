@@ -98,4 +98,19 @@ export interface HealthStatus {
   status: 'healthy' | 'unhealthy'
   timestamp: string
   details?: Record<string, unknown>
+}
+
+export interface WorkspaceStateChange {
+  type: string
+  workspace_path: string
+  project_path?: string
+  status?: string
+  timestamp: string
+}
+
+export interface WorkspaceStreamCallbacks {
+  onStateChange?: (change: WorkspaceStateChange) => void
+  onError?: (error: Error) => void
+  onConnect?: () => void
+  onDisconnect?: () => void
 } 

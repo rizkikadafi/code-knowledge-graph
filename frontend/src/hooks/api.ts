@@ -5,6 +5,7 @@ import type {
   IndexRequest, 
   IndexProgress, 
   DeleteWorkspaceRequest,
+  WorkspaceStateChange,
 } from '@/api/types'
 
 export const useServerInfo = () => {
@@ -90,5 +91,52 @@ export const useIndexWorkspace = () => {
     progress,
     error,
     progressHistory,
+  }
+}
+
+export const useWorkspaceStream = () => {
+  const queryClient = useQueryClient()
+  const isConnected = ref(false)
+  const lastChange = ref<WorkspaceStateChange | null>(null)
+  
+  let cleanup: (() => void) | null = null
+
+  const startStream = async () => {
+    try {
+      cleanup = await apiClient.streamWorkspaceChanges({
+        onConnect: () => {
+          isConnected.value = true
+        },
+        onStateChange: (change) => {
+          lastChange.value = change
+          queryClient.invalidateQueries({ queryKey: ['workspaces'] })
+        },
+        onError: (error) => {
+          console.error('Workspace stream error:', error)
+          isConnected.value = false
+        },
+        onDisconnect: () => {
+          isConnected.value = false
+        },
+      })
+    } catch (error) {
+      console.error('Failed to start workspace stream:', error)
+      isConnected.value = false
+    }
+  }
+
+  const stopStream = () => {
+    if (cleanup) {
+      cleanup()
+      cleanup = null
+    }
+    isConnected.value = false
+  }
+
+  return {
+    startStream,
+    stopStream,
+    isConnected,
+    lastChange,
   }
 }

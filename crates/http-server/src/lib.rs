@@ -1,7 +1,7 @@
 use crate::api::{
     IndexRequest, IndexProjectRequest, IndexingProgressResponse, ServerInfoResponse, StatusResponse,
     DeleteWorkspaceRequest, WorkspaceListResponse, WorkspaceFolderResponse, 
-    ProjectResponse, DeleteWorkspaceResponse,
+    ProjectResponse, DeleteWorkspaceResponse, WorkspaceStateChangeResponse,
 };
 use anyhow::Result;
 use axum::extract::State;
@@ -30,12 +30,24 @@ use workspace_manager::manifest::Status;
 use workspace_manager::WorkspaceManager;
 use axum_embed::ServeEmbed;
 use rust_embed::Embed;
+use chrono::Utc;
+use serde::{Deserialize, Serialize};
 
 mod api;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", content = "data")]
+pub enum WorkspaceStateChange {
+    WorkspaceAdded { workspace_path: String },
+    WorkspaceRemoved { workspace_path: String },
+    WorkspaceStatusChanged { workspace_path: String, status: Status },
+    ProjectStatusChanged { workspace_path: String, project_path: String, status: Status },
+}
 
 #[derive(Clone)]
 struct AppState {
     workspace_manager: Arc<WorkspaceManager>,
+    state_broadcast: broadcast::Sender<WorkspaceStateChange>,
 }
 
 async fn info_handler(port: u16) -> Json<ServerInfoResponse> {
@@ -74,8 +86,10 @@ async fn index_handler(
         }
         None => {
             match state.workspace_manager.register_workspace_folder(path) {
-                Ok(_discovery_result) => {
-                    // Registration successful, continue with indexing
+                Ok(discovery_result) => {
+                    let _ = state.state_broadcast.send(WorkspaceStateChange::WorkspaceAdded {
+                        workspace_path: discovery_result.workspace_folder_path.clone(),
+                    });
                 }
                 Err(e) => {
                     return (
@@ -92,8 +106,15 @@ async fn index_handler(
     
     println!("Indexing workspace folder: {:?}", payload.workspace_folder);
 
+    // Mark workspace as indexing and broadcast the state change
+    let _ = state.state_broadcast.send(WorkspaceStateChange::WorkspaceStatusChanged {
+        workspace_path: payload.workspace_folder.clone(),
+        status: Status::Indexing,
+    });
+
     let (tx, rx) = broadcast::channel(100);
-    spawn_indexing_task(payload.workspace_folder, Some(tx), state.workspace_manager.clone());
+    let broadcast_tx = state.state_broadcast.clone();
+    spawn_indexing_task(payload.workspace_folder.clone(), Some(tx), state.workspace_manager.clone(), Some(broadcast_tx));
 
     let stream = BroadcastStream::new(rx)
         .map(|result: Result<String, BroadcastStreamRecvError>| {
@@ -114,9 +135,10 @@ fn spawn_indexing_task(
     workspace_path: String, 
     progress_tx: Option<broadcast::Sender<String>>,
     workspace_manager: Arc<WorkspaceManager>,
+    state_broadcast: Option<broadcast::Sender<WorkspaceStateChange>>,
 ) {
     tokio::spawn(async move {
-        let workspace_path_buf = PathBuf::from(workspace_path);
+        let workspace_path_buf = PathBuf::from(&workspace_path);
         let progress_tx_clone = progress_tx.clone();
 
         let task_result = tokio::task::spawn_blocking(move || {
@@ -142,12 +164,26 @@ fn spawn_indexing_task(
         .await;
 
         match task_result {
-            Ok(Ok(_stats)) => tracing::info!("Indexing completed successfully."),
+            Ok(Ok(_stats)) => {
+                tracing::info!("Indexing completed successfully.");
+                if let Some(tx) = state_broadcast {
+                    let _ = tx.send(WorkspaceStateChange::WorkspaceStatusChanged {
+                        workspace_path,
+                        status: Status::Indexed,
+                    });
+                }
+            }
             Ok(Err(e)) => {
                 let error_msg = format!("Indexing failed: {e}");
                 tracing::error!("{}", error_msg);
                 if let Some(tx) = progress_tx {
                     let _ = tx.send(error_msg);
+                }
+                if let Some(tx) = state_broadcast {
+                    let _ = tx.send(WorkspaceStateChange::WorkspaceStatusChanged {
+                        workspace_path,
+                        status: Status::Error,
+                    });
                 }
             }
             Err(e) => {
@@ -155,6 +191,12 @@ fn spawn_indexing_task(
                 tracing::error!("{}", error_msg);
                 if let Some(tx) = progress_tx {
                     let _ = tx.send(error_msg);
+                }
+                if let Some(tx) = state_broadcast {
+                    let _ = tx.send(WorkspaceStateChange::WorkspaceStatusChanged {
+                        workspace_path,
+                        status: Status::Error,
+                    });
                 }
             }
         }
@@ -245,6 +287,9 @@ async fn delete_workspace_handler(
 
     match state.workspace_manager.remove_workspace_folder(workspace_path) {
         Ok(true) => {
+            let _ = state.state_broadcast.send(WorkspaceStateChange::WorkspaceRemoved {
+                workspace_path: workspace_path.to_string(),
+            });
             (
                 StatusCode::OK,
                 Json(DeleteWorkspaceResponse {
@@ -333,12 +378,24 @@ async fn index_project_handler(
     
     println!("Indexing project: {} in workspace: {}", project_path, workspace_path);
 
+    if let Err(e) = state.workspace_manager.mark_project_indexing(workspace_path, project_path) {
+        tracing::error!("Failed to mark project as indexing: {}", e);
+    } else {
+        let _ = state.state_broadcast.send(WorkspaceStateChange::ProjectStatusChanged {
+            workspace_path: workspace_path.to_string(),
+            project_path: project_path.to_string(),
+            status: Status::Indexing,
+        });
+    }
+
     let (tx, rx) = broadcast::channel(100);
+    let broadcast_tx = state.state_broadcast.clone();
     spawn_project_indexing_task(
         workspace_path.clone(), 
         project_path.clone(), 
         Some(tx),
         state.workspace_manager.clone(),
+        Some(broadcast_tx),
     );
 
     let stream = BroadcastStream::new(rx)
@@ -361,9 +418,12 @@ fn spawn_project_indexing_task(
     project_path: String, 
     progress_tx: Option<broadcast::Sender<String>>,
     workspace_manager: Arc<WorkspaceManager>,
+    state_broadcast: Option<broadcast::Sender<WorkspaceStateChange>>,
 ) {
     tokio::spawn(async move {
         let progress_tx_clone = progress_tx.clone();
+        let workspace_path_clone = workspace_path.clone();
+        let project_path_clone = project_path.clone();
 
         let task_result = tokio::task::spawn_blocking(move || {
             let config = indexer::indexer::IndexingConfig {
@@ -389,12 +449,28 @@ fn spawn_project_indexing_task(
         .await;
 
         match task_result {
-            Ok(Ok(_result)) => tracing::info!("Project indexing completed successfully."),
+            Ok(Ok(_result)) => {
+                tracing::info!("Project indexing completed successfully.");
+                if let Some(tx) = state_broadcast {
+                    let _ = tx.send(WorkspaceStateChange::ProjectStatusChanged {
+                        workspace_path: workspace_path_clone,
+                        project_path: project_path_clone,
+                        status: Status::Indexed,
+                    });
+                }
+            }
             Ok(Err(e)) => {
                 let error_msg = format!("Project indexing failed: {e}");
                 tracing::error!("{}", error_msg);
                 if let Some(tx) = progress_tx {
                     let _ = tx.send(error_msg);
+                }
+                if let Some(tx) = state_broadcast {
+                    let _ = tx.send(WorkspaceStateChange::ProjectStatusChanged {
+                        workspace_path: workspace_path_clone,
+                        project_path: project_path_clone,
+                        status: Status::Error,
+                    });
                 }
             }
             Err(e) => {
@@ -403,9 +479,70 @@ fn spawn_project_indexing_task(
                 if let Some(tx) = progress_tx {
                     let _ = tx.send(error_msg);
                 }
+                if let Some(tx) = state_broadcast {
+                    let _ = tx.send(WorkspaceStateChange::ProjectStatusChanged {
+                        workspace_path: workspace_path_clone,
+                        project_path: project_path_clone,
+                        status: Status::Error,
+                    });
+                }
             }
         }
     });
+}
+
+async fn workspace_stream_handler(State(state): State<AppState>) -> impl IntoResponse {
+    let rx = state.state_broadcast.subscribe();
+    
+    let stream = BroadcastStream::new(rx)
+        .map(|result: Result<WorkspaceStateChange, BroadcastStreamRecvError>| {
+            let response = match result {
+                Ok(change) => {
+                    let (change_type, workspace_path, project_path, status) = match change {
+                        WorkspaceStateChange::WorkspaceAdded { workspace_path } => {
+                            ("workspace_added".to_string(), workspace_path, None, None)
+                        }
+                        WorkspaceStateChange::WorkspaceRemoved { workspace_path } => {
+                            ("workspace_removed".to_string(), workspace_path, None, None)
+                        }
+                        WorkspaceStateChange::WorkspaceStatusChanged { workspace_path, status } => {
+                            ("workspace_status_changed".to_string(), workspace_path, None, Some(status.to_string()))
+                        }
+                        WorkspaceStateChange::ProjectStatusChanged { workspace_path, project_path, status } => {
+                            ("project_status_changed".to_string(), workspace_path, Some(project_path), Some(status.to_string()))
+                        }
+                    };
+                    
+                    WorkspaceStateChangeResponse {
+                        change_type,
+                        workspace_path,
+                        project_path,
+                        status,
+                        timestamp: Utc::now(),
+                    }
+                }
+                Err(_) => WorkspaceStateChangeResponse {
+                    change_type: "error".to_string(),
+                    workspace_path: "".to_string(),
+                    project_path: None,
+                    status: None,
+                    timestamp: Utc::now(),
+                }
+            };
+            
+            Event::default()
+                .json_data(response)
+                .unwrap()
+        })
+        .map(|e| Ok(e) as Result<Event, Infallible>);
+
+    Sse::new(stream)
+        .keep_alive(
+            axum::response::sse::KeepAlive::new()
+                .interval(std::time::Duration::from_secs(30))
+                .text("keep-alive")
+        )
+        .into_response()
 }
 
 #[derive(Embed, Clone)]
@@ -416,8 +553,11 @@ pub async fn run_with_workspace_manager(
     port: u16, 
     workspace_manager: WorkspaceManager
 ) -> Result<()> {
+    let (state_broadcast, _) = broadcast::channel(256);
+    
     let state = AppState {
         workspace_manager: Arc::new(workspace_manager),
+        state_broadcast,
     };
 
     let cors_layer = CorsLayer::new().allow_origin(tower_http::cors::AllowOrigin::predicate(
@@ -443,6 +583,7 @@ pub async fn run_with_workspace_manager(
         )
         .route("/workspace/index", post(index_handler))
         .route("/workspace/list", get(list_workspaces_handler))
+        .route("/workspace/stream", get(workspace_stream_handler))
         .route("/workspace/delete", post(delete_workspace_handler))
         .route("/mcp", post(mcp_handler))
         .route("/mcp/batch", post(mcp_batch_handler))

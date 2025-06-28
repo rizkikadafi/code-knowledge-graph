@@ -63,3 +63,13 @@ pub struct DeleteWorkspaceResponse {
     pub success: bool,
     pub message: String,
 }
+
+#[derive(Serialize)]
+pub struct WorkspaceStateChangeResponse {
+    #[serde(rename = "type")]
+    pub change_type: String,
+    pub workspace_path: String,
+    pub project_path: Option<String>,
+    pub status: Option<String>,
+    pub timestamp: DateTime<Utc>,
+}

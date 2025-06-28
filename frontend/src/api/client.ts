@@ -9,6 +9,8 @@ import type {
   DeleteWorkspaceRequest,
   DeleteWorkspaceResponse,
   IndexingProgressResponse,
+  WorkspaceStreamCallbacks,
+  WorkspaceStateChange,
 } from './types'
 
 class ApiError extends Error {
@@ -145,6 +147,79 @@ class ApiClient {
 
   async getHealth(): Promise<HealthStatus> {
     return this.request<HealthStatus>('/health')
+  }
+
+  async streamWorkspaceChanges(callbacks: WorkspaceStreamCallbacks = {}): Promise<() => void> {
+    const url = `${this.baseUrl}/workspace/stream`
+    
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: {
+        'Accept': 'text/event-stream',
+      },
+    })
+
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => 'Unknown error')
+      throw new ApiError(
+        `HTTP ${response.status}: ${errorText}`,
+        response.status,
+        response
+      )
+    }
+
+    callbacks.onConnect?.()
+
+    const parser = createParser({
+      onEvent: (event: EventSourceMessage) => {
+        try {
+          if (event.data) {
+            const stateChange: WorkspaceStateChange = JSON.parse(event.data)
+            callbacks.onStateChange?.(stateChange)
+          }
+        } catch (error) {
+          callbacks.onError?.(error as Error)
+        }
+      },
+      onError: (error) => {
+        callbacks.onError?.(error)
+      },
+    })
+
+    const reader = response.body?.getReader()
+    const decoder = new TextDecoder()
+
+    if (!reader) {
+      throw new Error('No readable stream available')
+    }
+
+    let isActive = true
+    const cleanup = () => {
+      isActive = false
+      reader.releaseLock()
+      callbacks.onDisconnect?.()
+    }
+
+    const readLoop = async () => {
+      try {
+        while (isActive) {
+          const { done, value } = await reader.read()
+          if (done) break
+          
+          const chunk = decoder.decode(value)
+          parser.feed(chunk)
+        }
+      } catch (error) {
+        if (isActive) {
+          callbacks.onError?.(error as Error)
+        }
+      } finally {
+        cleanup()
+      }
+    }
+
+    readLoop()
+    return cleanup
   }
 }
 
