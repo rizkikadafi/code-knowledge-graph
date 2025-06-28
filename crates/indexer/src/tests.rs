@@ -239,6 +239,57 @@ fn test_full_indexing_pipeline() {
         "📁 Wrote {} Parquet files",
         writer_result.files_written.len()
     );
+
+    // === PART 2: End-to-end Kuzu database verification ===
+    println!("\n🏗️ === KUZU DATABASE END-TO-END VERIFICATION ===");
+
+    // Create Kuzu database
+    let db_dir = temp_repo.path().join("kuzu_db");
+    
+    
+    let config = DatabaseConfig::new(db_dir.to_string_lossy().to_string())
+    .with_buffer_size(512 * 1024 * 1024)
+    .with_compression(true);
+
+    let database = KuzuConnection::create_database(config)
+        .expect("Failed to create Kuzu database");
+
+    let connection = KuzuConnection::new(&database, db_dir.to_string_lossy().to_string())
+        .expect("Failed to create Kuzu connection");
+
+    // Initialize schema
+    let schema_manager = SchemaManager::new();
+    schema_manager
+        .initialize_schema(&connection)
+        .expect("Failed to initialize schema");
+
+    // Import Parquet data
+    schema_manager
+        .import_graph_data(&connection, output_path)
+        .expect("Failed to import graph data");
+
+    println!("✅ Kuzu database created and data imported successfully");
+
+    // Verify basic node counts
+    println!("\n📊 Kuzu Database Node Counts:");
+    let node_counts = connection
+        .get_node_counts()
+        .expect("Failed to get node counts");
+
+    println!("  📁 Directory nodes: {}", node_counts.directory_count);
+    println!("  📄 File nodes: {}", node_counts.file_count);
+    println!("  🏗️  Definition nodes: {}", node_counts.definition_count);
+
+    // Verify relationship counts
+    println!("\n📊 Kuzu Database Relationship Counts:");
+    let rel_counts = connection
+        .get_relationship_counts()
+        .expect("Failed to get relationship counts");
+
+    println!("  📁 Directory relationships: {}", rel_counts.directory_relationships);
+    println!("  📄 File relationships: {}", rel_counts.file_relationships);
+    println!("  🏗️  Definition relationships: {}", rel_counts.definition_relationships);
+
 }
 
 #[test]
@@ -1045,40 +1096,6 @@ fn test_parquet_file_structure() {
         assert!(
             file_types.contains(&required_file),
             "Should have created {required_file} Parquet file (consolidated schema)"
-        );
-    }
-
-    // Verify relationship type mapping file exists
-    let mapping_file = output_dir.join("relationship_types.json");
-    assert!(
-        mapping_file.exists(),
-        "Should have created relationship_types.json mapping file"
-    );
-
-    // Read and verify the mapping file contains expected relationship types
-    let mapping_content = fs::read_to_string(&mapping_file)
-        .expect("Should be able to read relationship mapping file");
-
-    println!("\n📊 Relationship Type Mapping:");
-    println!("  📄 File: {}", mapping_file.display());
-    println!(
-        "  📋 Content preview: {}",
-        &mapping_content[..std::cmp::min(mapping_content.len(), 200)]
-    );
-
-    // Verify mapping contains expected relationship types
-    let expected_rel_types = [
-        "DIR_CONTAINS_DIR",
-        "DIR_CONTAINS_FILE",
-        "FILE_DEFINES",
-        "MODULE_TO_CLASS",
-        "CLASS_TO_METHOD",
-    ];
-
-    for expected_type in expected_rel_types {
-        assert!(
-            mapping_content.contains(expected_type),
-            "Relationship mapping should contain {expected_type}"
         );
     }
 

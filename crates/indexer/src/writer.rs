@@ -7,7 +7,6 @@ use arrow::{
 };
 use parquet::{arrow::ArrowWriter, basic::Compression, file::properties::WriterProperties};
 use parser_core::definitions::DefinitionTypeInfo;
-use serde_json;
 use std::{
     collections::HashMap,
     fs::File,
@@ -53,27 +52,19 @@ impl RelationshipTypeMapping {
             "DIR_CONTAINS_FILE",
             // File relationships
             "FILE_DEFINES",
-            // Definition relationships - Module
+            // Definition relationships - Module (only types handled by Ruby analysis)
             "MODULE_TO_CLASS",
             "MODULE_TO_MODULE",
             "MODULE_TO_METHOD",
             "MODULE_TO_SINGLETON_METHOD",
-            "MODULE_TO_CONSTANT",
             "MODULE_TO_LAMBDA",
             "MODULE_TO_PROC",
-            // Definition relationships - Class
+            // Definition relationships - Class (only types handled by Ruby analysis)
             "CLASS_TO_METHOD",
-            "CLASS_TO_ATTRIBUTE",
-            "CLASS_TO_CONSTANT",
-            "CLASS_INHERITS_FROM",
             "CLASS_TO_SINGLETON_METHOD",
             "CLASS_TO_CLASS",
             "CLASS_TO_LAMBDA",
             "CLASS_TO_PROC",
-            // Definition relationships - Method
-            "METHOD_CALLS",
-            "METHOD_TO_BLOCK",
-            "SINGLETON_METHOD_TO_BLOCK",
         ];
 
         for rel_type in known_types {
@@ -354,9 +345,6 @@ impl WriterService {
             });
         }
 
-        // Write relationship type mapping for reference
-        self.write_relationship_mapping(&relationship_mapping)?;
-
         let writing_duration = start_time.elapsed();
 
         log::info!(
@@ -501,6 +489,16 @@ impl WriterService {
                 target_id,
                 relationship_type,
             });
+        }
+
+        for rel in &directory_relationships {
+            println!("Directory relationship: {:?}", rel);
+        }
+        for rel in &file_relationships {
+            println!("File relationship: {:?}", rel);
+        }
+        for rel in &definition_relationships {
+            println!("Definition relationship: {:?}", rel);
         }
 
         Ok((
@@ -869,28 +867,6 @@ impl WriterService {
         log::info!(
             "✅ Successfully wrote {} consolidated relationships to Parquet",
             relationships.len()
-        );
-        Ok(())
-    }
-
-    /// Write relationship type mapping for reference
-    fn write_relationship_mapping(&self, mapping: &RelationshipTypeMapping) -> Result<()> {
-        let file_path = self.output_directory.join("relationship_types.json");
-
-        let mapping_data: HashMap<u8, String> = mapping.id_to_type.clone();
-        let json_data = serde_json::to_string_pretty(&mapping_data)
-            .context("Failed to serialize relationship mapping")?;
-
-        std::fs::write(&file_path, json_data).with_context(|| {
-            format!(
-                "Failed to write relationship mapping: {}",
-                file_path.display()
-            )
-        })?;
-
-        log::info!(
-            "✅ Successfully wrote relationship type mapping with {} types",
-            mapping_data.len()
         );
         Ok(())
     }

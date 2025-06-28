@@ -218,6 +218,7 @@ impl<'db> KuzuConnection<'db> {
         // Schema information is stored in Parquet metadata
         let query = format!("COPY {} FROM '{}'", table_name, absolute_path.display());
 
+        println!("copy_from_parquet::query: {}", query);
         info!("Importing data into {}: {}", table_name, file_path);
         self.execute_ddl(&query)?;
         info!("Successfully imported data into {}", table_name);
@@ -238,6 +239,8 @@ impl<'db> KuzuConnection<'db> {
             .map_err(DatabaseError::Io)?;
 
         let mut query = format!("COPY {} FROM '{}'", table_name, absolute_path.display());
+
+        println!("copy_relationship_from_parquet::query: {}", query);
 
         // For Parquet files, only from/to options are needed for relationship tables
         // HEADER is not needed as schema is embedded in Parquet metadata
