@@ -159,6 +159,8 @@ impl WorkspaceManager {
             workspace_metadata.add_project(project_path.clone(), project_metadata);
         }
 
+        workspace_metadata.update_status_from_projects();
+
         self.state_service.add_workspace_folder(
             workspace_folder_path_str.clone(),
             workspace_metadata.clone(),
@@ -512,6 +514,8 @@ impl WorkspaceManager {
         let removed = self
             .state_service
             .remove_project(workspace_folder_path, project_path)?;
+        
+        self.update_workspace_folder_status(workspace_folder_path)?;
 
         if removed.is_some() {
             info!("Removed project: {project_path} from workspace: {workspace_folder_path}");
@@ -519,6 +523,13 @@ impl WorkspaceManager {
         } else {
             Ok(false)
         }
+    }
+
+    pub fn update_workspace_folder_status(&self, workspace_folder_path: &str) -> Result<bool> {
+        self.state_service
+            .update_workspace_folder(workspace_folder_path, |workspace_folder| {
+                workspace_folder.update_status_from_projects();
+            })
     }
 
     pub fn get_workspace_folder_size(&self, workspace_folder_path: &str) -> Result<u64> {
@@ -901,5 +912,81 @@ mod tests {
         // Verify workspace is still loaded correctly
         let workspace_info = manager.get_workspace_folder_info(&workspace_path).unwrap();
         assert_eq!(workspace_info.project_count, 2);
+    }
+
+    #[test]
+    fn test_workspace_status_aggregation_integration() {
+        let temp_dir = TempDir::new().unwrap();
+        let workspace_folder_path = temp_dir.path().join("test_workspace");
+        fs::create_dir_all(&workspace_folder_path).unwrap();
+
+        let repo1_path = workspace_folder_path.join("repo1");
+        let repo2_path = workspace_folder_path.join("repo2");
+        create_test_git_repo(&repo1_path);
+        create_test_git_repo(&repo2_path);
+
+        let data_dir = TempDir::new().unwrap();
+        let manager = WorkspaceManager::new_with_directory(data_dir.path().to_path_buf()).unwrap();
+
+        // Initial registration - workspace should be pending with no timestamp
+        let result = manager
+            .register_workspace_folder(&workspace_folder_path)
+            .unwrap();
+        let workspace_path = result.workspace_folder_path.clone();
+        let project_paths: Vec<String> = result
+            .projects_found
+            .iter()
+            .map(|p| p.project_path.clone())
+            .collect();
+
+        // Verify initial state
+        let workspace_info = manager.get_workspace_folder_info(&workspace_path).unwrap();
+        assert_eq!(workspace_info.status, Status::Pending);
+        assert!(workspace_info.last_indexed_at.is_none());
+
+        // Mark first project as indexing
+        manager
+            .mark_project_indexing(&workspace_path, &project_paths[0])
+            .unwrap();
+
+        let workspace_info = manager.get_workspace_folder_info(&workspace_path).unwrap();
+        assert_eq!(workspace_info.status, Status::Indexing);
+        assert!(workspace_info.last_indexed_at.is_none());
+
+        // Mark first project as indexed
+        manager
+            .mark_project_indexed(&workspace_path, &project_paths[0])
+            .unwrap();
+
+        let workspace_info = manager.get_workspace_folder_info(&workspace_path).unwrap();
+        assert_eq!(workspace_info.status, Status::Pending); // Still pending because project2 is pending
+        assert!(workspace_info.last_indexed_at.is_some()); // Should have timestamp from project1
+
+        // Mark second project as indexed
+        manager
+            .mark_project_indexed(&workspace_path, &project_paths[1])
+            .unwrap();
+
+        let workspace_info = manager.get_workspace_folder_info(&workspace_path).unwrap();
+        assert_eq!(workspace_info.status, Status::Indexed); // Now all indexed
+        assert!(workspace_info.last_indexed_at.is_some()); // Should have latest timestamp
+
+        // Mark one project as error
+        manager
+            .mark_project_error(&workspace_path, &project_paths[0], "Test error".to_string())
+            .unwrap();
+
+        let workspace_info = manager.get_workspace_folder_info(&workspace_path).unwrap();
+        assert_eq!(workspace_info.status, Status::Error); // Should be error now
+        assert!(workspace_info.last_indexed_at.is_some()); // Should keep timestamp
+
+        // Verify projects have correct individual states
+        let project1 = manager.get_project_info(&workspace_path, &project_paths[0]).unwrap();
+        assert_eq!(project1.status, Status::Error);
+        assert_eq!(project1.error_message, Some("Test error".to_string()));
+
+        let project2 = manager.get_project_info(&workspace_path, &project_paths[1]).unwrap();
+        assert_eq!(project2.status, Status::Indexed);
+        assert!(project2.last_indexed_at.is_some());
     }
 }

@@ -1,3 +1,8 @@
 [tools]
 node = "22"
 rust = "stable"
+
+[tasks.server-dev]
+run = """
+DEV_PORT=3001 watchexec --restart --print-events --ignore '**/package-lock.json' --ignore '**/node_modules/**' cargo run --bin dev -p http-server
+"""
