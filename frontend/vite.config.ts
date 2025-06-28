@@ -13,5 +13,14 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-  }
+  },
+  server: {
+    proxy: {
+      '/api': {
+        target: `http://localhost:${process.env.PORT || 3001}`,
+        changeOrigin: true,
+        secure: false,
+      },
+    },
+  },
 })
