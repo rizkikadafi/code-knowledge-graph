@@ -293,23 +293,39 @@ impl WriterService {
         }
 
         // Write consolidated relationship tables
-        let (dir_rels, file_rels, def_rels) = self.consolidate_relationships(
+        let (dir_to_dir_rels, dir_to_file_rels, file_rels, def_rels) = self.consolidate_relationships(
             graph_data,
             &node_id_generator,
             &mut relationship_mapping,
         )?;
 
-        // Write directory relationships (DIR_CONTAINS_DIR + DIR_CONTAINS_FILE)
-        if !dir_rels.is_empty() {
+        // Write directory-to-directory relationships
+        if !dir_to_dir_rels.is_empty() {
             let file_path = self
                 .output_directory
-                .join("directory_relationships.parquet");
-            let record_count = dir_rels.len();
-            self.write_consolidated_relationships(&file_path, &dir_rels)?;
+                .join("directory_to_directory_relationships.parquet");
+            let record_count = dir_to_dir_rels.len();
+            self.write_consolidated_relationships(&file_path, &dir_to_dir_rels)?;
 
             files_written.push(WrittenFile {
                 file_path: file_path.clone(),
-                file_type: "directory_relationships".to_string(),
+                file_type: "directory_to_directory_relationships".to_string(),
+                record_count,
+                file_size_bytes: self.get_file_size(&file_path)?,
+            });
+        }
+
+        // Write directory-to-file relationships
+        if !dir_to_file_rels.is_empty() {
+            let file_path = self
+                .output_directory
+                .join("directory_to_file_relationships.parquet");
+            let record_count = dir_to_file_rels.len();
+            self.write_consolidated_relationships(&file_path, &dir_to_file_rels)?;
+
+            files_written.push(WrittenFile {
+                file_path: file_path.clone(),
+                file_type: "directory_to_file_relationships".to_string(),
                 record_count,
                 file_size_bytes: self.get_file_size(&file_path)?,
             });
@@ -358,7 +374,7 @@ impl WriterService {
             total_directories: graph_data.directory_nodes.len(),
             total_files: graph_data.file_nodes.len(),
             total_definitions: graph_data.definition_nodes.len(),
-            total_directory_relationships: dir_rels.len(),
+            total_directory_relationships: dir_to_dir_rels.len() + dir_to_file_rels.len(),
             total_file_definition_relationships: file_rels.len(),
             total_definition_relationships: def_rels.len(),
             writing_duration,
@@ -389,18 +405,20 @@ impl WriterService {
         Ok(())
     }
 
-    /// Consolidate all relationships into three categories with integer IDs and types
+    /// Consolidate all relationships into four categories with integer IDs and types
     fn consolidate_relationships(
         &self,
         graph_data: &GraphData,
         id_generator: &NodeIdGenerator,
         relationship_mapping: &mut RelationshipTypeMapping,
     ) -> Result<(
-        Vec<ConsolidatedRelationship>,
-        Vec<ConsolidatedRelationship>,
-        Vec<ConsolidatedRelationship>,
+        Vec<ConsolidatedRelationship>, // directory-to-directory
+        Vec<ConsolidatedRelationship>, // directory-to-file  
+        Vec<ConsolidatedRelationship>, // file-to-definition
+        Vec<ConsolidatedRelationship>, // definition-to-definition
     )> {
-        let mut directory_relationships = Vec::new();
+        let mut directory_to_directory_relationships = Vec::new();
+        let mut directory_to_file_relationships = Vec::new();
         let mut file_relationships = Vec::new();
         let mut definition_relationships = Vec::new();
 
@@ -422,7 +440,7 @@ impl WriterService {
                             anyhow::anyhow!("Target directory ID not found: {}", dir_rel.to_path)
                         })?;
 
-                directory_relationships.push(ConsolidatedRelationship {
+                directory_to_directory_relationships.push(ConsolidatedRelationship {
                     source_id,
                     target_id,
                     relationship_type,
@@ -432,7 +450,7 @@ impl WriterService {
                     anyhow::anyhow!("Target file ID not found: {}", dir_rel.to_path)
                 })?;
 
-                directory_relationships.push(ConsolidatedRelationship {
+                directory_to_file_relationships.push(ConsolidatedRelationship {
                     source_id,
                     target_id,
                     relationship_type,
@@ -491,8 +509,11 @@ impl WriterService {
             });
         }
 
-        for rel in &directory_relationships {
-            println!("Directory relationship: {:?}", rel);
+        for rel in &directory_to_directory_relationships {
+            println!("Directory-to-directory relationship: {:?}", rel);
+        }
+        for rel in &directory_to_file_relationships {
+            println!("Directory-to-file relationship: {:?}", rel);
         }
         for rel in &file_relationships {
             println!("File relationship: {:?}", rel);
@@ -502,7 +523,8 @@ impl WriterService {
         }
 
         Ok((
-            directory_relationships,
+            directory_to_directory_relationships,
+            directory_to_file_relationships,
             file_relationships,
             definition_relationships,
         ))

@@ -456,71 +456,33 @@ impl SchemaManager {
         connection: &KuzuConnection,
         parquet_dir: &str,
     ) -> DbResult<()> {
-
-        // Import directory relationships using polymorphic approach
-        // Try importing without FROM-TO specification first to let Kuzu auto-detect
-        let dir_rels_file = std::path::Path::new(parquet_dir).join("directory_relationships.parquet");
-        if dir_rels_file.exists() {
-            // Fallback: Try explicit FROM-TO specifications
+        // Import directory-to-directory relationships
+        let dir_to_dir_file = std::path::Path::new(parquet_dir).join("directory_to_directory_relationships.parquet");
+        if dir_to_dir_file.exists() {
             match connection.copy_relationship_from_parquet(
                 "DIRECTORY_RELATIONSHIPS",
-                dir_rels_file.to_str().unwrap(),
+                dir_to_dir_file.to_str().unwrap(),
                 Some("DirectoryNode"),
                 Some("DirectoryNode"),
             ) {
-                Ok(_) => println!("Successfully imported DIRECTORY_RELATIONSHIPS (DirectoryNode -> DirectoryNode)"),
-                Err(e) => println!("Failed to import DirectoryNode->DirectoryNode relationships: {}", e),
+                Ok(_) => info!("Successfully imported DIRECTORY_RELATIONSHIPS (DirectoryNode -> DirectoryNode)"),
+                Err(e) => warn!("Failed to import DirectoryNode->DirectoryNode relationships: {}", e),
             }
-            
+        }
+        
+        // Import directory-to-file relationships
+        let dir_to_file_file = std::path::Path::new(parquet_dir).join("directory_to_file_relationships.parquet");
+        if dir_to_file_file.exists() {
             match connection.copy_relationship_from_parquet(
                 "DIRECTORY_RELATIONSHIPS",
-                dir_rels_file.to_str().unwrap(),
+                dir_to_file_file.to_str().unwrap(),
                 Some("DirectoryNode"),
                 Some("FileNode"),
             ) {
-                Ok(_) => println!("Successfully imported DIRECTORY_RELATIONSHIPS (DirectoryNode -> FileNode)"),
-                Err(e) => println!("Failed to import DirectoryNode->FileNode relationships: {}", e),
+                Ok(_) => info!("Successfully imported DIRECTORY_RELATIONSHIPS (DirectoryNode -> FileNode)"),
+                Err(e) => warn!("Failed to import DirectoryNode->FileNode relationships: {}", e),
             }
         }
-        // if dir_rels_file.exists() {
-        //     info!("Importing DIRECTORY_RELATIONSHIPS (polymorphic auto-detect) from {}", dir_rels_file.display());
-            
-        //     // Try importing without FROM-TO specification - let Kuzu figure out the types
-        //     match connection.copy_relationship_from_parquet(
-        //         "DIRECTORY_RELATIONSHIPS",
-        //         dir_rels_file.to_str().unwrap(),
-        //         None, // No FROM specification
-        //         None, // No TO specification
-        //     ) {
-        //         Ok(_) => info!("Successfully imported DIRECTORY_RELATIONSHIPS (auto-detect)"),
-        //         Err(e) => {
-        //             warn!("Auto-detect import failed: {}, trying explicit FROM-TO specifications", e);
-                    
-        //             // Fallback: Try explicit FROM-TO specifications
-        //             match connection.copy_relationship_from_parquet(
-        //                 "DIRECTORY_RELATIONSHIPS",
-        //                 dir_rels_file.to_str().unwrap(),
-        //                 Some("DirectoryNode"),
-        //                 Some("DirectoryNode"),
-        //             ) {
-        //                 Ok(_) => info!("Successfully imported DIRECTORY_RELATIONSHIPS (DirectoryNode -> DirectoryNode)"),
-        //                 Err(e) => warn!("Failed to import DirectoryNode->DirectoryNode relationships: {}", e),
-        //             }
-                    
-        //             match connection.copy_relationship_from_parquet(
-        //                 "DIRECTORY_RELATIONSHIPS",
-        //                 dir_rels_file.to_str().unwrap(),
-        //                 Some("DirectoryNode"),
-        //                 Some("FileNode"),
-        //             ) {
-        //                 Ok(_) => info!("Successfully imported DIRECTORY_RELATIONSHIPS (DirectoryNode -> FileNode)"),
-        //                 Err(e) => warn!("Failed to import DirectoryNode->FileNode relationships: {}", e),
-        //             }
-        //         }
-        //     }
-        // } else {
-        //     warn!("Directory relationships file not found: {}. Skipping polymorphic relationships.", dir_rels_file.display());
-        // }
 
         // Import other relationship files with specific from/to types
         let other_rel_files = vec![
