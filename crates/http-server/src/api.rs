@@ -5,17 +5,6 @@ pub struct ServerInfoResponse {
     pub port: u16,
 }
 
-#[derive(Deserialize)]
-pub struct WorkspacePathRequest {
-    pub workspace: String,
-}
-
-#[derive(Serialize)]
-pub struct WorkspaceResponse {
-    /// The path to the workspace.
-    pub path: String,
-}
-
 #[derive(Serialize)]
 pub struct StatusResponse {
     pub status: String,
@@ -28,5 +17,5 @@ pub struct IndexingProgressResponse {
 
 #[derive(Deserialize)]
 pub struct IndexRequest {
-    pub workspace: String,
+    pub workspace_folder: String,
 }

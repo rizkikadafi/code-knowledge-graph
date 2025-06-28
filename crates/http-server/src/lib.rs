@@ -1,6 +1,5 @@
 use crate::api::{
     IndexRequest, IndexingProgressResponse, ServerInfoResponse, StatusResponse,
-    WorkspacePathRequest, WorkspaceResponse,
 };
 use anyhow::Result;
 use axum::http::HeaderValue;
@@ -26,53 +25,20 @@ use tokio_stream::StreamExt;
 use tower_http::cors::CorsLayer;
 use workspace_manager::manifest::Status;
 use workspace_manager::WorkspaceManager;
+use axum_embed::ServeEmbed;
+use rust_embed::Embed;
 
 mod api;
 
 pub static WORKSPACE_MANAGER: Lazy<WorkspaceManager> =
     Lazy::new(|| WorkspaceManager::new_system_default().unwrap());
 
-async fn root_handler(port: u16) -> Json<ServerInfoResponse> {
+async fn info_handler(port: u16) -> Json<ServerInfoResponse> {
     Json(ServerInfoResponse { port })
 }
 
-async fn load_workspace_handler(Json(payload): Json<WorkspacePathRequest>) -> impl IntoResponse {
-    let path = std::path::Path::new(&payload.workspace);
-    if !path.is_dir() {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(StatusResponse {
-                status: "path_is_not_a_directory".to_string(),
-            }),
-        )
-            .into_response();
-    }
-
-    match WORKSPACE_MANAGER.register_workspace_folder(path) {
-        Ok(discovery_result) => {
-            let workspace_path = discovery_result.workspace_folder_path.clone();
-            spawn_indexing_task(workspace_path, None);
-
-            (
-                StatusCode::CREATED,
-                Json(WorkspaceResponse {
-                    path: discovery_result.workspace_folder_path,
-                }),
-            )
-                .into_response()
-        }
-        Err(e) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(StatusResponse {
-                status: format!("failed_to_load_workspace: {e}"),
-            }),
-        )
-            .into_response(),
-    }
-}
-
 async fn index_handler(Json(payload): Json<IndexRequest>) -> impl IntoResponse {
-    let path = std::path::Path::new(&payload.workspace);
+    let path = std::path::Path::new(&payload.workspace_folder);
     if !path.is_dir() {
         return (
             StatusCode::BAD_REQUEST,
@@ -83,7 +49,7 @@ async fn index_handler(Json(payload): Json<IndexRequest>) -> impl IntoResponse {
             .into_response();
     }
 
-    match WORKSPACE_MANAGER.get_workspace_folder_info(&payload.workspace) {
+    match WORKSPACE_MANAGER.get_workspace_folder_info(&payload.workspace_folder) {
         Some(info) => {
             if matches!(info.status, Status::Indexing) {
                 return (
@@ -99,18 +65,27 @@ async fn index_handler(Json(payload): Json<IndexRequest>) -> impl IntoResponse {
             }
         }
         None => {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(StatusResponse {
-                    status: "workspace_not_loaded".to_string(),
-                }),
-            )
-                .into_response()
+            match WORKSPACE_MANAGER.register_workspace_folder(path) {
+                Ok(_discovery_result) => {
+                    // Registration successful, continue with indexing
+                }
+                Err(e) => {
+                    return (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        Json(StatusResponse {
+                            status: format!("failed_to_register_workspace: {e}"),
+                        }),
+                    )
+                        .into_response();
+                }
+            }
         }
     }
+    
+    println!("Indexing workspace folder: {:?}", payload.workspace_folder);
 
     let (tx, rx) = broadcast::channel(100);
-    spawn_indexing_task(payload.workspace, Some(tx));
+    spawn_indexing_task(payload.workspace_folder, Some(tx));
 
     let stream = BroadcastStream::new(rx)
         .map(|result: Result<String, BroadcastStreamRecvError>| {
@@ -176,6 +151,10 @@ async fn mcp_health_handler() -> Json<serde_json::Value> {
     Json(health_status())
 }
 
+#[derive(Embed, Clone)]
+#[folder = "../../frontend/dist/"]
+struct Assets;
+
 pub async fn run(port: u16) -> Result<()> {
     let cors_layer = CorsLayer::new().allow_origin(tower_http::cors::AllowOrigin::predicate(
         |origin: &HeaderValue, _| {
@@ -188,19 +167,24 @@ pub async fn run(port: u16) -> Result<()> {
         },
     ));
 
-    let app = Router::new()
+    let serve_assets = ServeEmbed::<Assets>::new();
+    
+    let api_router = Router::new()
         .route(
-            "/",
+            "/info",
             get({
                 let shared_port = port;
-                move || root_handler(shared_port)
+                move || info_handler(shared_port)
             }),
         )
         .route("/workspace/index", post(index_handler))
-        .route("/workspace/load", post(load_workspace_handler))
         .route("/mcp", post(mcp_handler))
         .route("/mcp/batch", post(mcp_batch_handler))
-        .route("/mcp/health", get(mcp_health_handler))
+        .route("/mcp/health", get(mcp_health_handler));
+
+    let app = Router::new()
+        .nest("/api", api_router)
+        .fallback_service(serve_assets)
         .layer(cors_layer);
 
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
