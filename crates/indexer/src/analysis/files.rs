@@ -58,6 +58,7 @@ impl FileSystemAnalyzer {
                         "Creating directory node: '{current_path}' (from file: '{file_path}')"
                     );
                     directory_nodes.push(DirectoryNode {
+                        // id: 0, // Placeholder - will be assigned by IdAssignmentService
                         path: current_path.clone(),
                         absolute_path,
                         repository_name: self.repository_name.clone(),
@@ -141,6 +142,7 @@ impl FileSystemAnalyzer {
             .to_string();
 
         Ok(FileNode {
+            // id: 0, // Placeholder - will be assigned by IdAssignmentService
             path: relative_path,
             absolute_path,
             language: format!("{:?}", file_result.language),

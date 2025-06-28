@@ -16,6 +16,7 @@ pub struct RelationshipTable {
     pub from_table: String,
     pub to_table: String,
     pub columns: Vec<ColumnDefinition>,
+    pub from_to_pairs: Option<Vec<(String, String)>>,
 }
 
 /// Represents a column definition in a table
@@ -277,6 +278,10 @@ impl SchemaManager {
                     is_primary_key: false,
                 },
             ],
+            from_to_pairs: Some(vec![
+                ("DirectoryNode".to_string(), "DirectoryNode".to_string()),
+                ("DirectoryNode".to_string(), "FileNode".to_string()),
+            ]),
         };
 
         // File relationships (FILE_DEFINES)
@@ -301,6 +306,7 @@ impl SchemaManager {
                     is_primary_key: false,
                 },
             ],
+            from_to_pairs: None,
         };
 
         // Definition relationships (all MODULE_TO_*, CLASS_TO_*, METHOD_*)
@@ -325,6 +331,7 @@ impl SchemaManager {
                     is_primary_key: false,
                 },
             ],
+            from_to_pairs: None,
         };
 
         // Create consolidated relationship tables
@@ -368,10 +375,20 @@ impl SchemaManager {
         connection: &KuzuConnection,
         table: &RelationshipTable,
     ) -> DbResult<()> {
-        let mut query = format!(
-            "CREATE REL TABLE IF NOT EXISTS {} (FROM {} TO {}",
-            table.name, table.from_table, table.to_table
-        );
+        let mut query = format!("CREATE REL TABLE IF NOT EXISTS {} (", table.name);
+
+        // Handle multiple FROM-TO pairs if specified
+        if let Some(pairs) = &table.from_to_pairs {
+            let from_to_clauses = pairs
+                .iter()
+                .map(|(from, to)| format!("FROM {} TO {}", from, to))
+                .collect::<Vec<_>>()
+                .join(", ");
+            query.push_str(&from_to_clauses);
+        } else {
+            // Use single FROM-TO for backward compatibility
+            query.push_str(&format!("FROM {} TO {}", table.from_table, table.to_table));
+        }
 
         if !table.columns.is_empty() {
             let columns_str = table
@@ -380,7 +397,7 @@ impl SchemaManager {
                 .map(|col| format!("{} {}", col.name, col.data_type))
                 .collect::<Vec<_>>()
                 .join(", ");
-            query.push_str(&format!(", {columns_str}"));
+            query.push_str(&format!(", {}", columns_str));
         }
 
         query.push(')');
@@ -456,25 +473,49 @@ impl SchemaManager {
         connection: &KuzuConnection,
         parquet_dir: &str,
     ) -> DbResult<()> {
-        let consolidated_rel_files = vec![
-            ("DIRECTORY_RELATIONSHIPS", "directory_relationships.parquet"),
-            ("FILE_RELATIONSHIPS", "file_relationships.parquet"),
+        // Import directory relationships (polymorphic table - no from/to needed)
+        let dir_rels_file = std::path::Path::new(parquet_dir).join("directory_relationships.parquet");
+        if dir_rels_file.exists() {
+            info!("Importing DIRECTORY_RELATIONSHIPS from {}", dir_rels_file.display());
+            connection.copy_from_parquet("DIRECTORY_RELATIONSHIPS", dir_rels_file.to_str().unwrap())?;
+        } else {
+            return Err(DatabaseError::Io(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                format!("Directory relationships file not found: {}", dir_rels_file.display()),
+            )));
+        }
+
+        // Import other relationship files with specific from/to types
+        let other_rel_files = vec![
+            (
+                "FILE_RELATIONSHIPS",
+                "file_relationships.parquet",
+                Some("FileNode"),
+                Some("DefinitionNode"),
+            ),
             (
                 "DEFINITION_RELATIONSHIPS",
                 "definition_relationships.parquet",
+                Some("DefinitionNode"),
+                Some("DefinitionNode"),
             ),
         ];
 
-        for (table_name, file_name) in consolidated_rel_files {
+        for (table_name, file_name, from_table, to_table) in other_rel_files {
             let file_path = std::path::Path::new(parquet_dir).join(file_name);
             if file_path.exists() {
                 info!("Importing {} from {}", table_name, file_path.display());
-                connection.copy_from_parquet(table_name, file_path.to_str().unwrap())?;
+                connection.copy_relationship_from_parquet(
+                    table_name,
+                    file_path.to_str().unwrap(),
+                    from_table,
+                    to_table,
+                )?;
             } else {
                 return Err(DatabaseError::Io(std::io::Error::new(
                     std::io::ErrorKind::NotFound,
                     format!(
-                        "Consolidated relationship file not found: {}",
+                        "Relationship file not found: {}",
                         file_path.display()
                     ),
                 )));

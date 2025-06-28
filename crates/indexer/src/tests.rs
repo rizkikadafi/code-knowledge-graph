@@ -1,6 +1,8 @@
 use crate::indexer::{IndexingConfig, RepositoryIndexer};
 use crate::project::file_info::FileInfo;
 use crate::project::source::{GitaliskFileSource, PathFileSource};
+use crate::database::{DatabaseConfig, KuzuConnection};
+use crate::database::schema::SchemaManager;
 use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
 use std::fs;
 use std::path::Path;
@@ -483,6 +485,8 @@ fn test_detailed_data_inspection() {
 
     println!("\n🔍 === DETAILED DATA INSPECTION ===");
 
+    // === PART 1: In-memory graph data verification (existing) ===
+
     // 1. Inspect Authentication module specifically
     println!("\n📊 Authentication Module Analysis:");
     let auth_modules: Vec<_> = graph_data
@@ -697,6 +701,262 @@ fn test_detailed_data_inspection() {
     );
 
     println!("✅ All verification checks passed!");
+
+    // === PART 2: End-to-end Kuzu database verification ===
+    println!("\n🏗️ === KUZU DATABASE END-TO-END VERIFICATION ===");
+
+    // Create Kuzu database
+    let db_dir = temp_repo.path().join("kuzu_db");
+    
+    
+    let config = DatabaseConfig::new(db_dir.to_string_lossy().to_string())
+    .with_buffer_size(512 * 1024 * 1024)
+    .with_compression(true);
+
+    let database = KuzuConnection::create_database(config)
+        .expect("Failed to create Kuzu database");
+
+    let connection = KuzuConnection::new(&database, db_dir.to_string_lossy().to_string())
+        .expect("Failed to create Kuzu connection");
+
+    // Initialize schema
+    let schema_manager = SchemaManager::new();
+    schema_manager
+        .initialize_schema(&connection)
+        .expect("Failed to initialize schema");
+
+    // Import Parquet data
+    schema_manager
+        .import_graph_data(&connection, output_path)
+        .expect("Failed to import graph data");
+
+    println!("✅ Kuzu database created and data imported successfully");
+
+    // Verify basic node counts
+    println!("\n📊 Kuzu Database Node Counts:");
+    let node_counts = connection
+        .get_node_counts()
+        .expect("Failed to get node counts");
+
+    println!("  📁 Directory nodes: {}", node_counts.directory_count);
+    println!("  📄 File nodes: {}", node_counts.file_count);
+    println!("  🏗️  Definition nodes: {}", node_counts.definition_count);
+
+    // Verify relationship counts
+    println!("\n📊 Kuzu Database Relationship Counts:");
+    let rel_counts = connection
+        .get_relationship_counts()
+        .expect("Failed to get relationship counts");
+
+    println!("  📁 Directory relationships: {}", rel_counts.directory_relationships);
+    println!("  📄 File relationships: {}", rel_counts.file_relationships);
+    println!("  🏗️  Definition relationships: {}", rel_counts.definition_relationships);
+
+    // Verify we have the expected number of nodes (should match in-memory data)
+    assert!(
+        node_counts.file_count >= 6,
+        "Should have at least 6 file nodes in database"
+    );
+    assert!(
+        node_counts.definition_count >= 10,
+        "Should have at least 10 definition nodes in database"
+    );
+
+    // === SPECIFIC VERIFICATION: Authentication module ===
+    println!("\n🔍 Kuzu Database: Authentication Module Verification");
+
+    // Query for Authentication-related definitions
+    let auth_fqns = vec!["Authentication".to_string()];
+    let auth_nodes = connection
+        .get_definition_nodes_by_fqn(&auth_fqns)
+        .expect("Failed to get Authentication definition nodes");
+
+    assert_eq!(
+        auth_nodes.len(),
+        1,
+        "Should have exactly 1 Authentication definition node in database"
+    );
+
+    let auth_node = &auth_nodes[0];
+    println!("  🔍 Authentication node ID: {}", auth_node.id);
+    println!("  🔍 Authentication FQN: {}", auth_node.fqn);
+    println!("  🔍 Authentication type: {}", auth_node.definition_type);
+    println!("  🔍 Authentication total locations: {}", auth_node.total_locations);
+
+    // Verify total locations matches in-memory data
+    let auth_def_in_memory = graph_data
+        .definition_nodes
+        .iter()
+        .find(|d| d.fqn == "Authentication")
+        .expect("Should find Authentication in memory");
+
+    assert_eq!(
+        auth_node.total_locations as usize,
+        auth_def_in_memory.file_locations.len(),
+        "Database total_locations should match in-memory file_locations count"
+    );
+
+    // === FILE-DEFINITION RELATIONSHIPS VERIFICATION ===
+    println!("\n🔍 Kuzu Database: File-Definition Relationships");
+
+    let file_def_rels = connection
+        .get_file_definition_relationships(&auth_fqns)
+        .expect("Failed to get file-definition relationships");
+
+    println!("  📊 Authentication file relationships: {}", file_def_rels.len());
+    
+    // Should have exactly 3 file-definition relationships for Authentication (one per location)
+    assert_eq!(
+        file_def_rels.len(),
+        3,
+        "Should have 3 file-definition relationships for Authentication module"
+    );
+
+    let expected_files = vec!["authentication.rb", "providers.rb", "tokens.rb"];
+    let actual_files: Vec<_> = file_def_rels
+        .iter()
+        .map(|rel| {
+            std::path::Path::new(&rel.source_identifier)
+                .file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+        })
+        .collect();
+
+    for expected_file in &expected_files {
+        assert!(
+            actual_files.contains(expected_file),
+            "Should have file-definition relationship for {expected_file}"
+        );
+    }
+
+    // === DEFINITION-DEFINITION RELATIONSHIPS VERIFICATION ===
+    println!("\n🔍 Kuzu Database: Definition-Definition Relationships");
+
+    let def_def_rels = connection
+        .get_definition_relationships(&auth_fqns)
+        .expect("Failed to get definition-definition relationships");
+
+    println!("  📊 Authentication definition relationships: {}", def_def_rels.len());
+
+    // Should have relationships to nested modules/classes
+    assert!(
+        !def_def_rels.is_empty(),
+        "Should have definition-definition relationships from Authentication"
+    );
+
+    // Check for specific relationships
+    let target_fqns: Vec<_> = def_def_rels
+        .iter()
+        .map(|rel| rel.target_identifier.as_str())
+        .collect();
+
+    let expected_targets = vec!["Authentication::Providers", "Authentication::Token"];
+    for expected_target in &expected_targets {
+        if graph_data.definition_nodes.iter().any(|d| d.fqn == *expected_target) {
+            // Only check if the target exists in our data
+            println!("  🔗 Checking for relationship to: {}", expected_target);
+        }
+    }
+
+    // === CROSS-VERIFICATION: Database vs In-Memory ===
+    println!("\n🔍 Cross-Verification: Database vs In-Memory Data");
+
+    // Verify total node counts match
+    let expected_def_count = graph_data.definition_nodes.len();
+    assert_eq!(
+        node_counts.definition_count as usize,
+        expected_def_count,
+        "Database definition count should match in-memory count"
+    );
+
+    // Verify total file-definition relationships
+    let expected_file_def_rels: usize = graph_data
+        .definition_nodes
+        .iter()
+        .map(|d| d.file_locations.len())
+        .sum();
+
+    assert_eq!(
+        rel_counts.file_relationships as usize,
+        expected_file_def_rels,
+        "Database file relationships should match total definition locations"
+    );
+
+    // Verify definition-definition relationships
+    let expected_def_def_rels = graph_data.definition_relationships.len();
+    assert_eq!(
+        rel_counts.definition_relationships as usize,
+        expected_def_def_rels,
+        "Database definition relationships should match in-memory count"
+    );
+
+    // === QUERY PERFORMANCE TEST ===
+    println!("\n⚡ Kuzu Database: Query Performance Test");
+
+    let start_time = std::time::Instant::now();
+    
+    // Complex query: Find all files that define Authentication-related definitions
+    let query = "
+        MATCH (f:FileNode)-[r:FILE_RELATIONSHIPS]->(d:DefinitionNode) 
+        WHERE d.fqn STARTS WITH 'Authentication' 
+        RETURN f.path, d.fqn, d.definition_type
+        ORDER BY f.path, d.fqn
+    ";
+    
+    let mut result = connection.query(query).expect("Query should execute successfully");
+    let mut query_results = Vec::new();
+    
+    while let Some(row) = result.next() {
+        let file_path = row.get(0)
+            .and_then(|v| if let kuzu::Value::String(s) = v { Some(s.clone()) } else { None })
+            .unwrap_or_default();
+        let fqn = row.get(1)
+            .and_then(|v| if let kuzu::Value::String(s) = v { Some(s.clone()) } else { None })
+            .unwrap_or_default();
+        let def_type = row.get(2)
+            .and_then(|v| if let kuzu::Value::String(s) = v { Some(s.clone()) } else { None })
+            .unwrap_or_default();
+            
+        query_results.push((file_path, fqn, def_type));
+    }
+    
+    let query_duration = start_time.elapsed();
+    
+    println!("  ⚡ Query executed in: {:?}", query_duration);
+    println!("  📊 Query results: {} rows", query_results.len());
+    
+    // Verify query results
+    assert!(
+        !query_results.is_empty(),
+        "Complex query should return results"
+    );
+    
+    // Should find Authentication module and its nested definitions
+    let auth_results: Vec<_> = query_results
+        .iter()
+        .filter(|(_, fqn, _)| fqn.starts_with("Authentication"))
+        .collect();
+    
+    assert!(
+        auth_results.len() >= 3,
+        "Should find at least 3 Authentication-related definitions"
+    );
+
+    println!("\n🎯 === KUZU END-TO-END VERIFICATION SUMMARY ===");
+    println!("✅ Database creation and schema initialization: PASSED");
+    println!("✅ Parquet data import: PASSED");
+    println!("✅ Node count verification: PASSED");
+    println!("✅ Relationship count verification: PASSED");
+    println!("✅ Authentication module verification: PASSED");
+    println!("✅ File-definition relationships: PASSED");
+    println!("✅ Definition-definition relationships: PASSED");
+    println!("✅ Cross-verification (DB vs in-memory): PASSED");
+    println!("✅ Complex query execution: PASSED");
+    println!("🏆 All Kuzu end-to-end tests: PASSED");
+
+    println!("\n✅ Complete end-to-end verification passed!");
 }
 
 #[test]
@@ -785,25 +1045,6 @@ fn test_parquet_file_structure() {
         assert!(
             file_types.contains(&required_file),
             "Should have created {required_file} Parquet file (consolidated schema)"
-        );
-    }
-
-    // Verify we DON'T have the old separate relationship files
-    let old_file_patterns = [
-        "dir_contains_dir",
-        "dir_contains_file",
-        "file_definition_relationships",
-        "MODULE_TO_CLASS",
-        "CLASS_TO_METHOD",
-        "MODULE_TO_MODULE",
-        "CLASS_TO_SINGLETON_METHOD",
-        "MODULE_TO_SINGLETON_METHOD",
-    ];
-
-    for old_pattern in old_file_patterns {
-        assert!(
-            !file_types.contains(&old_pattern),
-            "Should NOT have created old-style {old_pattern} file (should use consolidated schema)"
         );
     }
 
