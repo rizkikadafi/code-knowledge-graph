@@ -9,7 +9,7 @@ use std::path::Path;
 use tempfile::TempDir;
 use crate::database::types::DefinitionNodeFromKuzu;
 use kuzu::{Database, SystemConfig};
-use crate::database::utils::RelationshipTypeMapping;
+use crate::database::utils::{RelationshipTypeMapping, RelationshipType};
 
 /// Helper function to create a temporary git repository by copying existing fixture files
 fn create_test_repository() -> TempDir {
@@ -580,20 +580,20 @@ fn test_simple_end_to_end_kuzu() {
     // }
 
     // Note: You need to check your relationship_types.json file to get the correct type number for MODULE_TO_CLASS
-    let query_module_to_class = "MATCH (d:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(c:DefinitionNode) RETURN d, c, r.type";
-    let mut result = connection.query(query_module_to_class).expect("Failed to query module to class");
     let relationship_type_map = RelationshipTypeMapping::new();
+    let m2m_rel_type = relationship_type_map.get_type_id(RelationshipType::ModuleToMethod);
+    let query_module_to_class = format!("MATCH (d:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(c:DefinitionNode) WHERE r.type = {} RETURN d, c, r.type", m2m_rel_type);
+    
+    let mut result = connection.query(&query_module_to_class).expect("Failed to query module to class");
     while let Some(row) = result.next() {
         if let (Some(from_node_value), Some(to_node_value), Some(kuzu::Value::UInt8(rel_type))) = (row.get(0), row.get(1), row.get(2)) {
             let from_node = DefinitionNodeFromKuzu::from_kuzu_node(from_node_value);
             let to_node = DefinitionNodeFromKuzu::from_kuzu_node(to_node_value);
-            if let Some(rel_type_name) = relationship_type_map.get_type_name(*rel_type) {
-                println!("Module to class relationship: {} -[type: {}]-> {}", from_node.fqn, rel_type_name, to_node.fqn);
-            } else {
-                println!("Module to class relationship (unknown rel): {} -[type: {}]-> {}", from_node.fqn, rel_type, to_node.fqn);
-            }
+            let rel_type_name = relationship_type_map.get_type_name(*rel_type);
+            println!("Module to class relationship: {} -[type: {}]-> {}", from_node.fqn, rel_type_name, to_node.fqn);
         }
-    }   
+    }
+
 }
 
 #[test]

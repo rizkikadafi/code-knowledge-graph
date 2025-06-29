@@ -17,6 +17,69 @@ impl Default for RelationshipTypeMapping {
     }
 }
 
+pub enum RelationshipType {
+    // Directory relationships
+    DirContainsDir,
+    DirContainsFile,
+    // File relationships
+    FileDefines,
+    // Definition relationships - Module
+    ModuleToModule,
+    ModuleToClass,
+    ModuleToMethod,
+    ModuleToSingletonMethod,
+    ModuleToLambda,
+    ModuleToProc,
+    // Definition relationships - Class
+    ClassToMethod,
+    ClassToSingletonMethod,
+    ClassToClass,
+    ClassToLambda,
+    ClassToProc,
+}
+
+const RELATIONSHIP_TYPES: [&str; 14] = [
+    "DIR_CONTAINS_DIR",
+    "DIR_CONTAINS_FILE",
+    "FILE_DEFINES",
+    "MODULE_TO_MODULE",
+    "MODULE_TO_CLASS",
+    "MODULE_TO_METHOD",
+    "MODULE_TO_SINGLETON_METHOD",
+    "MODULE_TO_LAMBDA",
+    "MODULE_TO_PROC",
+    "CLASS_TO_METHOD",
+    "CLASS_TO_SINGLETON_METHOD",
+    "CLASS_TO_CLASS",
+    "CLASS_TO_LAMBDA",
+    "CLASS_TO_PROC",
+];
+
+impl RelationshipType {
+    pub fn as_str(&self) -> &str {
+        match self {
+            RelationshipType::DirContainsDir => "DIR_CONTAINS_DIR",
+            RelationshipType::DirContainsFile => "DIR_CONTAINS_FILE",
+            RelationshipType::FileDefines => "FILE_DEFINES",
+            RelationshipType::ModuleToModule => "MODULE_TO_MODULE",
+            RelationshipType::ModuleToClass => "MODULE_TO_CLASS",
+            RelationshipType::ModuleToMethod => "MODULE_TO_METHOD",
+            RelationshipType::ModuleToSingletonMethod => "MODULE_TO_SINGLETON_METHOD",
+            RelationshipType::ModuleToLambda => "MODULE_TO_LAMBDA",
+            RelationshipType::ModuleToProc => "MODULE_TO_PROC",
+            RelationshipType::ClassToMethod => "CLASS_TO_METHOD",
+            RelationshipType::ClassToSingletonMethod => "CLASS_TO_SINGLETON_METHOD",
+            RelationshipType::ClassToClass => "CLASS_TO_CLASS",
+            RelationshipType::ClassToLambda => "CLASS_TO_LAMBDA",
+            RelationshipType::ClassToProc => "CLASS_TO_PROC",
+        }
+    }
+
+    pub fn all_types() -> Vec<&'static str> {
+        RELATIONSHIP_TYPES.iter().map(|t| *t).collect()
+    }
+}
+
 impl RelationshipTypeMapping {
     pub fn new() -> Self {
         let mut mapping = Self {
@@ -31,28 +94,7 @@ impl RelationshipTypeMapping {
     }
 
     fn register_known_types(&mut self) {
-        let known_types = vec![
-            // Directory relationships
-            "DIR_CONTAINS_DIR",
-            "DIR_CONTAINS_FILE",
-            // File relationships
-            "FILE_DEFINES",
-            // Definition relationships - Module (only types handled by Ruby analysis)
-            "MODULE_TO_CLASS",
-            "MODULE_TO_MODULE",
-            "MODULE_TO_METHOD",
-            "MODULE_TO_SINGLETON_METHOD",
-            "MODULE_TO_LAMBDA",
-            "MODULE_TO_PROC",
-            // Definition relationships - Class (only types handled by Ruby analysis)
-            "CLASS_TO_METHOD",
-            "CLASS_TO_SINGLETON_METHOD",
-            "CLASS_TO_CLASS",
-            "CLASS_TO_LAMBDA",
-            "CLASS_TO_PROC",
-        ];
-
-        for rel_type in known_types {
+        for rel_type in RelationshipType::all_types() {
             self.register_type(rel_type);
         }
     }
@@ -74,12 +116,12 @@ impl RelationshipTypeMapping {
         id
     }
 
-    pub fn get_type_id(&self, type_name: &str) -> Option<u8> {
-        self.type_to_id.get(type_name).copied()
+    pub fn get_type_id(&self, type_name: RelationshipType) -> u8 {
+        self.type_to_id.get(type_name.as_str()).copied().unwrap()
     }
 
-    pub fn get_type_name(&self, type_id: u8) -> Option<&String> {
-        self.id_to_type.get(&type_id)
+    pub fn get_type_name(&self, type_id: u8) -> &String {
+        self.id_to_type.get(&type_id).unwrap()
     }
 
     pub fn get_all_types(&self) -> Vec<&String> {
