@@ -87,7 +87,6 @@ fn naively_expand_shell_path(path: PathBuf) -> Result<PathBuf> {
         }
     }
 
-    // Handle environment variable expansion (Windows style %VAR% and Unix style $VAR)
     // Handle Windows-style environment variables %VAR%
     if let Some(start) = expanded_path.find('%') {
         if let Some(end) = expanded_path[start + 1..].find('%') {
