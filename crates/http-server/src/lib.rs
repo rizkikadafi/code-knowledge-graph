@@ -229,6 +229,6 @@ pub fn find_unused_port() -> Result<u16> {
         Err(e) => {
             tracing::error!("Error finding unused port: {e}");
             Err(e.into())
-        },
+        }
     }
 }

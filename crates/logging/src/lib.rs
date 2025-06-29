@@ -8,8 +8,8 @@
 //! compressed. The maximum number of rotated logs is 20.
 
 use anyhow::Result;
-use file_rotate::{compression::Compression, suffix::AppendCount, ContentLimit, FileRotate};
-use tracing_subscriber::{fmt::writer::MakeWriterExt, EnvFilter};
+use file_rotate::{ContentLimit, FileRotate, compression::Compression, suffix::AppendCount};
+use tracing_subscriber::{EnvFilter, fmt::writer::MakeWriterExt};
 use workspace_manager::data_directory::DataDirectory;
 
 pub enum LogMode {

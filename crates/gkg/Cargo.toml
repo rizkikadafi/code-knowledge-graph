@@ -5,18 +5,22 @@ edition = "2024"
 description = "GitLab Knowledge Graph CLI"
 
 [dependencies]
-anyhow = { workspace = true }
-clap = { workspace = true, features = ["derive"] }
-ctrlc = { workspace = true }
-home = { workspace = true }
-http-server = { path = "../http-server" }
 indexer = { path = "../indexer" }
-logging = { path = "../logging" }
+workspace-manager = { path = "../workspace-manager" }
+http-server = { path = "../http-server" }
 mcp = { path = "../mcp" }
+logging = { path = "../logging" }
+parser-core = { workspace = true }
+gitalisk-core = { workspace = true }
+clap = { workspace = true, features = ["derive"] }
+anyhow = { workspace = true }
+num_cpus = { workspace = true }
+single-instance = { workspace = true }
+home = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
-single-instance = { workspace = true }
-tokio = { workspace = true, features = ["full"] }
+tokio = { workspace = true }
+ctrlc = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

@@ -1117,16 +1117,20 @@ dependencies = [
  "anyhow",
  "clap",
  "ctrlc",
+ "gitalisk-core",
  "home",
  "http-server",
  "indexer",
  "logging",
  "mcp",
+ "num_cpus",
+ "parser-core",
  "serde",
  "serde_json",
  "single-instance",
  "tempfile",
  "tokio",
+ "workspace-manager",
 ]
 
 [[package]]
