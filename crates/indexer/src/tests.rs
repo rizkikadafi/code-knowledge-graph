@@ -4,10 +4,10 @@ use crate::database::types::{DefinitionNodeFromKuzu, DirectoryNodeFromKuzu, File
 use crate::database::utils::{RelationshipType, RelationshipTypeMapping};
 use crate::database::{DatabaseConfig, KuzuConnection};
 use crate::indexer::{IndexingConfig, RepositoryIndexer};
-use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
-use kuzu::{Database, SystemConfig};
 use crate::project::file_info::FileInfo;
 use crate::project::source::{GitaliskFileSource, PathFileSource};
+use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
+use kuzu::{Database, SystemConfig};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -45,7 +45,7 @@ fn init_test_workspace_with_repo(workspace_path: &Path, repo_name: &str) -> Path
         .unwrap()
         .join("fixtures/test-repo");
 
-    println!("fixtures_path: {:?}", fixtures_path);
+    println!("fixtures_path: {fixtures_path:?}");
 
     copy_dir_all(&fixtures_path, &repo_path).expect("Failed to copy fixture files");
 
@@ -80,7 +80,7 @@ pub fn modify_test_repo(workspace_path: &Path, repo_name: &str) -> Result<(), st
     );
 
     // Add some whitespace at the top
-    let modified_content = format!("\n\n{}", modified_content);
+    let modified_content = format!("\n\n{modified_content}");
     std::fs::write(&base_model_path, modified_content)?;
 
     // 2. Add a new utility file
@@ -101,8 +101,7 @@ end"#;
     let user_model_path = repo_path.join("app/models/user_model.rb");
     let user_content = std::fs::read_to_string(&user_model_path)?;
     let modified_user_content = format!(
-        "require_relative '../utils/string_utils'\n\n{}\n  # Add name formatting\n  def format_name\n    StringUtils.titleize(name)\n  end",
-        user_content
+        "require_relative '../utils/string_utils'\n\n{user_content}\n  # Add name formatting\n  def format_name\n    StringUtils.titleize(name)\n  end"
     );
     std::fs::write(user_model_path, modified_user_content)?;
 
@@ -1364,3 +1363,77 @@ fn test_parquet_file_structure() {
     println!("\n✅ Consolidated Parquet file structure verification completed!");
     println!("📁 Output directory: {}", output_dir.display());
 }
+
+// #[test]
+// fn test_full_reindexing_pipeline() {
+//     // Create temporary repository with test files
+//     let temp_dir = TempDir::new().expect("Failed to create temp directory");
+//     let repo_path = init_test_workspace_with_repo(temp_dir.path(), "test-repo");
+//     let repo_path_str = repo_path.to_str().unwrap();
+
+//     // Create a gitalisk repository wrapper
+//     let gitalisk_repo = CoreGitaliskRepository {
+//         path: repo_path_str.to_string(),
+//         workspace_path: temp_dir.path().to_str().unwrap().to_string(),
+//     };
+
+//     // Create our Repository wrapper
+//     let indexer: RepositoryIndexer = RepositoryIndexer::new("test-repo".to_string(), repo_path_str.to_string());
+//     // let mut repository = Repository::new(gitalisk_repo);
+
+//     // Configure indexing for Ruby files
+//     let config = IndexingConfig {
+//         worker_threads: 1, // Use single thread for deterministic testing
+//         //file_extensions: vec!["rb".to_string()],
+//         max_file_size: 5_000_000,
+//         respect_gitignore: false, // Don't use gitignore in tests
+//     };
+
+//     // Create output directory for this test
+//     let output_dir = repo_path.join("output");
+//     let output_path = output_dir.to_str().unwrap();
+//     let database_path = output_dir.join("kuzu_db").to_str().unwrap().to_string();
+
+//     println!("output_path: {:?}", output_path);
+
+//     // Run the full processing pipeline (to index the repo once)
+//     let indexing_result = indexer
+//         .process_files_full_with_database(&config, output_path, Some(&database_path))
+//         .expect("Failed to process repository");
+
+//     assert_eq!(*database_path, indexing_result.database_path.unwrap());
+
+//     // Open a database connection to verify the definition count
+//     let database =
+//        Database::new(&database_path, SystemConfig::default()).expect("Failed to create database");
+//     let connection = KuzuConnection::new(&database, database_path.clone())
+//        .expect("Failed to create connection");
+
+//     // file_paths: ["app/models/user_model.rb", "app/models/base_model.rb"]
+//     let file_paths = vec!["app/models/user_model.rb".to_string(), "app/models/base_model.rb".to_string()];
+//     let definition_count = connection.definition_count(&file_paths);
+//     assert_eq!(definition_count, 33, "Should have 33 definitions after initial indexing (user_model.rb and base_model.rb)");
+
+//     // Modify the test repo
+//     modify_test_repo(temp_dir.path(), "test-repo").expect("Failed to modify test repo");
+
+//     // Close the connection explicitly before reindexing
+//     drop(connection);
+//     drop(database);
+
+//     // Run the full processing pipeline (to reindex the repo)
+//     let _result = repository
+//         .reindex_repository(&config, Some(&database_path))
+//         .expect("Failed to process repository");
+
+//     // re-open a database connection to verify the definition counts
+//     let database =
+//        Database::new(&database_path, SystemConfig::default()).expect("Failed to create database");
+//     let connection = KuzuConnection::new(&database, database_path.clone())
+//        .expect("Failed to create connection");
+
+//     // file_paths: ["app/models/user_model.rb", "app/models/base_model.rb"]
+//     let file_paths = vec!["app/models/user_model.rb".to_string(), "app/models/base_model.rb".to_string()];
+//     let definition_count = connection.definition_count(&file_paths);
+//     assert_eq!(definition_count, 34, "Should have 34 definitions after reindexing (user_model.rb and base_model.rb)");
+// }

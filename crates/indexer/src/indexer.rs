@@ -11,27 +11,21 @@
 // ██║   ██║██╔══██╗██╔══██║██╔═══╝ ██╔══██║
 // ╚██████╔╝██║  ██║██║  ██║██║     ██║  ██║
 //  ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝     ╚═╝  ╚═╝
-use crossbeam_channel::{bounded, Receiver, RecvTimeoutError, Sender};
-use gitalisk_core::repository::gitalisk_repository::{
-    CoreGitaliskRepository, FileInfo, IterFileOptions, StatusCode,
-};
+use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, bounded};
+use gitalisk_core::repository::gitalisk_repository::FileInfo;
 use log::{debug, error, info, warn};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
-use std::path::Path;
 
 // Simplified imports - file processing is now handled by the File module
 use crate::analysis::{AnalysisService, GraphData};
-use std::collections::HashMap;
 
-use crate::analysis::DefinitionNode;
 use crate::database::{DatabaseConfig, KuzuConnection, SchemaManager};
 use crate::parsing::processor::process_file_info;
 use crate::project::source::FileSource;
 use crate::stats::IndexingStats;
 use crate::writer::{WriterResult, WriterService};
-use kuzu::{Database, SystemConfig, Value};
 
 use crate::database::utils::NodeIdGenerator;
 pub use crate::parsing::processor::{FileProcessingResult, ProcessingStats};
@@ -526,8 +520,8 @@ impl RepositoryIndexer {
 
     //     // GET DEFINITIONS only from modified files
     //     let query = format!(
-    //         "MATCH (n:DefinitionNode) 
-    //          WHERE n.primary_file_path IN [{}] 
+    //         "MATCH (n:DefinitionNode)
+    //          WHERE n.primary_file_path IN [{}]
     //          RETURN n",
     //         file_paths_query
     //     );
@@ -623,8 +617,8 @@ impl RepositoryIndexer {
 
     //         // Delete the nodes and their relationships
     //         let delete_query = format!(
-    //             "MATCH (n:DefinitionNode) 
-    //              WHERE n.primary_file_path IN [{}] 
+    //             "MATCH (n:DefinitionNode)
+    //              WHERE n.primary_file_path IN [{}]
     //              DETACH DELETE n",
     //             deleted_paths_query
     //         );
@@ -649,7 +643,7 @@ impl RepositoryIndexer {
 
     //         // Delete the nodes and their relationships
     //         let delete_query = format!(
-    //             "MATCH (n:DefinitionNode) 
+    //             "MATCH (n:DefinitionNode)
     //              WHERE n.fqn IN [{}] AND n.primary_file_path IN [{}]
     //              DETACH DELETE n",
     //             fqns, file_paths_query

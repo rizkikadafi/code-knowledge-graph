@@ -41,5 +41,5 @@ pub enum Commands {
         /// Register with MCP (Model Context Protocol) configuration
         #[arg(long)]
         register_mcp: bool,
-    }
+    },
 }

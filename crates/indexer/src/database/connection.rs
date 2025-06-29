@@ -198,13 +198,12 @@ impl<'db> KuzuConnection<'db> {
         // Build the file paths condition for the query
         let file_paths_str = file_paths
             .iter()
-            .map(|path| format!("'{}'", path))
+            .map(|path| format!("'{path}'"))
             .collect::<Vec<_>>()
             .join(", ");
 
         let query = format!(
-            "MATCH (n:DefinitionNode) WHERE n.primary_file_path IN [{}] RETURN COUNT(n)",
-            file_paths_str
+            "MATCH (n:DefinitionNode) WHERE n.primary_file_path IN [{file_paths_str}] RETURN COUNT(n)"
         );
 
         let mut result = match self.query(&query) {
