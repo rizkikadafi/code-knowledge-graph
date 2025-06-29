@@ -3,6 +3,7 @@ use kuzu::{Connection, Database, QueryResult, SystemConfig};
 use std::path::Path;
 use thiserror::Error;
 use tracing::{debug, info};
+use crate::database::types::*;
 
 #[derive(Error, Debug)]
 pub enum DatabaseError {
@@ -28,22 +29,6 @@ pub type DbResult<T> = Result<T, DatabaseError>;
 pub struct KuzuConnection<'db> {
     connection: Connection<'db>,
     database_path: String,
-}
-
-pub enum KuzuNodeType {
-    DirectoryNode,
-    FileNode,
-    DefinitionNode,
-}
-
-impl KuzuNodeType {
-    pub fn as_str(&self) -> &str {
-        match self {
-            KuzuNodeType::DirectoryNode => "DirectoryNode",
-            KuzuNodeType::FileNode => "FileNode",
-            KuzuNodeType::DefinitionNode => "DefinitionNode",
-        }
-    }
 }
 
 impl<'db> KuzuConnection<'db> {
@@ -388,45 +373,58 @@ impl<'db> KuzuConnection<'db> {
         }
     }
 
-    /// Get definition nodes by FQN
-    pub fn get_definition_nodes_by_fqn(&self, fqns: &[String]) -> DbResult<Vec<DefinitionNodeResult>> {
+
+    pub fn get_all_definition_nodes(&self) -> DbResult<Vec<DefinitionNodeFromKuzu>> {
+        let query = "MATCH (n:DefinitionNode) RETURN n";
+        let mut result = self.query(&query)?;
+        let mut nodes = Vec::new();
+        
+        while let Some(row) = result.next() {
+            if let Some(node_value) = row.get(0) {
+                let node = DefinitionNodeFromKuzu::from_kuzu_node(node_value);
+                nodes.push(node);
+            }
+        }
+        Ok(nodes)
+    }
+
+    pub fn get_all_file_nodes(&self) -> DbResult<Vec<FileNodeFromKuzu>> {
+        let query = "MATCH (n:FileNode) RETURN n";
+        let mut result = self.query(&query)?;
+        let mut nodes = Vec::new();
+        
+        while let Some(row) = result.next() {
+            if let Some(node_value) = row.get(0) {
+                let node = FileNodeFromKuzu::from_kuzu_node(node_value);
+                nodes.push(node);
+            }
+        }
+        Ok(nodes)
+    }
+
+    pub fn get_all_directory_nodes(&self) -> DbResult<Vec<DirectoryNodeFromKuzu>> {
+        let query = "MATCH (n:DirectoryNode) RETURN n";
+        let mut result = self.query(&query)?;
+        let mut nodes = Vec::new();
+        
+        while let Some(row) = result.next() {
+            if let Some(node_value) = row.get(0) {
+                let node = DirectoryNodeFromKuzu::from_kuzu_node(node_value);
+                nodes.push(node);
+            }
+        }
+        Ok(nodes)
+    }
+
+
+    /// Get definition nodes by paths
+    pub fn get_definition_nodes_by_fqn_and_path(&self, fqns: &[String], paths: &[String]) -> DbResult<Vec<DefinitionNodeFromKuzu>> {
         let fqns_str = fqns
             .iter()
             .map(|fqn| format!("'{}'", fqn))
             .collect::<Vec<_>>()
             .join(", ");
 
-        let query = format!(
-            "MATCH (n:DefinitionNode) WHERE n.fqn IN [{}] RETURN n.id, n.fqn, n.name, n.definition_type, n.primary_file_path, n.total_locations",
-            fqns_str
-        );
-
-        let mut result = self.query(&query)?;
-        let mut nodes = Vec::new();
-
-        while let Some(row) = result.next() {
-            let id = row.get(0).and_then(|v| if let kuzu::Value::UInt32(id) = v { Some(*id) } else { None }).unwrap_or(0);
-            let fqn = row.get(1).and_then(|v| if let kuzu::Value::String(s) = v { Some(s.clone()) } else { None }).unwrap_or_default();
-            let name = row.get(2).and_then(|v| if let kuzu::Value::String(s) = v { Some(s.clone()) } else { None }).unwrap_or_default();
-            let definition_type = row.get(3).and_then(|v| if let kuzu::Value::String(s) = v { Some(s.clone()) } else { None }).unwrap_or_default();
-            let primary_file_path = row.get(4).and_then(|v| if let kuzu::Value::String(s) = v { Some(s.clone()) } else { None }).unwrap_or_default();
-            let total_locations = row.get(5).and_then(|v| if let kuzu::Value::Int32(count) = v { Some(*count) } else { None }).unwrap_or(0);
-
-            nodes.push(DefinitionNodeResult {
-                id,
-                fqn,
-                name,
-                definition_type,
-                primary_file_path,
-                total_locations,
-            });
-        }
-
-        Ok(nodes)
-    }
-
-    /// Get file nodes by paths
-    pub fn get_file_nodes_by_paths(&self, paths: &[String]) -> DbResult<Vec<FileNodeResult>> {
         let paths_str = paths
             .iter()
             .map(|path| format!("'{}'", path))
@@ -434,7 +432,127 @@ impl<'db> KuzuConnection<'db> {
             .join(", ");
 
         let query = format!(
-            "MATCH (n:FileNode) WHERE n.path IN [{}] RETURN n.id, n.path, n.language, n.name",
+            "MATCH (n:DefinitionNode) WHERE n.fqn IN [{fqns_str}] AND n.primary_file_path IN [{paths_str}] RETURN n",
+        );
+
+        let mut result = self.query(&query)?;
+        let mut nodes = Vec::new();
+
+        while let Some(row) = result.next() {
+            if let Some(node_value) = row.get(0) {
+                let node = DefinitionNodeFromKuzu::from_kuzu_node(node_value);
+                nodes.push(node);
+            }
+        }
+
+        Ok(nodes)
+    }
+
+
+    /// Get definition nodes by paths
+    pub fn get_definition_nodes_by_paths(&self, paths: &[String]) -> DbResult<Vec<DefinitionNodeFromKuzu>> {
+        let paths_str = paths
+            .iter()
+            .map(|path| format!("'{}'", path))
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        let query = format!(
+            "MATCH (n:DefinitionNode) WHERE n.primary_file_path IN [{paths_str}] RETURN n",
+        );
+
+        let mut result = self.query(&query)?;
+        let mut nodes = Vec::new();
+
+        while let Some(row) = result.next() {
+            if let Some(node_value) = row.get(0) {
+                let node = DefinitionNodeFromKuzu::from_kuzu_node(node_value);
+                nodes.push(node);
+            }
+        }
+
+        Ok(nodes)
+    }
+
+    pub fn delete_definition_nodes_by_fqn_and_path(&self, fqns: &[String], paths: &[String]) -> DbResult<()> {
+        let fqns_str = fqns
+            .iter()
+            .map(|fqn| format!("'{}'", fqn))
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        let paths_str = paths
+            .iter()
+            .map(|path| format!("'{}'", path))
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        let query = format!(
+            "MATCH (n:DefinitionNode) WHERE n.fqn IN [{}] AND n.primary_file_path IN [{}] DETACH DELETE n",
+            fqns_str, paths_str
+        );
+
+        self.execute_ddl(&query)?;
+        Ok(())
+    }
+
+    pub fn delete_definition_nodes_by_paths(&self, paths: &[String]) -> DbResult<()> {
+        let paths_str = paths
+            .iter()
+            .map(|path| format!("'{}'", path))
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        let query = format!(
+            "MATCH (n:DefinitionNode) WHERE n.primary_file_path IN [{}] DETACH DELETE n",
+            paths_str
+        );
+
+        self.execute_ddl(&query)?;
+        Ok(())
+    }
+
+    pub fn delete_file_nodes_by_path(&self, paths: &[String]) -> DbResult<()> {
+        let paths_str = paths
+            .iter()
+            .map(|path| format!("'{}'", path))
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        let query = format!(
+            "MATCH (n:FileNode) WHERE n.path IN [{}] DETACH DELETE n",
+            paths_str
+        );
+
+        self.execute_ddl(&query)?;
+        Ok(())
+    }
+
+    pub fn delete_directory_nodes_by_path(&self, paths: &[String]) -> DbResult<()> {
+        let paths_str = paths
+            .iter()
+            .map(|path| format!("'{}'", path))
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        let query = format!(
+            "MATCH (n:DirectoryNode) WHERE n.path IN [{}] DETACH DELETE n",
+            paths_str
+        );
+        self.execute_ddl(&query)?;
+        Ok(())
+    }
+
+    /// Get directory nodes by paths
+    pub fn get_directory_nodes_by_paths(&self, paths: &[String]) -> DbResult<Vec<DirectoryNodeFromKuzu>> {
+        let paths_str = paths
+            .iter()
+            .map(|path| format!("'{}'", path))
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        let query = format!(
+            "MATCH (n:DirectoryNode) WHERE n.path IN [{}] RETURN n",
             paths_str
         );
 
@@ -442,130 +560,174 @@ impl<'db> KuzuConnection<'db> {
         let mut nodes = Vec::new();
 
         while let Some(row) = result.next() {
-            let id = row.get(0).and_then(|v| if let kuzu::Value::UInt32(id) = v { Some(*id) } else { None }).unwrap_or(0);
-            let path = row.get(1).and_then(|v| if let kuzu::Value::String(s) = v { Some(s.clone()) } else { None }).unwrap_or_default();
-            let language = row.get(2).and_then(|v| if let kuzu::Value::String(s) = v { Some(s.clone()) } else { None }).unwrap_or_default();
-            let name = row.get(3).and_then(|v| if let kuzu::Value::String(s) = v { Some(s.clone()) } else { None }).unwrap_or_default();
-
-            nodes.push(FileNodeResult {
-                id,
-                path,
-                language,
-                name,
-            });
+            if let Some(node_value) = row.get(0) {
+                let node = DirectoryNodeFromKuzu::from_kuzu_node(node_value);
+                nodes.push(node);
+            }
         }
 
         Ok(nodes)
     }
 
-    /// Get file-definition relationships for specific definition FQNs
-    pub fn get_file_definition_relationships(&self, definition_fqns: &[String]) -> DbResult<Vec<RelationshipResult>> {
-        // First get the definition IDs
-        let definition_nodes = self.get_definition_nodes_by_fqn(definition_fqns)?;
-        let def_ids: Vec<String> = definition_nodes.iter().map(|n| n.id.to_string()).collect();
 
-        if def_ids.is_empty() {
-            return Ok(Vec::new());
-        }
-
-        let def_ids_str = def_ids.join(", ");
-
-        let query = format!(
-            "MATCH (f:FileNode)-[r:FILE_RELATIONSHIPS]->(d:DefinitionNode) WHERE d.id IN [{}] RETURN f.id, f.path, d.id, d.fqn, r.type",
-            def_ids_str
-        );
-
-        let mut result = self.query(&query)?;
-        let mut relationships = Vec::new();
-
-        while let Some(row) = result.next() {
-            let source_id = row.get(0).and_then(|v| if let kuzu::Value::UInt32(id) = v { Some(*id) } else { None }).unwrap_or(0);
-            let source_path = row.get(1).and_then(|v| if let kuzu::Value::String(s) = v { Some(s.clone()) } else { None }).unwrap_or_default();
-            let target_id = row.get(2).and_then(|v| if let kuzu::Value::UInt32(id) = v { Some(*id) } else { None }).unwrap_or(0);
-            let target_fqn = row.get(3).and_then(|v| if let kuzu::Value::String(s) = v { Some(s.clone()) } else { None }).unwrap_or_default();
-            let relationship_type = row.get(4).and_then(|v| if let kuzu::Value::UInt8(t) = v { Some(*t) } else { None }).unwrap_or(0);
-
-            relationships.push(RelationshipResult {
-                source_id,
-                source_identifier: source_path,
-                target_id,
-                target_identifier: target_fqn,
-                relationship_type,
-            });
-        }
-
-        Ok(relationships)
-    }
-
-    /// Get definition-definition relationships for specific FQNs
-    pub fn get_definition_relationships(&self, from_fqns: &[String]) -> DbResult<Vec<RelationshipResult>> {
-        // First get the definition IDs
-        let definition_nodes = self.get_definition_nodes_by_fqn(from_fqns)?;
-        let def_ids: Vec<String> = definition_nodes.iter().map(|n| n.id.to_string()).collect();
-
-        if def_ids.is_empty() {
-            return Ok(Vec::new());
-        }
-
-        let def_ids_str = def_ids.join(", ");
-
-        let query = format!(
-            "MATCH (from:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(to:DefinitionNode) WHERE from.id IN [{}] RETURN from.id, from.fqn, to.id, to.fqn, r.type",
-            def_ids_str
-        );
-
-        let mut result = self.query(&query)?;
-        let mut relationships = Vec::new();
-
-        while let Some(row) = result.next() {
-            let source_id = row.get(0).and_then(|v| if let kuzu::Value::UInt32(id) = v { Some(*id) } else { None }).unwrap_or(0);
-            let source_fqn = row.get(1).and_then(|v| if let kuzu::Value::String(s) = v { Some(s.clone()) } else { None }).unwrap_or_default();
-            let target_id = row.get(2).and_then(|v| if let kuzu::Value::UInt32(id) = v { Some(*id) } else { None }).unwrap_or(0);
-            let target_fqn = row.get(3).and_then(|v| if let kuzu::Value::String(s) = v { Some(s.clone()) } else { None }).unwrap_or_default();
-            let relationship_type = row.get(4).and_then(|v| if let kuzu::Value::UInt8(t) = v { Some(*t) } else { None }).unwrap_or(0);
-
-            relationships.push(RelationshipResult {
-                source_id,
-                source_identifier: source_fqn,
-                target_id,
-                target_identifier: target_fqn,
-                relationship_type,
-            });
-        }
-
-        Ok(relationships)
-    }
-
-    /// Get directory-file relationships for specific directory paths
-    pub fn get_directory_file_relationships(&self, directory_paths: &[String]) -> DbResult<Vec<RelationshipResult>> {
-        let paths_str = directory_paths
+    /// Get file nodes by paths
+    pub fn get_file_nodes_by_paths(&self, paths: &[String]) -> DbResult<Vec<FileNodeFromKuzu>> {
+        let paths_str = paths
             .iter()
             .map(|path| format!("'{}'", path))
             .collect::<Vec<_>>()
             .join(", ");
 
         let query = format!(
-            "MATCH (d:DirectoryNode)-[r:DIRECTORY_RELATIONSHIPS]->(target) WHERE d.path IN [{}] RETURN d.id, d.path, target.id, CASE WHEN target:FileNode THEN target.path ELSE target.path END, r.type",
+            "MATCH (n:FileNode) WHERE n.path IN [{}] RETURN n",
             paths_str
+        );
+
+        let mut result = self.query(&query)?;
+        let mut nodes = Vec::new();
+
+        while let Some(row) = result.next() {
+            if let Some(node_value) = row.get(0) {
+                let node = FileNodeFromKuzu::from_kuzu_node(node_value);
+                nodes.push(node);
+            }
+        }
+
+        Ok(nodes)
+    }
+
+    /// Get file-definition relationships for specific definition FQNs
+    pub fn get_file_definition_relationships(&self, definition_fqns: &[String], definition_paths: &[String]) -> DbResult<Vec<FileDefinitionRelationship>> {
+        // First get the definition IDs
+        let definition_nodes = self.get_definition_nodes_by_fqn_and_path(definition_fqns, definition_paths)?;
+        let def_ids: Vec<String> = definition_nodes.iter().map(|n| n.id.to_string()).collect();
+
+        if def_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let def_ids_str = def_ids.join(", ");
+
+        let query = format!(
+            "MATCH (f:FileNode)-[r:FILE_RELATIONSHIPS]->(d:DefinitionNode) WHERE d.id IN [{}] RETURN f, d, r.type",
+            def_ids_str
         );
 
         let mut result = self.query(&query)?;
         let mut relationships = Vec::new();
 
         while let Some(row) = result.next() {
-            let source_id = row.get(0).and_then(|v| if let kuzu::Value::UInt32(id) = v { Some(*id) } else { None }).unwrap_or(0);
-            let source_path = row.get(1).and_then(|v| if let kuzu::Value::String(s) = v { Some(s.clone()) } else { None }).unwrap_or_default();
-            let target_id = row.get(2).and_then(|v| if let kuzu::Value::UInt32(id) = v { Some(*id) } else { None }).unwrap_or(0);
-            let target_path = row.get(3).and_then(|v| if let kuzu::Value::String(s) = v { Some(s.clone()) } else { None }).unwrap_or_default();
-            let relationship_type = row.get(4).and_then(|v| if let kuzu::Value::UInt8(t) = v { Some(*t) } else { None }).unwrap_or(0);
+            if let (Some(file_value), Some(definition_value), Some(relationship_type_value)) = 
+                (row.get(0), row.get(1), row.get(2)) {
+                
+                let file_node = FileNodeFromKuzu::from_kuzu_node(file_value);
+                let definition_node = DefinitionNodeFromKuzu::from_kuzu_node(definition_value);
+                let relationship_type = if let kuzu::Value::UInt8(t) = relationship_type_value { *t } else { 0 };
 
-            relationships.push(RelationshipResult {
-                source_id,
-                source_identifier: source_path,
-                target_id,
-                target_identifier: target_path,
-                relationship_type,
-            });
+                relationships.push(FileDefinitionRelationship {
+                    file_node,
+                    definition_node,
+                    relationship_type,
+                });
+            }
+        }
+
+        Ok(relationships)
+    }
+
+    /// Get definition-definition relationships for specific FQNs
+    pub fn get_definition_relationships(&self, from_fqns: &[String], from_paths: &[String]) -> DbResult<Vec<DefinitionDefinitionRelationship>> {
+        // First get the definition IDs
+        let definition_nodes = self.get_definition_nodes_by_fqn_and_path(from_fqns, from_paths)?;
+        let def_ids: Vec<String> = definition_nodes.iter().map(|n| n.id.to_string()).collect();
+
+        if def_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let def_ids_str = def_ids.join(", ");
+
+        let query = format!(
+            "MATCH (from:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(to:DefinitionNode) WHERE from.id IN [{}] RETURN from, to, r.type",
+            def_ids_str
+        );
+
+        let mut result = self.query(&query)?;
+        let mut relationships = Vec::new();
+
+        while let Some(row) = result.next() {
+            if let (Some(from_value), Some(to_value), Some(relationship_type_value)) = 
+                (row.get(0), row.get(1), row.get(2)) {
+                
+                let from_definition = DefinitionNodeFromKuzu::from_kuzu_node(from_value);
+                let to_definition = DefinitionNodeFromKuzu::from_kuzu_node(to_value);
+                let relationship_type = if let kuzu::Value::UInt8(t) = relationship_type_value { *t } else { 0 };
+
+                relationships.push(DefinitionDefinitionRelationship {
+                    from_definition,
+                    to_definition,
+                    relationship_type,
+                });
+            }
+        }
+
+        Ok(relationships)
+    }
+
+    /// Get directory-file relationships for specific directory paths
+    pub fn get_directory_file_relationships(&self, directory_paths: &[String]) -> DbResult<Vec<DirectoryRelationship>> {
+        let paths_str = directory_paths
+            .iter()
+            .map(|path| format!("'{}'", path))
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        let mut relationships = Vec::new();
+
+        // Query for directory -> file relationships
+        let file_query = format!(
+            "MATCH (d:DirectoryNode)-[r:DIRECTORY_RELATIONSHIPS]->(f:FileNode) WHERE d.path IN [{}] RETURN d, f, r.type",
+            paths_str
+        );
+
+        let mut file_result = self.query(&file_query)?;
+        while let Some(row) = file_result.next() {
+            if let (Some(directory_value), Some(file_value), Some(relationship_type_value)) = 
+                (row.get(0), row.get(1), row.get(2)) {
+                
+                let directory_node = DirectoryNodeFromKuzu::from_kuzu_node(directory_value);
+                let file_node = FileNodeFromKuzu::from_kuzu_node(file_value);
+                let relationship_type = if let kuzu::Value::UInt8(t) = relationship_type_value { *t } else { 0 };
+
+                relationships.push(DirectoryRelationship {
+                    directory_node,
+                    target: DirectoryRelationshipTarget::File(file_node),
+                    relationship_type,
+                });
+            }
+        }
+
+        // Query for directory -> directory relationships
+        let dir_query = format!(
+            "MATCH (d:DirectoryNode)-[r:DIRECTORY_RELATIONSHIPS]->(target:DirectoryNode) WHERE d.path IN [{}] RETURN d, target, r.type",
+            paths_str
+        );
+
+        let mut dir_result = self.query(&dir_query)?;
+        while let Some(row) = dir_result.next() {
+            if let (Some(directory_value), Some(target_directory_value), Some(relationship_type_value)) = 
+                (row.get(0), row.get(1), row.get(2)) {
+                
+                let directory_node = DirectoryNodeFromKuzu::from_kuzu_node(directory_value);
+                let target_directory_node = DirectoryNodeFromKuzu::from_kuzu_node(target_directory_value);
+                let relationship_type = if let kuzu::Value::UInt8(t) = relationship_type_value { *t } else { 0 };
+
+                relationships.push(DirectoryRelationship {
+                    directory_node,
+                    target: DirectoryRelationshipTarget::Directory(target_directory_node),
+                    relationship_type,
+                });
+            }
         }
 
         Ok(relationships)
@@ -657,74 +819,4 @@ impl<'db> KuzuConnection<'db> {
         })
     }
 
-}
-
-/// Result structure for definition node queries
-#[derive(Debug, Clone)]
-pub struct DefinitionNodeResult {
-    pub id: u32,
-    pub fqn: String,
-    pub name: String,
-    pub definition_type: String,
-    pub primary_file_path: String,
-    pub total_locations: i32,
-}
-
-/// Result structure for file node queries
-#[derive(Debug, Clone)]
-pub struct FileNodeResult {
-    pub id: u32,
-    pub path: String,
-    pub language: String,
-    pub name: String,
-}
-
-/// Result structure for relationship queries
-#[derive(Debug, Clone)]
-pub struct RelationshipResult {
-    pub source_id: u32,
-    pub source_identifier: String,
-    pub target_id: u32,
-    pub target_identifier: String,
-    pub relationship_type: u8,
-}
-
-/// Node counts structure
-#[derive(Debug, Clone)]
-pub struct NodeCounts {
-    pub directory_count: u32,
-    pub file_count: u32,
-    pub definition_count: u32,
-}
-
-/// Relationship counts structure
-#[derive(Debug, Clone)]
-pub struct RelationshipCounts {
-    pub directory_relationships: u32,
-    pub file_relationships: u32,
-    pub definition_relationships: u32,
-}
-
-/// Database statistics
-#[derive(Debug, Clone)]
-pub struct DatabaseStats {
-    pub total_tables: usize,
-    pub node_tables: usize,
-    pub rel_tables: usize,
-    pub total_nodes: usize,
-    pub total_relationships: usize,
-}
-
-impl std::fmt::Display for DatabaseStats {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "Database Stats: {} tables ({} node, {} rel), {} nodes, {} relationships",
-            self.total_tables,
-            self.node_tables,
-            self.rel_tables,
-            self.total_nodes,
-            self.total_relationships
-        )
-    }
 }

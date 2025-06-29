@@ -1,6 +1,7 @@
 pub mod connection;
 pub mod schema;
 pub mod utils;
+pub mod types;
 
 // Re-export main types for easier access
 pub use connection::{DatabaseError, DbResult, KuzuConnection};

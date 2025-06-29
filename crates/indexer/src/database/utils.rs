@@ -81,6 +81,10 @@ impl RelationshipTypeMapping {
     pub fn get_type_name(&self, type_id: u8) -> Option<&String> {
         self.id_to_type.get(&type_id)
     }
+
+    pub fn get_all_types(&self) -> Vec<&String> {
+        self.id_to_type.values().collect()
+    }
 }
 
 /// Node ID generator for assigning integer IDs to nodes
