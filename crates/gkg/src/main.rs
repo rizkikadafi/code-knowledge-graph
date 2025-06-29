@@ -79,7 +79,7 @@ async fn main() -> anyhow::Result<()> {
             init_logging(verbose);
             run_client_indexer(workspace_path, threads, |msg| println!("{msg}"))
         }
-        Commands::Server { mcp_config_path } => {
+        Commands::Server { register_mcp } => {
             let instance = SingleInstance::new(GKG_HTTP_SERVER)?;
             if instance.is_single() {
                 let port = http_server::find_unused_port()?;
@@ -88,7 +88,7 @@ async fn main() -> anyhow::Result<()> {
                 let mut file = fs::File::create(&lock_file_path)?;
                 write!(file, "{port}")?;
 
-                if let Some(mcp_config_path) = mcp_config_path {
+                if let Some(mcp_config_path) = register_mcp {
                     add_local_http_server_to_mcp_config(mcp_config_path, port)?;
                 }
 
@@ -103,7 +103,7 @@ async fn main() -> anyhow::Result<()> {
 
                 http_server::run(port).await
             } else if let Some(port) = is_server_running()? {
-                if let Some(mcp_config_path) = mcp_config_path {
+                if let Some(mcp_config_path) = register_mcp {
                     add_local_http_server_to_mcp_config(mcp_config_path, port)?;
                 }
 

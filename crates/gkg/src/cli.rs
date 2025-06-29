@@ -40,6 +40,6 @@ pub enum Commands {
     Server {
         /// Path to MCP configuration file (example: ~/.gitlab/duo/mcp.json)
         #[arg(long)]
-        mcp_config_path: Option<PathBuf>,
+        register_mcp: Option<PathBuf>,
     },
 }
