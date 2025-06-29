@@ -125,7 +125,7 @@ impl RepositoryIndexer {
         }
 
         let worker_count = if config.worker_threads == 0 {
-            std::cmp::min(num_cpus::get(), DEFAULT_WORKER_THREADS)
+            std::cmp::max(num_cpus::get(), DEFAULT_WORKER_THREADS)
         } else {
             config.worker_threads
         };
