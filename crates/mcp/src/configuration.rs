@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::env::home_dir;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{MAIN_SEPARATOR, PathBuf};
 
 use crate::MCP_NAME;
 
@@ -79,7 +79,7 @@ fn expand_tilde_path(path: PathBuf) -> Result<PathBuf> {
 
     if let Some(without_tilde) = path_str.strip_prefix('~') {
         let home = home_dir().ok_or_else(|| anyhow::anyhow!("Could not find home directory."))?;
-        if without_tilde.is_empty() || without_tilde.starts_with('/') {
+        if without_tilde.is_empty() || without_tilde.starts_with(MAIN_SEPARATOR) {
             Ok(home.join(&without_tilde[1..]))
         } else {
             Ok(path)
