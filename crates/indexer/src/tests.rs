@@ -720,15 +720,15 @@ fn test_simple_end_to_end_kuzu() {
                 "Directory-File relationship: {} -[type: {}]-> {}",
                 dir_node.path, rel_type_name, file_node.path
             );
-            if dir_node.path.as_str() == "app/models" {
-                if file_node.path.as_str() == "app/models/user_model.rb" {
-                    assert_eq!(rel_type_name, RelationshipType::DirContainsFile.as_str());
-                }
+            if dir_node.path.as_str() == "app/models"
+                && file_node.path.as_str() == "app/models/user_model.rb"
+            {
+                assert_eq!(rel_type_name, RelationshipType::DirContainsFile.as_str());
             }
-            if dir_node.path.as_str() == "lib/authentication" {
-                if file_node.path.as_str() == "lib/authentication/providers.rb" {
-                    assert_eq!(rel_type_name, RelationshipType::DirContainsFile.as_str());
-                }
+            if dir_node.path.as_str() == "lib/authentication"
+                && file_node.path.as_str() == "lib/authentication/providers.rb"
+            {
+                assert_eq!(rel_type_name, RelationshipType::DirContainsFile.as_str());
             }
         }
     }
