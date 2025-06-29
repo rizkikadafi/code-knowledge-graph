@@ -186,9 +186,9 @@ mod tests {
     fn test_expand_tilde_path() {
         let home_dir = home_dir().unwrap();
         let path = PathBuf::from("~/mcp.json");
-        
+
         let expanded_path = expand_tilde_path(path).unwrap();
-     
+
         assert_eq!(expanded_path, home_dir.join("mcp.json"));
     }
 
