@@ -1,0 +1,16 @@
+[package]
+name = "logging"
+edition = "2021"
+version.workspace = true
+license.workspace = true
+authors.workspace = true
+description.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow = "1.0.86"
+file-rotate = "0.8.0"
+tracing = "0.1.40"
+tracing-appender = "0.2.3"
+tracing-subscriber = { version = "0.3.18", features = ["env-filter", "json"] }
+workspace-manager = { path = "../workspace-manager" }
