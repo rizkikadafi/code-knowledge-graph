@@ -92,6 +92,7 @@ fn naively_expand_shell_path(path: PathBuf) -> Result<PathBuf> {
 }
 
 // Unix-specific path expansion (handles tilde ~)
+#[allow(unused)]
 fn expand_unix_path(path: PathBuf) -> Result<PathBuf> {
     let path_str = path.to_string_lossy();
 
@@ -107,6 +108,7 @@ fn expand_unix_path(path: PathBuf) -> Result<PathBuf> {
 }
 
 // Windows-specific path expansion (handles %VAR%)
+#[allow(unused)]
 fn expand_windows_path(path: PathBuf) -> Result<PathBuf> {
     let path_str = path.to_string_lossy();
     let mut expanded_path = path_str.to_string();
