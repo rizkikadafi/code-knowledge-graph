@@ -16,6 +16,7 @@ use mcp::{
     handlers::{handle_mcp_batch, handle_mcp_request},
     health_status,
 };
+
 use once_cell::sync::Lazy;
 use std::convert::Infallible;
 use std::net::{SocketAddr, TcpListener};
@@ -26,8 +27,13 @@ use tokio_stream::wrappers::{BroadcastStream, errors::BroadcastStreamRecvError};
 use tower_http::cors::CorsLayer;
 use workspace_manager::WorkspaceManager;
 use workspace_manager::manifest::Status;
+use crate::watcher::start_file_watcher_thread;
 
+mod watcher;
 mod api;
+
+#[cfg(test)]
+mod tests;
 
 pub static WORKSPACE_MANAGER: Lazy<WorkspaceManager> =
     Lazy::new(|| WorkspaceManager::new_system_default().unwrap());
@@ -177,6 +183,10 @@ async fn mcp_health_handler() -> Json<serde_json::Value> {
 }
 
 pub async fn run(port: u16) -> Result<()> {
+    // Start the file watcher thread for re-indexing
+    tracing::info!("Starting file watcher thread for re-indexing");
+    start_file_watcher_thread();
+
     let cors_layer = CorsLayer::new().allow_origin(tower_http::cors::AllowOrigin::predicate(
         |origin: &HeaderValue, _| {
             if let Ok(origin_str) = origin.to_str() {
