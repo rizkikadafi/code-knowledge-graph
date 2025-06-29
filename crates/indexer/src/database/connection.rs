@@ -348,7 +348,6 @@ impl<'db> KuzuConnection<'db> {
             rel_label,
             RelationshipTypeMapping::new().get_type_id(relationship_type)
         );
-        println!("count_relationships::query: {query}");
 
         let mut result = match self.query(&query) {
             Ok(result) => result,
@@ -375,7 +374,6 @@ impl<'db> KuzuConnection<'db> {
         };
 
         let query = format!("MATCH (from)-[r:{rel_label}]->(to) RETURN COUNT(DISTINCT [from, to])");
-        println!("count_relationships::query: {query}");
 
         let mut result = match self.query(&query) {
             Ok(result) => result,

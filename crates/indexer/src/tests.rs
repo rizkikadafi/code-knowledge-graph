@@ -88,7 +88,7 @@ fn setup_end_to_end_kuzu(temp_repo: &TempDir) {
     // Create Kuzu database
     let db_dir = temp_repo.path().join("kuzu_db");
 
-    let config = DatabaseConfig::new(db_dir.to_string_lossy().to_string())
+    let config = DatabaseConfig::new(db_dir.to_string_lossy())
         .with_buffer_size(512 * 1024 * 1024)
         .with_compression(true);
 
@@ -301,7 +301,7 @@ fn test_full_indexing_pipeline() {
     // Create Kuzu database
     let db_dir = temp_repo.path().join("kuzu_db");
 
-    let config = DatabaseConfig::new(db_dir.to_string_lossy().to_string())
+    let config = DatabaseConfig::new(db_dir.to_string_lossy())
         .with_buffer_size(512 * 1024 * 1024)
         .with_compression(true);
 
@@ -581,69 +581,59 @@ fn test_simple_end_to_end_kuzu() {
 
     // Get definition node count
     let defn_node_count = connection.count_nodes(KuzuNodeType::DefinitionNode);
-    println!("Definition node count: {}", defn_node_count);
+    println!("Definition node count: {defn_node_count}");
     assert_eq!(defn_node_count, 94);
 
     // Get file node count
     let file_node_count = connection.count_nodes(KuzuNodeType::FileNode);
-    println!("File node count: {}", file_node_count);
+    println!("File node count: {file_node_count}");
     assert_eq!(file_node_count, 7);
 
     // Get module -> class relationships count
     let module_class_rel_count =
         connection.count_relationships_of_type(RelationshipType::ModuleToClass);
-    println!(
-        "Module -> class relationship count: {}",
-        module_class_rel_count
-    );
+    println!("Module -> class relationship count: {module_class_rel_count}");
     assert_eq!(module_class_rel_count, 7);
 
     // Get file definition relationships count
     let file_defn_rel_count = connection.count_relationships_of_type(RelationshipType::FileDefines);
-    println!("File defines relationship count: {}", file_defn_rel_count);
+    println!("File defines relationship count: {file_defn_rel_count}");
     assert_eq!(file_defn_rel_count, 96);
 
     // Get directory node count
     let dir_node_count = connection.count_nodes(KuzuNodeType::DirectoryNode);
-    println!("Directory node count: {}", dir_node_count);
+    println!("Directory node count: {dir_node_count}");
     assert_eq!(dir_node_count, 4);
 
     // get directory -> file relationships count
     let dir_file_rel_count =
         connection.count_relationships_of_type(RelationshipType::DirContainsFile);
-    println!(
-        "Directory -> file relationship count: {}",
-        dir_file_rel_count
-    );
+    println!("Directory -> file relationship count: {dir_file_rel_count}");
     assert_eq!(dir_file_rel_count, 6);
 
     // get directory -> directory relationships count
     let dir_dir_rel_count =
         connection.count_relationships_of_type(RelationshipType::DirContainsDir);
-    println!(
-        "Directory -> directory relationship count: {}",
-        dir_dir_rel_count
-    );
+    println!("Directory -> directory relationship count: {dir_dir_rel_count}");
     assert_eq!(dir_dir_rel_count, 2);
 
     // get definition relationships count
     let def_rel_count = connection.count_relationships_of_node_type(KuzuNodeType::DefinitionNode);
-    println!("Definition relationship count: {}", def_rel_count);
+    println!("Definition relationship count: {def_rel_count}");
     assert_eq!(def_rel_count, 88);
 
     // Get all relationships in the definition_relationships table
     let m2m_rel_type = relationship_type_map.get_type_id(RelationshipType::ModuleToClass);
     let query_module_to_class = format!(
-        "MATCH (d:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(c:DefinitionNode) WHERE r.type = {} RETURN d, c, r.type",
-        m2m_rel_type
+        "MATCH (d:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(c:DefinitionNode) WHERE r.type = {m2m_rel_type} RETURN d, c, r.type"
     );
 
-    let mut result = connection
+    let result = connection
         .query(&query_module_to_class)
         .expect("Failed to query module to class");
-    while let Some(row) = result.next() {
+    for row in result {
         if let (Some(from_node_value), Some(to_node_value), Some(kuzu::Value::UInt8(rel_type))) =
-            (row.get(0), row.get(1), row.get(2))
+            (row.first(), row.get(1), row.get(2))
         {
             let from_node = DefinitionNodeFromKuzu::from_kuzu_node(from_node_value);
             let to_node = DefinitionNodeFromKuzu::from_kuzu_node(to_node_value);
@@ -652,8 +642,8 @@ fn test_simple_end_to_end_kuzu() {
                 "Module to class relationship: {} -[type: {}]-> {}",
                 from_node.fqn, rel_type_name, to_node.fqn
             );
-            match from_node.fqn.as_str() {
-                "Authentication::Providers" => match to_node.fqn.as_str() {
+            if from_node.fqn.as_str() == "Authentication::Providers" {
+                match to_node.fqn.as_str() {
                     "Authentication::Providers::LdapProvider" => {
                         assert_eq!(to_node.definition_type, "Class");
                         assert_eq!(to_node.primary_file_path, "lib/authentication/providers.rb");
@@ -663,8 +653,7 @@ fn test_simple_end_to_end_kuzu() {
                         assert_eq!(to_node.primary_file_path, "lib/authentication/providers.rb");
                     }
                     _ => {}
-                },
-                _ => {}
+                }
             }
         }
     }
@@ -674,16 +663,15 @@ fn test_simple_end_to_end_kuzu() {
     // Query file relationships
     let file_rel_type = relationship_type_map.get_type_id(RelationshipType::FileDefines);
     let query_file_rels = format!(
-        "MATCH (f:FileNode)-[r:FILE_RELATIONSHIPS]->(d:DefinitionNode) WHERE r.type = {} RETURN f, d, r.type",
-        file_rel_type
+        "MATCH (f:FileNode)-[r:FILE_RELATIONSHIPS]->(d:DefinitionNode) WHERE r.type = {file_rel_type} RETURN f, d, r.type"
     );
 
-    let mut result = connection
+    let result = connection
         .query(&query_file_rels)
         .expect("Failed to query file relationships");
-    while let Some(row) = result.next() {
+    for row in result {
         if let (Some(file_value), Some(def_value), Some(kuzu::Value::UInt8(rel_type))) =
-            (row.get(0), row.get(1), row.get(2))
+            (row.first(), row.get(1), row.get(2))
         {
             let file_node = FileNodeFromKuzu::from_kuzu_node(file_value);
             let def_node = DefinitionNodeFromKuzu::from_kuzu_node(def_value);
@@ -693,18 +681,16 @@ fn test_simple_end_to_end_kuzu() {
                 file_node.path, rel_type_name, def_node.fqn
             );
             match file_node.path.as_str() {
-                "main.rb" => match def_node.fqn.as_str() {
-                    "Application::test_authentication_providers" => {
+                "main.rb" => {
+                    if def_node.fqn.as_str() == "Application::test_authentication_providers" {
                         assert_eq!(rel_type_name, RelationshipType::FileDefines.as_str());
                     }
-                    _ => {}
-                },
-                "app/models/user_model.rb" => match def_node.fqn.as_str() {
-                    "UserModel::valid?" => {
+                }
+                "app/models/user_model.rb" => {
+                    if def_node.fqn.as_str() == "UserModel::valid?" {
                         assert_eq!(rel_type_name, RelationshipType::FileDefines.as_str());
                     }
-                    _ => {}
-                },
+                }
                 _ => {}
             }
         }
@@ -717,16 +703,15 @@ fn test_simple_end_to_end_kuzu() {
 
     // Query directory -> file relationships
     let query_dir_file_rels = format!(
-        "MATCH (d:DirectoryNode)-[r:DIRECTORY_RELATIONSHIPS]->(f:FileNode) WHERE r.type = {} RETURN d, f, r.type",
-        dir_file_rel_type
+        "MATCH (d:DirectoryNode)-[r:DIRECTORY_RELATIONSHIPS]->(f:FileNode) WHERE r.type = {dir_file_rel_type} RETURN d, f, r.type"
     );
 
-    let mut result = connection
+    let result = connection
         .query(&query_dir_file_rels)
         .expect("Failed to query directory-file relationships");
-    while let Some(row) = result.next() {
+    for row in result {
         if let (Some(dir_value), Some(file_value), Some(kuzu::Value::UInt8(rel_type))) =
-            (row.get(0), row.get(1), row.get(2))
+            (row.first(), row.get(1), row.get(2))
         {
             let dir_node = DirectoryNodeFromKuzu::from_kuzu_node(dir_value);
             let file_node = FileNodeFromKuzu::from_kuzu_node(file_value);
@@ -735,23 +720,15 @@ fn test_simple_end_to_end_kuzu() {
                 "Directory-File relationship: {} -[type: {}]-> {}",
                 dir_node.path, rel_type_name, file_node.path
             );
-            match dir_node.path.as_str() {
-                "app/models" => match file_node.path.as_str() {
-                    "app/models/user_model.rb" => {
-                        assert_eq!(rel_type_name, RelationshipType::DirContainsFile.as_str());
-                    }
-                    _ => {}
-                },
-                _ => {}
+            if dir_node.path.as_str() == "app/models" {
+                if file_node.path.as_str() == "app/models/user_model.rb" {
+                    assert_eq!(rel_type_name, RelationshipType::DirContainsFile.as_str());
+                }
             }
-            match dir_node.path.as_str() {
-                "lib/authentication" => match file_node.path.as_str() {
-                    "lib/authentication/providers.rb" => {
-                        assert_eq!(rel_type_name, RelationshipType::DirContainsFile.as_str());
-                    }
-                    _ => {}
-                },
-                _ => {}
+            if dir_node.path.as_str() == "lib/authentication" {
+                if file_node.path.as_str() == "lib/authentication/providers.rb" {
+                    assert_eq!(rel_type_name, RelationshipType::DirContainsFile.as_str());
+                }
             }
         }
     }
@@ -761,16 +738,15 @@ fn test_simple_end_to_end_kuzu() {
     // Query directory -> directory relationships
     let dir_dir_rel_type = relationship_type_map.get_type_id(RelationshipType::DirContainsDir);
     let query_dir_dir_rels = format!(
-        "MATCH (d1:DirectoryNode)-[r:DIRECTORY_RELATIONSHIPS]->(d2:DirectoryNode) WHERE r.type = {} RETURN d1, d2, r.type",
-        dir_dir_rel_type
+        "MATCH (d1:DirectoryNode)-[r:DIRECTORY_RELATIONSHIPS]->(d2:DirectoryNode) WHERE r.type = {dir_dir_rel_type} RETURN d1, d2, r.type"
     );
 
-    let mut result = connection
+    let result = connection
         .query(&query_dir_dir_rels)
         .expect("Failed to query directory-directory relationships");
-    while let Some(row) = result.next() {
+    for row in result {
         if let (Some(dir1_value), Some(dir2_value), Some(kuzu::Value::UInt8(rel_type))) =
-            (row.get(0), row.get(1), row.get(2))
+            (row.first(), row.get(1), row.get(2))
         {
             let dir1_node = DirectoryNodeFromKuzu::from_kuzu_node(dir1_value);
             let dir2_node = DirectoryNodeFromKuzu::from_kuzu_node(dir2_value);
@@ -780,18 +756,16 @@ fn test_simple_end_to_end_kuzu() {
                 dir1_node.path, rel_type_name, dir2_node.path
             );
             match dir1_node.path.as_str() {
-                "lib" => match dir2_node.path.as_str() {
-                    "lib/authentication" => {
+                "lib" => {
+                    if dir2_node.path.as_str() == "lib/authentication" {
                         assert_eq!(rel_type_name, RelationshipType::DirContainsDir.as_str());
                     }
-                    _ => {}
-                },
-                "app" => match dir2_node.path.as_str() {
-                    "app/models" => {
+                }
+                "app" => {
+                    if dir2_node.path.as_str() == "app/models" {
                         assert_eq!(rel_type_name, RelationshipType::DirContainsDir.as_str());
                     }
-                    _ => {}
-                },
+                }
                 _ => {}
             }
         }
