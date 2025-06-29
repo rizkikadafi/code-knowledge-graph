@@ -1,18 +1,21 @@
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::env::home_dir;
 use std::fs;
 use std::path::PathBuf;
 
 use crate::MCP_NAME;
 
 #[derive(Serialize, Deserialize)]
+#[serde(untagged)]
 pub enum McpServer {
     Url { url: String },
     Command { command: String, args: Vec<String> },
 }
 
 #[derive(Serialize, Deserialize)]
+
 struct McpConfig {
     #[serde(skip)]
     path: PathBuf,
@@ -63,9 +66,27 @@ pub fn add_local_http_server_to_mcp_config(mcp_config_path: PathBuf, port: u16) 
         url: format!("http://localhost:{port}/mcp"),
     };
 
-    McpConfig::get_or_create(mcp_config_path)?
+    let expanded_path = expand_tilde_path(mcp_config_path)?;
+
+    McpConfig::get_or_create(expanded_path)?
         .add_server(MCP_NAME.to_string(), server)
         .save()
+}
+
+// Helper function that expands the tilde in the path to the home directory.
+fn expand_tilde_path(path: PathBuf) -> Result<PathBuf> {
+    let path_str = path.to_string_lossy();
+
+    if let Some(without_tilde) = path_str.strip_prefix('~') {
+        let home = home_dir().ok_or_else(|| anyhow::anyhow!("Could not find home directory."))?;
+        if without_tilde.is_empty() || without_tilde.starts_with('/') {
+            Ok(home.join(&without_tilde[1..]))
+        } else {
+            Ok(path)
+        }
+    } else {
+        Ok(path)
+    }
 }
 
 #[cfg(test)]
@@ -159,6 +180,16 @@ mod tests {
         );
 
         temp_dir.close().unwrap();
+    }
+
+    #[test]
+    fn test_expand_tilde_path() {
+        let home_dir = home_dir().unwrap();
+        let path = PathBuf::from("~/mcp.json");
+        
+        let expanded_path = expand_tilde_path(path).unwrap();
+     
+        assert_eq!(expanded_path, home_dir.join("mcp.json"));
     }
 
     fn check_http_server_is_added_to_existing_config(server: &McpServer, port: u16) {
