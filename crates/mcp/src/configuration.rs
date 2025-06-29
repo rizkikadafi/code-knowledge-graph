@@ -76,16 +76,40 @@ pub fn add_local_http_server_to_mcp_config(mcp_config_path: PathBuf, port: u16) 
 
 // Helper function that expands the shell variables in the path.
 fn naively_expand_shell_path(path: PathBuf) -> Result<PathBuf> {
-    let path_str = path.to_string_lossy();
-    let mut expanded_path = path_str.to_string();
+    #[cfg(unix)]
+    {
+        expand_unix_path(path)
+    }
+    #[cfg(windows)]
+    {
+        expand_windows_path(path)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        // For other platforms, just return the path as-is
+        Ok(path)
+    }
+}
 
-    // Handle tilde expansion (Unix-like systems)
-    if let Some(without_tilde) = expanded_path.strip_prefix('~') {
+// Unix-specific path expansion (handles tilde ~)
+fn expand_unix_path(path: PathBuf) -> Result<PathBuf> {
+    let path_str = path.to_string_lossy();
+
+    if let Some(without_tilde) = path_str.strip_prefix('~') {
         let home = home_dir().ok_or_else(|| anyhow::anyhow!("Could not find home directory."))?;
         if without_tilde.is_empty() || without_tilde.starts_with(MAIN_SEPARATOR) {
-            expanded_path = home.join(&without_tilde[1..]).to_string_lossy().to_string();
+            let expanded_path = home.join(&without_tilde[1..]);
+            return Ok(expanded_path);
         }
     }
+
+    Ok(path)
+}
+
+// Windows-specific path expansion (handles %VAR%)
+fn expand_windows_path(path: PathBuf) -> Result<PathBuf> {
+    let path_str = path.to_string_lossy();
+    let mut expanded_path = path_str.to_string();
 
     // Handle Windows-style environment variables %VAR%
     if let Some(start) = expanded_path.find('%') {
@@ -205,22 +229,25 @@ mod tests {
         let home_dir = home_dir().unwrap();
         let path = PathBuf::from("~/mcp.json");
 
-        let expanded_path = naively_expand_shell_path(path).unwrap();
+        let expanded_path = expand_unix_path(path).unwrap();
 
         assert_eq!(expanded_path, home_dir.join("mcp.json"));
     }
 
     #[test]
-    fn test_expand_env_var_path() {
+    fn test_windows_expand_env_var_path() {
         // Set test environment variables
         unsafe {
-            env::set_var("TEMP_APPDATA", "/tmp");
+            env::set_var("TEMP_APPDATA", "C:\\Users\\TestUser\\AppData\\Roaming");
         }
 
-        let path = PathBuf::from("%TEMP_APPDATA%/mcp.json");
-        let expanded_path = naively_expand_shell_path(path).unwrap();
+        let path = PathBuf::from("%TEMP_APPDATA%\\mcp.json");
+        let expanded_path = expand_windows_path(path).unwrap();
 
-        assert_eq!(expanded_path, PathBuf::from("/tmp/mcp.json"));
+        assert_eq!(
+            expanded_path,
+            PathBuf::from("C:\\Users\\TestUser\\AppData\\Roaming\\mcp.json")
+        );
 
         // Clean up
         unsafe {
@@ -229,12 +256,21 @@ mod tests {
     }
 
     #[test]
-    fn test_expand_nonexistent_env_var() {
-        let path = PathBuf::from("%NONEXISTENT_VAR%/mcp.json");
-        let expanded_path = naively_expand_shell_path(path).unwrap();
+    fn test_windows_expand_nonexistent_env_var() {
+        let path = PathBuf::from("%NONEXISTENT_VAR%\\mcp.json");
+        let expanded_path = expand_windows_path(path).unwrap();
 
         // Should remain unchanged if environment variable doesn't exist
-        assert_eq!(expanded_path, PathBuf::from("%NONEXISTENT_VAR%/mcp.json"));
+        assert_eq!(expanded_path, PathBuf::from("%NONEXISTENT_VAR%\\mcp.json"));
+    }
+
+    #[test]
+    fn test_expand_regular_path() {
+        // Test that regular paths without special characters work on all platforms
+        let path = PathBuf::from("/some/regular/path/mcp.json");
+        let expanded_path = naively_expand_shell_path(path.clone()).unwrap();
+
+        assert_eq!(expanded_path, path);
     }
 
     fn check_http_server_is_added_to_existing_config(server: &McpServer, port: u16) {
