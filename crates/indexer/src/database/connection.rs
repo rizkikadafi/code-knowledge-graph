@@ -204,7 +204,6 @@ impl<'db> KuzuConnection<'db> {
         // Schema information is stored in Parquet metadata
         let query = format!("COPY {} FROM '{}'", table_name, absolute_path.display());
 
-        println!("copy_from_parquet::query: {query}");
         info!("Importing data into {}: {}", table_name, file_path);
         self.execute_ddl(&query)?;
         info!("Successfully imported data into {}", table_name);
@@ -225,8 +224,6 @@ impl<'db> KuzuConnection<'db> {
             .map_err(DatabaseError::Io)?;
 
         let mut query = format!("COPY {} FROM '{}'", table_name, absolute_path.display());
-
-        println!("copy_relationship_from_parquet::query: {query}");
 
         // For Parquet files, only from/to options are needed for relationship tables
         // HEADER is not needed as schema is embedded in Parquet metadata
@@ -333,7 +330,7 @@ impl<'db> KuzuConnection<'db> {
         }
     }
 
-    pub fn count_relationships(&self, relationship_type: RelationshipType) -> i64 {
+    pub fn count_relationships_of_type(&self, relationship_type: RelationshipType) -> i64 {
         // Get the relationship label based on the type
         let (rel_label, _type_id) = match relationship_type {
             RelationshipType::DirContainsDir | RelationshipType::DirContainsFile => {
@@ -351,6 +348,33 @@ impl<'db> KuzuConnection<'db> {
             rel_label,
             RelationshipTypeMapping::new().get_type_id(relationship_type)
         );
+        println!("count_relationships::query: {query}");
+
+        let mut result = match self.query(&query) {
+            Ok(result) => result,
+            Err(_) => return 0,
+        };
+
+        if let Some(row) = result.next() {
+            if let Some(kuzu::Value::Int64(count)) = row.first() {
+                *count
+            } else {
+                0
+            }
+        } else {
+            0
+        }
+    }
+
+    pub fn count_relationships_of_node_type(&self, node_type: KuzuNodeType) -> i64 {
+        // Get the relationship label based on the type
+        let (rel_label, _type_id) = match node_type {
+            KuzuNodeType::DirectoryNode => ("DIRECTORY_RELATIONSHIPS", node_type.as_str()),
+            KuzuNodeType::FileNode => ("FILE_RELATIONSHIPS", node_type.as_str()),
+            KuzuNodeType::DefinitionNode => ("DEFINITION_RELATIONSHIPS", node_type.as_str()),
+        };
+
+        let query = format!("MATCH (from)-[r:{rel_label}]->(to) RETURN COUNT(DISTINCT [from, to])");
         println!("count_relationships::query: {query}");
 
         let mut result = match self.query(&query) {

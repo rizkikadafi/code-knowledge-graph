@@ -590,7 +590,8 @@ fn test_simple_end_to_end_kuzu() {
     assert_eq!(file_node_count, 7);
 
     // Get module -> class relationships count
-    let module_class_rel_count = connection.count_relationships(RelationshipType::ModuleToClass);
+    let module_class_rel_count =
+        connection.count_relationships_of_type(RelationshipType::ModuleToClass);
     println!(
         "Module -> class relationship count: {}",
         module_class_rel_count
@@ -598,36 +599,37 @@ fn test_simple_end_to_end_kuzu() {
     assert_eq!(module_class_rel_count, 7);
 
     // Get file definition relationships count
-    // let file_defn_rel_count = connection.count_relationships(RelationshipType::FileDefines);
-    // println!("File definition relationship count: {}", file_defn_rel_count);
-    // assert_eq!(file_defn_rel_count, 94);
+    let file_defn_rel_count = connection.count_relationships_of_type(RelationshipType::FileDefines);
+    println!("File defines relationship count: {}", file_defn_rel_count);
+    assert_eq!(file_defn_rel_count, 96);
 
     // Get directory node count
     let dir_node_count = connection.count_nodes(KuzuNodeType::DirectoryNode);
     println!("Directory node count: {}", dir_node_count);
     assert_eq!(dir_node_count, 4);
 
-    // // Get all defn relationships
-    // let query_defn_rels = "MATCH (d:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(c:DefinitionNode) RETURN d, c, r.type";
-    // let mut result = connection
-    //     .query(&query_defn_rels)
-    //     .expect("Failed to query definition relationships");
-    // while let Some(row) = result.next() {
-    //     if let (Some(from_node_value), Some(to_node_value), Some(kuzu::Value::UInt8(rel_type))) =
-    //         (row.get(0), row.get(1), row.get(2))
-    //     {
-    //         let from_node = DefinitionNodeFromKuzu::from_kuzu_node(from_node_value);
-    //         let to_node = DefinitionNodeFromKuzu::from_kuzu_node(to_node_value);
-    //         let rel_type_name = relationship_type_map.get_type_name(*rel_type);
-    //         println!(
-    //             "Definition relationship: {} -[type: {}]-> {}",
-    //             from_node.fqn, rel_type_name, to_node.fqn
-    //         );
-    //     }
-    // }
-    // println!("--------------------------------");
+    // get directory -> file relationships count
+    let dir_file_rel_count =
+        connection.count_relationships_of_type(RelationshipType::DirContainsFile);
+    println!(
+        "Directory -> file relationship count: {}",
+        dir_file_rel_count
+    );
+    assert_eq!(dir_file_rel_count, 6);
 
-    println!("--------------------------------");
+    // get directory -> directory relationships count
+    let dir_dir_rel_count =
+        connection.count_relationships_of_type(RelationshipType::DirContainsDir);
+    println!(
+        "Directory -> directory relationship count: {}",
+        dir_dir_rel_count
+    );
+    assert_eq!(dir_dir_rel_count, 2);
+
+    // get definition relationships count
+    let def_rel_count = connection.count_relationships_of_node_type(KuzuNodeType::DefinitionNode);
+    println!("Definition relationship count: {}", def_rel_count);
+    assert_eq!(def_rel_count, 88);
 
     // Get all relationships in the definition_relationships table
     let m2m_rel_type = relationship_type_map.get_type_id(RelationshipType::ModuleToClass);
@@ -667,6 +669,8 @@ fn test_simple_end_to_end_kuzu() {
         }
     }
 
+    println!("--------------------------------");
+
     // Query file relationships
     let file_rel_type = relationship_type_map.get_type_id(RelationshipType::FileDefines);
     let query_file_rels = format!(
@@ -688,12 +692,28 @@ fn test_simple_end_to_end_kuzu() {
                 "File relationship: {} -[type: {}]-> {}",
                 file_node.path, rel_type_name, def_node.fqn
             );
+            match file_node.path.as_str() {
+                "main.rb" => match def_node.fqn.as_str() {
+                    "Application::test_authentication_providers" => {
+                        assert_eq!(rel_type_name, RelationshipType::FileDefines.as_str());
+                    }
+                    _ => {}
+                },
+                "app/models/user_model.rb" => match def_node.fqn.as_str() {
+                    "UserModel::valid?" => {
+                        assert_eq!(rel_type_name, RelationshipType::FileDefines.as_str());
+                    }
+                    _ => {}
+                },
+                _ => {}
+            }
         }
     }
 
+    println!("--------------------------------");
+
     // Query directory relationships
     let dir_file_rel_type = relationship_type_map.get_type_id(RelationshipType::DirContainsFile);
-    let dir_dir_rel_type = relationship_type_map.get_type_id(RelationshipType::DirContainsDir);
 
     // Query directory -> file relationships
     let query_dir_file_rels = format!(
@@ -715,10 +735,31 @@ fn test_simple_end_to_end_kuzu() {
                 "Directory-File relationship: {} -[type: {}]-> {}",
                 dir_node.path, rel_type_name, file_node.path
             );
+            match dir_node.path.as_str() {
+                "app/models" => match file_node.path.as_str() {
+                    "app/models/user_model.rb" => {
+                        assert_eq!(rel_type_name, RelationshipType::DirContainsFile.as_str());
+                    }
+                    _ => {}
+                },
+                _ => {}
+            }
+            match dir_node.path.as_str() {
+                "lib/authentication" => match file_node.path.as_str() {
+                    "lib/authentication/providers.rb" => {
+                        assert_eq!(rel_type_name, RelationshipType::DirContainsFile.as_str());
+                    }
+                    _ => {}
+                },
+                _ => {}
+            }
         }
     }
 
+    println!("--------------------------------");
+
     // Query directory -> directory relationships
+    let dir_dir_rel_type = relationship_type_map.get_type_id(RelationshipType::DirContainsDir);
     let query_dir_dir_rels = format!(
         "MATCH (d1:DirectoryNode)-[r:DIRECTORY_RELATIONSHIPS]->(d2:DirectoryNode) WHERE r.type = {} RETURN d1, d2, r.type",
         dir_dir_rel_type
@@ -738,6 +779,21 @@ fn test_simple_end_to_end_kuzu() {
                 "Directory-Directory relationship: {} -[type: {}]-> {}",
                 dir1_node.path, rel_type_name, dir2_node.path
             );
+            match dir1_node.path.as_str() {
+                "lib" => match dir2_node.path.as_str() {
+                    "lib/authentication" => {
+                        assert_eq!(rel_type_name, RelationshipType::DirContainsDir.as_str());
+                    }
+                    _ => {}
+                },
+                "app" => match dir2_node.path.as_str() {
+                    "app/models" => {
+                        assert_eq!(rel_type_name, RelationshipType::DirContainsDir.as_str());
+                    }
+                    _ => {}
+                },
+                _ => {}
+            }
         }
     }
 }
@@ -1069,8 +1125,9 @@ fn test_parquet_file_structure() {
 
     // Check for consolidated relationship files (NEW STRUCTURE)
     let required_relationship_files = vec![
-        "directory_relationships",  // Replaces dir_contains_dir + dir_contains_file
-        "file_relationships",       // Replaces file_definition_relationships
+        "directory_to_directory_relationships", // Replaces dir_contains_dir
+        "directory_to_file_relationships",      // dir contains file
+        "file_relationships",                   // Replaces file_definition_relationships
         "definition_relationships", // Replaces all MODULE_TO_*, CLASS_TO_*, METHOD_* files
     ];
 
@@ -1135,8 +1192,8 @@ fn test_parquet_file_structure() {
     let dir_rels_file = writer_result
         .files_written
         .iter()
-        .find(|f| f.file_type == "directory_relationships")
-        .expect("Should have directory_relationships file");
+        .find(|f| f.file_type == "directory_to_directory_relationships")
+        .expect("Should have directory_to_directory_relationships file");
 
     println!(
         "  📁 Directory relationships: {} records",
@@ -1145,6 +1202,22 @@ fn test_parquet_file_structure() {
     assert!(
         dir_rels_file.record_count > 0,
         "Should have directory relationship records"
+    );
+
+    // Directory to file relationships (DIR_CONTAINS_FILE)
+    let dir_file_rels_file = writer_result
+        .files_written
+        .iter()
+        .find(|f| f.file_type == "directory_to_file_relationships")
+        .expect("Should have directory_to_file_relationships file");
+
+    println!(
+        "  📁 Directory to file relationships: {} records",
+        dir_file_rels_file.record_count
+    );
+    assert!(
+        dir_file_rels_file.record_count > 0,
+        "Should have directory to file relationship records"
     );
 
     // File relationships (FILE_DEFINES)
@@ -1182,8 +1255,10 @@ fn test_parquet_file_structure() {
     );
 
     // Verify total relationship count matches expectation
-    let total_relationship_records =
-        dir_rels_file.record_count + file_rels_file.record_count + def_rels_file.record_count;
+    let total_relationship_records = dir_rels_file.record_count
+        + dir_file_rels_file.record_count
+        + file_rels_file.record_count
+        + def_rels_file.record_count;
 
     let expected_total_relationships = writer_result.total_directory_relationships
         + writer_result.total_file_definition_relationships
