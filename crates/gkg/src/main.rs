@@ -1,6 +1,6 @@
 mod cli;
 
-use cli::{Commands, GkgCli, run_indexing, run_reindexing};
+use crate::cli::{Commands, GkgCli};
 use anyhow::Result;
 use home::home_dir;
 use indexer::runner::run_client_indexer;
@@ -165,30 +165,6 @@ async fn main() -> anyhow::Result<()> {
                 );
                 process::exit(1);
             }
-        }
-        Commands::Reindex {
-            workspace_path,
-            database,
-            threads,
-            verbose,
-        } => {
-            if let Some(port) = is_server_running()? {
-                eprintln!(
-                    "Error: gkg server is running on port {port}. Please stop it to run indexing."
-                );
-                process::exit(1);
-            }
-            init_logging(verbose);
-            run_reindexing(workspace_path, database, threads)
-        }
-        Commands::Reindex {
-            workspace_path,
-            database,
-            threads,
-            verbose,
-        } => {
-            init_logging(verbose);
-            run_reindexing(workspace_path, database, threads)
         }
     }
 }
