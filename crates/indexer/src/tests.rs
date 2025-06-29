@@ -1,8 +1,15 @@
 use crate::database::connection::KuzuConnection;
-use crate::repository::{IndexingConfig, Repository};
+use crate::indexer::{IndexingConfig, RepositoryIndexer};
 use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
 use kuzu::Database;
 use kuzu::SystemConfig;
+use crate::database::schema::SchemaManager;
+use crate::database::types::KuzuNodeType;
+use crate::database::types::{DefinitionNodeFromKuzu, DirectoryNodeFromKuzu, FileNodeFromKuzu};
+use crate::database::utils::{RelationshipType, RelationshipTypeMapping};
+use crate::database::DatabaseConfig;
+use crate::project::file_info::FileInfo;
+use crate::project::source::{GitaliskFileSource, PathFileSource};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -166,6 +173,126 @@ fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+fn setup_end_to_end_kuzu(temp_repo: &TempDir) {
+    // Create temporary repository with test files
+    let repo_path = temp_repo.path().to_str().unwrap();
+
+    // Create a gitalisk repository wrapper
+    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), repo_path.to_string());
+
+    // Create our RepositoryIndexer wrapper
+    let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path.to_string());
+    let file_source = GitaliskFileSource::new(gitalisk_repo);
+
+    // Configure indexing for Ruby files
+    let config = IndexingConfig {
+        worker_threads: 1,
+        max_file_size: 5_000_000,
+        respect_gitignore: false,
+    };
+
+    // Run full processing pipeline
+    let output_dir = temp_repo.path().join("output");
+    let output_path = output_dir.to_str().unwrap();
+
+    let _result = indexer
+        .process_files_full(file_source, &config, output_path)
+        .expect("Failed to process repository");
+
+    // Create Kuzu database
+    let db_dir = temp_repo.path().join("kuzu_db");
+
+    let config = DatabaseConfig::new(db_dir.to_string_lossy())
+        .with_buffer_size(512 * 1024 * 1024)
+        .with_compression(true);
+
+    let database = KuzuConnection::create_database(config).expect("Failed to create Kuzu database");
+    let connection = KuzuConnection::new(&database, db_dir.to_string_lossy().to_string())
+        .expect("Failed to create Kuzu connection");
+
+    // Initialize schema
+    let schema_manager = SchemaManager::new();
+    schema_manager
+        .initialize_schema(&connection)
+        .expect("Failed to initialize schema");
+
+    // Import Parquet data
+    schema_manager
+        .import_graph_data(&connection, output_path)
+        .expect("Failed to import graph data");
+
+    println!("✅ Kuzu database created and data imported successfully");
+}
+
+#[test]
+fn test_new_indexer_with_gitalisk_file_source() {
+    let temp_repo = create_test_repository();
+    let repo_path = temp_repo.path().to_str().unwrap();
+
+    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), repo_path.to_string());
+
+    let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path.to_string());
+    let file_source = GitaliskFileSource::new(gitalisk_repo);
+
+    let config = IndexingConfig {
+        worker_threads: 1,
+        max_file_size: 5_000_000,
+        respect_gitignore: false,
+    };
+
+    let result = indexer
+        .index_files(file_source, &config)
+        .expect("Failed to index files");
+
+    assert!(
+        result.total_files_processed > 0,
+        "Should have processed some files"
+    );
+    assert_eq!(result.total_files_errored, 0, "Should have no errors");
+
+    println!("✅ New indexer test completed successfully!");
+    println!("📊 Processed {} files", result.total_files_processed);
+}
+
+#[test]
+fn test_new_indexer_with_path_file_source() {
+    let temp_repo = create_test_repository();
+    let repo_path = temp_repo.path();
+
+    let mut ruby_files = Vec::new();
+    for entry in walkdir::WalkDir::new(repo_path) {
+        let entry = entry.unwrap();
+        if entry.path().extension().and_then(|s| s.to_str()) == Some("rb") {
+            ruby_files.push(FileInfo::from_path(entry.path().to_path_buf()));
+        }
+    }
+
+    let indexer = RepositoryIndexer::new(
+        "test-repo".to_string(),
+        repo_path.to_string_lossy().to_string(),
+    );
+    let file_source = PathFileSource::new(ruby_files);
+
+    let config = IndexingConfig {
+        worker_threads: 1,
+        max_file_size: 5_000_000,
+        respect_gitignore: false,
+    };
+
+    let result = indexer
+        .index_files(file_source, &config)
+        .expect("Failed to index files");
+
+    assert!(
+        result.total_files_processed > 0,
+        "Should have processed some files"
+    );
+    assert_eq!(result.total_files_errored, 0, "Should have no errors");
+
+    println!("✅ Path file source test completed successfully!");
+    println!("📊 Processed {} files", result.total_files_processed);
+}
+
 #[test]
 fn test_full_indexing_pipeline() {
     // Create temporary repository with test files
@@ -173,18 +300,15 @@ fn test_full_indexing_pipeline() {
     let repo_path = temp_repo.path().to_str().unwrap();
 
     // Create a gitalisk repository wrapper
-    let gitalisk_repo = CoreGitaliskRepository {
-        path: repo_path.to_string(),
-        workspace_path: repo_path.to_string(),
-    };
+    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), repo_path.to_string());
 
-    // Create our Repository wrapper
-    let mut repository = Repository::new(gitalisk_repo);
+    // Create our RepositoryIndexer wrapper
+    let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path.to_string());
+    let file_source = GitaliskFileSource::new(gitalisk_repo);
 
     // Configure indexing for Ruby files
     let config = IndexingConfig {
         worker_threads: 1, // Use single thread for deterministic testing
-        file_extensions: vec!["rb".to_string()],
         max_file_size: 5_000_000,
         respect_gitignore: false, // Don't use gitignore in tests
     };
@@ -194,8 +318,8 @@ fn test_full_indexing_pipeline() {
     let output_path = output_dir.to_str().unwrap();
 
     // Run the full processing pipeline
-    let result = repository
-        .process_repository_full(&config, output_path)
+    let result = indexer
+        .process_files_full(file_source, &config, output_path)
         .expect("Failed to process repository");
 
     // Verify we processed files
@@ -284,6 +408,60 @@ fn test_full_indexing_pipeline() {
         "📁 Wrote {} Parquet files",
         writer_result.files_written.len()
     );
+
+    // === PART 2: End-to-end Kuzu database verification ===
+    println!("\n🏗️ === KUZU DATABASE END-TO-END VERIFICATION ===");
+
+    // Create Kuzu database
+    let db_dir = temp_repo.path().join("kuzu_db");
+
+    let config = DatabaseConfig::new(db_dir.to_string_lossy())
+        .with_buffer_size(512 * 1024 * 1024)
+        .with_compression(true);
+
+    let database = KuzuConnection::create_database(config).expect("Failed to create Kuzu database");
+
+    let connection = KuzuConnection::new(&database, db_dir.to_string_lossy().to_string())
+        .expect("Failed to create Kuzu connection");
+
+    // Initialize schema
+    let schema_manager = SchemaManager::new();
+    schema_manager
+        .initialize_schema(&connection)
+        .expect("Failed to initialize schema");
+
+    // Import Parquet data
+    schema_manager
+        .import_graph_data(&connection, output_path)
+        .expect("Failed to import graph data");
+
+    println!("✅ Kuzu database created and data imported successfully");
+
+    // Verify basic node counts
+    println!("\n📊 Kuzu Database Node Counts:");
+    let node_counts = connection
+        .get_node_counts()
+        .expect("Failed to get node counts");
+
+    println!("  📁 Directory nodes: {}", node_counts.directory_count);
+    println!("  📄 File nodes: {}", node_counts.file_count);
+    println!("  🏗️  Definition nodes: {}", node_counts.definition_count);
+
+    // Verify relationship counts
+    println!("\n📊 Kuzu Database Relationship Counts:");
+    let rel_counts = connection
+        .get_relationship_counts()
+        .expect("Failed to get relationship counts");
+
+    println!(
+        "  📁 Directory relationships: {}",
+        rel_counts.directory_relationships
+    );
+    println!("  📄 File relationships: {}", rel_counts.file_relationships);
+    println!(
+        "  🏗️  Definition relationships: {}",
+        rel_counts.definition_relationships
+    );
 }
 
 #[test]
@@ -300,12 +478,13 @@ fn test_full_reindexing_pipeline() {
     };
 
     // Create our Repository wrapper
-    let mut repository = Repository::new(gitalisk_repo);
+    let indexer: RepositoryIndexer = RepositoryIndexer::new("test-repo".to_string(), repo_path_str.to_string());
+    // let mut repository = Repository::new(gitalisk_repo);
 
     // Configure indexing for Ruby files
     let config = IndexingConfig {
         worker_threads: 1, // Use single thread for deterministic testing
-        file_extensions: vec!["rb".to_string()],
+        //file_extensions: vec!["rb".to_string()],
         max_file_size: 5_000_000,
         respect_gitignore: false, // Don't use gitignore in tests
     };
@@ -318,8 +497,8 @@ fn test_full_reindexing_pipeline() {
     println!("output_path: {:?}", output_path);
 
     // Run the full processing pipeline (to index the repo once)
-    let indexing_result = repository
-        .process_repository_full_with_database(&config, output_path, Some(&database_path))
+    let indexing_result = indexer
+        .process_files_full_with_database(&config, output_path, Some(&database_path))
         .expect("Failed to process repository");
 
     assert_eq!(*database_path, indexing_result.database_path.unwrap());
@@ -366,28 +545,22 @@ fn test_module_reopening_merge() {
     let repo_path = temp_repo.path().to_str().unwrap();
 
     // Create a gitalisk repository wrapper
-    let gitalisk_repo = CoreGitaliskRepository {
-        path: repo_path.to_string(),
-        workspace_path: repo_path.to_string(),
-    };
+    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), repo_path.to_string());
 
-    // Create our Repository wrapper
-    let mut repository = Repository::new(gitalisk_repo);
+    // Create our RepositoryIndexer wrapper
+    let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path.to_string());
+    let file_source = GitaliskFileSource::new(gitalisk_repo);
 
     // Configure indexing for Ruby files
     let config = IndexingConfig {
         worker_threads: 1,
-        file_extensions: vec!["rb".to_string()],
         max_file_size: 5_000_000,
         respect_gitignore: false,
     };
 
-    // Discover and index files
-    repository
-        .discover_files(&config)
-        .expect("Failed to discover files");
-    let index_result = repository
-        .index_repository(&config)
+    // Index files and get results
+    let index_result = indexer
+        .index_files(file_source, &config)
         .expect("Failed to index repository");
 
     // Verify we have files
@@ -397,10 +570,8 @@ fn test_module_reopening_merge() {
     );
 
     // Run analysis to get graph data
-    let analysis_service = crate::analysis::AnalysisService::new(
-        repository.name.clone(),
-        repository.gitalisk_repo.path.clone(),
-    );
+    let analysis_service =
+        crate::analysis::AnalysisService::new(indexer.name.clone(), indexer.path.clone());
 
     let graph_data = analysis_service
         .analyze_results(&index_result.file_results)
@@ -444,18 +615,15 @@ fn test_module_reopening_merge() {
 
     assert!(
         file_paths.contains(&"authentication.rb"),
-        "Should include authentication.rb, got: {:?}",
-        file_paths
+        "Should include authentication.rb, got: {file_paths:?}"
     );
     assert!(
         file_paths.contains(&"providers.rb"),
-        "Should include providers.rb, got: {:?}",
-        file_paths
+        "Should include providers.rb, got: {file_paths:?}"
     );
     assert!(
         file_paths.contains(&"tokens.rb"),
-        "Should include tokens.rb, got: {:?}",
-        file_paths
+        "Should include tokens.rb, got: {file_paths:?}"
     );
 
     // Verify we have Authentication::Providers module
@@ -503,18 +671,15 @@ fn test_inheritance_relationships() {
     let repo_path = temp_repo.path().to_str().unwrap();
 
     // Create a gitalisk repository wrapper
-    let gitalisk_repo = CoreGitaliskRepository {
-        path: repo_path.to_string(),
-        workspace_path: repo_path.to_string(),
-    };
+    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), repo_path.to_string());
 
-    // Create our Repository wrapper
-    let mut repository = Repository::new(gitalisk_repo);
+    // Create our RepositoryIndexer wrapper
+    let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path.to_string());
+    let file_source = GitaliskFileSource::new(gitalisk_repo);
 
     // Configure indexing for Ruby files
     let config = IndexingConfig {
         worker_threads: 1,
-        file_extensions: vec!["rb".to_string()],
         max_file_size: 5_000_000,
         respect_gitignore: false,
     };
@@ -523,8 +688,8 @@ fn test_inheritance_relationships() {
     let output_dir = temp_repo.path().join("output");
     let output_path = output_dir.to_str().unwrap();
 
-    let result = repository
-        .process_repository_full(&config, output_path)
+    let result = indexer
+        .process_files_full(file_source, &config, output_path)
         .expect("Failed to process repository");
 
     let graph_data = result.graph_data.expect("Should have graph data");
@@ -586,24 +751,231 @@ fn test_inheritance_relationships() {
 }
 
 #[test]
+fn test_simple_end_to_end_kuzu() {
+    // Create temporary repository with test files
+    let temp_repo = create_test_repository();
+    setup_end_to_end_kuzu(&temp_repo);
+
+    let db_dir = temp_repo.path().join("kuzu_db");
+    let database = Database::new(
+        db_dir.to_string_lossy().to_string(),
+        SystemConfig::default(),
+    )
+    .expect("Failed to create database");
+    let connection = KuzuConnection::new(&database, db_dir.to_string_lossy().to_string())
+        .expect("Failed to create connection");
+
+    let relationship_type_map = RelationshipTypeMapping::new();
+
+    // Get definition node count
+    let defn_node_count = connection.count_nodes(KuzuNodeType::DefinitionNode);
+    println!("Definition node count: {defn_node_count}");
+    assert_eq!(defn_node_count, 94);
+
+    // Get file node count
+    let file_node_count = connection.count_nodes(KuzuNodeType::FileNode);
+    println!("File node count: {file_node_count}");
+    assert_eq!(file_node_count, 7);
+
+    // Get module -> class relationships count
+    let module_class_rel_count =
+        connection.count_relationships_of_type(RelationshipType::ModuleToClass);
+    println!("Module -> class relationship count: {module_class_rel_count}");
+    assert_eq!(module_class_rel_count, 7);
+
+    // Get file definition relationships count
+    let file_defn_rel_count = connection.count_relationships_of_type(RelationshipType::FileDefines);
+    println!("File defines relationship count: {file_defn_rel_count}");
+    assert_eq!(file_defn_rel_count, 96);
+
+    // Get directory node count
+    let dir_node_count = connection.count_nodes(KuzuNodeType::DirectoryNode);
+    println!("Directory node count: {dir_node_count}");
+    assert_eq!(dir_node_count, 4);
+
+    // get directory -> file relationships count
+    let dir_file_rel_count =
+        connection.count_relationships_of_type(RelationshipType::DirContainsFile);
+    println!("Directory -> file relationship count: {dir_file_rel_count}");
+    assert_eq!(dir_file_rel_count, 6);
+
+    // get directory -> directory relationships count
+    let dir_dir_rel_count =
+        connection.count_relationships_of_type(RelationshipType::DirContainsDir);
+    println!("Directory -> directory relationship count: {dir_dir_rel_count}");
+    assert_eq!(dir_dir_rel_count, 2);
+
+    // get definition relationships count
+    let def_rel_count = connection.count_relationships_of_node_type(KuzuNodeType::DefinitionNode);
+    println!("Definition relationship count: {def_rel_count}");
+    assert_eq!(def_rel_count, 88);
+
+    // Get all relationships in the definition_relationships table
+    let m2m_rel_type = relationship_type_map.get_type_id(RelationshipType::ModuleToClass);
+    let query_module_to_class = format!(
+        "MATCH (d:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(c:DefinitionNode) WHERE r.type = {m2m_rel_type} RETURN d, c, r.type"
+    );
+
+    let result = connection
+        .query(&query_module_to_class)
+        .expect("Failed to query module to class");
+    for row in result {
+        if let (Some(from_node_value), Some(to_node_value), Some(kuzu::Value::UInt8(rel_type))) =
+            (row.first(), row.get(1), row.get(2))
+        {
+            let from_node = DefinitionNodeFromKuzu::from_kuzu_node(from_node_value);
+            let to_node = DefinitionNodeFromKuzu::from_kuzu_node(to_node_value);
+            let rel_type_name = relationship_type_map.get_type_name(*rel_type);
+            println!(
+                "Module to class relationship: {} -[type: {}]-> {}",
+                from_node.fqn, rel_type_name, to_node.fqn
+            );
+            if from_node.fqn.as_str() == "Authentication::Providers" {
+                match to_node.fqn.as_str() {
+                    "Authentication::Providers::LdapProvider" => {
+                        assert_eq!(to_node.definition_type, "Class");
+                        assert_eq!(to_node.primary_file_path, "lib/authentication/providers.rb");
+                    }
+                    "Authentication::Providers::OAuthProvider" => {
+                        assert_eq!(to_node.definition_type, "Class");
+                        assert_eq!(to_node.primary_file_path, "lib/authentication/providers.rb");
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    println!("--------------------------------");
+
+    // Query file relationships
+    let file_rel_type = relationship_type_map.get_type_id(RelationshipType::FileDefines);
+    let query_file_rels = format!(
+        "MATCH (f:FileNode)-[r:FILE_RELATIONSHIPS]->(d:DefinitionNode) WHERE r.type = {file_rel_type} RETURN f, d, r.type"
+    );
+
+    let result = connection
+        .query(&query_file_rels)
+        .expect("Failed to query file relationships");
+    for row in result {
+        if let (Some(file_value), Some(def_value), Some(kuzu::Value::UInt8(rel_type))) =
+            (row.first(), row.get(1), row.get(2))
+        {
+            let file_node = FileNodeFromKuzu::from_kuzu_node(file_value);
+            let def_node = DefinitionNodeFromKuzu::from_kuzu_node(def_value);
+            let rel_type_name = relationship_type_map.get_type_name(*rel_type);
+            println!(
+                "File relationship: {} -[type: {}]-> {}",
+                file_node.path, rel_type_name, def_node.fqn
+            );
+            match file_node.path.as_str() {
+                "main.rb" => {
+                    if def_node.fqn.as_str() == "Application::test_authentication_providers" {
+                        assert_eq!(rel_type_name, RelationshipType::FileDefines.as_str());
+                    }
+                }
+                "app/models/user_model.rb" => {
+                    if def_node.fqn.as_str() == "UserModel::valid?" {
+                        assert_eq!(rel_type_name, RelationshipType::FileDefines.as_str());
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    println!("--------------------------------");
+
+    // Query directory relationships
+    let dir_file_rel_type = relationship_type_map.get_type_id(RelationshipType::DirContainsFile);
+
+    // Query directory -> file relationships
+    let query_dir_file_rels = format!(
+        "MATCH (d:DirectoryNode)-[r:DIRECTORY_RELATIONSHIPS]->(f:FileNode) WHERE r.type = {dir_file_rel_type} RETURN d, f, r.type"
+    );
+
+    let result = connection
+        .query(&query_dir_file_rels)
+        .expect("Failed to query directory-file relationships");
+    for row in result {
+        if let (Some(dir_value), Some(file_value), Some(kuzu::Value::UInt8(rel_type))) =
+            (row.first(), row.get(1), row.get(2))
+        {
+            let dir_node = DirectoryNodeFromKuzu::from_kuzu_node(dir_value);
+            let file_node = FileNodeFromKuzu::from_kuzu_node(file_value);
+            let rel_type_name = relationship_type_map.get_type_name(*rel_type);
+            println!(
+                "Directory-File relationship: {} -[type: {}]-> {}",
+                dir_node.path, rel_type_name, file_node.path
+            );
+            if dir_node.path.as_str() == "app/models"
+                && file_node.path.as_str() == "app/models/user_model.rb"
+            {
+                assert_eq!(rel_type_name, RelationshipType::DirContainsFile.as_str());
+            }
+            if dir_node.path.as_str() == "lib/authentication"
+                && file_node.path.as_str() == "lib/authentication/providers.rb"
+            {
+                assert_eq!(rel_type_name, RelationshipType::DirContainsFile.as_str());
+            }
+        }
+    }
+
+    println!("--------------------------------");
+
+    // Query directory -> directory relationships
+    let dir_dir_rel_type = relationship_type_map.get_type_id(RelationshipType::DirContainsDir);
+    let query_dir_dir_rels = format!(
+        "MATCH (d1:DirectoryNode)-[r:DIRECTORY_RELATIONSHIPS]->(d2:DirectoryNode) WHERE r.type = {dir_dir_rel_type} RETURN d1, d2, r.type"
+    );
+
+    let result = connection
+        .query(&query_dir_dir_rels)
+        .expect("Failed to query directory-directory relationships");
+    for row in result {
+        if let (Some(dir1_value), Some(dir2_value), Some(kuzu::Value::UInt8(rel_type))) =
+            (row.first(), row.get(1), row.get(2))
+        {
+            let dir1_node = DirectoryNodeFromKuzu::from_kuzu_node(dir1_value);
+            let dir2_node = DirectoryNodeFromKuzu::from_kuzu_node(dir2_value);
+            let rel_type_name = relationship_type_map.get_type_name(*rel_type);
+            println!(
+                "Directory-Directory relationship: {} -[type: {}]-> {}",
+                dir1_node.path, rel_type_name, dir2_node.path
+            );
+            match dir1_node.path.as_str() {
+                "lib" => {
+                    if dir2_node.path.as_str() == "lib/authentication" {
+                        assert_eq!(rel_type_name, RelationshipType::DirContainsDir.as_str());
+                    }
+                }
+                "app" => {
+                    if dir2_node.path.as_str() == "app/models" {
+                        assert_eq!(rel_type_name, RelationshipType::DirContainsDir.as_str());
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+#[test]
 fn test_detailed_data_inspection() {
     // Create temporary repository with test files
     let temp_repo = create_test_repository();
     let repo_path = temp_repo.path().to_str().unwrap();
 
     // Create a gitalisk repository wrapper
-    let gitalisk_repo = CoreGitaliskRepository {
-        path: repo_path.to_string(),
-        workspace_path: repo_path.to_string(),
-    };
+    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), repo_path.to_string());
 
-    // Create our Repository wrapper
-    let mut repository = Repository::new(gitalisk_repo);
+    // Create our RepositoryIndexer wrapper
+    let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path.to_string());
+    let file_source = GitaliskFileSource::new(gitalisk_repo);
 
     // Configure indexing for Ruby files
     let config = IndexingConfig {
         worker_threads: 1,
-        file_extensions: vec!["rb".to_string()],
         max_file_size: 5_000_000,
         respect_gitignore: false,
     };
@@ -612,13 +984,15 @@ fn test_detailed_data_inspection() {
     let output_dir = temp_repo.path().join("output");
     let output_path = output_dir.to_str().unwrap();
 
-    let result = repository
-        .process_repository_full(&config, output_path)
+    let result = indexer
+        .process_files_full(file_source, &config, output_path)
         .expect("Failed to process repository");
 
     let graph_data = result.graph_data.expect("Should have graph data");
 
     println!("\n🔍 === DETAILED DATA INSPECTION ===");
+
+    // === PART 1: In-memory graph data verification (existing) ===
 
     // 1. Inspect Authentication module specifically
     println!("\n📊 Authentication Module Analysis:");
@@ -730,7 +1104,7 @@ fn test_detailed_data_inspection() {
         });
 
     for (rel_type, count) in &relationship_counts {
-        println!("  🔗 {}: {}", rel_type, count);
+        println!("  🔗 {rel_type}: {count}");
     }
 
     // 5. Verify specific expected definitions exist
@@ -757,7 +1131,7 @@ fn test_detailed_data_inspection() {
                 println!("     🔄 Reopened in {} files", def.file_locations.len());
             }
         } else {
-            println!("  ❌ Missing: {} ({})", expected_fqn, expected_type);
+            println!("  ❌ Missing: {expected_fqn} ({expected_type})");
         }
     }
 
@@ -845,18 +1219,15 @@ fn test_parquet_file_structure() {
     let repo_path = temp_repo.path().to_str().unwrap();
 
     // Create a gitalisk repository wrapper
-    let gitalisk_repo = CoreGitaliskRepository {
-        path: repo_path.to_string(),
-        workspace_path: repo_path.to_string(),
-    };
+    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), repo_path.to_string());
 
-    // Create our Repository wrapper
-    let mut repository = Repository::new(gitalisk_repo);
+    // Create our RepositoryIndexer wrapper
+    let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path.to_string());
+    let file_source = GitaliskFileSource::new(gitalisk_repo);
 
     // Configure indexing for Ruby files
     let config = IndexingConfig {
         worker_threads: 1,
-        file_extensions: vec!["rb".to_string()],
         max_file_size: 5_000_000,
         respect_gitignore: false,
     };
@@ -867,13 +1238,13 @@ fn test_parquet_file_structure() {
     let output_path = output_dir.to_str().unwrap();
 
     // Run full processing pipeline
-    let result = repository
-        .process_repository_full(&config, output_path)
+    let result = indexer
+        .process_files_full(file_source, &config, output_path)
         .expect("Failed to process repository");
 
     let writer_result = result.writer_result.expect("Should have writer result");
 
-    println!("\n📁 === PARQUET FILE STRUCTURE VERIFICATION ===");
+    println!("\n📁 === CONSOLIDATED PARQUET FILE STRUCTURE VERIFICATION ===");
 
     // List all generated Parquet files
     println!("\n📊 Generated Parquet Files:");
@@ -905,57 +1276,43 @@ fn test_parquet_file_structure() {
         .map(|f| f.file_type.as_str())
         .collect();
 
-    // Check for core node files
-    let required_node_files = vec![
-        "directories",
-        "files",
-        "definitions",
-        "file_definition_relationships",
-    ];
+    // Check for core node files (now with integer IDs)
+    let required_node_files = vec!["directories", "files", "definitions"];
     for required_file in required_node_files {
         assert!(
             file_types.contains(&required_file),
-            "Should have created {} Parquet file",
-            required_file
+            "Should have created {required_file} Parquet file"
         );
     }
 
-    // Check for directory relationship files (separated by type)
-    let has_dir_relationships = file_types.iter().any(|f| f.contains("dir_contains"));
-    assert!(
-        has_dir_relationships,
-        "Should have created directory relationship files"
-    );
-
-    // Check for definition relationship files (separated by type)
-    let definition_rel_types = [
-        "MODULE_TO_CLASS",
-        "CLASS_TO_METHOD",
-        "MODULE_TO_MODULE",
-        "CLASS_TO_SINGLETON_METHOD",
-        "MODULE_TO_SINGLETON_METHOD",
+    // Check for consolidated relationship files (NEW STRUCTURE)
+    let required_relationship_files = vec![
+        "directory_to_directory_relationships", // Replaces dir_contains_dir
+        "directory_to_file_relationships",      // dir contains file
+        "file_relationships",                   // Replaces file_definition_relationships
+        "definition_relationships", // Replaces all MODULE_TO_*, CLASS_TO_*, METHOD_* files
     ];
-    let has_def_relationships = definition_rel_types
-        .iter()
-        .any(|rel_type| file_types.contains(rel_type));
-    assert!(
-        has_def_relationships,
-        "Should have created definition relationship files"
-    );
 
-    // Focus on definitions file (should contain flattened structure)
+    for required_file in required_relationship_files {
+        assert!(
+            file_types.contains(&required_file),
+            "Should have created {required_file} Parquet file (consolidated schema)"
+        );
+    }
+
+    // Focus on definitions file (should contain flattened structure with IDs)
     let definitions_file = writer_result
         .files_written
         .iter()
         .find(|f| f.file_type == "definitions")
         .expect("Should have definitions file");
 
-    println!("\n📊 Definitions File Analysis:");
+    println!("\n📊 Definitions File Analysis (with Integer IDs):");
     println!("  📄 File: {}", definitions_file.file_path.display());
     println!("  📊 Records: {}", definitions_file.record_count);
     println!("  💾 Size: {} bytes", definitions_file.file_size_bytes);
 
-    // Verify we have more records than definition nodes (due to flattening)
+    // Verify we have the correct number of records
     let graph_data = result.graph_data.expect("Should have graph data");
     let unique_definitions = graph_data.definition_nodes.len();
     let total_locations: usize = graph_data
@@ -964,13 +1321,13 @@ fn test_parquet_file_structure() {
         .map(|d| d.file_locations.len())
         .sum();
 
-    println!("  🔢 Unique definitions: {}", unique_definitions);
-    println!("  🔢 Total locations (flattened): {}", total_locations);
+    println!("  🔢 Unique definitions: {unique_definitions}");
+    println!("  🔢 Total locations (flattened): {total_locations}");
 
-    // The Parquet file should have one record per unique definition (not per location)
+    // The Parquet file should have one record per unique definition (using primary location + ID)
     assert_eq!(
         definitions_file.record_count, unique_definitions,
-        "Parquet records should equal unique definitions (using primary location)"
+        "Parquet records should equal unique definitions (one per unique FQN with integer ID)"
     );
 
     // Verify Authentication module contributes 1 record (using primary location)
@@ -987,25 +1344,99 @@ fn test_parquet_file_structure() {
     assert_eq!(
         auth_def.file_locations.len(),
         3,
-        "Authentication should have 3 locations but only 1 Parquet record"
+        "Authentication should have 3 locations but only 1 Parquet record (with integer ID)"
     );
 
-    // Verify file-definition relationships count
-    let file_def_rels_file = writer_result
+    // Verify consolidated relationship files contain expected data
+    println!("\n📊 Consolidated Relationship Files:");
+
+    // Directory relationships (DIR_CONTAINS_DIR + DIR_CONTAINS_FILE)
+    let dir_rels_file = writer_result
         .files_written
         .iter()
-        .find(|f| f.file_type == "file_definition_relationships")
-        .expect("Should have file_definition_relationships file");
+        .find(|f| f.file_type == "directory_to_directory_relationships")
+        .expect("Should have directory_to_directory_relationships file");
 
-    println!("\n📊 File-Definition Relationships:");
-    println!("  📊 Records: {}", file_def_rels_file.record_count);
-
-    // Should be one relationship per definition location (this remains flattened)
-    assert_eq!(
-        file_def_rels_file.record_count, total_locations,
-        "File-definition relationships should equal total locations"
+    println!(
+        "  📁 Directory relationships: {} records",
+        dir_rels_file.record_count
+    );
+    assert!(
+        dir_rels_file.record_count > 0,
+        "Should have directory relationship records"
     );
 
-    println!("\n✅ Parquet file structure verification completed!");
+    // Directory to file relationships (DIR_CONTAINS_FILE)
+    let dir_file_rels_file = writer_result
+        .files_written
+        .iter()
+        .find(|f| f.file_type == "directory_to_file_relationships")
+        .expect("Should have directory_to_file_relationships file");
+
+    println!(
+        "  📁 Directory to file relationships: {} records",
+        dir_file_rels_file.record_count
+    );
+    assert!(
+        dir_file_rels_file.record_count > 0,
+        "Should have directory to file relationship records"
+    );
+
+    // File relationships (FILE_DEFINES)
+    let file_rels_file = writer_result
+        .files_written
+        .iter()
+        .find(|f| f.file_type == "file_relationships")
+        .expect("Should have file_relationships file");
+
+    println!(
+        "  📄 File relationships: {} records",
+        file_rels_file.record_count
+    );
+
+    // Should equal total definition locations (one FILE_DEFINES relationship per definition location)
+    assert_eq!(
+        file_rels_file.record_count, total_locations,
+        "File relationships should equal total definition locations"
+    );
+
+    // Definition relationships (all MODULE_TO_*, CLASS_TO_*, METHOD_*)
+    let def_rels_file = writer_result
+        .files_written
+        .iter()
+        .find(|f| f.file_type == "definition_relationships")
+        .expect("Should have definition_relationships file");
+
+    println!(
+        "  🔗 Definition relationships: {} records",
+        def_rels_file.record_count
+    );
+    assert!(
+        def_rels_file.record_count > 0,
+        "Should have definition relationship records"
+    );
+
+    // Verify total relationship count matches expectation
+    let total_relationship_records = dir_rels_file.record_count
+        + dir_file_rels_file.record_count
+        + file_rels_file.record_count
+        + def_rels_file.record_count;
+
+    let expected_total_relationships = writer_result.total_directory_relationships
+        + writer_result.total_file_definition_relationships
+        + writer_result.total_definition_relationships;
+
+    assert_eq!(
+        total_relationship_records, expected_total_relationships,
+        "Total relationship records should match expected count"
+    );
+
+    println!("\n📊 Consolidated Schema Summary:");
+    println!("  📁 Node files: 3");
+    println!("  🔗 Relationship files: 3 (consolidated from 20+ separate files)");
+    println!("  📋 Relationship types: mapped in relationship_types.json");
+    println!("  🚀 Storage efficiency: Much improved with integer IDs and consolidated tables");
+
+    println!("\n✅ Consolidated Parquet file structure verification completed!");
     println!("📁 Output directory: {}", output_dir.display());
 }

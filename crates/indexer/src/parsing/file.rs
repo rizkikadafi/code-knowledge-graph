@@ -1,9 +1,9 @@
 use anyhow::Result;
 use gitalisk_core::repository::gitalisk_repository::FileInfo;
 use parser_core::{
-    parser::{detect_language_from_extension, GenericParser, LanguageParser, SupportedLanguage},
+    parser::{GenericParser, LanguageParser, SupportedLanguage, detect_language_from_extension},
     ruby::{analyzer::RubyAnalyzer, definitions::RubyDefinitionInfo},
-    rules::{run_rules, RuleManager},
+    rules::{RuleManager, run_rules},
 };
 use std::time::{Duration, Instant};
 
@@ -183,11 +183,5 @@ pub struct ProcessingStats {
 /// Process a file from its content with pre-computed file info
 pub fn process_file_info(file_info: FileInfo, content: &str) -> Result<FileProcessingResult> {
     let file = File::from_file_info(file_info, content);
-    file.process()
-}
-
-/// Process a file from its content (legacy method)
-pub fn process_file_content(file_path: &str, content: &str) -> Result<FileProcessingResult> {
-    let file = File::new(file_path.to_string(), content);
     file.process()
 }

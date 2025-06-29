@@ -1,22 +1,36 @@
-use crate::analysis::{
-    DefinitionNode, DefinitionRelationship, DirectoryNode, DirectoryRelationship,
-    FileDefinitionRelationship, FileNode, GraphData,
-};
+use crate::analysis::{DefinitionNode, DirectoryNode, FileNode, GraphData};
+use crate::database::utils::{NodeIdGenerator, RelationshipTypeMapping};
 use anyhow::{Context, Result};
 use arrow::{
-    array::{Int32Array, Int64Array, StringArray},
+    array::{Int32Array, Int64Array, StringArray, UInt8Array, UInt32Array},
     datatypes::{DataType, Field, Schema},
     record_batch::RecordBatch,
 };
 use parquet::{arrow::ArrowWriter, basic::Compression, file::properties::WriterProperties};
 use parser_core::definitions::DefinitionTypeInfo;
 use std::{
-    collections::HashMap,
     fs::File,
     path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant},
 };
+
+/// Consolidated relationship data for efficient storage
+#[derive(Debug, Clone)]
+pub struct ConsolidatedRelationship {
+    pub source_id: u32,
+    pub target_id: u32,
+    pub relationship_type: u8,
+}
+
+/// Container for different types of consolidated relationships
+#[derive(Default)]
+pub struct ConsolidatedRelationships {
+    pub directory_to_directory: Vec<ConsolidatedRelationship>,
+    pub directory_to_file: Vec<ConsolidatedRelationship>,
+    pub file_to_definition: Vec<ConsolidatedRelationship>,
+    pub definition_to_definition: Vec<ConsolidatedRelationship>,
+}
 
 /// Writer service for creating Parquet files from graph data
 pub struct WriterService {
@@ -63,8 +77,12 @@ impl WriterService {
         Ok(Self { output_directory })
     }
 
-    /// Write graph data to Parquet files
-    pub fn write_graph_data(&self, graph_data: &GraphData) -> Result<WriterResult> {
+    /// Write graph data to Parquet files with consolidated relationship schema
+    pub fn write_graph_data(
+        &self,
+        graph_data: &GraphData,
+        node_id_generator: &mut NodeIdGenerator,
+    ) -> Result<WriterResult> {
         let start_time = Instant::now();
         log::info!(
             "Starting to write graph data to Parquet files in directory: {}",
@@ -72,12 +90,20 @@ impl WriterService {
         );
 
         let mut files_written = Vec::new();
+        let mut relationship_mapping = RelationshipTypeMapping::new();
 
-        // Write directory nodes
+        // Pre-assign IDs to all nodes
+        self.assign_node_ids(node_id_generator, graph_data)?;
+
+        // Write node tables with integer IDs
         if !graph_data.directory_nodes.is_empty() {
             let file_path = self.output_directory.join("directories.parquet");
             let record_count = graph_data.directory_nodes.len();
-            self.write_directory_nodes(&file_path, &graph_data.directory_nodes)?;
+            self.write_directory_nodes_with_ids(
+                &file_path,
+                &graph_data.directory_nodes,
+                node_id_generator,
+            )?;
 
             files_written.push(WrittenFile {
                 file_path: file_path.clone(),
@@ -87,11 +113,10 @@ impl WriterService {
             });
         }
 
-        // Write file nodes
         if !graph_data.file_nodes.is_empty() {
             let file_path = self.output_directory.join("files.parquet");
             let record_count = graph_data.file_nodes.len();
-            self.write_file_nodes(&file_path, &graph_data.file_nodes)?;
+            self.write_file_nodes_with_ids(&file_path, &graph_data.file_nodes, node_id_generator)?;
 
             files_written.push(WrittenFile {
                 file_path: file_path.clone(),
@@ -101,11 +126,13 @@ impl WriterService {
             });
         }
 
-        // Write definition nodes
         if !graph_data.definition_nodes.is_empty() {
             let file_path = self.output_directory.join("definitions.parquet");
-            let record_count =
-                self.write_definition_nodes(&file_path, &graph_data.definition_nodes)?;
+            let record_count = self.write_definition_nodes_with_ids(
+                &file_path,
+                &graph_data.definition_nodes,
+                node_id_generator,
+            )?;
 
             files_written.push(WrittenFile {
                 file_path: file_path.clone(),
@@ -115,95 +142,79 @@ impl WriterService {
             });
         }
 
-        // Write directory relationships (separated by type)
-        if !graph_data.directory_relationships.is_empty() {
-            // Separate relationships by type
-            let dir_to_dir_rels: Vec<DirectoryRelationship> = graph_data
-                .directory_relationships
-                .iter()
-                .filter(|r| r.relationship_type == "DIR_CONTAINS_DIR")
-                .cloned()
-                .collect();
-            let dir_to_file_rels: Vec<DirectoryRelationship> = graph_data
-                .directory_relationships
-                .iter()
-                .filter(|r| r.relationship_type == "DIR_CONTAINS_FILE")
-                .cloned()
-                .collect();
+        // Write consolidated relationship tables
+        let relationships = self.consolidate_relationships(
+            graph_data,
+            node_id_generator,
+            &mut relationship_mapping,
+        )?;
 
-            // Write DIR_CONTAINS_DIR relationships
-            if !dir_to_dir_rels.is_empty() {
-                let file_path = self.output_directory.join("dir_contains_dir.parquet");
-                let record_count = dir_to_dir_rels.len();
-                self.write_directory_relationships(&file_path, &dir_to_dir_rels)?;
-
-                files_written.push(WrittenFile {
-                    file_path: file_path.clone(),
-                    file_type: "dir_contains_dir".to_string(),
-                    record_count,
-                    file_size_bytes: self.get_file_size(&file_path)?,
-                });
-            }
-
-            // Write DIR_CONTAINS_FILE relationships
-            if !dir_to_file_rels.is_empty() {
-                let file_path = self.output_directory.join("dir_contains_file.parquet");
-                let record_count = dir_to_file_rels.len();
-                self.write_directory_relationships(&file_path, &dir_to_file_rels)?;
-
-                files_written.push(WrittenFile {
-                    file_path: file_path.clone(),
-                    file_type: "dir_contains_file".to_string(),
-                    record_count,
-                    file_size_bytes: self.get_file_size(&file_path)?,
-                });
-            }
-        }
-
-        // Write file-definition relationships
-        if !graph_data.file_definition_relationships.is_empty() {
+        // Write directory-to-directory relationships
+        if !relationships.directory_to_directory.is_empty() {
             let file_path = self
                 .output_directory
-                .join("file_definition_relationships.parquet");
-            let record_count = graph_data.file_definition_relationships.len();
-            self.write_file_definition_relationships(
+                .join("directory_to_directory_relationships.parquet");
+            let record_count = relationships.directory_to_directory.len();
+            self.write_consolidated_relationships(
                 &file_path,
-                &graph_data.file_definition_relationships,
+                &relationships.directory_to_directory,
             )?;
 
             files_written.push(WrittenFile {
                 file_path: file_path.clone(),
-                file_type: "file_definition_relationships".to_string(),
+                file_type: "directory_to_directory_relationships".to_string(),
                 record_count,
                 file_size_bytes: self.get_file_size(&file_path)?,
             });
         }
 
-        // Write definition relationships (separated by type)
-        if !graph_data.definition_relationships.is_empty() {
-            let mut rels_by_type: HashMap<String, Vec<DefinitionRelationship>> = HashMap::new();
-            for rel in &graph_data.definition_relationships {
-                rels_by_type
-                    .entry(rel.relationship_type.clone())
-                    .or_default()
-                    .push(rel.clone());
-            }
+        // Write directory-to-file relationships
+        if !relationships.directory_to_file.is_empty() {
+            let file_path = self
+                .output_directory
+                .join("directory_to_file_relationships.parquet");
+            let record_count = relationships.directory_to_file.len();
+            self.write_consolidated_relationships(&file_path, &relationships.directory_to_file)?;
 
-            for (rel_type, rels) in rels_by_type {
-                let file_name = format!("{}.parquet", rel_type.to_lowercase());
-                let file_path = self.output_directory.join(&file_name);
-                let record_count = rels.len();
+            files_written.push(WrittenFile {
+                file_path: file_path.clone(),
+                file_type: "directory_to_file_relationships".to_string(),
+                record_count,
+                file_size_bytes: self.get_file_size(&file_path)?,
+            });
+        }
 
-                // This specialized function writes only from/to columns
-                self.write_definition_relationships_for_type(&file_path, &rels)?;
+        // Write file relationships (FILE_DEFINES)
+        if !relationships.file_to_definition.is_empty() {
+            let file_path = self.output_directory.join("file_relationships.parquet");
+            let record_count = relationships.file_to_definition.len();
+            self.write_consolidated_relationships(&file_path, &relationships.file_to_definition)?;
 
-                files_written.push(WrittenFile {
-                    file_path: file_path.clone(),
-                    file_type: rel_type,
-                    record_count,
-                    file_size_bytes: self.get_file_size(&file_path)?,
-                });
-            }
+            files_written.push(WrittenFile {
+                file_path: file_path.clone(),
+                file_type: "file_relationships".to_string(),
+                record_count,
+                file_size_bytes: self.get_file_size(&file_path)?,
+            });
+        }
+
+        // Write definition relationships (all MODULE_TO_*, CLASS_TO_*, METHOD_*)
+        if !relationships.definition_to_definition.is_empty() {
+            let file_path = self
+                .output_directory
+                .join("definition_relationships.parquet");
+            let record_count = relationships.definition_to_definition.len();
+            self.write_consolidated_relationships(
+                &file_path,
+                &relationships.definition_to_definition,
+            )?;
+
+            files_written.push(WrittenFile {
+                file_path: file_path.clone(),
+                file_type: "definition_relationships".to_string(),
+                record_count,
+                file_size_bytes: self.get_file_size(&file_path)?,
+            });
         }
 
         let writing_duration = start_time.elapsed();
@@ -219,27 +230,161 @@ impl WriterService {
             total_directories: graph_data.directory_nodes.len(),
             total_files: graph_data.file_nodes.len(),
             total_definitions: graph_data.definition_nodes.len(),
-            total_directory_relationships: graph_data.directory_relationships.len(),
-            total_file_definition_relationships: graph_data.file_definition_relationships.len(),
-            total_definition_relationships: graph_data.definition_relationships.len(),
+            total_directory_relationships: relationships.directory_to_directory.len()
+                + relationships.directory_to_file.len(),
+            total_file_definition_relationships: relationships.file_to_definition.len(),
+            total_definition_relationships: relationships.definition_to_definition.len(),
             writing_duration,
         })
     }
 
-    /// Write directory nodes to a Parquet file
-    fn write_directory_nodes(
+    /// Pre-assign integer IDs to all nodes
+    fn assign_node_ids(
+        &self,
+        id_generator: &mut NodeIdGenerator,
+        graph_data: &GraphData,
+    ) -> Result<()> {
+        // Assign directory IDs
+        for dir_node in &graph_data.directory_nodes {
+            id_generator.get_or_assign_directory_id(&dir_node.path);
+        }
+
+        // Assign file IDs
+        for file_node in &graph_data.file_nodes {
+            id_generator.get_or_assign_file_id(&file_node.path);
+        }
+
+        // Assign definition IDs
+        for def_node in &graph_data.definition_nodes {
+            id_generator.get_or_assign_definition_id(&def_node.fqn);
+        }
+
+        Ok(())
+    }
+
+    /// Consolidate all relationships into four categories with integer IDs and types
+    fn consolidate_relationships(
+        &self,
+        graph_data: &GraphData,
+        id_generator: &NodeIdGenerator,
+        relationship_mapping: &mut RelationshipTypeMapping,
+    ) -> Result<ConsolidatedRelationships> {
+        let mut relationships = ConsolidatedRelationships::default();
+
+        // Process directory relationships
+        for dir_rel in &graph_data.directory_relationships {
+            let source_id = id_generator
+                .get_directory_id(&dir_rel.from_path)
+                .ok_or_else(|| {
+                    anyhow::anyhow!("Source directory ID not found: {}", dir_rel.from_path)
+                })?;
+
+            let relationship_type = relationship_mapping.register_type(&dir_rel.relationship_type);
+
+            if dir_rel.relationship_type == "DIR_CONTAINS_DIR" {
+                let target_id =
+                    id_generator
+                        .get_directory_id(&dir_rel.to_path)
+                        .ok_or_else(|| {
+                            anyhow::anyhow!("Target directory ID not found: {}", dir_rel.to_path)
+                        })?;
+
+                relationships
+                    .directory_to_directory
+                    .push(ConsolidatedRelationship {
+                        source_id,
+                        target_id,
+                        relationship_type,
+                    });
+            } else if dir_rel.relationship_type == "DIR_CONTAINS_FILE" {
+                let target_id = id_generator.get_file_id(&dir_rel.to_path).ok_or_else(|| {
+                    anyhow::anyhow!("Target file ID not found: {}", dir_rel.to_path)
+                })?;
+
+                relationships
+                    .directory_to_file
+                    .push(ConsolidatedRelationship {
+                        source_id,
+                        target_id,
+                        relationship_type,
+                    });
+            }
+        }
+
+        // Process file-definition relationships
+        for file_rel in &graph_data.file_definition_relationships {
+            let source_id = id_generator
+                .get_file_id(&file_rel.file_path)
+                .ok_or_else(|| {
+                    anyhow::anyhow!("Source file ID not found: {}", file_rel.file_path)
+                })?;
+            let target_id = id_generator
+                .get_definition_id(&file_rel.definition_fqn)
+                .ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "Target definition ID not found: {}",
+                        file_rel.definition_fqn
+                    )
+                })?;
+            let relationship_type = relationship_mapping.register_type(&file_rel.relationship_type);
+
+            relationships
+                .file_to_definition
+                .push(ConsolidatedRelationship {
+                    source_id,
+                    target_id,
+                    relationship_type,
+                });
+        }
+
+        // Process definition relationships
+        for def_rel in &graph_data.definition_relationships {
+            let source_id = id_generator
+                .get_definition_id(&def_rel.from_definition_fqn)
+                .ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "Source definition ID not found: {}",
+                        def_rel.from_definition_fqn
+                    )
+                })?;
+            let target_id = id_generator
+                .get_definition_id(&def_rel.to_definition_fqn)
+                .ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "Target definition ID not found: {}",
+                        def_rel.to_definition_fqn
+                    )
+                })?;
+            let relationship_type = relationship_mapping.register_type(&def_rel.relationship_type);
+
+            relationships
+                .definition_to_definition
+                .push(ConsolidatedRelationship {
+                    source_id,
+                    target_id,
+                    relationship_type,
+                });
+        }
+
+        Ok(relationships)
+    }
+
+    /// Write directory nodes with integer IDs
+    fn write_directory_nodes_with_ids(
         &self,
         file_path: &Path,
         directory_nodes: &[DirectoryNode],
+        id_generator: &NodeIdGenerator,
     ) -> Result<()> {
         log::info!(
-            "Writing {} directory nodes to Parquet: {}",
+            "Writing {} directory nodes with IDs to Parquet: {}",
             directory_nodes.len(),
             file_path.display()
         );
 
-        // Define Arrow schema for DirectoryNode
+        // Define Arrow schema for DirectoryNode with ID
         let schema = Arc::new(Schema::new(vec![
+            Field::new("id", DataType::UInt32, false),
             Field::new("path", DataType::Utf8, false),
             Field::new("absolute_path", DataType::Utf8, false),
             Field::new("repository_name", DataType::Utf8, false),
@@ -247,6 +392,12 @@ impl WriterService {
         ]));
 
         // Convert data to Arrow arrays
+        let id_array = UInt32Array::from(
+            directory_nodes
+                .iter()
+                .map(|n| id_generator.get_directory_id(&n.path).unwrap())
+                .collect::<Vec<_>>(),
+        );
         let path_array = StringArray::from(
             directory_nodes
                 .iter()
@@ -276,6 +427,7 @@ impl WriterService {
         let batch = RecordBatch::try_new(
             schema.clone(),
             vec![
+                Arc::new(id_array),
                 Arc::new(path_array),
                 Arc::new(absolute_path_array),
                 Arc::new(repository_name_array),
@@ -296,22 +448,28 @@ impl WriterService {
         writer.close()?;
 
         log::info!(
-            "✅ Successfully wrote {} directory nodes to Parquet",
+            "✅ Successfully wrote {} directory nodes with IDs to Parquet",
             directory_nodes.len()
         );
         Ok(())
     }
 
-    /// Write file nodes to a Parquet file
-    fn write_file_nodes(&self, file_path: &Path, file_nodes: &[FileNode]) -> Result<()> {
+    /// Write file nodes with integer IDs
+    fn write_file_nodes_with_ids(
+        &self,
+        file_path: &Path,
+        file_nodes: &[FileNode],
+        id_generator: &NodeIdGenerator,
+    ) -> Result<()> {
         log::info!(
-            "Writing {} file nodes to Parquet: {}",
+            "Writing {} file nodes with IDs to Parquet: {}",
             file_nodes.len(),
             file_path.display()
         );
 
-        // Define Arrow schema for FileNode
+        // Define Arrow schema for FileNode with ID
         let schema = Arc::new(Schema::new(vec![
+            Field::new("id", DataType::UInt32, false),
             Field::new("path", DataType::Utf8, false),
             Field::new("absolute_path", DataType::Utf8, false),
             Field::new("language", DataType::Utf8, false),
@@ -321,6 +479,12 @@ impl WriterService {
         ]));
 
         // Convert data to Arrow arrays
+        let id_array = UInt32Array::from(
+            file_nodes
+                .iter()
+                .map(|n| id_generator.get_file_id(&n.path).unwrap())
+                .collect::<Vec<_>>(),
+        );
         let path_array = StringArray::from(
             file_nodes
                 .iter()
@@ -362,6 +526,7 @@ impl WriterService {
         let batch = RecordBatch::try_new(
             schema.clone(),
             vec![
+                Arc::new(id_array),
                 Arc::new(path_array),
                 Arc::new(absolute_path_array),
                 Arc::new(language_array),
@@ -384,25 +549,27 @@ impl WriterService {
         writer.close()?;
 
         log::info!(
-            "✅ Successfully wrote {} file nodes to Parquet",
+            "✅ Successfully wrote {} file nodes with IDs to Parquet",
             file_nodes.len()
         );
         Ok(())
     }
 
-    /// Write definition nodes to a Parquet file
-    fn write_definition_nodes(
+    /// Write definition nodes with integer IDs
+    fn write_definition_nodes_with_ids(
         &self,
         file_path: &Path,
         definition_nodes: &[DefinitionNode],
+        id_generator: &NodeIdGenerator,
     ) -> Result<usize> {
         log::info!(
-            "Writing {} definition nodes to Parquet: {}",
+            "Writing {} definition nodes with IDs to Parquet: {}",
             definition_nodes.len(),
             file_path.display()
         );
 
         // Create one record per definition using primary location
+        let mut id_values = Vec::new();
         let mut fqn_values = Vec::new();
         let mut name_values = Vec::new();
         let mut definition_type_values = Vec::new();
@@ -417,6 +584,11 @@ impl WriterService {
 
             // Use primary (first) location for the record
             if let Some(primary_location) = definition_node.primary_location() {
+                id_values.push(
+                    id_generator
+                        .get_definition_id(&definition_node.fqn)
+                        .unwrap(),
+                );
                 fqn_values.push(definition_node.fqn.as_str());
                 name_values.push(definition_node.name.as_str());
                 definition_type_values.push(definition_node.definition_type.as_str());
@@ -434,13 +606,11 @@ impl WriterService {
         }
 
         let total_records = fqn_values.len();
-        log::info!(
-            "Created {} definition records (one per unique FQN)",
-            total_records
-        );
+        log::info!("Created {total_records} definition records (one per unique FQN)");
 
-        // Define Arrow schema matching the database schema
+        // Define Arrow schema matching the database schema with ID
         let schema = Arc::new(Schema::new(vec![
+            Field::new("id", DataType::UInt32, false),
             Field::new("fqn", DataType::Utf8, false),
             Field::new("name", DataType::Utf8, false),
             Field::new("definition_type", DataType::Utf8, false),
@@ -452,6 +622,7 @@ impl WriterService {
         ]));
 
         // Convert data to Arrow arrays
+        let id_array = UInt32Array::from(id_values);
         let fqn_array = StringArray::from(fqn_values);
         let name_array = StringArray::from(name_values);
         let definition_type_array = StringArray::from(definition_type_values);
@@ -465,6 +636,7 @@ impl WriterService {
         let batch = RecordBatch::try_new(
             schema.clone(),
             vec![
+                Arc::new(id_array),
                 Arc::new(fqn_array),
                 Arc::new(name_array),
                 Arc::new(definition_type_array),
@@ -488,106 +660,46 @@ impl WriterService {
         writer.write(&batch)?;
         writer.close()?;
 
-        log::info!(
-            "✅ Successfully wrote {} definition records to Parquet",
-            total_records
-        );
+        log::info!("✅ Successfully wrote {total_records} definition records to Parquet");
         Ok(total_records)
     }
 
-    /// Write directory relationships to a Parquet file
-    fn write_directory_relationships(
+    /// Write consolidated relationships to a Parquet file
+    fn write_consolidated_relationships(
         &self,
         file_path: &Path,
-        relationships: &[DirectoryRelationship],
+        relationships: &[ConsolidatedRelationship],
     ) -> Result<()> {
         log::info!(
-            "Writing {} directory relationships to Parquet: {}",
+            "Writing {} consolidated relationships to Parquet: {}",
             relationships.len(),
             file_path.display()
         );
 
-        // Define Arrow schema for DirectoryRelationship
+        // Define Arrow schema for consolidated relationships
         let schema = Arc::new(Schema::new(vec![
-            Field::new("from_path", DataType::Utf8, false),
-            Field::new("to_path", DataType::Utf8, false),
+            Field::new("source_id", DataType::UInt32, false),
+            Field::new("target_id", DataType::UInt32, false),
+            Field::new("type", DataType::UInt8, false),
         ]));
 
         // Convert data to Arrow arrays
-        let from_path_array = StringArray::from(
+        let source_id_array = UInt32Array::from(
             relationships
                 .iter()
-                .map(|r| r.from_path.as_str())
+                .map(|r| r.source_id)
                 .collect::<Vec<_>>(),
         );
-        let to_path_array = StringArray::from(
+        let target_id_array = UInt32Array::from(
             relationships
                 .iter()
-                .map(|r| r.to_path.as_str())
+                .map(|r| r.target_id)
                 .collect::<Vec<_>>(),
         );
-
-        // Create record batch
-        let batch = RecordBatch::try_new(
-            schema.clone(),
-            vec![Arc::new(from_path_array), Arc::new(to_path_array)],
-        )?;
-
-        // Write to parquet file
-        let file = File::create(file_path)
-            .with_context(|| format!("Failed to create file: {}", file_path.display()))?;
-
-        let props = WriterProperties::builder()
-            .set_compression(Compression::SNAPPY)
-            .build();
-
-        let mut writer = ArrowWriter::try_new(file, schema, Some(props))?;
-        writer.write(&batch)?;
-        writer.close()?;
-
-        log::info!(
-            "✅ Successfully wrote {} directory relationships to Parquet",
-            relationships.len()
-        );
-        Ok(())
-    }
-
-    /// Write file-definition relationships to a Parquet file
-    fn write_file_definition_relationships(
-        &self,
-        file_path: &Path,
-        relationships: &[FileDefinitionRelationship],
-    ) -> Result<()> {
-        log::info!(
-            "Writing {} file-definition relationships to Parquet: {}",
-            relationships.len(),
-            file_path.display()
-        );
-
-        // Define Arrow schema for FileDefinitionRelationship (edges table)
-        let schema = Arc::new(Schema::new(vec![
-            Field::new("file_path", DataType::Utf8, false),
-            Field::new("definition_fqn", DataType::Utf8, false),
-            Field::new("relationship_type", DataType::Utf8, false),
-        ]));
-
-        // Convert data to Arrow arrays
-        let file_path_array = StringArray::from(
+        let type_array = UInt8Array::from(
             relationships
                 .iter()
-                .map(|r| r.file_path.as_str())
-                .collect::<Vec<_>>(),
-        );
-        let definition_fqn_array = StringArray::from(
-            relationships
-                .iter()
-                .map(|r| r.definition_fqn.as_str())
-                .collect::<Vec<_>>(),
-        );
-        let relationship_type_array = StringArray::from(
-            relationships
-                .iter()
-                .map(|r| r.relationship_type.as_str())
+                .map(|r| r.relationship_type)
                 .collect::<Vec<_>>(),
         );
 
@@ -595,9 +707,9 @@ impl WriterService {
         let batch = RecordBatch::try_new(
             schema.clone(),
             vec![
-                Arc::new(file_path_array),
-                Arc::new(definition_fqn_array),
-                Arc::new(relationship_type_array),
+                Arc::new(source_id_array),
+                Arc::new(target_id_array),
+                Arc::new(type_array),
             ],
         )?;
 
@@ -614,67 +726,7 @@ impl WriterService {
         writer.close()?;
 
         log::info!(
-            "✅ Successfully wrote {} file-definition relationships to Parquet",
-            relationships.len()
-        );
-        Ok(())
-    }
-
-    /// Write definition relationships for a specific type to a Parquet file (from/to only)
-    fn write_definition_relationships_for_type(
-        &self,
-        file_path: &Path,
-        relationships: &[DefinitionRelationship],
-    ) -> Result<()> {
-        log::info!(
-            "Writing {} definition relationships to Parquet: {}",
-            relationships.len(),
-            file_path.display()
-        );
-
-        // Define Arrow schema for DefinitionRelationship (from/to only)
-        let schema = Arc::new(Schema::new(vec![
-            Field::new("from_definition_fqn", DataType::Utf8, false),
-            Field::new("to_definition_fqn", DataType::Utf8, false),
-        ]));
-
-        // Convert data to Arrow arrays
-        let from_definition_fqn_array = StringArray::from(
-            relationships
-                .iter()
-                .map(|r| r.from_definition_fqn.as_str())
-                .collect::<Vec<_>>(),
-        );
-        let to_definition_fqn_array = StringArray::from(
-            relationships
-                .iter()
-                .map(|r| r.to_definition_fqn.as_str())
-                .collect::<Vec<_>>(),
-        );
-
-        // Create record batch
-        let batch = RecordBatch::try_new(
-            schema.clone(),
-            vec![
-                Arc::new(from_definition_fqn_array),
-                Arc::new(to_definition_fqn_array),
-            ],
-        )?;
-
-        // Write to parquet file
-        let file = File::create(file_path)
-            .with_context(|| format!("Failed to create file: {}", file_path.display()))?;
-
-        let props = WriterProperties::builder()
-            .set_compression(Compression::SNAPPY)
-            .build();
-
-        let mut writer = ArrowWriter::try_new(file, schema, Some(props))?;
-        writer.write(&batch)?;
-        writer.close()?;
-
-        log::info!(
-            "✅ Successfully wrote {} definition relationships to Parquet",
+            "✅ Successfully wrote {} consolidated relationships to Parquet",
             relationships.len()
         );
         Ok(())

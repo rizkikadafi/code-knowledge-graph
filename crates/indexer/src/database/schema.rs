@@ -13,9 +13,10 @@ pub struct NodeTable {
 #[derive(Debug, Clone)]
 pub struct RelationshipTable {
     pub name: String,
-    pub from_table: String,
-    pub to_table: String,
+    pub from_table: Option<String>,
+    pub to_table: Option<String>,
     pub columns: Vec<ColumnDefinition>,
+    pub from_to_pairs: Option<Vec<(String, String)>>,
 }
 
 /// Represents a column definition in a table
@@ -32,6 +33,8 @@ pub enum KuzuDataType {
     String,
     Int32,
     Int64,
+    UInt32,
+    UInt8,
     Float,
     Double,
     Boolean,
@@ -47,6 +50,8 @@ impl std::fmt::Display for KuzuDataType {
             KuzuDataType::String => write!(f, "STRING"),
             KuzuDataType::Int32 => write!(f, "INT32"),
             KuzuDataType::Int64 => write!(f, "INT64"),
+            KuzuDataType::UInt32 => write!(f, "UINT32"),
+            KuzuDataType::UInt8 => write!(f, "UINT8"),
             KuzuDataType::Float => write!(f, "FLOAT"),
             KuzuDataType::Double => write!(f, "DOUBLE"),
             KuzuDataType::Boolean => write!(f, "BOOLEAN"),
@@ -114,9 +119,14 @@ impl SchemaManager {
             name: "DirectoryNode".to_string(),
             columns: vec![
                 ColumnDefinition {
+                    name: "id".to_string(),
+                    data_type: KuzuDataType::UInt32,
+                    is_primary_key: true,
+                },
+                ColumnDefinition {
                     name: "path".to_string(),
                     data_type: KuzuDataType::String,
-                    is_primary_key: true,
+                    is_primary_key: false,
                 },
                 ColumnDefinition {
                     name: "absolute_path".to_string(),
@@ -134,7 +144,7 @@ impl SchemaManager {
                     is_primary_key: false,
                 },
             ],
-            primary_key: "path".to_string(),
+            primary_key: "id".to_string(),
         };
 
         // File nodes
@@ -142,9 +152,14 @@ impl SchemaManager {
             name: "FileNode".to_string(),
             columns: vec![
                 ColumnDefinition {
+                    name: "id".to_string(),
+                    data_type: KuzuDataType::UInt32,
+                    is_primary_key: true,
+                },
+                ColumnDefinition {
                     name: "path".to_string(),
                     data_type: KuzuDataType::String,
-                    is_primary_key: true,
+                    is_primary_key: false,
                 },
                 ColumnDefinition {
                     name: "absolute_path".to_string(),
@@ -172,7 +187,7 @@ impl SchemaManager {
                     is_primary_key: false,
                 },
             ],
-            primary_key: "path".to_string(),
+            primary_key: "id".to_string(),
         };
 
         // Definition nodes (one row per unique FQN)
@@ -181,9 +196,14 @@ impl SchemaManager {
             name: "DefinitionNode".to_string(),
             columns: vec![
                 ColumnDefinition {
+                    name: "id".to_string(),
+                    data_type: KuzuDataType::UInt32,
+                    is_primary_key: true,
+                },
+                ColumnDefinition {
                     name: "fqn".to_string(),
                     data_type: KuzuDataType::String,
-                    is_primary_key: true,
+                    is_primary_key: false,
                 },
                 ColumnDefinition {
                     name: "name".to_string(),
@@ -221,7 +241,7 @@ impl SchemaManager {
                     is_primary_key: false,
                 },
             ],
-            primary_key: "fqn".to_string(),
+            primary_key: "id".to_string(),
         };
 
         // Create the tables
@@ -232,87 +252,59 @@ impl SchemaManager {
         Ok(())
     }
 
-    /// Create all relationship tables
+    /// Create all relationship tables with consolidated schema
     fn create_relationship_tables(&self, connection: &KuzuConnection) -> DbResult<()> {
-        info!("Creating relationship tables...");
+        info!("Creating consolidated relationship tables...");
 
-        // Directory contains directory relationship
-        let dir_contains_dir = RelationshipTable {
-            name: "DIR_CONTAINS_DIR".to_string(),
-            from_table: "DirectoryNode".to_string(),
-            to_table: "DirectoryNode".to_string(),
-            columns: vec![],
-        };
-
-        // Directory contains file relationship
-        let dir_contains_file = RelationshipTable {
-            name: "DIR_CONTAINS_FILE".to_string(),
-            from_table: "DirectoryNode".to_string(),
-            to_table: "FileNode".to_string(),
-            columns: vec![],
-        };
-
-        // File defines relationship
-        let file_defines = RelationshipTable {
-            name: "FILE_DEFINES".to_string(),
-            from_table: "FileNode".to_string(),
-            to_table: "DefinitionNode".to_string(),
+        // Directory relationships (DIR_CONTAINS_DIR + DIR_CONTAINS_FILE)
+        // Note: Kuzu automatically handles FROM-TO connections, we only need custom properties
+        let directory_relationships = RelationshipTable {
+            name: "DIRECTORY_RELATIONSHIPS".to_string(),
+            from_table: None,
+            to_table: None, // Polymorphic: can be DirectoryNode or FileNode
             columns: vec![ColumnDefinition {
-                name: "relationship_type".to_string(),
-                data_type: KuzuDataType::String,
+                name: "type".to_string(),
+                data_type: KuzuDataType::UInt8,
                 is_primary_key: false,
             }],
+            from_to_pairs: Some(vec![
+                ("DirectoryNode".to_string(), "DirectoryNode".to_string()),
+                ("DirectoryNode".to_string(), "FileNode".to_string()),
+            ]),
         };
 
-        // Definition relationships for various types
-        let definition_relationships = vec![
-            ("MODULE_TO_CLASS", "DefinitionNode", "DefinitionNode"),
-            ("MODULE_TO_MODULE", "DefinitionNode", "DefinitionNode"),
-            ("MODULE_TO_METHOD", "DefinitionNode", "DefinitionNode"),
-            ("CLASS_TO_METHOD", "DefinitionNode", "DefinitionNode"),
-            ("CLASS_TO_ATTRIBUTE", "DefinitionNode", "DefinitionNode"),
-            ("CLASS_TO_CONSTANT", "DefinitionNode", "DefinitionNode"),
-            ("CLASS_INHERITS_FROM", "DefinitionNode", "DefinitionNode"),
-            ("METHOD_CALLS", "DefinitionNode", "DefinitionNode"),
-            (
-                "MODULE_TO_SINGLETON_METHOD",
-                "DefinitionNode",
-                "DefinitionNode",
-            ),
-            ("MODULE_TO_CONSTANT", "DefinitionNode", "DefinitionNode"),
-            ("MODULE_TO_LAMBDA", "DefinitionNode", "DefinitionNode"),
-            ("MODULE_TO_PROC", "DefinitionNode", "DefinitionNode"),
-            (
-                "CLASS_TO_SINGLETON_METHOD",
-                "DefinitionNode",
-                "DefinitionNode",
-            ),
-            ("CLASS_TO_CLASS", "DefinitionNode", "DefinitionNode"),
-            ("CLASS_TO_LAMBDA", "DefinitionNode", "DefinitionNode"),
-            ("CLASS_TO_PROC", "DefinitionNode", "DefinitionNode"),
-            ("METHOD_TO_BLOCK", "DefinitionNode", "DefinitionNode"),
-            (
-                "SINGLETON_METHOD_TO_BLOCK",
-                "DefinitionNode",
-                "DefinitionNode",
-            ),
-        ];
+        // File relationships (FILE_DEFINES)
+        // Note: Kuzu automatically handles FROM-TO connections, we only need custom properties
+        let file_relationships = RelationshipTable {
+            name: "FILE_RELATIONSHIPS".to_string(),
+            from_table: Some("FileNode".to_string()),
+            to_table: Some("DefinitionNode".to_string()),
+            columns: vec![ColumnDefinition {
+                name: "type".to_string(),
+                data_type: KuzuDataType::UInt8,
+                is_primary_key: false,
+            }],
+            from_to_pairs: None,
+        };
 
-        // Create basic relationship tables
-        self.create_relationship_table(connection, &dir_contains_dir)?;
-        self.create_relationship_table(connection, &dir_contains_file)?;
-        self.create_relationship_table(connection, &file_defines)?;
+        // Definition relationships (all MODULE_TO_*, CLASS_TO_*, METHOD_*)
+        // Note: Kuzu automatically handles FROM-TO connections, we only need custom properties
+        let definition_relationships = RelationshipTable {
+            name: "DEFINITION_RELATIONSHIPS".to_string(),
+            from_table: Some("DefinitionNode".to_string()),
+            to_table: Some("DefinitionNode".to_string()),
+            columns: vec![ColumnDefinition {
+                name: "type".to_string(),
+                data_type: KuzuDataType::UInt8,
+                is_primary_key: false,
+            }],
+            from_to_pairs: None,
+        };
 
-        // Create definition relationship tables
-        for (rel_name, from_table, to_table) in definition_relationships {
-            let rel_table = RelationshipTable {
-                name: rel_name.to_string(),
-                from_table: from_table.to_string(),
-                to_table: to_table.to_string(),
-                columns: vec![],
-            };
-            self.create_relationship_table(connection, &rel_table)?;
-        }
+        // Create consolidated relationship tables
+        self.create_relationship_table(connection, &directory_relationships)?;
+        self.create_relationship_table(connection, &file_relationships)?;
+        self.create_relationship_table(connection, &definition_relationships)?;
 
         Ok(())
     }
@@ -350,10 +342,25 @@ impl SchemaManager {
         connection: &KuzuConnection,
         table: &RelationshipTable,
     ) -> DbResult<()> {
-        let mut query = format!(
-            "CREATE REL TABLE IF NOT EXISTS {} (FROM {} TO {}",
-            table.name, table.from_table, table.to_table
-        );
+        let mut query = format!("CREATE REL TABLE IF NOT EXISTS {} (", table.name);
+
+        // Handle multiple FROM-TO pairs if specified
+        if let Some(pairs) = &table.from_to_pairs {
+            let from_to_clauses = pairs
+                .iter()
+                .map(|(from, to)| format!("FROM {from} TO {to}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            query.push_str(&from_to_clauses);
+        } else if let (Some(from), Some(to)) = (&table.from_table, &table.to_table) {
+            // Use single FROM-TO for backward compatibility
+            query.push_str(&format!("FROM {from} TO {to}"));
+        } else {
+            return Err(DatabaseError::InitializationFailed(format!(
+                "RelationshipTable {} must have either from_to_pairs or both from_table and to_table specified",
+                table.name
+            )));
+        }
 
         if !table.columns.is_empty() {
             let columns_str = table
@@ -362,7 +369,7 @@ impl SchemaManager {
                 .map(|col| format!("{} {}", col.name, col.data_type))
                 .collect::<Vec<_>>()
                 .join(", ");
-            query.push_str(&format!(", {}", columns_str));
+            query.push_str(&format!(", {columns_str}"));
         }
 
         query.push(')');
@@ -374,7 +381,7 @@ impl SchemaManager {
         Ok(())
     }
 
-    /// Import graph data from Parquet files
+    /// Import graph data from Parquet files with support for both consolidated and legacy formats
     pub fn import_graph_data(
         &self,
         connection: &KuzuConnection,
@@ -389,15 +396,25 @@ impl SchemaManager {
         if !parquet_path.exists() {
             return Err(DatabaseError::Io(std::io::Error::new(
                 std::io::ErrorKind::NotFound,
-                format!("Parquet directory not found: {}", parquet_dir),
+                format!("Parquet directory not found: {parquet_dir}"),
             )));
         }
 
         // Import node data
         self.import_nodes(connection, parquet_dir)?;
 
-        // Import relationship data
-        self.import_relationships(connection, parquet_dir)?;
+        // Import relationship data (try consolidated format first, fall back to legacy)
+        match self.import_consolidated_relationships(connection, parquet_dir) {
+            Ok(_) => {
+                info!("Successfully imported consolidated relationships");
+            }
+            Err(e) => {
+                warn!("Failed to import consolidated relationships: {}", e);
+                // For now, we'll continue and let the caller decide how to handle this
+                // In the future, you might want to try legacy format or return the error
+                return Err(e);
+            }
+        }
 
         info!("Successfully imported graph data from Parquet files");
         Ok(())
@@ -427,67 +444,96 @@ impl SchemaManager {
         Ok(())
     }
 
-    /// Import relationship data from Parquet files
-    fn import_relationships(&self, connection: &KuzuConnection, parquet_dir: &str) -> DbResult<()> {
-        let rel_files = vec![
-            ("DIR_CONTAINS_DIR", "dir_contains_dir.parquet", None, None),
-            ("DIR_CONTAINS_FILE", "dir_contains_file.parquet", None, None),
+    /// Import consolidated relationship data from Parquet files
+    fn import_consolidated_relationships(
+        &self,
+        connection: &KuzuConnection,
+        parquet_dir: &str,
+    ) -> DbResult<()> {
+        // Import directory-to-directory relationships
+        let dir_to_dir_file =
+            std::path::Path::new(parquet_dir).join("directory_to_directory_relationships.parquet");
+        if dir_to_dir_file.exists() {
+            match connection.copy_relationship_from_parquet(
+                "DIRECTORY_RELATIONSHIPS",
+                dir_to_dir_file.to_str().unwrap(),
+                Some("DirectoryNode"),
+                Some("DirectoryNode"),
+            ) {
+                Ok(_) => info!(
+                    "Successfully imported DIRECTORY_RELATIONSHIPS (DirectoryNode -> DirectoryNode)"
+                ),
+                Err(e) => warn!(
+                    "Failed to import DirectoryNode->DirectoryNode relationships: {}",
+                    e
+                ),
+            }
+        }
+
+        // Import directory-to-file relationships
+        let dir_to_file_file =
+            std::path::Path::new(parquet_dir).join("directory_to_file_relationships.parquet");
+        if dir_to_file_file.exists() {
+            match connection.copy_relationship_from_parquet(
+                "DIRECTORY_RELATIONSHIPS",
+                dir_to_file_file.to_str().unwrap(),
+                Some("DirectoryNode"),
+                Some("FileNode"),
+            ) {
+                Ok(_) => info!(
+                    "Successfully imported DIRECTORY_RELATIONSHIPS (DirectoryNode -> FileNode)"
+                ),
+                Err(e) => warn!(
+                    "Failed to import DirectoryNode->FileNode relationships: {}",
+                    e
+                ),
+            }
+        }
+
+        // Import other relationship files with specific from/to types
+        let other_rel_files = vec![
             (
-                "FILE_DEFINES",
-                "file_definition_relationships.parquet",
-                None,
-                None,
+                "FILE_RELATIONSHIPS",
+                "file_relationships.parquet",
+                Some("FileNode"),
+                Some("DefinitionNode"),
+            ),
+            (
+                "DEFINITION_RELATIONSHIPS",
+                "definition_relationships.parquet",
+                Some("DefinitionNode"),
+                Some("DefinitionNode"),
             ),
         ];
 
-        for (table_name, file_name, from_table, to_table) in rel_files {
+        for (table_name, file_name, from_table, to_table) in other_rel_files {
             let file_path = std::path::Path::new(parquet_dir).join(file_name);
             if file_path.exists() {
                 info!("Importing {} from {}", table_name, file_path.display());
-                connection.copy_relationship_from_parquet(
+                match connection.copy_relationship_from_parquet(
                     table_name,
                     file_path.to_str().unwrap(),
                     from_table,
                     to_table,
-                )?;
+                ) {
+                    Ok(_) => info!("Successfully imported {}", table_name),
+                    Err(e) => {
+                        let error_msg = format!("Failed to import {table_name}: {e}");
+                        warn!("{}", error_msg);
+                        return Err(e);
+                    }
+                }
             } else {
-                warn!(
-                    "Parquet file not found: {}, skipping import",
-                    file_path.display()
-                );
+                let error_msg = format!("Relationship file not found: {}", file_path.display());
+                warn!("{}", error_msg);
+                return Err(DatabaseError::Io(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    error_msg,
+                )));
             }
         }
 
-        // Import definition relationships from their individual Parquet files
-        let definition_relationship_types = vec![
-            "MODULE_TO_CLASS",
-            "MODULE_TO_MODULE",
-            "MODULE_TO_METHOD",
-            "MODULE_TO_SINGLETON_METHOD",
-            "MODULE_TO_LAMBDA",
-            "MODULE_TO_PROC",
-            "CLASS_TO_METHOD",
-            "CLASS_TO_SINGLETON_METHOD",
-            "CLASS_TO_CLASS",
-            "CLASS_TO_LAMBDA",
-            "CLASS_TO_PROC",
-            "SINGLETON_METHOD_TO_BLOCK",
-        ];
-
-        for rel_type in definition_relationship_types {
-            let file_name = format!("{}.parquet", rel_type.to_lowercase());
-            let file_path = std::path::Path::new(parquet_dir).join(&file_name);
-            if file_path.exists() {
-                info!("Importing {} from {}", rel_type, file_path.display());
-                connection.copy_relationship_from_parquet(
-                    rel_type,
-                    file_path.to_str().unwrap(),
-                    Some("DefinitionNode"),
-                    Some("DefinitionNode"),
-                )?;
-            }
-        }
-
+        info!("Successfully imported all available consolidated relationship data");
         Ok(())
     }
 

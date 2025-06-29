@@ -1,10 +1,10 @@
 use super::{
     DefinitionLocation, DefinitionNode, DefinitionRelationship, FileDefinitionRelationship,
 };
-use crate::parsing::file::FileProcessingResult;
+use crate::parsing::processor::FileProcessingResult;
 use parser_core::ruby::{
     definitions::RubyDefinitionInfo,
-    fqn::{ruby_fqn_to_string, RubyFqn},
+    fqn::{RubyFqn, ruby_fqn_to_string},
     types::RubyDefinitionType,
 };
 use std::collections::HashMap;
@@ -45,15 +45,16 @@ impl RubyAnalyzer {
                         // Same type - this is normal in Ruby (method redefinition, module reopening, etc.)
                         existing_def.add_location(location);
                         log::debug!(
-                            "Merged definition '{}' from file '{}'",
-                            fqn_string,
-                            relative_file_path
+                            "Merged definition '{fqn_string}' from file '{relative_file_path}'"
                         );
                     } else {
                         // Different types - this is a true conflict
                         log::warn!(
                             "Conflicting definition types for FQN '{}': existing {:?} vs new {:?} in file '{}'",
-                            fqn_string, existing_def.definition_type, definition.definition_type, relative_file_path
+                            fqn_string,
+                            existing_def.definition_type,
+                            definition.definition_type,
+                            relative_file_path
                         );
                         // Still add the location for completeness
                         existing_def.add_location(location);
@@ -74,7 +75,7 @@ impl RubyAnalyzer {
                 file_definition_relationships.push(FileDefinitionRelationship {
                     file_path: relative_file_path.to_string(),
                     definition_fqn: fqn_string,
-                    relationship_type: "DEFINES".to_string(),
+                    relationship_type: "FILE_DEFINES".to_string(),
                 });
             }
         }
