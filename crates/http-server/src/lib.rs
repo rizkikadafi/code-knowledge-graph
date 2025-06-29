@@ -32,6 +32,8 @@ use axum_embed::ServeEmbed;
 use rust_embed::Embed;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
+use tower::ServiceBuilder;
+use tower_http::set_header::SetResponseHeaderLayer;
 
 mod api;
 
@@ -560,16 +562,32 @@ pub async fn run_with_workspace_manager(
         state_broadcast,
     };
 
-    let cors_layer = CorsLayer::new().allow_origin(tower_http::cors::AllowOrigin::predicate(
-        |origin: &HeaderValue, _| {
-            if let Ok(origin_str) = origin.to_str() {
-                if let Ok(uri) = origin_str.parse::<http::Uri>() {
-                    return uri.host() == Some("localhost");
+    let cors_layer = CorsLayer::new()
+        .allow_origin(tower_http::cors::AllowOrigin::predicate(
+            |origin: &HeaderValue, _| {
+                if let Ok(origin_str) = origin.to_str() {
+                    // Allow localhost origins (for direct access)
+                    if let Ok(uri) = origin_str.parse::<http::Uri>() {
+                        if uri.host() == Some("localhost") {
+                            return true;
+                        }
+                    }
+                    
+                    // Allow VSCode webview origins
+                    if origin_str.starts_with("vscode-webview://") {
+                        return true;
+                    }
                 }
-            }
-            false
-        },
-    ));
+                false
+            },
+        ))
+        .allow_headers([
+            axum::http::header::CONTENT_TYPE,
+            axum::http::header::AUTHORIZATION,
+            axum::http::header::ACCEPT,
+        ])
+        .allow_credentials(false)
+        .max_age(std::time::Duration::from_secs(3600));
 
     let serve_assets = ServeEmbed::<Assets>::new();
     
@@ -594,7 +612,18 @@ pub async fn run_with_workspace_manager(
     let app = Router::new()
         .nest("/api", api_router)
         .fallback_service(serve_assets)
-        .layer(cors_layer);
+        .layer(
+            ServiceBuilder::new()
+                .layer(cors_layer)
+                .layer(SetResponseHeaderLayer::overriding(
+                    axum::http::header::X_CONTENT_TYPE_OPTIONS,
+                    HeaderValue::from_static("nosniff"),
+                ))
+                .layer(SetResponseHeaderLayer::overriding(
+                    axum::http::header::REFERRER_POLICY,
+                    HeaderValue::from_static("strict-origin-when-cross-origin"),
+                ))
+        );
 
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     tracing::info!("HTTP server listening on {}", addr);

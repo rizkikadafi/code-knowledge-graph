@@ -23,6 +23,7 @@ axum-embed = { workspace = true }
 rust-embed = { workspace = true }
 tracing-subscriber = { workspace = true }
 chrono = { workspace = true }
+tower = { workspace = true }
 
 [[bin]]
 name = "dev"
