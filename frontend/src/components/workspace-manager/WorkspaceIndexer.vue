@@ -2,11 +2,10 @@
 import { ref, computed } from 'vue'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { useIndexWorkspace } from '@/hooks/api'
-import { FolderPlus, Loader2, AlertCircle, CheckCircle, X } from 'lucide-vue-next'
+import { FolderPlus, Loader2, AlertCircle, CheckCircle, X, ChevronDown } from 'lucide-vue-next'
 
 const emit = defineEmits<{
   indexed: []
@@ -48,22 +47,22 @@ const formatTime = (timestamp?: string) => {
 </script>
 
 <template>
-  <Card class="p-3 space-y-3 bg-card dark:bg-card border-border">
-    <!-- Header -->
-    <div class="flex items-center gap-2">
+  <div class="border border-border bg-card rounded-sm">
+    <!-- VS Code Style Header -->
+    <div class="flex items-center gap-2 px-3 py-2 border-b border-border bg-muted/30">
       <FolderPlus class="h-4 w-4 text-muted-foreground" />
-      <span class="font-medium text-sm">Add Workspace</span>
+      <span class="text-sm font-medium text-foreground">Add Workspace</span>
     </div>
     
-    <!-- Form Section -->
-    <div class="space-y-3">
+    <!-- Form Section with VS Code styling -->
+    <div class="p-3 space-y-3">
       <div class="space-y-2">
         <Input
           v-model="workspacePath"
           placeholder="/path/to/workspace"
           :disabled="isIndexing"
           @keydown.enter="handleIndex"
-          class="text-sm h-9 focus:ring-2 focus:ring-primary/20"
+          class="h-8 text-xs font-mono bg-background border-border focus:border-primary focus:ring-1 focus:ring-primary/20"
           :aria-label="'Workspace path'"
         />
         
@@ -73,7 +72,7 @@ const formatTime = (timestamp?: string) => {
             @click="handleIndex"
             :disabled="!canIndex"
             size="sm"
-            class="flex-1 h-8 text-xs"
+            class="flex-1 h-7 text-xs bg-primary hover:bg-primary/90 text-primary-foreground"
           >
             <FolderPlus class="h-3 w-3 mr-1.5" />
             Index
@@ -84,7 +83,7 @@ const formatTime = (timestamp?: string) => {
             @click="handleStop"
             variant="outline"
             size="sm"
-            class="flex-1 h-8 text-xs"
+            class="flex-1 h-7 text-xs border-border hover:bg-muted/60"
           >
             <X class="h-3 w-3 mr-1.5" />
             Stop
@@ -93,30 +92,33 @@ const formatTime = (timestamp?: string) => {
       </div>
     </div>
     
-    <!-- Error State -->
-    <div v-if="error" class="bg-destructive/10 dark:bg-destructive/20 border border-destructive/20 p-3 rounded-md">
-      <div class="flex items-start gap-2">
+    <!-- Error State with VS Code styling -->
+    <div v-if="error" class="mx-3 mb-3 bg-destructive/5 border border-destructive/20 rounded-sm">
+      <div class="flex items-start gap-2 p-3">
         <AlertCircle class="h-4 w-4 text-destructive flex-shrink-0 mt-0.5" />
         <div class="space-y-1 min-w-0">
           <p class="text-xs font-medium text-destructive">Indexing Error</p>
-          <p class="text-xs text-destructive/80 break-words">{{ error.message }}</p>
+          <p class="text-xs text-destructive/80 break-words font-mono">{{ error.message }}</p>
         </div>
       </div>
     </div>
     
-    <!-- Progress Section -->
+    <!-- Progress Section with VS Code styling -->
     <Collapsible v-if="hasProgress" :open="isIndexing">
       <CollapsibleContent>
-        <div class="space-y-3 pt-3 border-t border-border">
+        <div class="border-t border-border">
           <!-- Progress Header -->
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-medium">Indexing Progress</span>
+          <div class="flex items-center justify-between px-3 py-2 bg-muted/20">
+            <div class="flex items-center gap-2">
+              <ChevronDown class="h-3 w-3 text-muted-foreground" />
+              <span class="text-xs font-medium text-foreground">Indexing Progress</span>
+            </div>
             <div class="flex items-center gap-1.5">
               <div v-if="isIndexing" class="flex items-center gap-1 text-xs text-muted-foreground">
                 <Loader2 class="h-3 w-3 animate-spin" />
                 <span class="hidden sm:inline">Live</span>
               </div>
-              <Badge v-else variant="outline" class="text-xs h-5">
+              <Badge v-else variant="outline" class="text-xs h-4 px-1.5 bg-background">
                 <CheckCircle class="h-2 w-2 mr-1" />
                 Complete
               </Badge>
@@ -124,33 +126,33 @@ const formatTime = (timestamp?: string) => {
           </div>
           
           <!-- Current Progress -->
-          <div v-if="progress" class="bg-muted/50 dark:bg-muted/30 p-3 rounded-md border">
-            <div class="space-y-2">
+          <div v-if="progress" class="mx-3 mb-3 bg-background border border-border rounded-sm">
+            <div class="p-3 space-y-2">
               <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-medium truncate">{{ progress.phase }}</span>
-                <span v-if="progress.timestamp" class="text-xs text-muted-foreground flex-shrink-0">
+                <span class="text-xs font-medium text-foreground truncate">{{ progress.phase }}</span>
+                <span v-if="progress.timestamp" class="text-xs text-muted-foreground flex-shrink-0 font-mono">
                   {{ formatTime(progress.timestamp) }}
                 </span>
               </div>
-              <p class="text-xs text-muted-foreground break-words">{{ progress.message }}</p>
+              <p class="text-xs text-muted-foreground break-words font-mono">{{ progress.message }}</p>
             </div>
           </div>
           
           <!-- Progress History -->
-          <div v-if="progressHistory.length > 1" class="space-y-2">
+          <div v-if="progressHistory.length > 1" class="px-3 pb-3 space-y-2">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-medium">History</span>
+              <span class="text-xs font-medium text-foreground">History</span>
               <span class="text-xs text-muted-foreground">{{ progressHistory.length - 1 }} updates</span>
             </div>
-            <div class="max-h-24 overflow-y-auto space-y-1 pr-1">
+            <div class="max-h-20 overflow-y-auto space-y-1 pr-1">
               <div 
                 v-for="(item, index) in progressHistory.slice(0, -1)" 
                 :key="index"
-                class="bg-muted/30 dark:bg-muted/20 p-2 rounded text-xs border"
+                class="bg-background border border-border rounded-sm p-2"
               >
                 <div class="flex justify-between items-start gap-2">
-                  <span class="flex-1 text-muted-foreground break-words">{{ item.message }}</span>
-                  <span class="text-xs text-muted-foreground/70 flex-shrink-0">
+                  <span class="flex-1 text-xs text-muted-foreground break-words font-mono">{{ item.message }}</span>
+                  <span class="text-xs text-muted-foreground/70 flex-shrink-0 font-mono">
                     {{ formatTime(item.timestamp) }}
                   </span>
                 </div>
@@ -160,5 +162,5 @@ const formatTime = (timestamp?: string) => {
         </div>
       </CollapsibleContent>
     </Collapsible>
-  </Card>
+  </div>
 </template> 

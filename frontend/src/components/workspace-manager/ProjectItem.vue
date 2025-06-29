@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Card } from '@/components/ui/card'
 import type { ProjectResponse } from '@/api/types'
 import { AlertCircle } from 'lucide-vue-next'
 import WorkspaceListItemHeader from './WorkspaceListItemHeader.vue'
@@ -21,8 +20,8 @@ const isError = computed(() => props.project.status.toLowerCase() === 'error')
 </script>
 
 <template>
-  <Card class="p-3 hover:bg-muted/50 transition-colors dark:hover:bg-muted/30">
-    <div class="flex flex-col space-y-3">
+  <div class="border border-border bg-card hover:bg-muted/30 transition-colors rounded-sm">
+    <div class="flex flex-col space-y-3 p-3">
       <WorkspaceListItemHeader
         :name="formatPath(project.project_path)"
         :status="project.status"
@@ -31,16 +30,16 @@ const isError = computed(() => props.project.status.toLowerCase() === 'error')
         :is-collapsible="false"
       />
       
-      <!-- Error Message -->
+      <!-- Error Message with VS Code styling -->
       <div 
         v-if="isError && project.error_message" 
-        class="ml-5 text-xs text-destructive bg-destructive/10 dark:bg-destructive/20 p-2 rounded border border-destructive/20"
+        class="ml-5 bg-destructive/5 border border-destructive/20 rounded-sm p-2"
       >
         <div class="flex items-start gap-2">
-          <AlertCircle class="h-3 w-3 flex-shrink-0 mt-0.5" />
-          <span class="break-words">{{ project.error_message }}</span>
+          <AlertCircle class="h-3 w-3 flex-shrink-0 mt-0.5 text-destructive" />
+          <span class="text-xs text-destructive break-words font-mono">{{ project.error_message }}</span>
         </div>
       </div>
     </div>
-  </Card>
+  </div>
 </template> 

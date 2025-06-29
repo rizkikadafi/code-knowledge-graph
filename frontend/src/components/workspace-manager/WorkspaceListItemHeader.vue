@@ -46,7 +46,7 @@ const statusIcon = computed(() => getStatusIcon(props.status))
 
 <template>
   <div class="space-y-2 text-left">
-    <!-- Title row -->
+    <!-- Title row with VS Code styling -->
     <div class="flex items-center gap-2">
       <ChevronRight 
         v-if="isCollapsible" 
@@ -59,19 +59,19 @@ const statusIcon = computed(() => getStatusIcon(props.status))
         class="h-3 w-3 flex-shrink-0 text-muted-foreground" 
       />
       
-      <span class="font-medium text-sm truncate flex-1">
+      <span class="text-sm font-medium text-foreground truncate flex-1">
         {{ name }}
       </span>
     </div>
     
-    <!-- Details row -->
+    <!-- Details row with VS Code styling -->
     <div class="pl-5 space-y-1.5">
       <!-- Status and date -->
       <div class="flex items-center gap-3">
-        <Badge :variant="getStatusVariant(status)" class="text-xs">
+        <Badge :variant="getStatusVariant(status)" class="text-xs h-4 px-1.5">
           {{ status }}
         </Badge>
-        <span class="text-xs text-muted-foreground">
+        <span class="text-xs text-muted-foreground font-mono">
           {{ formatDate(lastIndexedAt) }}
         </span>
       </div>

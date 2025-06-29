@@ -25,15 +25,15 @@ const getShortPath = (path: string) => {
   <TooltipProvider>
     <Tooltip>
       <TooltipTrigger as-child>
-        <div class="flex items-center gap-1.5 p-1 rounded hover:bg-muted/50 transition-colors" :title="path">
-          <div class="w-2 h-2 rounded-full bg-primary/70 flex-shrink-0"></div>
+        <div class="flex items-center gap-1.5 p-1 rounded hover:bg-muted/40 transition-colors cursor-default" :title="path">
+          <div class="w-1.5 h-1.5 rounded-full bg-muted-foreground/40 flex-shrink-0"></div>
           <span class="font-mono text-xs truncate text-muted-foreground/80">
             {{ getShortPath(path) }}
           </span>
         </div>
       </TooltipTrigger>
-      <TooltipContent>
-        <p class="font-mono text-xs">{{ path }}</p>
+      <TooltipContent side="bottom" class="max-w-md">
+        <p class="font-mono text-xs break-all">{{ path }}</p>
       </TooltipContent>
     </Tooltip>
   </TooltipProvider>

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Card } from '@/components/ui/card'
 import { useDeleteWorkspace } from '@/hooks/api'
 import type { WorkspaceFolderResponse } from '@/api/types'
 import { Trash2, MoreHorizontal } from 'lucide-vue-next'
@@ -57,27 +56,27 @@ const handleDelete = () => {
 
 <template>
   <div class="group relative">
-    <Card class="p-3 hover:bg-muted/50 dark:hover:bg-muted/30 transition-colors">
-      <div class="flex items-start justify-between gap-3">
+    <div class="border border-border bg-card hover:bg-muted/30 transition-colors rounded-sm">
+      <div class="flex items-start justify-between gap-3 p-3">
         <div class="flex-1 min-w-0 space-y-2">
           <slot name="trigger">
             <!-- Workspace Name -->
-            <div class="font-medium text-sm truncate">
+            <div class="text-sm font-medium text-foreground truncate">
               {{ formatPath(workspace.workspace_folder_path) }}
             </div>
             
             <!-- Status and Date in aligned layout -->
             <div class="flex items-center gap-3">
-              <Badge :variant="getStatusVariant(workspace.status)" class="text-xs">
+              <Badge :variant="getStatusVariant(workspace.status)" class="text-xs h-4 px-1.5">
                 {{ workspace.status }}
               </Badge>
-              <span class="text-xs text-muted-foreground">
+              <span class="text-xs text-muted-foreground font-mono">
                 {{ formatDate(workspace.last_indexed_at) }}
               </span>
             </div>
             
             <!-- Path below -->
-            <div class="text-xs text-muted-foreground truncate" :title="workspace.workspace_folder_path">
+            <div class="text-xs text-muted-foreground/70 truncate font-mono" :title="workspace.workspace_folder_path">
               {{ workspace.workspace_folder_path }}
             </div>
           </slot>
@@ -85,7 +84,7 @@ const handleDelete = () => {
         
         <!-- Actions Menu -->
         <div class="flex items-center gap-1 flex-shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-          <Badge v-if="workspace.project_count > 1" variant="secondary" class="text-xs">
+          <Badge v-if="workspace.project_count > 1" variant="secondary" class="text-xs h-4 px-1.5 bg-muted/60">
             {{ workspace.project_count }}
           </Badge>
           <Dialog>
@@ -93,24 +92,24 @@ const handleDelete = () => {
               <Button 
                 variant="ghost" 
                 size="sm" 
-                class="h-7 w-7 p-0"
+                class="h-6 w-6 p-0 hover:bg-muted/60"
                 :aria-label="`Actions for ${formatPath(workspace.workspace_folder_path)}`"
               >
                 <MoreHorizontal class="h-3 w-3" />
               </Button>
             </DialogTrigger>
-            <DialogContent class="max-w-sm">
+            <DialogContent class="max-w-sm border-border">
               <div class="space-y-4">
                 <div class="space-y-1">
-                  <h3 class="font-medium">Workspace Actions</h3>
-                  <p class="text-sm text-muted-foreground truncate">{{ workspace.workspace_folder_path }}</p>
+                  <h3 class="text-sm font-medium text-foreground">Workspace Actions</h3>
+                  <p class="text-xs text-muted-foreground truncate font-mono">{{ workspace.workspace_folder_path }}</p>
                 </div>
                 <Button 
                   @click="handleDelete" 
                   :disabled="isDeleting"
                   variant="destructive"
                   size="sm"
-                  class="w-full justify-start"
+                  class="w-full justify-start h-8 text-xs"
                 >
                   <Trash2 class="h-3 w-3 mr-2" />
                   {{ isDeleting ? 'Deleting...' : 'Delete Workspace' }}
@@ -120,6 +119,6 @@ const handleDelete = () => {
           </Dialog>
         </div>
       </div>
-    </Card>
+    </div>
   </div>
 </template> 

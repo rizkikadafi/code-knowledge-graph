@@ -17,21 +17,21 @@ const hasWorkspaces = computed(() => workspaces.value.length > 0)
 </script>
 
 <template>
-  <Sidebar class="border-r bg-sidebar dark:bg-sidebar">
-    <SidebarHeader class="p-3 sm:p-4">
+  <Sidebar class="border-r border-border bg-sidebar">
+    <SidebarHeader class="p-3">
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2 min-w-0">
-          <FolderOpen class="h-4 w-4 sm:h-5 sm:w-5 flex-shrink-0 text-sidebar-foreground" />
-          <h2 class="font-semibold text-sm sm:text-base truncate">Workspaces</h2>
+          <FolderOpen class="h-4 w-4 flex-shrink-0 text-sidebar-foreground" />
+          <h2 class="text-sm font-medium text-sidebar-foreground truncate">Workspaces</h2>
         </div>
         <Button
           variant="ghost"
           size="sm"
           @click="isIndexerOpen = !isIndexerOpen"
-          class="h-7 w-7 sm:h-8 sm:w-8 p-0 flex-shrink-0 hover:bg-sidebar-accent"
+          class="h-6 w-6 p-0 flex-shrink-0 hover:bg-sidebar-accent/60"
           :aria-label="isIndexerOpen ? 'Hide workspace form' : 'Show workspace form'"
         >
-          <Plus class="h-3 w-3 sm:h-4 sm:w-4" :class="{ 'rotate-45': isIndexerOpen }" />
+          <Plus class="h-3 w-3" :class="{ 'rotate-45': isIndexerOpen }" />
         </Button>
       </div>
       
@@ -46,23 +46,23 @@ const hasWorkspaces = computed(() => workspaces.value.length > 0)
 
     <Separator class="bg-sidebar-border" />
 
-    <SidebarContent class="p-3 sm:p-4">
+    <SidebarContent class="p-3">
       <!-- Loading State -->
       <div v-if="isLoading" class="flex items-center justify-center py-8">
         <div class="text-center space-y-2">
-          <Loader2 class="h-6 w-6 animate-spin mx-auto text-sidebar-foreground/60" />
+          <Loader2 class="h-5 w-5 animate-spin mx-auto text-sidebar-foreground/60" />
           <p class="text-xs text-sidebar-foreground/60">Loading workspaces...</p>
         </div>
       </div>
       
       <!-- Error State -->
       <div v-else-if="error" class="text-center py-6 space-y-3">
-        <div class="text-sm text-destructive">Failed to load workspaces</div>
+        <div class="text-xs text-destructive">Failed to load workspaces</div>
         <Button 
           variant="outline" 
           size="sm" 
           @click="refetch" 
-          class="text-xs"
+          class="h-7 text-xs border-sidebar-border hover:bg-sidebar-accent/60"
         >
           Retry
         </Button>
@@ -70,15 +70,15 @@ const hasWorkspaces = computed(() => workspaces.value.length > 0)
       
       <!-- Empty State -->
       <div v-else-if="!hasWorkspaces" class="text-center py-8 space-y-3">
-        <FolderOpen class="h-8 w-8 mx-auto opacity-40 text-sidebar-foreground" />
+        <FolderOpen class="h-7 w-7 mx-auto opacity-40 text-sidebar-foreground" />
         <div class="space-y-1">
-          <p class="text-sm text-sidebar-foreground/80">No workspaces found</p>
+          <p class="text-xs text-sidebar-foreground/80">No workspaces found</p>
           <p class="text-xs text-sidebar-foreground/60">Click + to add your first workspace</p>
         </div>
       </div>
       
       <!-- Workspace List -->
-      <div v-else class="space-y-2">
+      <div v-else class="space-y-1">
         <WorkspaceList 
           :workspaces="workspaces" 
           @refresh="refetch"
