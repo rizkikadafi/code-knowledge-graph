@@ -1,6 +1,7 @@
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::env;
 use std::env::home_dir;
 use std::fs;
 use std::path::{MAIN_SEPARATOR, PathBuf};
@@ -66,27 +67,45 @@ pub fn add_local_http_server_to_mcp_config(mcp_config_path: PathBuf, port: u16) 
         url: format!("http://localhost:{port}/mcp"),
     };
 
-    let expanded_path = expand_tilde_path(mcp_config_path)?;
+    let expanded_path = naively_expand_shell_path(mcp_config_path)?;
 
     McpConfig::get_or_create(expanded_path)?
         .add_server(MCP_NAME.to_string(), server)
         .save()
 }
 
-// Helper function that expands the tilde in the path to the home directory.
-fn expand_tilde_path(path: PathBuf) -> Result<PathBuf> {
+// Helper function that expands the shell variables in the path.
+fn naively_expand_shell_path(path: PathBuf) -> Result<PathBuf> {
     let path_str = path.to_string_lossy();
+    let mut expanded_path = path_str.to_string();
 
-    if let Some(without_tilde) = path_str.strip_prefix('~') {
+    // Handle tilde expansion (Unix-like systems)
+    if let Some(without_tilde) = expanded_path.strip_prefix('~') {
         let home = home_dir().ok_or_else(|| anyhow::anyhow!("Could not find home directory."))?;
         if without_tilde.is_empty() || without_tilde.starts_with(MAIN_SEPARATOR) {
-            Ok(home.join(&without_tilde[1..]))
-        } else {
-            Ok(path)
+            expanded_path = home.join(&without_tilde[1..]).to_string_lossy().to_string();
         }
-    } else {
-        Ok(path)
     }
+
+    // Handle environment variable expansion (Windows style %VAR% and Unix style $VAR)
+    // Handle Windows-style environment variables %VAR%
+    if let Some(start) = expanded_path.find('%') {
+        if let Some(end) = expanded_path[start + 1..].find('%') {
+            let end = start + 1 + end;
+            let var_name = &expanded_path[start + 1..end];
+
+            match env::var(var_name) {
+                Ok(var_value) => {
+                    expanded_path.replace_range(start..=end, &var_value);
+                }
+                Err(_) => {
+                    // If environment variable doesn't exist, leave it as is
+                }
+            }
+        }
+    }
+
+    Ok(PathBuf::from(expanded_path))
 }
 
 #[cfg(test)]
@@ -187,9 +206,36 @@ mod tests {
         let home_dir = home_dir().unwrap();
         let path = PathBuf::from("~/mcp.json");
 
-        let expanded_path = expand_tilde_path(path).unwrap();
+        let expanded_path = naively_expand_shell_path(path).unwrap();
 
         assert_eq!(expanded_path, home_dir.join("mcp.json"));
+    }
+
+    #[test]
+    fn test_expand_env_var_path() {
+        // Set test environment variables
+        unsafe {
+            env::set_var("APPDATA", "/tmp");
+        }
+
+        let path = PathBuf::from("%APPDATA%/mcp.json");
+        let expanded_path = naively_expand_shell_path(path).unwrap();
+
+        assert_eq!(expanded_path, PathBuf::from("/tmp/mcp.json"));
+
+        // Clean up
+        unsafe {
+            env::remove_var("APPDATA");
+        }
+    }
+
+    #[test]
+    fn test_expand_nonexistent_env_var() {
+        let path = PathBuf::from("%NONEXISTENT_VAR%/mcp.json");
+        let expanded_path = naively_expand_shell_path(path).unwrap();
+
+        // Should remain unchanged if environment variable doesn't exist
+        assert_eq!(expanded_path, PathBuf::from("%NONEXISTENT_VAR%/mcp.json"));
     }
 
     fn check_http_server_is_added_to_existing_config(server: &McpServer, port: u16) {
