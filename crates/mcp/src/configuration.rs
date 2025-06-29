@@ -102,8 +102,9 @@ mod tests {
             .unwrap()
             .add_server(
                 "gitlab".to_string(),
-                McpServer::Url {
-                    url: "http://gitlab.com/mcp".to_string(),
+                McpServer::Command {
+                    command: "gitlab".to_string(),
+                    args: vec!["mcp".to_string(), "server".to_string()],
                 },
             )
             .save()
