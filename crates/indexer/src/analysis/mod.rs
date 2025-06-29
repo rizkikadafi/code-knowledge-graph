@@ -33,8 +33,6 @@ pub struct GraphData {
 /// Represents a directory node in the graph
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DirectoryNode {
-    /// Primary key: auto-generated ID
-    // pub id: u32,
     /// Relative path from repository root
     pub path: String,
     /// Absolute path on filesystem
@@ -48,8 +46,6 @@ pub struct DirectoryNode {
 /// Represents a file node in the graph
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileNode {
-    /// Primary key: auto-generated ID
-    // pub id: u32,
     /// Relative path from repository root
     pub path: String,
     /// Absolute path on filesystem
@@ -80,8 +76,6 @@ pub struct DefinitionLocation {
 /// Represents a definition node in the graph (can span multiple files for Ruby modules/classes)
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DefinitionNode {
-    /// Primary key: auto-generated ID
-    // pub id: u32,
     /// Fully qualified name (unique identifier)
     pub fqn: String,
     /// Simple name of the definition
@@ -95,14 +89,12 @@ pub struct DefinitionNode {
 impl DefinitionNode {
     /// Create a new DefinitionNode with a single location
     pub fn new(
-        // id: u32,
         fqn: String,
         name: String,
         definition_type: RubyDefinitionType,
         location: DefinitionLocation,
     ) -> Self {
         Self {
-            // id,
             fqn,
             name,
             definition_type,

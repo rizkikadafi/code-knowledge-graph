@@ -25,9 +25,8 @@ use crate::project::source::FileSource;
 use crate::stats::IndexingStats;
 use crate::writer::{WriterResult, WriterService};
 
-pub use crate::parsing::processor::{FileProcessingResult, ProcessingStats};
 use crate::database::utils::NodeIdGenerator;
-
+pub use crate::parsing::processor::{FileProcessingResult, ProcessingStats};
 
 const DEFAULT_WORKER_THREADS: usize = 8;
 const WORK_QUEUE_CAPACITY: usize = 10000;

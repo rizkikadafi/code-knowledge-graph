@@ -1,15 +1,15 @@
+use crate::database::schema::SchemaManager;
+use crate::database::types::DefinitionNodeFromKuzu;
+use crate::database::utils::{RelationshipType, RelationshipTypeMapping};
+use crate::database::{DatabaseConfig, KuzuConnection};
 use crate::indexer::{IndexingConfig, RepositoryIndexer};
 use crate::project::file_info::FileInfo;
 use crate::project::source::{GitaliskFileSource, PathFileSource};
-use crate::database::{DatabaseConfig, KuzuConnection};
-use crate::database::schema::SchemaManager;
 use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
+use kuzu::{Database, SystemConfig};
 use std::fs;
 use std::path::Path;
 use tempfile::TempDir;
-use crate::database::types::DefinitionNodeFromKuzu;
-use kuzu::{Database, SystemConfig};
-use crate::database::utils::{RelationshipTypeMapping, RelationshipType};
 
 /// Helper function to create a temporary git repository by copying existing fixture files
 fn create_test_repository() -> TempDir {
@@ -248,14 +248,12 @@ fn test_full_indexing_pipeline() {
 
     // Create Kuzu database
     let db_dir = temp_repo.path().join("kuzu_db");
-    
-    
-    let config = DatabaseConfig::new(db_dir.to_string_lossy().to_string())
-    .with_buffer_size(512 * 1024 * 1024)
-    .with_compression(true);
 
-    let database = KuzuConnection::create_database(config)
-        .expect("Failed to create Kuzu database");
+    let config = DatabaseConfig::new(db_dir.to_string_lossy().to_string())
+        .with_buffer_size(512 * 1024 * 1024)
+        .with_compression(true);
+
+    let database = KuzuConnection::create_database(config).expect("Failed to create Kuzu database");
 
     let connection = KuzuConnection::new(&database, db_dir.to_string_lossy().to_string())
         .expect("Failed to create Kuzu connection");
@@ -289,10 +287,15 @@ fn test_full_indexing_pipeline() {
         .get_relationship_counts()
         .expect("Failed to get relationship counts");
 
-    println!("  📁 Directory relationships: {}", rel_counts.directory_relationships);
+    println!(
+        "  📁 Directory relationships: {}",
+        rel_counts.directory_relationships
+    );
     println!("  📄 File relationships: {}", rel_counts.file_relationships);
-    println!("  🏗️  Definition relationships: {}", rel_counts.definition_relationships);
-
+    println!(
+        "  🏗️  Definition relationships: {}",
+        rel_counts.definition_relationships
+    );
 }
 
 #[test]
@@ -535,13 +538,12 @@ fn setup_end_to_end_kuzu(temp_repo: &TempDir) {
 
     // Create Kuzu database
     let db_dir = temp_repo.path().join("kuzu_db");
-    
-    let config = DatabaseConfig::new(db_dir.to_string_lossy().to_string())
-    .with_buffer_size(512 * 1024 * 1024)
-    .with_compression(true);
 
-    let database = KuzuConnection::create_database(config)
-        .expect("Failed to create Kuzu database");
+    let config = DatabaseConfig::new(db_dir.to_string_lossy().to_string())
+        .with_buffer_size(512 * 1024 * 1024)
+        .with_compression(true);
+
+    let database = KuzuConnection::create_database(config).expect("Failed to create Kuzu database");
     let connection = KuzuConnection::new(&database, db_dir.to_string_lossy().to_string())
         .expect("Failed to create Kuzu connection");
 
@@ -559,7 +561,6 @@ fn setup_end_to_end_kuzu(temp_repo: &TempDir) {
     println!("✅ Kuzu database created and data imported successfully");
 }
 
-
 #[test]
 fn test_simple_end_to_end_kuzu() {
     // Create temporary repository with test files
@@ -567,14 +568,19 @@ fn test_simple_end_to_end_kuzu() {
     setup_end_to_end_kuzu(&temp_repo);
 
     let db_dir = temp_repo.path().join("kuzu_db");
-    let database = Database::new(db_dir.to_string_lossy().to_string(), SystemConfig::default()).expect("Failed to create database");
-    let connection = KuzuConnection::new(&database, db_dir.to_string_lossy().to_string()).expect("Failed to create connection");
+    let database = Database::new(
+        db_dir.to_string_lossy().to_string(),
+        SystemConfig::default(),
+    )
+    .expect("Failed to create database");
+    let connection = KuzuConnection::new(&database, db_dir.to_string_lossy().to_string())
+        .expect("Failed to create connection");
 
     // print all definition nodes
     // let all_definition_nodes = connection
     //     .get_all_definition_nodes()
     //     .expect("Failed to get all definition nodes");
-    
+
     // for node in &all_definition_nodes {
     //     println!("Definition node ID: id: {}, fqn: {}, name: {}, definition_type: {}, primary_file_path: {},", node.id, node.fqn, node.name, node.definition_type, node.primary_file_path);
     // }
@@ -582,18 +588,27 @@ fn test_simple_end_to_end_kuzu() {
     // Note: You need to check your relationship_types.json file to get the correct type number for MODULE_TO_CLASS
     let relationship_type_map = RelationshipTypeMapping::new();
     let m2m_rel_type = relationship_type_map.get_type_id(RelationshipType::ModuleToMethod);
-    let query_module_to_class = format!("MATCH (d:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(c:DefinitionNode) WHERE r.type = {} RETURN d, c, r.type", m2m_rel_type);
-    
-    let mut result = connection.query(&query_module_to_class).expect("Failed to query module to class");
+    let query_module_to_class = format!(
+        "MATCH (d:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(c:DefinitionNode) WHERE r.type = {} RETURN d, c, r.type",
+        m2m_rel_type
+    );
+
+    let mut result = connection
+        .query(&query_module_to_class)
+        .expect("Failed to query module to class");
     while let Some(row) = result.next() {
-        if let (Some(from_node_value), Some(to_node_value), Some(kuzu::Value::UInt8(rel_type))) = (row.get(0), row.get(1), row.get(2)) {
+        if let (Some(from_node_value), Some(to_node_value), Some(kuzu::Value::UInt8(rel_type))) =
+            (row.get(0), row.get(1), row.get(2))
+        {
             let from_node = DefinitionNodeFromKuzu::from_kuzu_node(from_node_value);
             let to_node = DefinitionNodeFromKuzu::from_kuzu_node(to_node_value);
             let rel_type_name = relationship_type_map.get_type_name(*rel_type);
-            println!("Module to class relationship: {} -[type: {}]-> {}", from_node.fqn, rel_type_name, to_node.fqn);
+            println!(
+                "Module to class relationship: {} -[type: {}]-> {}",
+                from_node.fqn, rel_type_name, to_node.fqn
+            );
         }
     }
-
 }
 
 #[test]
@@ -850,14 +865,12 @@ fn test_detailed_data_inspection() {
 
     // Create Kuzu database
     let db_dir = temp_repo.path().join("kuzu_db");
-    
-    
-    let config = DatabaseConfig::new(db_dir.to_string_lossy().to_string())
-    .with_buffer_size(512 * 1024 * 1024)
-    .with_compression(true);
 
-    let database = KuzuConnection::create_database(config)
-        .expect("Failed to create Kuzu database");
+    let config = DatabaseConfig::new(db_dir.to_string_lossy().to_string())
+        .with_buffer_size(512 * 1024 * 1024)
+        .with_compression(true);
+
+    let database = KuzuConnection::create_database(config).expect("Failed to create Kuzu database");
 
     let connection = KuzuConnection::new(&database, db_dir.to_string_lossy().to_string())
         .expect("Failed to create Kuzu connection");
@@ -891,9 +904,15 @@ fn test_detailed_data_inspection() {
         .get_relationship_counts()
         .expect("Failed to get relationship counts");
 
-    println!("  📁 Directory relationships: {}", rel_counts.directory_relationships);
+    println!(
+        "  📁 Directory relationships: {}",
+        rel_counts.directory_relationships
+    );
     println!("  📄 File relationships: {}", rel_counts.file_relationships);
-    println!("  🏗️  Definition relationships: {}", rel_counts.definition_relationships);
+    println!(
+        "  🏗️  Definition relationships: {}",
+        rel_counts.definition_relationships
+    );
 
     // // Verify we have the expected number of nodes (should match in-memory data)
     // assert!(
@@ -912,19 +931,29 @@ fn test_detailed_data_inspection() {
     let all_definition_nodes = connection
         .get_all_definition_nodes()
         .expect("Failed to get all definition nodes");
-    
+
     for node in &all_definition_nodes {
-        println!("Definition node ID: id: {}, fqn: {}, name: {}, definition_type: {}, primary_file_path: {},", node.id, node.fqn, node.name, node.definition_type, node.primary_file_path);
+        println!(
+            "Definition node ID: id: {}, fqn: {}, name: {}, definition_type: {}, primary_file_path: {},",
+            node.id, node.fqn, node.name, node.definition_type, node.primary_file_path
+        );
     }
 
     // Note: You need to check your relationship_types.json file to get the correct type number for MODULE_TO_CLASS
     let query_module_to_class = "MATCH (d:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(c:DefinitionNode) WHERE r.type = 1 RETURN d, c, r.type";
-    let mut result = connection.query(query_module_to_class).expect("Failed to query module to class");
+    let mut result = connection
+        .query(query_module_to_class)
+        .expect("Failed to query module to class");
     while let Some(row) = result.next() {
-        if let (Some(from_node_value), Some(to_node_value), Some(kuzu::Value::UInt8(rel_type))) = (row.get(0), row.get(1), row.get(2)) {
+        if let (Some(from_node_value), Some(to_node_value), Some(kuzu::Value::UInt8(rel_type))) =
+            (row.get(0), row.get(1), row.get(2))
+        {
             let from_node = DefinitionNodeFromKuzu::from_kuzu_node(from_node_value);
             let to_node = DefinitionNodeFromKuzu::from_kuzu_node(to_node_value);
-            println!("Module to class relationship: {} -[type: {}]-> {}", from_node.fqn, rel_type, to_node.fqn);
+            println!(
+                "Module to class relationship: {} -[type: {}]-> {}",
+                from_node.fqn, rel_type, to_node.fqn
+            );
         }
     }
 
@@ -935,12 +964,14 @@ fn test_detailed_data_inspection() {
         .get_definition_nodes_by_fqn_and_path(&auth_fqns, &auth_paths)
         .expect("Failed to get Authentication definition nodes");
 
-
     for node in &auth_nodes {
         println!("  🔍 Authentication node ID: {}", node.id);
         println!("  🔍 Authentication FQN: {}", node.fqn);
         println!("  🔍 Authentication type: {}", node.definition_type);
-        println!("  🔍 Authentication total locations: {}", node.total_locations);
+        println!(
+            "  🔍 Authentication total locations: {}",
+            node.total_locations
+        );
     }
 
     // assert_eq!(
@@ -975,8 +1006,11 @@ fn test_detailed_data_inspection() {
         .get_file_definition_relationships(&auth_fqns, &auth_paths)
         .expect("Failed to get file-definition relationships");
 
-    println!("  📊 Authentication file relationships: {}", file_def_rels.len());
-    
+    println!(
+        "  📊 Authentication file relationships: {}",
+        file_def_rels.len()
+    );
+
     // Should have exactly 3 file-definition relationships for Authentication (one per location)
     // assert_eq!(
     //     file_def_rels.len(),
@@ -1010,7 +1044,10 @@ fn test_detailed_data_inspection() {
         .get_definition_relationships(&auth_fqns, &auth_paths)
         .expect("Failed to get definition-definition relationships");
 
-    println!("  📊 Authentication definition relationships: {}", def_def_rels.len());
+    println!(
+        "  📊 Authentication definition relationships: {}",
+        def_def_rels.len()
+    );
 
     // // Should have relationships to nested modules/classes
     // assert!(
@@ -1026,7 +1063,11 @@ fn test_detailed_data_inspection() {
 
     let expected_targets = vec!["Authentication::Providers", "Authentication::Token"];
     for expected_target in &expected_targets {
-        if graph_data.definition_nodes.iter().any(|d| d.fqn == *expected_target) {
+        if graph_data
+            .definition_nodes
+            .iter()
+            .any(|d| d.fqn == *expected_target)
+        {
             // Only check if the target exists in our data
             println!("  🔗 Checking for relationship to: {}", expected_target);
         }
@@ -1068,7 +1109,7 @@ fn test_detailed_data_inspection() {
     println!("\n⚡ Kuzu Database: Query Performance Test");
 
     let start_time = std::time::Instant::now();
-    
+
     // Complex query: Find all files that define Authentication-related definitions
     let query = "
         MATCH (f:FileNode)-[r:FILE_RELATIONSHIPS]->(d:DefinitionNode) 

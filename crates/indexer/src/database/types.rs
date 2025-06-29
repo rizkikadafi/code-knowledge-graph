@@ -200,7 +200,19 @@ impl DefinitionNodeFromKuzu {
 
 impl std::fmt::Display for DefinitionNodeFromKuzu {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "DefinitionNodeFromKuzu(id: {}, fqn: {}, name: {}, definition_type: {}, primary_file_path: {}, primary_start_byte: {}, primary_end_byte: {}, primary_line_number: {}, total_locations: {})", self.id, self.fqn, self.name, self.definition_type, self.primary_file_path, self.primary_start_byte, self.primary_end_byte, self.primary_line_number, self.total_locations)
+        write!(
+            f,
+            "DefinitionNodeFromKuzu(id: {}, fqn: {}, name: {}, definition_type: {}, primary_file_path: {}, primary_start_byte: {}, primary_end_byte: {}, primary_line_number: {}, total_locations: {})",
+            self.id,
+            self.fqn,
+            self.name,
+            self.definition_type,
+            self.primary_file_path,
+            self.primary_start_byte,
+            self.primary_end_byte,
+            self.primary_line_number,
+            self.total_locations
+        )
     }
 }
 
@@ -238,7 +250,8 @@ impl FileNodeFromKuzu {
                             node.id = *i
                         }
                     }
-                    "path" | "absolute_path" | "language" | "repository_name" | "extension" | "name" => {
+                    "path" | "absolute_path" | "language" | "repository_name" | "extension"
+                    | "name" => {
                         if let Value::String(s) = prop_value {
                             match prop_name.as_str() {
                                 "path" => node.path = s.to_string(),
@@ -267,7 +280,17 @@ impl FileNodeFromKuzu {
 
 impl std::fmt::Display for FileNodeFromKuzu {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "FileNodeFromKuzu(id: {}, path: {}, absolute_path: {}, language: {}, repository_name: {}, extension: {}, name: {})", self.id, self.path, self.absolute_path, self.language, self.repository_name, self.extension, self.name)
+        write!(
+            f,
+            "FileNodeFromKuzu(id: {}, path: {}, absolute_path: {}, language: {}, repository_name: {}, extension: {}, name: {})",
+            self.id,
+            self.path,
+            self.absolute_path,
+            self.language,
+            self.repository_name,
+            self.extension,
+            self.name
+        )
     }
 }
 
@@ -328,6 +351,10 @@ impl DirectoryNodeFromKuzu {
 
 impl std::fmt::Display for DirectoryNodeFromKuzu {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "DirectoryNodeFromKuzu(id: {}, path: {}, absolute_path: {}, repository_name: {}, name: {})", self.id, self.path, self.absolute_path, self.repository_name, self.name)
+        write!(
+            f,
+            "DirectoryNodeFromKuzu(id: {}, path: {}, absolute_path: {}, repository_name: {}, name: {})",
+            self.id, self.path, self.absolute_path, self.repository_name, self.name
+        )
     }
 }

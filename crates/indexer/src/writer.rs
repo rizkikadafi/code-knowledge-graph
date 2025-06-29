@@ -1,4 +1,5 @@
 use crate::analysis::{DefinitionNode, DirectoryNode, FileNode, GraphData};
+use crate::database::utils::{NodeIdGenerator, RelationshipTypeMapping};
 use anyhow::{Context, Result};
 use arrow::{
     array::{Int32Array, Int64Array, StringArray, UInt8Array, UInt32Array},
@@ -13,7 +14,6 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-use crate::database::utils::{NodeIdGenerator, RelationshipTypeMapping};
 
 /// Consolidated relationship data for efficient storage
 #[derive(Debug, Clone)]
@@ -69,7 +69,11 @@ impl WriterService {
     }
 
     /// Write graph data to Parquet files with consolidated relationship schema
-    pub fn write_graph_data(&self, graph_data: &GraphData, node_id_generator: &mut NodeIdGenerator) -> Result<WriterResult> {
+    pub fn write_graph_data(
+        &self,
+        graph_data: &GraphData,
+        node_id_generator: &mut NodeIdGenerator,
+    ) -> Result<WriterResult> {
         let start_time = Instant::now();
         log::info!(
             "Starting to write graph data to Parquet files in directory: {}",
@@ -130,11 +134,8 @@ impl WriterService {
         }
 
         // Write consolidated relationship tables
-        let (dir_to_dir_rels, dir_to_file_rels, file_rels, def_rels) = self.consolidate_relationships(
-            graph_data,
-            &node_id_generator,
-            &mut relationship_mapping,
-        )?;
+        let (dir_to_dir_rels, dir_to_file_rels, file_rels, def_rels) = self
+            .consolidate_relationships(graph_data, &node_id_generator, &mut relationship_mapping)?;
 
         // Write directory-to-directory relationships
         if !dir_to_dir_rels.is_empty() {
@@ -250,7 +251,7 @@ impl WriterService {
         relationship_mapping: &mut RelationshipTypeMapping,
     ) -> Result<(
         Vec<ConsolidatedRelationship>, // directory-to-directory
-        Vec<ConsolidatedRelationship>, // directory-to-file  
+        Vec<ConsolidatedRelationship>, // directory-to-file
         Vec<ConsolidatedRelationship>, // file-to-definition
         Vec<ConsolidatedRelationship>, // definition-to-definition
     )> {
@@ -344,19 +345,6 @@ impl WriterService {
                 target_id,
                 relationship_type,
             });
-        }
-
-        for rel in &directory_to_directory_relationships {
-            println!("Directory-to-directory relationship: {:?}", rel);
-        }
-        for rel in &directory_to_file_relationships {
-            println!("Directory-to-file relationship: {:?}", rel);
-        }
-        for rel in &file_relationships {
-            println!("File relationship: {:?}", rel);
-        }
-        for rel in &definition_relationships {
-            println!("Definition relationship: {:?}", rel);
         }
 
         Ok((

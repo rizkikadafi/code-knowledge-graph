@@ -262,13 +262,11 @@ impl SchemaManager {
             name: "DIRECTORY_RELATIONSHIPS".to_string(),
             from_table: None,
             to_table: None, // Polymorphic: can be DirectoryNode or FileNode
-            columns: vec![
-                ColumnDefinition {
-                    name: "type".to_string(),
-                    data_type: KuzuDataType::UInt8,
-                    is_primary_key: false,
-                },
-            ],
+            columns: vec![ColumnDefinition {
+                name: "type".to_string(),
+                data_type: KuzuDataType::UInt8,
+                is_primary_key: false,
+            }],
             from_to_pairs: Some(vec![
                 ("DirectoryNode".to_string(), "DirectoryNode".to_string()),
                 ("DirectoryNode".to_string(), "FileNode".to_string()),
@@ -281,13 +279,11 @@ impl SchemaManager {
             name: "FILE_RELATIONSHIPS".to_string(),
             from_table: Some("FileNode".to_string()),
             to_table: Some("DefinitionNode".to_string()),
-            columns: vec![
-                ColumnDefinition {
-                    name: "type".to_string(),
-                    data_type: KuzuDataType::UInt8,
-                    is_primary_key: false,
-                },
-            ],
+            columns: vec![ColumnDefinition {
+                name: "type".to_string(),
+                data_type: KuzuDataType::UInt8,
+                is_primary_key: false,
+            }],
             from_to_pairs: None,
         };
 
@@ -297,13 +293,11 @@ impl SchemaManager {
             name: "DEFINITION_RELATIONSHIPS".to_string(),
             from_table: Some("DefinitionNode".to_string()),
             to_table: Some("DefinitionNode".to_string()),
-            columns: vec![
-                ColumnDefinition {
-                    name: "type".to_string(),
-                    data_type: KuzuDataType::UInt8,
-                    is_primary_key: false,
-                },
-            ],
+            columns: vec![ColumnDefinition {
+                name: "type".to_string(),
+                data_type: KuzuDataType::UInt8,
+                is_primary_key: false,
+            }],
             from_to_pairs: None,
         };
 
@@ -457,7 +451,8 @@ impl SchemaManager {
         parquet_dir: &str,
     ) -> DbResult<()> {
         // Import directory-to-directory relationships
-        let dir_to_dir_file = std::path::Path::new(parquet_dir).join("directory_to_directory_relationships.parquet");
+        let dir_to_dir_file =
+            std::path::Path::new(parquet_dir).join("directory_to_directory_relationships.parquet");
         if dir_to_dir_file.exists() {
             match connection.copy_relationship_from_parquet(
                 "DIRECTORY_RELATIONSHIPS",
@@ -465,13 +460,19 @@ impl SchemaManager {
                 Some("DirectoryNode"),
                 Some("DirectoryNode"),
             ) {
-                Ok(_) => info!("Successfully imported DIRECTORY_RELATIONSHIPS (DirectoryNode -> DirectoryNode)"),
-                Err(e) => warn!("Failed to import DirectoryNode->DirectoryNode relationships: {}", e),
+                Ok(_) => info!(
+                    "Successfully imported DIRECTORY_RELATIONSHIPS (DirectoryNode -> DirectoryNode)"
+                ),
+                Err(e) => warn!(
+                    "Failed to import DirectoryNode->DirectoryNode relationships: {}",
+                    e
+                ),
             }
         }
-        
+
         // Import directory-to-file relationships
-        let dir_to_file_file = std::path::Path::new(parquet_dir).join("directory_to_file_relationships.parquet");
+        let dir_to_file_file =
+            std::path::Path::new(parquet_dir).join("directory_to_file_relationships.parquet");
         if dir_to_file_file.exists() {
             match connection.copy_relationship_from_parquet(
                 "DIRECTORY_RELATIONSHIPS",
@@ -479,8 +480,13 @@ impl SchemaManager {
                 Some("DirectoryNode"),
                 Some("FileNode"),
             ) {
-                Ok(_) => info!("Successfully imported DIRECTORY_RELATIONSHIPS (DirectoryNode -> FileNode)"),
-                Err(e) => warn!("Failed to import DirectoryNode->FileNode relationships: {}", e),
+                Ok(_) => info!(
+                    "Successfully imported DIRECTORY_RELATIONSHIPS (DirectoryNode -> FileNode)"
+                ),
+                Err(e) => warn!(
+                    "Failed to import DirectoryNode->FileNode relationships: {}",
+                    e
+                ),
             }
         }
 

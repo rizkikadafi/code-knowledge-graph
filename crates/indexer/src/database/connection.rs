@@ -1,9 +1,9 @@
 use crate::database::DatabaseConfig;
+use crate::database::types::*;
 use kuzu::{Connection, Database, QueryResult, SystemConfig};
 use std::path::Path;
 use thiserror::Error;
 use tracing::{debug, info};
-use crate::database::types::*;
 
 #[derive(Error, Debug)]
 pub enum DatabaseError {
@@ -373,12 +373,11 @@ impl<'db> KuzuConnection<'db> {
         }
     }
 
-
     pub fn get_all_definition_nodes(&self) -> DbResult<Vec<DefinitionNodeFromKuzu>> {
         let query = "MATCH (n:DefinitionNode) RETURN n";
         let mut result = self.query(&query)?;
         let mut nodes = Vec::new();
-        
+
         while let Some(row) = result.next() {
             if let Some(node_value) = row.get(0) {
                 let node = DefinitionNodeFromKuzu::from_kuzu_node(node_value);
@@ -392,7 +391,7 @@ impl<'db> KuzuConnection<'db> {
         let query = "MATCH (n:FileNode) RETURN n";
         let mut result = self.query(&query)?;
         let mut nodes = Vec::new();
-        
+
         while let Some(row) = result.next() {
             if let Some(node_value) = row.get(0) {
                 let node = FileNodeFromKuzu::from_kuzu_node(node_value);
@@ -406,7 +405,7 @@ impl<'db> KuzuConnection<'db> {
         let query = "MATCH (n:DirectoryNode) RETURN n";
         let mut result = self.query(&query)?;
         let mut nodes = Vec::new();
-        
+
         while let Some(row) = result.next() {
             if let Some(node_value) = row.get(0) {
                 let node = DirectoryNodeFromKuzu::from_kuzu_node(node_value);
@@ -416,9 +415,12 @@ impl<'db> KuzuConnection<'db> {
         Ok(nodes)
     }
 
-
     /// Get definition nodes by paths
-    pub fn get_definition_nodes_by_fqn_and_path(&self, fqns: &[String], paths: &[String]) -> DbResult<Vec<DefinitionNodeFromKuzu>> {
+    pub fn get_definition_nodes_by_fqn_and_path(
+        &self,
+        fqns: &[String],
+        paths: &[String],
+    ) -> DbResult<Vec<DefinitionNodeFromKuzu>> {
         let fqns_str = fqns
             .iter()
             .map(|fqn| format!("'{}'", fqn))
@@ -448,9 +450,11 @@ impl<'db> KuzuConnection<'db> {
         Ok(nodes)
     }
 
-
     /// Get definition nodes by paths
-    pub fn get_definition_nodes_by_paths(&self, paths: &[String]) -> DbResult<Vec<DefinitionNodeFromKuzu>> {
+    pub fn get_definition_nodes_by_paths(
+        &self,
+        paths: &[String],
+    ) -> DbResult<Vec<DefinitionNodeFromKuzu>> {
         let paths_str = paths
             .iter()
             .map(|path| format!("'{}'", path))
@@ -474,7 +478,11 @@ impl<'db> KuzuConnection<'db> {
         Ok(nodes)
     }
 
-    pub fn delete_definition_nodes_by_fqn_and_path(&self, fqns: &[String], paths: &[String]) -> DbResult<()> {
+    pub fn delete_definition_nodes_by_fqn_and_path(
+        &self,
+        fqns: &[String],
+        paths: &[String],
+    ) -> DbResult<()> {
         let fqns_str = fqns
             .iter()
             .map(|fqn| format!("'{}'", fqn))
@@ -544,7 +552,10 @@ impl<'db> KuzuConnection<'db> {
     }
 
     /// Get directory nodes by paths
-    pub fn get_directory_nodes_by_paths(&self, paths: &[String]) -> DbResult<Vec<DirectoryNodeFromKuzu>> {
+    pub fn get_directory_nodes_by_paths(
+        &self,
+        paths: &[String],
+    ) -> DbResult<Vec<DirectoryNodeFromKuzu>> {
         let paths_str = paths
             .iter()
             .map(|path| format!("'{}'", path))
@@ -568,7 +579,6 @@ impl<'db> KuzuConnection<'db> {
 
         Ok(nodes)
     }
-
 
     /// Get file nodes by paths
     pub fn get_file_nodes_by_paths(&self, paths: &[String]) -> DbResult<Vec<FileNodeFromKuzu>> {
@@ -597,9 +607,14 @@ impl<'db> KuzuConnection<'db> {
     }
 
     /// Get file-definition relationships for specific definition FQNs
-    pub fn get_file_definition_relationships(&self, definition_fqns: &[String], definition_paths: &[String]) -> DbResult<Vec<FileDefinitionRelationship>> {
+    pub fn get_file_definition_relationships(
+        &self,
+        definition_fqns: &[String],
+        definition_paths: &[String],
+    ) -> DbResult<Vec<FileDefinitionRelationship>> {
         // First get the definition IDs
-        let definition_nodes = self.get_definition_nodes_by_fqn_and_path(definition_fqns, definition_paths)?;
+        let definition_nodes =
+            self.get_definition_nodes_by_fqn_and_path(definition_fqns, definition_paths)?;
         let def_ids: Vec<String> = definition_nodes.iter().map(|n| n.id.to_string()).collect();
 
         if def_ids.is_empty() {
@@ -617,12 +632,16 @@ impl<'db> KuzuConnection<'db> {
         let mut relationships = Vec::new();
 
         while let Some(row) = result.next() {
-            if let (Some(file_value), Some(definition_value), Some(relationship_type_value)) = 
-                (row.get(0), row.get(1), row.get(2)) {
-                
+            if let (Some(file_value), Some(definition_value), Some(relationship_type_value)) =
+                (row.get(0), row.get(1), row.get(2))
+            {
                 let file_node = FileNodeFromKuzu::from_kuzu_node(file_value);
                 let definition_node = DefinitionNodeFromKuzu::from_kuzu_node(definition_value);
-                let relationship_type = if let kuzu::Value::UInt8(t) = relationship_type_value { *t } else { 0 };
+                let relationship_type = if let kuzu::Value::UInt8(t) = relationship_type_value {
+                    *t
+                } else {
+                    0
+                };
 
                 relationships.push(FileDefinitionRelationship {
                     file_node,
@@ -636,7 +655,11 @@ impl<'db> KuzuConnection<'db> {
     }
 
     /// Get definition-definition relationships for specific FQNs
-    pub fn get_definition_relationships(&self, from_fqns: &[String], from_paths: &[String]) -> DbResult<Vec<DefinitionDefinitionRelationship>> {
+    pub fn get_definition_relationships(
+        &self,
+        from_fqns: &[String],
+        from_paths: &[String],
+    ) -> DbResult<Vec<DefinitionDefinitionRelationship>> {
         // First get the definition IDs
         let definition_nodes = self.get_definition_nodes_by_fqn_and_path(from_fqns, from_paths)?;
         let def_ids: Vec<String> = definition_nodes.iter().map(|n| n.id.to_string()).collect();
@@ -656,12 +679,16 @@ impl<'db> KuzuConnection<'db> {
         let mut relationships = Vec::new();
 
         while let Some(row) = result.next() {
-            if let (Some(from_value), Some(to_value), Some(relationship_type_value)) = 
-                (row.get(0), row.get(1), row.get(2)) {
-                
+            if let (Some(from_value), Some(to_value), Some(relationship_type_value)) =
+                (row.get(0), row.get(1), row.get(2))
+            {
                 let from_definition = DefinitionNodeFromKuzu::from_kuzu_node(from_value);
                 let to_definition = DefinitionNodeFromKuzu::from_kuzu_node(to_value);
-                let relationship_type = if let kuzu::Value::UInt8(t) = relationship_type_value { *t } else { 0 };
+                let relationship_type = if let kuzu::Value::UInt8(t) = relationship_type_value {
+                    *t
+                } else {
+                    0
+                };
 
                 relationships.push(DefinitionDefinitionRelationship {
                     from_definition,
@@ -675,7 +702,10 @@ impl<'db> KuzuConnection<'db> {
     }
 
     /// Get directory-file relationships for specific directory paths
-    pub fn get_directory_file_relationships(&self, directory_paths: &[String]) -> DbResult<Vec<DirectoryRelationship>> {
+    pub fn get_directory_file_relationships(
+        &self,
+        directory_paths: &[String],
+    ) -> DbResult<Vec<DirectoryRelationship>> {
         let paths_str = directory_paths
             .iter()
             .map(|path| format!("'{}'", path))
@@ -692,12 +722,16 @@ impl<'db> KuzuConnection<'db> {
 
         let mut file_result = self.query(&file_query)?;
         while let Some(row) = file_result.next() {
-            if let (Some(directory_value), Some(file_value), Some(relationship_type_value)) = 
-                (row.get(0), row.get(1), row.get(2)) {
-                
+            if let (Some(directory_value), Some(file_value), Some(relationship_type_value)) =
+                (row.get(0), row.get(1), row.get(2))
+            {
                 let directory_node = DirectoryNodeFromKuzu::from_kuzu_node(directory_value);
                 let file_node = FileNodeFromKuzu::from_kuzu_node(file_value);
-                let relationship_type = if let kuzu::Value::UInt8(t) = relationship_type_value { *t } else { 0 };
+                let relationship_type = if let kuzu::Value::UInt8(t) = relationship_type_value {
+                    *t
+                } else {
+                    0
+                };
 
                 relationships.push(DirectoryRelationship {
                     directory_node,
@@ -715,12 +749,20 @@ impl<'db> KuzuConnection<'db> {
 
         let mut dir_result = self.query(&dir_query)?;
         while let Some(row) = dir_result.next() {
-            if let (Some(directory_value), Some(target_directory_value), Some(relationship_type_value)) = 
-                (row.get(0), row.get(1), row.get(2)) {
-                
+            if let (
+                Some(directory_value),
+                Some(target_directory_value),
+                Some(relationship_type_value),
+            ) = (row.get(0), row.get(1), row.get(2))
+            {
                 let directory_node = DirectoryNodeFromKuzu::from_kuzu_node(directory_value);
-                let target_directory_node = DirectoryNodeFromKuzu::from_kuzu_node(target_directory_value);
-                let relationship_type = if let kuzu::Value::UInt8(t) = relationship_type_value { *t } else { 0 };
+                let target_directory_node =
+                    DirectoryNodeFromKuzu::from_kuzu_node(target_directory_value);
+                let relationship_type = if let kuzu::Value::UInt8(t) = relationship_type_value {
+                    *t
+                } else {
+                    0
+                };
 
                 relationships.push(DirectoryRelationship {
                     directory_node,
@@ -818,5 +860,4 @@ impl<'db> KuzuConnection<'db> {
             definition_relationships,
         })
     }
-
 }
