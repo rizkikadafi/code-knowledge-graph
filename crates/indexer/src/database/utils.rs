@@ -127,6 +127,10 @@ impl RelationshipTypeMapping {
     pub fn get_all_types(&self) -> Vec<&String> {
         self.id_to_type.values().collect()
     }
+
+    pub fn get_all_mappings(&self) -> HashMap<String, u8> {
+        self.type_to_id.clone()
+    }
 }
 
 /// Node ID generator for assigning integer IDs to nodes
