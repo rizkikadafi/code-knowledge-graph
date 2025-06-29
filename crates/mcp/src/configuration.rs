@@ -214,17 +214,17 @@ mod tests {
     fn test_expand_env_var_path() {
         // Set test environment variables
         unsafe {
-            env::set_var("APPDATA", "/tmp");
+            env::set_var("TEMP_APPDATA", "/tmp");
         }
 
-        let path = PathBuf::from("%APPDATA%/mcp.json");
+        let path = PathBuf::from("%TEMP_APPDATA%/mcp.json");
         let expanded_path = naively_expand_shell_path(path).unwrap();
 
         assert_eq!(expanded_path, PathBuf::from("/tmp/mcp.json"));
 
         // Clean up
         unsafe {
-            env::remove_var("APPDATA");
+            env::remove_var("TEMP_APPDATA");
         }
     }
 
