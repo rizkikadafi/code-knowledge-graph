@@ -14,4 +14,13 @@ const queryClient = new QueryClient({
 
 const app = createApp(App)
 app.use(VueQueryPlugin, { queryClient })
+
+window.addEventListener('message', (event) => {
+  if (event.data.type === 'themeChange') {
+    const { theme } = event.data;
+    document.documentElement.setAttribute('data-vscode-theme-kind', theme.kind);
+    document.documentElement.setAttribute('data-vscode-theme-name', theme.name);
+  }
+});
+
 app.mount('#app')

@@ -57,17 +57,17 @@ const handleDelete = () => {
 <template>
   <div class="group relative">
     <div class="border border-border bg-card hover:bg-muted/30 transition-colors rounded-sm">
-      <div class="flex items-start justify-between gap-3 p-3">
-        <div class="flex-1 min-w-0 space-y-2">
+      <div class="flex items-start justify-between gap-2 p-2">
+        <div class="flex-1 min-w-0 space-y-1.5">
           <slot name="trigger">
             <!-- Workspace Name -->
-            <div class="text-sm font-medium text-foreground truncate">
+            <div class="text-xs font-medium text-foreground truncate">
               {{ formatPath(workspace.workspace_folder_path) }}
             </div>
             
             <!-- Status and Date in aligned layout -->
-            <div class="flex items-center gap-3">
-              <Badge :variant="getStatusVariant(workspace.status)" class="text-xs h-4 px-1.5">
+            <div class="flex items-center gap-2">
+              <Badge :variant="getStatusVariant(workspace.status)" class="text-xs h-3 px-1">
                 {{ workspace.status }}
               </Badge>
               <span class="text-xs text-muted-foreground font-mono">
@@ -84,7 +84,7 @@ const handleDelete = () => {
         
         <!-- Actions Menu -->
         <div class="flex items-center gap-1 flex-shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-          <Badge v-if="workspace.project_count > 1" variant="secondary" class="text-xs h-4 px-1.5 bg-muted/60">
+          <Badge v-if="workspace.project_count > 1" variant="secondary" class="text-xs h-3 px-1 bg-muted/60">
             {{ workspace.project_count }}
           </Badge>
           <Dialog>
@@ -92,16 +92,16 @@ const handleDelete = () => {
               <Button 
                 variant="ghost" 
                 size="sm" 
-                class="h-6 w-6 p-0 hover:bg-muted/60"
+                class="h-5 w-5 p-0 hover:bg-muted/60"
                 :aria-label="`Actions for ${formatPath(workspace.workspace_folder_path)}`"
               >
                 <MoreHorizontal class="h-3 w-3" />
               </Button>
             </DialogTrigger>
             <DialogContent class="max-w-sm border-border">
-              <div class="space-y-4">
+              <div class="space-y-3">
                 <div class="space-y-1">
-                  <h3 class="text-sm font-medium text-foreground">Workspace Actions</h3>
+                  <h3 class="text-xs font-medium text-foreground">Workspace Actions</h3>
                   <p class="text-xs text-muted-foreground truncate font-mono">{{ workspace.workspace_folder_path }}</p>
                 </div>
                 <Button 
@@ -109,9 +109,9 @@ const handleDelete = () => {
                   :disabled="isDeleting"
                   variant="destructive"
                   size="sm"
-                  class="w-full justify-start h-8 text-xs"
+                  class="w-full justify-start h-6 text-xs"
                 >
-                  <Trash2 class="h-3 w-3 mr-2" />
+                  <Trash2 class="h-3 w-3 mr-1.5" />
                   {{ isDeleting ? 'Deleting...' : 'Delete Workspace' }}
                 </Button>
               </div>

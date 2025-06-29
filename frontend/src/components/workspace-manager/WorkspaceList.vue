@@ -34,7 +34,7 @@ const formatPath = (path: string) => {
 </script>
 
 <template>
-  <div class="space-y-2">
+  <div class="space-y-0.5">
     <div v-for="workspace in processedWorkspaces" :key="workspace.workspace_folder_path">
       <!-- Multi-Project Workspace -->
       <Collapsible v-if="!workspace.isSingleProject" :default-open="true" v-slot="{ open }">
@@ -57,7 +57,7 @@ const formatPath = (path: string) => {
         </CollapsibleTrigger>
         
         <CollapsibleContent>
-          <div class="mt-2 ml-6 space-y-1.5 border-l-2 border-muted-foreground/20 pl-4">
+          <div class="mt-1 ml-4 space-y-0.5 border-l-2 border-muted-foreground/20 pl-2">
             <ProjectItem
               v-for="project in workspace.projects"
               :key="project.project_hash"
