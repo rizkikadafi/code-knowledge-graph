@@ -348,13 +348,13 @@ impl SchemaManager {
         if let Some(pairs) = &table.from_to_pairs {
             let from_to_clauses = pairs
                 .iter()
-                .map(|(from, to)| format!("FROM {} TO {}", from, to))
+                .map(|(from, to)| format!("FROM {from} TO {to}"))
                 .collect::<Vec<_>>()
                 .join(", ");
             query.push_str(&from_to_clauses);
         } else if let (Some(from), Some(to)) = (&table.from_table, &table.to_table) {
             // Use single FROM-TO for backward compatibility
-            query.push_str(&format!("FROM {} TO {}", from, to));
+            query.push_str(&format!("FROM {from} TO {to}"));
         } else {
             return Err(DatabaseError::InitializationFailed(format!(
                 "RelationshipTable {} must have either from_to_pairs or both from_table and to_table specified",
@@ -369,7 +369,7 @@ impl SchemaManager {
                 .map(|col| format!("{} {}", col.name, col.data_type))
                 .collect::<Vec<_>>()
                 .join(", ");
-            query.push_str(&format!(", {}", columns_str));
+            query.push_str(&format!(", {columns_str}"));
         }
 
         query.push(')');
@@ -518,7 +518,7 @@ impl SchemaManager {
                 ) {
                     Ok(_) => info!("Successfully imported {}", table_name),
                     Err(e) => {
-                        let error_msg = format!("Failed to import {}: {}", table_name, e);
+                        let error_msg = format!("Failed to import {table_name}: {e}");
                         warn!("{}", error_msg);
                         return Err(e);
                     }

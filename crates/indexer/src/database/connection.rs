@@ -203,7 +203,7 @@ impl<'db> KuzuConnection<'db> {
         // Schema information is stored in Parquet metadata
         let query = format!("COPY {} FROM '{}'", table_name, absolute_path.display());
 
-        println!("copy_from_parquet::query: {}", query);
+        println!("copy_from_parquet::query: {query}");
         info!("Importing data into {}: {}", table_name, file_path);
         self.execute_ddl(&query)?;
         info!("Successfully imported data into {}", table_name);
@@ -225,7 +225,7 @@ impl<'db> KuzuConnection<'db> {
 
         let mut query = format!("COPY {} FROM '{}'", table_name, absolute_path.display());
 
-        println!("copy_relationship_from_parquet::query: {}", query);
+        println!("copy_relationship_from_parquet::query: {query}");
 
         // For Parquet files, only from/to options are needed for relationship tables
         // HEADER is not needed as schema is embedded in Parquet metadata
@@ -319,7 +319,7 @@ impl<'db> KuzuConnection<'db> {
         // Build the file paths condition for the query
         let file_paths_str = file_paths
             .iter()
-            .map(|path| format!("'{}'", path))
+            .map(|path| format!("'{path}'"))
             .collect::<Vec<_>>()
             .join(", ");
 
@@ -348,7 +348,7 @@ impl<'db> KuzuConnection<'db> {
         // Build the file paths condition for the query
         let fqns_str = fqns
             .iter()
-            .map(|fqn| format!("'{}'", fqn))
+            .map(|fqn| format!("'{fqn}'"))
             .collect::<Vec<_>>()
             .join(", ");
 
@@ -375,11 +375,11 @@ impl<'db> KuzuConnection<'db> {
 
     pub fn get_all_definition_nodes(&self) -> DbResult<Vec<DefinitionNodeFromKuzu>> {
         let query = "MATCH (n:DefinitionNode) RETURN n";
-        let mut result = self.query(&query)?;
+        let mut result = self.query(query)?;
         let mut nodes = Vec::new();
 
-        while let Some(row) = result.next() {
-            if let Some(node_value) = row.get(0) {
+        for row in result {
+            if let Some(node_value) = row.first() {
                 let node = DefinitionNodeFromKuzu::from_kuzu_node(node_value);
                 nodes.push(node);
             }
@@ -389,11 +389,11 @@ impl<'db> KuzuConnection<'db> {
 
     pub fn get_all_file_nodes(&self) -> DbResult<Vec<FileNodeFromKuzu>> {
         let query = "MATCH (n:FileNode) RETURN n";
-        let mut result = self.query(&query)?;
+        let mut result = self.query(query)?;
         let mut nodes = Vec::new();
 
-        while let Some(row) = result.next() {
-            if let Some(node_value) = row.get(0) {
+        for row in result {
+            if let Some(node_value) = row.first() {
                 let node = FileNodeFromKuzu::from_kuzu_node(node_value);
                 nodes.push(node);
             }
@@ -403,11 +403,11 @@ impl<'db> KuzuConnection<'db> {
 
     pub fn get_all_directory_nodes(&self) -> DbResult<Vec<DirectoryNodeFromKuzu>> {
         let query = "MATCH (n:DirectoryNode) RETURN n";
-        let mut result = self.query(&query)?;
+        let mut result = self.query(query)?;
         let mut nodes = Vec::new();
 
-        while let Some(row) = result.next() {
-            if let Some(node_value) = row.get(0) {
+        for row in result {
+            if let Some(node_value) = row.first() {
                 let node = DirectoryNodeFromKuzu::from_kuzu_node(node_value);
                 nodes.push(node);
             }
@@ -423,13 +423,13 @@ impl<'db> KuzuConnection<'db> {
     ) -> DbResult<Vec<DefinitionNodeFromKuzu>> {
         let fqns_str = fqns
             .iter()
-            .map(|fqn| format!("'{}'", fqn))
+            .map(|fqn| format!("'{fqn}'"))
             .collect::<Vec<_>>()
             .join(", ");
 
         let paths_str = paths
             .iter()
-            .map(|path| format!("'{}'", path))
+            .map(|path| format!("'{path}'"))
             .collect::<Vec<_>>()
             .join(", ");
 
@@ -440,8 +440,8 @@ impl<'db> KuzuConnection<'db> {
         let mut result = self.query(&query)?;
         let mut nodes = Vec::new();
 
-        while let Some(row) = result.next() {
-            if let Some(node_value) = row.get(0) {
+        for row in result {
+            if let Some(node_value) = row.first() {
                 let node = DefinitionNodeFromKuzu::from_kuzu_node(node_value);
                 nodes.push(node);
             }
@@ -457,7 +457,7 @@ impl<'db> KuzuConnection<'db> {
     ) -> DbResult<Vec<DefinitionNodeFromKuzu>> {
         let paths_str = paths
             .iter()
-            .map(|path| format!("'{}'", path))
+            .map(|path| format!("'{path}'"))
             .collect::<Vec<_>>()
             .join(", ");
 
@@ -468,8 +468,8 @@ impl<'db> KuzuConnection<'db> {
         let mut result = self.query(&query)?;
         let mut nodes = Vec::new();
 
-        while let Some(row) = result.next() {
-            if let Some(node_value) = row.get(0) {
+        for row in result {
+            if let Some(node_value) = row.first() {
                 let node = DefinitionNodeFromKuzu::from_kuzu_node(node_value);
                 nodes.push(node);
             }
@@ -485,19 +485,18 @@ impl<'db> KuzuConnection<'db> {
     ) -> DbResult<()> {
         let fqns_str = fqns
             .iter()
-            .map(|fqn| format!("'{}'", fqn))
+            .map(|fqn| format!("'{fqn}'"))
             .collect::<Vec<_>>()
             .join(", ");
 
         let paths_str = paths
             .iter()
-            .map(|path| format!("'{}'", path))
+            .map(|path| format!("'{path}'"))
             .collect::<Vec<_>>()
             .join(", ");
 
         let query = format!(
-            "MATCH (n:DefinitionNode) WHERE n.fqn IN [{}] AND n.primary_file_path IN [{}] DETACH DELETE n",
-            fqns_str, paths_str
+            "MATCH (n:DefinitionNode) WHERE n.fqn IN [{fqns_str}] AND n.primary_file_path IN [{paths_str}] DETACH DELETE n"
         );
 
         self.execute_ddl(&query)?;
@@ -507,13 +506,12 @@ impl<'db> KuzuConnection<'db> {
     pub fn delete_definition_nodes_by_paths(&self, paths: &[String]) -> DbResult<()> {
         let paths_str = paths
             .iter()
-            .map(|path| format!("'{}'", path))
+            .map(|path| format!("'{path}'"))
             .collect::<Vec<_>>()
             .join(", ");
 
         let query = format!(
-            "MATCH (n:DefinitionNode) WHERE n.primary_file_path IN [{}] DETACH DELETE n",
-            paths_str
+            "MATCH (n:DefinitionNode) WHERE n.primary_file_path IN [{paths_str}] DETACH DELETE n"
         );
 
         self.execute_ddl(&query)?;
@@ -523,13 +521,12 @@ impl<'db> KuzuConnection<'db> {
     pub fn delete_file_nodes_by_path(&self, paths: &[String]) -> DbResult<()> {
         let paths_str = paths
             .iter()
-            .map(|path| format!("'{}'", path))
+            .map(|path| format!("'{path}'"))
             .collect::<Vec<_>>()
             .join(", ");
 
         let query = format!(
-            "MATCH (n:FileNode) WHERE n.path IN [{}] DETACH DELETE n",
-            paths_str
+            "MATCH (n:FileNode) WHERE n.path IN [{paths_str}] DETACH DELETE n"
         );
 
         self.execute_ddl(&query)?;
@@ -539,13 +536,12 @@ impl<'db> KuzuConnection<'db> {
     pub fn delete_directory_nodes_by_path(&self, paths: &[String]) -> DbResult<()> {
         let paths_str = paths
             .iter()
-            .map(|path| format!("'{}'", path))
+            .map(|path| format!("'{path}'"))
             .collect::<Vec<_>>()
             .join(", ");
 
         let query = format!(
-            "MATCH (n:DirectoryNode) WHERE n.path IN [{}] DETACH DELETE n",
-            paths_str
+            "MATCH (n:DirectoryNode) WHERE n.path IN [{paths_str}] DETACH DELETE n"
         );
         self.execute_ddl(&query)?;
         Ok(())
@@ -558,20 +554,19 @@ impl<'db> KuzuConnection<'db> {
     ) -> DbResult<Vec<DirectoryNodeFromKuzu>> {
         let paths_str = paths
             .iter()
-            .map(|path| format!("'{}'", path))
+            .map(|path| format!("'{path}'"))
             .collect::<Vec<_>>()
             .join(", ");
 
         let query = format!(
-            "MATCH (n:DirectoryNode) WHERE n.path IN [{}] RETURN n",
-            paths_str
+            "MATCH (n:DirectoryNode) WHERE n.path IN [{paths_str}] RETURN n"
         );
 
         let mut result = self.query(&query)?;
         let mut nodes = Vec::new();
 
-        while let Some(row) = result.next() {
-            if let Some(node_value) = row.get(0) {
+        for row in result {
+            if let Some(node_value) = row.first() {
                 let node = DirectoryNodeFromKuzu::from_kuzu_node(node_value);
                 nodes.push(node);
             }
@@ -584,20 +579,19 @@ impl<'db> KuzuConnection<'db> {
     pub fn get_file_nodes_by_paths(&self, paths: &[String]) -> DbResult<Vec<FileNodeFromKuzu>> {
         let paths_str = paths
             .iter()
-            .map(|path| format!("'{}'", path))
+            .map(|path| format!("'{path}'"))
             .collect::<Vec<_>>()
             .join(", ");
 
         let query = format!(
-            "MATCH (n:FileNode) WHERE n.path IN [{}] RETURN n",
-            paths_str
+            "MATCH (n:FileNode) WHERE n.path IN [{paths_str}] RETURN n"
         );
 
         let mut result = self.query(&query)?;
         let mut nodes = Vec::new();
 
-        while let Some(row) = result.next() {
-            if let Some(node_value) = row.get(0) {
+        for row in result {
+            if let Some(node_value) = row.first() {
                 let node = FileNodeFromKuzu::from_kuzu_node(node_value);
                 nodes.push(node);
             }
@@ -624,16 +618,15 @@ impl<'db> KuzuConnection<'db> {
         let def_ids_str = def_ids.join(", ");
 
         let query = format!(
-            "MATCH (f:FileNode)-[r:FILE_RELATIONSHIPS]->(d:DefinitionNode) WHERE d.id IN [{}] RETURN f, d, r.type",
-            def_ids_str
+            "MATCH (f:FileNode)-[r:FILE_RELATIONSHIPS]->(d:DefinitionNode) WHERE d.id IN [{def_ids_str}] RETURN f, d, r.type"
         );
 
         let mut result = self.query(&query)?;
         let mut relationships = Vec::new();
 
-        while let Some(row) = result.next() {
+        for row in result {
             if let (Some(file_value), Some(definition_value), Some(relationship_type_value)) =
-                (row.get(0), row.get(1), row.get(2))
+                (row.first(), row.get(1), row.get(2))
             {
                 let file_node = FileNodeFromKuzu::from_kuzu_node(file_value);
                 let definition_node = DefinitionNodeFromKuzu::from_kuzu_node(definition_value);
@@ -671,16 +664,15 @@ impl<'db> KuzuConnection<'db> {
         let def_ids_str = def_ids.join(", ");
 
         let query = format!(
-            "MATCH (from:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(to:DefinitionNode) WHERE from.id IN [{}] RETURN from, to, r.type",
-            def_ids_str
+            "MATCH (from:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(to:DefinitionNode) WHERE from.id IN [{def_ids_str}] RETURN from, to, r.type"
         );
 
         let mut result = self.query(&query)?;
         let mut relationships = Vec::new();
 
-        while let Some(row) = result.next() {
+        for row in result {
             if let (Some(from_value), Some(to_value), Some(relationship_type_value)) =
-                (row.get(0), row.get(1), row.get(2))
+                (row.first(), row.get(1), row.get(2))
             {
                 let from_definition = DefinitionNodeFromKuzu::from_kuzu_node(from_value);
                 let to_definition = DefinitionNodeFromKuzu::from_kuzu_node(to_value);
@@ -708,7 +700,7 @@ impl<'db> KuzuConnection<'db> {
     ) -> DbResult<Vec<DirectoryRelationship>> {
         let paths_str = directory_paths
             .iter()
-            .map(|path| format!("'{}'", path))
+            .map(|path| format!("'{path}'"))
             .collect::<Vec<_>>()
             .join(", ");
 
@@ -716,14 +708,13 @@ impl<'db> KuzuConnection<'db> {
 
         // Query for directory -> file relationships
         let file_query = format!(
-            "MATCH (d:DirectoryNode)-[r:DIRECTORY_RELATIONSHIPS]->(f:FileNode) WHERE d.path IN [{}] RETURN d, f, r.type",
-            paths_str
+            "MATCH (d:DirectoryNode)-[r:DIRECTORY_RELATIONSHIPS]->(f:FileNode) WHERE d.path IN [{paths_str}] RETURN d, f, r.type"
         );
 
         let mut file_result = self.query(&file_query)?;
-        while let Some(row) = file_result.next() {
+        for row in file_result {
             if let (Some(directory_value), Some(file_value), Some(relationship_type_value)) =
-                (row.get(0), row.get(1), row.get(2))
+                (row.first(), row.get(1), row.get(2))
             {
                 let directory_node = DirectoryNodeFromKuzu::from_kuzu_node(directory_value);
                 let file_node = FileNodeFromKuzu::from_kuzu_node(file_value);
@@ -743,17 +734,16 @@ impl<'db> KuzuConnection<'db> {
 
         // Query for directory -> directory relationships
         let dir_query = format!(
-            "MATCH (d:DirectoryNode)-[r:DIRECTORY_RELATIONSHIPS]->(target:DirectoryNode) WHERE d.path IN [{}] RETURN d, target, r.type",
-            paths_str
+            "MATCH (d:DirectoryNode)-[r:DIRECTORY_RELATIONSHIPS]->(target:DirectoryNode) WHERE d.path IN [{paths_str}] RETURN d, target, r.type"
         );
 
         let mut dir_result = self.query(&dir_query)?;
-        while let Some(row) = dir_result.next() {
+        for row in dir_result {
             if let (
                 Some(directory_value),
                 Some(target_directory_value),
                 Some(relationship_type_value),
-            ) = (row.get(0), row.get(1), row.get(2))
+            ) = (row.first(), row.get(1), row.get(2))
             {
                 let directory_node = DirectoryNodeFromKuzu::from_kuzu_node(directory_value);
                 let target_directory_node =

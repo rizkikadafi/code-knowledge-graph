@@ -76,7 +76,7 @@ impl RelationshipType {
     }
 
     pub fn all_types() -> Vec<&'static str> {
-        RELATIONSHIP_TYPES.iter().map(|t| *t).collect()
+        RELATIONSHIP_TYPES.iter().copied().collect()
     }
 }
 

@@ -93,7 +93,7 @@ impl WriterService {
             self.write_directory_nodes_with_ids(
                 &file_path,
                 &graph_data.directory_nodes,
-                &node_id_generator,
+                node_id_generator,
             )?;
 
             files_written.push(WrittenFile {
@@ -107,7 +107,7 @@ impl WriterService {
         if !graph_data.file_nodes.is_empty() {
             let file_path = self.output_directory.join("files.parquet");
             let record_count = graph_data.file_nodes.len();
-            self.write_file_nodes_with_ids(&file_path, &graph_data.file_nodes, &node_id_generator)?;
+            self.write_file_nodes_with_ids(&file_path, &graph_data.file_nodes, node_id_generator)?;
 
             files_written.push(WrittenFile {
                 file_path: file_path.clone(),
@@ -122,7 +122,7 @@ impl WriterService {
             let record_count = self.write_definition_nodes_with_ids(
                 &file_path,
                 &graph_data.definition_nodes,
-                &node_id_generator,
+                node_id_generator,
             )?;
 
             files_written.push(WrittenFile {
@@ -135,7 +135,7 @@ impl WriterService {
 
         // Write consolidated relationship tables
         let (dir_to_dir_rels, dir_to_file_rels, file_rels, def_rels) = self
-            .consolidate_relationships(graph_data, &node_id_generator, &mut relationship_mapping)?;
+            .consolidate_relationships(graph_data, node_id_generator, &mut relationship_mapping)?;
 
         // Write directory-to-directory relationships
         if !dir_to_dir_rels.is_empty() {
