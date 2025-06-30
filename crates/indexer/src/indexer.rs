@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 // Simplified imports - file processing is now handled by the File module
 use crate::analysis::{AnalysisService, GraphData};
 
+use kuzu::{Database, SystemConfig};
 use crate::database::{DatabaseConfig, KuzuConnection, SchemaManager};
 use crate::parsing::processor::process_file_info;
 use crate::project::source::FileSource;
@@ -28,10 +29,9 @@ use crate::stats::IndexingStats;
 use crate::writer::{WriterResult, WriterService};
 
 use crate::database::utils::NodeIdGenerator;
+pub use crate::parsing::changes::FileChanges;
 pub use crate::parsing::processor::{FileProcessingResult, ProcessingStats};
-
-use crate::project::source::{GitaliskFileSource};
-use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
+use crate::project::source::ChangesFileSource;
 
 const DEFAULT_WORKER_THREADS: usize = 8;
 const WORK_QUEUE_CAPACITY: usize = 10000;
@@ -434,343 +434,340 @@ impl RepositoryIndexer {
     //     pub definition_relationships: Vec<DefinitionRelationship>,
     // }
 
-    // pub fn reindex_repository<F: FileSource>(
-    //     &mut self,
-    //     config: &IndexingConfig,
-    //     database_path: Option<&str>,
-    //     files
-    // ) -> Result<RepositoryReindexingResult, String> {
-    //     // // Step 1: Discover files
-    //     // self.discover_files(config)?;
+    pub fn reindex_repository(
+        &mut self,
+        file_changes: FileChanges,
+        config: &IndexingConfig,
+        database_path: &str,
+        output_path: &str,
+    ) -> Result<RepositoryReindexingResult, String> {
+        // // // Step 1: Discover files
+        // // self.discover_files(config)?;
 
-    //     let files = file_source
-    //     .get_files(config)
-    //     .map_err(|e| format!("Failed to get files: {e}"))?;
+        // let files = file_source
+        // .get_files(config)
+        // .map_err(|e| format!("Failed to get files: {e}"))?;
 
-    //     if files.is_empty() {
-    //         warn!("No files to process in repository: {}", self.name);
-    //         return Ok(RepositoryReindexingResult {
-    //             repository_name: self.name.clone(),
-    //             repository_path: self.path.clone(),
-    //             file_results: Vec::new(),
-    //             total_files_processed: 0,
-    //             total_files_skipped: 0,
-    //             // total_files_errored: 0,
-    //             // total_processing_time: start_time.elapsed(),
-    //             // errors: Vec::new(),
-    //             // graph_data: None,
-    //             // writer_result: None,
-    //             database_path: None,
-    //             database_loaded: false,
-    //         });
-    //     }
+        println!("file_changes: {:?}", file_changes);
 
-    //     // Create a gitalisk repository wrapper
-    //     let gitalisk_repo = CoreGitaliskRepository::new(self.path.to_string(), self.path.to_string());
+        if !file_changes.has_changes() {
+            warn!("No files to process in repository: {}", self.name);
+            return Ok(RepositoryReindexingResult {
+                repository_name: self.name.clone(),
+                repository_path: self.path.clone(),
+                file_results: Vec::new(),
+                total_files_processed: 0,
+                total_files_skipped: 0,
+                database_path: Some(database_path.to_string()),
+                database_loaded: false,
+            });
+        }
 
-    //     // Create our RepositoryIndexer wrapper
-    //     let file_source = GitaliskFileSource::new(gitalisk_repo);
+        // // Create a gitalisk repository wrapper
+        // let gitalisk_repo = CoreGitaliskRepository::new(self.path.to_string(), self.path.to_string());
 
-    //     let status = self.gitalisk_repo.get_status().map_err(|e| e.to_string())?;
+        // // Create our RepositoryIndexer wrapper
+        // let file_source = GitaliskFileSource::new(gitalisk_repo);
 
-    //     // Deleted includes: deleted, deleted (w/o --cached)
-    //     let workspace_path = Path::new(&self.gitalisk_repo.workspace_path);
+        // let status = self.gitalisk_repo.get_status().map_err(|e| e.to_string())?;
 
-    //     let deleted_file_paths = status
-    //         .iter()
-    //         .filter(|file| {
-    //             file.status.index == StatusCode::Deleted || file.status.worktree == StatusCode::Deleted
-    //         })
-    //         .map(|file| {
-    //             let full_path = workspace_path.join(&file.path);
-    //             full_path.strip_prefix(workspace_path)
-    //                 .unwrap_or(&full_path)
-    //                 .to_string_lossy()
-    //                 .replace('\\', "/")
-    //         })
-    //         .collect::<Vec<_>>();
+        // // Deleted includes: deleted, deleted (w/o --cached)
+        // let workspace_path = Path::new(&self.gitalisk_repo.workspace_path);
 
-    //     // get the files that are in both (Note: this doesn't account for deleted files, which will be handled separately)
-    //     let files_in_both = self
-    //         .files
-    //         .iter()
-    //         .filter(|file| {
-    //             status
-    //                 .iter()
-    //                 .any(|status| status.path == file.path.to_string_lossy().to_string())
-    //         })
-    //         .cloned()
-    //         .collect::<Vec<_>>();
+        // let deleted_file_paths = status
+        //     .iter()
+        //     .filter(|file| {
+        //         file.status.index == StatusCode::Deleted || file.status.worktree == StatusCode::Deleted
+        //     })
+        //     .map(|file| {
+        //         let full_path = workspace_path.join(&file.path);
+        //         full_path.strip_prefix(workspace_path)
+        //             .unwrap_or(&full_path)
+        //             .to_string_lossy()
+        //             .replace('\\', "/")
+        //     })
+        //     .collect::<Vec<_>>();
 
-    //     // reassign self.files to files_in_both clone
-    //     self.files = files_in_both.clone();
+        // // get the files that are in both (Note: this doesn't account for deleted files, which will be handled separately)
+        // let files_in_both = self
+        //     .files
+        //     .iter()
+        //     .filter(|file| {
+        //         status
+        //             .iter()
+        //             .any(|status| status.path == file.path.to_string_lossy().to_string())
+        //     })
+        //     .cloned()
+        //     .collect::<Vec<_>>();
 
-    //     for file in &self.files {
-    //         println!("changed file from self.files after reassigning: {:?}", file);
-    //     }
+          // Run the full processing pipeline
+        let file_source = ChangesFileSource::new(&file_changes, self.path.clone());
+        let result = self.process_files_full(file_source, &config, output_path)
+            .expect("Failed to process repository");
 
-    //     // Step 2: Index repository (parse and process files)
-    //     let indexing_result = self.index_repository(config)?;
+        for file in &result.file_results {
+            println!("reindex file: {:?}", file.file_path);
+        }
 
-    //     // Create analysis service
-    //     let analysis_service =
-    //         AnalysisService::new(self.name.clone(), self.gitalisk_repo.path.clone());
+        // Create analysis service
+        let analysis_service =
+            AnalysisService::new(self.name.clone(), self.path.clone());
 
-    //     // Analyze the file processing results to create graph data
-    //     let graph_data = analysis_service
-    //         .analyze_results(&indexing_result.file_results)
-    //         .map_err(|e| format!("Analysis failed: {}", e))?;
+        // Analyze the file processing results to create graph data
+        let graph_data = analysis_service
+            .analyze_results(&result.file_results)
+            .map_err(|e| format!("Analysis failed: {}", e))?;
 
-    //     let db_path = database_path.expect("Database path is required");
-    //     let database =
-    //         Database::new(db_path, SystemConfig::default()).expect("Failed to create database");
-    //     let connection = KuzuConnection::new(&database, db_path.to_string())
-    //         .expect("Failed to create connection");
+        println!("graph_data: {:?}", graph_data.to_string());
 
-    //     // Build the file paths condition for the query
-    //     let file_paths: Vec<String> = files_in_both
-    //         .iter()
-    //         .map(|file| {
-    //             let path_str = file.path.to_string_lossy();
-    //             if path_str.starts_with(&self.gitalisk_repo.path) {
-    //                 path_str[self.gitalisk_repo.path.len()..]
-    //                     .trim_start_matches('/')
-    //                     .to_string()
-    //             } else {
-    //                 path_str.into_owned()
-    //             }
-    //         })
-    //         .collect();
+        let db_path = database_path;
+        let database =
+            Database::new(db_path, SystemConfig::default()).expect("Failed to create database");
+        let connection = KuzuConnection::new(&database, db_path.to_string())
+            .expect("Failed to create connection");
 
-    //     let file_paths_query = file_paths
-    //         .iter()
-    //         .map(|path| format!("'{}'", path))
-    //         .collect::<Vec<_>>()
-    //         .join(", ");
+        let reindexing_queries = file_changes.to_kuzu_queries(&self.path);
 
-    //     println!("file_paths: {:?}", file_paths);
+        Ok(RepositoryReindexingResult {
+            repository_name: self.name.clone(),
+            repository_path: self.path.clone(),
+            file_results: result.file_results,
+            total_files_processed: result.total_files_processed,
+            total_files_skipped: result.total_files_skipped,
+            database_path: Some(database_path.to_string()),
+            database_loaded: true,
+        })
+        
 
-    //     // GET DEFINITIONS only from modified files
-    //     let query = format!(
-    //         "MATCH (n:DefinitionNode)
-    //          WHERE n.primary_file_path IN [{}]
-    //          RETURN n",
-    //         file_paths_query
-    //     );
+        // // Build the file paths condition for the query
+        // let file_paths: Vec<String> = files_in_both
+        //     .iter()
+        //     .map(|file| {
+        //         let path_str = file.path.to_string_lossy();
+        //         if path_str.starts_with(&self.gitalisk_repo.path) {
+        //             path_str[self.gitalisk_repo.path.len()..]
+        //                 .trim_start_matches('/')
+        //                 .to_string()
+        //         } else {
+        //             path_str.into_owned()
+        //         }
+        //     })
+        //     .collect();
 
-    //     let result = connection.query(&query).expect("Failed to execute query");
-    //     let kuzu_definitions: Vec<DefinitionNodeFromKuzu> = result
-    //         .filter_map(|row| {
-    //             if let Value::Node(_node_val) = &row[0] {
-    //                 Some(DefinitionNodeFromKuzu::from_kuzu_node(&row[0]))
-    //             } else {
-    //                 None
-    //             }
-    //         })
-    //         .collect();
+        // let file_paths_query = file_paths
+        //     .iter()
+        //     .map(|path| format!("'{}'", path))
+        //     .collect::<Vec<_>>()
+        //     .join(", ");
 
-    //     // DIFF DEFINITIONS
-    //     let mut flattened_definitions: Vec<DefinitionNode> = Vec::new();
-    //     for def in &graph_data.definition_nodes {
-    //         for file_location in &def.file_locations {
-    //             let flattened_definition = DefinitionNode {
-    //                 fqn: def.fqn.clone(),
-    //                 definition_type: def.definition_type.clone(),
-    //                 name: def.name.clone(),
-    //                 file_locations: vec![file_location.clone()],
-    //             };
-    //             flattened_definitions.push(flattened_definition);
-    //         }
-    //     }
+        // println!("file_paths: {:?}", file_paths);
 
-    //     // Find changed definitions (existing in both but with different byte ranges)
-    //     let changed_definitions = flattened_definitions
-    //         .iter()
-    //         .filter(|def| {
-    //             if let Some(kuzu_def) = kuzu_definitions.iter().find(|kuzu_def| {
-    //                 kuzu_def.fqn == def.fqn
-    //                     && kuzu_def.primary_file_path == def.file_locations[0].file_path
-    //             }) {
-    //                 // Only keep if the byte range is different
-    //                 let file_location = &def.file_locations[0];
-    //                 kuzu_def.primary_start_byte != file_location.start_byte as i64
-    //                     || kuzu_def.primary_end_byte != file_location.end_byte as i64
-    //             } else {
-    //                 false
-    //             }
-    //         })
-    //         .cloned()
-    //         .collect::<Vec<_>>();
+        // // GET DEFINITIONS only from modified files
+        // let query = format!(
+        //     "MATCH (n:DefinitionNode)
+        //      WHERE n.primary_file_path IN [{}]
+        //      RETURN n",
+        //     file_paths_query
+        // );
 
-    //     // Find added definitions (exist in new but not in kuzu)
-    //     let added_definitions = flattened_definitions
-    //         .iter()
-    //         .filter(|def| {
-    //             !kuzu_definitions.iter().any(|kuzu_def| {
-    //                 kuzu_def.fqn == def.fqn
-    //                     && kuzu_def.primary_file_path == def.file_locations[0].file_path
-    //             })
-    //         })
-    //         .cloned()
-    //         .collect::<Vec<_>>();
+        // let result = connection.query(&query).expect("Failed to execute query");
+        // let kuzu_definitions: Vec<DefinitionNodeFromKuzu> = result
+        //     .filter_map(|row| {
+        //         if let Value::Node(_node_val) = &row[0] {
+        //             Some(DefinitionNodeFromKuzu::from_kuzu_node(&row[0]))
+        //         } else {
+        //             None
+        //         }
+        //     })
+        //     .collect();
 
-    //     let added_or_changed_definitions =
-    //         [added_definitions.clone(), changed_definitions.clone()].concat();
+        // // DIFF DEFINITIONS
+        // let mut flattened_definitions: Vec<DefinitionNode> = Vec::new();
+        // for def in &graph_data.definition_nodes {
+        //     for file_location in &def.file_locations {
+        //         let flattened_definition = DefinitionNode {
+        //             fqn: def.fqn.clone(),
+        //             definition_type: def.definition_type.clone(),
+        //             name: def.name.clone(),
+        //             file_locations: vec![file_location.clone()],
+        //         };
+        //         flattened_definitions.push(flattened_definition);
+        //     }
+        // }
 
-    //     // Find removed definitions (exist in kuzu but not in new)
-    //     let removed_definitions = kuzu_definitions
-    //         .iter()
-    //         .filter(|kuzu_def| {
-    //             !flattened_definitions.iter().any(|def| {
-    //                 def.fqn == kuzu_def.fqn
-    //                     && def.file_locations[0].file_path == kuzu_def.primary_file_path
-    //             })
-    //         })
-    //         .cloned()
-    //         .collect::<Vec<_>>();
+        // // Find changed definitions (existing in both but with different byte ranges)
+        // let changed_definitions = flattened_definitions
+        //     .iter()
+        //     .filter(|def| {
+        //         if let Some(kuzu_def) = kuzu_definitions.iter().find(|kuzu_def| {
+        //             kuzu_def.fqn == def.fqn
+        //                 && kuzu_def.primary_file_path == def.file_locations[0].file_path
+        //         }) {
+        //             // Only keep if the byte range is different
+        //             let file_location = &def.file_locations[0];
+        //             kuzu_def.primary_start_byte != file_location.start_byte as i64
+        //                 || kuzu_def.primary_end_byte != file_location.end_byte as i64
+        //         } else {
+        //             false
+        //         }
+        //     })
+        //     .cloned()
+        //     .collect::<Vec<_>>();
 
-    //     // println!("changed_definitions: {:?}", changed_definitions);
-    //     // println!("added_definitions: {:?}", added_definitions);
-    //     // println!("removed_definitions: {:?}", removed_definitions);
+        // // Find added definitions (exist in new but not in kuzu)
+        // let added_definitions = flattened_definitions
+        //     .iter()
+        //     .filter(|def| {
+        //         !kuzu_definitions.iter().any(|kuzu_def| {
+        //             kuzu_def.fqn == def.fqn
+        //                 && kuzu_def.primary_file_path == def.file_locations[0].file_path
+        //         })
+        //     })
+        //     .cloned()
+        //     .collect::<Vec<_>>();
 
-    //     let definition_count = connection.definition_count(&file_paths);
-    //     println!("definition_count: {:?}", definition_count);
+        // let added_or_changed_definitions =
+        //     [added_definitions.clone(), changed_definitions.clone()].concat();
 
-    //     // Handle deleted files
-    //     if !deleted_file_paths.is_empty() {
-    //         println!("Deleting {} deleted files", deleted_file_paths.len());
+        // // Find removed definitions (exist in kuzu but not in new)
+        // let removed_definitions = kuzu_definitions
+        //     .iter()
+        //     .filter(|kuzu_def| {
+        //         !flattened_definitions.iter().any(|def| {
+        //             def.fqn == kuzu_def.fqn
+        //                 && def.file_locations[0].file_path == kuzu_def.primary_file_path
+        //         })
+        //     })
+        //     .cloned()
+        //     .collect::<Vec<_>>();
 
-    //         // Build deleted file paths condition for the delete query
-    //         let deleted_paths_query = deleted_file_paths
-    //             .iter()
-    //             .map(|file| format!("'{}'", file))
-    //             .collect::<Vec<_>>()
-    //             .join(", ");
+        // // println!("changed_definitions: {:?}", changed_definitions);
+        // // println!("added_definitions: {:?}", added_definitions);
+        // // println!("removed_definitions: {:?}", removed_definitions);
 
-    //         // Delete the nodes and their relationships
-    //         let delete_query = format!(
-    //             "MATCH (n:DefinitionNode)
-    //              WHERE n.primary_file_path IN [{}]
-    //              DETACH DELETE n",
-    //             deleted_paths_query
-    //         );
+        // let definition_count = connection.definition_count(&file_paths);
+        // println!("definition_count: {:?}", definition_count);
 
-    //         connection
-    //             .query(&delete_query)
-    //             .expect("Failed to delete deleted files");
+        // // Handle deleted files
+        // if !deleted_file_paths.is_empty() {
+        //     println!("Deleting {} deleted files", deleted_file_paths.len());
 
-    //         println!("Successfully deleted {} deleted files", deleted_file_paths.len());
-    //     }
+        //     // Build deleted file paths condition for the delete query
+        //     let deleted_paths_query = deleted_file_paths
+        //         .iter()
+        //         .map(|file| format!("'{}'", file))
+        //         .collect::<Vec<_>>()
+        //         .join(", ");
 
-    //     // Handle removed definitions first
-    //     if !removed_definitions.is_empty() {
-    //         println!("Removing {} definitions", removed_definitions.len());
+        //     // Delete the nodes and their relationships
+        //     let delete_query = format!(
+        //         "MATCH (n:DefinitionNode)
+        //          WHERE n.primary_file_path IN [{}]
+        //          DETACH DELETE n",
+        //         deleted_paths_query
+        //     );
 
-    //         // Build FQNs condition for the delete query
-    //         let fqns = removed_definitions
-    //             .iter()
-    //             .map(|def| format!("'{}'", def.fqn))
-    //             .collect::<Vec<_>>()
-    //             .join(", ");
+        //     connection
+        //         .query(&delete_query)
+        //         .expect("Failed to delete deleted files");
 
-    //         // Delete the nodes and their relationships
-    //         let delete_query = format!(
-    //             "MATCH (n:DefinitionNode)
-    //              WHERE n.fqn IN [{}] AND n.primary_file_path IN [{}]
-    //              DETACH DELETE n",
-    //             fqns, file_paths_query
-    //         );
+        //     println!("Successfully deleted {} deleted files", deleted_file_paths.len());
+        // }
 
-    //         connection
-    //             .query(&delete_query)
-    //             .expect("Failed to delete removed definitions");
+        // // Handle removed definitions first
+        // if !removed_definitions.is_empty() {
+        //     println!("Removing {} definitions", removed_definitions.len());
 
-    //         println!(
-    //             "Successfully removed definitions: {:?}",
-    //             removed_definitions
-    //                 .iter()
-    //                 .map(|d| &d.fqn)
-    //                 .collect::<Vec<_>>()
-    //         );
-    //     }
+        //     // Build FQNs condition for the delete query
+        //     let fqns = removed_definitions
+        //         .iter()
+        //         .map(|def| format!("'{}'", def.fqn))
+        //         .collect::<Vec<_>>()
+        //         .join(", ");
 
-    //     // Handle added or changed definitions
-    //     if !added_or_changed_definitions.is_empty() {
-    //         println!(
-    //             "Updating {} definitions",
-    //             added_or_changed_definitions.len()
-    //         );
+        //     // Delete the nodes and their relationships
+        //     let delete_query = format!(
+        //         "MATCH (n:DefinitionNode)
+        //          WHERE n.fqn IN [{}] AND n.primary_file_path IN [{}]
+        //          DETACH DELETE n",
+        //         fqns, file_paths_query
+        //     );
 
-    //         // Process all changed definitions in a single batch operation
-    //         let definitions_params: Vec<String> = added_or_changed_definitions
-    //             .iter()
-    //             .map(|def| {
-    //                 let file_location = &def.file_locations[0];
-    //                 format!(
-    //                     "{{fqn: '{}', primary_file_path: '{}', name: '{}', definition_type: '{:?}', primary_start_byte: {}, primary_end_byte: {}, primary_line_number: {}, total_locations: 1}}",
-    //                     def.fqn,
-    //                     file_location.file_path,
-    //                     def.name,
-    //                     def.definition_type,
-    //                     file_location.start_byte,
-    //                     file_location.end_byte,
-    //                     file_location.line_number
-    //                 )
-    //             })
-    //             .collect();
+        //     connection
+        //         .query(&delete_query)
+        //         .expect("Failed to delete removed definitions");
 
-    //         let batch_merge_query = format!(
-    //             "UNWIND [{}] as props
-    //              MERGE (n:DefinitionNode {{fqn: props.fqn, primary_file_path: props.primary_file_path}})
-    //              ON MATCH SET
-    //                 n.name = props.name,
-    //                 n.definition_type = props.definition_type,
-    //                 n.primary_start_byte = props.primary_start_byte,
-    //                 n.primary_end_byte = props.primary_end_byte,
-    //                 n.primary_line_number = props.primary_line_number
-    //              ON CREATE SET
-    //                 n.name = props.name,
-    //                 n.definition_type = props.definition_type,
-    //                 n.primary_start_byte = props.primary_start_byte,
-    //                 n.primary_end_byte = props.primary_end_byte,
-    //                 n.primary_line_number = props.primary_line_number,
-    //                 n.total_locations = props.total_locations",
-    //             definitions_params.join(", ")
-    //         );
+        //     println!(
+        //         "Successfully removed definitions: {:?}",
+        //         removed_definitions
+        //             .iter()
+        //             .map(|d| &d.fqn)
+        //             .collect::<Vec<_>>()
+        //     );
+        // }
 
-    //         connection
-    //             .query(&batch_merge_query)
-    //             .expect("Failed to merge definitions in batch");
+        // // Handle added or changed definitions
+        // if !added_or_changed_definitions.is_empty() {
+        //     println!(
+        //         "Updating {} definitions",
+        //         added_or_changed_definitions.len()
+        //     );
 
-    //         let definition_count_after = connection.definition_count(&file_paths);
-    //         println!("definition_count_after: {:?}", definition_count_after);
-    //     }
+        //     // Process all changed definitions in a single batch operation
+        //     let definitions_params: Vec<String> = added_or_changed_definitions
+        //         .iter()
+        //         .map(|def| {
+        //             let file_location = &def.file_locations[0];
+        //             format!(
+        //                 "{{fqn: '{}', primary_file_path: '{}', name: '{}', definition_type: '{:?}', primary_start_byte: {}, primary_end_byte: {}, primary_line_number: {}, total_locations: 1}}",
+        //                 def.fqn,
+        //                 file_location.file_path,
+        //                 def.name,
+        //                 def.definition_type,
+        //                 file_location.start_byte,
+        //                 file_location.end_byte,
+        //                 file_location.line_number
+        //             )
+        //         })
+        //         .collect();
 
-    //     Ok(RepositoryReindexingResult {
-    //         repository_name: self.name.clone(),
-    //         repository_path: self.gitalisk_repo.path.clone(),
-    //         database_path: database_path.map(|s| s.to_string()),
-    //         database_loaded: false,
-    //         file_results: Vec::new(),
-    //         total_files_processed: 0,
-    //         total_files_skipped: 0,
-    //     })
-    // }
+        //     let batch_merge_query = format!(
+        //         "UNWIND [{}] as props
+        //          MERGE (n:DefinitionNode {{fqn: props.fqn, primary_file_path: props.primary_file_path}})
+        //          ON MATCH SET
+        //             n.name = props.name,
+        //             n.definition_type = props.definition_type,
+        //             n.primary_start_byte = props.primary_start_byte,
+        //             n.primary_end_byte = props.primary_end_byte,
+        //             n.primary_line_number = props.primary_line_number
+        //          ON CREATE SET
+        //             n.name = props.name,
+        //             n.definition_type = props.definition_type,
+        //             n.primary_start_byte = props.primary_start_byte,
+        //             n.primary_end_byte = props.primary_end_byte,
+        //             n.primary_line_number = props.primary_line_number,
+        //             n.total_locations = props.total_locations",
+        //         definitions_params.join(", ")
+        //     );
 
-    // fn reindex_on_files(){
+        //     connection
+        //         .query(&batch_merge_query)
+        //         .expect("Failed to merge definitions in batch");
 
-    // }
+        //     let definition_count_after = connection.definition_count(&file_paths);
+        //     println!("definition_count_after: {:?}", definition_count_after);
+        // }
 
-    // fn reindex_on_status(){
-
-    // }
-
-
-    // pub fn reindex_repository<F: FileSource>(
-    //     &self
-    // ) {
-    //     println!("reindex_repository");
-    // }
+        // Ok(RepositoryReindexingResult {
+        //     repository_name: self.name.clone(),
+        //     repository_path: self.gitalisk_repo.path.clone(),
+        //     database_path: database_path.map(|s| s.to_string()),
+        //     database_loaded: false,
+        //     file_results: Vec::new(),
+        //     total_files_processed: 0,
+        //     total_files_skipped: 0,
+        // })
+    }
 
     /// Load Parquet data into Kuzu database
     fn load_into_database(

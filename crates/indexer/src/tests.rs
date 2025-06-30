@@ -354,191 +354,6 @@ async fn simulate_watchexec_file_changes(repo_path: &Path) -> miette::Result<Vec
 }
 
 #[tokio::test]
-async fn test_watchexec_file_changes() -> miette::Result<()> {
-    println!("\n=== MULTIPLE FILE CHANGES TEST WITH WATCHEXEC ===");
-    
-    // Create temporary directory and test repo
-    let temp_dir = TempDir::new().expect("Failed to create temp directory");
-    let repo_path = init_test_workspace_with_repo(temp_dir.path(), "test-repo");
-
-    // Track if we've seen any events and collect them
-    let collected_events = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Event>::new()));
-    let events_seen = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let events_seen_clone = events_seen.clone();
-    let collected_events_clone = collected_events.clone();
-
-    // Key insight: The action handler receives multiple types of events:
-    // 1. Initial startup/control events (empty tags)  
-    // 2. Real filesystem events (with Path tags)
-    // We only want to quit after seeing real filesystem events.
-    let wx = Watchexec::new(move |mut action| {
-        // Print out the events as they come in
-        let mut has_real_events = false;
-        for event in action.events.iter() {
-            println!("File event: {event:?}");
-            
-            // Check if this event has actual file paths (real file events)
-            if event.paths().next().is_some() {
-                println!("This event has file paths - marking as real event");
-                has_real_events = true;
-                events_seen_clone.store(true, std::sync::atomic::Ordering::Relaxed);
-                
-                // Collect the event for later processing
-                if let Ok(mut events) = collected_events_clone.lock() {
-                    events.push(event.clone());
-                    println!("Collected event #{} for later processing", events.len());
-                }
-            } else {
-                println!("This event has no file paths - likely startup/control event");
-            }
-        }
-
-        // Only quit if we've seen real file events or received an interrupt signal
-        if has_real_events || action.signals().any(|sig| sig == watchexec_signals::Signal::Interrupt) {
-            println!("Quitting watchexec...");
-            action.quit();
-        } else {
-            println!("Continuing to watch for more events...");
-        }
-
-        action
-    })?;
-
-    // Watch the repository path
-    wx.config.pathset([repo_path.to_string_lossy().to_string()]);
-
-    // Start the engine
-    let main = wx.main();
-
-    // Send an event to start (this triggers the initial startup event)
-    wx.send_event(Event::default(), Priority::Urgent).await?;
-
-    // Give the watcher time to initialize before making changes
-    println!("Waiting for watcher to initialize...");
-    tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
-
-    // Make comprehensive file changes to trigger real filesystem events
-    println!("Making file changes...");
-    let expected_changes = make_comprehensive_file_changes(&repo_path);
-    
-    println!("Expected {} file system operations to be detected", expected_changes.len());
-
-    // Add a timeout to prevent hanging forever (safety net)
-    println!("Waiting for events (with 5s timeout)...");
-    let timeout_result = tokio::time::timeout(
-        tokio::time::Duration::from_secs(5),
-        main
-    ).await;
-
-    match timeout_result {
-        Ok(result) => {
-            println!("Watchexec completed: {result:?}");
-        }
-        Err(_) => {
-            println!("Timeout reached - sending quit signal");
-            wx.send_event(
-                Event {
-                    tags: vec![watchexec_events::Tag::Signal(watchexec_signals::Signal::Interrupt)],
-                    metadata: std::collections::HashMap::new(),
-                }, 
-                Priority::Urgent
-            ).await?;
-            
-            // Give it a moment to process the quit
-            tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
-        }
-    }
-
-    // Process the collected events
-    let events = collected_events.lock().unwrap();
-    let event_count = events.len();
-    
-    if events_seen.load(std::sync::atomic::Ordering::Relaxed) {
-        println!("Successfully detected file events!");
-        println!("Collected {} events for processing:", event_count);
-        
-        // Analyze collected events by type
-        let mut event_summary = std::collections::HashMap::new();
-        let mut affected_files = std::collections::HashSet::new();
-        
-        // Process each collected event
-        for (i, event) in events.iter().enumerate() {
-            println!("\n--- Event #{} ---", i + 1);
-            
-            // Extract file paths from the event
-            let paths: Vec<_> = event.paths().collect();
-            for (path, file_type) in paths {
-                let relative_path = path
-                    .strip_prefix("/private")
-                    .map(|p| format!("/{}", p.display()))
-                    .unwrap_or(path.display().to_string());
-                println!("Path: {}", relative_path);
-                affected_files.insert(relative_path);
-                
-                if let Some(ft) = file_type {
-                    println!("File type: {:?}", ft);
-                }
-            }
-            
-            // Extract event kinds and count them
-            for tag in &event.tags {
-                match tag {
-                    watchexec_events::Tag::FileEventKind(kind) => {
-                        let kind_str = format!("{:?}", kind);
-                        println!("Event kind: {}", kind_str);
-                        *event_summary.entry(kind_str).or_insert(0) += 1;
-                    }
-                    watchexec_events::Tag::Source(source) => {
-                        println!("Source: {:?}", source);
-                    }
-                    _ => {}
-                }
-            }
-        }
-        
-        // Summary analysis
-        println!("\n=== EVENT ANALYSIS SUMMARY ===");
-        println!("Total events detected: {}", event_count);
-        println!("Expected file operations: {}", expected_changes.len());
-        println!("Unique files affected: {}", affected_files.len());
-        
-        println!("\nEvent types detected:");
-        for (kind, count) in &event_summary {
-            println!("  {}: {} times", kind, count);
-        }
-        
-        println!("\nFiles affected:");
-        for file in &affected_files {
-            println!("  {}", file);
-        }
-        
-        println!("\nExpected operations:");
-        for (operation, path) in &expected_changes {
-            println!("  {}: {}", operation, path);
-        }
-
-        let reindexer_file_changes = FileChanges::from_watched_files(affected_files.iter().map(|s| s.to_string()).collect());
-
-        // reindexer_file_changes.pretty_print();
-
-        // let reindexer_config = ClientReindexerConfig::new(Some(reindexer_file_changes));
-
-        // run_client_reindexer(temp_dir.path().to_path_buf(), 1, reindexer_config, |progress: &str| {
-        //     println!("{}", progress);
-        // });
-
-        // // run_client_reindexer(repo_path.to_path_buf(), 1, ClientReindexerConfig::new_default_with_changes(reindexer_file_changes, None), |progress: &str| {
-        // //     println!("{}", progress);
-        // // });
-
-    } else {
-        println!("No events were detected");
-    }
-    
-    Ok(())
-}
-
-#[tokio::test]
 async fn test_full_reindexing_pipeline() {
     // Create temporary repository with test files
     let temp_dir = TempDir::new().expect("Failed to create temp directory");
@@ -550,7 +365,7 @@ async fn test_full_reindexing_pipeline() {
     let gitalisk_repo = CoreGitaliskRepository::new(repo_path_str.to_string(), repo_path_str.to_string());
 
     // Create our RepositoryIndexer wrapper
-    let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path_str.to_string());
+    let mut indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path_str.to_string());
     let file_source: GitaliskFileSource = GitaliskFileSource::new(gitalisk_repo.clone());
   
     // Configure indexing for Ruby files
@@ -566,21 +381,13 @@ async fn test_full_reindexing_pipeline() {
     println!("output_path: {:?}", output_path);
     let database_path: String = output_dir.join("kuzu_db").to_str().unwrap().to_string();
 
-    // Run the full processing pipeline
-    let result = indexer
-        .process_files_full(file_source, &config, output_path)
-        .expect("Failed to process repository");
-
-    // Verify graph data was created
-    let graph_data: crate::analysis::GraphData = result.graph_data.expect("Should have graph data");
-
-    let file_source_clone: GitaliskFileSource = GitaliskFileSource::new(gitalisk_repo.clone());
-
     // Run the full processing pipeline (to index the repo once)
     let indexing_result = indexer
-        .process_files_full_with_database(file_source_clone, &config, output_path, Some(&database_path))
+        .process_files_full_with_database(file_source, &config, output_path, Some(&database_path))
         .expect("Failed to process repository");
 
+    // Verify we have graph data and that the database path is set
+    assert!(indexing_result.graph_data.is_some(), "Should have graph data");
     assert_eq!(*database_path, indexing_result.database_path.unwrap());
 
     // Open a database connection to verify the definition count
@@ -603,6 +410,8 @@ async fn test_full_reindexing_pipeline() {
     // Close the connection explicitly before reindexing
     drop(connection);
     drop(database);
+
+    indexer.reindex_repository(reindexer_file_changes, &config, &database_path, output_path).expect("Failed to reindex repository");
 
     // // Run the full processing pipeline (to reindex the repo)
     // let _result = repository
