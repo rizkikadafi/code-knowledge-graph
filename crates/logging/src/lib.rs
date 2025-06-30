@@ -21,8 +21,11 @@ pub fn init(
     mode: LogMode,
     verbose: bool,
 ) -> Result<Option<tracing_appender::non_blocking::WorkerGuard>> {
-    let log_level = if verbose { "debug" } else { "info" };
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(log_level));
+    let filter = if verbose {
+        EnvFilter::new("debug")
+    } else {
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"))
+    };
 
     match mode {
         LogMode::Cli => {
