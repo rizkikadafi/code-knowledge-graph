@@ -5,13 +5,13 @@ use serde::Serialize;
 use ts_rs::TS;
 
 #[derive(Serialize, TS, Default)]
-#[ts(export, export_to = "bindings/api.ts")]
+#[ts(export, export_to = "api.ts")]
 pub struct ServerInfoResponse {
     pub port: u16,
 }
 
 #[derive(Serialize, TS, Default)]
-#[ts(export, export_to = "bindings/api.ts")]
+#[ts(export, export_to = "api.ts")]
 pub struct RootResponses {
     #[serde(rename = "200")]
     pub ok: ServerInfoResponse,
@@ -32,11 +32,12 @@ define_endpoint! {
     Get,
     "/",
     ts_path_type = "\"/\"",
-    config = RootEndpointConfig
+    config = RootEndpointConfig,
+    export_to = "api.ts"
 }
 
 /// Handler for the root endpoint
 /// Returns basic server information including the port number
 pub async fn root_handler(port: u16) -> Json<ServerInfoResponse> {
     Json(ServerInfoResponse { port })
-} 
+}

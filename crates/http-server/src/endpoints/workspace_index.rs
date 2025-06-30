@@ -1,7 +1,7 @@
+use crate::WORKSPACE_MANAGER;
 use crate::contract::{EmptyRequest, EndpointConfigTypes};
 use crate::define_endpoint;
 use crate::endpoints::shared::StatusResponse;
-use crate::WORKSPACE_MANAGER;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json, Sse, sse::Event};
 use indexer::runner::run_client_indexer;
@@ -9,25 +9,25 @@ use serde::{Deserialize, Serialize};
 use std::convert::Infallible;
 use std::path::PathBuf;
 use tokio::sync::broadcast;
-use tokio_stream::wrappers::{BroadcastStream, errors::BroadcastStreamRecvError};
 use tokio_stream::StreamExt;
+use tokio_stream::wrappers::{BroadcastStream, errors::BroadcastStreamRecvError};
 use ts_rs::TS;
 use workspace_manager::manifest::Status;
 
 #[derive(Deserialize, Serialize, TS, Default)]
-#[ts(export, export_to = "bindings/api.ts")]
+#[ts(export, export_to = "api.ts")]
 pub struct WorkspaceIndexBodyRequest {
     pub workspace: String,
 }
 
 #[derive(Serialize, TS, Default)]
-#[ts(export, export_to = "bindings/api.ts")]
+#[ts(export, export_to = "api.ts")]
 pub struct IndexingProgressResponse {
     pub message: String,
 }
 
 #[derive(Serialize, TS, Default)]
-#[ts(export, export_to = "bindings/api.ts")]
+#[ts(export, export_to = "api.ts")]
 pub struct WorkspaceIndexResponses {
     #[serde(rename = "200")]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -55,7 +55,8 @@ define_endpoint! {
     Post,
     "/workspace/index",
     ts_path_type = "\"/workspace/index\"",
-    config = WorkspaceIndexEndpointConfig
+    config = WorkspaceIndexEndpointConfig,
+    export_to = "api.ts"
 }
 
 impl WorkspaceIndexEndpoint {
@@ -172,4 +173,4 @@ pub fn spawn_indexing_task(workspace_path: String, progress_tx: Option<broadcast
             }
         }
     });
-} 
+}
