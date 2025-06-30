@@ -27,7 +27,7 @@ use crate::parsing::processor::process_file_info;
 use crate::project::source::FileSource;
 use crate::stats::IndexingStats;
 use crate::writer::{WriterResult, WriterService};
-use kuzu::{Database, SystemConfig, Value};
+use kuzu::{Database, SystemConfig};
 
 use crate::database::utils::NodeIdGenerator;
 pub use crate::parsing::changes::FileChanges;
@@ -458,7 +458,7 @@ impl RepositoryIndexer {
         // Run the full processing pipeline
         let file_source = ChangesFileSource::new(&file_changes, self.path.clone());
         let result = self
-            .process_files_full(file_source, &config, output_path)
+            .process_files_full(file_source, config, output_path)
             .expect("Failed to process repository");
 
         for file in &result.file_results {
@@ -471,7 +471,7 @@ impl RepositoryIndexer {
         // Analyze the file processing results to create graph data
         let graph_data = analysis_service
             .analyze_results(&result.file_results)
-            .map_err(|e| format!("Analysis failed: {}", e))?;
+            .map_err(|e| format!("Analysis failed: {e}"))?;
 
         println!("graph_data: {:?}", graph_data.to_string());
 
@@ -499,11 +499,7 @@ impl RepositoryIndexer {
             .query(&reindexing_queries.get_definition_nodes_query)
             .expect("Failed to get definitions")
             .map(|row| {
-                if let Some(val) = row.first() {
-                    Some(DefinitionNodeFromKuzu::from_kuzu_node(val))
-                } else {
-                    None
-                }
+                row.first().map(DefinitionNodeFromKuzu::from_kuzu_node)
             })
             .collect::<Vec<_>>();
 
@@ -512,11 +508,7 @@ impl RepositoryIndexer {
             .query(&reindexing_queries.get_file_nodes_query)
             .expect("Failed to get files")
             .map(|row| {
-                if let Some(val) = row.first() {
-                    Some(FileNodeFromKuzu::from_kuzu_node(val))
-                } else {
-                    None
-                }
+                row.first().map(FileNodeFromKuzu::from_kuzu_node)
             })
             .collect::<Vec<_>>();
 
@@ -525,17 +517,13 @@ impl RepositoryIndexer {
             .query(&reindexing_queries.get_directory_nodes_query)
             .expect("Failed to get dirs")
             .map(|row| {
-                if let Some(val) = row.first() {
-                    Some(DirectoryNodeFromKuzu::from_kuzu_node(val))
-                } else {
-                    None
-                }
+                row.first().map(DirectoryNodeFromKuzu::from_kuzu_node)
             })
             .collect::<Vec<_>>();
 
-        println!("definitions: {:?}", definitions);
-        println!("files: {:?}", files);
-        println!("dirs: {:?}", dirs);
+        println!("definitions: {definitions:?}");
+        println!("files: {files:?}");
+        println!("dirs: {dirs:?}");
 
         // // Build the file paths condition for the query
         // let file_paths: Vec<String> = files_in_both

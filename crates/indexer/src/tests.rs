@@ -250,7 +250,7 @@ async fn simulate_watchexec_file_changes(repo_path: &Path) -> miette::Result<Vec
 
     // Make comprehensive file changes to trigger real filesystem events
     println!("Making file changes...");
-    let expected_changes = make_comprehensive_file_changes(&repo_path);
+    let expected_changes = make_comprehensive_file_changes(repo_path);
 
     println!(
         "Expected {} file system operations to be detected",
@@ -290,7 +290,7 @@ async fn simulate_watchexec_file_changes(repo_path: &Path) -> miette::Result<Vec
 
     if events_seen.load(std::sync::atomic::Ordering::Relaxed) {
         println!("Successfully detected file events!");
-        println!("Collected {} events for processing:", event_count);
+        println!("Collected {event_count} events for processing:");
 
         // Analyze collected events by type
         let mut event_summary = std::collections::HashMap::new();
@@ -306,11 +306,11 @@ async fn simulate_watchexec_file_changes(repo_path: &Path) -> miette::Result<Vec
                     .strip_prefix("/private")
                     .map(|p| format!("/{}", p.display()))
                     .unwrap_or(path.display().to_string());
-                println!("Path: {}", relative_path);
+                println!("Path: {relative_path}");
                 affected_files.insert(relative_path);
 
                 if let Some(ft) = file_type {
-                    println!("File type: {:?}", ft);
+                    println!("File type: {ft:?}");
                 }
             }
 
@@ -318,12 +318,12 @@ async fn simulate_watchexec_file_changes(repo_path: &Path) -> miette::Result<Vec
             for tag in &event.tags {
                 match tag {
                     watchexec_events::Tag::FileEventKind(kind) => {
-                        let kind_str = format!("{:?}", kind);
-                        println!("Event kind: {}", kind_str);
+                        let kind_str = format!("{kind:?}");
+                        println!("Event kind: {kind_str}");
                         *event_summary.entry(kind_str).or_insert(0) += 1;
                     }
                     watchexec_events::Tag::Source(source) => {
-                        println!("Source: {:?}", source);
+                        println!("Source: {source:?}");
                     }
                     _ => {}
                 }
@@ -384,7 +384,7 @@ async fn test_full_reindexing_pipeline() {
     // Create output directory for this test
     let output_dir = temp_dir.path().join("output");
     let output_path = output_dir.to_str().unwrap();
-    println!("output_path: {:?}", output_path);
+    println!("output_path: {output_path:?}");
     let database_path: String = output_dir.join("kuzu_db").to_str().unwrap().to_string();
 
     // Run the full processing pipeline (to index the repo once)
@@ -1671,8 +1671,7 @@ fn make_comprehensive_file_changes(repo_path: &Path) -> Vec<(String, String)> {
         std::fs::write(
             base_model_path,
             format!(
-                "{}\n  # Added timestamp method\n  def timestamp\n    Time.now\n  end",
-                content
+                "{content}\n  # Added timestamp method\n  def timestamp\n    Time.now\n  end"
             ),
         )
         .unwrap();
@@ -1747,7 +1746,7 @@ end"#;
                 std::fs::rename(old_file, new_file).unwrap();
                 changes_made.push((
                     "MOVE_FILE".to_string(),
-                    format!("lib/authentication/{} -> app/auth/{}", file, file),
+                    format!("lib/authentication/{file} -> app/auth/{file}"),
                 ));
             }
         }
@@ -1768,8 +1767,7 @@ end"#;
         std::fs::write(
             moved_model_path,
             format!(
-                "{}\n  # Another added method\n  def updated_at\n    Time.now\n  end",
-                content
+                "{content}\n  # Another added method\n  def updated_at\n    Time.now\n  end"
             ),
         )
         .unwrap();
