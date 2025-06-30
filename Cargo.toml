@@ -46,3 +46,4 @@ http = "1.1.0"
 tower-http = { version = "0.5.2", features = ["cors"] }
 futures-util = "0.3.30"
 tokio-stream = "0.1.15"
+ts-rs = "11.0.1"
