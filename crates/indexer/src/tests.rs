@@ -12,15 +12,21 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use tempfile::TempDir;
-use notify::{Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use notify::event::{CreateKind, DataChange, ModifyKind, RemoveKind, RenameMode};
-use std::sync::mpsc;
+// use notify::{Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+// use notify::event::{CreateKind, DataChange, ModifyKind, RemoveKind, RenameMode};
+// use std::sync::mpsc;
 use std::time::Duration;
-use crate::project::source::FileSource;
-use std::collections::{HashSet, HashMap};
+// use crate::project::source::FileSource;
+// use std::collections::{HashSet, HashMap};
 use watchexec::Watchexec;
 use miette::Result;
 use watchexec_events::{Event, Priority};
+use crate::parsing::changes::FileChanges;
+
+/// Helper function to strip /private prefix from paths if it exists
+fn strip_private_prefix(path: &Path) -> &Path {
+    path.strip_prefix("/private").unwrap_or(path)
+}
 
 fn init_test_workspace_with_repo(workspace_path: &Path, repo_name: &str) -> PathBuf {
     let repo_path = workspace_path.join(repo_name);
@@ -179,67 +185,172 @@ fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-fn create_test_file_watcher() -> (RecommendedWatcher, mpsc::Receiver<Result<notify::Event, notify::Error>>) {
-    let (tx, rx) = mpsc::channel();
-    let watcher = RecommendedWatcher::new(move |res| {
-        tx.send(res).unwrap();
-    }, Config::default()).unwrap();
-    (watcher, rx)
-}
+async fn simulate_watchexec_file_changes(repo_path: &Path) -> miette::Result<Vec<String>> {
+    println!("\n=== MULTIPLE FILE CHANGES TEST WITH WATCHEXEC ===");
+    
+    // Track if we've seen any events and collect them
+    let collected_events = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Event>::new()));
+    let events_seen = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let events_seen_clone = events_seen.clone();
+    let collected_events_clone = collected_events.clone();
 
-/// Find the highest common ancestor directory from a set of paths
-fn find_highest_common_ancestor(paths: &HashSet<&str>, repo_path: &Path) -> Option<String> {
-    if paths.is_empty() {
-        return None;
-    }
-
-    // Convert all paths to their components, stripping repo_path first
-    let path_components: Vec<Vec<&str>> = paths
-        .iter()
-        .filter_map(|path| {
-            Path::new(path.trim())
-                .strip_prefix(repo_path)
-                .ok()
-                .map(|rel_path| {
-                    rel_path
-                        .components()
-                        .filter_map(|comp| match comp {
-                            std::path::Component::Normal(s) => Some(s.to_str().unwrap()),
-                            _ => None
-                        })
-                        .collect()
-                })
-        })
-        .collect();
-
-    if path_components.is_empty() {
-        return None;
-    }
-
-    // Find the shortest path length to avoid index out of bounds
-    let min_length = path_components
-        .iter()
-        .map(|components| components.len())
-        .min()
-        .unwrap_or(0);
-
-    // Compare components at each level
-    let mut common_components = Vec::new();
-    'outer: for i in 0..min_length {
-        let first_component = path_components[0][i];
-        for components in path_components.iter().skip(1) {
-            if components[i] != first_component {
-                break 'outer;
+    // Key insight: The action handler receives multiple types of events:
+    // 1. Initial startup/control events (empty tags)  
+    // 2. Real filesystem events (with Path tags)
+    // We only want to quit after seeing real filesystem events.
+    let wx = Watchexec::new(move |mut action| {
+        // Print out the events as they come in
+        let mut has_real_events = false;
+        for event in action.events.iter() {
+            println!("File event: {event:?}");
+            
+            // Check if this event has actual file paths (real file events)
+            if event.paths().next().is_some() {
+                println!("This event has file paths - marking as real event");
+                has_real_events = true;
+                events_seen_clone.store(true, std::sync::atomic::Ordering::Relaxed);
+                
+                // Collect the event for later processing
+                if let Ok(mut events) = collected_events_clone.lock() {
+                    events.push(event.clone());
+                    println!("Collected event #{} for later processing", events.len());
+                }
+            } else {
+                println!("This event has no file paths - likely startup/control event");
             }
         }
-        common_components.push(first_component);
+
+        // Only quit if we've seen real file events or received an interrupt signal
+        if has_real_events || action.signals().any(|sig| sig == watchexec_signals::Signal::Interrupt) {
+            println!("Quitting watchexec...");
+            action.quit();
+        } else {
+            println!("Continuing to watch for more events...");
+        }
+
+        action
+    })?;
+
+    // Watch the repository path
+    wx.config.pathset([repo_path.to_string_lossy().to_string()]);
+
+    // Start the engine
+    let main = wx.main();
+
+    // Send an event to start (this triggers the initial startup event)
+    wx.send_event(Event::default(), Priority::Urgent).await?;
+
+    // Give the watcher time to initialize before making changes
+    println!("Waiting for watcher to initialize...");
+    tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
+
+    // Make comprehensive file changes to trigger real filesystem events
+    println!("Making file changes...");
+    let expected_changes = make_comprehensive_file_changes(&repo_path);
+    
+    println!("Expected {} file system operations to be detected", expected_changes.len());
+
+    // Add a timeout to prevent hanging forever (safety net)
+    println!("Waiting for events (with 5s timeout)...");
+    let timeout_result = tokio::time::timeout(
+        tokio::time::Duration::from_secs(5),
+        main
+    ).await;
+
+    match timeout_result {
+        Ok(result) => {
+            println!("Watchexec completed: {result:?}");
+        }
+        Err(_) => {
+            println!("Timeout reached - sending quit signal");
+            wx.send_event(
+                Event {
+                    tags: vec![watchexec_events::Tag::Signal(watchexec_signals::Signal::Interrupt)],
+                    metadata: std::collections::HashMap::new(),
+                }, 
+                Priority::Urgent
+            ).await?;
+            
+            // Give it a moment to process the quit
+            tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
+        }
     }
 
-    if common_components.is_empty() {
-        None
+    // Process the collected events
+    let events = collected_events.lock().unwrap();
+    let event_count = events.len();
+    let mut affected_files = std::collections::HashSet::new();
+    
+    if events_seen.load(std::sync::atomic::Ordering::Relaxed) {
+        println!("Successfully detected file events!");
+        println!("Collected {} events for processing:", event_count);
+        
+        // Analyze collected events by type
+        let mut event_summary = std::collections::HashMap::new();
+        
+        // Process each collected event
+        for (i, event) in events.iter().enumerate() {
+            println!("\n--- Event #{} ---", i + 1);
+            
+            // Extract file paths from the event
+            let paths: Vec<_> = event.paths().collect();
+            for (path, file_type) in paths {
+                let relative_path = path
+                    .strip_prefix("/private")
+                    .map(|p| format!("/{}", p.display()))
+                    .unwrap_or(path.display().to_string());
+                println!("Path: {}", relative_path);
+                affected_files.insert(relative_path);
+                
+                if let Some(ft) = file_type {
+                    println!("File type: {:?}", ft);
+                }
+            }
+            
+            // Extract event kinds and count them
+            for tag in &event.tags {
+                match tag {
+                    watchexec_events::Tag::FileEventKind(kind) => {
+                        let kind_str = format!("{:?}", kind);
+                        println!("Event kind: {}", kind_str);
+                        *event_summary.entry(kind_str).or_insert(0) += 1;
+                    }
+                    watchexec_events::Tag::Source(source) => {
+                        println!("Source: {:?}", source);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        
+        // Summary analysis
+        // println!("\n=== EVENT ANALYSIS SUMMARY ===");
+        // println!("Total events detected: {}", event_count);
+        // println!("Expected file operations: {}", expected_changes.len());
+        // println!("Unique files affected: {}", affected_files.len());
+        
+        // println!("\nEvent types detected:");
+        // for (kind, count) in &event_summary {
+        //     println!("  {}: {} times", kind, count);
+        // }
+        
+        // println!("\nFiles affected:");
+        // for file in &affected_files {
+        //     println!("  {}", file);
+        // }
+        
+        // println!("\nExpected operations:");
+        // for (operation, path) in &expected_changes {
+        //     println!("  {}: {}", operation, path);
+        // }
+
+        // let reindexer_file_changes = FileChanges::from_watched_files(affected_files.iter().map(|s| s.to_string()).collect());
+
     } else {
-        Some(common_components.join("/"))
+        println!("No events were detected");
     }
+    
+    Ok(affected_files.iter().map(|s| s.to_string()).collect())
 }
 
 #[tokio::test]
@@ -357,10 +468,10 @@ async fn test_watchexec_file_changes() -> miette::Result<()> {
             // Extract file paths from the event
             let paths: Vec<_> = event.paths().collect();
             for (path, file_type) in paths {
-                let relative_path = path.strip_prefix(&repo_path)
-                    .unwrap_or(path)
-                    .display()
-                    .to_string();
+                let relative_path = path
+                    .strip_prefix("/private")
+                    .map(|p| format!("/{}", p.display()))
+                    .unwrap_or(path.display().to_string());
                 println!("Path: {}", relative_path);
                 affected_files.insert(relative_path);
                 
@@ -405,11 +516,21 @@ async fn test_watchexec_file_changes() -> miette::Result<()> {
         for (operation, path) in &expected_changes {
             println!("  {}: {}", operation, path);
         }
-        
-        // Events are now available for further processing
-        println!("\nEvents are now available for further processing!");
-        println!("You can access the events vector for detailed analysis");
-        
+
+        let reindexer_file_changes = FileChanges::from_watched_files(affected_files.iter().map(|s| s.to_string()).collect());
+
+        // reindexer_file_changes.pretty_print();
+
+        // let reindexer_config = ClientReindexerConfig::new(Some(reindexer_file_changes));
+
+        // run_client_reindexer(temp_dir.path().to_path_buf(), 1, reindexer_config, |progress: &str| {
+        //     println!("{}", progress);
+        // });
+
+        // // run_client_reindexer(repo_path.to_path_buf(), 1, ClientReindexerConfig::new_default_with_changes(reindexer_file_changes, None), |progress: &str| {
+        // //     println!("{}", progress);
+        // // });
+
     } else {
         println!("No events were detected");
     }
@@ -417,181 +538,87 @@ async fn test_watchexec_file_changes() -> miette::Result<()> {
     Ok(())
 }
 
-#[test]
-fn test_multiple_file_changes() {
-    println!("\n🧪 === MULTIPLE FILE CHANGES TEST ===");
-    
-    // Create temporary directory and test repo
+#[tokio::test]
+async fn test_full_reindexing_pipeline() {
+    // Create temporary repository with test files
     let temp_dir = TempDir::new().expect("Failed to create temp directory");
     let repo_path = init_test_workspace_with_repo(temp_dir.path(), "test-repo");
+    let repo_path_str = repo_path.to_str().unwrap();
 
+  
     // Create a gitalisk repository wrapper
-    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string_lossy().to_string(), temp_dir.path().to_string_lossy().to_string());
+    let gitalisk_repo = CoreGitaliskRepository::new(repo_path_str.to_string(), repo_path_str.to_string());
 
-    let indexing_config = IndexingConfig {
-        worker_threads: 1,
+    // Create our RepositoryIndexer wrapper
+    let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path_str.to_string());
+    let file_source: GitaliskFileSource = GitaliskFileSource::new(gitalisk_repo.clone());
+  
+    // Configure indexing for Ruby files
+    let config = IndexingConfig {
+        worker_threads: 1, // Use single thread for deterministic testing
         max_file_size: 5_000_000,
-        respect_gitignore: true,
-        
+        respect_gitignore: false, // Don't use gitignore in tests
     };
-    
-    // Create file watcher
-    let (mut watcher, rx) = create_test_file_watcher();
-    watcher.watch(&repo_path, RecursiveMode::Recursive)
-        .expect("Failed to start watching repository");
-    
-    std::thread::sleep(Duration::from_millis(200));
-    
-    println!("🔧 Making multiple individual file changes...");
-    
-    // Make individual changes with delays to see separate events
-    let changes: Vec<(&str, Box<dyn Fn()>)> = vec![
-        ("Create new config file", Box::new({
-            let repo_path = repo_path.clone();
-            move || {
-                let config_path = repo_path.join("config.rb");
-                std::fs::write(config_path, "# New config file\nmodule Config\nend").unwrap();
-            }
-        })),
-        ("Modify existing file 1", Box::new({
-            let repo_path = repo_path.clone();
-            move || {
-                let base_model_path = repo_path.join("app/models/base_model.rb");
-                let content = std::fs::read_to_string(&base_model_path).unwrap();
-                std::fs::write(base_model_path, format!("{}\n# Added comment", content)).unwrap();
-            }
-        })),
-        ("Move file to new location", Box::new({
-            let repo_path = repo_path.clone();
-            move || {
-                let old_path = repo_path.join("app/models/user_model.rb");
-                let new_path = repo_path.join("lib/models/user_model.rb");
-                std::fs::create_dir_all(repo_path.join("lib/models")).unwrap();
-                std::fs::rename(old_path, new_path).unwrap();
-            }
-        })),
-        ("Create another new file", Box::new({
-            let repo_path = repo_path.clone();
-            move || {
-                let helper_path = repo_path.join("lib/helper.rb");
-                std::fs::write(helper_path, "# Helper module\nmodule Helper\n  def self.help\n    'helping'\n  end\nend").unwrap();
-            }
-        })),
-        ("Move directory with files", Box::new({
-            let repo_path = repo_path.clone();
-            move || {
-                let old_dir = repo_path.join("lib/authentication");
-                let new_dir = repo_path.join("app/auth");
-                std::fs::create_dir_all(repo_path.join("app/auth")).unwrap();
-                
-                let files = vec!["providers.rb", "tokens.rb"];
-                for file in files {
-                    let old_file = old_dir.join(file);
-                    let new_file = new_dir.join(file);
-                    std::fs::rename(old_file, new_file).unwrap();
-                }
-                
-                std::fs::remove_dir_all(old_dir).unwrap();
-            }
-        })),
-        ("Modify moved file", Box::new({
-            let repo_path = repo_path.clone();
-            move || {
-                let moved_model_path = repo_path.join("lib/models/user_model.rb");
-                let content = std::fs::read_to_string(&moved_model_path).unwrap();
-                std::fs::write(moved_model_path, format!("{}\n  # Another added method\n  def updated_at\n    Time.now\n  end", content)).unwrap();
-            }
-        })),
-        ("Delete file", Box::new({
-            let repo_path = repo_path.clone();
-            move || {
-                let file_path = repo_path.join("lib/helper.rb");
-                std::fs::remove_file(file_path).unwrap();
-            }
-        })),
-    ];
-    
-    let mut all_detected_changes = Vec::new();
-    
-    for (description, change_fn) in changes {
-        println!("  📝 {}", description);
-        change_fn();
-        
-        // Wait a bit and collect events for this change
-        std::thread::sleep(Duration::from_millis(300));
-        
-        let mut change_events = Vec::new();
-        let change_start = std::time::Instant::now();
-        
-        while change_start.elapsed() < Duration::from_millis(500) {
-            match rx.try_recv() {
-                Ok(Ok(event)) => {
-                    for path in &event.paths {
-                        if let Some(extension) = path.extension() {
-                            let ext = extension.to_string_lossy().to_lowercase();
-                            if matches!(ext.as_str(), "rb") {
-                                let relative_path = path.strip_prefix(&repo_path)
-                                    .unwrap_or(path)
-                                    .display()
-                                    .to_string();
 
-                                println!("relative_path: {:?}", relative_path);
+    // Create output directory for this test
+    let output_dir = temp_dir.path().join("output");
+    let output_path = output_dir.to_str().unwrap();
+    println!("output_path: {:?}", output_path);
+    let database_path: String = output_dir.join("kuzu_db").to_str().unwrap().to_string();
 
-                                println!("event: {:?}", event);
-                                
-                                let event_type = match event.kind {
-                                    EventKind::Create(CreateKind::File) => "CREATE_FILE",
-                                    EventKind::Create(CreateKind::Folder) => "CREATE_DIR",
-                                    EventKind::Modify(_) => "MODIFY_FILE",
-                                    // EventKind::Modify(ModifyKind::Name(RenameMode::From)) => "RENAME_FROM",
-                                    // EventKind::Modify(ModifyKind::Name(RenameMode::To)) => "RENAME_TO",
-                                    // EventKind::Modify(ModifyKind::Data(DataChange::Any)) => "MODIFY_FILE",
-                                    EventKind::Remove(_) => "REMOVE_FILE",
-                                    // EventKind::Remove(RemoveKind::Folder) => "REMOVE_DIR",
-                                    _ => "OTHER",
-                                };
-                                
-                                let change_info = format!("{}: {}", event_type, relative_path);
-                                change_events.push(change_info.clone());
-                                println!("    👀 Detected: {}", change_info);
-                                println!("____________________________________________________");
-                            }
-                        }
-                    }
-                }
-                Ok(Err(e)) => {
-                    println!("    ❌ Error: {}", e);
-                }
-                Err(_) => {
-                    // No more events for now
-                    break;
-                }
-            }
-        }
-        
-        all_detected_changes.extend(change_events);
-    }
-    
-    for change in &all_detected_changes {
-        println!("  📄 {}", change);
-    }
-    
-    println!("\n✅ Multiple file changes test completed!");
+    // Run the full processing pipeline
+    let result = indexer
+        .process_files_full(file_source, &config, output_path)
+        .expect("Failed to process repository");
 
-    let all_unique_paths = all_detected_changes.iter().map(|change| change.split(":").nth(1).unwrap()).collect::<HashSet<&str>>();
-    println!("all_unique_paths: {:?}", all_unique_paths);
+    // Verify graph data was created
+    let graph_data: crate::analysis::GraphData = result.graph_data.expect("Should have graph data");
 
-    // Find the highest common ancestor directory
-    let highest_ancestor = find_highest_common_ancestor(&all_unique_paths, &repo_path);
-    println!("Highest common ancestor directory: {:?}", highest_ancestor);
-    println!("repo_path: {:?}", repo_path);
+    let file_source_clone: GitaliskFileSource = GitaliskFileSource::new(gitalisk_repo.clone());
 
-    let file_source = GitaliskFileSource::new(gitalisk_repo);
-    let files = file_source.get_files(&indexing_config).expect("Failed to get files");
-    for file in files {
-        println!("  📄 {}", file.path.display());
-    }
-    
+    // Run the full processing pipeline (to index the repo once)
+    let indexing_result = indexer
+        .process_files_full_with_database(file_source_clone, &config, output_path, Some(&database_path))
+        .expect("Failed to process repository");
+
+    assert_eq!(*database_path, indexing_result.database_path.unwrap());
+
+    // Open a database connection to verify the definition count
+    let database =
+       Database::new(&database_path, SystemConfig::default()).expect("Failed to create database");
+    let connection = KuzuConnection::new(&database, database_path.clone())
+       .expect("Failed to create connection");
+
+    // file_paths: ["app/models/user_model.rb", "app/models/base_model.rb"]
+    let file_paths = vec!["app/models/user_model.rb".to_string(), "app/models/base_model.rb".to_string()];
+    let definition_count = connection.definition_count(&file_paths);
+    assert_eq!(definition_count, 33, "Should have 33 definitions after initial indexing (user_model.rb and base_model.rb)");
+
+    // Modify the test repo, we should optionally allow 
+    // modify_test_repo(temp_dir.path(), "test-repo").expect("Failed to modify test repo");
+    let affected_files = simulate_watchexec_file_changes(&repo_path).await.expect("Failed to simulate watchexec file changes");
+    let reindexer_file_changes = FileChanges::from_watched_files(affected_files);
+    reindexer_file_changes.pretty_print();
+
+    // Close the connection explicitly before reindexing
+    drop(connection);
+    drop(database);
+
+    // // Run the full processing pipeline (to reindex the repo)
+    // let _result = repository
+    //     .reindex_repository(&config, Some(&database_path))
+    //     .expect("Failed to process repository");
+
+    // // re-open a database connection to verify the definition counts
+    // let database =
+    //    Database::new(&database_path, SystemConfig::default()).expect("Failed to create database");
+    // let connection = KuzuConnection::new(&database, database_path.clone())
+    //    .expect("Failed to create connection");
+
+    // // file_paths: ["app/models/user_model.rb", "app/models/base_model.rb"]
+    // let file_paths = vec!["app/models/user_model.rb".to_string(), "app/models/base_model.rb".to_string()];
+    // let definition_count = connection.definition_count(&file_paths);
+    // assert_eq!(definition_count, 34, "Should have 34 definitions after reindexing (user_model.rb and base_model.rb)");
 }
 
 fn setup_end_to_end_kuzu(temp_repo: &TempDir) {

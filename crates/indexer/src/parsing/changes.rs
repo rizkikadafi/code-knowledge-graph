@@ -1,0 +1,164 @@
+use std::collections::HashSet;
+use std::path::Path;
+use gitalisk_core::repository::gitalisk_repository::{FileStatusInfo, StatusCode};
+
+pub struct FileChanges {
+    pub changed_files: HashSet<String>,
+    pub deleted_files: HashSet<String>,
+    pub changed_dirs: HashSet<String>,
+    pub deleted_dirs: HashSet<String>,
+}
+
+// HELPERS
+
+/// Find the highest common ancestor directory from a set of paths
+fn find_highest_common_ancestor(paths: &HashSet<&str>, repo_path: &Path) -> Option<String> {
+    if paths.is_empty() {
+        return None;
+    }
+
+    // Convert all paths to their components, stripping repo_path first
+    let path_components: Vec<Vec<&str>> = paths
+        .iter()
+        .filter_map(|path| {
+            Path::new(path.trim())
+                .strip_prefix(repo_path)
+                .ok()
+                .map(|rel_path| {
+                    rel_path
+                        .components()
+                        .filter_map(|comp| match comp {
+                            std::path::Component::Normal(s) => Some(s.to_str().unwrap()),
+                            _ => None
+                        })
+                        .collect()
+                })
+        })
+        .collect();
+
+    if path_components.is_empty() {
+        return None;
+    }
+
+    // Find the shortest path length to avoid index out of bounds
+    let min_length = path_components
+        .iter()
+        .map(|components| components.len())
+        .min()
+        .unwrap_or(0);
+
+    // Compare components at each level
+    let mut common_components = Vec::new();
+    'outer: for i in 0..min_length {
+        let first_component = path_components[0][i];
+        for components in path_components.iter().skip(1) {
+            if components[i] != first_component {
+                break 'outer;
+            }
+        }
+        common_components.push(first_component);
+    }
+
+    if common_components.is_empty() {
+        None
+    } else {
+        Some(common_components.join("/"))
+    }
+}
+
+
+fn is_dir(path: &str) -> bool {
+    path.ends_with('/') || path.split('/').last().map_or(false, |s| !s.contains('.'))
+}
+
+impl FileChanges {
+
+    pub fn from_git_status(git_status: Vec<FileStatusInfo>) -> Self {
+        let mut changed_files = HashSet::new();
+        let mut deleted_files = HashSet::new();
+        let mut changed_dirs = HashSet::new();
+        let mut deleted_dirs = HashSet::new();
+
+        for status in git_status {
+            let path = status.path;
+            let is_dir = is_dir(&path);
+
+            if status.status.index == StatusCode::Deleted || status.status.worktree == StatusCode::Deleted {
+                match is_dir {
+                    true => deleted_dirs.insert(path),
+                    false => deleted_files.insert(path),
+                };
+            } else if status.status.index == StatusCode::Added || status.status.worktree == StatusCode::Added {
+                match is_dir {
+                    true => changed_dirs.insert(path),
+                    false => changed_files.insert(path),
+                };
+            } else if status.status.index == StatusCode::Modified || status.status.worktree == StatusCode::Modified {
+                match is_dir {
+                    true => changed_dirs.insert(path),
+                    false => changed_files.insert(path),
+                };
+            }
+        }
+
+        Self { changed_files, deleted_files, changed_dirs, deleted_dirs }
+    }
+
+    pub fn from_watched_files(watched_files_paths: Vec<String>) -> Self {
+        let mut changed_files = HashSet::new();
+        let mut deleted_files = HashSet::new();
+        let mut changed_dirs = HashSet::new();
+        let mut deleted_dirs = HashSet::new();
+
+        // Check file/directory validity via os
+        for path_str in &watched_files_paths {
+            let path = Path::new(path_str);
+            if path.exists() {
+                if path.is_file() {
+                    changed_files.insert(path_str.to_string());
+                } else if path.is_dir() {
+                    changed_dirs.insert(path_str.to_string());
+                }
+            } else {
+                if is_dir(path_str) {
+                    deleted_dirs.insert(path_str.to_string());
+                } else {
+                    deleted_files.insert(path_str.to_string());
+                }
+            }
+        }
+
+        Self { changed_files, deleted_files, changed_dirs, deleted_dirs }
+    }
+
+    pub fn has_changes(&self) -> bool {
+        !self.changed_files.is_empty() || !self.deleted_files.is_empty() || !self.changed_dirs.is_empty() || !self.deleted_dirs.is_empty()
+    }
+
+    pub fn pretty_print(&self) {
+        println!("Changed files: {:?}", self.changed_files.len());
+        println!("Deleted files: {:?}", self.deleted_files.len());
+        println!("Changed dirs: {:?}", self.changed_dirs.len());
+        println!("Deleted dirs: {:?}", self.deleted_dirs.len());
+
+        println!("\nChanged files:");
+        for file in &self.changed_files {
+            println!("  {}", file);
+        }
+
+        println!("Deleted files:");
+        for file in &self.deleted_files {
+            println!("  {}", file);
+        }
+
+        println!("Changed dirs:");
+        for dir in &self.changed_dirs {
+            println!("  {}", dir);
+        }
+
+        println!("Deleted dirs:");
+        for dir in &self.deleted_dirs {
+            println!("  {}", dir);
+        }
+    }
+}

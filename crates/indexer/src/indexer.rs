@@ -30,6 +30,9 @@ use crate::writer::{WriterResult, WriterService};
 use crate::database::utils::NodeIdGenerator;
 pub use crate::parsing::processor::{FileProcessingResult, ProcessingStats};
 
+use crate::project::source::{GitaliskFileSource};
+use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
+
 const DEFAULT_WORKER_THREADS: usize = 8;
 const WORK_QUEUE_CAPACITY: usize = 10000;
 const RESULT_QUEUE_CAPACITY: usize = 10000;
@@ -431,13 +434,42 @@ impl RepositoryIndexer {
     //     pub definition_relationships: Vec<DefinitionRelationship>,
     // }
 
-    // pub fn reindex_repository(
+    // pub fn reindex_repository<F: FileSource>(
     //     &mut self,
     //     config: &IndexingConfig,
     //     database_path: Option<&str>,
+    //     files
     // ) -> Result<RepositoryReindexingResult, String> {
-    //     // Step 1: Discover files
-    //     self.discover_files(config)?;
+    //     // // Step 1: Discover files
+    //     // self.discover_files(config)?;
+
+    //     let files = file_source
+    //     .get_files(config)
+    //     .map_err(|e| format!("Failed to get files: {e}"))?;
+
+    //     if files.is_empty() {
+    //         warn!("No files to process in repository: {}", self.name);
+    //         return Ok(RepositoryReindexingResult {
+    //             repository_name: self.name.clone(),
+    //             repository_path: self.path.clone(),
+    //             file_results: Vec::new(),
+    //             total_files_processed: 0,
+    //             total_files_skipped: 0,
+    //             // total_files_errored: 0,
+    //             // total_processing_time: start_time.elapsed(),
+    //             // errors: Vec::new(),
+    //             // graph_data: None,
+    //             // writer_result: None,
+    //             database_path: None,
+    //             database_loaded: false,
+    //         });
+    //     }
+
+    //     // Create a gitalisk repository wrapper
+    //     let gitalisk_repo = CoreGitaliskRepository::new(self.path.to_string(), self.path.to_string());
+
+    //     // Create our RepositoryIndexer wrapper
+    //     let file_source = GitaliskFileSource::new(gitalisk_repo);
 
     //     let status = self.gitalisk_repo.get_status().map_err(|e| e.to_string())?;
 
@@ -723,6 +755,21 @@ impl RepositoryIndexer {
     //         total_files_processed: 0,
     //         total_files_skipped: 0,
     //     })
+    // }
+
+    // fn reindex_on_files(){
+
+    // }
+
+    // fn reindex_on_status(){
+
+    // }
+
+
+    // pub fn reindex_repository<F: FileSource>(
+    //     &self
+    // ) {
+    //     println!("reindex_repository");
     // }
 
     /// Load Parquet data into Kuzu database
