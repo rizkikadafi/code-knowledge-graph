@@ -6,7 +6,7 @@ use crate::{
     contract::EndpointContract,
     endpoints::{
         info::{InfoEndpoint, info_handler},
-        mcp::{mcp_batch_handler, mcp_handler, mcp_health_handler},
+        mcp::{mcp_batch_handler, mcp_handler},
         workspace_index::{WorkspaceIndexEndpoint, index_handler},
     },
 };
@@ -49,7 +49,6 @@ pub async fn run(port: u16, workspace_manager: Arc<WorkspaceManager>) -> Result<
     let mcp_router = Router::new()
         .route("/", post(mcp_handler))
         .route("/batch", post(mcp_batch_handler))
-        .route("/health", get(mcp_health_handler))
         .with_state(Arc::new(McpService));
 
     let state = AppState { workspace_manager };
