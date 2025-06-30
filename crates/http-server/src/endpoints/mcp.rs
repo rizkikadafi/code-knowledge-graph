@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use axum::{Json, extract::State};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use mcp::{
     McpService,
@@ -23,4 +23,11 @@ pub async fn mcp_batch_handler(
     Json(requests): Json<Vec<Value>>,
 ) -> Json<Vec<Value>> {
     Json(handle_mcp_batch(requests, &mcp_service))
+}
+
+pub async fn mcp_health_handler() -> Json<Value> {
+    Json(json!({
+        "status": "healthy",
+        "service": "mcp"
+    }))
 }

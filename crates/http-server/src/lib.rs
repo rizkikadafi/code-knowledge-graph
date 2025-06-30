@@ -5,21 +5,19 @@ pub mod endpoints;
 use crate::{
     contract::EndpointContract,
     endpoints::{
-        info::InfoEndpoint,
-        mcp::{mcp_batch_handler, mcp_handler},
+        info::{InfoEndpoint, info_handler},
+        mcp::{mcp_batch_handler, mcp_handler, mcp_health_handler},
         workspace_index::{WorkspaceIndexEndpoint, index_handler},
     },
-    response::Json,
 };
+use anyhow::Result;
 use axum::http::HeaderValue;
-use axum::{Router, routing::{get, post}};
-use mcp::McpService;
-use axum_embed::ServeEmbed;
-use mcp::types::{McpBatchResponse, McpRequest, McpResponse};
-use mcp::{
-    handlers::{handle_mcp_batch, handle_mcp_request},
-    health_status,
+use axum::{
+    Router,
+    routing::{get, post},
 };
+use axum_embed::ServeEmbed;
+use mcp::McpService;
 use rust_embed::Embed;
 use std::net::{SocketAddr, TcpListener};
 use std::sync::Arc;
@@ -33,20 +31,8 @@ pub struct AppState {
 }
 
 #[derive(Embed, Clone)]
-#[folder = "../../frontend/dist/"]
+#[folder = "../../packages/frontend/dist"]
 struct Assets;
-
-async fn mcp_handler(Json(payload): Json<McpRequest>) -> Json<McpResponse<serde_json::Value>> {
-    Json(handle_mcp_request(payload))
-}
-
-async fn mcp_batch_handler(Json(requests): Json<Vec<McpRequest>>) -> Json<McpBatchResponse> {
-    Json(handle_mcp_batch(requests))
-}
-
-async fn mcp_health_handler() -> Json<serde_json::Value> {
-    Json(health_status())
-}
 
 pub async fn run(port: u16, workspace_manager: Arc<WorkspaceManager>) -> Result<()> {
     let cors_layer = CorsLayer::new().allow_origin(tower_http::cors::AllowOrigin::predicate(
@@ -63,6 +49,7 @@ pub async fn run(port: u16, workspace_manager: Arc<WorkspaceManager>) -> Result<
     let mcp_router = Router::new()
         .route("/", post(mcp_handler))
         .route("/batch", post(mcp_batch_handler))
+        .route("/health", get(mcp_health_handler))
         .with_state(Arc::new(McpService));
 
     let state = AppState { workspace_manager };
@@ -78,16 +65,12 @@ pub async fn run(port: u16, workspace_manager: Arc<WorkspaceManager>) -> Result<
         )
         .route(WorkspaceIndexEndpoint::PATH, post(index_handler))
         .nest("/mcp", mcp_router)
-        .with_state(state)
-        .layer(cors_layer);
+        .with_state(state);
 
     let app = Router::new()
         .nest("/api", api_router)
         .fallback_service(serve_assets)
-        .layer(
-            ServiceBuilder::new()
-                .layer(cors_layer)
-        );
+        .layer(ServiceBuilder::new().layer(cors_layer));
 
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     tracing::info!("HTTP server listening on {}", addr);

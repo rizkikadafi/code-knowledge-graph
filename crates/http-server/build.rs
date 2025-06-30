@@ -3,7 +3,6 @@ use std::path::Path;
 use std::process::Command;
 
 fn main() {
-  
     let is_ci = env::var("CI").is_ok();
     if is_ci {
         println!("cargo:warning=Skipping frontend build in CI");
@@ -12,10 +11,12 @@ fn main() {
 
     let manifest_dir = env::var("CARGO_MANIFEST_DIR").unwrap();
     let workspace_root = Path::new(&manifest_dir).parent().unwrap().parent().unwrap();
-    let frontend_dir = workspace_root.join("frontend");
+    let frontend_dir = workspace_root.join("packages/frontend");
 
     if env::var("SKIP_FRONTEND_BUILD").is_ok() {
-        println!("cargo:warning=Skipping frontend build due to SKIP_FRONTEND_BUILD environment variable");
+        println!(
+            "cargo:warning=Skipping frontend build due to SKIP_FRONTEND_BUILD environment variable"
+        );
         return;
     }
 
@@ -24,12 +25,12 @@ fn main() {
         return;
     }
 
-    let npm_check = Command::new("npm")
-        .arg("--version")
-        .output();
+    let npm_check = Command::new("npm").arg("--version").output();
 
     if npm_check.is_err() {
-        println!("cargo:warning=npm not found, skipping frontend build. Install Node.js and npm to build frontend automatically.");
+        println!(
+            "cargo:warning=npm not found, skipping frontend build. Install Node.js and npm to build frontend automatically."
+        );
         return;
     }
 
@@ -53,15 +54,27 @@ fn main() {
 
     if !build_output.status.success() {
         println!("cargo:warning=npm run build failed with output:");
-        println!("cargo:warning=stdout: {}", String::from_utf8_lossy(&build_output.stdout));
-        println!("cargo:warning=stderr: {}", String::from_utf8_lossy(&build_output.stderr));
+        println!(
+            "cargo:warning=stdout: {}",
+            String::from_utf8_lossy(&build_output.stdout)
+        );
+        println!(
+            "cargo:warning=stderr: {}",
+            String::from_utf8_lossy(&build_output.stderr)
+        );
         panic!("npm run build failed");
     }
 
     println!("cargo:warning=npm run build output:");
-    println!("cargo:warning=stdout: {}", String::from_utf8_lossy(&build_output.stdout));
+    println!(
+        "cargo:warning=stdout: {}",
+        String::from_utf8_lossy(&build_output.stdout)
+    );
     if !build_output.stderr.is_empty() {
-        println!("cargo:warning=stderr: {}", String::from_utf8_lossy(&build_output.stderr));
+        println!(
+            "cargo:warning=stderr: {}",
+            String::from_utf8_lossy(&build_output.stderr)
+        );
     }
 
     let dist_dir = frontend_dir.join("dist");
@@ -70,4 +83,4 @@ fn main() {
     }
 
     println!("cargo:warning=Frontend build completed successfully");
-} 
+}
