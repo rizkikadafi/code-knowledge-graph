@@ -127,7 +127,7 @@ impl RepositoryIndexer {
 
         let num_cores: usize = num_cpus::get();
         let worker_count = if config.worker_threads == 0 {
-            if files.len() < num_cores && files.len() > 0 {
+            if files.len() < num_cores && !files.is_empty() {
                 files.len()
             } else {
                 std::cmp::max(num_cores, DEFAULT_WORKER_THREADS)
