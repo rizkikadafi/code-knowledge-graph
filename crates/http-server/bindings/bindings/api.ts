@@ -4,8 +4,6 @@ export type ApiContract = { root: RootEndpointDef, workspace_load: WorkspaceLoad
 
 export type EmptyRequest = null;
 
-export type EndpointDefinition<PathReq, BodyReq, QueryReq, Resp> = { method: HttpMethod, path: string, path_request: PathReq | null, body_request: BodyReq | null, query_request: QueryReq | null, responses: Resp, };
-
 export type HttpMethod = "GET" | "POST";
 
 export type IndexRequest = { workspace: string, };

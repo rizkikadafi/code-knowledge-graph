@@ -1,4 +1,4 @@
-use crate::contract::EmptyRequest;
+use crate::contract::{EmptyRequest, EndpointConfigTypes};
 use crate::define_endpoint;
 use axum::response::Json;
 use serde::Serialize;
@@ -17,16 +17,22 @@ pub struct RootResponses {
     pub ok: ServerInfoResponse,
 }
 
+pub struct RootEndpointConfig;
+
+impl EndpointConfigTypes for RootEndpointConfig {
+    type PathRequest = EmptyRequest;
+    type BodyRequest = EmptyRequest;
+    type QueryRequest = EmptyRequest;
+    type Response = RootResponses;
+}
+
 define_endpoint! {
     RootEndpoint,
     RootEndpointDef,
     Get,
     "/",
     ts_path_type = "\"/\"",
-    PathRequest = EmptyRequest,
-    BodyRequest = EmptyRequest,
-    QueryRequest = EmptyRequest,
-    Response = RootResponses
+    config = RootEndpointConfig
 }
 
 /// Handler for the root endpoint

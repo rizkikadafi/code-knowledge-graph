@@ -1,4 +1,4 @@
-use crate::contract::EmptyRequest;
+use crate::contract::{EmptyRequest, EndpointConfigTypes};
 use crate::define_endpoint;
 use crate::endpoints::shared::StatusResponse;
 use crate::WORKSPACE_MANAGER;
@@ -16,7 +16,7 @@ use workspace_manager::manifest::Status;
 
 #[derive(Deserialize, Serialize, TS, Default)]
 #[ts(export, export_to = "bindings/api.ts")]
-pub struct IndexRequest {
+pub struct WorkspaceIndexBodyRequest {
     pub workspace: String,
 }
 
@@ -40,16 +40,22 @@ pub struct WorkspaceIndexResponses {
     pub conflict: Option<StatusResponse>,
 }
 
+pub struct WorkspaceIndexEndpointConfig;
+
+impl EndpointConfigTypes for WorkspaceIndexEndpointConfig {
+    type PathRequest = EmptyRequest;
+    type BodyRequest = WorkspaceIndexBodyRequest;
+    type QueryRequest = EmptyRequest;
+    type Response = WorkspaceIndexResponses;
+}
+
 define_endpoint! {
     WorkspaceIndexEndpoint,
     WorkspaceIndexEndpointDef,
     Post,
     "/workspace/index",
     ts_path_type = "\"/workspace/index\"",
-    PathRequest = EmptyRequest,
-    BodyRequest = IndexRequest,
-    QueryRequest = EmptyRequest,
-    Response = WorkspaceIndexResponses
+    config = WorkspaceIndexEndpointConfig
 }
 
 impl WorkspaceIndexEndpoint {
@@ -64,7 +70,7 @@ impl WorkspaceIndexEndpoint {
 
 /// Handler for workspace indexing
 /// Validates workspace, checks status, and starts indexing with SSE progress updates
-pub async fn index_handler(Json(payload): Json<IndexRequest>) -> impl IntoResponse {
+pub async fn index_handler(Json(payload): Json<WorkspaceIndexBodyRequest>) -> impl IntoResponse {
     let path = std::path::Path::new(&payload.workspace);
     if !path.is_dir() {
         return (

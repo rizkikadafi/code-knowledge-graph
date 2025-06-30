@@ -1,15 +1,14 @@
 //! # HTTP Server Contract System
 //!
 //! This module provides a type-safe contract system for defining HTTP endpoints with
-//! compile-time TypeScript generation. It separates request handling into body and
+//! compile-time TypeScript generation. It separates request handling into path, body, and
 //! query parameters for maximum flexibility.
-//!
-//! ## Core Concepts
 //!
 //! ### EndpointContract Trait
 //! All endpoints must implement the `EndpointContract` trait which defines:
 //! - `METHOD`: HTTP method (GET, POST, etc.)
 //! - `PATH`: URL path as a string literal
+//! - `PathRequest`: Type for URL path parameters (e.g., `/users/{id}`)
 //! - `BodyRequest`: Type for request body parameters (use `EmptyRequest` if not needed)
 //! - `QueryRequest`: Type for query parameters (use `EmptyRequest` if not needed)  
 //! - `Response`: Response type with status code variants
@@ -20,12 +19,23 @@
 //! - **Query Request**: URL query parameters (e.g., `/api/users?limit=10&offset=20`)
 //! - **EmptyRequest**: Use when no parameters are needed
 //!
-//! ## Usage Examples
+//! ## Configuration Pattern
+//!
+//! Create a config struct that implements `EndpointConfigTypes` to group all your request/response types:
 //!
 //! ### Simple GET Endpoint (no parameters)
 //! ```rust,ignore
 //! use http_server::define_endpoint;
-//! use http_server::contract::EmptyRequest;
+//! use http_server::contract::{EmptyRequest, EndpointConfigTypes};
+//!
+//! pub struct GetHealthEndpointConfig;
+//!
+//! impl EndpointConfigTypes for GetHealthEndpointConfig {
+//!     type PathRequest = EmptyRequest;
+//!     type BodyRequest = EmptyRequest;
+//!     type QueryRequest = EmptyRequest;
+//!     type Response = HealthResponse;
+//! }
 //!
 //! define_endpoint! {
 //!     GetHealthEndpoint,
@@ -33,14 +43,11 @@
 //!     Get,
 //!     "/health",
 //!     ts_path_type = "\"/health\"",
-//!     PathRequest = EmptyRequest,
-//!     BodyRequest = EmptyRequest,
-//!     QueryRequest = EmptyRequest,
-//!     Response = HealthResponse
+//!     config = GetHealthEndpointConfig
 //! }
 //! ```
 //! 
-//! This will create a typescript type like:
+//! This generates a TypeScript type like:
 //! 
 //! ```typescript
 //! export type GetHealthEndpointDef = { 
@@ -55,76 +62,110 @@
 //!
 //! ### GET Endpoint with Path Parameters
 //! ```rust,ignore
+//! use serde::{Deserialize, Serialize};
+//! use ts_rs::TS;
+//!
 //! #[derive(Deserialize, Serialize, TS, Default)]
 //! pub struct UserPathParams {
 //!     pub id: String,
 //! }
-//! 
+//!
+//! pub struct GetUserEndpointConfig;
+//!
+//! impl EndpointConfigTypes for GetUserEndpointConfig {
+//!     type PathRequest = UserPathParams;
+//!     type BodyRequest = EmptyRequest;
+//!     type QueryRequest = EmptyRequest;
+//!     type Response = UserResponse;
+//! }
+//!
 //! define_endpoint! {
 //!     GetUserEndpoint,
 //!     GetUserEndpointDef,
 //!     Get,
 //!     "/users/{id}",
 //!     ts_path_type = "\"/users/${string}\"",
-//!     PathRequest = UserPathParams,
-//!     BodyRequest = EmptyRequest,
-//!     QueryRequest = EmptyRequest,
-//!     Response = UserResponse
+//!     config = GetUserEndpointConfig
 //! }
 //! ```
 //!
 //! ### POST Endpoint with Body Parameters
 //! ```rust,ignore
+//! pub struct CreateUserEndpointConfig;
+//!
+//! impl EndpointConfigTypes for CreateUserEndpointConfig {
+//!     type PathRequest = EmptyRequest;
+//!     type BodyRequest = CreateUserRequest;
+//!     type QueryRequest = EmptyRequest;
+//!     type Response = UserResponse;
+//! }
+//!
 //! define_endpoint! {
 //!     CreateUserEndpoint,
 //!     CreateUserEndpointDef,
 //!     Post,
 //!     "/users",
 //!     ts_path_type = "\"/users\"",
-//!     PathRequest = EmptyRequest,
-//!     BodyRequest = CreateUserRequest,
-//!     QueryRequest = EmptyRequest,
-//!     Response = UserResponse
+//!     config = CreateUserEndpointConfig
 //! }
 //! ```
 //!
 //! ### GET Endpoint with Query Parameters
 //! ```rust,ignore
+//! #[derive(Deserialize, Serialize, TS, Default)]
+//! pub struct UserQueryParams {
+//!     pub limit: Option<u32>,
+//!     pub offset: Option<u32>,
+//!     pub search: Option<String>,
+//! }
+//!
+//! pub struct ListUsersEndpointConfig;
+//!
+//! impl EndpointConfigTypes for ListUsersEndpointConfig {
+//!     type PathRequest = EmptyRequest;
+//!     type BodyRequest = EmptyRequest;
+//!     type QueryRequest = UserQueryParams;
+//!     type Response = UsersListResponse;
+//! }
+//!
 //! define_endpoint! {
 //!     ListUsersEndpoint,
 //!     ListUsersEndpointDef,
 //!     Get,
 //!     "/users",
 //!     ts_path_type = "\"/users\"",
-//!     PathRequest = EmptyRequest,
-//!     BodyRequest = EmptyRequest,
-//!     QueryRequest = UserQueryParams,
-//!     Response = UsersListResponse
+//!     config = ListUsersEndpointConfig
 //! }
 //! ```
 //!
 //! ### Complex Endpoint with All Parameter Types
 //! ```rust,ignore
+//! pub struct UpdateUserEndpointConfig;
+//!
+//! impl EndpointConfigTypes for UpdateUserEndpointConfig {
+//!     type PathRequest = UserPathParams;        // /users/{id}
+//!     type BodyRequest = UpdateUserRequest;     // JSON body data
+//!     type QueryRequest = UpdateQueryParams;    // ?force=true&notify=false
+//!     type Response = UserResponse;
+//! }
+//!
 //! define_endpoint! {
 //!     UpdateUserEndpoint,
 //!     UpdateUserEndpointDef,
 //!     Put,
 //!     "/users/{id}",
 //!     ts_path_type = "\"/users/${string}\"",
-//!     PathRequest = UserPathParams,
-//!     BodyRequest = UpdateUserRequest,
-//!     QueryRequest = UpdateQueryParams,
-//!     Response = UserResponse
+//!     config = UpdateUserEndpointConfig
 //! }
 //! ```
 //!
 //! ## TypeScript Generation
 //!
 //! The contract system automatically generates TypeScript types with:
-//! - String literal types for paths (e.g., `"/users"` instead of `string`)
-//! - Template literal types for parameterized paths (e.g., `/users/${string}`)
-//! - Proper typing for body_request and query_request fields
-//! - Response type variants matching your Rust definitions
+//! - **String literal types** for paths (e.g., `"/users"` instead of `string`)
+//! - **Template literal types** for parameterized paths (e.g., `/users/${string}`)
+//! - **Separate fields** for `path_request`, `body_request`, and `query_request`
+//! - **Response type variants** matching your Rust definitions
 //!
 //! ## Response Type Patterns
 //!
@@ -187,15 +228,12 @@ pub trait EndpointContract {
     type Response: ApiResponse;
 }
 
-#[derive(Serialize, TS)]
-#[ts(export, export_to = "bindings/api.ts")]
-pub struct EndpointDefinition<PathReq, BodyReq, QueryReq, Resp> {
-    pub method: HttpMethod,
-    pub path: String,
-    pub path_request: Option<PathReq>,
-    pub body_request: Option<BodyReq>,
-    pub query_request: Option<QueryReq>,
-    pub responses: Resp,
+/// Trait for endpoint configuration - implement this for your config struct
+pub trait EndpointConfigTypes {
+    type PathRequest: ApiRequest;
+    type BodyRequest: ApiRequest;
+    type QueryRequest: ApiRequest;
+    type Response: ApiResponse;
 }
 
 #[macro_export]
@@ -206,20 +244,17 @@ macro_rules! define_endpoint {
         $method:ident,
         $path:literal,
         ts_path_type = $ts_path_type:literal,
-        PathRequest = $path_req_ty:ty,
-        BodyRequest = $body_req_ty:ty,
-        QueryRequest = $query_req_ty:ty,
-        Response = $resp_ty:ty
+        config = $config_type:ty
     ) => {
         pub struct $endpoint_name;
 
         impl $crate::contract::EndpointContract for $endpoint_name {
             const METHOD: $crate::contract::HttpMethod = $crate::contract::HttpMethod::$method;
             const PATH: &'static str = $path;
-            type PathRequest = $path_req_ty;
-            type BodyRequest = $body_req_ty;
-            type QueryRequest = $query_req_ty;
-            type Response = $resp_ty;
+            type PathRequest = <$config_type as $crate::contract::EndpointConfigTypes>::PathRequest;
+            type BodyRequest = <$config_type as $crate::contract::EndpointConfigTypes>::BodyRequest;
+            type QueryRequest = <$config_type as $crate::contract::EndpointConfigTypes>::QueryRequest;
+            type Response = <$config_type as $crate::contract::EndpointConfigTypes>::Response;
         }
 
         #[derive(serde::Serialize, ts_rs::TS)]
@@ -228,10 +263,10 @@ macro_rules! define_endpoint {
             pub method: $crate::contract::HttpMethod,
             #[ts(type = $ts_path_type)]
             pub path: String,
-            pub path_request: $path_req_ty,
-            pub body_request: $body_req_ty,
-            pub query_request: $query_req_ty,
-            pub responses: $resp_ty,
+            pub path_request: <$config_type as $crate::contract::EndpointConfigTypes>::PathRequest,
+            pub body_request: <$config_type as $crate::contract::EndpointConfigTypes>::BodyRequest,
+            pub query_request: <$config_type as $crate::contract::EndpointConfigTypes>::QueryRequest,
+            pub responses: <$config_type as $crate::contract::EndpointConfigTypes>::Response,
         }
 
         impl Default for $def_name {
@@ -239,10 +274,10 @@ macro_rules! define_endpoint {
                 Self {
                     method: $crate::contract::HttpMethod::$method,
                     path: $path.to_string(),
-                    path_request: <$path_req_ty>::default(),
-                    body_request: <$body_req_ty>::default(),
-                    query_request: <$query_req_ty>::default(),
-                    responses: <$resp_ty>::default(),
+                    path_request: <<$config_type as $crate::contract::EndpointConfigTypes>::PathRequest>::default(),
+                    body_request: <<$config_type as $crate::contract::EndpointConfigTypes>::BodyRequest>::default(),
+                    query_request: <<$config_type as $crate::contract::EndpointConfigTypes>::QueryRequest>::default(),
+                    responses: <<$config_type as $crate::contract::EndpointConfigTypes>::Response>::default(),
                 }
             }
         }
