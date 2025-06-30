@@ -5,7 +5,7 @@ use rmcp::model::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tracing::{debug, error, warn};
+use tracing::{debug, error};
 
 pub fn handle_mcp_request(service: &McpService, request: Value) -> Value {
     debug!("[MCP] Received request: {}.", request);
@@ -91,7 +91,7 @@ fn parse_request<T: for<'a> Deserialize<'a>>(request: Value) -> Result<T, Value>
     let json = serde_json::from_value::<T>(request);
 
     if json.is_err() {
-        warn!("[MCP] Failed to parse request: {}.", json.err().unwrap());
+        error!("[MCP] Failed to parse request: {}.", json.err().unwrap());
 
         let message: JsonRpcMessage = Message::Error(
             ErrorData::new(
