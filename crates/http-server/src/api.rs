@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
 use chrono::{DateTime, Utc};
+use ts_rs::TS;
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
+#[ts(export, export_to = "api.ts")]
 pub struct ServerInfoResponse {
     pub port: u16,
 }
@@ -11,12 +13,14 @@ pub struct StatusResponse {
     pub status: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
+#[ts(export, export_to = "api.ts")]
 pub struct IndexingProgressResponse {
     pub message: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, TS)]
+#[ts(export, export_to = "api.ts")]
 pub struct IndexRequest {
     pub workspace_folder: String,
 }
@@ -32,7 +36,8 @@ pub struct DeleteWorkspaceRequest {
     pub workspace_folder: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
+#[ts(export, export_to = "api.ts")]
 pub struct ProjectResponse {
     pub project_path: String,
     pub project_hash: String,
@@ -43,7 +48,8 @@ pub struct ProjectResponse {
     pub parquet_directory: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, TS)]
+#[ts(export, export_to = "api.ts")]
 pub struct WorkspaceFolderResponse {
     pub workspace_folder_path: String,
     pub data_directory_name: String,

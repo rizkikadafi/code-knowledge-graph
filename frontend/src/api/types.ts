@@ -1,3 +1,6 @@
+import { type ProjectResponse, type WorkspaceFolderResponse } from '../../../crates/http-server/bindings/api'
+export type { ProjectResponse, WorkspaceFolderResponse }
+
 export interface ServerInfo {
   port: number
 }
@@ -32,25 +35,6 @@ export interface DeleteWorkspaceRequest {
 export interface DeleteWorkspaceResponse {
   success: boolean
   message: string
-}
-
-export interface ProjectResponse {
-  project_path: string
-  project_hash: string
-  status: string
-  last_indexed_at: string | null
-  error_message: string | null
-  database_path: string
-  parquet_directory: string
-}
-
-export interface WorkspaceFolderResponse {
-  workspace_folder_path: string
-  data_directory_name: string
-  status: string
-  last_indexed_at: string | null
-  project_count: number
-  projects: ProjectResponse[]
 }
 
 export interface WorkspaceListResponse {

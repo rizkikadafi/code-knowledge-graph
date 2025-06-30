@@ -24,6 +24,7 @@ rust-embed = { workspace = true }
 tracing-subscriber = { workspace = true }
 chrono = { workspace = true }
 tower = { workspace = true }
+ts-rs = { workspace = true, features = ["chrono-impl", "serde-compat"]}
 
 [[bin]]
 name = "dev"
