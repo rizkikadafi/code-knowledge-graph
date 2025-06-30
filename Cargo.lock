@@ -1361,6 +1361,7 @@ dependencies = [
  "gitalisk-core",
  "kuzu",
  "log",
+ "notify",
  "num_cpus",
  "parquet",
  "parser-core",

@@ -1,5 +1,62 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use tempfile::TempDir;
+use crate::project::source::GitaliskFileSource;
+use crate::indexer::{IndexingConfig, RepositoryIndexer};
+
+
+/// Helper function to create a temporary git repository by copying existing fixture files
+fn create_test_repository() -> TempDir {
+    let temp_dir = TempDir::new().expect("Failed to create temp directory");
+    let repo_path = temp_dir.path();
+
+    // Create .git directory to make it look like a git repo
+    fs::create_dir_all(repo_path.join(".git")).expect("Failed to create .git directory");
+    fs::write(
+        repo_path.join(".git/config"),
+        "[core]\n    repositoryformatversion = 0\n",
+    )
+    .expect("Failed to write git config");
+
+    // Copy fixture files from the existing fixtures directory
+    let fixtures_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join("fixtures/test-repo");
+
+    copy_dir_all(&fixtures_path, repo_path).expect("Failed to copy fixture files");
+
+    temp_dir
+}
+
+/// Recursively copy a directory and all its contents
+fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
+    if !dst.exists() {
+        fs::create_dir_all(dst)?;
+    }
+
+    for entry in fs::read_dir(src)? {
+        let entry = entry?;
+        let src_path = entry.path();
+        let dst_path = dst.join(entry.file_name());
+
+        if src_path.is_dir() {
+            copy_dir_all(&src_path, &dst_path)?;
+        } else {
+            fs::copy(&src_path, &dst_path)?;
+        }
+    }
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
+    use crate::project::source::FileSource;
+
+    use super::*;
     use ego_tree::Tree;
     use gitalisk_core::{CoreGitaliskRepository, repository::gitalisk_repository::IterFileOptions};
     use std::path::Path;
@@ -64,33 +121,39 @@ mod tests {
         }
     }
 
+
     #[test]
     fn test_local_tree_print() {
-        // let start_path: &Path = Path::new("../../../gdk/gitlab");
-        let start_path: &Path = Path::new("../../fixtures/test-repo");
-        let absolute_path = start_path.canonicalize().unwrap();
-        println!("Processing repository at: {}", absolute_path.to_string_lossy());
+        let temp_repo = create_test_repository();
+        let repo_path = temp_repo.path().to_str().unwrap();
+    
+        // Create a gitalisk repository wrapper
+        let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), repo_path.to_string());
 
-        let start = Instant::now();
-        // let repo = CoreGitaliskRepository::new(absolute_path.to_string_lossy().to_string(), "".to_string());
-        let repo = CoreGitaliskRepository::new(absolute_path.to_string_lossy().to_string(), "".to_string());
+        let indexing_config = IndexingConfig {
+            worker_threads: 1,
+            max_file_size: 5_000_000,
+            respect_gitignore: false,
+        };
+    
+        // Create our RepositoryIndexer wrapper
+        let files = GitaliskFileSource::new(gitalisk_repo).get_files(&indexing_config);
 
-        let files = repo.get_repo_files(IterFileOptions {
-            include_ignored: false,
-            include_hidden: false,
+        // strip repo path from files
+        let files = files.map(|mut files| {
+            for file in &mut files {
+                file.path = file.path.strip_prefix(repo_path).unwrap().to_path_buf();
+            }
+            files
         });
-        
-        if let Ok(files) = files {
-            let elapsed = start.elapsed();
-            println!("Time taken for collection: {:?}", elapsed);
-            println!("Number of files: {}", files.len());
 
-            let tree_start = Instant::now();
+        if let Ok(files) = files {
             let tree = build_tree(&files);
-            println!("Time taken for tree building: {:?}", tree_start.elapsed());
-            
-            // println!("\nFile Tree Structure:");
             print_tree(&tree, tree.root().id(), 0);
+            for file in files {
+                println!("{}", file.path.display());
+            }
         }
+
     }
 }

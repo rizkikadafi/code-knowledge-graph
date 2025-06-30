@@ -29,10 +29,6 @@ use workspace_manager::WorkspaceManager;
 use workspace_manager::manifest::Status;
 
 mod api;
-mod difftree;
-
-#[cfg(test)]
-mod tests;
 
 pub static WORKSPACE_MANAGER: Lazy<WorkspaceManager> =
     Lazy::new(|| WorkspaceManager::new_system_default().unwrap());

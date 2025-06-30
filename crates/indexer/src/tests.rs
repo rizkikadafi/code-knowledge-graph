@@ -12,6 +12,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use tempfile::TempDir;
+use notify::{Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use notify::event::{CreateKind, DataChange, ModifyKind, RemoveKind, RenameMode};
+use std::sync::mpsc;
+use std::time::Duration;
+use crate::project::source::FileSource;
+use std::collections::HashSet;
 
 fn init_test_workspace_with_repo(workspace_path: &Path, repo_name: &str) -> PathBuf {
     let repo_path = workspace_path.join(repo_name);
@@ -168,6 +174,248 @@ fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
     }
 
     Ok(())
+}
+
+fn create_test_file_watcher() -> (RecommendedWatcher, mpsc::Receiver<Result<notify::Event, notify::Error>>) {
+    let (tx, rx) = mpsc::channel();
+    let watcher = RecommendedWatcher::new(move |res| {
+        tx.send(res).unwrap();
+    }, Config::default()).unwrap();
+    (watcher, rx)
+}
+
+/// Find the highest common ancestor directory from a set of paths
+fn find_highest_common_ancestor(paths: &HashSet<&str>, repo_path: &Path) -> Option<String> {
+    if paths.is_empty() {
+        return None;
+    }
+
+    // Convert all paths to their components, stripping repo_path first
+    let path_components: Vec<Vec<&str>> = paths
+        .iter()
+        .filter_map(|path| {
+            Path::new(path.trim())
+                .strip_prefix(repo_path)
+                .ok()
+                .map(|rel_path| {
+                    rel_path
+                        .components()
+                        .filter_map(|comp| match comp {
+                            std::path::Component::Normal(s) => Some(s.to_str().unwrap()),
+                            _ => None
+                        })
+                        .collect()
+                })
+        })
+        .collect();
+
+    if path_components.is_empty() {
+        return None;
+    }
+
+    // Find the shortest path length to avoid index out of bounds
+    let min_length = path_components
+        .iter()
+        .map(|components| components.len())
+        .min()
+        .unwrap_or(0);
+
+    // Compare components at each level
+    let mut common_components = Vec::new();
+    'outer: for i in 0..min_length {
+        let first_component = path_components[0][i];
+        for components in path_components.iter().skip(1) {
+            if components[i] != first_component {
+                break 'outer;
+            }
+        }
+        common_components.push(first_component);
+    }
+
+    if common_components.is_empty() {
+        None
+    } else {
+        Some(common_components.join("/"))
+    }
+}
+
+#[test]
+fn test_multiple_file_changes() {
+    println!("\n🧪 === MULTIPLE FILE CHANGES TEST ===");
+    
+    // Create temporary directory and test repo
+    let temp_dir = TempDir::new().expect("Failed to create temp directory");
+    let repo_path = init_test_workspace_with_repo(temp_dir.path(), "test-repo");
+
+    // Create a gitalisk repository wrapper
+    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string_lossy().to_string(), temp_dir.path().to_string_lossy().to_string());
+
+    let indexing_config = IndexingConfig {
+        worker_threads: 1,
+        max_file_size: 5_000_000,
+        respect_gitignore: true,
+        
+    };
+    
+    // Create file watcher
+    let (mut watcher, rx) = create_test_file_watcher();
+    watcher.watch(&repo_path, RecursiveMode::Recursive)
+        .expect("Failed to start watching repository");
+    
+    std::thread::sleep(Duration::from_millis(200));
+    
+    println!("🔧 Making multiple individual file changes...");
+    
+    // Make individual changes with delays to see separate events
+    let changes: Vec<(&str, Box<dyn Fn()>)> = vec![
+        ("Create new config file", Box::new({
+            let repo_path = repo_path.clone();
+            move || {
+                let config_path = repo_path.join("config.rb");
+                std::fs::write(config_path, "# New config file\nmodule Config\nend").unwrap();
+            }
+        })),
+        ("Modify existing file 1", Box::new({
+            let repo_path = repo_path.clone();
+            move || {
+                let base_model_path = repo_path.join("app/models/base_model.rb");
+                let content = std::fs::read_to_string(&base_model_path).unwrap();
+                std::fs::write(base_model_path, format!("{}\n# Added comment", content)).unwrap();
+            }
+        })),
+        ("Move file to new location", Box::new({
+            let repo_path = repo_path.clone();
+            move || {
+                let old_path = repo_path.join("app/models/user_model.rb");
+                let new_path = repo_path.join("lib/models/user_model.rb");
+                std::fs::create_dir_all(repo_path.join("lib/models")).unwrap();
+                std::fs::rename(old_path, new_path).unwrap();
+            }
+        })),
+        ("Create another new file", Box::new({
+            let repo_path = repo_path.clone();
+            move || {
+                let helper_path = repo_path.join("lib/helper.rb");
+                std::fs::write(helper_path, "# Helper module\nmodule Helper\n  def self.help\n    'helping'\n  end\nend").unwrap();
+            }
+        })),
+        ("Move directory with files", Box::new({
+            let repo_path = repo_path.clone();
+            move || {
+                let old_dir = repo_path.join("lib/authentication");
+                let new_dir = repo_path.join("app/auth");
+                std::fs::create_dir_all(repo_path.join("app/auth")).unwrap();
+                
+                // Move each file in the directory
+                let files = vec!["providers.rb", "tokens.rb"];
+                for file in files {
+                    let old_file = old_dir.join(file);
+                    let new_file = new_dir.join(file);
+                    std::fs::rename(old_file, new_file).unwrap();
+                }
+                
+                // Remove old directory after moving files
+                std::fs::remove_dir_all(old_dir).unwrap();
+            }
+        })),
+        ("Modify moved file", Box::new({
+            let repo_path = repo_path.clone();
+            move || {
+                let moved_model_path = repo_path.join("lib/models/user_model.rb");
+                let content = std::fs::read_to_string(&moved_model_path).unwrap();
+                std::fs::write(moved_model_path, format!("{}\n  # Another added method\n  def updated_at\n    Time.now\n  end", content)).unwrap();
+            }
+        })),
+        ("Delete file", Box::new({
+            let repo_path = repo_path.clone();
+            move || {
+                let file_path = repo_path.join("lib/helper.rb");
+                std::fs::remove_file(file_path).unwrap();
+            }
+        })),
+    ];
+    
+    let mut all_detected_changes = Vec::new();
+    
+    for (description, change_fn) in changes {
+        println!("  📝 {}", description);
+        change_fn();
+        
+        // Wait a bit and collect events for this change
+        std::thread::sleep(Duration::from_millis(300));
+        
+        let mut change_events = Vec::new();
+        let change_start = std::time::Instant::now();
+        
+        while change_start.elapsed() < Duration::from_millis(500) {
+            match rx.try_recv() {
+                Ok(Ok(event)) => {
+                    for path in &event.paths {
+                        if let Some(extension) = path.extension() {
+                            let ext = extension.to_string_lossy().to_lowercase();
+                            if matches!(ext.as_str(), "rb") {
+                                let relative_path = path.strip_prefix(&repo_path)
+                                    .unwrap_or(path)
+                                    .display()
+                                    .to_string();
+
+                                println!("relative_path: {:?}", relative_path);
+
+                                println!("event: {:?}", event);
+                                
+                                let event_type = match event.kind {
+                                    EventKind::Create(CreateKind::File) => "CREATE_FILE",
+                                    EventKind::Create(CreateKind::Folder) => "CREATE_DIR",
+                                    EventKind::Modify(_) => "MODIFY_FILE",
+                                    // EventKind::Modify(ModifyKind::Name(RenameMode::From)) => "RENAME_FROM",
+                                    // EventKind::Modify(ModifyKind::Name(RenameMode::To)) => "RENAME_TO",
+                                    // EventKind::Modify(ModifyKind::Data(DataChange::Any)) => "MODIFY_FILE",
+                                    EventKind::Remove(_) => "REMOVE_FILE",
+                                    // EventKind::Remove(RemoveKind::Folder) => "REMOVE_DIR",
+                                    _ => "OTHER",
+                                };
+                                
+                                let change_info = format!("{}: {}", event_type, relative_path);
+                                change_events.push(change_info.clone());
+                                println!("    👀 Detected: {}", change_info);
+                                println!("____________________________________________________");
+                            }
+                        }
+                    }
+                }
+                Ok(Err(e)) => {
+                    println!("    ❌ Error: {}", e);
+                }
+                Err(_) => {
+                    // No more events for now
+                    break;
+                }
+            }
+        }
+        
+        all_detected_changes.extend(change_events);
+    }
+    
+    for change in &all_detected_changes {
+        println!("  📄 {}", change);
+    }
+    
+    println!("\n✅ Multiple file changes test completed!");
+
+    let all_unique_paths = all_detected_changes.iter().map(|change| change.split(":").nth(1).unwrap()).collect::<HashSet<&str>>();
+    println!("all_unique_paths: {:?}", all_unique_paths);
+
+    // Find the highest common ancestor directory
+    let highest_ancestor = find_highest_common_ancestor(&all_unique_paths, &repo_path);
+    println!("Highest common ancestor directory: {:?}", highest_ancestor);
+    println!("repo_path: {:?}", repo_path);
+
+    let file_source = GitaliskFileSource::new(gitalisk_repo);
+    let files = file_source.get_files(&indexing_config).expect("Failed to get files");
+    for file in files {
+        println!("  📄 {}", file.path.display());
+    }
+    
 }
 
 fn setup_end_to_end_kuzu(temp_repo: &TempDir) {
