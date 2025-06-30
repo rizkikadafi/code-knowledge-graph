@@ -20,8 +20,9 @@ use std::time::{Duration, Instant};
 
 // Simplified imports - file processing is now handled by the File module
 use crate::analysis::{AnalysisService, GraphData};
+use crate::database::types::{DefinitionNodeFromKuzu, DirectoryNodeFromKuzu, FileNodeFromKuzu};
 
-use kuzu::{Database, SystemConfig};
+use kuzu::{Database, SystemConfig, Value};
 use crate::database::{DatabaseConfig, KuzuConnection, SchemaManager};
 use crate::parsing::processor::process_file_info;
 use crate::project::source::FileSource;
@@ -441,15 +442,7 @@ impl RepositoryIndexer {
         database_path: &str,
         output_path: &str,
     ) -> Result<RepositoryReindexingResult, String> {
-        // // // Step 1: Discover files
-        // // self.discover_files(config)?;
-
-        // let files = file_source
-        // .get_files(config)
-        // .map_err(|e| format!("Failed to get files: {e}"))?;
-
-        println!("file_changes: {:?}", file_changes);
-
+        
         if !file_changes.has_changes() {
             warn!("No files to process in repository: {}", self.name);
             return Ok(RepositoryReindexingResult {
@@ -463,44 +456,7 @@ impl RepositoryIndexer {
             });
         }
 
-        // // Create a gitalisk repository wrapper
-        // let gitalisk_repo = CoreGitaliskRepository::new(self.path.to_string(), self.path.to_string());
-
-        // // Create our RepositoryIndexer wrapper
-        // let file_source = GitaliskFileSource::new(gitalisk_repo);
-
-        // let status = self.gitalisk_repo.get_status().map_err(|e| e.to_string())?;
-
-        // // Deleted includes: deleted, deleted (w/o --cached)
-        // let workspace_path = Path::new(&self.gitalisk_repo.workspace_path);
-
-        // let deleted_file_paths = status
-        //     .iter()
-        //     .filter(|file| {
-        //         file.status.index == StatusCode::Deleted || file.status.worktree == StatusCode::Deleted
-        //     })
-        //     .map(|file| {
-        //         let full_path = workspace_path.join(&file.path);
-        //         full_path.strip_prefix(workspace_path)
-        //             .unwrap_or(&full_path)
-        //             .to_string_lossy()
-        //             .replace('\\', "/")
-        //     })
-        //     .collect::<Vec<_>>();
-
-        // // get the files that are in both (Note: this doesn't account for deleted files, which will be handled separately)
-        // let files_in_both = self
-        //     .files
-        //     .iter()
-        //     .filter(|file| {
-        //         status
-        //             .iter()
-        //             .any(|status| status.path == file.path.to_string_lossy().to_string())
-        //     })
-        //     .cloned()
-        //     .collect::<Vec<_>>();
-
-          // Run the full processing pipeline
+        // Run the full processing pipeline
         let file_source = ChangesFileSource::new(&file_changes, self.path.clone());
         let result = self.process_files_full(file_source, &config, output_path)
             .expect("Failed to process repository");
@@ -528,16 +484,50 @@ impl RepositoryIndexer {
 
         let reindexing_queries = file_changes.to_kuzu_queries(&self.path);
 
-        Ok(RepositoryReindexingResult {
-            repository_name: self.name.clone(),
-            repository_path: self.path.clone(),
-            file_results: result.file_results,
-            total_files_processed: result.total_files_processed,
-            total_files_skipped: result.total_files_skipped,
-            database_path: Some(database_path.to_string()),
-            database_loaded: true,
-        })
-        
+        // Delete definitions, files, and dirs that are no longer in the repo
+        connection.query(&reindexing_queries.delete_definitions_query).expect("Failed to delete definitions");
+        connection.query(&reindexing_queries.delete_files_query).expect("Failed to delete files");
+        connection.query(&reindexing_queries.delete_dirs_query).expect("Failed to delete dirs");
+
+        // Get definition nodes from modified files
+        let definitions = connection.query(&reindexing_queries.get_definition_nodes_query)
+            .expect("Failed to get definitions")
+            .map(|row| {
+                if let Some(val) = row.first() {
+                    Some(DefinitionNodeFromKuzu::from_kuzu_node(val))
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
+
+        // Get file nodes from modified files
+        let files = connection.query(&reindexing_queries.get_file_nodes_query)
+            .expect("Failed to get files")
+            .map(|row| {
+                if let Some(val) = row.first() {
+                    Some(FileNodeFromKuzu::from_kuzu_node(val))
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
+
+        // Get directory nodes from modified files
+        let dirs = connection.query(&reindexing_queries.get_directory_nodes_query)
+            .expect("Failed to get dirs")
+            .map(|row| {
+                if let Some(val) = row.first() {
+                    Some(DirectoryNodeFromKuzu::from_kuzu_node(val))
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
+
+        println!("definitions: {:?}", definitions);
+        println!("files: {:?}", files);
+        println!("dirs: {:?}", dirs);
 
         // // Build the file paths condition for the query
         // let file_paths: Vec<String> = files_in_both
@@ -758,15 +748,15 @@ impl RepositoryIndexer {
         //     println!("definition_count_after: {:?}", definition_count_after);
         // }
 
-        // Ok(RepositoryReindexingResult {
-        //     repository_name: self.name.clone(),
-        //     repository_path: self.gitalisk_repo.path.clone(),
-        //     database_path: database_path.map(|s| s.to_string()),
-        //     database_loaded: false,
-        //     file_results: Vec::new(),
-        //     total_files_processed: 0,
-        //     total_files_skipped: 0,
-        // })
+        Ok(RepositoryReindexingResult {
+            repository_name: self.name.clone(),
+            repository_path: self.path.clone(),
+            file_results: result.file_results,
+            total_files_processed: result.total_files_processed,
+            total_files_skipped: result.total_files_skipped,
+            database_path: Some(database_path.to_string()),
+            database_loaded: true,
+        })
     }
 
     /// Load Parquet data into Kuzu database
