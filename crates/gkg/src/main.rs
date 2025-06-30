@@ -5,7 +5,7 @@ use anyhow::Result;
 use home::home_dir;
 use indexer::runner::run_client_indexer;
 use logging::LogMode;
-use mcp::configuration::add_local_http_server_to_mcp_config;
+// use mcp::configuration::add_local_http_server_to_mcp_config;
 use serde::{Deserialize, Serialize};
 use single_instance::SingleInstance;
 use std::io::{Read, Write};
@@ -101,7 +101,7 @@ async fn main() -> anyhow::Result<()> {
                 write!(file, "{port}")?;
 
                 if let Some(mcp_config_path) = register_mcp {
-                    add_local_http_server_to_mcp_config(mcp_config_path, port)?;
+                    // add_local_http_server_to_mcp_config(mcp_config_path, port)?;
                 }
 
                 let server_info = ServerInfo { port };
@@ -116,7 +116,7 @@ async fn main() -> anyhow::Result<()> {
                 http_server::run(port).await
             } else if let Some(port) = is_server_running()? {
                 if let Some(mcp_config_path) = register_mcp {
-                    add_local_http_server_to_mcp_config(mcp_config_path, port)?;
+                    // add_local_http_server_to_mcp_config(mcp_config_path, port)?;
                 }
 
                 let server_info = ServerInfo { port };
