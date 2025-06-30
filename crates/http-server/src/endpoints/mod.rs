@@ -1,4 +1,4 @@
-pub mod mcp;
-pub mod root;
+pub mod info;
 pub mod shared;
 pub mod workspace_index;
+pub mod mcp;
