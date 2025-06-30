@@ -1,6 +1,6 @@
+use gitalisk_core::repository::gitalisk_repository::{FileStatusInfo, StatusCode};
 use std::collections::HashSet;
 use std::path::Path;
-use gitalisk_core::repository::gitalisk_repository::{FileStatusInfo, StatusCode};
 
 #[derive(Debug, Clone)]
 pub struct FileChanges {
@@ -40,7 +40,7 @@ fn find_highest_common_ancestor(paths: &HashSet<&str>, repo_path: &Path) -> Opti
                         .components()
                         .filter_map(|comp| match comp {
                             std::path::Component::Normal(s) => Some(s.to_str().unwrap()),
-                            _ => None
+                            _ => None,
                         })
                         .collect()
                 })
@@ -77,14 +77,11 @@ fn find_highest_common_ancestor(paths: &HashSet<&str>, repo_path: &Path) -> Opti
     }
 }
 
-
 fn is_dir(path: &str) -> bool {
     path.ends_with('/') || path.split('/').last().map_or(false, |s| !s.contains('.'))
 }
 
-
 impl FileChanges {
-
     pub fn from_git_status(git_status: Vec<FileStatusInfo>) -> Self {
         let mut changed_files = HashSet::new();
         let mut deleted_files = HashSet::new();
@@ -95,17 +92,23 @@ impl FileChanges {
             let path = status.path;
             let is_dir = is_dir(&path);
 
-            if status.status.index == StatusCode::Deleted || status.status.worktree == StatusCode::Deleted {
+            if status.status.index == StatusCode::Deleted
+                || status.status.worktree == StatusCode::Deleted
+            {
                 match is_dir {
                     true => deleted_dirs.insert(path),
                     false => deleted_files.insert(path),
                 };
-            } else if status.status.index == StatusCode::Added || status.status.worktree == StatusCode::Added {
+            } else if status.status.index == StatusCode::Added
+                || status.status.worktree == StatusCode::Added
+            {
                 match is_dir {
                     true => changed_dirs.insert(path),
                     false => changed_files.insert(path),
                 };
-            } else if status.status.index == StatusCode::Modified || status.status.worktree == StatusCode::Modified {
+            } else if status.status.index == StatusCode::Modified
+                || status.status.worktree == StatusCode::Modified
+            {
                 match is_dir {
                     true => changed_dirs.insert(path),
                     false => changed_files.insert(path),
@@ -113,7 +116,12 @@ impl FileChanges {
             }
         }
 
-        Self { changed_files, deleted_files, changed_dirs, deleted_dirs }
+        Self {
+            changed_files,
+            deleted_files,
+            changed_dirs,
+            deleted_dirs,
+        }
     }
 
     pub fn from_watched_files(watched_files_paths: Vec<String>) -> Self {
@@ -140,11 +148,19 @@ impl FileChanges {
             }
         }
 
-        Self { changed_files, deleted_files, changed_dirs, deleted_dirs }
+        Self {
+            changed_files,
+            deleted_files,
+            changed_dirs,
+            deleted_dirs,
+        }
     }
 
     pub fn has_changes(&self) -> bool {
-        !self.changed_files.is_empty() || !self.deleted_files.is_empty() || !self.changed_dirs.is_empty() || !self.deleted_dirs.is_empty()
+        !self.changed_files.is_empty()
+            || !self.deleted_files.is_empty()
+            || !self.changed_dirs.is_empty()
+            || !self.deleted_dirs.is_empty()
     }
 
     pub fn pretty_print(&self) {
@@ -175,30 +191,104 @@ impl FileChanges {
     }
 
     pub fn to_kuzu_queries(&self, repo_path: &str) -> ReindexingKuzuQueries {
-        let deleted_files = self.deleted_files.iter().map(|p| Path::new(p).strip_prefix(&repo_path).unwrap_or(Path::new(p)).to_string_lossy().to_string()).collect::<Vec<_>>();
-        let deleted_dirs = self.deleted_dirs.iter().map(|p| Path::new(p).strip_prefix(&repo_path).unwrap_or(Path::new(p)).to_string_lossy().to_string()).collect::<Vec<_>>();
-        let changed_files = self.changed_files.iter().map(|p| Path::new(p).strip_prefix(&repo_path).unwrap_or(Path::new(p)).to_string_lossy().to_string()).collect::<Vec<_>>();
-        let changed_dirs = self.changed_dirs.iter().map(|p| Path::new(p).strip_prefix(&repo_path).unwrap_or(Path::new(p)).to_string_lossy().to_string()).collect::<Vec<_>>();
+        let deleted_files = self
+            .deleted_files
+            .iter()
+            .map(|p| {
+                Path::new(p)
+                    .strip_prefix(&repo_path)
+                    .unwrap_or(Path::new(p))
+                    .to_string_lossy()
+                    .to_string()
+            })
+            .collect::<Vec<_>>();
+        let deleted_dirs = self
+            .deleted_dirs
+            .iter()
+            .map(|p| {
+                Path::new(p)
+                    .strip_prefix(&repo_path)
+                    .unwrap_or(Path::new(p))
+                    .to_string_lossy()
+                    .to_string()
+            })
+            .collect::<Vec<_>>();
+        let changed_files = self
+            .changed_files
+            .iter()
+            .map(|p| {
+                Path::new(p)
+                    .strip_prefix(&repo_path)
+                    .unwrap_or(Path::new(p))
+                    .to_string_lossy()
+                    .to_string()
+            })
+            .collect::<Vec<_>>();
+        let changed_dirs = self
+            .changed_dirs
+            .iter()
+            .map(|p| {
+                Path::new(p)
+                    .strip_prefix(&repo_path)
+                    .unwrap_or(Path::new(p))
+                    .to_string_lossy()
+                    .to_string()
+            })
+            .collect::<Vec<_>>();
 
         // Delete definitions + files
-        let deleted_files_str = deleted_files.iter().map(|path| format!("'{}'", path)).collect::<Vec<_>>().join(", ");
-        let delete_definitions_query = format!("MATCH (n:DefinitionNode) WHERE n.primary_file_path IN [{}] DETACH DELETE n", deleted_files_str);
-        let delete_files_query = format!("MATCH (n:FileNode) WHERE n.path IN [{}] DETACH DELETE n", deleted_files_str);
+        let deleted_files_str = deleted_files
+            .iter()
+            .map(|path| format!("'{}'", path))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let delete_definitions_query = format!(
+            "MATCH (n:DefinitionNode) WHERE n.primary_file_path IN [{}] DETACH DELETE n",
+            deleted_files_str
+        );
+        let delete_files_query = format!(
+            "MATCH (n:FileNode) WHERE n.path IN [{}] DETACH DELETE n",
+            deleted_files_str
+        );
 
         // Delete dirs
-        let deleted_dirs_str = deleted_dirs.iter().map(|path| format!("'{}'", path)).collect::<Vec<_>>().join(", ");
-        let delete_dirs_query = format!("MATCH (n:DirectoryNode) WHERE n.path IN [{}] DETACH DELETE n", deleted_dirs_str);
+        let deleted_dirs_str = deleted_dirs
+            .iter()
+            .map(|path| format!("'{}'", path))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let delete_dirs_query = format!(
+            "MATCH (n:DirectoryNode) WHERE n.path IN [{}] DETACH DELETE n",
+            deleted_dirs_str
+        );
 
         // Get definition nodes
-        let changed_files_str = changed_files.iter().map(|path| format!("'{}'", path)).collect::<Vec<_>>().join(", ");
-        let get_definition_nodes_query = format!("MATCH (n:DefinitionNode) WHERE n.primary_file_path IN [{}] RETURN n", changed_files_str);
+        let changed_files_str = changed_files
+            .iter()
+            .map(|path| format!("'{}'", path))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let get_definition_nodes_query = format!(
+            "MATCH (n:DefinitionNode) WHERE n.primary_file_path IN [{}] RETURN n",
+            changed_files_str
+        );
 
         // Get file nodes
-        let get_file_nodes_query = format!("MATCH (n:FileNode) WHERE n.path IN [{}] RETURN n", changed_files_str);
+        let get_file_nodes_query = format!(
+            "MATCH (n:FileNode) WHERE n.path IN [{}] RETURN n",
+            changed_files_str
+        );
 
         // Get directory nodes
-        let changed_dirs_str = changed_dirs.iter().map(|path| format!("'{}'", path)).collect::<Vec<_>>().join(", ");
-        let get_directory_nodes_query = format!("MATCH (n:DirectoryNode) WHERE n.path IN [{}] RETURN n", changed_dirs_str);
+        let changed_dirs_str = changed_dirs
+            .iter()
+            .map(|path| format!("'{}'", path))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let get_directory_nodes_query = format!(
+            "MATCH (n:DirectoryNode) WHERE n.path IN [{}] RETURN n",
+            changed_dirs_str
+        );
 
         return ReindexingKuzuQueries {
             get_definition_nodes_query,
@@ -206,7 +296,7 @@ impl FileChanges {
             get_directory_nodes_query,
             delete_definitions_query,
             delete_files_query,
-            delete_dirs_query
+            delete_dirs_query,
         };
     }
 }

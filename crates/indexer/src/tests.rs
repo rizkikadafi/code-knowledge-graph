@@ -18,10 +18,10 @@ use tempfile::TempDir;
 use std::time::Duration;
 // use crate::project::source::FileSource;
 // use std::collections::{HashSet, HashMap};
-use watchexec::Watchexec;
-use miette::Result;
-use watchexec_events::{Event, Priority};
 use crate::parsing::changes::FileChanges;
+use miette::Result;
+use watchexec::Watchexec;
+use watchexec_events::{Event, Priority};
 
 /// Helper function to strip /private prefix from paths if it exists
 fn strip_private_prefix(path: &Path) -> &Path {
@@ -187,7 +187,7 @@ fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
 
 async fn simulate_watchexec_file_changes(repo_path: &Path) -> miette::Result<Vec<String>> {
     println!("\n=== MULTIPLE FILE CHANGES TEST WITH WATCHEXEC ===");
-    
+
     // Track if we've seen any events and collect them
     let collected_events = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Event>::new()));
     let events_seen = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -195,7 +195,7 @@ async fn simulate_watchexec_file_changes(repo_path: &Path) -> miette::Result<Vec
     let collected_events_clone = collected_events.clone();
 
     // Key insight: The action handler receives multiple types of events:
-    // 1. Initial startup/control events (empty tags)  
+    // 1. Initial startup/control events (empty tags)
     // 2. Real filesystem events (with Path tags)
     // We only want to quit after seeing real filesystem events.
     let wx = Watchexec::new(move |mut action| {
@@ -203,13 +203,13 @@ async fn simulate_watchexec_file_changes(repo_path: &Path) -> miette::Result<Vec
         let mut has_real_events = false;
         for event in action.events.iter() {
             println!("File event: {event:?}");
-            
+
             // Check if this event has actual file paths (real file events)
             if event.paths().next().is_some() {
                 println!("This event has file paths - marking as real event");
                 has_real_events = true;
                 events_seen_clone.store(true, std::sync::atomic::Ordering::Relaxed);
-                
+
                 // Collect the event for later processing
                 if let Ok(mut events) = collected_events_clone.lock() {
                     events.push(event.clone());
@@ -221,7 +221,11 @@ async fn simulate_watchexec_file_changes(repo_path: &Path) -> miette::Result<Vec
         }
 
         // Only quit if we've seen real file events or received an interrupt signal
-        if has_real_events || action.signals().any(|sig| sig == watchexec_signals::Signal::Interrupt) {
+        if has_real_events
+            || action
+                .signals()
+                .any(|sig| sig == watchexec_signals::Signal::Interrupt)
+        {
             println!("Quitting watchexec...");
             action.quit();
         } else {
@@ -247,15 +251,15 @@ async fn simulate_watchexec_file_changes(repo_path: &Path) -> miette::Result<Vec
     // Make comprehensive file changes to trigger real filesystem events
     println!("Making file changes...");
     let expected_changes = make_comprehensive_file_changes(&repo_path);
-    
-    println!("Expected {} file system operations to be detected", expected_changes.len());
+
+    println!(
+        "Expected {} file system operations to be detected",
+        expected_changes.len()
+    );
 
     // Add a timeout to prevent hanging forever (safety net)
     println!("Waiting for events (with 5s timeout)...");
-    let timeout_result = tokio::time::timeout(
-        tokio::time::Duration::from_secs(5),
-        main
-    ).await;
+    let timeout_result = tokio::time::timeout(tokio::time::Duration::from_secs(5), main).await;
 
     match timeout_result {
         Ok(result) => {
@@ -265,12 +269,15 @@ async fn simulate_watchexec_file_changes(repo_path: &Path) -> miette::Result<Vec
             println!("Timeout reached - sending quit signal");
             wx.send_event(
                 Event {
-                    tags: vec![watchexec_events::Tag::Signal(watchexec_signals::Signal::Interrupt)],
+                    tags: vec![watchexec_events::Tag::Signal(
+                        watchexec_signals::Signal::Interrupt,
+                    )],
                     metadata: std::collections::HashMap::new(),
-                }, 
-                Priority::Urgent
-            ).await?;
-            
+                },
+                Priority::Urgent,
+            )
+            .await?;
+
             // Give it a moment to process the quit
             tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
         }
@@ -280,18 +287,18 @@ async fn simulate_watchexec_file_changes(repo_path: &Path) -> miette::Result<Vec
     let events = collected_events.lock().unwrap();
     let event_count = events.len();
     let mut affected_files = std::collections::HashSet::new();
-    
+
     if events_seen.load(std::sync::atomic::Ordering::Relaxed) {
         println!("Successfully detected file events!");
         println!("Collected {} events for processing:", event_count);
-        
+
         // Analyze collected events by type
         let mut event_summary = std::collections::HashMap::new();
-        
+
         // Process each collected event
         for (i, event) in events.iter().enumerate() {
             println!("\n--- Event #{} ---", i + 1);
-            
+
             // Extract file paths from the event
             let paths: Vec<_> = event.paths().collect();
             for (path, file_type) in paths {
@@ -301,12 +308,12 @@ async fn simulate_watchexec_file_changes(repo_path: &Path) -> miette::Result<Vec
                     .unwrap_or(path.display().to_string());
                 println!("Path: {}", relative_path);
                 affected_files.insert(relative_path);
-                
+
                 if let Some(ft) = file_type {
                     println!("File type: {:?}", ft);
                 }
             }
-            
+
             // Extract event kinds and count them
             for tag in &event.tags {
                 match tag {
@@ -322,34 +329,33 @@ async fn simulate_watchexec_file_changes(repo_path: &Path) -> miette::Result<Vec
                 }
             }
         }
-        
+
         // Summary analysis
         // println!("\n=== EVENT ANALYSIS SUMMARY ===");
         // println!("Total events detected: {}", event_count);
         // println!("Expected file operations: {}", expected_changes.len());
         // println!("Unique files affected: {}", affected_files.len());
-        
+
         // println!("\nEvent types detected:");
         // for (kind, count) in &event_summary {
         //     println!("  {}: {} times", kind, count);
         // }
-        
+
         // println!("\nFiles affected:");
         // for file in &affected_files {
         //     println!("  {}", file);
         // }
-        
+
         // println!("\nExpected operations:");
         // for (operation, path) in &expected_changes {
         //     println!("  {}: {}", operation, path);
         // }
 
         // let reindexer_file_changes = FileChanges::from_watched_files(affected_files.iter().map(|s| s.to_string()).collect());
-
     } else {
         println!("No events were detected");
     }
-    
+
     Ok(affected_files.iter().map(|s| s.to_string()).collect())
 }
 
@@ -360,14 +366,14 @@ async fn test_full_reindexing_pipeline() {
     let repo_path = init_test_workspace_with_repo(temp_dir.path(), "test-repo");
     let repo_path_str = repo_path.to_str().unwrap();
 
-  
     // Create a gitalisk repository wrapper
-    let gitalisk_repo = CoreGitaliskRepository::new(repo_path_str.to_string(), repo_path_str.to_string());
+    let gitalisk_repo =
+        CoreGitaliskRepository::new(repo_path_str.to_string(), repo_path_str.to_string());
 
     // Create our RepositoryIndexer wrapper
     let mut indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path_str.to_string());
     let file_source: GitaliskFileSource = GitaliskFileSource::new(gitalisk_repo.clone());
-  
+
     // Configure indexing for Ruby files
     let config = IndexingConfig {
         worker_threads: 1, // Use single thread for deterministic testing
@@ -387,23 +393,34 @@ async fn test_full_reindexing_pipeline() {
         .expect("Failed to process repository");
 
     // Verify we have graph data and that the database path is set
-    assert!(indexing_result.graph_data.is_some(), "Should have graph data");
+    assert!(
+        indexing_result.graph_data.is_some(),
+        "Should have graph data"
+    );
     assert_eq!(*database_path, indexing_result.database_path.unwrap());
 
     // Open a database connection to verify the definition count
     let database =
-       Database::new(&database_path, SystemConfig::default()).expect("Failed to create database");
-    let connection = KuzuConnection::new(&database, database_path.clone())
-       .expect("Failed to create connection");
+        Database::new(&database_path, SystemConfig::default()).expect("Failed to create database");
+    let connection =
+        KuzuConnection::new(&database, database_path.clone()).expect("Failed to create connection");
 
     // file_paths: ["app/models/user_model.rb", "app/models/base_model.rb"]
-    let file_paths = vec!["app/models/user_model.rb".to_string(), "app/models/base_model.rb".to_string()];
+    let file_paths = vec![
+        "app/models/user_model.rb".to_string(),
+        "app/models/base_model.rb".to_string(),
+    ];
     let definition_count = connection.definition_count(&file_paths);
-    assert_eq!(definition_count, 33, "Should have 33 definitions after initial indexing (user_model.rb and base_model.rb)");
+    assert_eq!(
+        definition_count, 33,
+        "Should have 33 definitions after initial indexing (user_model.rb and base_model.rb)"
+    );
 
-    // Modify the test repo, we should optionally allow 
+    // Modify the test repo, we should optionally allow
     // modify_test_repo(temp_dir.path(), "test-repo").expect("Failed to modify test repo");
-    let affected_files = simulate_watchexec_file_changes(&repo_path).await.expect("Failed to simulate watchexec file changes");
+    let affected_files = simulate_watchexec_file_changes(&repo_path)
+        .await
+        .expect("Failed to simulate watchexec file changes");
     let reindexer_file_changes = FileChanges::from_watched_files(affected_files);
     reindexer_file_changes.pretty_print();
 
@@ -411,7 +428,9 @@ async fn test_full_reindexing_pipeline() {
     drop(connection);
     drop(database);
 
-    indexer.reindex_repository(reindexer_file_changes, &config, &database_path, output_path).expect("Failed to reindex repository");
+    indexer
+        .reindex_repository(reindexer_file_changes, &config, &database_path, output_path)
+        .expect("Failed to reindex repository");
 
     // // Run the full processing pipeline (to reindex the repo)
     // let _result = repository
@@ -1628,28 +1647,42 @@ fn test_parquet_file_structure() {
 /// Returns a vector of (description, relative_path) for each change made
 fn make_comprehensive_file_changes(repo_path: &Path) -> Vec<(String, String)> {
     let mut changes_made = Vec::new();
-    
+
     println!("Making comprehensive file changes...");
-    
+
     // 1. Create new config file
     {
         println!("  Creating new config file");
         let config_path = repo_path.join("config.rb");
-        std::fs::write(config_path, "# New config file\nmodule Config\n  VERSION = '1.0'\nend").unwrap();
+        std::fs::write(
+            config_path,
+            "# New config file\nmodule Config\n  VERSION = '1.0'\nend",
+        )
+        .unwrap();
         changes_made.push(("CREATE_FILE".to_string(), "config.rb".to_string()));
         std::thread::sleep(Duration::from_millis(100));
     }
-    
+
     // 2. Modify existing file
     {
         println!("  Modifying existing base_model.rb");
         let base_model_path = repo_path.join("app/models/base_model.rb");
         let content = std::fs::read_to_string(&base_model_path).unwrap();
-        std::fs::write(base_model_path, format!("{}\n  # Added timestamp method\n  def timestamp\n    Time.now\n  end", content)).unwrap();
-        changes_made.push(("MODIFY_FILE".to_string(), "app/models/base_model.rb".to_string()));
+        std::fs::write(
+            base_model_path,
+            format!(
+                "{}\n  # Added timestamp method\n  def timestamp\n    Time.now\n  end",
+                content
+            ),
+        )
+        .unwrap();
+        changes_made.push((
+            "MODIFY_FILE".to_string(),
+            "app/models/base_model.rb".to_string(),
+        ));
         std::thread::sleep(Duration::from_millis(100));
     }
-    
+
     // 3. Create a utility file
     {
         println!("  Creating utility file");
@@ -1665,10 +1698,13 @@ fn make_comprehensive_file_changes(repo_path: &Path) -> Vec<(String, String)> {
   end
 end"#;
         std::fs::write(utils_path, utils_content).unwrap();
-        changes_made.push(("CREATE_FILE".to_string(), "app/utils/string_utils.rb".to_string()));
+        changes_made.push((
+            "CREATE_FILE".to_string(),
+            "app/utils/string_utils.rb".to_string(),
+        ));
         std::thread::sleep(Duration::from_millis(100));
     }
-    
+
     // 4. Move file to new location
     {
         println!("  Moving user_model.rb to new location");
@@ -1676,36 +1712,46 @@ end"#;
         let new_path = repo_path.join("lib/models/user_model.rb");
         std::fs::create_dir_all(repo_path.join("lib/models")).unwrap();
         std::fs::rename(old_path, new_path).unwrap();
-        changes_made.push(("MOVE_FILE".to_string(), "app/models/user_model.rb -> lib/models/user_model.rb".to_string()));
+        changes_made.push((
+            "MOVE_FILE".to_string(),
+            "app/models/user_model.rb -> lib/models/user_model.rb".to_string(),
+        ));
         std::thread::sleep(Duration::from_millis(100));
     }
-    
+
     // 5. Create another new file
     {
         println!("  Creating helper file");
         let helper_path = repo_path.join("lib/helper.rb");
-        std::fs::write(helper_path, "# Helper module\nmodule Helper\n  def self.help\n    'helping'\n  end\nend").unwrap();
+        std::fs::write(
+            helper_path,
+            "# Helper module\nmodule Helper\n  def self.help\n    'helping'\n  end\nend",
+        )
+        .unwrap();
         changes_made.push(("CREATE_FILE".to_string(), "lib/helper.rb".to_string()));
         std::thread::sleep(Duration::from_millis(100));
     }
-    
+
     // 6. Move directory with files
     {
         println!("  Moving authentication directory");
         let old_dir = repo_path.join("lib/authentication");
         let new_dir = repo_path.join("app/auth");
         std::fs::create_dir_all(&new_dir).unwrap();
-        
+
         let files = vec!["providers.rb", "tokens.rb"];
         for file in files {
             let old_file = old_dir.join(file);
             let new_file = new_dir.join(file);
             if old_file.exists() {
                 std::fs::rename(old_file, new_file).unwrap();
-                changes_made.push(("MOVE_FILE".to_string(), format!("lib/authentication/{} -> app/auth/{}", file, file)));
+                changes_made.push((
+                    "MOVE_FILE".to_string(),
+                    format!("lib/authentication/{} -> app/auth/{}", file, file),
+                ));
             }
         }
-        
+
         // Remove old directory if empty
         if old_dir.exists() && std::fs::read_dir(&old_dir).unwrap().count() == 0 {
             std::fs::remove_dir(old_dir).unwrap();
@@ -1713,17 +1759,27 @@ end"#;
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    
+
     // 7. Modify moved file
     {
         println!("  Modifying moved user_model.rb");
         let moved_model_path = repo_path.join("lib/models/user_model.rb");
         let content = std::fs::read_to_string(&moved_model_path).unwrap();
-        std::fs::write(moved_model_path, format!("{}\n  # Another added method\n  def updated_at\n    Time.now\n  end", content)).unwrap();
-        changes_made.push(("MODIFY_FILE".to_string(), "lib/models/user_model.rb".to_string()));
+        std::fs::write(
+            moved_model_path,
+            format!(
+                "{}\n  # Another added method\n  def updated_at\n    Time.now\n  end",
+                content
+            ),
+        )
+        .unwrap();
+        changes_made.push((
+            "MODIFY_FILE".to_string(),
+            "lib/models/user_model.rb".to_string(),
+        ));
         std::thread::sleep(Duration::from_millis(100));
     }
-    
+
     // 8. Delete a file
     {
         println!("  Deleting helper file");
@@ -1734,7 +1790,7 @@ end"#;
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    
+
     println!("Completed {} file system operations", changes_made.len());
     changes_made
 }

@@ -22,12 +22,12 @@ use std::time::{Duration, Instant};
 use crate::analysis::{AnalysisService, GraphData};
 use crate::database::types::{DefinitionNodeFromKuzu, DirectoryNodeFromKuzu, FileNodeFromKuzu};
 
-use kuzu::{Database, SystemConfig, Value};
 use crate::database::{DatabaseConfig, KuzuConnection, SchemaManager};
 use crate::parsing::processor::process_file_info;
 use crate::project::source::FileSource;
 use crate::stats::IndexingStats;
 use crate::writer::{WriterResult, WriterService};
+use kuzu::{Database, SystemConfig, Value};
 
 use crate::database::utils::NodeIdGenerator;
 pub use crate::parsing::changes::FileChanges;
@@ -442,7 +442,6 @@ impl RepositoryIndexer {
         database_path: &str,
         output_path: &str,
     ) -> Result<RepositoryReindexingResult, String> {
-        
         if !file_changes.has_changes() {
             warn!("No files to process in repository: {}", self.name);
             return Ok(RepositoryReindexingResult {
@@ -458,7 +457,8 @@ impl RepositoryIndexer {
 
         // Run the full processing pipeline
         let file_source = ChangesFileSource::new(&file_changes, self.path.clone());
-        let result = self.process_files_full(file_source, &config, output_path)
+        let result = self
+            .process_files_full(file_source, &config, output_path)
             .expect("Failed to process repository");
 
         for file in &result.file_results {
@@ -466,8 +466,7 @@ impl RepositoryIndexer {
         }
 
         // Create analysis service
-        let analysis_service =
-            AnalysisService::new(self.name.clone(), self.path.clone());
+        let analysis_service = AnalysisService::new(self.name.clone(), self.path.clone());
 
         // Analyze the file processing results to create graph data
         let graph_data = analysis_service
@@ -485,12 +484,19 @@ impl RepositoryIndexer {
         let reindexing_queries = file_changes.to_kuzu_queries(&self.path);
 
         // Delete definitions, files, and dirs that are no longer in the repo
-        connection.query(&reindexing_queries.delete_definitions_query).expect("Failed to delete definitions");
-        connection.query(&reindexing_queries.delete_files_query).expect("Failed to delete files");
-        connection.query(&reindexing_queries.delete_dirs_query).expect("Failed to delete dirs");
+        connection
+            .query(&reindexing_queries.delete_definitions_query)
+            .expect("Failed to delete definitions");
+        connection
+            .query(&reindexing_queries.delete_files_query)
+            .expect("Failed to delete files");
+        connection
+            .query(&reindexing_queries.delete_dirs_query)
+            .expect("Failed to delete dirs");
 
         // Get definition nodes from modified files
-        let definitions = connection.query(&reindexing_queries.get_definition_nodes_query)
+        let definitions = connection
+            .query(&reindexing_queries.get_definition_nodes_query)
             .expect("Failed to get definitions")
             .map(|row| {
                 if let Some(val) = row.first() {
@@ -502,7 +508,8 @@ impl RepositoryIndexer {
             .collect::<Vec<_>>();
 
         // Get file nodes from modified files
-        let files = connection.query(&reindexing_queries.get_file_nodes_query)
+        let files = connection
+            .query(&reindexing_queries.get_file_nodes_query)
             .expect("Failed to get files")
             .map(|row| {
                 if let Some(val) = row.first() {
@@ -514,7 +521,8 @@ impl RepositoryIndexer {
             .collect::<Vec<_>>();
 
         // Get directory nodes from modified files
-        let dirs = connection.query(&reindexing_queries.get_directory_nodes_query)
+        let dirs = connection
+            .query(&reindexing_queries.get_directory_nodes_query)
             .expect("Failed to get dirs")
             .map(|row| {
                 if let Some(val) = row.first() {

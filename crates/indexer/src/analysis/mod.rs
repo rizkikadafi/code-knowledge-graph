@@ -37,9 +37,21 @@ impl std::fmt::Display for GraphData {
         writeln!(f, "  Files: {}", self.file_nodes.len())?;
         writeln!(f, "  Definitions: {}", self.definition_nodes.len())?;
         writeln!(f, "\nRelationships:")?;
-        writeln!(f, "  Directory relationships: {}", self.directory_relationships.len())?;
-        writeln!(f, "  File-definition relationships: {}", self.file_definition_relationships.len())?;
-        writeln!(f, "  Definition-definition relationships: {}", self.definition_relationships.len())?;
+        writeln!(
+            f,
+            "  Directory relationships: {}",
+            self.directory_relationships.len()
+        )?;
+        writeln!(
+            f,
+            "  File-definition relationships: {}",
+            self.file_definition_relationships.len()
+        )?;
+        writeln!(
+            f,
+            "  Definition-definition relationships: {}",
+            self.definition_relationships.len()
+        )?;
         Ok(())
     }
 }
