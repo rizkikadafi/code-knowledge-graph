@@ -5,13 +5,12 @@ use rmcp::model::{
 };
 use serde::Serialize;
 use serde_json::{Value, json};
-use tracing::info;
+use tracing::debug;
 
 pub fn handle_mcp_request(service: &McpService, request: Value) -> Value {
-    info!("Received request: {}", request);
+    debug!("[MCP] Received request: {}.", request);
 
     let method = request["method"].as_str().unwrap();
-
     let message: JsonRpcMessage = match method {
         "initialize" => {
             let id = extract_id(&request);
