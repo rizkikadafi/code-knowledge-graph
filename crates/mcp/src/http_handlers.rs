@@ -4,14 +4,17 @@ use rmcp::model::{
     NumberOrString, PaginatedRequestParam, WithMeta, object,
 };
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
+use tracing::info;
 
 pub fn handle_mcp_request(service: &McpService, request: Value) -> Value {
+    info!("Received request: {}", request);
+
     let method = request["method"].as_str().unwrap();
-    let id = serde_json::from_value::<NumberOrString>(request["id"].clone()).unwrap();
 
     let message: JsonRpcMessage = match method {
         "initialize" => {
+            let id = extract_id(&request);
             let request = serde_json::from_value::<InitializeRequest>(request).unwrap();
 
             let result = service.initialize(request);
@@ -21,9 +24,10 @@ pub fn handle_mcp_request(service: &McpService, request: Value) -> Value {
         "notifications/initialized" => {
             service.on_initialized();
 
-            Message::Response(empty_result(), id).into_json_rpc_message()
+            return json!({});
         }
         "tools/list" => {
+            let id = extract_id(&request);
             let request = serde_json::from_value::<PaginatedRequestParam>(request).unwrap();
 
             let result = service.list_tools(request);
@@ -34,6 +38,7 @@ pub fn handle_mcp_request(service: &McpService, request: Value) -> Value {
             }
         }
         "tools/call" => {
+            let id = extract_id(&request);
             let request = serde_json::from_value::<CallToolRequest>(request).unwrap();
 
             let result = service.call_tool(request.params);
@@ -49,7 +54,7 @@ pub fn handle_mcp_request(service: &McpService, request: Value) -> Value {
                 format!("Method not found: {method}"),
                 None,
             ),
-            id,
+            extract_id(&request),
         )
         .into_json_rpc_message(),
     };
@@ -75,6 +80,11 @@ pub fn empty_result() -> WithMeta<JsonObject, JsonObject> {
     }
 }
 
+pub fn extract_id(request: &Value) -> NumberOrString {
+    serde_json::from_value::<NumberOrString>(request["id"].clone())
+        .unwrap_or(NumberOrString::Number(0))
+}
+
 pub fn to_json_object<T: Serialize>(result: T) -> WithMeta<JsonObject, JsonObject> {
     WithMeta {
         inner: object(serde_json::to_value(result).unwrap()),
@@ -90,24 +100,22 @@ mod tests {
     fn test_handle_initialize_request() {
         let service = McpService;
         let request = serde_json::json!({
+            "id": 0,
             "jsonrpc": "2.0",
             "method": "initialize",
-            "id": 1,
             "params": {
-                "protocolVersion": "2024-11-05",
-                "capabilities": {
-                    "tools": true
-                },
+                "capabilities": {},
                 "clientInfo": {
-                    "name": "test-client",
+                    "name": "gitlab-language-server",
                     "version": "1.0.0"
-                }
+                },
+                "protocolVersion": "2025-03-26"
             }
         });
 
         let response = handle_mcp_request(&service, request);
 
-        assert_eq!(response["id"], 1);
+        assert_eq!(response["id"], 0);
         assert_eq!(
             response["result"]["capabilities"]["tools"]["listChanged"],
             false
@@ -119,14 +127,12 @@ mod tests {
         let service = McpService;
         let request = serde_json::json!({
             "jsonrpc": "2.0",
-            "id": 1,
-            "method": "notifications/initialized",
-            "params": {}
+            "method": "notifications/initialized"
         });
 
         let response = handle_mcp_request(&service, request);
 
-        assert_eq!(response["id"], 1);
+        assert_eq!(response, serde_json::json!({}));
     }
 
     #[test]
