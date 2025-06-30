@@ -72,6 +72,8 @@ pub async fn run(port: u16) -> Result<()> {
     Ok(())
 }
 
+// The preferred port is an easter egg from "knowledge graph":
+// 'k' -> 0x6b, 'g' -> 0x67 => 0x6b67 => 27495
 const PREFERRED_PORT: u16 = 27495;
 
 pub fn find_unused_port() -> Result<u16> {

@@ -9,4 +9,3 @@ pub struct ApiContract {
     pub root: RootEndpointDef,
     pub workspace_index: WorkspaceIndexEndpointDef,
 }
-
