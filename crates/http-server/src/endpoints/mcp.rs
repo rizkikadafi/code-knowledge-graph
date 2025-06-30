@@ -1,5 +1,5 @@
-// Note: This endpoint doesn't follow the normal contract pattern (contract/mod.rs) 
-// because it implements the Model Context Protocol (MCP) over HTTP, which has its 
+// Note: This endpoint doesn't follow the normal contract pattern (contract/mod.rs)
+// because it implements the Model Context Protocol (MCP) over HTTP, which has its
 // own specific JSON-RPC message format and error handling requirements.
 use std::sync::Arc;
 

@@ -3,9 +3,9 @@ use rmcp::model::{
     CallToolRequest, ErrorCode, ErrorData, InitializeRequest, JsonObject, JsonRpcMessage, Message,
     NumberOrString, PaginatedRequestParam, WithMeta, object,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tracing::debug;
+use tracing::{debug, error, warn};
 
 pub fn handle_mcp_request(service: &McpService, request: Value) -> Value {
     debug!("[MCP] Received request: {}.", request);
@@ -14,7 +14,10 @@ pub fn handle_mcp_request(service: &McpService, request: Value) -> Value {
     let message: JsonRpcMessage = match method {
         "initialize" => {
             let id = extract_id(&request);
-            let request = serde_json::from_value::<InitializeRequest>(request).unwrap();
+            let request = match parse_request::<InitializeRequest>(request) {
+                Ok(request) => request,
+                Err(error) => return error,
+            };
 
             let result = service.initialize(request);
 
@@ -27,7 +30,11 @@ pub fn handle_mcp_request(service: &McpService, request: Value) -> Value {
         }
         "tools/list" => {
             let id = extract_id(&request);
-            let request = serde_json::from_value::<PaginatedRequestParam>(request).unwrap();
+
+            let request = match parse_request::<PaginatedRequestParam>(request) {
+                Ok(request) => request,
+                Err(error) => return error,
+            };
 
             let result = service.list_tools(request);
 
@@ -38,7 +45,11 @@ pub fn handle_mcp_request(service: &McpService, request: Value) -> Value {
         }
         "tools/call" => {
             let id = extract_id(&request);
-            let request = serde_json::from_value::<CallToolRequest>(request).unwrap();
+
+            let request = match parse_request::<CallToolRequest>(request) {
+                Ok(request) => request,
+                Err(error) => return error,
+            };
 
             let result = service.call_tool(request.params);
 
@@ -49,7 +60,7 @@ pub fn handle_mcp_request(service: &McpService, request: Value) -> Value {
         }
         _ => Message::Error(
             ErrorData::new(
-                ErrorCode::INVALID_REQUEST,
+                ErrorCode::METHOD_NOT_FOUND,
                 format!("Method not found: {method}"),
                 None,
             ),
@@ -58,11 +69,14 @@ pub fn handle_mcp_request(service: &McpService, request: Value) -> Value {
         .into_json_rpc_message(),
     };
 
-    serde_json::to_value(message).unwrap()
+    serde_json::to_value(message).unwrap_or_else(|e| {
+        error!("[MCP] Failed to convert response message to JSON: {}.", e);
+        json!({})
+    })
 }
 
 pub fn handle_mcp_batch(requests: Vec<Value>, service: &McpService) -> Vec<Value> {
-    let mut responses = Vec::new();
+    let mut responses = Vec::with_capacity(requests.len());
 
     for request in requests {
         let response = handle_mcp_request(service, request);
@@ -70,6 +84,29 @@ pub fn handle_mcp_batch(requests: Vec<Value>, service: &McpService) -> Vec<Value
     }
 
     responses
+}
+
+fn parse_request<T: for<'a> Deserialize<'a>>(request: Value) -> Result<T, Value> {
+    let id = extract_id(&request);
+    let json = serde_json::from_value::<T>(request);
+
+    if json.is_err() {
+        warn!("[MCP] Failed to parse request: {}.", json.err().unwrap());
+
+        let message: JsonRpcMessage = Message::Error(
+            ErrorData::new(
+                ErrorCode::INVALID_PARAMS,
+                "Invalid request parameters".to_string(),
+                None,
+            ),
+            id,
+        )
+        .into_json_rpc_message();
+
+        return Err(serde_json::to_value(message).unwrap());
+    }
+
+    Ok(json.unwrap())
 }
 
 pub fn empty_result() -> WithMeta<JsonObject, JsonObject> {
@@ -210,6 +247,25 @@ mod tests {
             response["result"]["content"][0]["text"],
             "Method not found: invalid-tool"
         );
+    }
+
+    #[test]
+    fn test_call_tool_with_invalid_arguments() {
+        let service = McpService;
+        let request = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "invalidRequestParam": {},
+            }
+        });
+
+        let response = handle_mcp_request(&service, request);
+
+        assert_eq!(response["id"], 1);
+        assert_eq!(response["error"]["code"], -32602);
+        assert_eq!(response["error"]["message"], "Invalid request parameters");
     }
 
     #[test]
