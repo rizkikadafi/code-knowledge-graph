@@ -63,11 +63,11 @@ pub async fn run(port: u16, workspace_manager: Arc<WorkspaceManager>) -> Result<
             }),
         )
         .route(WorkspaceIndexEndpoint::PATH, post(index_handler))
-        .nest("/mcp", mcp_router)
         .with_state(state);
 
     let app = Router::new()
         .nest("/api", api_router)
+        .nest("/mcp", mcp_router)
         .fallback_service(serve_assets)
         .layer(ServiceBuilder::new().layer(cors_layer));
 
