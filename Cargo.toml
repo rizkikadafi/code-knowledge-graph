@@ -41,8 +41,4 @@ tokio = { version = "1.37.0", features = ["full"] }
 ctrlc = "3.4.4"
 single-instance = "0.3.1"
 home = "0.5.9"
-axum = "0.7.5"
-http = "1.1.0"
 tower-http = { version = "0.5.2", features = ["cors"] }
-futures-util = "0.3.30"
-tokio-stream = "0.1.15"

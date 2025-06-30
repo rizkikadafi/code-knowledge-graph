@@ -1,5 +1,6 @@
 pub mod files;
 pub mod ruby;
+pub mod difftree;
 
 use crate::parsing::processor::FileProcessingResult;
 use parser_core::{definitions::DefinitionTypeInfo, ruby::types::RubyDefinitionType};

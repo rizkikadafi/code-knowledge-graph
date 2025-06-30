@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc;
 use std::time::Duration;
+// use crate::difftree::{DebounceBuffer, DiffTree, FileChange, ChangeType, ItemType, DirectoryOperationType, process_diff_tree};
 
 fn create_temp_test_dir(prefix: &str) -> PathBuf {
     let mut temp_path = std::env::temp_dir();
@@ -395,4 +396,6 @@ fn test_multiple_file_changes() {
     }
     
     println!("\n✅ Multiple file changes test completed!");
-} 
+}
+
+
