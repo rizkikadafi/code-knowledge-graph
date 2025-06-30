@@ -237,7 +237,7 @@ mod tests {
         let mcp_config_path = temp_dir.path().join("mcp.json");
         let port = 8080;
 
-        // Create an existing config file
+        // Create an existing config file with non-pretty json formatting
         fs::write(
             mcp_config_path.clone(),
             "{\"mcpServers\":{\"knowledge-graph\":{\"url\":\"http://localhost:8080/mcp\"}}}",
@@ -246,7 +246,7 @@ mod tests {
 
         add_local_http_server_to_mcp_config(mcp_config_path.clone(), port).unwrap();
 
-        // check the file has not been updated
+        // Validate the file has not been saved by checking the content is not changed
         let content = fs::read_to_string(mcp_config_path.clone()).unwrap();
         assert_eq!(
             content,
