@@ -22,6 +22,7 @@ sha2.workspace = true
 hex.workspace = true
 uuid.workspace = true
 ignore.workspace = true
+ts-rs = { workspace = true, features = ["chrono-impl"] }
 
 [dev-dependencies]
 tempfile.workspace = true 

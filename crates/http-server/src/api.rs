@@ -1,4 +1,7 @@
-use crate::endpoints::{root::RootEndpointDef, workspace_index::WorkspaceIndexEndpointDef};
+use crate::endpoints::{
+    root::RootEndpointDef, workspace_index::WorkspaceIndexEndpointDef,
+    workspace_list::WorkspaceListEndpointDef,
+};
 use serde::Serialize;
 use ts_rs::TS;
 
@@ -8,4 +11,5 @@ use ts_rs::TS;
 pub struct ApiContract {
     pub root: RootEndpointDef,
     pub workspace_index: WorkspaceIndexEndpointDef,
+    pub workspace_list: WorkspaceListEndpointDef,
 }

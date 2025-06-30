@@ -3,9 +3,11 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fmt;
 use std::path::PathBuf;
+use ts_rs::TS;
 
 /// Status of a workspace folder or project
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[ts(export, export_to = "../http-server/bindings/api.ts")]
 #[serde(rename_all = "lowercase")]
 pub enum Status {
     Indexed,

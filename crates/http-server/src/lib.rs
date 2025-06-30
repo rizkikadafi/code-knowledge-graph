@@ -6,6 +6,7 @@ use crate::contract::EndpointContract;
 use crate::endpoints::{
     root::{RootEndpoint, root_handler},
     workspace_index::{WorkspaceIndexEndpoint, index_handler},
+    workspace_list::{list_handler, WorkspaceListEndpoint},
 };
 use anyhow::Result;
 use axum::http::HeaderValue;
@@ -60,6 +61,7 @@ pub async fn run(port: u16) -> Result<()> {
             }),
         )
         .route(WorkspaceIndexEndpoint::PATH, post(index_handler))
+        .route(WorkspaceListEndpoint::PATH, get(list_handler))
         .route("/mcp", post(mcp_handler))
         .route("/mcp/batch", post(mcp_batch_handler))
         .route("/mcp/health", get(mcp_health_handler))
