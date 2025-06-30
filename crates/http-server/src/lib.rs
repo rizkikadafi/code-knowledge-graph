@@ -2,11 +2,13 @@ pub mod api;
 pub mod contract;
 pub mod endpoints;
 
-use crate::contract::EndpointContract;
-use crate::endpoints::{
-    mcp::{mcp_batch_handler, mcp_handler},
-    root::{RootEndpoint, root_handler},
-    workspace_index::{WorkspaceIndexEndpoint, index_handler},
+use crate::{
+    contract::EndpointContract,
+    endpoints::{
+        mcp::{mcp_batch_handler, mcp_handler},
+        root::{RootEndpoint, root_handler},
+        workspace_index::{WorkspaceIndexEndpoint, index_handler},
+    },
 };
 use anyhow::Result;
 use axum::http::HeaderValue;
@@ -15,16 +17,17 @@ use axum::{
     routing::{get, post},
 };
 use mcp::McpService;
-use once_cell::sync::Lazy;
 use std::net::{SocketAddr, TcpListener};
 use std::sync::Arc;
 use tower_http::cors::CorsLayer;
 use workspace_manager::WorkspaceManager;
 
-pub static WORKSPACE_MANAGER: Lazy<WorkspaceManager> =
-    Lazy::new(|| WorkspaceManager::new_system_default().unwrap());
+#[derive(Clone)]
+pub struct AppState {
+    pub workspace_manager: Arc<WorkspaceManager>,
+}
 
-pub async fn run(port: u16) -> Result<()> {
+pub async fn run(port: u16, workspace_manager: Arc<WorkspaceManager>) -> Result<()> {
     let cors_layer = CorsLayer::new().allow_origin(tower_http::cors::AllowOrigin::predicate(
         |origin: &HeaderValue, _| {
             if let Ok(origin_str) = origin.to_str() {
@@ -41,6 +44,8 @@ pub async fn run(port: u16) -> Result<()> {
         .route("/batch", post(mcp_batch_handler))
         .with_state(Arc::new(McpService));
 
+    let state = AppState { workspace_manager };
+
     let app = Router::new()
         .route(
             RootEndpoint::PATH,
@@ -51,6 +56,7 @@ pub async fn run(port: u16) -> Result<()> {
         )
         .route(WorkspaceIndexEndpoint::PATH, post(index_handler))
         .nest("/mcp", mcp_router)
+        .with_state(state)
         .layer(cors_layer);
 
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
