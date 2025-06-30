@@ -109,19 +109,12 @@ fn parse_request<T: for<'a> Deserialize<'a>>(request: Value) -> Result<T, Value>
     Ok(json.unwrap())
 }
 
-pub fn empty_result() -> WithMeta<JsonObject, JsonObject> {
-    WithMeta {
-        inner: JsonObject::new(),
-        _meta: None,
-    }
-}
-
-pub fn extract_id(request: &Value) -> NumberOrString {
+fn extract_id(request: &Value) -> NumberOrString {
     serde_json::from_value::<NumberOrString>(request["id"].clone())
         .unwrap_or(NumberOrString::Number(0))
 }
 
-pub fn to_json_object<T: Serialize>(result: T) -> WithMeta<JsonObject, JsonObject> {
+fn to_json_object<T: Serialize>(result: T) -> WithMeta<JsonObject, JsonObject> {
     WithMeta {
         inner: object(serde_json::to_value(result).unwrap()),
         _meta: None,
