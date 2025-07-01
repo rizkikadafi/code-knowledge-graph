@@ -1,10 +1,10 @@
 use anyhow::Result;
+use event_bus::EventBus;
 use http_server::{find_unused_port, run};
 use logging::{LogMode, init};
 use std::env;
 use std::sync::Arc;
 use workspace_manager::WorkspaceManager;
-use event_bus::EventBus;
 
 #[tokio::main]
 async fn main() -> Result<()> {

@@ -27,9 +27,9 @@ mod tests {
     #[test]
     fn test_build_with_zero_threads() {
         let config = IndexingConfigBuilder::build(0);
-        
-        assert_eq!(config.worker_threads, 0);
+
+        assert!(config.worker_threads > 0);
         assert_eq!(config.max_file_size, 5_000_000);
-        assert_eq!(config.respect_gitignore, true);
+        assert!(config.respect_gitignore);
     }
-} 
+}

@@ -353,7 +353,8 @@ mod tests {
         assert_eq!(workspace.last_indexed_at, Some(later)); // Still latest
 
         // Test 2: Add indexing project - should change workspace status
-        let project4 = ProjectMetadata::new("project4_hash".to_string()).mark_status(Status::Indexing);
+        let project4 =
+            ProjectMetadata::new("project4_hash".to_string()).mark_status(Status::Indexing);
         workspace.add_project("/path/to/project4".to_string(), project4);
         workspace.update_status_from_projects();
 
@@ -413,7 +414,8 @@ mod tests {
     fn test_workspace_folder_metadata() {
         let mut workspace = WorkspaceFolderMetadata::new("workspace_hash".to_string());
 
-        let project1 = ProjectMetadata::new("project1_hash".to_string()).mark_status(Status::Indexed);
+        let project1 =
+            ProjectMetadata::new("project1_hash".to_string()).mark_status(Status::Indexed);
         let project2 =
             ProjectMetadata::new("project2_hash".to_string()).with_error("Test error".to_string());
 

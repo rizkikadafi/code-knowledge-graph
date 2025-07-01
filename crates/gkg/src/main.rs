@@ -2,6 +2,7 @@ mod cli;
 
 use crate::cli::{Commands, GkgCli};
 use anyhow::Result;
+use event_bus::EventBus;
 use home::home_dir;
 use indexer::execution::config::IndexingConfigBuilder;
 use indexer::execution::executor::IndexingExecutor;
@@ -16,7 +17,6 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::{fs, process};
 use workspace_manager::WorkspaceManager;
-use event_bus::EventBus;
 
 const GKG_HTTP_SERVER: &str = "gkg-http-server";
 
@@ -100,7 +100,7 @@ async fn main() -> anyhow::Result<()> {
             let mut rx = event_bus.subscribe();
             tokio::spawn(async move {
                 while let Ok(event) = rx.recv().await {
-                    println!("[EVENT] {:?}", event);
+                    println!("[EVENT] {event:?}");
                 }
             });
 

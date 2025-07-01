@@ -5,15 +5,15 @@ use crate::endpoints::shared::StatusResponse;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json};
+use event_bus::EventBus;
 use indexer::execution::{config::IndexingConfigBuilder, executor::IndexingExecutor};
+use num_cpus;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
 use ts_rs::TS;
 use workspace_manager::WorkspaceFolderInfo;
 use workspace_manager::WorkspaceManager;
-use event_bus::EventBus;
-use num_cpus;
 
 #[derive(Deserialize, Serialize, TS, Default, Clone)]
 #[ts(export, export_to = "api.ts")]
@@ -140,7 +140,11 @@ pub async fn index_handler(
             .into_response();
     }
 
-    spawn_indexing_task(Arc::clone(&state.workspace_manager), Arc::clone(&state.event_bus), payload.workspace);
+    spawn_indexing_task(
+        Arc::clone(&state.workspace_manager),
+        Arc::clone(&state.event_bus),
+        payload.workspace,
+    );
 
     (
         StatusCode::OK,

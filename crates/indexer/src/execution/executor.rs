@@ -4,7 +4,8 @@ use anyhow::Result;
 use chrono::Utc;
 use event_bus::{
     EventBus, GkgEvent, ProjectIndexingCompleted, ProjectIndexingEvent, ProjectIndexingFailed,
-    ProjectIndexingStarted, WorkspaceIndexingCompleted, WorkspaceIndexingEvent, WorkspaceIndexingStarted,
+    ProjectIndexingStarted, WorkspaceIndexingCompleted, WorkspaceIndexingEvent,
+    WorkspaceIndexingStarted,
 };
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -42,11 +43,19 @@ impl IndexingExecutor {
 
         let workspace_folder_path_str = workspace_folder_path.to_string_lossy().to_string();
 
+        // Check if the workspace path exists first
+        if !workspace_folder_path.exists() {
+            return Err(anyhow::anyhow!(
+                "Workspace folder path does not exist: {}",
+                workspace_folder_path_str
+            ));
+        }
+
         let projects = self
             .state
             .get_workspace_manager()
-            .list_projects_in_workspace(&workspace_folder_path.to_string_lossy().to_string());
-        if projects.len() == 0 {
+            .list_projects_in_workspace(workspace_folder_path.to_string_lossy().as_ref());
+        if projects.is_empty() {
             self.event_bus.send(&GkgEvent::WorkspaceIndexing(
                 WorkspaceIndexingEvent::Completed(WorkspaceIndexingCompleted {
                     workspace_folder_path: workspace_folder_path_str.clone(),
@@ -75,7 +84,7 @@ impl IndexingExecutor {
                     // Event sent inside process_single_project
                 }
                 Err(e) => {
-                    let error_msg = format!("Failed to index repository: {}", e);
+                    let error_msg = format!("Failed to index repository: {e}");
                     self.state.mark_project_status(
                         &workspace_folder_path_str,
                         &project_discovery.project_path,
@@ -121,7 +130,7 @@ impl IndexingExecutor {
         WorkspaceState::check_cancellation(&cancellation_token, "before starting")?;
 
         self.state
-            .mark_project_status(&workspace_folder_path, &project_path, Status::Indexing)?;
+            .mark_project_status(workspace_folder_path, project_path, Status::Indexing)?;
 
         self.event_bus.send(&GkgEvent::WorkspaceIndexing(
             WorkspaceIndexingEvent::Project(ProjectIndexingEvent::Started(
@@ -158,7 +167,7 @@ impl IndexingExecutor {
         let repo_name = project_info
             .project_path
             .split('/')
-            .last()
+            .next_back()
             .unwrap_or("unknown")
             .to_string();
         let indexer = RepositoryIndexer::new(repo_name, project_info.project_path.clone());
@@ -175,8 +184,11 @@ impl IndexingExecutor {
                     &cancellation_token,
                     "after indexing completed",
                 )?;
-                self.state
-                    .mark_project_status(&workspace_folder_path, &project_path, Status::Indexed)?;
+                self.state.mark_project_status(
+                    workspace_folder_path,
+                    project_path,
+                    Status::Indexed,
+                )?;
                 self.event_bus.send(&GkgEvent::WorkspaceIndexing(
                     WorkspaceIndexingEvent::Project(ProjectIndexingEvent::Completed(
                         ProjectIndexingCompleted {
@@ -188,10 +200,10 @@ impl IndexingExecutor {
                 Ok(())
             }
             Err(e) => {
-                let error_msg = format!("Failed to index project: {}", e);
+                let error_msg = format!("Failed to index project: {e}");
                 self.state.mark_project_status(
-                    &workspace_folder_path,
-                    &project_path,
+                    workspace_folder_path,
+                    project_path,
                     Status::Error,
                 )?;
                 self.event_bus.send(&GkgEvent::WorkspaceIndexing(
@@ -203,7 +215,7 @@ impl IndexingExecutor {
                         },
                     )),
                 ));
-                Err(anyhow::anyhow!("Project indexing failed: {}", error_msg))
+                Err(anyhow::anyhow!("Project indexing failed: {error_msg}"))
             }
         }
     }
@@ -269,7 +281,7 @@ mod tests {
         std::fs::create_dir_all(&workspace_path).unwrap();
 
         for i in 1..=2 {
-            let project_path = workspace_path.join(format!("test_project{}", i));
+            let project_path = workspace_path.join(format!("test_project{i}"));
             create_test_git_repo(&project_path);
         }
 

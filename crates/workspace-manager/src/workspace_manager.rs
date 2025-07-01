@@ -739,7 +739,11 @@ mod tests {
         assert_eq!(project_info.as_ref().unwrap().status, Status::Pending);
 
         let updated_project = manager
-            .update_project_indexing_status(&workspace_folder_path_str, &project_path_str, Status::Indexing)
+            .update_project_indexing_status(
+                &workspace_folder_path_str,
+                &project_path_str,
+                Status::Indexing,
+            )
             .unwrap();
         assert_eq!(updated_project.status, Status::Indexing);
 
@@ -749,7 +753,11 @@ mod tests {
         assert_eq!(project_info.status, Status::Indexing);
 
         let updated_project = manager
-            .update_project_indexing_status(&workspace_folder_path_str, &project_path_str, Status::Indexed)
+            .update_project_indexing_status(
+                &workspace_folder_path_str,
+                &project_path_str,
+                Status::Indexed,
+            )
             .unwrap();
         assert_eq!(updated_project.status, Status::Indexed);
 
@@ -887,8 +895,11 @@ mod tests {
                         }
                         1 => {
                             // Status updates
-                            let _ =
-                                manager_clone.update_project_indexing_status(&workspace_path, &project_path, Status::Indexing);
+                            let _ = manager_clone.update_project_indexing_status(
+                                &workspace_path,
+                                &project_path,
+                                Status::Indexing,
+                            );
                         }
                         2 => {
                             // Repository access
