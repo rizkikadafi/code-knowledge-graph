@@ -463,6 +463,69 @@ impl<'db> KuzuConnection<'db> {
         Ok(nodes)
     }
 
+    pub fn get_definition_nodes_by_paths(&self, paths: &[String]) -> DbResult<Vec<DefinitionNodeFromKuzu>> {
+        let paths_str = paths
+            .iter()
+            .map(|path| format!("'{path}'"))
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        let query = format!(
+            "MATCH (n:DefinitionNode) WHERE n.primary_file_path IN [{paths_str}] RETURN n"
+        );
+
+        let result = self.query(&query)?;
+        let mut nodes = Vec::new();
+
+        for row in result {
+            if let Some(node_value) = row.first() {
+                let node = DefinitionNodeFromKuzu::from_kuzu_node(node_value);
+                nodes.push(node);
+            }
+        }
+        Ok(nodes)
+    }
+
+    pub fn get_file_nodes_by_paths(&self, paths: &[String]) -> DbResult<Vec<FileNodeFromKuzu>> {
+        let paths_str = paths
+            .iter()
+            .map(|path| format!("'{path}'"))
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        let query = format!("MATCH (n:FileNode) WHERE n.path IN [{paths_str}] RETURN n");
+        let result = self.query(&query)?;
+        let mut nodes = Vec::new();
+
+        for row in result {
+            if let Some(node_value) = row.first() {
+                let node = FileNodeFromKuzu::from_kuzu_node(node_value);
+                nodes.push(node);
+            }
+        }
+        Ok(nodes)
+    }
+
+    pub fn get_directory_nodes_by_paths(&self, paths: &[String]) -> DbResult<Vec<DirectoryNodeFromKuzu>> {
+        let paths_str = paths
+            .iter()
+            .map(|path| format!("'{path}'"))
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        let query = format!("MATCH (n:DirectoryNode) WHERE n.path IN [{paths_str}] RETURN n");
+        let result = self.query(&query)?;
+        let mut nodes = Vec::new();
+
+        for row in result {
+            if let Some(node_value) = row.first() {
+                let node = DirectoryNodeFromKuzu::from_kuzu_node(node_value);
+                nodes.push(node);
+            }
+        }
+        Ok(nodes)
+    }
+
     pub fn delete_definition_nodes_by_paths(&self, paths: &[String]) -> DbResult<()> {
         let paths_str = paths
             .iter()
@@ -589,4 +652,16 @@ impl<'db> KuzuConnection<'db> {
             definition_relationships,
         })
     }
+}
+
+
+
+// HELPERS
+
+fn to_relative_path(path: &str, repo_path: &Path) -> String {
+    Path::new(path)
+        .strip_prefix(repo_path)
+        .unwrap_or(Path::new(path))
+        .to_string_lossy()
+        .to_string()
 }

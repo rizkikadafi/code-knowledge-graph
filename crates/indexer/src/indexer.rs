@@ -21,8 +21,9 @@ use std::time::{Duration, Instant};
 // Simplified imports - file processing is now handled by the File module
 use crate::analysis::{AnalysisService, GraphData};
 use crate::database::types::{DefinitionNodeFromKuzu, DirectoryNodeFromKuzu, FileNodeFromKuzu};
-
+use crate::database::changes::{KuzuChanges, KuzuNodeChanges};
 use crate::database::{DatabaseConfig, KuzuConnection, SchemaManager};
+
 use crate::parsing::processor::process_file_info;
 use crate::project::source::FileSource;
 use crate::stats::IndexingStats;
@@ -499,142 +500,22 @@ impl RepositoryIndexer {
             .query(&reindexing_queries.delete_dirs_query)
             .expect("Failed to delete dirs");
 
-        // Get definition nodes from modified files
-        let definitions = connection
-            .query(&reindexing_queries.get_definition_nodes_query)
-            .expect("Failed to get definitions")
-            .map(|row| {
-                row.first().map(DefinitionNodeFromKuzu::from_kuzu_node)
-            })
-            .collect::<Vec<_>>();
 
-        // Get file nodes from modified files
-        let files = connection
-            .query(&reindexing_queries.get_file_nodes_query)
-            .expect("Failed to get files")
-            .map(|row| {
-                row.first().map(FileNodeFromKuzu::from_kuzu_node)
-            })
-            .collect::<Vec<_>>();
+        let definition_changes = KuzuChanges::new(connection, file_changes, graph_data);
+        let definition_changes = definition_changes.derive_definition_changes(&self.path);
 
-        // Get directory nodes from modified files
-        let dirs = connection
-            .query(&reindexing_queries.get_directory_nodes_query)
-            .expect("Failed to get dirs")
-            .map(|row| {
-                row.first().map(DirectoryNodeFromKuzu::from_kuzu_node)
-            })
-            .collect::<Vec<_>>();
-
-        println!("definitions: {definitions:?}");
-        println!("files: {files:?}");
-        println!("dirs: {dirs:?}");
-
-        // // Build the file paths condition for the query
-        // let file_paths: Vec<String> = files_in_both
-        //     .iter()
-        //     .map(|file| {
-        //         let path_str = file.path.to_string_lossy();
-        //         if path_str.starts_with(&self.gitalisk_repo.path) {
-        //             path_str[self.gitalisk_repo.path.len()..]
-        //                 .trim_start_matches('/')
-        //                 .to_string()
-        //         } else {
-        //             path_str.into_owned()
-        //         }
-        //     })
-        //     .collect();
-
-        // let file_paths_query = file_paths
-        //     .iter()
-        //     .map(|path| format!("'{}'", path))
-        //     .collect::<Vec<_>>()
-        //     .join(", ");
-
-        // println!("file_paths: {:?}", file_paths);
-
-        // // GET DEFINITIONS only from modified files
-        // let query = format!(
-        //     "MATCH (n:DefinitionNode)
-        //      WHERE n.primary_file_path IN [{}]
-        //      RETURN n",
-        //     file_paths_query
-        // );
-
-        // let result = connection.query(&query).expect("Failed to execute query");
-        // let kuzu_definitions: Vec<DefinitionNodeFromKuzu> = result
-        //     .filter_map(|row| {
-        //         if let Value::Node(_node_val) = &row[0] {
-        //             Some(DefinitionNodeFromKuzu::from_kuzu_node(&row[0]))
-        //         } else {
-        //             None
-        //         }
-        //     })
-        //     .collect();
-
-        // // DIFF DEFINITIONS
-        // let mut flattened_definitions: Vec<DefinitionNode> = Vec::new();
-        // for def in &graph_data.definition_nodes {
-        //     for file_location in &def.file_locations {
-        //         let flattened_definition = DefinitionNode {
-        //             fqn: def.fqn.clone(),
-        //             definition_type: def.definition_type.clone(),
-        //             name: def.name.clone(),
-        //             file_locations: vec![file_location.clone()],
-        //         };
-        //         flattened_definitions.push(flattened_definition);
-        //     }
-        // }
-
-        // // Find changed definitions (existing in both but with different byte ranges)
-        // let changed_definitions = flattened_definitions
-        //     .iter()
-        //     .filter(|def| {
-        //         if let Some(kuzu_def) = kuzu_definitions.iter().find(|kuzu_def| {
-        //             kuzu_def.fqn == def.fqn
-        //                 && kuzu_def.primary_file_path == def.file_locations[0].file_path
-        //         }) {
-        //             // Only keep if the byte range is different
-        //             let file_location = &def.file_locations[0];
-        //             kuzu_def.primary_start_byte != file_location.start_byte as i64
-        //                 || kuzu_def.primary_end_byte != file_location.end_byte as i64
-        //         } else {
-        //             false
-        //         }
-        //     })
-        //     .cloned()
-        //     .collect::<Vec<_>>();
-
-        // // Find added definitions (exist in new but not in kuzu)
-        // let added_definitions = flattened_definitions
-        //     .iter()
-        //     .filter(|def| {
-        //         !kuzu_definitions.iter().any(|kuzu_def| {
-        //             kuzu_def.fqn == def.fqn
-        //                 && kuzu_def.primary_file_path == def.file_locations[0].file_path
-        //         })
-        //     })
-        //     .cloned()
-        //     .collect::<Vec<_>>();
-
-        // let added_or_changed_definitions =
-        //     [added_definitions.clone(), changed_definitions.clone()].concat();
-
-        // // Find removed definitions (exist in kuzu but not in new)
-        // let removed_definitions = kuzu_definitions
-        //     .iter()
-        //     .filter(|kuzu_def| {
-        //         !flattened_definitions.iter().any(|def| {
-        //             def.fqn == kuzu_def.fqn
-        //                 && def.file_locations[0].file_path == kuzu_def.primary_file_path
-        //         })
-        //     })
-        //     .cloned()
-        //     .collect::<Vec<_>>();
-
-        // // println!("changed_definitions: {:?}", changed_definitions);
-        // // println!("added_definitions: {:?}", added_definitions);
-        // // println!("removed_definitions: {:?}", removed_definitions);
+        let added_definitions = definition_changes.added_nodes;
+        for def in added_definitions {
+            println!("added_definition: {:?}", def);
+        }
+        let deleted_definitions = definition_changes.deleted_nodes;
+        for def in deleted_definitions {
+            println!("deleted_definition: {:?}", def);
+        }
+        let modified_definitions = definition_changes.modified_nodes;
+        for def in modified_definitions {
+            println!("modified_definition: {:?}", def);
+        }
 
         // let definition_count = connection.definition_count(&file_paths);
         // println!("definition_count: {:?}", definition_count);

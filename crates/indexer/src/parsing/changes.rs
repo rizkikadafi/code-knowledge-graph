@@ -1,6 +1,7 @@
 use gitalisk_core::repository::gitalisk_repository::{FileStatusInfo, StatusCode};
 use std::collections::HashSet;
 use std::path::Path;
+use crate::database::connection::KuzuConnection;
 
 #[derive(Debug, Clone)]
 pub struct FileChanges {
@@ -21,6 +22,15 @@ pub struct ReindexingKuzuQueries {
 }
 
 // HELPERS
+
+// Convert a path to a relative path 
+fn to_relative_path(path: &str, repo_path: &Path) -> String {
+    Path::new(path)
+        .strip_prefix(repo_path)
+        .unwrap_or(Path::new(path))
+        .to_string_lossy()
+        .to_string()
+}
 
 /// Find the highest common ancestor directory from a set of paths
 fn find_highest_common_ancestor(paths: &HashSet<&str>, repo_path: &Path) -> Option<String> {
@@ -77,6 +87,7 @@ fn find_highest_common_ancestor(paths: &HashSet<&str>, repo_path: &Path) -> Opti
     }
 }
 
+// Check if a path is a directory
 fn is_dir(path: &str) -> bool {
     path.ends_with('/') || path.split('/').next_back().is_some_and(|s| !s.contains('.'))
 }
@@ -188,51 +199,43 @@ impl FileChanges {
         }
     }
 
+    pub fn get_changed_files_rel_paths(&self, repo_path: &str) -> Vec<String> {
+        let repo_path = Path::new(repo_path);
+        self.changed_files
+            .iter()
+            .map(|p| to_relative_path(p, repo_path))
+            .collect::<Vec<_>>()
+    }
+
+    pub fn get_deleted_files_rel_paths(&self, repo_path: &str) -> Vec<String> {
+        let repo_path = Path::new(repo_path);
+        self.deleted_files
+            .iter()
+            .map(|p| to_relative_path(p, repo_path))
+            .collect::<Vec<_>>()
+    }
+
+    pub fn get_changed_dirs_rel_paths(&self, repo_path: &str) -> Vec<String> {
+        let repo_path = Path::new(repo_path);
+        self.changed_dirs
+            .iter()
+            .map(|p| to_relative_path(p, repo_path))
+            .collect::<Vec<_>>()
+    }
+
+    pub fn get_deleted_dirs_rel_paths(&self, repo_path: &str) -> Vec<String> {
+        let repo_path = Path::new(repo_path);
+        self.deleted_dirs
+            .iter()
+            .map(|p| to_relative_path(p, repo_path))
+            .collect::<Vec<_>>()
+    }
+
     pub fn to_kuzu_queries(&self, repo_path: &str) -> ReindexingKuzuQueries {
-        let deleted_files = self
-            .deleted_files
-            .iter()
-            .map(|p| {
-                Path::new(p)
-                    .strip_prefix(repo_path)
-                    .unwrap_or(Path::new(p))
-                    .to_string_lossy()
-                    .to_string()
-            })
-            .collect::<Vec<_>>();
-        let deleted_dirs = self
-            .deleted_dirs
-            .iter()
-            .map(|p| {
-                Path::new(p)
-                    .strip_prefix(repo_path)
-                    .unwrap_or(Path::new(p))
-                    .to_string_lossy()
-                    .to_string()
-            })
-            .collect::<Vec<_>>();
-        let changed_files = self
-            .changed_files
-            .iter()
-            .map(|p| {
-                Path::new(p)
-                    .strip_prefix(repo_path)
-                    .unwrap_or(Path::new(p))
-                    .to_string_lossy()
-                    .to_string()
-            })
-            .collect::<Vec<_>>();
-        let changed_dirs = self
-            .changed_dirs
-            .iter()
-            .map(|p| {
-                Path::new(p)
-                    .strip_prefix(repo_path)
-                    .unwrap_or(Path::new(p))
-                    .to_string_lossy()
-                    .to_string()
-            })
-            .collect::<Vec<_>>();
+        let deleted_files = self.get_deleted_files_rel_paths(repo_path);
+        let deleted_dirs = self.get_deleted_dirs_rel_paths(repo_path);
+        let changed_files = self.get_changed_files_rel_paths(repo_path);
+        let changed_dirs = self.get_changed_dirs_rel_paths(repo_path);
 
         // Delete definitions + files
         let deleted_files_str = deleted_files
@@ -292,3 +295,5 @@ impl FileChanges {
         }
     }
 }
+
+

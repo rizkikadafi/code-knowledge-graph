@@ -12,21 +12,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use tempfile::TempDir;
-// use notify::{Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-// use notify::event::{CreateKind, DataChange, ModifyKind, RemoveKind, RenameMode};
-// use std::sync::mpsc;
 use std::time::Duration;
-// use crate::project::source::FileSource;
-// use std::collections::{HashSet, HashMap};
 use crate::parsing::changes::FileChanges;
 use miette::Result;
 use watchexec::Watchexec;
 use watchexec_events::{Event, Priority};
-
-/// Helper function to strip /private prefix from paths if it exists
-fn strip_private_prefix(path: &Path) -> &Path {
-    path.strip_prefix("/private").unwrap_or(path)
-}
 
 fn init_test_workspace_with_repo(workspace_path: &Path, repo_name: &str) -> PathBuf {
     let repo_path = workspace_path.join(repo_name);
