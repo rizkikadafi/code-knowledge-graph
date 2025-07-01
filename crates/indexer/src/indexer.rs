@@ -464,7 +464,7 @@ impl RepositoryIndexer {
             .analyze_results(&result.file_results)
             .map_err(|e| format!("Analysis failed: {e}"))?;
 
-        println!("graph_data: {:?}", graph_data.to_string());
+        // println!("graph_data: {:?}", graph_data.to_string());
 
         let db_path = database_path;
         let database =

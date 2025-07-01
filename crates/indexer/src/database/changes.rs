@@ -2,7 +2,7 @@ use crate::database::connection::KuzuConnection;
 use crate::parsing::changes::{FileChanges, FileChangesPathType};
 use crate::database::types::{DefinitionNodeFromKuzu, FileNodeFromKuzu, DirectoryNodeFromKuzu};
 use crate::analysis::{GraphData, DefinitionNode, FileNode, DirectoryNode, DefinitionRelationship, FileDefinitionRelationship, DirectoryRelationship};
-use crate::database::utils::{NodeIdGenerator, RelationshipTypeMapping};
+use crate::database::utils::{ConsolidatedRelationships, ConsolidatedRelationship, GraphMapper, NodeIdGenerator, RelationshipTypeMapping};
 use crate::database::types::KuzuNodeType;
 
 #[derive(Debug, Clone)]
@@ -15,16 +15,40 @@ pub struct KuzuNodeChanges<T, K> {
 pub struct KuzuChanges<'a> {
     pub connection: KuzuConnection<'a>,
     pub file_changes: FileChanges,
-    pub graph_data: GraphData
+    pub graph_data: GraphData,
+    pub node_id_generator: NodeIdGenerator,
+    pub relationship_mapping: RelationshipTypeMapping,
+    pub relationships: ConsolidatedRelationships,
 }
 
 impl<'a> KuzuChanges<'a> {
     pub fn new(connection: KuzuConnection<'a>, file_changes: FileChanges, graph_data: GraphData) -> Self {
+        let mut node_id_generator = NodeIdGenerator::new();
+        let mut relationship_mapping = RelationshipTypeMapping::new();
+        let mut graph_mapper = GraphMapper::new(&graph_data, &mut node_id_generator, &mut relationship_mapping);
+        let relationships = graph_mapper.map_graph_data();
+        
         Self {
             connection,
             file_changes,
             graph_data,
+            node_id_generator,
+            relationship_mapping,
+            relationships,
         }
+    }
+
+    fn assign_node_ids(&mut self) {
+        // Compute the max id of each node type
+        let max_definition_id = self.connection.node_agg(KuzuNodeType::DefinitionNode, "id", "max");
+        if let Ok(max_definition_id) = max_definition_id {
+            self.node_id_generator.next_definition_id = max_definition_id as u32;
+        }
+
+        let max_file_id = self.connection.node_agg(KuzuNodeType::FileNode, "id", "max");
+        if let Ok(max_file_id) = max_file_id {
+            self.node_id_generator.next_file_id = max_file_id as u32;
+        }        
     }
 
     pub fn derive_definition_changes(&self, repo_path: &str) -> KuzuNodeChanges<DefinitionNode, DefinitionNodeFromKuzu> {
@@ -97,12 +121,11 @@ impl<'a> KuzuChanges<'a> {
         }
     }
 
-    fn apply_definition_changes(&self, definition_changes: KuzuNodeChanges<DefinitionNode, DefinitionNodeFromKuzu>) {
+    fn apply_definition_changes(&mut self, definition_changes: KuzuNodeChanges<DefinitionNode, DefinitionNodeFromKuzu>) {
         // get the max id of the definition nodes
-        let mut node_id_generator = NodeIdGenerator::new();
         let max_id = self.connection.node_agg(KuzuNodeType::DefinitionNode, "id", "max");
         if let Ok(max_id) = max_id {
-            node_id_generator.next_definition_id = max_id as u32;
+            self.node_id_generator.next_definition_id = max_id as u32;
         }
 
         // Remove deleted definitions (and their relationships)
