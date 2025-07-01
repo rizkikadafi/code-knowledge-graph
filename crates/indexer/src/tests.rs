@@ -1900,15 +1900,11 @@ end"#;
 
         // Remove old directory if empty
         if tokio::fs::try_exists(&old_dir).await.unwrap_or(false) {
-            match tokio::fs::read_dir(&old_dir).await {
-                Ok(mut entries) => {
-                    if entries.next_entry().await.unwrap().is_none() {
-                        tokio::fs::remove_dir(old_dir).await.unwrap();
-                        changes_made
-                            .push(("REMOVE_DIR".to_string(), "lib/authentication".to_string()));
-                    }
+            if let Ok(mut entries) = tokio::fs::read_dir(&old_dir).await {
+                if entries.next_entry().await.unwrap().is_none() {
+                    tokio::fs::remove_dir(old_dir).await.unwrap();
+                    changes_made.push(("REMOVE_DIR".to_string(), "lib/authentication".to_string()));
                 }
-                Err(_) => {} // Directory doesn't exist or can't be read
             }
         }
         tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
