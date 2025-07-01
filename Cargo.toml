@@ -54,6 +54,8 @@ ts-rs = "11.0.1"
 tracing-appender = "0.2.3"
 file-rotate = "0.8.0"
 rmcp = { version = "0.1", features = ["server"] }
+dashmap = "6.1.0"
+tokio-util = "0.7.15"
 
 # Test dependencies
 axum-test = "17.3.0"
