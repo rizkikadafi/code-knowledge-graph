@@ -194,34 +194,6 @@ impl<'db> KuzuConnection<'db> {
         Ok(table_names)
     }
 
-    pub fn definition_count(&self, file_paths: &Vec<String>) -> i64 {
-        // Build the file paths condition for the query
-        let file_paths_str = file_paths
-            .iter()
-            .map(|path| format!("'{path}'"))
-            .collect::<Vec<_>>()
-            .join(", ");
-
-        let query = format!(
-            "MATCH (n:DefinitionNode) WHERE n.primary_file_path IN [{file_paths_str}] RETURN COUNT(n)"
-        );
-
-        let mut result = match self.query(&query) {
-            Ok(result) => result,
-            Err(_) => return 0,
-        };
-
-        if let Some(row) = result.next() {
-            if let Some(kuzu::Value::Int64(count)) = row.first() {
-                *count
-            } else {
-                0
-            }
-        } else {
-            0
-        }
-    }
-
     /// Bulk import data from a Parquet file
     pub fn copy_from_parquet(&self, table_name: &str, file_path: &str) -> DbResult<()> {
         let absolute_path = std::path::Path::new(file_path)

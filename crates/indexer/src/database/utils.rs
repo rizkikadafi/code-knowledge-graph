@@ -279,9 +279,9 @@ impl<'a> GraphMapper<'a> {
 
         // Write consolidated relationship tables
         Self::consolidate_relationships(
-            &self.graph_data,
-            &mut self.node_id_generator,
-            &mut self.relationship_mapping,
+            self.graph_data,
+            self.node_id_generator,
+            self.relationship_mapping,
         )
     }
 

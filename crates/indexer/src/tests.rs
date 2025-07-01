@@ -379,7 +379,13 @@ async fn test_full_reindexing_pipeline() {
         "app/models/user_model.rb".to_string(),
         "app/models/base_model.rb".to_string(),
     ];
-    let definition_count = connection.definition_count(&file_paths);
+    let definition_count = connection
+        .count_node_by(
+            KuzuNodeType::DefinitionNode,
+            "primary_file_path",
+            &file_paths,
+        )
+        .unwrap();
     assert_eq!(
         definition_count, 33,
         "Should have 33 definitions after initial indexing (user_model.rb and base_model.rb)"

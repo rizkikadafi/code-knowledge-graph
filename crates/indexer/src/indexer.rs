@@ -20,10 +20,7 @@ use std::time::{Duration, Instant};
 
 // Simplified imports - file processing is now handled by the File module
 use crate::analysis::{AnalysisService, GraphData};
-use crate::database::changes::{KuzuChanges, KuzuNodeChanges};
-use crate::database::types::{
-    DefinitionNodeFromKuzu, DirectoryNodeFromKuzu, FileNodeFromKuzu, KuzuNodeType,
-};
+use crate::database::changes::KuzuChanges;
 use crate::database::{DatabaseConfig, KuzuConnection, SchemaManager};
 
 use crate::parsing::processor::process_file_info;

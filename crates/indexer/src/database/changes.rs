@@ -1,14 +1,7 @@
-use crate::analysis::{
-    DefinitionNode, DefinitionRelationship, DirectoryNode, DirectoryRelationship,
-    FileDefinitionRelationship, FileNode, GraphData,
-};
+use crate::analysis::{DefinitionNode, GraphData};
 use crate::database::connection::KuzuConnection;
 use crate::database::types::KuzuNodeType;
-use crate::database::types::{DefinitionNodeFromKuzu, DirectoryNodeFromKuzu, FileNodeFromKuzu};
-use crate::database::utils::{
-    ConsolidatedRelationship, ConsolidatedRelationships, GraphMapper, NodeIdGenerator,
-    RelationshipTypeMapping,
-};
+use crate::database::utils::{GraphMapper, NodeIdGenerator, RelationshipTypeMapping};
 use crate::parsing::changes::{FileChanges, FileChangesPathType};
 
 // HELPERS
@@ -18,7 +11,7 @@ fn flatten_definitions(graph_data: &GraphData) -> Vec<DefinitionNode> {
         for file_location in &def.file_locations {
             let flattened_definition = DefinitionNode {
                 fqn: def.fqn.clone(),
-                definition_type: def.definition_type.clone(),
+                definition_type: def.definition_type,
                 name: def.name.clone(),
                 file_locations: vec![file_location.clone()],
             };
@@ -179,7 +172,7 @@ impl<'a> KuzuChanges<'a> {
             for file_location in &def.file_locations {
                 let flattened_definition = DefinitionNode {
                     fqn: def.fqn.clone(),
-                    definition_type: def.definition_type.clone(),
+                    definition_type: def.definition_type,
                     name: def.name.clone(),
                     file_locations: vec![file_location.clone()],
                 };
@@ -197,8 +190,8 @@ impl<'a> KuzuChanges<'a> {
                 }) {
                     // Only keep if the byte range is different
                     let file_location = &def.file_locations[0];
-                    kuzu_def.primary_start_byte != file_location.start_byte as i64
-                        || kuzu_def.primary_end_byte != file_location.end_byte as i64
+                    kuzu_def.primary_start_byte != file_location.start_byte
+                        || kuzu_def.primary_end_byte != file_location.end_byte
                 } else {
                     false
                 }
