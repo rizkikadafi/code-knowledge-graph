@@ -1019,6 +1019,7 @@ dependencies = [
  "kuzu",
  "serde",
  "serde_json",
+ "tempfile",
  "tracing",
 ]
 

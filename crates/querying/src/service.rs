@@ -10,7 +10,11 @@ impl QueryingService {
         Self { connection }
     }
 
-    pub fn execute_query(&self, query: &str, params: serde_json::Value) -> Result<Box<dyn DatabaseResult>, Error> {
+    pub fn execute_query(
+        &self,
+        query: &str,
+        params: serde_json::Value,
+    ) -> Result<Box<dyn DatabaseResult>, Error> {
         self.connection.query(query, params)
     }
 }

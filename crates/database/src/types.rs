@@ -1,7 +1,11 @@
 use anyhow::{Error, Result};
 
 pub trait DatabaseConnection {
-    fn query(&self, query: &str, params: serde_json::Value) -> Result<Box<dyn DatabaseResult>, Error>;
+    fn query(
+        &self,
+        query: &str,
+        params: serde_json::Value,
+    ) -> Result<Box<dyn DatabaseResult>, Error>;
 }
 
 pub trait DatabaseResult {

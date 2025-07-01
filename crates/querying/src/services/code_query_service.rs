@@ -1,8 +1,8 @@
+use crate::{QueryLibrary, QueryingService};
 use anyhow::{Error, Result};
-use crate::{QueryingService, QueryLibrary};
 
 pub struct CodeQueryService {
-    queryService: QueryingService,
+    query_service: QueryingService,
 }
 
 pub struct Neighbour {
@@ -12,14 +12,16 @@ pub struct Neighbour {
 }
 
 impl CodeQueryService {
-    pub fn new(queryService: QueryingService) -> Self {
-        Self { queryService }
+    pub fn new(query_service: QueryingService) -> Self {
+        Self { query_service }
     }
 
     pub fn get_neighbours(&self, fqn: &str) -> Result<Vec<Neighbour>, Error> {
         let query = QueryLibrary::get_neighbours_query();
-        let mut result = self.queryService.execute_query(&query.query, serde_json::json!({ "fqn": fqn }))?;
-        
+        let mut result = self
+            .query_service
+            .execute_query(query.query, serde_json::json!({ "fqn": fqn }))?;
+
         let mut neighbours = Vec::new();
         while let Some(row) = result.next() {
             neighbours.push(Neighbour {

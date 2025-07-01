@@ -13,3 +13,4 @@ tracing = { workspace = true }
 indexer = { path = "../indexer" }
 
 [dev-dependencies]
+tempfile = { workspace = true }
