@@ -29,6 +29,7 @@ use crate::stats::IndexingStats;
 use crate::writer::{WriterResult, WriterService};
 use kuzu::{Database, SystemConfig};
 
+use crate::database::schema::SchemaManagerImportMode;
 use crate::database::utils::NodeIdGenerator;
 pub use crate::parsing::changes::{FileChanges, FileChangesPathType};
 pub use crate::parsing::processor::{FileProcessingResult, ProcessingStats};
@@ -529,7 +530,11 @@ impl RepositoryIndexer {
             .map_err(|e| format!("Failed to initialize database schema: {e:?}"))?;
 
         schema_manager
-            .import_graph_data(&connection_manager, parquet_directory)
+            .import_graph_data(
+                &connection_manager,
+                parquet_directory,
+                SchemaManagerImportMode::Indexing,
+            )
             .map_err(|e| format!("Failed to import graph data: {e:?}"))?;
 
         match schema_manager.get_schema_stats(&connection_manager) {

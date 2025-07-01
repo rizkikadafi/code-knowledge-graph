@@ -1,6 +1,6 @@
 use crate::analysis::{DefinitionNode, GraphData};
 use crate::database::connection::KuzuConnection;
-use crate::database::schema::SchemaManager;
+use crate::database::schema::{SchemaManager, SchemaManagerImportMode};
 use crate::database::types::FromKuzuNode;
 use crate::database::types::*;
 use crate::database::utils::NodeIdGenerator;
@@ -69,10 +69,6 @@ impl<'a> KuzuChanges<'a> {
         // Clear the ID mappings to ensure new IDs are assigned
         node_id_generator.clear();
 
-        // println!("ORIGINAL_MAX_DEFINITION_ID: {max_definition_id}");
-        // println!("ORIGINAL_MAX_FILE_ID: {max_file_id}");
-        // println!("ORIGINAL_MAX_DIR_ID: {max_dir_id}");
-
         // Write new nodes to Parquet files with new IDs
         let writer_service = WriterService::new(&self.output_path)
             .map_err(|e| format!("Failed to create writer service: {e}"))
@@ -84,10 +80,6 @@ impl<'a> KuzuChanges<'a> {
             .write_graph_data(&self.graph_data, &mut node_id_generator)
             .map_err(|e| format!("Writing failed: {e}"))
             .expect("Failed to write graph data");
-
-        // println!("NODE_ID_GENERATOR NEXT_DEFINITION_ID: {}", node_id_generator.next_definition_id);
-        // println!("NODE_ID_GENERATOR NEXT_FILE_ID: {}", node_id_generator.next_file_id);
-        // println!("NODE_ID_GENERATOR NEXT_DIRECTORY_ID: {}", node_id_generator.next_directory_id);
 
         // Delete the nodes for changed files and directories from the database
         let changed_files = self
@@ -113,13 +105,12 @@ impl<'a> KuzuChanges<'a> {
         // Import the new nodes from Parquet files
         let schema_manager = SchemaManager::new();
         schema_manager
-            .import_graph_data(&self.connection, &self.output_path)
+            .import_graph_data(
+                &self.connection,
+                &self.output_path,
+                SchemaManagerImportMode::Reindexing,
+            )
             .expect("Failed to import graph data");
-
-        // let (new_max_definition_id, new_max_file_id, new_max_dir_id) = self.new_node_id_heads();
-        // println!("NEW_MAX_DEFINITION_ID: {new_max_definition_id}");
-        // println!("NEW_MAX_FILE_ID: {new_max_file_id}");
-        // println!("NEW_MAX_DIR_ID: {new_max_dir_id}");
 
         result
     }

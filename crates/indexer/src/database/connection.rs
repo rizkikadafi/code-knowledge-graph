@@ -499,8 +499,6 @@ impl<'db> KuzuConnection<'db> {
             node_type.as_str(),
             field,
         );
-        println!("COUNT_NODE_BY query: {query}");
-
         let mut result = self.query(&query)?;
 
         if let Some(row) = result.next() {

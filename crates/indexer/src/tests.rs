@@ -1,4 +1,5 @@
 use crate::database::schema::SchemaManager;
+use crate::database::schema::SchemaManagerImportMode;
 use crate::database::types::KuzuNodeType;
 use crate::database::types::{DefinitionNodeFromKuzu, DirectoryNodeFromKuzu, FileNodeFromKuzu};
 use crate::database::utils::{RelationshipType, RelationshipTypeMapping};
@@ -311,7 +312,11 @@ async fn simulate_debounced_watchexec_file_changes(
                     .map(|p| format!("/{}", p.display()))
                     .unwrap_or(path.display().to_string());
                 println!("Path: {relative_path}");
-                affected_files.insert(relative_path);
+
+                // Note this is temporary. We should be using a proper ignore tracker, like watchexec-filterer-ignore. But this issue only shows up in the CI.
+                if !relative_path.contains(".git") {
+                    affected_files.insert(relative_path);
+                }
 
                 if let Some(ft) = file_type {
                     println!("File type: {ft:?}");
@@ -626,7 +631,7 @@ fn setup_end_to_end_kuzu(temp_repo: &TempDir) {
 
     // Import Parquet data
     schema_manager
-        .import_graph_data(&connection, output_path)
+        .import_graph_data(&connection, output_path, SchemaManagerImportMode::Indexing)
         .expect("Failed to import graph data");
 
     println!("✅ Kuzu database created and data imported successfully");
@@ -840,7 +845,7 @@ fn test_full_indexing_pipeline() {
 
     // Import Parquet data
     schema_manager
-        .import_graph_data(&connection, output_path)
+        .import_graph_data(&connection, output_path, SchemaManagerImportMode::Indexing)
         .expect("Failed to import graph data");
 
     println!("✅ Kuzu database created and data imported successfully");
