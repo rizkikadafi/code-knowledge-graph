@@ -3,7 +3,7 @@ pub mod database;
 pub mod indexer;
 pub mod parsing;
 pub mod project;
-pub mod runner;
+pub mod execution;
 pub mod stats;
 pub mod writer;
 

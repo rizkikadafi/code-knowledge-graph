@@ -4,6 +4,7 @@ use logging::{LogMode, init};
 use std::env;
 use std::sync::Arc;
 use workspace_manager::WorkspaceManager;
+use event_bus::EventBus;
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -17,6 +18,7 @@ async fn main() -> Result<()> {
     println!("🚀 Development server starting on port {port}");
 
     let workspace_manager = Arc::new(WorkspaceManager::new_system_default().unwrap());
+    let event_bus = Arc::new(EventBus::new());
 
-    run(port, workspace_manager).await
+    run(port, workspace_manager, event_bus).await
 }

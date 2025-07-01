@@ -1,7 +1,7 @@
 use anyhow::Result;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
-use workspace_manager::WorkspaceManager;
+use workspace_manager::{Status, WorkspaceManager};
 
 pub struct WorkspaceState {
     workspace_manager: Arc<WorkspaceManager>,
@@ -11,25 +11,17 @@ impl WorkspaceState {
     pub fn new(workspace_manager: Arc<WorkspaceManager>) -> Self {
         Self { workspace_manager }
     }
+    
+    pub fn mark_workspace_status(&self, workspace_folder_path: &str, status: Status) -> Result<()> {
+        self.workspace_manager.update_workspace_folder_status(workspace_folder_path, Some(status))
+            .map_err(|e| anyhow::anyhow!("Failed to mark workspace as indexing: {}", e))
+            .map(|_| ())
+    }
 
-    pub fn mark_project_indexing(&self, workspace_folder_path: &str, project_path: &str) -> Result<()> {
+    pub fn mark_project_status(&self, workspace_folder_path: &str, project_path: &str, status: Status) -> Result<()> {
         self.workspace_manager
-            .mark_project_indexing(workspace_folder_path, project_path)
+            .update_project_indexing_status(workspace_folder_path, project_path, status)
             .map_err(|e| anyhow::anyhow!("Failed to mark project as indexing: {}", e))
-            .map(|_| ())
-    }
-
-    pub fn mark_project_indexed(&self, workspace_folder_path: &str, project_path: &str) -> Result<()> {
-        self.workspace_manager
-            .mark_project_indexed(workspace_folder_path, project_path)
-            .map_err(|e| anyhow::anyhow!("Failed to mark project as indexed: {}", e))
-            .map(|_| ())
-    }
-
-    pub fn mark_project_error(&self, workspace_folder_path: &str, project_path: &str, error_msg: String) -> Result<()> {
-        self.workspace_manager
-            .mark_project_error(workspace_folder_path, project_path, error_msg)
-            .map_err(|e| anyhow::anyhow!("Failed to mark project error: {}", e))
             .map(|_| ())
     }
 
@@ -146,7 +138,7 @@ mod tests {
         let (workspace_manager, _temp_dir, workspace_folder_path, project_path) = create_test_workspace_with_projects();
         let state = WorkspaceState::new(workspace_manager);
         
-        let result = state.mark_project_indexing(&workspace_folder_path, &project_path);
+        let result = state.mark_project_status(&workspace_folder_path, &project_path, Status::Indexing);
         assert!(result.is_ok());
     }
 
@@ -155,7 +147,7 @@ mod tests {
         let (workspace_manager, _temp_dir) = create_test_workspace_manager();
         let state = WorkspaceState::new(workspace_manager);
         
-        let result = state.mark_project_indexing("nonexistent_workspace", "nonexistent_project");
+        let result = state.mark_project_status("nonexistent_workspace", "nonexistent_project", Status::Indexing);
         assert!(result.is_err());
         assert!(result.unwrap_err().to_string().contains("Failed to mark project as indexing"));
     }
@@ -166,8 +158,8 @@ mod tests {
         let state = WorkspaceState::new(workspace_manager);
         
         // First mark as indexing, then as indexed
-        state.mark_project_indexing(&workspace_folder_path, &project_path).unwrap();
-        let result = state.mark_project_indexed(&workspace_folder_path, &project_path);
+        state.mark_project_status(&workspace_folder_path, &project_path, Status::Indexing).unwrap();
+        let result = state.mark_project_status(&workspace_folder_path, &project_path, Status::Indexed);
         assert!(result.is_ok());
     }
 
@@ -176,7 +168,7 @@ mod tests {
         let (workspace_manager, _temp_dir) = create_test_workspace_manager();
         let state = WorkspaceState::new(workspace_manager);
         
-        let result = state.mark_project_indexed("nonexistent_workspace", "nonexistent_project");
+        let result = state.mark_project_status("nonexistent_workspace", "nonexistent_project", Status::Indexed);
         assert!(result.is_err());
         assert!(result.unwrap_err().to_string().contains("Failed to mark project as indexed"));
     }
@@ -187,8 +179,8 @@ mod tests {
         let state = WorkspaceState::new(workspace_manager);
         
         // First mark as indexing, then as error
-        state.mark_project_indexing(&workspace_folder_path, &project_path).unwrap();
-        let result = state.mark_project_error(&workspace_folder_path, &project_path, "Test error".to_string());
+        state.mark_project_status(&workspace_folder_path, &project_path, Status::Indexing).unwrap();
+        let result = state.mark_project_status(&workspace_folder_path, &project_path, Status::Error);
         assert!(result.is_ok());
     }
 
@@ -197,7 +189,7 @@ mod tests {
         let (workspace_manager, _temp_dir) = create_test_workspace_manager();
         let state = WorkspaceState::new(workspace_manager);
         
-        let result = state.mark_project_error("nonexistent_workspace", "nonexistent_project", "Test error".to_string());
+        let result = state.mark_project_status("nonexistent_workspace", "nonexistent_project", Status::Error);
         assert!(result.is_err());
         assert!(result.unwrap_err().to_string().contains("Failed to mark project error"));
     }
@@ -249,10 +241,10 @@ mod tests {
         let state = WorkspaceState::new(workspace_manager);
         
         // Test the typical flow: indexing -> indexed
-        let result1 = state.mark_project_indexing(&workspace_folder_path, &project_path);
+        let result1 = state.mark_project_status(&workspace_folder_path, &project_path, Status::Indexing);
         assert!(result1.is_ok());
         
-        let result2 = state.mark_project_indexed(&workspace_folder_path, &project_path);
+        let result2 = state.mark_project_status(&workspace_folder_path, &project_path, Status::Indexed);
         assert!(result2.is_ok());
     }
 
@@ -262,10 +254,10 @@ mod tests {
         let state = WorkspaceState::new(workspace_manager);
         
         // Test the error flow: indexing -> error
-        let result1 = state.mark_project_indexing(&workspace_folder_path, &project_path);
+        let result1 = state.mark_project_status(&workspace_folder_path, &project_path, Status::Indexing);
         assert!(result1.is_ok());
         
-        let result2 = state.mark_project_error(&workspace_folder_path, &project_path, "Something went wrong".to_string());
+        let result2 = state.mark_project_status(&workspace_folder_path, &project_path, Status::Error);
         assert!(result2.is_ok());
     }
 
@@ -289,14 +281,14 @@ mod tests {
         
         // Test that we can manage state for both projects independently
         if project_names.len() >= 2 {
-            let result1 = state.mark_project_indexing(&workspace_folder_path, &project_names[0]);
-            let result2 = state.mark_project_indexing(&workspace_folder_path, &project_names[1]);
+            let result1 = state.mark_project_status(&workspace_folder_path, &project_names[0], Status::Indexing);
+            let result2 = state.mark_project_status(&workspace_folder_path, &project_names[1], Status::Indexing);
             
             assert!(result1.is_ok());
             assert!(result2.is_ok());
             
-            let result3 = state.mark_project_indexed(&workspace_folder_path, &project_names[0]);
-            let result4 = state.mark_project_error(&workspace_folder_path, &project_names[1], "Error in project 2".to_string());
+            let result3 = state.mark_project_status(&workspace_folder_path, &project_names[0], Status::Indexed);
+            let result4 = state.mark_project_status(&workspace_folder_path, &project_names[1], Status::Error);
             
             assert!(result3.is_ok());
             assert!(result4.is_ok());

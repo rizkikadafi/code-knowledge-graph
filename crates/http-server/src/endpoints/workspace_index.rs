@@ -5,13 +5,15 @@ use crate::endpoints::shared::StatusResponse;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json};
-use indexer::runner::run_client_indexer;
+use indexer::execution::{config::IndexingConfigBuilder, executor::IndexingExecutor};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
 use ts_rs::TS;
 use workspace_manager::WorkspaceFolderInfo;
 use workspace_manager::WorkspaceManager;
+use event_bus::EventBus;
+use num_cpus;
 
 #[derive(Deserialize, Serialize, TS, Default, Clone)]
 #[ts(export, export_to = "api.ts")]
@@ -138,7 +140,7 @@ pub async fn index_handler(
             .into_response();
     }
 
-    spawn_indexing_task(Arc::clone(&state.workspace_manager), payload.workspace);
+    spawn_indexing_task(Arc::clone(&state.workspace_manager), Arc::clone(&state.event_bus), payload.workspace);
 
     (
         StatusCode::OK,
@@ -152,13 +154,18 @@ pub async fn index_handler(
         .into_response()
 }
 
-pub fn spawn_indexing_task(workspace_manager: Arc<WorkspaceManager>, workspace_path: String) {
+pub fn spawn_indexing_task(
+    workspace_manager: Arc<WorkspaceManager>,
+    event_bus: Arc<EventBus>,
+    workspace_path: String,
+) {
     tokio::spawn(async move {
         let workspace_path_buf = PathBuf::from(workspace_path.clone());
+        let threads = num_cpus::get();
+        let config = IndexingConfigBuilder::build(threads);
+        let mut executor = IndexingExecutor::new(workspace_manager, event_bus, config);
         let result = tokio::task::spawn_blocking(move || {
-            run_client_indexer(workspace_manager, workspace_path_buf, 0, |msg| {
-                tracing::info!("Indexing progress: {}", msg);
-            })
+            executor.execute_workspace_indexing(workspace_path_buf, None)
         })
         .await;
 
@@ -227,7 +234,11 @@ mod tests {
         let workspace_manager = Arc::new(
             WorkspaceManager::new_with_directory(temp_data_dir.path().to_path_buf()).unwrap(),
         );
-        let state = crate::AppState { workspace_manager };
+        let event_bus = Arc::new(EventBus::new());
+        let state = crate::AppState {
+            workspace_manager,
+            event_bus,
+        };
         let app = Router::new()
             .route("/workspace/index", post(index_handler))
             .with_state(state);

@@ -128,6 +128,7 @@ impl LocalStateService {
         })
     }
 
+
     pub fn add_workspace_folder(
         &self,
         workspace_path: String,
