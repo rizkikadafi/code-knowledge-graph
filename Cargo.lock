@@ -1011,6 +1011,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "database"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "indexer",
+ "kuzu",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
 name = "deranged"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2266,6 +2278,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "02b3e5e68a3a1a02aad3ec490a98007cbc13c37cbe84a3cd7b8e406d76e7f778"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "querying"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "database",
+ "serde_json",
 ]
 
 [[package]]
