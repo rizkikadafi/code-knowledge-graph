@@ -4,17 +4,17 @@ use crate::database::types::{DefinitionNodeFromKuzu, DirectoryNodeFromKuzu, File
 use crate::database::utils::{RelationshipType, RelationshipTypeMapping};
 use crate::database::{DatabaseConfig, KuzuConnection};
 use crate::indexer::{IndexingConfig, RepositoryIndexer};
+use crate::parsing::changes::FileChanges;
 use crate::project::file_info::FileInfo;
 use crate::project::source::{GitaliskFileSource, PathFileSource};
 use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
 use kuzu::{Database, SystemConfig};
+use miette::Result;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use tempfile::TempDir;
 use std::time::Duration;
-use crate::parsing::changes::FileChanges;
-use miette::Result;
+use tempfile::TempDir;
 use watchexec::Watchexec;
 use watchexec_events::{Event, Priority};
 
@@ -175,7 +175,9 @@ fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-async fn simulate_debounced_watchexec_file_changes(repo_path: &Path) -> miette::Result<Vec<String>> {
+async fn simulate_debounced_watchexec_file_changes(
+    repo_path: &Path,
+) -> miette::Result<Vec<String>> {
     println!("\n=== MULTIPLE FILE CHANGES TEST WITH WATCHEXEC ===");
 
     // Track if we've seen any events and collect them
@@ -1637,9 +1639,7 @@ fn make_comprehensive_file_changes(repo_path: &Path) -> Vec<(String, String)> {
         let content = std::fs::read_to_string(&base_model_path).unwrap();
         std::fs::write(
             base_model_path,
-            format!(
-                "{content}\n  # Added timestamp method\n  def timestamp\n    Time.now\n  end"
-            ),
+            format!("{content}\n  # Added timestamp method\n  def timestamp\n    Time.now\n  end"),
         )
         .unwrap();
         changes_made.push((
@@ -1733,9 +1733,7 @@ end"#;
         let content = std::fs::read_to_string(&moved_model_path).unwrap();
         std::fs::write(
             moved_model_path,
-            format!(
-                "{content}\n  # Another added method\n  def updated_at\n    Time.now\n  end"
-            ),
+            format!("{content}\n  # Another added method\n  def updated_at\n    Time.now\n  end"),
         )
         .unwrap();
         changes_made.push((

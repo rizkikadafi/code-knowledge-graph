@@ -20,8 +20,10 @@ use std::time::{Duration, Instant};
 
 // Simplified imports - file processing is now handled by the File module
 use crate::analysis::{AnalysisService, GraphData};
-use crate::database::types::{DefinitionNodeFromKuzu, DirectoryNodeFromKuzu, FileNodeFromKuzu, KuzuNodeType};
 use crate::database::changes::{KuzuChanges, KuzuNodeChanges};
+use crate::database::types::{
+    DefinitionNodeFromKuzu, DirectoryNodeFromKuzu, FileNodeFromKuzu, KuzuNodeType,
+};
 use crate::database::{DatabaseConfig, KuzuConnection, SchemaManager};
 
 use crate::parsing::processor::process_file_info;
@@ -472,30 +474,9 @@ impl RepositoryIndexer {
         let connection = KuzuConnection::new(&database, db_path.to_string())
             .expect("Failed to create connection");
 
-        // Delete definitions, files, and dirs that are no longer in the repo
-        let deleted_files = file_changes.get_rel_paths(FileChangesPathType::DeletedFiles, &self.path);
-        let deleted_dirs = file_changes.get_rel_paths(FileChangesPathType::DeletedDirs, &self.path);
-        
-        // TODO: These should all be enums
-        let _ = connection.delete_by(KuzuNodeType::DefinitionNode, "fqn", &deleted_files);
-        let _ = connection.delete_by(KuzuNodeType::FileNode, "path", &deleted_files);
-        let _ = connection.delete_by(KuzuNodeType::DirectoryNode, "path", &deleted_dirs);
-
-        let definition_changes = KuzuChanges::new(connection, file_changes, graph_data);
-        let definition_changes = definition_changes.derive_definition_changes(&self.path);
-
-        let added_definitions = definition_changes.added_nodes;
-        for def in added_definitions {
-            println!("added_definition: {:?}", def);
-        }
-        let deleted_definitions = definition_changes.deleted_nodes;
-        for def in deleted_definitions {
-            println!("deleted_definition: {:?}", def);
-        }
-        let modified_definitions = definition_changes.modified_nodes;
-        for def in modified_definitions {
-            println!("modified_definition: {:?}", def);
-        }
+        // Sync changes to the kuzu
+        let mut kuzu_syncer = KuzuChanges::new(connection, file_changes, graph_data, &self.path);
+        kuzu_syncer.sync_changes();
 
         // let definition_count = connection.definition_count(&file_paths);
         // println!("definition_count: {:?}", definition_count);

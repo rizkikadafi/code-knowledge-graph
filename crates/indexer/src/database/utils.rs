@@ -19,7 +19,6 @@ pub struct ConsolidatedRelationships {
     pub definition_to_definition: Vec<ConsolidatedRelationship>,
 }
 
-
 /// Relationship type mappings for efficient storage
 #[derive(Debug, Clone)]
 pub struct RelationshipTypeMapping {
@@ -253,32 +252,31 @@ impl<'a> GraphMapper<'a> {
     }
 
     /// Pre-assign integer IDs to all nodes
-    fn assign_node_ids(
-        &mut self
-    ) {
+    fn assign_node_ids(&mut self) {
         // Assign directory IDs
         for dir_node in &self.graph_data.directory_nodes {
-            self.node_id_generator.get_or_assign_directory_id(&dir_node.path);
+            self.node_id_generator
+                .get_or_assign_directory_id(&dir_node.path);
         }
 
         // Assign file IDs
         for file_node in &self.graph_data.file_nodes {
-            self.node_id_generator.get_or_assign_file_id(&file_node.path);
+            self.node_id_generator
+                .get_or_assign_file_id(&file_node.path);
         }
 
         // Assign definition IDs
         for def_node in &self.graph_data.definition_nodes {
-            self.node_id_generator.get_or_assign_definition_id(&def_node.fqn);
+            self.node_id_generator
+                .get_or_assign_definition_id(&def_node.fqn);
         }
     }
 
     /// Map the graph data to the integer IDs
-    pub fn map_graph_data(
-        &mut self,
-    ) -> ConsolidatedRelationships {
+    pub fn map_graph_data(&mut self) -> ConsolidatedRelationships {
         // Pre-assign IDs to all nodes
         self.assign_node_ids();
-        
+
         // Write consolidated relationship tables
         Self::consolidate_relationships(
             &self.graph_data,
@@ -306,12 +304,11 @@ impl<'a> GraphMapper<'a> {
             let relationship_type = relationship_mapping.register_type(&dir_rel.relationship_type);
 
             if dir_rel.relationship_type == "DIR_CONTAINS_DIR" {
-                let target_id =
-                    id_generator
-                        .get_directory_id(&dir_rel.to_path)
-                        .ok_or_else(|| {
-                            anyhow::anyhow!("Target directory ID not found: {}", dir_rel.to_path)
-                        });
+                let target_id = id_generator
+                    .get_directory_id(&dir_rel.to_path)
+                    .ok_or_else(|| {
+                        anyhow::anyhow!("Target directory ID not found: {}", dir_rel.to_path)
+                    });
 
                 relationships
                     .directory_to_directory
@@ -339,9 +336,7 @@ impl<'a> GraphMapper<'a> {
         for file_rel in &graph_data.file_definition_relationships {
             let source_id = id_generator
                 .get_file_id(&file_rel.file_path)
-                .ok_or_else(|| {
-                    anyhow::anyhow!("Source file ID not found: {}", file_rel.file_path)
-                });
+                .ok_or_else(|| anyhow::anyhow!("Source file ID not found: {}", file_rel.file_path));
             let target_id = id_generator
                 .get_definition_id(&file_rel.definition_fqn)
                 .ok_or_else(|| {
@@ -349,7 +344,7 @@ impl<'a> GraphMapper<'a> {
                         "Target definition ID not found: {}",
                         file_rel.definition_fqn
                     )
-                });    
+                });
             let relationship_type = relationship_mapping.register_type(&file_rel.relationship_type);
 
             relationships

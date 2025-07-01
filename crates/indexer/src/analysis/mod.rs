@@ -30,32 +30,6 @@ pub struct GraphData {
     pub definition_relationships: Vec<DefinitionRelationship>,
 }
 
-impl std::fmt::Display for GraphData {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        writeln!(f, "Graph Data Summary:")?;
-        writeln!(f, "  Directories: {}", self.directory_nodes.len())?;
-        writeln!(f, "  Files: {}", self.file_nodes.len())?;
-        writeln!(f, "  Definitions: {}", self.definition_nodes.len())?;
-        writeln!(f, "\nRelationships:")?;
-        writeln!(
-            f,
-            "  Directory relationships: {}",
-            self.directory_relationships.len()
-        )?;
-        writeln!(
-            f,
-            "  File-definition relationships: {}",
-            self.file_definition_relationships.len()
-        )?;
-        writeln!(
-            f,
-            "  Definition-definition relationships: {}",
-            self.definition_relationships.len()
-        )?;
-        Ok(())
-    }
-}
-
 /// Represents a directory node in the graph
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DirectoryNode {

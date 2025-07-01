@@ -404,5 +404,3 @@ impl FromKuzuNode for DirectoryNodeFromKuzu {
         Self::from_kuzu_node(node)
     }
 }
-
-

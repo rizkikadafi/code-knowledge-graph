@@ -1,5 +1,7 @@
 use crate::analysis::{DefinitionNode, DirectoryNode, FileNode, GraphData};
-use crate::database::utils::{ConsolidatedRelationship, NodeIdGenerator, RelationshipTypeMapping, GraphMapper};
+use crate::database::utils::{
+    ConsolidatedRelationship, GraphMapper, NodeIdGenerator, RelationshipTypeMapping,
+};
 use anyhow::{Context, Result};
 use arrow::{
     array::{Int32Array, Int64Array, StringArray, UInt8Array, UInt32Array},
@@ -75,7 +77,8 @@ impl WriterService {
         let mut files_written = Vec::new();
         let mut relationship_mapping = RelationshipTypeMapping::new();
 
-        let mut graph_mapper = GraphMapper::new(graph_data, node_id_generator, &mut relationship_mapping);
+        let mut graph_mapper =
+            GraphMapper::new(graph_data, node_id_generator, &mut relationship_mapping);
         let relationships = graph_mapper.map_graph_data();
 
         // Write node tables with integer IDs

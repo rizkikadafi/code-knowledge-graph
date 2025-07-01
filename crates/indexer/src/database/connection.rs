@@ -434,6 +434,126 @@ impl<'db> KuzuConnection<'db> {
         Ok(nodes)
     }
 
+    /// Get nodes from a table by a column value
+    pub fn get_by<T: std::fmt::Display + QuoteEscape, R: FromKuzuNode>(
+        &self,
+        node_type: KuzuNodeType,
+        column: &str,
+        values: &[T],
+    ) -> DbResult<Vec<R>> {
+        let values_str = values
+            .iter()
+            .map(|val| {
+                if val.needs_quotes() {
+                    format!("'{val}'")
+                } else {
+                    format!("{val}")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        let query = format!(
+            "MATCH (n:{}) WHERE n.{column} IN [{values_str}] RETURN n",
+            node_type.as_str()
+        );
+        let result = self.query(&query)?;
+        let mut nodes = Vec::new();
+
+        for row in result {
+            if let Some(node_value) = row.first() {
+                nodes.push(R::from_kuzu_node(node_value));
+            }
+        }
+        Ok(nodes)
+    }
+
+    pub fn agg_node_by(
+        &self,
+        node_type: KuzuNodeType,
+        agg_func: &str,
+        field: &str,
+    ) -> DbResult<i64> {
+        let query = format!(
+            "MATCH (n:{}) RETURN {}(n.{})",
+            node_type.as_str(),
+            agg_func,
+            field
+        );
+
+        let mut result = self.query(&query)?;
+
+        if let Some(row) = result.next() {
+            if let Some(kuzu::Value::Int64(count)) = row.first() {
+                return Ok(*count);
+            }
+        }
+
+        Ok(0)
+    }
+
+    pub fn count_node_by<T: std::fmt::Display + QuoteEscape>(
+        &self,
+        node_type: KuzuNodeType,
+        field: &str,
+        values: &[T],
+    ) -> DbResult<i64> {
+        let values_str = values
+            .iter()
+            .map(|val| {
+                if val.needs_quotes() {
+                    format!("'{val}'")
+                } else {
+                    format!("{val}")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        let query = format!(
+            "MATCH (n:{}) WHERE n.{} IN [{values_str}] RETURN COUNT(n)",
+            node_type.as_str(),
+            field,
+        );
+
+        let mut result = self.query(&query)?;
+
+        if let Some(row) = result.next() {
+            if let Some(kuzu::Value::Int64(count)) = row.first() {
+                return Ok(*count);
+            }
+        }
+
+        Ok(0)
+    }
+
+    /// Delete nodes from a table by a column value
+    pub fn delete_by<T: std::fmt::Display + QuoteEscape>(
+        &self,
+        node_type: KuzuNodeType,
+        column: &str,
+        values: &[T],
+    ) -> DbResult<()> {
+        let values_str = values
+            .iter()
+            .map(|val| {
+                if val.needs_quotes() {
+                    format!("'{val}'")
+                } else {
+                    format!("{val}")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        let query = format!(
+            "MATCH (n:{}) WHERE n.{column} IN [{values_str}] DETACH DELETE n",
+            node_type.as_str()
+        );
+        self.execute_ddl(&query)?;
+        Ok(())
+    }
+
     pub fn get_all_definition_nodes(&self) -> DbResult<Vec<DefinitionNodeFromKuzu>> {
         self.get_all(KuzuNodeType::DefinitionNode)
     }
@@ -446,79 +566,26 @@ impl<'db> KuzuConnection<'db> {
         self.get_all(KuzuNodeType::DirectoryNode)
     }
 
-    /// Get nodes from a table by a column value
-    pub fn get_by<T: std::fmt::Display + QuoteEscape, R: FromKuzuNode>(&self, node_type: KuzuNodeType, column: &str, values: &[T]) -> DbResult<Vec<R>> {
-        let values_str = values
-            .iter()
-            .map(|val| {
-                if val.needs_quotes() {
-                    format!("'{val}'")
-                } else {
-                    format!("{val}")
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
-
-        let query = format!("MATCH (n:{}) WHERE n.{column} IN [{values_str}] RETURN n", node_type.as_str());
-        let result = self.query(&query)?;
-        let mut nodes = Vec::new();
-
-        for row in result {
-            if let Some(node_value) = row.first() {
-                nodes.push(R::from_kuzu_node(node_value));
-            }
-        }
-        Ok(nodes)
-    }
-
-    pub fn get_definition_nodes_by_paths(&self, paths: &[String]) -> DbResult<Vec<DefinitionNodeFromKuzu>> {
-        self.get_by::<String, DefinitionNodeFromKuzu>(KuzuNodeType::DefinitionNode, "primary_file_path", paths)
+    pub fn get_definition_nodes_by_paths(
+        &self,
+        paths: &[String],
+    ) -> DbResult<Vec<DefinitionNodeFromKuzu>> {
+        self.get_by::<String, DefinitionNodeFromKuzu>(
+            KuzuNodeType::DefinitionNode,
+            "primary_file_path",
+            paths,
+        )
     }
 
     pub fn get_file_nodes_by_paths(&self, paths: &[String]) -> DbResult<Vec<FileNodeFromKuzu>> {
         self.get_by::<String, FileNodeFromKuzu>(KuzuNodeType::FileNode, "path", paths)
     }
 
-    pub fn get_directory_nodes_by_paths(&self, paths: &[String]) -> DbResult<Vec<DirectoryNodeFromKuzu>> {
+    pub fn get_directory_nodes_by_paths(
+        &self,
+        paths: &[String],
+    ) -> DbResult<Vec<DirectoryNodeFromKuzu>> {
         self.get_by::<String, DirectoryNodeFromKuzu>(KuzuNodeType::DirectoryNode, "path", paths)
-    }
-
-    pub fn node_agg(&self, node_type: KuzuNodeType, field: &str, value: &str) -> DbResult<i64> {
-        let query = format!(
-            "MATCH (n:{}) WHERE n.{} = '{value}' RETURN count(n)", 
-            node_type.as_str(),
-            field
-        );
-
-        let mut result = self.query(&query)?;
-        
-        if let Some(row) = result.next() {
-            if let Some(kuzu::Value::Int64(count)) = row.first() {
-                return Ok(*count);
-            }
-        }
-        
-        Ok(0)
-    }
-
-    /// Delete nodes from a table by a column value
-    pub fn delete_by<T: std::fmt::Display + QuoteEscape>(&self, node_type: KuzuNodeType, column: &str, values: &[T]) -> DbResult<()> {
-        let values_str = values
-            .iter()
-            .map(|val| {
-                if val.needs_quotes() {
-                    format!("'{val}'")
-                } else {
-                    format!("{val}")
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
-
-        let query = format!("MATCH (n:{}) WHERE n.{column} IN [{values_str}] DETACH DELETE n", node_type.as_str());
-        self.execute_ddl(&query)?;
-        Ok(())
     }
 
     /// Get all nodes count by type
@@ -606,5 +673,4 @@ impl<'db> KuzuConnection<'db> {
             definition_relationships,
         })
     }
-
 }

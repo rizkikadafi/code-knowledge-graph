@@ -20,7 +20,7 @@ pub enum FileChangesPathType {
 
 // HELPERS
 
-// Convert a path to a relative path 
+// Convert a path to a relative path
 fn to_relative_path(path: &str, repo_path: &Path) -> String {
     Path::new(path)
         .strip_prefix(repo_path)
@@ -29,64 +29,13 @@ fn to_relative_path(path: &str, repo_path: &Path) -> String {
         .to_string()
 }
 
-/// Find the highest common ancestor directory from a set of paths
-fn find_highest_common_ancestor(paths: &HashSet<&str>, repo_path: &Path) -> Option<String> {
-    if paths.is_empty() {
-        return None;
-    }
-
-    // Convert all paths to their components, stripping repo_path first
-    let path_components: Vec<Vec<&str>> = paths
-        .iter()
-        .filter_map(|path| {
-            Path::new(path.trim())
-                .strip_prefix(repo_path)
-                .ok()
-                .map(|rel_path| {
-                    rel_path
-                        .components()
-                        .filter_map(|comp| match comp {
-                            std::path::Component::Normal(s) => Some(s.to_str().unwrap()),
-                            _ => None,
-                        })
-                        .collect()
-                })
-        })
-        .collect();
-
-    if path_components.is_empty() {
-        return None;
-    }
-
-    // Find the shortest path length to avoid index out of bounds
-    let min_length = path_components
-        .iter()
-        .map(|components| components.len())
-        .min()
-        .unwrap_or(0);
-
-    // Compare components at each level
-    let mut common_components = Vec::new();
-    'outer: for i in 0..min_length {
-        let first_component = path_components[0][i];
-        for components in path_components.iter().skip(1) {
-            if components[i] != first_component {
-                break 'outer;
-            }
-        }
-        common_components.push(first_component);
-    }
-
-    if common_components.is_empty() {
-        None
-    } else {
-        Some(common_components.join("/"))
-    }
-}
-
 // Check if a path is a directory
 fn is_dir(path: &str) -> bool {
-    path.ends_with('/') || path.split('/').next_back().is_some_and(|s| !s.contains('.'))
+    path.ends_with('/')
+        || path
+            .split('/')
+            .next_back()
+            .is_some_and(|s| !s.contains('.'))
 }
 
 impl FileChanges {
@@ -204,11 +153,10 @@ impl FileChanges {
             FileChangesPathType::ChangedDirs => &self.changed_dirs,
             FileChangesPathType::DeletedDirs => &self.deleted_dirs,
         };
-        
-        paths.iter()
+
+        paths
+            .iter()
             .map(|p| to_relative_path(p, repo_path))
             .collect()
     }
 }
-
-
