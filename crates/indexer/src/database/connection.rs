@@ -458,7 +458,7 @@ impl<'db> KuzuConnection<'db> {
         node_type: KuzuNodeType,
         agg_func: &str,
         field: &str,
-    ) -> DbResult<i64> {
+    ) -> DbResult<u32> {
         let query = format!(
             "MATCH (n:{}) RETURN {}(n.{})",
             node_type.as_str(),
@@ -467,9 +467,8 @@ impl<'db> KuzuConnection<'db> {
         );
 
         let mut result = self.query(&query)?;
-
         if let Some(row) = result.next() {
-            if let Some(kuzu::Value::Int64(count)) = row.first() {
+            if let Some(kuzu::Value::UInt32(count)) = row.first() {
                 return Ok(*count);
             }
         }
@@ -500,7 +499,7 @@ impl<'db> KuzuConnection<'db> {
             node_type.as_str(),
             field,
         );
-        println!("query: {query}");
+        println!("COUNT_NODE_BY query: {query}");
 
         let mut result = self.query(&query)?;
 

@@ -479,7 +479,7 @@ impl RepositoryIndexer {
         let connection = KuzuConnection::new(&database, db_path.to_string())
             .expect("Failed to create connection");
 
-        // Sync changes to kuzu
+        // Sync diff changes to kuzu
         let mut kuzu_syncer = KuzuChanges::new(
             connection,
             file_changes,
@@ -488,16 +488,6 @@ impl RepositoryIndexer {
             output_path,
         );
         let writer_result = kuzu_syncer.sync_changes();
-
-        // Load the graph data into the database
-        match self.load_into_database(output_path, database_path) {
-            Ok(_) => {
-                println!("Successfully loaded graph data into Kuzu database");
-            }
-            Err(e) => {
-                println!("Failed to load graph data into database: {e}");
-            }
-        }
 
         Ok(RepositoryReindexingResult {
             repository_name: self.name.clone(),

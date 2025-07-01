@@ -159,7 +159,7 @@ pub struct NodeIdGenerator {
     directory_ids: HashMap<String, u32>,
     /// File path to ID mapping
     file_ids: HashMap<String, u32>,
-    /// Definition FQN to ID mapping
+    /// Definition FQN to ID mapping (TODO: add file path)
     definition_ids: HashMap<String, u32>,
     /// Next available IDs for each type
     pub next_directory_id: u32,
@@ -183,6 +183,13 @@ impl NodeIdGenerator {
             next_file_id: 1,
             next_definition_id: 1,
         }
+    }
+
+    /// Clear all ID mappings while preserving the next ID counters
+    pub fn clear(&mut self) {
+        self.directory_ids.clear();
+        self.file_ids.clear();
+        self.definition_ids.clear();
     }
 
     pub fn get_or_assign_directory_id(&mut self, path: &str) -> u32 {

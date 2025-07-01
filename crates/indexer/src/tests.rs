@@ -399,6 +399,10 @@ fn setup_reindexing_pipeline(temp_dir: &TempDir) -> ReindexingPipelineSetup {
 
     let all_definition_count = connection.count_nodes(KuzuNodeType::DefinitionNode);
     println!("all_definition_count: {all_definition_count}");
+    assert_eq!(
+        all_definition_count, 94,
+        "Should have 94 definitions globally after initial indexing"
+    );
 
     // file_paths: ["app/models/user_model.rb", "app/models/base_model.rb"]
     let file_paths = vec![
@@ -471,14 +475,26 @@ async fn test_full_reindexing_pipeline_git_status() {
 
     let definition_count = connection.count_nodes(KuzuNodeType::DefinitionNode);
     println!("definition_count: {definition_count}");
+    assert_eq!(
+        definition_count, 95,
+        "Should have 95 definitions globally after reindexing"
+    );
 
-    // let file_paths = vec!["app/models/user_model.rb".to_string(), "app/models/base_model.rb".to_string()];
-    // let definition_count = connection.count_node_by(
-    //     KuzuNodeType::DefinitionNode,
-    //     "primary_file_path",
-    //     &file_paths,
-    // ).unwrap();
-    // assert_eq!(definition_count, 34, "Should have 34 definitions after reindexing (user_model.rb and base_model.rb)");
+    let file_paths = vec![
+        "app/models/user_model.rb".to_string(),
+        "app/models/base_model.rb".to_string(),
+    ];
+    let definition_count = connection
+        .count_node_by(
+            KuzuNodeType::DefinitionNode,
+            "primary_file_path",
+            &file_paths,
+        )
+        .unwrap();
+    assert_eq!(
+        definition_count, 34,
+        "Should have 34 definitions after reindexing (user_model.rb and base_model.rb)"
+    );
 }
 
 #[tokio::test]
@@ -510,8 +526,59 @@ async fn test_full_reindexing_pipeline_watchexec() {
     // re-open a database connection to verify the definition counts
     let database = Database::new(&setup.database_path, SystemConfig::default())
         .expect("Failed to create database");
-    let _connection = KuzuConnection::new(&database, setup.database_path.clone())
+    let connection = KuzuConnection::new(&database, setup.database_path.clone())
         .expect("Failed to create connection");
+
+    let all_definition_count = connection.count_nodes(KuzuNodeType::DefinitionNode);
+    println!("all_definition_count: {all_definition_count}");
+
+    let definitions = connection
+        .get_all::<DefinitionNodeFromKuzu>(KuzuNodeType::DefinitionNode)
+        .unwrap();
+    let ids_paths = definitions
+        .iter()
+        .map(|d| (d.id, d.primary_file_path.clone(), d.fqn.clone()))
+        .collect::<Vec<_>>();
+
+    // Create a HashMap to track duplicates
+    let mut path_fqn_map: std::collections::HashMap<(String, String), Vec<u32>> =
+        std::collections::HashMap::new();
+
+    // Collect all entries with the same path+fqn combination
+    for (id, path, fqn) in ids_paths {
+        path_fqn_map
+            .entry((path.clone(), fqn.clone()))
+            .or_default()
+            .push(id);
+        println!("id: {id}, path: {path}, fqn: {fqn}");
+    }
+
+    // Check for duplicates (rigourous, because we have a ton of moves, deletes, and renames)
+    let mut duplicates = Vec::new();
+    println!("\nChecking for duplicates by path+fqn combination");
+    for ((path, fqn), ids) in path_fqn_map {
+        if ids.len() > 1 {
+            duplicates.push((path, fqn, ids));
+        }
+    }
+    if !duplicates.is_empty() {
+        for (path, fqn, ids) in &duplicates {
+            println!("DUPLICATE FOUND! path: {path}, fqn: {fqn}");
+            println!("  IDs: {ids:?}");
+        }
+    } else {
+        println!("No duplicates found");
+    }
+
+    assert_eq!(duplicates.len(), 0, "Should have no duplicates");
+
+    // Check that we have the expected number of definition nodes
+    let expected_definition_count = 142;
+    let definition_count = connection.count_nodes(KuzuNodeType::DefinitionNode);
+    assert_eq!(
+        definition_count, expected_definition_count,
+        "Should have {expected_definition_count} definition nodes"
+    );
 }
 
 fn setup_end_to_end_kuzu(temp_repo: &TempDir) {

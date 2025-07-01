@@ -1,5 +1,6 @@
 use crate::analysis::{DefinitionNode, GraphData};
 use crate::database::connection::KuzuConnection;
+use crate::database::schema::SchemaManager;
 use crate::database::types::FromKuzuNode;
 use crate::database::types::*;
 use crate::database::utils::NodeIdGenerator;
@@ -55,12 +56,75 @@ impl<'a> KuzuChanges<'a> {
     }
 
     pub fn sync_changes(&mut self) -> WriterResult {
+        // First, delete the old nodes and their relationships
         self.apply_destructive_changes();
-        self.apply_temporarily_destructive_changes();
-        self.apply_additive_changes()
+
+        // Get the new node ID heads
+        let (max_definition_id, max_file_id, max_dir_id) = self.new_node_id_heads();
+        let mut node_id_generator = NodeIdGenerator::new();
+        node_id_generator.next_definition_id = max_definition_id + 1;
+        node_id_generator.next_file_id = max_file_id + 1;
+        node_id_generator.next_directory_id = max_dir_id + 1;
+
+        // Clear the ID mappings to ensure new IDs are assigned
+        node_id_generator.clear();
+
+        // println!("ORIGINAL_MAX_DEFINITION_ID: {max_definition_id}");
+        // println!("ORIGINAL_MAX_FILE_ID: {max_file_id}");
+        // println!("ORIGINAL_MAX_DIR_ID: {max_dir_id}");
+
+        // Write new nodes to Parquet files with new IDs
+        let writer_service = WriterService::new(&self.output_path)
+            .map_err(|e| format!("Failed to create writer service: {e}"))
+            .unwrap();
+
+        writer_service.flush_output_directory();
+
+        let result = writer_service
+            .write_graph_data(&self.graph_data, &mut node_id_generator)
+            .map_err(|e| format!("Writing failed: {e}"))
+            .expect("Failed to write graph data");
+
+        // println!("NODE_ID_GENERATOR NEXT_DEFINITION_ID: {}", node_id_generator.next_definition_id);
+        // println!("NODE_ID_GENERATOR NEXT_FILE_ID: {}", node_id_generator.next_file_id);
+        // println!("NODE_ID_GENERATOR NEXT_DIRECTORY_ID: {}", node_id_generator.next_directory_id);
+
+        // Delete the nodes for changed files and directories from the database
+        let changed_files = self
+            .file_changes
+            .get_rel_paths(FileChangesPathType::ChangedFiles, &self.repo_path);
+        let _ = self.connection.delete_by(
+            KuzuNodeType::DefinitionNode,
+            "primary_file_path",
+            &changed_files,
+        );
+        let _ = self
+            .connection
+            .delete_by(KuzuNodeType::FileNode, "path", &changed_files);
+
+        // Delete the nodes for deleted files from the database
+        let changed_dirs = self
+            .file_changes
+            .get_rel_paths(FileChangesPathType::ChangedDirs, &self.repo_path);
+        let _ = self
+            .connection
+            .delete_by(KuzuNodeType::DirectoryNode, "path", &changed_dirs);
+
+        // Import the new nodes from Parquet files
+        let schema_manager = SchemaManager::new();
+        schema_manager
+            .import_graph_data(&self.connection, &self.output_path)
+            .expect("Failed to import graph data");
+
+        // let (new_max_definition_id, new_max_file_id, new_max_dir_id) = self.new_node_id_heads();
+        // println!("NEW_MAX_DEFINITION_ID: {new_max_definition_id}");
+        // println!("NEW_MAX_FILE_ID: {new_max_file_id}");
+        // println!("NEW_MAX_DIR_ID: {new_max_dir_id}");
+
+        result
     }
 
-    fn new_node_id_heads(&mut self) -> (i64, i64, i64) {
+    fn new_node_id_heads(&mut self) -> (u32, u32, u32) {
         // Compute the max id of each node type
         let max_definition_id = self
             .connection
@@ -151,90 +215,5 @@ impl<'a> KuzuChanges<'a> {
         let _ = self
             .connection
             .delete_by(KuzuNodeType::DirectoryNode, "id", &deleted_dir_ids);
-    }
-
-    fn apply_temporarily_destructive_changes(&mut self) {
-        // let flattened_definitions = flatten_definitions(&self.graph_data);
-
-        let changed_files = self
-            .file_changes
-            .get_rel_paths(FileChangesPathType::ChangedFiles, &self.repo_path);
-
-        let _ = self.connection.delete_by(
-            KuzuNodeType::DefinitionNode,
-            "primary_file_path",
-            &changed_files,
-        );
-
-        // let changed_def_nodes = self
-        //     .connection
-        //     .get_definition_nodes_by_paths(&changed_files)
-        //     .unwrap();
-
-        // // Find changed definitions (existing in both but with different byte ranges)
-        // let changed_definitions = flattened_definitions
-        //     .iter()
-        //     .filter(|def| {
-        //         if let Some(kuzu_def) = changed_def_nodes.iter().find(|kuzu_def| {
-        //             kuzu_def.fqn == def.fqn
-        //                 && kuzu_def.primary_file_path == def.file_locations[0].file_path
-        //         }) {
-        //             // Only keep if the byte range is different
-        //             let file_location = &def.file_locations[0];
-        //             kuzu_def.primary_start_byte != file_location.start_byte
-        //                 || kuzu_def.primary_end_byte != file_location.end_byte
-        //         } else {
-        //             false
-        //         }
-        //     })
-        //     .cloned()
-        //     .collect::<Vec<_>>();
-
-        // let changed_def_fqn_paths: Vec<Vec<&str>> = changed_definitions
-        //     .iter()
-        //     .map(|def| vec![&def.fqn as &str, &def.file_locations[0].file_path as &str])
-        //     .collect();
-        // let changed_def_fqn_paths_refs: Vec<&[&str]> =
-        //     changed_def_fqn_paths.iter().map(|v| v.as_slice()).collect();
-        // let _ = self.connection.delete_by_compound(
-        //     KuzuNodeType::DefinitionNode,
-        //     &["fqn", "primary_file_path"],
-        //     &changed_def_fqn_paths_refs,
-        // );
-
-        // Delete changed files
-        let changed_files = self
-            .file_changes
-            .get_rel_paths(FileChangesPathType::ChangedFiles, &self.repo_path);
-        let _ = self
-            .connection
-            .delete_by(KuzuNodeType::FileNode, "path", &changed_files);
-
-        // Delete changed directories
-        let changed_dirs = self
-            .file_changes
-            .get_rel_paths(FileChangesPathType::ChangedFiles, &self.repo_path);
-        let _ = self
-            .connection
-            .delete_by(KuzuNodeType::DirectoryNode, "path", &changed_dirs);
-    }
-
-    fn apply_additive_changes(&mut self) -> WriterResult {
-        let (max_definition_id, max_file_id, max_dir_id) = self.new_node_id_heads();
-        let mut node_id_generator = NodeIdGenerator::new();
-        node_id_generator.next_definition_id = max_definition_id as u32;
-        node_id_generator.next_file_id = max_file_id as u32;
-        node_id_generator.next_directory_id = max_dir_id as u32;
-
-        let writer_service = WriterService::new(&self.output_path)
-            .map_err(|e| format!("Failed to create writer service: {e}"))
-            .unwrap();
-
-        writer_service.flush_output_directory();
-
-        writer_service
-            .write_graph_data(&self.graph_data, &mut node_id_generator)
-            .map_err(|e| format!("Writing failed: {e}"))
-            .expect("Failed to write graph data")
     }
 }
