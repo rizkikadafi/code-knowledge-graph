@@ -1,7 +1,6 @@
 use gitalisk_core::repository::gitalisk_repository::{FileStatusInfo, StatusCode};
 use std::collections::HashSet;
 use std::path::Path;
-use crate::database::connection::KuzuConnection;
 
 #[derive(Debug, Clone)]
 pub struct FileChanges {
@@ -12,13 +11,11 @@ pub struct FileChanges {
 }
 
 #[derive(Debug, Clone)]
-pub struct ReindexingKuzuQueries {
-    pub get_definition_nodes_query: String,
-    pub get_file_nodes_query: String,
-    pub get_directory_nodes_query: String,
-    pub delete_definitions_query: String,
-    pub delete_files_query: String,
-    pub delete_dirs_query: String,
+pub enum FileChangesPathType {
+    ChangedFiles,
+    DeletedFiles,
+    ChangedDirs,
+    DeletedDirs,
 }
 
 // HELPERS
@@ -199,100 +196,18 @@ impl FileChanges {
         }
     }
 
-    pub fn get_changed_files_rel_paths(&self, repo_path: &str) -> Vec<String> {
+    pub fn get_rel_paths(&self, path_type: FileChangesPathType, repo_path: &str) -> Vec<String> {
         let repo_path = Path::new(repo_path);
-        self.changed_files
-            .iter()
+        let paths = match path_type {
+            FileChangesPathType::ChangedFiles => &self.changed_files,
+            FileChangesPathType::DeletedFiles => &self.deleted_files,
+            FileChangesPathType::ChangedDirs => &self.changed_dirs,
+            FileChangesPathType::DeletedDirs => &self.deleted_dirs,
+        };
+        
+        paths.iter()
             .map(|p| to_relative_path(p, repo_path))
-            .collect::<Vec<_>>()
-    }
-
-    pub fn get_deleted_files_rel_paths(&self, repo_path: &str) -> Vec<String> {
-        let repo_path = Path::new(repo_path);
-        self.deleted_files
-            .iter()
-            .map(|p| to_relative_path(p, repo_path))
-            .collect::<Vec<_>>()
-    }
-
-    pub fn get_changed_dirs_rel_paths(&self, repo_path: &str) -> Vec<String> {
-        let repo_path = Path::new(repo_path);
-        self.changed_dirs
-            .iter()
-            .map(|p| to_relative_path(p, repo_path))
-            .collect::<Vec<_>>()
-    }
-
-    pub fn get_deleted_dirs_rel_paths(&self, repo_path: &str) -> Vec<String> {
-        let repo_path = Path::new(repo_path);
-        self.deleted_dirs
-            .iter()
-            .map(|p| to_relative_path(p, repo_path))
-            .collect::<Vec<_>>()
-    }
-
-    pub fn to_kuzu_queries(&self, repo_path: &str) -> ReindexingKuzuQueries {
-        let deleted_files = self.get_deleted_files_rel_paths(repo_path);
-        let deleted_dirs = self.get_deleted_dirs_rel_paths(repo_path);
-        let changed_files = self.get_changed_files_rel_paths(repo_path);
-        let changed_dirs = self.get_changed_dirs_rel_paths(repo_path);
-
-        // Delete definitions + files
-        let deleted_files_str = deleted_files
-            .iter()
-            .map(|path| format!("'{path}'"))
-            .collect::<Vec<_>>()
-            .join(", ");
-        let delete_definitions_query = format!(
-            "MATCH (n:DefinitionNode) WHERE n.primary_file_path IN [{deleted_files_str}] DETACH DELETE n"
-        );
-        let delete_files_query = format!(
-            "MATCH (n:FileNode) WHERE n.path IN [{deleted_files_str}] DETACH DELETE n"
-        );
-
-        // Delete dirs
-        let deleted_dirs_str = deleted_dirs
-            .iter()
-            .map(|path| format!("'{path}'"))
-            .collect::<Vec<_>>()
-            .join(", ");
-        let delete_dirs_query = format!(
-            "MATCH (n:DirectoryNode) WHERE n.path IN [{deleted_dirs_str}] DETACH DELETE n"
-        );
-
-        // Get definition nodes
-        let changed_files_str = changed_files
-            .iter()
-            .map(|path| format!("'{path}'"))
-            .collect::<Vec<_>>()
-            .join(", ");
-        let get_definition_nodes_query = format!(
-            "MATCH (n:DefinitionNode) WHERE n.primary_file_path IN [{changed_files_str}] RETURN n"
-        );
-
-        // Get file nodes
-        let get_file_nodes_query = format!(
-            "MATCH (n:FileNode) WHERE n.path IN [{changed_files_str}] RETURN n"
-        );
-
-        // Get directory nodes
-        let changed_dirs_str = changed_dirs
-            .iter()
-            .map(|path| format!("'{path}'"))
-            .collect::<Vec<_>>()
-            .join(", ");
-        let get_directory_nodes_query = format!(
-            "MATCH (n:DirectoryNode) WHERE n.path IN [{changed_dirs_str}] RETURN n"
-        );
-
-        ReindexingKuzuQueries {
-            get_definition_nodes_query,
-            get_file_nodes_query,
-            get_directory_nodes_query,
-            delete_definitions_query,
-            delete_files_query,
-            delete_dirs_query,
-        }
+            .collect()
     }
 }
 

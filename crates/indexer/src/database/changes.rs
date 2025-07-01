@@ -1,7 +1,9 @@
 use crate::database::connection::KuzuConnection;
-use crate::parsing::changes::FileChanges;
+use crate::parsing::changes::{FileChanges, FileChangesPathType};
 use crate::database::types::{DefinitionNodeFromKuzu, FileNodeFromKuzu, DirectoryNodeFromKuzu};
 use crate::analysis::{GraphData, DefinitionNode, FileNode, DirectoryNode, DefinitionRelationship, FileDefinitionRelationship, DirectoryRelationship};
+use crate::database::utils::{NodeIdGenerator, RelationshipTypeMapping};
+use crate::database::types::KuzuNodeType;
 
 #[derive(Debug, Clone)]
 pub struct KuzuNodeChanges<T, K> {
@@ -13,7 +15,7 @@ pub struct KuzuNodeChanges<T, K> {
 pub struct KuzuChanges<'a> {
     pub connection: KuzuConnection<'a>,
     pub file_changes: FileChanges,
-    pub graph_data: GraphData,
+    pub graph_data: GraphData
 }
 
 impl<'a> KuzuChanges<'a> {
@@ -27,7 +29,7 @@ impl<'a> KuzuChanges<'a> {
 
     pub fn derive_definition_changes(&self, repo_path: &str) -> KuzuNodeChanges<DefinitionNode, DefinitionNodeFromKuzu> {
         // Get definition nodes from modified files
-        let changed_files = self.file_changes.get_changed_files_rel_paths(repo_path);
+        let changed_files = self.file_changes.get_rel_paths(FileChangesPathType::ChangedFiles, repo_path);
         let changed_def_nodes = self.connection.get_definition_nodes_by_paths(&changed_files).unwrap();
 
         // DIFF DEFINITIONS
@@ -93,5 +95,21 @@ impl<'a> KuzuChanges<'a> {
             deleted_nodes: deleted_definitions,
             added_nodes: added_definitions,
         }
+    }
+
+    fn apply_definition_changes(&self, definition_changes: KuzuNodeChanges<DefinitionNode, DefinitionNodeFromKuzu>) {
+        // get the max id of the definition nodes
+        let mut node_id_generator = NodeIdGenerator::new();
+        let max_id = self.connection.node_agg(KuzuNodeType::DefinitionNode, "id", "max");
+        if let Ok(max_id) = max_id {
+            node_id_generator.next_definition_id = max_id as u32;
+        }
+
+        // Remove deleted definitions (and their relationships)
+        let deleted_def_ids = definition_changes.deleted_nodes.iter().map(|def| def.id).collect::<Vec<_>>();
+        let _ = self.connection.delete_by(KuzuNodeType::DefinitionNode, "id", &deleted_def_ids);
+
+        // Upsert definition nodes
+    
     }
 }

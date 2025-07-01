@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 
 // Simplified imports - file processing is now handled by the File module
 use crate::analysis::{AnalysisService, GraphData};
-use crate::database::types::{DefinitionNodeFromKuzu, DirectoryNodeFromKuzu, FileNodeFromKuzu};
+use crate::database::types::{DefinitionNodeFromKuzu, DirectoryNodeFromKuzu, FileNodeFromKuzu, KuzuNodeType};
 use crate::database::changes::{KuzuChanges, KuzuNodeChanges};
 use crate::database::{DatabaseConfig, KuzuConnection, SchemaManager};
 
@@ -31,7 +31,7 @@ use crate::writer::{WriterResult, WriterService};
 use kuzu::{Database, SystemConfig};
 
 use crate::database::utils::NodeIdGenerator;
-pub use crate::parsing::changes::FileChanges;
+pub use crate::parsing::changes::{FileChanges, FileChangesPathType};
 pub use crate::parsing::processor::{FileProcessingResult, ProcessingStats};
 use crate::project::source::ChangesFileSource;
 
@@ -426,21 +426,6 @@ impl RepositoryIndexer {
         Ok(indexing_result)
     }
 
-    // pub struct GraphData {
-    //     /// Directory nodes to be written to directories.parquet
-    //     pub directory_nodes: Vec<DirectoryNode>,
-    //     /// File nodes to be written to files.parquet
-    //     pub file_nodes: Vec<FileNode>,
-    //     /// Definition nodes to be written to definitions.parquet
-    //     pub definition_nodes: Vec<DefinitionNode>,
-    //     /// Directory relationships to be written to directory_relationships.parquet
-    //     pub directory_relationships: Vec<DirectoryRelationship>,
-    //     /// File-to-definition relationships to be written to file_definition_relationships.parquet
-    //     pub file_definition_relationships: Vec<FileDefinitionRelationship>,
-    //     /// Definition-to-definition relationships to be written to definition_relationships.parquet
-    //     pub definition_relationships: Vec<DefinitionRelationship>,
-    // }
-
     pub fn reindex_repository(
         &mut self,
         file_changes: FileChanges,
@@ -487,19 +472,14 @@ impl RepositoryIndexer {
         let connection = KuzuConnection::new(&database, db_path.to_string())
             .expect("Failed to create connection");
 
-        let reindexing_queries = file_changes.to_kuzu_queries(&self.path);
-
         // Delete definitions, files, and dirs that are no longer in the repo
-        connection
-            .query(&reindexing_queries.delete_definitions_query)
-            .expect("Failed to delete definitions");
-        connection
-            .query(&reindexing_queries.delete_files_query)
-            .expect("Failed to delete files");
-        connection
-            .query(&reindexing_queries.delete_dirs_query)
-            .expect("Failed to delete dirs");
-
+        let deleted_files = file_changes.get_rel_paths(FileChangesPathType::DeletedFiles, &self.path);
+        let deleted_dirs = file_changes.get_rel_paths(FileChangesPathType::DeletedDirs, &self.path);
+        
+        // TODO: These should all be enums
+        let _ = connection.delete_by(KuzuNodeType::DefinitionNode, "fqn", &deleted_files);
+        let _ = connection.delete_by(KuzuNodeType::FileNode, "path", &deleted_files);
+        let _ = connection.delete_by(KuzuNodeType::DirectoryNode, "path", &deleted_dirs);
 
         let definition_changes = KuzuChanges::new(connection, file_changes, graph_data);
         let definition_changes = definition_changes.derive_definition_changes(&self.path);

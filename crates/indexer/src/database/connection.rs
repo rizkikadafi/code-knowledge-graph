@@ -421,148 +421,102 @@ impl<'db> KuzuConnection<'db> {
 
     // Knowledge graph specific methods
 
-    pub fn get_all_definition_nodes(&self) -> DbResult<Vec<DefinitionNodeFromKuzu>> {
-        let query = "MATCH (n:DefinitionNode) RETURN n";
-        let result = self.query(query)?;
+    pub fn get_all<R: FromKuzuNode>(&self, kuzu_node_type: KuzuNodeType) -> DbResult<Vec<R>> {
+        let query = format!("MATCH (n:{}) RETURN n", kuzu_node_type.as_str());
+        let result = self.query(&query)?;
         let mut nodes = Vec::new();
 
         for row in result {
             if let Some(node_value) = row.first() {
-                let node = DefinitionNodeFromKuzu::from_kuzu_node(node_value);
-                nodes.push(node);
+                nodes.push(R::from_kuzu_node(node_value));
             }
         }
         Ok(nodes)
+    }
+
+    pub fn get_all_definition_nodes(&self) -> DbResult<Vec<DefinitionNodeFromKuzu>> {
+        self.get_all(KuzuNodeType::DefinitionNode)
     }
 
     pub fn get_all_file_nodes(&self) -> DbResult<Vec<FileNodeFromKuzu>> {
-        let query = "MATCH (n:FileNode) RETURN n";
-        let result = self.query(query)?;
-        let mut nodes = Vec::new();
-
-        for row in result {
-            if let Some(node_value) = row.first() {
-                let node = FileNodeFromKuzu::from_kuzu_node(node_value);
-                nodes.push(node);
-            }
-        }
-        Ok(nodes)
+        self.get_all(KuzuNodeType::FileNode)
     }
 
     pub fn get_all_directory_nodes(&self) -> DbResult<Vec<DirectoryNodeFromKuzu>> {
-        let query = "MATCH (n:DirectoryNode) RETURN n";
-        let result = self.query(query)?;
+        self.get_all(KuzuNodeType::DirectoryNode)
+    }
+
+    /// Get nodes from a table by a column value
+    pub fn get_by<T: std::fmt::Display + QuoteEscape, R: FromKuzuNode>(&self, node_type: KuzuNodeType, column: &str, values: &[T]) -> DbResult<Vec<R>> {
+        let values_str = values
+            .iter()
+            .map(|val| {
+                if val.needs_quotes() {
+                    format!("'{val}'")
+                } else {
+                    format!("{val}")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        let query = format!("MATCH (n:{}) WHERE n.{column} IN [{values_str}] RETURN n", node_type.as_str());
+        let result = self.query(&query)?;
         let mut nodes = Vec::new();
 
         for row in result {
             if let Some(node_value) = row.first() {
-                let node = DirectoryNodeFromKuzu::from_kuzu_node(node_value);
-                nodes.push(node);
+                nodes.push(R::from_kuzu_node(node_value));
             }
         }
         Ok(nodes)
     }
 
     pub fn get_definition_nodes_by_paths(&self, paths: &[String]) -> DbResult<Vec<DefinitionNodeFromKuzu>> {
-        let paths_str = paths
-            .iter()
-            .map(|path| format!("'{path}'"))
-            .collect::<Vec<_>>()
-            .join(", ");
-
-        let query = format!(
-            "MATCH (n:DefinitionNode) WHERE n.primary_file_path IN [{paths_str}] RETURN n"
-        );
-
-        let result = self.query(&query)?;
-        let mut nodes = Vec::new();
-
-        for row in result {
-            if let Some(node_value) = row.first() {
-                let node = DefinitionNodeFromKuzu::from_kuzu_node(node_value);
-                nodes.push(node);
-            }
-        }
-        Ok(nodes)
+        self.get_by::<String, DefinitionNodeFromKuzu>(KuzuNodeType::DefinitionNode, "primary_file_path", paths)
     }
 
     pub fn get_file_nodes_by_paths(&self, paths: &[String]) -> DbResult<Vec<FileNodeFromKuzu>> {
-        let paths_str = paths
-            .iter()
-            .map(|path| format!("'{path}'"))
-            .collect::<Vec<_>>()
-            .join(", ");
-
-        let query = format!("MATCH (n:FileNode) WHERE n.path IN [{paths_str}] RETURN n");
-        let result = self.query(&query)?;
-        let mut nodes = Vec::new();
-
-        for row in result {
-            if let Some(node_value) = row.first() {
-                let node = FileNodeFromKuzu::from_kuzu_node(node_value);
-                nodes.push(node);
-            }
-        }
-        Ok(nodes)
+        self.get_by::<String, FileNodeFromKuzu>(KuzuNodeType::FileNode, "path", paths)
     }
 
     pub fn get_directory_nodes_by_paths(&self, paths: &[String]) -> DbResult<Vec<DirectoryNodeFromKuzu>> {
-        let paths_str = paths
-            .iter()
-            .map(|path| format!("'{path}'"))
-            .collect::<Vec<_>>()
-            .join(", ");
-
-        let query = format!("MATCH (n:DirectoryNode) WHERE n.path IN [{paths_str}] RETURN n");
-        let result = self.query(&query)?;
-        let mut nodes = Vec::new();
-
-        for row in result {
-            if let Some(node_value) = row.first() {
-                let node = DirectoryNodeFromKuzu::from_kuzu_node(node_value);
-                nodes.push(node);
-            }
-        }
-        Ok(nodes)
+        self.get_by::<String, DirectoryNodeFromKuzu>(KuzuNodeType::DirectoryNode, "path", paths)
     }
 
-    pub fn delete_definition_nodes_by_paths(&self, paths: &[String]) -> DbResult<()> {
-        let paths_str = paths
-            .iter()
-            .map(|path| format!("'{path}'"))
-            .collect::<Vec<_>>()
-            .join(", ");
-
+    pub fn node_agg(&self, node_type: KuzuNodeType, field: &str, value: &str) -> DbResult<i64> {
         let query = format!(
-            "MATCH (n:DefinitionNode) WHERE n.primary_file_path IN [{paths_str}] DETACH DELETE n"
+            "MATCH (n:{}) WHERE n.{} = '{value}' RETURN count(n)", 
+            node_type.as_str(),
+            field
         );
 
-        self.execute_ddl(&query)?;
-        Ok(())
+        let mut result = self.query(&query)?;
+        
+        if let Some(row) = result.next() {
+            if let Some(kuzu::Value::Int64(count)) = row.first() {
+                return Ok(*count);
+            }
+        }
+        
+        Ok(0)
     }
 
-    pub fn delete_file_nodes_by_path(&self, paths: &[String]) -> DbResult<()> {
-        let paths_str = paths
+    /// Delete nodes from a table by a column value
+    pub fn delete_by<T: std::fmt::Display + QuoteEscape>(&self, node_type: KuzuNodeType, column: &str, values: &[T]) -> DbResult<()> {
+        let values_str = values
             .iter()
-            .map(|path| format!("'{path}'"))
+            .map(|val| {
+                if val.needs_quotes() {
+                    format!("'{val}'")
+                } else {
+                    format!("{val}")
+                }
+            })
             .collect::<Vec<_>>()
             .join(", ");
 
-        let query = format!("MATCH (n:FileNode) WHERE n.path IN [{paths_str}] DETACH DELETE n");
-
-        self.execute_ddl(&query)?;
-        Ok(())
-    }
-
-    pub fn delete_directory_nodes_by_path(&self, paths: &[String]) -> DbResult<()> {
-        let paths_str = paths
-            .iter()
-            .map(|path| format!("'{path}'"))
-            .collect::<Vec<_>>()
-            .join(", ");
-
-        let query =
-            format!("MATCH (n:DirectoryNode) WHERE n.path IN [{paths_str}] DETACH DELETE n");
+        let query = format!("MATCH (n:{}) WHERE n.{column} IN [{values_str}] DETACH DELETE n", node_type.as_str());
         self.execute_ddl(&query)?;
         Ok(())
     }
@@ -652,16 +606,5 @@ impl<'db> KuzuConnection<'db> {
             definition_relationships,
         })
     }
-}
 
-
-
-// HELPERS
-
-fn to_relative_path(path: &str, repo_path: &Path) -> String {
-    Path::new(path)
-        .strip_prefix(repo_path)
-        .unwrap_or(Path::new(path))
-        .to_string_lossy()
-        .to_string()
 }

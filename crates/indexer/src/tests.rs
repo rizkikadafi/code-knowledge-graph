@@ -175,7 +175,7 @@ fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-async fn simulate_watchexec_file_changes(repo_path: &Path) -> miette::Result<Vec<String>> {
+async fn simulate_debounced_watchexec_file_changes(repo_path: &Path) -> miette::Result<Vec<String>> {
     println!("\n=== MULTIPLE FILE CHANGES TEST WITH WATCHEXEC ===");
 
     // Track if we've seen any events and collect them
@@ -319,29 +319,6 @@ async fn simulate_watchexec_file_changes(repo_path: &Path) -> miette::Result<Vec
                 }
             }
         }
-
-        // Summary analysis
-        // println!("\n=== EVENT ANALYSIS SUMMARY ===");
-        // println!("Total events detected: {}", event_count);
-        // println!("Expected file operations: {}", expected_changes.len());
-        // println!("Unique files affected: {}", affected_files.len());
-
-        // println!("\nEvent types detected:");
-        // for (kind, count) in &event_summary {
-        //     println!("  {}: {} times", kind, count);
-        // }
-
-        // println!("\nFiles affected:");
-        // for file in &affected_files {
-        //     println!("  {}", file);
-        // }
-
-        // println!("\nExpected operations:");
-        // for (operation, path) in &expected_changes {
-        //     println!("  {}: {}", operation, path);
-        // }
-
-        // let reindexer_file_changes = FileChanges::from_watched_files(affected_files.iter().map(|s| s.to_string()).collect());
     } else {
         println!("No events were detected");
     }
@@ -408,7 +385,7 @@ async fn test_full_reindexing_pipeline() {
 
     // Modify the test repo, we should optionally allow
     // modify_test_repo(temp_dir.path(), "test-repo").expect("Failed to modify test repo");
-    let affected_files = simulate_watchexec_file_changes(&repo_path)
+    let affected_files = simulate_debounced_watchexec_file_changes(&repo_path)
         .await
         .expect("Failed to simulate watchexec file changes");
     let reindexer_file_changes = FileChanges::from_watched_files(affected_files);
