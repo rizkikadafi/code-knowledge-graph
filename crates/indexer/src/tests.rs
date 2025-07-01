@@ -14,7 +14,7 @@ use miette::Result;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
+
 use tempfile::TempDir;
 use watchexec::Watchexec;
 use watchexec_events::{Event, Priority};
@@ -202,7 +202,7 @@ async fn simulate_debounced_watchexec_file_changes(
     // Key insight: The action handler receives multiple types of events:
     // 1. Initial startup/control events (empty tags)
     // 2. Real filesystem events (with Path tags)
-    // We only want to quit after seeing real filesystem events.
+    // We want to collect all filesystem events until timeout, not quit on first event.
     let wx = Watchexec::new(move |mut action| {
         // Print out the events as they come in
         let mut has_real_events = false;
@@ -225,16 +225,17 @@ async fn simulate_debounced_watchexec_file_changes(
             }
         }
 
-        // Only quit if we've seen real file events or received an interrupt signal
-        if has_real_events
-            || action
-                .signals()
-                .any(|sig| sig == watchexec_signals::Signal::Interrupt)
+        // Only quit if we receive an interrupt signal (let timeout handle the rest)
+        if action
+            .signals()
+            .any(|sig| sig == watchexec_signals::Signal::Interrupt)
         {
-            println!("Quitting watchexec...");
+            println!("Received interrupt signal - quitting watchexec...");
             action.quit();
+        } else if has_real_events {
+            println!("Collected real events - continuing to watch for more...");
         } else {
-            println!("Continuing to watch for more events...");
+            println!("Continuing to watch for events...");
         }
 
         action
@@ -255,16 +256,20 @@ async fn simulate_debounced_watchexec_file_changes(
 
     // Make comprehensive file changes to trigger real filesystem events
     println!("Making file changes...");
-    let expected_changes = make_comprehensive_file_changes(repo_path);
+    let expected_changes = make_comprehensive_file_changes(repo_path).await;
 
     println!(
         "Expected {} file system operations to be detected",
         expected_changes.len()
     );
 
-    // Add a timeout to prevent hanging forever (safety net)
-    println!("Waiting for events (with 5s timeout)...");
-    let timeout_result = tokio::time::timeout(tokio::time::Duration::from_secs(5), main).await;
+    // Give extra time for filesystem events to propagate in CI
+    println!("Allowing time for filesystem events to propagate...");
+    tokio::time::sleep(tokio::time::Duration::from_millis(1000)).await;
+
+    // Add a timeout to prevent hanging forever (safety net) - increased for CI
+    println!("Waiting for events (with 10s timeout)...");
+    let timeout_result = tokio::time::timeout(tokio::time::Duration::from_secs(10), main).await;
 
     match timeout_result {
         Ok(result) => {
@@ -1782,7 +1787,7 @@ fn test_parquet_file_structure() {
 
 /// Performs a comprehensive set of file system operations to test file watching
 /// Returns a vector of (description, relative_path) for each change made
-fn make_comprehensive_file_changes(repo_path: &Path) -> Vec<(String, String)> {
+async fn make_comprehensive_file_changes(repo_path: &Path) -> Vec<(String, String)> {
     let mut changes_made = Vec::new();
 
     println!("Making comprehensive file changes...");
@@ -1791,37 +1796,41 @@ fn make_comprehensive_file_changes(repo_path: &Path) -> Vec<(String, String)> {
     {
         println!("  Creating new config file");
         let config_path = repo_path.join("config.rb");
-        std::fs::write(
+        tokio::fs::write(
             config_path,
             "# New config file\nmodule Config\n  VERSION = '1.0'\nend",
         )
+        .await
         .unwrap();
         changes_made.push(("CREATE_FILE".to_string(), "config.rb".to_string()));
-        std::thread::sleep(Duration::from_millis(100));
+        tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
     }
 
     // 2. Modify existing file
     {
         println!("  Modifying existing base_model.rb");
         let base_model_path = repo_path.join("app/models/base_model.rb");
-        let content = std::fs::read_to_string(&base_model_path).unwrap();
-        std::fs::write(
+        let content = tokio::fs::read_to_string(&base_model_path).await.unwrap();
+        tokio::fs::write(
             base_model_path,
             format!("{content}\n  # Added timestamp method\n  def timestamp\n    Time.now\n  end"),
         )
+        .await
         .unwrap();
         changes_made.push((
             "MODIFY_FILE".to_string(),
             "app/models/base_model.rb".to_string(),
         ));
-        std::thread::sleep(Duration::from_millis(100));
+        tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
     }
 
     // 3. Create a utility file
     {
         println!("  Creating utility file");
         let utils_path = repo_path.join("app/utils/string_utils.rb");
-        std::fs::create_dir_all(repo_path.join("app/utils")).unwrap();
+        tokio::fs::create_dir_all(repo_path.join("app/utils"))
+            .await
+            .unwrap();
         let utils_content = r#"module StringUtils
   def self.sanitize(str)
     str.strip.downcase
@@ -1831,12 +1840,12 @@ fn make_comprehensive_file_changes(repo_path: &Path) -> Vec<(String, String)> {
     str.split(' ').map(&:capitalize).join(' ')
   end
 end"#;
-        std::fs::write(utils_path, utils_content).unwrap();
+        tokio::fs::write(utils_path, utils_content).await.unwrap();
         changes_made.push((
             "CREATE_FILE".to_string(),
             "app/utils/string_utils.rb".to_string(),
         ));
-        std::thread::sleep(Duration::from_millis(100));
+        tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
     }
 
     // 4. Move file to new location
@@ -1844,26 +1853,29 @@ end"#;
         println!("  Moving user_model.rb to new location");
         let old_path = repo_path.join("app/models/user_model.rb");
         let new_path = repo_path.join("lib/models/user_model.rb");
-        std::fs::create_dir_all(repo_path.join("lib/models")).unwrap();
-        std::fs::rename(old_path, new_path).unwrap();
+        tokio::fs::create_dir_all(repo_path.join("lib/models"))
+            .await
+            .unwrap();
+        tokio::fs::rename(old_path, new_path).await.unwrap();
         changes_made.push((
             "MOVE_FILE".to_string(),
             "app/models/user_model.rb -> lib/models/user_model.rb".to_string(),
         ));
-        std::thread::sleep(Duration::from_millis(100));
+        tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
     }
 
     // 5. Create another new file
     {
         println!("  Creating helper file");
         let helper_path = repo_path.join("lib/helper.rb");
-        std::fs::write(
+        tokio::fs::write(
             helper_path,
             "# Helper module\nmodule Helper\n  def self.help\n    'helping'\n  end\nend",
         )
+        .await
         .unwrap();
         changes_made.push(("CREATE_FILE".to_string(), "lib/helper.rb".to_string()));
-        std::thread::sleep(Duration::from_millis(100));
+        tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
     }
 
     // 6. Move directory with files
@@ -1871,14 +1883,14 @@ end"#;
         println!("  Moving authentication directory");
         let old_dir = repo_path.join("lib/authentication");
         let new_dir = repo_path.join("app/auth");
-        std::fs::create_dir_all(&new_dir).unwrap();
+        tokio::fs::create_dir_all(&new_dir).await.unwrap();
 
         let files = vec!["providers.rb", "tokens.rb"];
         for file in files {
             let old_file = old_dir.join(file);
             let new_file = new_dir.join(file);
-            if old_file.exists() {
-                std::fs::rename(old_file, new_file).unwrap();
+            if tokio::fs::try_exists(&old_file).await.unwrap_or(false) {
+                tokio::fs::rename(old_file, new_file).await.unwrap();
                 changes_made.push((
                     "MOVE_FILE".to_string(),
                     format!("lib/authentication/{file} -> app/auth/{file}"),
@@ -1887,39 +1899,48 @@ end"#;
         }
 
         // Remove old directory if empty
-        if old_dir.exists() && std::fs::read_dir(&old_dir).unwrap().count() == 0 {
-            std::fs::remove_dir(old_dir).unwrap();
-            changes_made.push(("REMOVE_DIR".to_string(), "lib/authentication".to_string()));
+        if tokio::fs::try_exists(&old_dir).await.unwrap_or(false) {
+            match tokio::fs::read_dir(&old_dir).await {
+                Ok(mut entries) => {
+                    if entries.next_entry().await.unwrap().is_none() {
+                        tokio::fs::remove_dir(old_dir).await.unwrap();
+                        changes_made
+                            .push(("REMOVE_DIR".to_string(), "lib/authentication".to_string()));
+                    }
+                }
+                Err(_) => {} // Directory doesn't exist or can't be read
+            }
         }
-        std::thread::sleep(Duration::from_millis(100));
+        tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
     }
 
     // 7. Modify moved file
     {
         println!("  Modifying moved user_model.rb");
         let moved_model_path = repo_path.join("lib/models/user_model.rb");
-        let content = std::fs::read_to_string(&moved_model_path).unwrap();
-        std::fs::write(
+        let content = tokio::fs::read_to_string(&moved_model_path).await.unwrap();
+        tokio::fs::write(
             moved_model_path,
             format!("{content}\n  # Another added method\n  def updated_at\n    Time.now\n  end"),
         )
+        .await
         .unwrap();
         changes_made.push((
             "MODIFY_FILE".to_string(),
             "lib/models/user_model.rb".to_string(),
         ));
-        std::thread::sleep(Duration::from_millis(100));
+        tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
     }
 
     // 8. Delete a file
     {
         println!("  Deleting helper file");
         let helper_path = repo_path.join("lib/helper.rb");
-        if helper_path.exists() {
-            std::fs::remove_file(helper_path).unwrap();
+        if tokio::fs::try_exists(&helper_path).await.unwrap_or(false) {
+            tokio::fs::remove_file(helper_path).await.unwrap();
             changes_made.push(("DELETE_FILE".to_string(), "lib/helper.rb".to_string()));
         }
-        std::thread::sleep(Duration::from_millis(100));
+        tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
     }
 
     println!("Completed {} file system operations", changes_made.len());
