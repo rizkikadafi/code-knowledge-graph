@@ -13,11 +13,9 @@ use tokio_util::sync::CancellationToken;
 use tracing::error;
 use workspace_manager::{Status, WorkspaceManager};
 
-use super::state::WorkspaceState;
-
 pub struct IndexingExecutor {
-    state: WorkspaceState,
     event_bus: Arc<EventBus>,
+    workspace_manager: Arc<WorkspaceManager>,
     config: IndexingConfig,
 }
 
@@ -28,7 +26,7 @@ impl IndexingExecutor {
         config: IndexingConfig,
     ) -> Self {
         Self {
-            state: WorkspaceState::new(workspace_manager),
+            workspace_manager,
             event_bus,
             config,
         }
@@ -39,7 +37,7 @@ impl IndexingExecutor {
         workspace_folder_path: PathBuf,
         cancellation_token: Option<CancellationToken>,
     ) -> Result<()> {
-        WorkspaceState::check_cancellation(&cancellation_token, "before starting")?;
+        self.check_cancellation(&cancellation_token, "before starting")?;
 
         let workspace_folder_path_str = workspace_folder_path.to_string_lossy().to_string();
 
@@ -52,8 +50,7 @@ impl IndexingExecutor {
         }
 
         let projects = self
-            .state
-            .get_workspace_manager()
+            .workspace_manager
             .list_projects_in_workspace(workspace_folder_path.to_string_lossy().as_ref());
         if projects.is_empty() {
             self.event_bus.send(&GkgEvent::WorkspaceIndexing(
@@ -73,7 +70,7 @@ impl IndexingExecutor {
         ));
 
         for project_discovery in projects.iter() {
-            WorkspaceState::check_cancellation(&cancellation_token, "during project iteration")?;
+            self.check_cancellation(&cancellation_token, "during project iteration")?;
 
             match self.execute_project_indexing(
                 &workspace_folder_path_str,
@@ -85,7 +82,7 @@ impl IndexingExecutor {
                 }
                 Err(e) => {
                     let error_msg = format!("Failed to index repository: {e}");
-                    self.state.mark_project_status(
+                    self.mark_project_status(
                         &workspace_folder_path_str,
                         &project_discovery.project_path,
                         Status::Error,
@@ -127,10 +124,9 @@ impl IndexingExecutor {
         project_path: &str,
         cancellation_token: Option<CancellationToken>,
     ) -> Result<()> {
-        WorkspaceState::check_cancellation(&cancellation_token, "before starting")?;
+        self.check_cancellation(&cancellation_token, "before starting")?;
 
-        self.state
-            .mark_project_status(workspace_folder_path, project_path, Status::Indexing)?;
+        self.mark_project_status(workspace_folder_path, project_path, Status::Indexing)?;
 
         self.event_bus.send(&GkgEvent::WorkspaceIndexing(
             WorkspaceIndexingEvent::Project(ProjectIndexingEvent::Started(
@@ -142,8 +138,7 @@ impl IndexingExecutor {
         ));
 
         let project_info = match self
-            .state
-            .get_workspace_manager()
+            .workspace_manager
             .get_project_info(workspace_folder_path, project_path)
         {
             Some(info) => info,
@@ -180,15 +175,8 @@ impl IndexingExecutor {
             Some(&database_path),
         ) {
             Ok(_) => {
-                WorkspaceState::check_cancellation(
-                    &cancellation_token,
-                    "after indexing completed",
-                )?;
-                self.state.mark_project_status(
-                    workspace_folder_path,
-                    project_path,
-                    Status::Indexed,
-                )?;
+                self.check_cancellation(&cancellation_token, "after indexing completed")?;
+                self.mark_project_status(workspace_folder_path, project_path, Status::Indexed)?;
                 self.event_bus.send(&GkgEvent::WorkspaceIndexing(
                     WorkspaceIndexingEvent::Project(ProjectIndexingEvent::Completed(
                         ProjectIndexingCompleted {
@@ -201,11 +189,7 @@ impl IndexingExecutor {
             }
             Err(e) => {
                 let error_msg = format!("Failed to index project: {e}");
-                self.state.mark_project_status(
-                    workspace_folder_path,
-                    project_path,
-                    Status::Error,
-                )?;
+                self.mark_project_status(workspace_folder_path, project_path, Status::Error)?;
                 self.event_bus.send(&GkgEvent::WorkspaceIndexing(
                     WorkspaceIndexingEvent::Project(ProjectIndexingEvent::Failed(
                         ProjectIndexingFailed {
@@ -218,6 +202,37 @@ impl IndexingExecutor {
                 Err(anyhow::anyhow!("Project indexing failed: {error_msg}"))
             }
         }
+    }
+    pub fn mark_workspace_status(&self, workspace_folder_path: &str, status: Status) -> Result<()> {
+        self.workspace_manager
+            .update_workspace_folder_status(workspace_folder_path, Some(status))
+            .map_err(|e| anyhow::anyhow!("Failed to mark workspace as indexing: {}", e))
+            .map(|_| ())
+    }
+
+    pub fn mark_project_status(
+        &self,
+        workspace_folder_path: &str,
+        project_path: &str,
+        status: Status,
+    ) -> Result<()> {
+        self.workspace_manager
+            .update_project_indexing_status(workspace_folder_path, project_path, status)
+            .map_err(|e| anyhow::anyhow!("Failed to mark project as indexing: {}", e))
+            .map(|_| ())
+    }
+
+    pub fn check_cancellation(
+        &self,
+        cancellation_token: &Option<CancellationToken>,
+        stage: &str,
+    ) -> Result<()> {
+        if let Some(token) = cancellation_token {
+            if token.is_cancelled() {
+                return Err(anyhow::anyhow!("Operation cancelled {}", stage));
+            }
+        }
+        Ok(())
     }
 }
 
