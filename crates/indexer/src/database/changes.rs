@@ -160,7 +160,11 @@ impl<'a> KuzuChanges<'a> {
             .file_changes
             .get_rel_paths(FileChangesPathType::ChangedFiles, &self.repo_path);
 
-        let _ = self.connection.delete_by(KuzuNodeType::DefinitionNode, "primary_file_path", &changed_files);
+        let _ = self.connection.delete_by(
+            KuzuNodeType::DefinitionNode,
+            "primary_file_path",
+            &changed_files,
+        );
 
         // let changed_def_nodes = self
         //     .connection

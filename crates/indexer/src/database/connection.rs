@@ -500,7 +500,7 @@ impl<'db> KuzuConnection<'db> {
             node_type.as_str(),
             field,
         );
-        println!("query: {}", query);
+        println!("query: {query}");
 
         let mut result = self.query(&query)?;
 
