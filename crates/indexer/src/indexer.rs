@@ -75,11 +75,16 @@ pub struct RepositoryIndexingResult {
 pub struct RepositoryReindexingResult {
     pub repository_name: String,
     pub repository_path: String,
-    pub database_path: Option<String>,
-    pub database_loaded: bool,
     pub file_results: Vec<FileProcessingResult>,
     pub total_files_processed: usize,
     pub total_files_skipped: usize,
+    pub total_files_errored: usize,
+    pub total_processing_time: Duration,
+    pub errors: Vec<(String, String)>,
+    pub graph_data: Option<GraphData>,
+    pub writer_result: Option<WriterResult>,
+    pub database_path: Option<String>,
+    pub database_loaded: bool,
 }
 
 /// Internal messages for worker communication
@@ -440,6 +445,11 @@ impl RepositoryIndexer {
                 file_results: Vec::new(),
                 total_files_processed: 0,
                 total_files_skipped: 0,
+                total_files_errored: 0,
+                total_processing_time: Duration::from_secs(0),
+                errors: Vec::new(),
+                graph_data: None,
+                writer_result: None,
                 database_path: Some(database_path.to_string()),
                 database_loaded: false,
             });
@@ -472,121 +482,22 @@ impl RepositoryIndexer {
             .expect("Failed to create connection");
 
         // Sync changes to the kuzu
-        let mut kuzu_syncer = KuzuChanges::new(connection, file_changes, graph_data, &self.path);
-        kuzu_syncer.sync_changes();
+        let mut kuzu_syncer = KuzuChanges::new(connection, file_changes, graph_data, &self.path, output_path);
+        let writer_result = kuzu_syncer.sync_changes();
 
-        // let definition_count = connection.definition_count(&file_paths);
-        // println!("definition_count: {:?}", definition_count);
-
-        // // Handle deleted files
-        // if !deleted_file_paths.is_empty() {
-        //     println!("Deleting {} deleted files", deleted_file_paths.len());
-
-        //     // Build deleted file paths condition for the delete query
-        //     let deleted_paths_query = deleted_file_paths
-        //         .iter()
-        //         .map(|file| format!("'{}'", file))
-        //         .collect::<Vec<_>>()
-        //         .join(", ");
-
-        //     // Delete the nodes and their relationships
-        //     let delete_query = format!(
-        //         "MATCH (n:DefinitionNode)
-        //          WHERE n.primary_file_path IN [{}]
-        //          DETACH DELETE n",
-        //         deleted_paths_query
-        //     );
-
-        //     connection
-        //         .query(&delete_query)
-        //         .expect("Failed to delete deleted files");
-
-        //     println!("Successfully deleted {} deleted files", deleted_file_paths.len());
+        // TODO: add the writer result to the reindexing result
+        // pub struct WriterResult {
+        //     pub files_written: Vec<WrittenFile>,
+        //     pub total_directories: usize,
+        //     pub total_files: usize,
+        //     pub total_definitions: usize,
+        //     pub total_directory_relationships: usize,
+        //     pub total_file_definition_relationships: usize,
+        //     pub total_definition_relationships: usize,
+        //     pub writing_duration: Duration,
         // }
 
-        // // Handle removed definitions first
-        // if !removed_definitions.is_empty() {
-        //     println!("Removing {} definitions", removed_definitions.len());
-
-        //     // Build FQNs condition for the delete query
-        //     let fqns = removed_definitions
-        //         .iter()
-        //         .map(|def| format!("'{}'", def.fqn))
-        //         .collect::<Vec<_>>()
-        //         .join(", ");
-
-        //     // Delete the nodes and their relationships
-        //     let delete_query = format!(
-        //         "MATCH (n:DefinitionNode)
-        //          WHERE n.fqn IN [{}] AND n.primary_file_path IN [{}]
-        //          DETACH DELETE n",
-        //         fqns, file_paths_query
-        //     );
-
-        //     connection
-        //         .query(&delete_query)
-        //         .expect("Failed to delete removed definitions");
-
-        //     println!(
-        //         "Successfully removed definitions: {:?}",
-        //         removed_definitions
-        //             .iter()
-        //             .map(|d| &d.fqn)
-        //             .collect::<Vec<_>>()
-        //     );
-        // }
-
-        // // Handle added or changed definitions
-        // if !added_or_changed_definitions.is_empty() {
-        //     println!(
-        //         "Updating {} definitions",
-        //         added_or_changed_definitions.len()
-        //     );
-
-        //     // Process all changed definitions in a single batch operation
-        //     let definitions_params: Vec<String> = added_or_changed_definitions
-        //         .iter()
-        //         .map(|def| {
-        //             let file_location = &def.file_locations[0];
-        //             format!(
-        //                 "{{fqn: '{}', primary_file_path: '{}', name: '{}', definition_type: '{:?}', primary_start_byte: {}, primary_end_byte: {}, primary_line_number: {}, total_locations: 1}}",
-        //                 def.fqn,
-        //                 file_location.file_path,
-        //                 def.name,
-        //                 def.definition_type,
-        //                 file_location.start_byte,
-        //                 file_location.end_byte,
-        //                 file_location.line_number
-        //             )
-        //         })
-        //         .collect();
-
-        //     let batch_merge_query = format!(
-        //         "UNWIND [{}] as props
-        //          MERGE (n:DefinitionNode {{fqn: props.fqn, primary_file_path: props.primary_file_path}})
-        //          ON MATCH SET
-        //             n.name = props.name,
-        //             n.definition_type = props.definition_type,
-        //             n.primary_start_byte = props.primary_start_byte,
-        //             n.primary_end_byte = props.primary_end_byte,
-        //             n.primary_line_number = props.primary_line_number
-        //          ON CREATE SET
-        //             n.name = props.name,
-        //             n.definition_type = props.definition_type,
-        //             n.primary_start_byte = props.primary_start_byte,
-        //             n.primary_end_byte = props.primary_end_byte,
-        //             n.primary_line_number = props.primary_line_number,
-        //             n.total_locations = props.total_locations",
-        //         definitions_params.join(", ")
-        //     );
-
-        //     connection
-        //         .query(&batch_merge_query)
-        //         .expect("Failed to merge definitions in batch");
-
-        //     let definition_count_after = connection.definition_count(&file_paths);
-        //     println!("definition_count_after: {:?}", definition_count_after);
-        // }
+        println!("writer_result: {:?}", writer_result);
 
         Ok(RepositoryReindexingResult {
             repository_name: self.name.clone(),
@@ -594,6 +505,11 @@ impl RepositoryIndexer {
             file_results: result.file_results,
             total_files_processed: result.total_files_processed,
             total_files_skipped: result.total_files_skipped,
+            total_files_errored: result.total_files_errored,
+            total_processing_time: result.total_processing_time,
+            errors: result.errors,
+            graph_data: None,
+            writer_result: Some(writer_result),
             database_path: Some(database_path.to_string()),
             database_loaded: true,
         })

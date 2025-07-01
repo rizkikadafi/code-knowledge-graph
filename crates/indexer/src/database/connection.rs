@@ -393,6 +393,19 @@ impl<'db> KuzuConnection<'db> {
 
     // Knowledge graph specific methods
 
+    pub fn count_all<R: FromKuzuNode>(&self) -> DbResult<i64> {
+        let query = format!("MATCH (n:{}) RETURN COUNT(n)", R::name());
+        let result = self.query(&query)?;
+        let mut count = 0;
+
+        for row in result {
+            if let Some(_node_value) = row.first() {
+                count += 1;
+            }
+        }
+        Ok(count)
+    }
+
     pub fn get_all<R: FromKuzuNode>(&self, kuzu_node_type: KuzuNodeType) -> DbResult<Vec<R>> {
         let query = format!("MATCH (n:{}) RETURN n", kuzu_node_type.as_str());
         let result = self.query(&query)?;
@@ -522,6 +535,54 @@ impl<'db> KuzuConnection<'db> {
             "MATCH (n:{}) WHERE n.{column} IN [{values_str}] DETACH DELETE n",
             node_type.as_str()
         );
+        self.execute_ddl(&query)?;
+        Ok(())
+    }
+
+    /// Delete nodes that match compound conditions
+    /// Each row in values represents a set of values that should match together
+    /// e.g. columns = ["fqn", "path"], values = [("foo", "/bar"), ("baz", "/qux")]
+    /// will generate: WHERE (n.fqn = "foo" AND n.path = "/bar") OR (n.fqn = "baz" AND n.path = "/qux")
+    pub fn delete_by_compound<T: std::fmt::Display + QuoteEscape>(
+        &self,
+        node_type: KuzuNodeType,
+        columns: &[&str],
+        values: &[&[T]],
+    ) -> DbResult<()> {
+        // Validate that all value rows have the same length as columns
+        if values.iter().any(|row| row.len() != columns.len()) {
+            return Err(DatabaseError::PreparedStatementError(
+                "Each value row must have the same number of values as columns".to_string(),
+            ));
+        }
+
+        // Build compound conditions for each row
+        let conditions: Vec<String> = values
+            .iter()
+            .map(|row| {
+                let row_conditions: Vec<String> = row
+                    .iter()
+                    .zip(columns)
+                    .map(|(val, col)| {
+                        let val_str = if val.needs_quotes() {
+                            format!("'{val}'")
+                        } else {
+                            format!("{val}")
+                        };
+                        format!("n.{} = {}", col, val_str)
+                    })
+                    .collect();
+                format!("({})", row_conditions.join(" AND "))
+            })
+            .collect();
+
+        let where_clause = conditions.join(" OR ");
+        let query = format!(
+            "MATCH (n:{}) WHERE {} DETACH DELETE n",
+            node_type.as_str(),
+            where_clause
+        );
+
         self.execute_ddl(&query)?;
         Ok(())
     }

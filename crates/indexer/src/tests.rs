@@ -353,7 +353,6 @@ async fn test_full_reindexing_pipeline() {
     // Create output directory for this test
     let output_dir = temp_dir.path().join("output");
     let output_path = output_dir.to_str().unwrap();
-    println!("output_path: {output_path:?}");
     let database_path: String = output_dir.join("kuzu_db").to_str().unwrap().to_string();
 
     // Run the full processing pipeline (to index the repo once)
@@ -403,20 +402,16 @@ async fn test_full_reindexing_pipeline() {
     drop(connection);
     drop(database);
 
+    // Run the full processing pipeline (to reindex the repo)
     indexer
         .reindex_repository(reindexer_file_changes, &config, &database_path, output_path)
         .expect("Failed to reindex repository");
 
-    // // Run the full processing pipeline (to reindex the repo)
-    // let _result = repository
-    //     .reindex_repository(&config, Some(&database_path))
-    //     .expect("Failed to process repository");
-
-    // // re-open a database connection to verify the definition counts
-    // let database =
-    //    Database::new(&database_path, SystemConfig::default()).expect("Failed to create database");
-    // let connection = KuzuConnection::new(&database, database_path.clone())
-    //    .expect("Failed to create connection");
+    // re-open a database connection to verify the definition counts
+    let database =
+       Database::new(&database_path, SystemConfig::default()).expect("Failed to create database");
+    let connection = KuzuConnection::new(&database, database_path.clone())
+       .expect("Failed to create connection");
 
     // // file_paths: ["app/models/user_model.rb", "app/models/base_model.rb"]
     // let file_paths = vec!["app/models/user_model.rb".to_string(), "app/models/base_model.rb".to_string()];
@@ -943,7 +938,7 @@ fn test_simple_end_to_end_kuzu() {
         .expect("Failed to create connection");
 
     let relationship_type_map = RelationshipTypeMapping::new();
-
+    
     // Get definition node count
     let defn_node_count = connection.count_nodes(KuzuNodeType::DefinitionNode);
     println!("Definition node count: {defn_node_count}");

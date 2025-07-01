@@ -62,6 +62,14 @@ impl WriterService {
         Ok(Self { output_directory })
     }
 
+    pub fn flush_output_directory(&self) {
+        if let Ok(entries) = std::fs::read_dir(&self.output_directory) {
+            for entry in entries.flatten() {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+
     /// Write graph data to Parquet files with consolidated relationship schema
     pub fn write_graph_data(
         &self,

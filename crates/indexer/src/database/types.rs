@@ -385,11 +385,16 @@ impl_quote_escape!(
 
 pub trait FromKuzuNode: Sized {
     fn from_kuzu_node(node: &Value) -> Self;
+    fn name() -> &'static str;
 }
 
 impl FromKuzuNode for DefinitionNodeFromKuzu {
     fn from_kuzu_node(node: &Value) -> Self {
         Self::from_kuzu_node(node)
+    }
+
+    fn name() -> &'static str {
+        KuzuNodeType::DefinitionNode.as_str()
     }
 }
 
@@ -397,10 +402,18 @@ impl FromKuzuNode for FileNodeFromKuzu {
     fn from_kuzu_node(node: &Value) -> Self {
         Self::from_kuzu_node(node)
     }
+
+    fn name() -> &'static str {
+        KuzuNodeType::FileNode.as_str()
+    }
 }
 
 impl FromKuzuNode for DirectoryNodeFromKuzu {
     fn from_kuzu_node(node: &Value) -> Self {
         Self::from_kuzu_node(node)
+    }
+
+    fn name() -> &'static str {
+        KuzuNodeType::DirectoryNode.as_str()
     }
 }
