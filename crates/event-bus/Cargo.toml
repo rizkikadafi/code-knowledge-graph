@@ -1,0 +1,16 @@
+[package]
+name = "event-bus"
+edition = "2024"
+version.workspace = true
+license.workspace = true
+authors.workspace = true
+description.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+tokio = { workspace = true, features = ["sync", "rt"] }
+ts-rs = { workspace = true, features = ["chrono-impl"] }
+chrono = { workspace = true, features = ["serde"] }
+tracing = { workspace = true }
+workspace-manager =  { path = "../workspace-manager" }
