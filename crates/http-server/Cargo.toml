@@ -24,6 +24,8 @@ tower-http = { workspace = true, features = ["cors"] }
 tracing = { workspace = true }
 uuid = { workspace = true, features = ["v4"] }
 ts-rs = { workspace = true }
+querying = { path = "../querying" }
+database = { path = "../database" }
 
 [dev-dependencies]
 axum-test = { workspace = true }

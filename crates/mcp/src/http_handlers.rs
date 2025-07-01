@@ -124,10 +124,16 @@ fn to_json_object<T: Serialize>(result: T) -> WithMeta<JsonObject, JsonObject> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use querying::QueryingService;
+
+
+    fn create_service() -> McpService {
+        McpService::new(Arc::new(QueryingService::new()))
+    }
 
     #[test]
     fn test_handle_initialize_request() {
-        let service = McpService;
+        let service = create_service();
         let request = serde_json::json!({
             "id": 0,
             "jsonrpc": "2.0",
@@ -153,7 +159,7 @@ mod tests {
 
     #[test]
     fn test_on_initialized() {
-        let service = McpService;
+        let service = create_service();
         let request = serde_json::json!({
             "jsonrpc": "2.0",
             "method": "notifications/initialized"
@@ -166,7 +172,7 @@ mod tests {
 
     #[test]
     fn test_list_tools() {
-        let service = McpService;
+        let service = create_service();
         let request = serde_json::json!({
             "jsonrpc": "2.0",
             "id": 1,
@@ -182,7 +188,7 @@ mod tests {
 
     #[test]
     fn test_list_tools_with_pagination() {
-        let service = McpService;
+        let service = create_service();
         let request = serde_json::json!({
             "jsonrpc": "2.0",
             "id": 1,
@@ -200,7 +206,7 @@ mod tests {
 
     #[test]
     fn test_call_tool() {
-        let service = McpService;
+        let service = create_service();
         let request = serde_json::json!({
             "jsonrpc": "2.0",
             "id": 1,
@@ -221,7 +227,7 @@ mod tests {
 
     #[test]
     fn test_call_tool_with_invalid_name() {
-        let service = McpService;
+        let service = create_service();
         let request = serde_json::json!({
             "jsonrpc": "2.0",
             "id": 1,
@@ -244,7 +250,7 @@ mod tests {
 
     #[test]
     fn test_call_tool_with_invalid_arguments() {
-        let service = McpService;
+        let service = create_service();
         let request = serde_json::json!({
             "jsonrpc": "2.0",
             "id": 1,
@@ -263,7 +269,7 @@ mod tests {
 
     #[test]
     fn test_call_batch_of_tools() {
-        let service = McpService;
+        let service = create_service();
         let request1 = serde_json::json!({
             "jsonrpc": "2.0",
             "id": 1,

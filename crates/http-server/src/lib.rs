@@ -24,6 +24,7 @@ use std::sync::Arc;
 use tower::ServiceBuilder;
 use tower_http::cors::CorsLayer;
 use workspace_manager::WorkspaceManager;
+use querying::QueryingService;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -34,7 +35,7 @@ pub struct AppState {
 #[folder = "../../packages/frontend/dist"]
 struct Assets;
 
-pub async fn run(port: u16, workspace_manager: Arc<WorkspaceManager>) -> Result<()> {
+pub async fn run(port: u16, workspace_manager: Arc<WorkspaceManager>, query_service: Arc<QueryingService>) -> Result<()> {
     let cors_layer = CorsLayer::new().allow_origin(tower_http::cors::AllowOrigin::predicate(
         |origin: &HeaderValue, _| {
             if let Ok(origin_str) = origin.to_str() {
@@ -49,7 +50,7 @@ pub async fn run(port: u16, workspace_manager: Arc<WorkspaceManager>) -> Result<
     let mcp_router = Router::new()
         .route("/", post(mcp_handler))
         .route("/batch", post(mcp_batch_handler))
-        .with_state(Arc::new(McpService));
+        .with_state(Arc::new(McpService::new(query_service)));
 
     let state = AppState { workspace_manager };
     let serve_assets = ServeEmbed::<Assets>::new();

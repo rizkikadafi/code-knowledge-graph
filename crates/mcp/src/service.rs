@@ -1,13 +1,22 @@
-use crate::tools::{call::handle_tool_call_internal, list::get_available_tools};
+use crate::tools::{available_tools_service::AvailableToolsService, call::handle_tool_call_internal};
 use rmcp::model::{
     Implementation, InitializeRequest, InitializeResult, ServerCapabilities, ToolsCapability,
 };
+use std::sync::Arc;
+use querying::QueryingService;
 use tracing::info;
-
-#[derive(Clone, Default)]
-pub struct McpService;
+    
+pub struct McpService {
+    available_tools_service: AvailableToolsService,
+}
 
 impl McpService {
+    pub fn new(query_service: Arc<QueryingService>) -> Self {
+        Self {
+            available_tools_service: AvailableToolsService::new(query_service),
+        }
+    }
+
     pub fn initialize(&self, request: InitializeRequest) -> InitializeResult {
         InitializeResult {
             protocol_version: request.params.protocol_version,
@@ -31,7 +40,7 @@ impl McpService {
         _request: rmcp::model::PaginatedRequestParam,
     ) -> Result<rmcp::model::ListToolsResult, rmcp::Error> {
         Ok(rmcp::model::ListToolsResult {
-            tools: get_available_tools(),
+            tools: self.available_tools_service.get_available_tools(),
             next_cursor: None,
         })
     }

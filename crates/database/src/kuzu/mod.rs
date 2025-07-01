@@ -3,8 +3,14 @@ use anyhow::{Error, Result};
 use indexer::KuzuConnection;
 use tracing::debug;
 
-struct KuzuDatabaseConnection<'db> {
+pub struct KuzuDatabaseConnection<'db> {
     connection: KuzuConnection<'db>,
+}
+
+impl<'db> KuzuDatabaseConnection<'db> {
+    pub fn new(connection: KuzuConnection<'db>) -> Self {
+        Self { connection }
+    }
 }
 
 struct KuzuDatabaseResult {
@@ -19,6 +25,10 @@ struct KuzuDatabaseRow {
 impl DatabaseRow for KuzuDatabaseRow {
     fn get_string_value(&self, index: usize) -> Result<String, Error> {
         Ok(self.row[index].to_string())
+    }
+
+    fn count(&self) -> usize {
+        self.row.len()
     }
 }
 
