@@ -61,6 +61,7 @@ impl FileSource for PathFileSource {
     }
 }
 
+#[derive(Debug, Clone)]
 pub struct GitaliskFileSource {
     pub repository: gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository,
     pub supported_extensions: HashSet<String>,

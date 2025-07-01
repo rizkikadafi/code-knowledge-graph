@@ -154,46 +154,49 @@ impl<'a> KuzuChanges<'a> {
     }
 
     fn apply_temporarily_destructive_changes(&mut self) {
-        let flattened_definitions = flatten_definitions(&self.graph_data);
+        // let flattened_definitions = flatten_definitions(&self.graph_data);
 
         let changed_files = self
             .file_changes
             .get_rel_paths(FileChangesPathType::ChangedFiles, &self.repo_path);
-        let changed_def_nodes = self
-            .connection
-            .get_definition_nodes_by_paths(&changed_files)
-            .unwrap();
 
-        // Find changed definitions (existing in both but with different byte ranges)
-        let changed_definitions = flattened_definitions
-            .iter()
-            .filter(|def| {
-                if let Some(kuzu_def) = changed_def_nodes.iter().find(|kuzu_def| {
-                    kuzu_def.fqn == def.fqn
-                        && kuzu_def.primary_file_path == def.file_locations[0].file_path
-                }) {
-                    // Only keep if the byte range is different
-                    let file_location = &def.file_locations[0];
-                    kuzu_def.primary_start_byte != file_location.start_byte
-                        || kuzu_def.primary_end_byte != file_location.end_byte
-                } else {
-                    false
-                }
-            })
-            .cloned()
-            .collect::<Vec<_>>();
+        let _ = self.connection.delete_by(KuzuNodeType::DefinitionNode, "primary_file_path", &changed_files);
 
-        let changed_def_fqn_paths: Vec<Vec<&str>> = changed_definitions
-            .iter()
-            .map(|def| vec![&def.fqn as &str, &def.file_locations[0].file_path as &str])
-            .collect();
-        let changed_def_fqn_paths_refs: Vec<&[&str]> =
-            changed_def_fqn_paths.iter().map(|v| v.as_slice()).collect();
-        let _ = self.connection.delete_by_compound(
-            KuzuNodeType::DefinitionNode,
-            &["fqn", "primary_file_path"],
-            &changed_def_fqn_paths_refs,
-        );
+        // let changed_def_nodes = self
+        //     .connection
+        //     .get_definition_nodes_by_paths(&changed_files)
+        //     .unwrap();
+
+        // // Find changed definitions (existing in both but with different byte ranges)
+        // let changed_definitions = flattened_definitions
+        //     .iter()
+        //     .filter(|def| {
+        //         if let Some(kuzu_def) = changed_def_nodes.iter().find(|kuzu_def| {
+        //             kuzu_def.fqn == def.fqn
+        //                 && kuzu_def.primary_file_path == def.file_locations[0].file_path
+        //         }) {
+        //             // Only keep if the byte range is different
+        //             let file_location = &def.file_locations[0];
+        //             kuzu_def.primary_start_byte != file_location.start_byte
+        //                 || kuzu_def.primary_end_byte != file_location.end_byte
+        //         } else {
+        //             false
+        //         }
+        //     })
+        //     .cloned()
+        //     .collect::<Vec<_>>();
+
+        // let changed_def_fqn_paths: Vec<Vec<&str>> = changed_definitions
+        //     .iter()
+        //     .map(|def| vec![&def.fqn as &str, &def.file_locations[0].file_path as &str])
+        //     .collect();
+        // let changed_def_fqn_paths_refs: Vec<&[&str]> =
+        //     changed_def_fqn_paths.iter().map(|v| v.as_slice()).collect();
+        // let _ = self.connection.delete_by_compound(
+        //     KuzuNodeType::DefinitionNode,
+        //     &["fqn", "primary_file_path"],
+        //     &changed_def_fqn_paths_refs,
+        // );
 
         // Delete changed files
         let changed_files = self

@@ -17,6 +17,7 @@ use std::time::Duration;
 use tempfile::TempDir;
 use watchexec::Watchexec;
 use watchexec_events::{Event, Priority};
+use std::sync::Arc;
 
 fn init_test_workspace_with_repo(workspace_path: &Path, repo_name: &str) -> PathBuf {
     let repo_path = workspace_path.join(repo_name);
@@ -71,12 +72,12 @@ fn init_test_workspace_with_repo(workspace_path: &Path, repo_name: &str) -> Path
     repo_path
 }
 
-pub fn modify_test_repo(workspace_path: &Path, repo_name: &str) -> Result<(), std::io::Error> {
+pub async fn modify_test_repo(workspace_path: &Path, repo_name: &str) -> Result<(), std::io::Error> {
     let repo_path = workspace_path.join(repo_name);
 
     // 1. Modify existing file - add whitespace and a new method
     let base_model_path = repo_path.join("app/models/base_model.rb");
-    let content = std::fs::read_to_string(&base_model_path)?;
+    let content = tokio::fs::read_to_string(&base_model_path).await?;
 
     // Insert the new method after the existing class methods (after self.create)
     let modified_content = content.replace(
@@ -86,11 +87,14 @@ pub fn modify_test_repo(workspace_path: &Path, repo_name: &str) -> Result<(), st
 
     // Add some whitespace at the top
     let modified_content = format!("\n\n{modified_content}");
-    std::fs::write(&base_model_path, modified_content)?;
+    tokio::fs::write(&base_model_path, modified_content).await?;
+
+    // Simulate some processing time
+    tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
 
     // 2. Add a new utility file
     let utils_path = repo_path.join("app/utils/string_utils.rb");
-    std::fs::create_dir_all(utils_path.parent().unwrap())?;
+    tokio::fs::create_dir_all(utils_path.parent().unwrap()).await?;
     let utils_content = r#"module StringUtils
   def self.sanitize(str)
     str.strip.downcase
@@ -100,18 +104,24 @@ pub fn modify_test_repo(workspace_path: &Path, repo_name: &str) -> Result<(), st
     str.split(' ').map(&:capitalize).join(' ')
   end
 end"#;
-    std::fs::write(utils_path, utils_content)?;
+    tokio::fs::write(utils_path, utils_content).await?;
+
+    // Simulate some processing time
+    tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
 
     // 3. Modify another existing file to use the new utils
     let user_model_path = repo_path.join("app/models/user_model.rb");
-    let user_content = std::fs::read_to_string(&user_model_path)?;
+    let user_content = tokio::fs::read_to_string(&user_model_path).await?;
     let modified_user_content = format!(
         "require_relative '../utils/string_utils'\n\n{user_content}\n  # Add name formatting\n  def format_name\n    StringUtils.titleize(name)\n  end"
     );
-    std::fs::write(user_model_path, modified_user_content)?;
+    tokio::fs::write(user_model_path, modified_user_content).await?;
+
+    // Simulate some processing time
+    tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
 
     //4. Delete a method
-    let base_model_content = std::fs::read_to_string(&base_model_path)?;
+    let base_model_content = tokio::fs::read_to_string(&base_model_path).await?;
     let modified_base_model = base_model_content.replace(
         r#"  def to_h
     instance_variables.each_with_object({}) do |var, hash|
@@ -123,7 +133,7 @@ end"#;
 "#,
         "",
     );
-    std::fs::write(&base_model_path, modified_base_model)?;
+    tokio::fs::write(&base_model_path, modified_base_model).await?;
 
     Ok(())
 }
@@ -328,10 +338,17 @@ async fn simulate_debounced_watchexec_file_changes(
     Ok(affected_files.iter().map(|s| s.to_string()).collect())
 }
 
-#[tokio::test]
-async fn test_full_reindexing_pipeline() {
+struct ReindexingPipelineSetup {
+    repo_path: PathBuf,
+    indexer: RepositoryIndexer,
+    file_source: GitaliskFileSource,
+    config: IndexingConfig,
+    database_path: String,
+    output_path: String,
+}
+
+fn setup_reindexing_pipeline(temp_dir: &TempDir) -> ReindexingPipelineSetup {
     // Create temporary repository with test files
-    let temp_dir = TempDir::new().expect("Failed to create temp directory");
     let repo_path = init_test_workspace_with_repo(temp_dir.path(), "test-repo");
     let repo_path_str = repo_path.to_str().unwrap();
 
@@ -340,7 +357,7 @@ async fn test_full_reindexing_pipeline() {
         CoreGitaliskRepository::new(repo_path_str.to_string(), repo_path_str.to_string());
 
     // Create our RepositoryIndexer wrapper
-    let mut indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path_str.to_string());
+    let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path_str.to_string());
     let file_source: GitaliskFileSource = GitaliskFileSource::new(gitalisk_repo.clone());
 
     // Configure indexing for Ruby files
@@ -357,7 +374,7 @@ async fn test_full_reindexing_pipeline() {
 
     // Run the full processing pipeline (to index the repo once)
     let indexing_result = indexer
-        .process_files_full_with_database(file_source, &config, output_path, Some(&database_path))
+        .process_files_full_with_database(file_source.clone(), &config, output_path, Some(&database_path))
         .expect("Failed to process repository");
 
     // Verify we have graph data and that the database path is set
@@ -372,6 +389,9 @@ async fn test_full_reindexing_pipeline() {
         Database::new(&database_path, SystemConfig::default()).expect("Failed to create database");
     let connection =
         KuzuConnection::new(&database, database_path.clone()).expect("Failed to create connection");
+
+    let all_definition_count = connection.count_nodes(KuzuNodeType::DefinitionNode);
+    println!("all_definition_count: {}", all_definition_count);
 
     // file_paths: ["app/models/user_model.rb", "app/models/base_model.rb"]
     let file_paths = vec![
@@ -390,33 +410,85 @@ async fn test_full_reindexing_pipeline() {
         "Should have 33 definitions after initial indexing (user_model.rb and base_model.rb)"
     );
 
+    println!("repo_path: {:?}", repo_path);
+    println!("file_source: {:?}", file_source);
+    println!("config: {:?}", config);
+    println!("database_path: {:?}", database_path);
+    println!("output_path: {:?}", output_path);
+
+    ReindexingPipelineSetup {
+        repo_path,
+        indexer,
+        file_source,
+        config,
+        database_path,
+        output_path: output_path.to_string(),
+    }
+}
+
+#[tokio::test]
+async fn test_full_reindexing_pipeline_git_status() {
+    let temp_dir: TempDir = TempDir::new().expect("Failed to create temp directory");
+    let mut setup = setup_reindexing_pipeline(&temp_dir);
+
     // Modify the test repo, we should optionally allow
-    // modify_test_repo(temp_dir.path(), "test-repo").expect("Failed to modify test repo");
+    modify_test_repo(&temp_dir.path(), "test-repo").await.expect("Failed to modify test repo");
+    let git_status = setup.file_source.repository.get_status().expect("Failed to get git status");
+    let reindexer_file_changes = FileChanges::from_git_status(git_status);
+    reindexer_file_changes.pretty_print();
+
+    // Run the full processing pipeline (to reindex the repo)
+    let result = setup.indexer
+        .reindex_repository(reindexer_file_changes, &setup.config, &setup.database_path, &setup.output_path)
+        .expect("Failed to reindex repository");
+
+    println!("result: {:?}", result.writer_result);
+
+    // re-open a database connection to verify the definition counts
+    let database =
+        Database::new(&setup.database_path, SystemConfig::default()).expect("Failed to create database");
+    let connection =
+        KuzuConnection::new(&database, setup.database_path.clone()).expect("Failed to create connection");
+
+    let definition_count = connection.count_nodes(KuzuNodeType::DefinitionNode);
+    println!("definition_count: {}", definition_count);
+
+    let file_paths = vec!["app/models/user_model.rb".to_string(), "app/models/base_model.rb".to_string()];
+    let definition_count = connection.count_node_by(
+        KuzuNodeType::DefinitionNode,
+        "primary_file_path",
+        &file_paths,
+    ).unwrap();
+
+    assert_eq!(definition_count, 34, "Should have 34 definitions after reindexing (user_model.rb and base_model.rb)");
+}
+
+#[tokio::test]
+async fn test_full_reindexing_pipeline_watchexec() {
+    let temp_dir: TempDir = TempDir::new().expect("Failed to create temp directory");
+    let mut setup = setup_reindexing_pipeline(&temp_dir);
+    let repo_path = setup.repo_path;
+
+    // Modify the test repo, we should optionally allow
     let affected_files = simulate_debounced_watchexec_file_changes(&repo_path)
         .await
         .expect("Failed to simulate watchexec file changes");
     let reindexer_file_changes = FileChanges::from_watched_files(affected_files);
     reindexer_file_changes.pretty_print();
 
-    // Close the connection explicitly before reindexing
-    drop(connection);
-    drop(database);
-
     // Run the full processing pipeline (to reindex the repo)
-    indexer
-        .reindex_repository(reindexer_file_changes, &config, &database_path, output_path)
+    let result = setup.indexer
+        .reindex_repository(reindexer_file_changes, &setup.config, &setup.database_path, &setup.output_path)
         .expect("Failed to reindex repository");
+
+    println!("result: {:?}", result.writer_result);
 
     // re-open a database connection to verify the definition counts
     let database =
-        Database::new(&database_path, SystemConfig::default()).expect("Failed to create database");
+        Database::new(&setup.database_path, SystemConfig::default()).expect("Failed to create database");
     let connection =
-        KuzuConnection::new(&database, database_path.clone()).expect("Failed to create connection");
+        KuzuConnection::new(&database, setup.database_path.clone()).expect("Failed to create connection");
 
-    // // file_paths: ["app/models/user_model.rb", "app/models/base_model.rb"]
-    // let file_paths = vec!["app/models/user_model.rb".to_string(), "app/models/base_model.rb".to_string()];
-    // let definition_count = connection.definition_count(&file_paths);
-    // assert_eq!(definition_count, 34, "Should have 34 definitions after reindexing (user_model.rb and base_model.rb)");
 }
 
 fn setup_end_to_end_kuzu(temp_repo: &TempDir) {

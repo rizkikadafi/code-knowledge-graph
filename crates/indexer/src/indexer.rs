@@ -489,6 +489,16 @@ impl RepositoryIndexer {
         );
         let writer_result = kuzu_syncer.sync_changes();
 
+        // Load the graph data into the database
+        match self.load_into_database(output_path, database_path) {
+            Ok(_) => {
+                println!("Successfully loaded graph data into Kuzu database");
+            }
+            Err(e) => {
+                println!("Failed to load graph data into database: {e}");
+            }
+        }
+
         Ok(RepositoryReindexingResult {
             repository_name: self.name.clone(),
             repository_path: self.path.clone(),
