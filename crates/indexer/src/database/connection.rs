@@ -569,7 +569,7 @@ impl<'db> KuzuConnection<'db> {
                         } else {
                             format!("{val}")
                         };
-                        format!("n.{} = {}", col, val_str)
+                        format!("n.{col} = {val_str}")
                     })
                     .collect();
                 format!("({})", row_conditions.join(" AND "))

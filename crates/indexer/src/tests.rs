@@ -409,9 +409,9 @@ async fn test_full_reindexing_pipeline() {
 
     // re-open a database connection to verify the definition counts
     let database =
-       Database::new(&database_path, SystemConfig::default()).expect("Failed to create database");
-    let connection = KuzuConnection::new(&database, database_path.clone())
-       .expect("Failed to create connection");
+        Database::new(&database_path, SystemConfig::default()).expect("Failed to create database");
+    let connection =
+        KuzuConnection::new(&database, database_path.clone()).expect("Failed to create connection");
 
     // // file_paths: ["app/models/user_model.rb", "app/models/base_model.rb"]
     // let file_paths = vec!["app/models/user_model.rb".to_string(), "app/models/base_model.rb".to_string()];
@@ -938,7 +938,7 @@ fn test_simple_end_to_end_kuzu() {
         .expect("Failed to create connection");
 
     let relationship_type_map = RelationshipTypeMapping::new();
-    
+
     // Get definition node count
     let defn_node_count = connection.count_nodes(KuzuNodeType::DefinitionNode);
     println!("Definition node count: {defn_node_count}");

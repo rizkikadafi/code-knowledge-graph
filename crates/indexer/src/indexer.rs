@@ -473,31 +473,21 @@ impl RepositoryIndexer {
             .analyze_results(&result.file_results)
             .map_err(|e| format!("Analysis failed: {e}"))?;
 
-        // println!("graph_data: {:?}", graph_data.to_string());
-
         let db_path = database_path;
         let database =
             Database::new(db_path, SystemConfig::default()).expect("Failed to create database");
         let connection = KuzuConnection::new(&database, db_path.to_string())
             .expect("Failed to create connection");
 
-        // Sync changes to the kuzu
-        let mut kuzu_syncer = KuzuChanges::new(connection, file_changes, graph_data, &self.path, output_path);
+        // Sync changes to kuzu
+        let mut kuzu_syncer = KuzuChanges::new(
+            connection,
+            file_changes,
+            graph_data,
+            &self.path,
+            output_path,
+        );
         let writer_result = kuzu_syncer.sync_changes();
-
-        // TODO: add the writer result to the reindexing result
-        // pub struct WriterResult {
-        //     pub files_written: Vec<WrittenFile>,
-        //     pub total_directories: usize,
-        //     pub total_files: usize,
-        //     pub total_definitions: usize,
-        //     pub total_directory_relationships: usize,
-        //     pub total_file_definition_relationships: usize,
-        //     pub total_definition_relationships: usize,
-        //     pub writing_duration: Duration,
-        // }
-
-        println!("writer_result: {:?}", writer_result);
 
         Ok(RepositoryReindexingResult {
             repository_name: self.name.clone(),

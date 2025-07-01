@@ -58,12 +58,7 @@ impl FileChanges {
                 };
             } else if status.status.index == StatusCode::Added
                 || status.status.worktree == StatusCode::Added
-            {
-                match is_dir {
-                    true => changed_dirs.insert(path),
-                    false => changed_files.insert(path),
-                };
-            } else if status.status.index == StatusCode::Modified
+                || status.status.index == StatusCode::Modified
                 || status.status.worktree == StatusCode::Modified
             {
                 match is_dir {

@@ -190,7 +190,7 @@ impl WorkspaceManager {
             let project_info = self.register_project_internal(
                 &workspace_folder_path_str,
                 &workspace_metadata,
-                project_path.clone(),
+                project_path,
                 project_hash,
                 project_metadata,
                 repository,

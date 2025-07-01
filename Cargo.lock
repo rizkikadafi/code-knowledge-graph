@@ -1105,12 +1105,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c7a8fb8a9fbf66c1f703fe16184d10ca0ee9d23be5b4436400408ba54a95005"
 
 [[package]]
-name = "ego-tree"
-version = "0.10.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b2972feb8dffe7bc8c5463b1dacda1b0dfbed3710e50f977d965429692d74cd8"
-
-[[package]]
 name = "endian-type"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2007,12 +2001,10 @@ dependencies = [
  "anyhow",
  "arrow",
  "crossbeam-channel",
- "ego-tree",
  "gitalisk-core",
  "kuzu",
  "log",
  "miette",
- "notify",
  "num_cpus",
  "parquet",
  "parser-core",
@@ -2023,7 +2015,6 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
- "treediff",
  "walkdir",
  "watchexec",
  "watchexec-events",
@@ -4043,12 +4034,6 @@ dependencies = [
  "cc",
  "tree-sitter-language",
 ]
-
-[[package]]
-name = "treediff"
-version = "5.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e2ce481b2b7c2534fe7b5242cccebf37f9084392665c6a3783c414a1bada5432"
 
 [[package]]
 name = "try-lock"
