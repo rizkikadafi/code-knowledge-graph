@@ -1,23 +1,38 @@
 use crate::tools::AvailableToolsService;
+use querying::QueryingService;
 use rmcp::model::{
     Implementation, InitializeRequest, InitializeResult, ServerCapabilities, ToolsCapability,
 };
 use std::sync::Arc;
-use querying::QueryingService;
 use tracing::info;
-    
-pub struct McpService {
+
+pub trait McpService: Send + Sync {
+    fn initialize(&self, request: InitializeRequest) -> InitializeResult;
+    fn on_initialized(&self);
+    fn list_tools(
+        &self,
+        request: rmcp::model::PaginatedRequestParam,
+    ) -> Result<rmcp::model::ListToolsResult, rmcp::Error>;
+    fn call_tool(
+        &self,
+        request: rmcp::model::CallToolRequestParam,
+    ) -> Result<rmcp::model::CallToolResult, rmcp::Error>;
+}
+
+pub struct DefaultMcpService {
     available_tools_service: AvailableToolsService,
 }
 
-impl McpService {
+impl DefaultMcpService {
     pub fn new(query_service: Arc<QueryingService>) -> Self {
         Self {
             available_tools_service: AvailableToolsService::new(query_service),
         }
     }
+}
 
-    pub fn initialize(&self, request: InitializeRequest) -> InitializeResult {
+impl McpService for DefaultMcpService {
+    fn initialize(&self, request: InitializeRequest) -> InitializeResult {
         InitializeResult {
             protocol_version: request.params.protocol_version,
             capabilities: ServerCapabilities {
@@ -31,11 +46,11 @@ impl McpService {
         }
     }
 
-    pub fn on_initialized(&self) {
+    fn on_initialized(&self) {
         info!("MCP server initialized.");
     }
 
-    pub fn list_tools(
+    fn list_tools(
         &self,
         _request: rmcp::model::PaginatedRequestParam,
     ) -> Result<rmcp::model::ListToolsResult, rmcp::Error> {
@@ -45,10 +60,11 @@ impl McpService {
         })
     }
 
-    pub fn call_tool(
+    fn call_tool(
         &self,
         request: rmcp::model::CallToolRequestParam,
     ) -> Result<rmcp::model::CallToolResult, rmcp::Error> {
-        self.available_tools_service.call_tool(request.name.as_ref(), request.arguments.clone())
+        self.available_tools_service
+            .call_tool(request.name.as_ref(), request.arguments.clone())
     }
 }

@@ -28,7 +28,7 @@ impl QueryingService {
     ) -> Result<serde_json::Value, Error> {
         let mut result = self.execute_query(database_path, query, params)?;
         let mut rows = Vec::new();
-        
+
         while let Some(row) = result.next() {
             let json = self.to_json_value(row.as_ref());
 
@@ -44,7 +44,7 @@ impl QueryingService {
 
     fn to_json_value(&self, row: &dyn DatabaseRow) -> Result<serde_json::Value, Error> {
         let mut json = serde_json::Map::new();
-        
+
         for i in 0..row.count() {
             let value = row.get_string_value(i);
 

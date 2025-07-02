@@ -18,14 +18,14 @@ use axum::{
 };
 use axum_embed::ServeEmbed;
 use database::kuzu::connection::KuzuDatabaseConnection;
-use mcp::McpService;
+use mcp::DefaultMcpService;
+use querying::QueryingService;
 use rust_embed::Embed;
 use std::net::{SocketAddr, TcpListener};
 use std::sync::Arc;
 use tower::ServiceBuilder;
 use tower_http::cors::CorsLayer;
 use workspace_manager::WorkspaceManager;
-use querying::QueryingService;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -54,7 +54,7 @@ pub async fn run(port: u16, workspace_manager: Arc<WorkspaceManager>) -> Result<
     let mcp_router = Router::new()
         .route("/", post(mcp_handler))
         .route("/batch", post(mcp_batch_handler))
-        .with_state(Arc::new(McpService::new(query_service)));
+        .with_state(Arc::new(DefaultMcpService::new(query_service)));
 
     let state = AppState { workspace_manager };
     let serve_assets = ServeEmbed::<Assets>::new();

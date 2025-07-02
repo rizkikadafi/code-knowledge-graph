@@ -1,9 +1,8 @@
 use std::{borrow::Cow, collections::HashMap, sync::Arc};
 
-use rmcp::model::{CallToolResult, Content, JsonObject, Tool};
 use querying::{Query, QueryLibrary, QueryingService};
+use rmcp::model::{CallToolResult, Content, JsonObject, Tool};
 use serde_json::Map;
-
 
 pub struct AvailableToolsService {
     tools: Vec<Tool>,
@@ -13,59 +12,82 @@ pub struct AvailableToolsService {
 
 impl AvailableToolsService {
     pub fn new(query_service: Arc<QueryingService>) -> Self {
-        let tools = QueryLibrary::all_queries().into_iter().map(|query| Tool {
-            name: Cow::Owned(query.slug.clone()),
-            description: Cow::Owned(query.description.clone()),
-            input_schema: Arc::new(json_schema_to_input_schema(query.parameters.clone())),
-        }).collect();
+        let tools = QueryLibrary::all_queries()
+            .into_iter()
+            .map(|query| Tool {
+                name: Cow::Owned(query.slug.clone()),
+                description: Cow::Owned(query.description.clone()),
+                input_schema: Arc::new(json_schema_to_input_schema(query.parameters.clone())),
+            })
+            .collect();
 
-        let tool_queries = QueryLibrary::all_queries().into_iter().map(|query| (query.slug.clone(), query)).collect();
-        
-        Self { tools, tool_queries, query_service }
+        let tool_queries = QueryLibrary::all_queries()
+            .into_iter()
+            .map(|query| (query.slug.clone(), query))
+            .collect();
+
+        Self {
+            tools,
+            tool_queries,
+            query_service,
+        }
     }
 
     pub fn get_available_tools(&self) -> Vec<Tool> {
         self.tools.clone()
     }
 
-    pub fn call_tool(&self, tool_name: &str, params: Option<JsonObject>) -> Result<CallToolResult, rmcp::Error> {
+    pub fn call_tool(
+        &self,
+        tool_name: &str,
+        params: Option<JsonObject>,
+    ) -> Result<CallToolResult, rmcp::Error> {
         if self.tool_queries.contains_key(tool_name) {
-            return self.call_query_tool(self.tool_queries.get(tool_name).unwrap().clone(), params)
+            return self.call_query_tool(self.tool_queries.get(tool_name).unwrap().clone(), params);
         }
 
         Err(rmcp::Error::new(
-            rmcp::model::ErrorCode::RESOURCE_NOT_FOUND, 
-            format!("Tool {} not found", tool_name), 
-            None
+            rmcp::model::ErrorCode::RESOURCE_NOT_FOUND,
+            format!("Tool {tool_name} not found"),
+            None,
         ))
     }
 
-    pub fn call_query_tool(&self, query: Query, params: Option<JsonObject>) -> Result<CallToolResult, rmcp::Error> {
+    pub fn call_query_tool(
+        &self,
+        query: Query,
+        params: Option<JsonObject>,
+    ) -> Result<CallToolResult, rmcp::Error> {
         if params.is_none() {
             return Err(rmcp::Error::new(
-                rmcp::model::ErrorCode::INVALID_PARAMS, 
-                "Params must be an object", 
-                None
-            ))
+                rmcp::model::ErrorCode::INVALID_PARAMS,
+                "Params must be an object",
+                None,
+            ));
         }
-        
+
         let mut param_object = params.unwrap();
-        let project = param_object.remove("project")
+        let project = param_object
+            .remove("project")
             .and_then(|p| p.as_str().map(|s| s.to_string()))
-            .ok_or_else(|| rmcp::Error::new(
-                rmcp::model::ErrorCode::INVALID_PARAMS, 
-                "Project is required", 
-                None
-            ))?;
-    
+            .ok_or_else(|| {
+                rmcp::Error::new(
+                    rmcp::model::ErrorCode::INVALID_PARAMS,
+                    "Project is required",
+                    None,
+                )
+            })?;
+
         self.query_service
-            .execute_query_json(&project, &query.query, param_object.clone())
+            .execute_query_json(&project, query.query, param_object.clone())
             .map(|result| CallToolResult::success(vec![Content::text(result.to_string())]))
-            .map_err(|e| rmcp::Error::new(
-                rmcp::model::ErrorCode::INTERNAL_ERROR, 
-                format!("Error calling tool {}: {}", query.slug, e), 
-                None
-            ))
+            .map_err(|e| {
+                rmcp::Error::new(
+                    rmcp::model::ErrorCode::INTERNAL_ERROR,
+                    format!("Error calling tool {}: {}", query.slug, e),
+                    None,
+                )
+            })
     }
 }
 

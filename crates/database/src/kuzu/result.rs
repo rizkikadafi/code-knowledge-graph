@@ -8,7 +8,10 @@ pub struct KuzuDatabaseResult {
 
 impl KuzuDatabaseResult {
     pub fn new(result: Vec<Vec<kuzu::Value>>) -> Self {
-        Self { result, current_index: 0 }
+        Self {
+            result,
+            current_index: 0,
+        }
     }
 }
 

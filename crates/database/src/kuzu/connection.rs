@@ -1,10 +1,16 @@
-use crate::{DatabaseConnection, DatabaseResult};
 use crate::kuzu::result::KuzuDatabaseResult;
+use crate::{DatabaseConnection, DatabaseResult};
 use anyhow::{Error, Result};
 use kuzu::{Connection, Database, SystemConfig};
 use serde_json::Map;
 
 pub struct KuzuDatabaseConnection {}
+
+impl Default for KuzuDatabaseConnection {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 impl KuzuDatabaseConnection {
     pub fn new() -> Self {
@@ -27,10 +33,11 @@ impl DatabaseConnection for KuzuDatabaseConnection {
         let mut prepared = connection.prepare(query)?;
         let result = connection.execute(&mut prepared, kuzu_params)?;
 
-        Ok(Box::new(KuzuDatabaseResult::new(result.into_iter().collect::<Vec<_>>())))
+        Ok(Box::new(KuzuDatabaseResult::new(
+            result.into_iter().collect::<Vec<_>>(),
+        )))
     }
 }
-
 
 fn extract_kuzu_params(
     json_params: &serde_json::Map<String, serde_json::Value>,
@@ -94,7 +101,11 @@ mod tests {
         let connection = KuzuDatabaseConnection::new();
 
         let mut result = connection
-            .query(database_path, "MATCH (n:User) RETURN n.name, n.age", serde_json::Map::new())
+            .query(
+                database_path,
+                "MATCH (n:User) RETURN n.name, n.age",
+                serde_json::Map::new(),
+            )
             .unwrap();
 
         let result_iter = result.next().unwrap();
@@ -172,7 +183,10 @@ mod tests {
             .query(
                 database_path,
                 "MATCH (u:User) WHERE u.name IN $names RETURN u.name, u.age",
-                serde_json::json!({ "names": ["Alice", "Charlie"] }).as_object().unwrap().clone()
+                serde_json::json!({ "names": ["Alice", "Charlie"] })
+                    .as_object()
+                    .unwrap()
+                    .clone(),
             )
             .unwrap();
 
