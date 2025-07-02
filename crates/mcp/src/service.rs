@@ -65,6 +65,6 @@ impl McpService for DefaultMcpService {
         request: rmcp::model::CallToolRequestParam,
     ) -> Result<rmcp::model::CallToolResult, rmcp::Error> {
         self.available_tools_service
-            .call_tool(request.name.as_ref(), request.arguments.clone())
+            .call_tool(request.name.as_ref(), request.arguments.unwrap_or_default())
     }
 }
