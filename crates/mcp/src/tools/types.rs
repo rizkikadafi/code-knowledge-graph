@@ -90,3 +90,179 @@ impl ToolParameter {
         Ok(value.unwrap().clone())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    mod tool_parameter_kind_tests {
+        use super::*;
+
+        #[test]
+        fn test_from_query_kind_conversion() {
+            assert!(matches!(
+                ToolParameterKind::from_query_kind(QueryParameterKind::String),
+                ToolParameterKind::String
+            ));
+            assert!(matches!(
+                ToolParameterKind::from_query_kind(QueryParameterKind::Int),
+                ToolParameterKind::Int
+            ));
+            assert!(matches!(
+                ToolParameterKind::from_query_kind(QueryParameterKind::Float),
+                ToolParameterKind::Float
+            ));
+            assert!(matches!(
+                ToolParameterKind::from_query_kind(QueryParameterKind::Boolean),
+                ToolParameterKind::Boolean
+            ));
+            assert!(matches!(
+                ToolParameterKind::from_query_kind(QueryParameterKind::StringList),
+                ToolParameterKind::StringList
+            ));
+            assert!(matches!(
+                ToolParameterKind::from_query_kind(QueryParameterKind::IntList),
+                ToolParameterKind::IntList
+            ));
+            assert!(matches!(
+                ToolParameterKind::from_query_kind(QueryParameterKind::FloatList),
+                ToolParameterKind::FloatList
+            ));
+        }
+
+        #[test]
+        fn test_to_mcp_tool_type_mapping() {
+            assert_eq!(ToolParameterKind::String.to_mcp_tool_type(), "string");
+            assert_eq!(ToolParameterKind::Int.to_mcp_tool_type(), "int");
+            assert_eq!(ToolParameterKind::Float.to_mcp_tool_type(), "float");
+            assert_eq!(ToolParameterKind::Boolean.to_mcp_tool_type(), "boolean");
+            assert_eq!(ToolParameterKind::StringList.to_mcp_tool_type(), "string[]");
+            assert_eq!(ToolParameterKind::IntList.to_mcp_tool_type(), "int[]");
+            assert_eq!(ToolParameterKind::FloatList.to_mcp_tool_type(), "float[]");
+        }
+    }
+
+    mod tool_parameter_tests {
+        use super::*;
+
+        fn create_test_parameter(required: bool, default: Option<Value>) -> ToolParameter {
+            ToolParameter {
+                name: "test_param",
+                description: "A test parameter",
+                required,
+                kind: ToolParameterKind::String,
+                default,
+            }
+        }
+
+        #[test]
+        fn test_to_mcp_tool_parameter_without_default() {
+            let param = create_test_parameter(true, None);
+
+            let result = param.to_mcp_tool_parameter();
+
+            assert_eq!(result["description"], "A test parameter");
+            assert_eq!(result["type"], "string");
+            assert!(result.get("default").is_none());
+        }
+
+        #[test]
+        fn test_to_mcp_tool_parameter_with_default() {
+            let default_value = json!("default_string");
+            let param = create_test_parameter(false, Some(default_value.clone()));
+
+            let result = param.to_mcp_tool_parameter();
+
+            assert_eq!(result["description"], "A test parameter");
+            assert_eq!(result["type"], "string");
+            assert_eq!(result["default"], default_value);
+        }
+
+        #[test]
+        fn test_get_value_with_provided_parameter() {
+            let param = create_test_parameter(true, None);
+
+            let mut params = JsonObject::new();
+            params.insert("test_param".to_string(), json!("provided_value"));
+
+            let result = param.get_value(params).unwrap();
+
+            assert_eq!(result, json!("provided_value"));
+        }
+
+        #[test]
+        fn test_get_value_required_parameter_missing() {
+            let param = create_test_parameter(true, None);
+            let params = JsonObject::new();
+
+            let result = param.get_value(params);
+
+            assert!(result.is_err());
+            assert!(
+                result
+                    .unwrap_err()
+                    .to_string()
+                    .contains("Parameter test_param is required but not provided")
+            );
+        }
+
+        #[test]
+        fn test_get_value_optional_parameter_missing_with_default() {
+            let default_value = json!("default_value");
+            let param = create_test_parameter(false, Some(default_value.clone()));
+            let params = JsonObject::new();
+
+            let result = param.get_value(params).unwrap();
+
+            assert_eq!(result, default_value);
+        }
+
+        #[test]
+        fn test_get_value_optional_parameter_missing_without_default() {
+            let param = create_test_parameter(false, None);
+            let params = JsonObject::new();
+
+            let result = param.get_value(params).unwrap();
+
+            assert_eq!(result, Value::Null);
+        }
+
+        #[test]
+        fn test_get_value_parameter_overrides_default() {
+            let default_value = json!("default_value");
+            let param = create_test_parameter(false, Some(default_value));
+            let mut params = JsonObject::new();
+            params.insert("test_param".to_string(), json!("override_value"));
+
+            let result = param.get_value(params).unwrap();
+
+            assert_eq!(result, json!("override_value"));
+        }
+
+        #[test]
+        fn test_parameter_with_different_types() {
+            let test_cases = vec![
+                (ToolParameterKind::Int, "int"),
+                (ToolParameterKind::Float, "float"),
+                (ToolParameterKind::Boolean, "boolean"),
+                (ToolParameterKind::StringList, "string[]"),
+                (ToolParameterKind::IntList, "int[]"),
+                (ToolParameterKind::FloatList, "float[]"),
+            ];
+
+            for (kind, expected_type) in test_cases {
+                let param = ToolParameter {
+                    name: "test_param",
+                    description: "Test parameter",
+                    required: false,
+                    kind,
+                    default: None,
+                };
+
+                let result = param.to_mcp_tool_parameter();
+                assert_eq!(result["type"], expected_type);
+            }
+        }
+    }
+}
