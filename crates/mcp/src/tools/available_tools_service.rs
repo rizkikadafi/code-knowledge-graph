@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use crate::tools::query_tools::QueryKnowledgeGraphTool;
 use crate::tools::types::KnowledgeGraphTool;
-use querying::{QueryLibrary, QueryingService};
+use querying::{Query, QueryLibrary, QueryingService};
 use rmcp::model::CallToolResult;
 use rmcp::model::JsonObject;
 use rmcp::model::Tool;
@@ -16,12 +16,11 @@ impl AvailableToolsService {
     pub fn new(query_service: Arc<dyn QueryingService>) -> Self {
         let mut tools: HashMap<String, Box<dyn KnowledgeGraphTool>> = HashMap::new();
 
-        for query in QueryLibrary::all_queries() {
-            tools.insert(
-                query.slug.to_string(),
-                Box::new(QueryKnowledgeGraphTool::new(query_service.clone(), query)),
-            );
-        }
+        add_query_tool(
+            &mut tools,
+            QueryLibrary::get_neighbours_query(),
+            query_service,
+        );
 
         Self { tools }
     }
@@ -44,4 +43,15 @@ impl AvailableToolsService {
             ))?
             .call(params)
     }
+}
+
+fn add_query_tool(
+    tools: &mut HashMap<String, Box<dyn KnowledgeGraphTool>>,
+    query: Query,
+    query_service: Arc<dyn QueryingService>,
+) {
+    tools.insert(
+        query.slug.to_string(),
+        Box::new(QueryKnowledgeGraphTool::new(query_service.clone(), query)),
+    );
 }
