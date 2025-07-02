@@ -14,3 +14,6 @@ indexer = { path = "../indexer" }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+
+[features]
+testing = []
