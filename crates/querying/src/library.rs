@@ -14,7 +14,7 @@ impl QueryLibrary {
         Query {
             name: "Get Neighbours".to_string(),
             slug: "get_neighbours".to_string(),
-            description: "Get all neighbours of a definition".to_string(),
+            description: "Get all neighbours of a definition.".to_string(),
             query: r#"
                 MATCH (n)-[r]-(neighbor)
                 WHERE n.fqn = $fqn
