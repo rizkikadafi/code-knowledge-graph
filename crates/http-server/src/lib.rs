@@ -17,6 +17,7 @@ use axum::{
     routing::{get, post},
 };
 use axum_embed::ServeEmbed;
+use database::kuzu::connection::KuzuDatabaseConnection;
 use mcp::McpService;
 use rust_embed::Embed;
 use std::net::{SocketAddr, TcpListener};
@@ -35,7 +36,7 @@ pub struct AppState {
 #[folder = "../../packages/frontend/dist"]
 struct Assets;
 
-pub async fn run(port: u16, workspace_manager: Arc<WorkspaceManager>, query_service: Arc<QueryingService>) -> Result<()> {
+pub async fn run(port: u16, workspace_manager: Arc<WorkspaceManager>) -> Result<()> {
     let cors_layer = CorsLayer::new().allow_origin(tower_http::cors::AllowOrigin::predicate(
         |origin: &HeaderValue, _| {
             if let Ok(origin_str) = origin.to_str() {
@@ -46,6 +47,9 @@ pub async fn run(port: u16, workspace_manager: Arc<WorkspaceManager>, query_serv
             false
         },
     ));
+
+    let database_connection = Box::new(KuzuDatabaseConnection::new());
+    let query_service = Arc::new(QueryingService::new(database_connection));
 
     let mcp_router = Router::new()
         .route("/", post(mcp_handler))

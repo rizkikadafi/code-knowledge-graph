@@ -3,10 +3,7 @@ use http_server::{find_unused_port, run};
 use logging::{LogMode, init};
 use std::env;
 use std::sync::Arc;
-use querying::QueryingService;
-use database::kuzu::KuzuDatabaseConnection;
 use workspace_manager::WorkspaceManager;
-use indexer::KuzuConnection;
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -21,5 +18,5 @@ async fn main() -> Result<()> {
 
     let workspace_manager = Arc::new(WorkspaceManager::new_system_default().unwrap());
 
-    run(port, workspace_manager, query_service).await
+    run(port, workspace_manager).await
 }

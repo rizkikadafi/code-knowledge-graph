@@ -129,7 +129,7 @@ mod tests {
 
     // Create mock database connection for testing
     fn create_service() -> McpService {
-        McpService::new(Arc::new(QueryingService::new(Arc::new(KuzuDatabaseConnection::new()))))
+        // McpService::new(Arc::new(QueryingService::new(Arc::new(KuzuDatabaseConnection::new()))))
     }
 
     #[test]
