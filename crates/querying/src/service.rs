@@ -9,6 +9,8 @@ pub struct QueryingService {
     workspace_manager: Arc<WorkspaceManager>,
 }
 
+// This service should only be used for uncontrolled query execution (e.g., MCP, Playground, API endpoints).
+// For controlled query execution with strict typing for arguments and return types, a proper service should be created instead.
 impl QueryingService {
     pub fn new(
         connection: Box<dyn DatabaseConnection>,
