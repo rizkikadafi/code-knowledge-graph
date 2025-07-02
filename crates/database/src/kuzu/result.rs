@@ -32,8 +32,8 @@ impl DatabaseRow for KuzuDatabaseRow {
 }
 
 impl DatabaseResult for KuzuDatabaseResult {
-    fn get_column_names(&self) -> Vec<String> {
-        self.column_names.clone()
+    fn get_column_names(&self) -> &Vec<String> {
+        &self.column_names
     }
 
     fn next(&mut self) -> Option<Box<dyn DatabaseRow>> {

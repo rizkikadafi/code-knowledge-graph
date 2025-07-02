@@ -33,8 +33,19 @@ impl DatabaseConnection for KuzuDatabaseConnection {
         params: Map<String, serde_json::Value>,
     ) -> Result<Box<dyn DatabaseResult>, Error> {
         let database = self.get_or_create_database(database_path);
-        let connection = Connection::new(&database).unwrap();
 
+        if database.is_none() {
+            return Err(Error::msg(format!("Database not found: {}.", database_path)));
+        }
+
+        let database = database.unwrap();
+        let connection = Connection::new(&database);
+
+        if connection.is_err() {
+            return Err(Error::msg(format!("Failed to create connection to database: {}.", database_path)));
+        }
+
+        let connection = connection.unwrap();
         let kuzu_params = extract_kuzu_params(&params);
         let mut prepared = connection.prepare(query)?;
         let result = connection.execute(&mut prepared, kuzu_params)?;
@@ -47,16 +58,21 @@ impl DatabaseConnection for KuzuDatabaseConnection {
 }
 
 impl KuzuDatabaseConnection {
-    pub fn get_or_create_database(&self, database_path: &str) -> Arc<Database> {
-        self.databases
-            .lock()
-            .unwrap()
-            .entry(database_path.to_string())
-            .or_insert_with(|| {
-                let database = Database::new(database_path, SystemConfig::default()).unwrap();
-                Arc::new(database)
-            })
-            .clone()
+    pub fn get_or_create_database(&self, database_path: &str) -> Option<Arc<Database>> {
+        let mut databases_guard = self.databases.lock().unwrap();
+
+        if databases_guard.contains_key(database_path) {
+            return Some(databases_guard.get(database_path).unwrap().clone());
+        }
+
+        let database = Database::new(database_path, SystemConfig::default());
+        if database.is_err() {
+            return None;
+        }
+
+        let database_arc = Arc::new(database.unwrap());
+        databases_guard.insert(database_path.to_string(), database_arc.clone());
+        Some(database_arc)
     }
 }
 
@@ -68,6 +84,7 @@ fn extract_kuzu_params(
         .map(|(key, value)| (key.as_str(), convert_json_to_kuzu_value(value)))
         .collect()
 }
+
 
 fn convert_json_to_kuzu_value(value: &serde_json::Value) -> kuzu::Value {
     match value {
@@ -84,10 +101,20 @@ fn convert_json_to_kuzu_value(value: &serde_json::Value) -> kuzu::Value {
         serde_json::Value::Bool(b) => kuzu::Value::Bool(*b),
         serde_json::Value::Null => kuzu::Value::Null(kuzu::LogicalType::Any),
         serde_json::Value::Array(arr) => {
-            let values: Vec<kuzu::Value> = arr.iter().map(convert_json_to_kuzu_value).collect();
+            let mut values = Vec::with_capacity(arr.len());
+            for item in arr {
+                values.push(convert_json_to_kuzu_value(item));
+            }
             kuzu::Value::List(kuzu::LogicalType::String, values)
         }
-        serde_json::Value::Object(_) => kuzu::Value::from(value.to_string()),
+        serde_json::Value::Object(obj) => {
+            let mut map_values = Vec::with_capacity(obj.len());
+            for (key, val) in obj {
+                let converted_value = convert_json_to_kuzu_value(val);
+                map_values.push((key.to_string(), converted_value));
+            }
+            kuzu::Value::Struct(map_values)
+        }
     }
 }
 
@@ -178,7 +205,7 @@ mod tests {
     }
 
     #[test]
-    fn test_kuzu_query_with_list_params() {
+    fn test_kuzu_query_with_string_list_params() {
         let temp_dir = tempfile::tempdir().unwrap();
         let binding = temp_dir.path().join("test.db");
         let database_path = binding.to_str().unwrap();
@@ -218,6 +245,40 @@ mod tests {
         let result_iter = result.next().unwrap();
         assert_eq!(result_iter.get_string_value(0).unwrap(), "Charlie");
         assert_eq!(result_iter.get_string_value(1).unwrap(), "25");
+
+        std::fs::remove_dir_all(temp_dir).unwrap();
+    }
+
+    #[test]
+    fn test_kuzu_query_with_int_list_params() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let binding = temp_dir.path().join("test.db");
+        let database_path = binding.to_str().unwrap();
+        let config = DatabaseConfig::new(database_path);
+        let database = KuzuConnection::create_database(config).unwrap();
+        let base_connection = KuzuConnection::new(&database, database_path.to_string()).unwrap();
+
+        // create a simple table called User with id, name, age and vip column
+        base_connection.execute_ddl("CREATE NODE TABLE User (id INT64, name STRING, age INT64 DEFAULT 0, vip BOOLEAN DEFAULT FALSE, PRIMARY KEY (id))").unwrap();
+        base_connection
+            .execute_ddl("CREATE (u:User {id: 1, name: 'Alice', age: 35, vip: true});")
+            .unwrap();
+
+        let connection = KuzuDatabaseConnection::new();
+
+        let mut result = connection.query(
+            database_path,
+            "MATCH (u:User) WHERE u.id IN $ids RETURN u.name, u.age",
+            serde_json::json!({ "ids": [1, 2] }).as_object().unwrap().clone()
+        ).unwrap();
+
+        let result_iter = result.next().unwrap();
+        assert_eq!(result_iter.get_string_value(0).unwrap(), "Alice");
+        assert_eq!(result_iter.get_string_value(1).unwrap(), "35");
+
+        let result_iter = result.next().unwrap();
+        assert_eq!(result_iter.get_string_value(0).unwrap(), "Bob");
+        assert_eq!(result_iter.get_string_value(1).unwrap(), "20");
 
         std::fs::remove_dir_all(temp_dir).unwrap();
     }

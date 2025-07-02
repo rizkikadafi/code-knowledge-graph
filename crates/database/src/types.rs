@@ -11,7 +11,7 @@ pub trait DatabaseConnection: Send + Sync {
 }
 
 pub trait DatabaseResult: Send + Sync {
-    fn get_column_names(&self) -> Vec<String>;
+    fn get_column_names(&self) -> &Vec<String>;
     fn next(&mut self) -> Option<Box<dyn DatabaseRow>>;
 }
 
@@ -39,8 +39,8 @@ pub trait DatabaseRow: Send + Sync {
 }
 
 impl dyn DatabaseRow {
-    pub fn to_json(&self, column_names: Vec<String>) -> Result<serde_json::Value, Error> {
-        let mut json = serde_json::Map::new();
+    pub fn to_json(&self, column_names: &Vec<String>) -> Result<serde_json::Value, Error> {
+        let mut json = serde_json::Map::with_capacity(column_names.len());
 
         for (i, column_name) in column_names.iter().enumerate().take(self.count()) {
             let value = self.get_string_value(i);
@@ -88,8 +88,8 @@ mod tests {
     }
 
     impl DatabaseResult for MockDatabaseResult {
-        fn get_column_names(&self) -> Vec<String> {
-            self.column_names.clone()
+        fn get_column_names(&self) -> &Vec<String> {
+            &self.column_names
         }
 
         fn next(&mut self) -> Option<Box<dyn DatabaseRow>> {
@@ -103,7 +103,7 @@ mod tests {
             values: vec!["value1".to_string(), "value2".to_string()],
         };
         let column_names = vec!["col1".to_string(), "col2".to_string()];
-        let json_val = (&row as &dyn DatabaseRow).to_json(column_names).unwrap();
+        let json_val = (&row as &dyn DatabaseRow).to_json(&column_names).unwrap();
 
         assert_eq!(json_val, json!({ "col1": "value1", "col2": "value2" }));
     }
@@ -118,7 +118,7 @@ mod tests {
             ],
         };
         let column_names = vec!["col1".to_string(), "col2".to_string()];
-        let json_val = (&row as &dyn DatabaseRow).to_json(column_names).unwrap();
+        let json_val = (&row as &dyn DatabaseRow).to_json(&column_names).unwrap();
 
         assert_eq!(json_val, json!({ "col1": "value1", "col2": "value2" }));
     }
@@ -129,7 +129,7 @@ mod tests {
             values: vec!["value1".to_string()],
         };
         let column_names = vec!["col1".to_string(), "col2".to_string()];
-        let json_val = (&row as &dyn DatabaseRow).to_json(column_names).unwrap();
+        let json_val = (&row as &dyn DatabaseRow).to_json(&column_names).unwrap();
 
         assert_eq!(json_val, json!({ "col1": "value1" }));
     }
