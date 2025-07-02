@@ -1,11 +1,12 @@
 use anyhow::{Error, Result};
-
+use serde_json::Map;
 
 pub trait DatabaseConnection: Send + Sync {
     fn query(
         &self,
+        database_path: &str,
         query: &str,
-        params: serde_json::Value,
+        params: Map<String, serde_json::Value>,
     ) -> Result<Box<dyn DatabaseResult>, Error>;
 }
 

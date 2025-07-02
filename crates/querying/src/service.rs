@@ -1,5 +1,6 @@
 use anyhow::{Error, Result};
 use database::{DatabaseConnection, DatabaseResult, DatabaseRow};
+use serde_json::Map;
 
 pub struct QueryingService {
     connection: Box<dyn DatabaseConnection>,
@@ -12,14 +13,20 @@ impl QueryingService {
 
     pub fn execute_query(
         &self,
+        database_path: &str,
         query: &str,
-        params: serde_json::Value,
+        params: Map<String, serde_json::Value>,
     ) -> Result<Box<dyn DatabaseResult>, Error> {
-        self.connection.query(query, params)
+        self.connection.query(database_path, query, params)
     }
 
-    pub fn execute_query_json(&self, query: &str, params: serde_json::Value) -> Result<serde_json::Value, Error> {
-        let mut result = self.execute_query(query, params)?;
+    pub fn execute_query_json(
+        &self,
+        database_path: &str,
+        query: &str,
+        params: Map<String, serde_json::Value>,
+    ) -> Result<serde_json::Value, Error> {
+        let mut result = self.execute_query(database_path, query, params)?;
         let mut rows = Vec::new();
         
         while let Some(row) = result.next() {

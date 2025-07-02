@@ -1,4 +1,4 @@
-use crate::tools::{available_tools_service::AvailableToolsService, call::handle_tool_call_internal};
+use crate::tools::AvailableToolsService;
 use rmcp::model::{
     Implementation, InitializeRequest, InitializeResult, ServerCapabilities, ToolsCapability,
 };
@@ -49,6 +49,6 @@ impl McpService {
         &self,
         request: rmcp::model::CallToolRequestParam,
     ) -> Result<rmcp::model::CallToolResult, rmcp::Error> {
-        Ok(handle_tool_call_internal(request))
+        self.available_tools_service.call_tool(request.name.as_ref(), request.arguments.clone())
     }
 }

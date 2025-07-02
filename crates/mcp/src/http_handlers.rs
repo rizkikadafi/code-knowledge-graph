@@ -125,10 +125,11 @@ fn to_json_object<T: Serialize>(result: T) -> WithMeta<JsonObject, JsonObject> {
 mod tests {
     use super::*;
     use querying::QueryingService;
+    use std::sync::Arc;
 
-
+    // Create mock database connection for testing
     fn create_service() -> McpService {
-        McpService::new(Arc::new(QueryingService::new()))
+        McpService::new(Arc::new(QueryingService::new(Arc::new(KuzuDatabaseConnection::new()))))
     }
 
     #[test]
