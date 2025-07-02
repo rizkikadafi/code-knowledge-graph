@@ -1,10 +1,15 @@
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
 use crate::kuzu::result::KuzuDatabaseResult;
 use crate::{DatabaseConnection, DatabaseResult};
 use anyhow::{Error, Result};
 use kuzu::{Connection, Database, SystemConfig};
 use serde_json::Map;
 
-pub struct KuzuDatabaseConnection {}
+pub struct KuzuDatabaseConnection {
+    databases: Mutex<HashMap<String, Arc<Database>>>,
+}
 
 impl Default for KuzuDatabaseConnection {
     fn default() -> Self {
@@ -14,7 +19,9 @@ impl Default for KuzuDatabaseConnection {
 
 impl KuzuDatabaseConnection {
     pub fn new() -> Self {
-        Self {}
+        Self {
+            databases: Mutex::new(HashMap::new()),
+        }
     }
 }
 
@@ -25,9 +32,8 @@ impl DatabaseConnection for KuzuDatabaseConnection {
         query: &str,
         params: Map<String, serde_json::Value>,
     ) -> Result<Box<dyn DatabaseResult>, Error> {
-        // TODO: Figure out how to handle multiple databases with lifetimes
-        let database = Database::new(database_path, SystemConfig::default())?;
-        let connection = Connection::new(&database)?;
+        let database = self.get_or_create_database(database_path);
+        let connection = Connection::new(&database).unwrap();
 
         let kuzu_params = extract_kuzu_params(&params);
         let mut prepared = connection.prepare(query)?;
@@ -37,6 +43,20 @@ impl DatabaseConnection for KuzuDatabaseConnection {
             result.get_column_names(),
             result.into_iter().collect::<Vec<_>>(),
         )))
+    }
+}
+
+impl KuzuDatabaseConnection {
+    pub fn get_or_create_database(&self, database_path: &str) -> Arc<Database> {
+        self.databases
+            .lock()
+            .unwrap()
+            .entry(database_path.to_string())
+            .or_insert_with(|| {
+                let database = Database::new(database_path, SystemConfig::default()).unwrap();
+                Arc::new(database)
+            })
+            .clone()
     }
 }
 

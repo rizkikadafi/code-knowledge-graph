@@ -22,7 +22,7 @@ impl dyn DatabaseResult {
         while let Some(row) = self.next() {
             let json_row = row.to_json(self.get_column_names());
 
-            if json_row.is_err() {  
+            if json_row.is_err() {
                 continue;
             }
 
@@ -42,14 +42,17 @@ impl dyn DatabaseRow {
     pub fn to_json(&self, column_names: Vec<String>) -> Result<serde_json::Value, Error> {
         let mut json = serde_json::Map::new();
 
-        for i in 0..self.count() {
+        for (i, column_name) in column_names.iter().enumerate().take(self.count()) {
             let value = self.get_string_value(i);
 
             if value.is_err() {
                 continue;
             }
 
-            json.insert(column_names[i].clone(), serde_json::Value::String(value.unwrap()));
+            json.insert(
+                column_name.clone(),
+                serde_json::Value::String(value.unwrap()),
+            );
         }
 
         Ok(serde_json::Value::Object(json))
