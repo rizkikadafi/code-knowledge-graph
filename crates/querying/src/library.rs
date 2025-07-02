@@ -2,9 +2,9 @@ pub struct QueryLibrary;
 
 #[derive(Debug, Clone)]
 pub struct Query {
-    pub name: String,
-    pub slug: String,
-    pub description: String,
+    pub name: &'static str,
+    pub slug: &'static str,
+    pub description: &'static str,
     pub query: &'static str,
     pub parameters: serde_json::Value,
 }
@@ -12,9 +12,9 @@ pub struct Query {
 impl QueryLibrary {
     pub fn get_neighbours_query() -> Query {
         Query {
-            name: "Get Neighbours".to_string(),
-            slug: "get_neighbours".to_string(),
-            description: "Get all neighbours of a definition.".to_string(),
+            name: "Get Neighbours",
+            slug: "get_neighbours",
+            description: "Get all neighbours of a definition.",
             query: r#"
                 MATCH (n)-[r]-(neighbor)
                 WHERE n.fqn = $fqn

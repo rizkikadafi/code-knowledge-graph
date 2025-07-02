@@ -15,15 +15,15 @@ impl AvailableToolsService {
         let tools = QueryLibrary::all_queries()
             .into_iter()
             .map(|query| Tool {
-                name: Cow::Owned(query.slug.clone()),
-                description: Cow::Owned(query.description.clone()),
+                name: Cow::Borrowed(query.slug),
+                description: Cow::Borrowed(query.description),
                 input_schema: Arc::new(query_schema_to_input_schema(query.parameters.clone())),
             })
             .collect();
 
         let tool_queries = QueryLibrary::all_queries()
             .into_iter()
-            .map(|query| (query.slug.clone(), query))
+            .map(|query| (query.slug.to_string(), query))
             .collect();
 
         Self {
