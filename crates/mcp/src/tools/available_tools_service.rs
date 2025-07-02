@@ -79,8 +79,9 @@ impl AvailableToolsService {
             })?;
 
         self.query_service
-            .execute_query_json(&project, query.query, param_object.clone())
-            .map(|result| CallToolResult::success(vec![Content::text(result.to_string())]))
+            .execute_query(&project, query.query, param_object.clone())
+            .and_then(|mut result| result.to_json())
+            .map(|result| CallToolResult::success(vec![Content::json(result).unwrap()]))
             .map_err(|e| {
                 rmcp::Error::new(
                     rmcp::model::ErrorCode::INTERNAL_ERROR,

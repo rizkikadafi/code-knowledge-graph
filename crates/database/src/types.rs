@@ -15,7 +15,43 @@ pub trait DatabaseResult: Send + Sync {
     fn next(&mut self) -> Option<Box<dyn DatabaseRow>>;
 }
 
+impl dyn DatabaseResult {
+    pub fn to_json(&mut self) -> Result<serde_json::Value, Error> {
+        let mut rows = Vec::new();
+
+        while let Some(row) = self.next() {
+            let json_row = row.to_json(self.get_column_names());
+
+            if json_row.is_err() {  
+                continue;
+            }
+
+            rows.push(json_row.unwrap());
+        }
+
+        Ok(serde_json::json!(rows))
+    }
+}
+
 pub trait DatabaseRow: Send + Sync {
     fn get_string_value(&self, index: usize) -> Result<String, Error>;
     fn count(&self) -> usize;
+}
+
+impl dyn DatabaseRow {
+    pub fn to_json(&self, column_names: Vec<String>) -> Result<serde_json::Value, Error> {
+        let mut json = serde_json::Map::new();
+
+        for i in 0..self.count() {
+            let value = self.get_string_value(i);
+
+            if value.is_err() {
+                continue;
+            }
+
+            json.insert(column_names[i].clone(), serde_json::Value::String(value.unwrap()));
+        }
+
+        Ok(serde_json::Value::Object(json))
+    }
 }
