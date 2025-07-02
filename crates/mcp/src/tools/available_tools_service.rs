@@ -13,7 +13,7 @@ pub struct AvailableToolsService {
 }
 
 impl AvailableToolsService {
-    pub fn new(query_service: Arc<QueryingService>) -> Self {
+    pub fn new(query_service: Arc<dyn QueryingService>) -> Self {
         let mut tools: HashMap<String, Box<dyn KnowledgeGraphTool>> = HashMap::new();
 
         for query in QueryLibrary::all_queries() {

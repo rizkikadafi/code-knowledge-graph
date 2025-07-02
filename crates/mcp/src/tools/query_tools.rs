@@ -1,5 +1,5 @@
 use crate::tools::types::{KnowledgeGraphTool, ToolParameter, ToolParameterKind};
-use querying::{Query, QueryParameter, service::QueryingService};
+use querying::{Query, QueryParameter, QueryingService};
 use rmcp::model::{CallToolResult, Content, JsonObject, Tool};
 use serde_json;
 use std::borrow::Cow;
@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 pub struct QueryKnowledgeGraphTool {
-    query_service: Arc<QueryingService>,
+    query_service: Arc<dyn QueryingService>,
     name: &'static str,
     description: &'static str,
     query: &'static str,
@@ -15,7 +15,7 @@ pub struct QueryKnowledgeGraphTool {
 }
 
 impl QueryKnowledgeGraphTool {
-    pub fn new(query_service: Arc<QueryingService>, query: Query) -> Self {
+    pub fn new(query_service: Arc<dyn QueryingService>, query: Query) -> Self {
         Self {
             query_service,
             name: query.slug,

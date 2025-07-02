@@ -24,7 +24,7 @@ pub struct DefaultMcpService {
 }
 
 impl DefaultMcpService {
-    pub fn new(query_service: Arc<QueryingService>) -> Self {
+    pub fn new(query_service: Arc<dyn QueryingService>) -> Self {
         Self {
             available_tools_service: AvailableToolsService::new(query_service),
         }
