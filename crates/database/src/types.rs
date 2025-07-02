@@ -39,7 +39,7 @@ pub trait DatabaseRow: Send + Sync {
 }
 
 impl dyn DatabaseRow {
-    pub fn to_json(&self, column_names: &Vec<String>) -> Result<serde_json::Value, Error> {
+    pub fn to_json(&self, column_names: &[String]) -> Result<serde_json::Value, Error> {
         let mut json = serde_json::Map::with_capacity(column_names.len());
 
         for (i, column_name) in column_names.iter().enumerate().take(self.count()) {

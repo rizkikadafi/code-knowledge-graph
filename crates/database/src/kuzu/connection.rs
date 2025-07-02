@@ -35,14 +35,16 @@ impl DatabaseConnection for KuzuDatabaseConnection {
         let database = self.get_or_create_database(database_path);
 
         if database.is_none() {
-            return Err(Error::msg(format!("Database not found: {}.", database_path)));
+            return Err(Error::msg(format!("Database not found: {database_path}.")));
         }
 
         let database = database.unwrap();
         let connection = Connection::new(&database);
 
         if connection.is_err() {
-            return Err(Error::msg(format!("Failed to create connection to database: {}.", database_path)));
+            return Err(Error::msg(format!(
+                "Failed to create connection to database: {database_path}."
+            )));
         }
 
         let connection = connection.unwrap();
@@ -85,7 +87,6 @@ fn extract_kuzu_params(
         .collect()
 }
 
-
 fn convert_json_to_kuzu_value(value: &serde_json::Value) -> kuzu::Value {
     match value {
         serde_json::Value::String(s) => kuzu::Value::from(s.as_str()),
@@ -95,17 +96,36 @@ fn convert_json_to_kuzu_value(value: &serde_json::Value) -> kuzu::Value {
             } else if let Some(f) = n.as_f64() {
                 kuzu::Value::from(f)
             } else {
-                kuzu::Value::from(0i64) // fallback
+                kuzu::Value::from(0i64)
             }
         }
         serde_json::Value::Bool(b) => kuzu::Value::Bool(*b),
         serde_json::Value::Null => kuzu::Value::Null(kuzu::LogicalType::Any),
         serde_json::Value::Array(arr) => {
             let mut values = Vec::with_capacity(arr.len());
+
             for item in arr {
                 values.push(convert_json_to_kuzu_value(item));
             }
-            kuzu::Value::List(kuzu::LogicalType::String, values)
+
+            let logical_type = if let Some(first_item) = arr.first() {
+                match first_item {
+                    serde_json::Value::String(_) => kuzu::LogicalType::String,
+                    serde_json::Value::Number(n) => {
+                        if n.is_i64() {
+                            kuzu::LogicalType::Int64
+                        } else {
+                            kuzu::LogicalType::Double
+                        }
+                    }
+                    serde_json::Value::Bool(_) => kuzu::LogicalType::Bool,
+                    _ => kuzu::LogicalType::Any,
+                }
+            } else {
+                kuzu::LogicalType::Any
+            };
+
+            kuzu::Value::List(logical_type, values)
         }
         serde_json::Value::Object(obj) => {
             let mut map_values = Vec::with_capacity(obj.len());
@@ -259,18 +279,26 @@ mod tests {
         let base_connection = KuzuConnection::new(&database, database_path.to_string()).unwrap();
 
         // create a simple table called User with id, name, age and vip column
-        base_connection.execute_ddl("CREATE NODE TABLE User (id INT64, name STRING, age INT64 DEFAULT 0, vip BOOLEAN DEFAULT FALSE, PRIMARY KEY (id))").unwrap();
+        base_connection.execute_ddl("CREATE NODE TABLE User (id INT64, name STRING, age UINT8 DEFAULT 0, vip BOOLEAN DEFAULT FALSE, PRIMARY KEY (id))").unwrap();
         base_connection
             .execute_ddl("CREATE (u:User {id: 1, name: 'Alice', age: 35, vip: true});")
+            .unwrap();
+        base_connection
+            .execute_ddl("CREATE (u:User {id: 2, name: 'Bob', age: 20, vip: true});")
             .unwrap();
 
         let connection = KuzuDatabaseConnection::new();
 
-        let mut result = connection.query(
-            database_path,
-            "MATCH (u:User) WHERE u.id IN $ids RETURN u.name, u.age",
-            serde_json::json!({ "ids": [1, 2] }).as_object().unwrap().clone()
-        ).unwrap();
+        let mut result = connection
+            .query(
+                database_path,
+                "MATCH (u:User) WHERE u.id IN $ids RETURN u.name, u.age",
+                serde_json::json!({ "ids": [1, 2] })
+                    .as_object()
+                    .unwrap()
+                    .clone(),
+            )
+            .unwrap();
 
         let result_iter = result.next().unwrap();
         assert_eq!(result_iter.get_string_value(0).unwrap(), "Alice");
