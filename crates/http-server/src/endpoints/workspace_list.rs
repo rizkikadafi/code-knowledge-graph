@@ -75,7 +75,6 @@ pub async fn workspace_list_handler(State(state): State<AppState>) -> impl IntoR
     for workspace_folder in workspace_folders {
         let workspace_info = to_ts_workspace_folder_info(&workspace_folder);
 
-        // Get all projects for this workspace
         let projects = state
             .workspace_manager
             .list_projects_in_workspace(&workspace_folder.workspace_folder_path);
@@ -203,14 +202,12 @@ mod tests {
         let success_response = body.ok.unwrap();
         assert_eq!(success_response.workspaces.len(), 2);
 
-        // Verify workspace properties
         for workspace in &success_response.workspaces {
             assert!(!workspace.workspace_info.workspace_folder_path.is_empty());
             assert!(!workspace.workspace_info.data_directory_name.is_empty());
             assert_eq!(workspace.projects.len(), 1);
             assert!(!workspace.workspace_info.status.is_empty());
 
-            // Verify project properties
             for project in &workspace.projects {
                 assert!(!project.project_path.is_empty());
                 assert!(!project.workspace_folder_path.is_empty());
@@ -241,7 +238,6 @@ mod tests {
         let success_response = body.ok.unwrap();
         assert_eq!(success_response.workspaces.len(), 2);
 
-        // Verify that projects are included
         for workspace in &success_response.workspaces {
             assert_eq!(workspace.projects.len(), 1);
         }
