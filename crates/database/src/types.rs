@@ -11,6 +11,7 @@ pub trait DatabaseConnection: Send + Sync {
 }
 
 pub trait DatabaseResult: Send + Sync {
+    fn get_column_names(&self) -> Vec<String>;
     fn next(&mut self) -> Option<Box<dyn DatabaseRow>>;
 }
 

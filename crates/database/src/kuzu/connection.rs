@@ -34,6 +34,7 @@ impl DatabaseConnection for KuzuDatabaseConnection {
         let result = connection.execute(&mut prepared, kuzu_params)?;
 
         Ok(Box::new(KuzuDatabaseResult::new(
+            result.get_column_names(),
             result.into_iter().collect::<Vec<_>>(),
         )))
     }

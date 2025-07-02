@@ -17,7 +17,7 @@ impl AvailableToolsService {
             .map(|query| Tool {
                 name: Cow::Owned(query.slug.clone()),
                 description: Cow::Owned(query.description.clone()),
-                input_schema: Arc::new(json_schema_to_input_schema(query.parameters.clone())),
+                input_schema: Arc::new(query_schema_to_input_schema(query.parameters.clone())),
             })
             .collect();
 
@@ -91,10 +91,25 @@ impl AvailableToolsService {
     }
 }
 
-fn json_schema_to_input_schema(json_schema: serde_json::Value) -> Map<String, serde_json::Value> {
+fn query_schema_to_input_schema(query_schema: serde_json::Value) -> Map<String, serde_json::Value> {
     let mut input_schema = Map::new();
-    for (key, value) in json_schema.as_object().unwrap() {
+    let mut required_keys = Vec::new();
+
+    for (key, value) in query_schema.as_object().unwrap() {
+        if value.get("required").is_some() {
+            required_keys.push(key.clone());
+        }
+
         input_schema.insert(key.clone(), value.clone());
     }
+
+    input_schema.insert("project".to_string(), serde_json::json!({
+        "type": "string",
+        "required": true,
+        "description": "The project path to query against. This is the path to the project root directory.",
+    }));
+
+    input_schema.insert("required".to_string(), serde_json::json!(required_keys));
+
     input_schema
 }

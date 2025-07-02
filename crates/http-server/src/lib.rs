@@ -49,7 +49,10 @@ pub async fn run(port: u16, workspace_manager: Arc<WorkspaceManager>) -> Result<
     ));
 
     let database_connection = Box::new(KuzuDatabaseConnection::new());
-    let query_service = Arc::new(QueryingService::new(database_connection));
+    let query_service = Arc::new(QueryingService::new(
+        database_connection,
+        workspace_manager.clone(),
+    ));
 
     let mcp_router = Router::new()
         .route("/", post(mcp_handler))

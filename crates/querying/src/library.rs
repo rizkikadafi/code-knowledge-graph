@@ -18,7 +18,6 @@ impl QueryLibrary {
             query: r#"
                 MATCH (n)-[r]-(neighbor)
                 WHERE n.fqn = $fqn
-                LIMIT $limit
                 RETURN 
                     n.fqn,
                     n.name,
@@ -31,15 +30,18 @@ impl QueryLibrary {
                     neighbor.definition_type as neighbor_type,
                     neighbor.primary_file_path as neighbor_file,
                     neighbor.primary_line_number as neighbor_line
+                LIMIT $limit
             "#,
             parameters: serde_json::json!({
                 "fqn": {
                     "type": "string",
-                    "description": "The FQN of the definition to get neighbours for"
+                    "description": "The FQN of the definition to get neighbours for.",
+                    "required": true
                 },
                 "limit": {
                     "type": "integer",
-                    "description": "The maximum number of neighbours to return"
+                    "description": "The maximum number of neighbours to return, defaults to 10.",
+                    "required": true
                 }
             }),
         }

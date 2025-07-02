@@ -2,13 +2,15 @@ use crate::{DatabaseResult, DatabaseRow};
 use anyhow::Error;
 
 pub struct KuzuDatabaseResult {
+    column_names: Vec<String>,
     result: Vec<Vec<kuzu::Value>>,
     current_index: usize,
 }
 
 impl KuzuDatabaseResult {
-    pub fn new(result: Vec<Vec<kuzu::Value>>) -> Self {
+    pub fn new(column_names: Vec<String>, result: Vec<Vec<kuzu::Value>>) -> Self {
         Self {
+            column_names,
             result,
             current_index: 0,
         }
@@ -30,6 +32,10 @@ impl DatabaseRow for KuzuDatabaseRow {
 }
 
 impl DatabaseResult for KuzuDatabaseResult {
+    fn get_column_names(&self) -> Vec<String> {
+        self.column_names.clone()
+    }
+
     fn next(&mut self) -> Option<Box<dyn DatabaseRow>> {
         if self.current_index >= self.result.len() {
             return None;
