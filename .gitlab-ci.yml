@@ -13,6 +13,8 @@ variables:
   image: registry.gitlab.com/gitlab-org/rust/build-images/rust-kuzu:1.88.0-0.10.1-linux-x86_64
   needs: 
     - frontend-build
+  before_script:
+    - rustup set auto-self-update disable
   only:
     - main
     - merge_requests
@@ -69,7 +71,7 @@ rust-unit-test-report:
   needs:
     - frontend-build
   script:
-    - cargo test export_bindings_ & cargo nextest run --profile ci
+    - cargo test export_bindings_ && cargo nextest run --profile ci
   extends: .rust-job-template
   artifacts:
     when: always
