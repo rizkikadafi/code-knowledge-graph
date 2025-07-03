@@ -12,6 +12,14 @@ export type InfoEndpointDef = { method: HttpMethod, path: "/api/info", path_requ
 
 export type InfoResponses = { "200": ServerInfoResponse, };
 
+export type Job = { "type": "IndexWorkspaceFolder", "data": { workspace_folder_path: string, priority: JobPriority, } };
+
+export type JobInfo = { id: string, job: Job, created_at: string, started_at: string | null, completed_at: string | null, status: JobStatus, error: string | null, };
+
+export type JobPriority = "Low" | "Normal" | "High";
+
+export type JobStatus = "Pending" | "Running" | "Completed" | "Failed" | "Cancelled";
+
 export type ServerInfoResponse = { port: number, };
 
 export type StatusResponse = { status: string, };
