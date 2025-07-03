@@ -75,7 +75,7 @@ rust-unit-test-report:
     when: always
     reports:
       junit:
-        - target/nextest/junit.xml
+        - target/nextest/ci/junit.xml
 
 rust-check-packages:
   stage: test
