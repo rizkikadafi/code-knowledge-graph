@@ -2,6 +2,7 @@
 members = [
   "crates/indexer",
   "crates/gkg",
+  "crates/ffi",
   "crates/xtask",
   "crates/workspace-manager",
   "crates/http-server",

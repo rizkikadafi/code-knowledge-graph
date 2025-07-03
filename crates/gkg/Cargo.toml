@@ -4,6 +4,9 @@ version = "0.5.0"
 edition = "2024"
 description = "GitLab Knowledge Graph CLI"
 
+[lib]
+path = "src/lib.rs"
+
 [dependencies]
 indexer = { path = "../indexer" }
 workspace-manager = { path = "../workspace-manager" }

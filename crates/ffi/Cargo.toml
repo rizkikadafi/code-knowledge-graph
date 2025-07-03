@@ -1,0 +1,21 @@
+[package]
+name = "ffi"
+edition = "2024"
+version.workspace = true
+license.workspace = true
+authors.workspace = true
+description.workspace = true
+repository.workspace = true
+
+[lib]
+name = "ffi"
+crate-type = ["staticlib"]
+
+[dependencies]
+gkg = { path = "../gkg" }
+indexer = { path = "../indexer" }
+workspace-manager = { path = "../workspace-manager" }
+event-bus = { path = "../event-bus" }
+database = { path = "../database" }
+anyhow = { workspace = true }
+libc = "0.2.2"
