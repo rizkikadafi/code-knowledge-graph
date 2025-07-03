@@ -30,6 +30,7 @@ mr-title-check:
 
 rust-lint-check:
   stage: lint
+  needs: []
   script:
     - rustup component add clippy
     - cargo clippy --all-targets --all-features -- -D warnings  
