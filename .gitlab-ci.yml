@@ -60,7 +60,6 @@ rust-lint-check:
   needs:
     - frontend-build
   script:
-    - rustup component add clippy
     - cargo clippy --all-targets --all-features -- -D warnings  
   extends: .rust-job-template
 
