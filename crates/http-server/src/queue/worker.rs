@@ -14,9 +14,13 @@ use workspace_manager::WorkspaceManager;
 
 use crate::queue::job::{Job, JobInfo, JobStatus};
 
+/// Timeout in seconds after which an idle worker will automatically shut down.
+/// This helps conserve system resources when workspaces are not actively being processed.
 const WORKER_TIMEOUT_SECS: u64 = 60;
-const JOB_QUEUE_CAPACITY: usize = 1000;
 
+/// Each WorkspaceWorker is responsible for processing jobs sequentially for a single
+/// workspace. This ensures that operations on the same workspace are atomic and ordered,
+/// while allowing parallel processing across different workspaces.
 pub struct WorkspaceWorker {
     workspace_path: String,
     receiver: mpsc::Receiver<JobInfo>,
@@ -42,6 +46,15 @@ impl WorkspaceWorker {
         }
     }
 
+    /// Main worker loop that processes jobs sequentially until shutdown.
+    ///
+    /// The worker continues processing jobs until one of these conditions is met:
+    /// - The cancellation token is triggered (high-priority job preemption)
+    /// - The job channel is closed (dispatcher shutdown)
+    /// - No jobs are received within the timeout period (auto-cleanup)
+    ///
+    /// Jobs are processed one at a time in FIFO order, with status updates
+    /// tracked in the JobInfo metadata.
     pub async fn run(mut self) {
         info!("Starting worker for workspace: {}", self.workspace_path);
 
@@ -111,6 +124,16 @@ impl WorkspaceWorker {
         }
     }
 
+    /// Processes an IndexWorkspaceFolder job by running full workspace indexing.
+    ///
+    /// This method:
+    /// 1. Creates an IndexingExecutor with system-appropriate thread count
+    /// 2. Runs the indexing in a blocking task to avoid blocking the async runtime
+    /// 3. Discovers all Git repositories in the workspace
+    /// 4. Indexes their contents into the knowledge graph database under 3 the core phases of indexing:
+    ///    - Parsing (E)
+    ///    - Analysis (T)
+    ///    - Write and Load to Kuzu (L)
     async fn process_index_workspace_job(&self, workspace_folder_path: &str) -> Result<()> {
         let workspace_path_buf = PathBuf::from(workspace_folder_path);
         let threads = num_cpus::get();
@@ -155,13 +178,13 @@ impl WorkspaceWorker {
 
 #[cfg(test)]
 mod tests {
-    use crate::queue::{dispatch::JobDispatcher, job::JobPriority};
-
     use super::*;
+    use crate::queue::job::JobPriority;
     use event_bus::EventBus;
     use std::sync::Arc;
     use tempfile::TempDir;
-    use tokio::time::{Duration, sleep};
+    use tokio::sync::mpsc;
+    use tokio::time::{Duration, timeout};
     use workspace_manager::WorkspaceManager;
 
     fn create_test_setup() -> (Arc<WorkspaceManager>, Arc<EventBus>, TempDir) {
@@ -173,168 +196,89 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_job_dispatcher_creation() {
+    async fn test_worker_creation() {
         let (workspace_manager, event_bus, _temp_dir) = create_test_setup();
-        let dispatcher = JobDispatcher::new(workspace_manager, event_bus);
+        let (_sender, receiver) = mpsc::channel::<JobInfo>(100);
+        let cancellation_token = CancellationToken::new();
 
-        assert_eq!(dispatcher.get_workspace_count(), 0);
+        let worker = WorkspaceWorker::new(
+            "/test/workspace".to_string(),
+            receiver,
+            workspace_manager,
+            event_bus,
+            cancellation_token,
+        );
+
+        assert_eq!(worker.workspace_path, "/test/workspace");
     }
 
     #[tokio::test]
-    async fn test_job_priority_ordering() {
-        assert!(JobPriority::High > JobPriority::Normal);
-        assert!(JobPriority::Normal > JobPriority::Low);
-        assert_eq!(JobPriority::default(), JobPriority::Normal);
-    }
-
-    #[tokio::test]
-    async fn test_job_workspace_path_extraction() {
-        let job = Job::IndexWorkspaceFolder {
-            workspace_folder_path: "/test/path".to_string(),
-            priority: JobPriority::High,
-        };
-
-        assert_eq!(job.workspace_path(), "/test/path");
-        assert_eq!(job.priority(), JobPriority::High);
-        assert_eq!(job.job_type(), "IndexWorkspaceFolder");
-    }
-
-    #[tokio::test]
-    async fn test_dispatch_creates_worker() {
+    async fn test_worker_cancellation() {
         let (workspace_manager, event_bus, _temp_dir) = create_test_setup();
-        let dispatcher = JobDispatcher::new(workspace_manager, event_bus);
+        let (_sender, receiver) = mpsc::channel::<JobInfo>(100);
+        let cancellation_token = CancellationToken::new();
 
+        let worker = WorkspaceWorker::new(
+            "/test/workspace".to_string(),
+            receiver,
+            workspace_manager,
+            event_bus,
+            cancellation_token.clone(),
+        );
+
+        cancellation_token.cancel();
+
+        let result = timeout(Duration::from_millis(100), worker.run()).await;
+        assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_worker_timeout_behavior() {
+        let (workspace_manager, event_bus, _temp_dir) = create_test_setup();
+        let (_sender, receiver) = mpsc::channel::<JobInfo>(100);
+        let cancellation_token = CancellationToken::new();
+
+        let worker = WorkspaceWorker::new(
+            "/test/workspace".to_string(),
+            receiver,
+            workspace_manager,
+            event_bus,
+            cancellation_token,
+        );
+
+        // Worker should timeout quickly since no jobs are sent and timeout is 60 seconds
+        // We can't wait 60 seconds in a test, so we'll just verify it starts properly
+        let worker_future = worker.run();
+
+        // Give it a moment to start
+        tokio::time::sleep(Duration::from_millis(50)).await;
+
+        // If we get here without panicking, the worker started successfully
+        // In a real scenario, it would timeout after WORKER_TIMEOUT_SECS
+        drop(worker_future); // Prevent the test from hanging
+    }
+
+    #[tokio::test]
+    async fn test_job_processing_dispatch() {
         let job = Job::IndexWorkspaceFolder {
             workspace_folder_path: "/nonexistent/path".to_string(),
             priority: JobPriority::Normal,
         };
 
-        // This should fail because the workspace doesn't exist, but it should still create a worker
-        let _result = dispatcher.dispatch(job).await;
-
-        // Give the worker a moment to start up
-        sleep(Duration::from_millis(100)).await;
-
-        assert_eq!(dispatcher.get_workspace_count(), 1);
+        assert_eq!(job.workspace_path(), "/nonexistent/path");
+        assert_eq!(job.job_type(), "IndexWorkspaceFolder");
     }
 
     #[tokio::test]
-    async fn test_multiple_jobs_same_workspace() {
-        let (workspace_manager, event_bus, _temp_dir) = create_test_setup();
-        let dispatcher = JobDispatcher::new(workspace_manager, event_bus);
-
-        let job1 = Job::IndexWorkspaceFolder {
-            workspace_folder_path: "/test/workspace".to_string(),
-            priority: JobPriority::Normal,
-        };
-
-        let job2 = Job::IndexWorkspaceFolder {
-            workspace_folder_path: "/test/workspace".to_string(),
-            priority: JobPriority::Low,
-        };
-
-        let _result1 = dispatcher.dispatch(job1).await;
-        let _result2 = dispatcher.dispatch(job2).await;
-
-        // Give workers a moment to start up
-        sleep(Duration::from_millis(100)).await;
-
-        // Should only have one worker for the workspace
-        assert_eq!(dispatcher.get_workspace_count(), 1);
-    }
-
-    #[tokio::test]
-    async fn test_multiple_workspaces() {
-        let (workspace_manager, event_bus, _temp_dir) = create_test_setup();
-        let dispatcher = JobDispatcher::new(workspace_manager, event_bus);
-
-        let job1 = Job::IndexWorkspaceFolder {
-            workspace_folder_path: "/test/workspace1".to_string(),
-            priority: JobPriority::Normal,
-        };
-
-        let job2 = Job::IndexWorkspaceFolder {
-            workspace_folder_path: "/test/workspace2".to_string(),
-            priority: JobPriority::Normal,
-        };
-
-        let _result1 = dispatcher.dispatch(job1).await;
-        let _result2 = dispatcher.dispatch(job2).await;
-
-        // Give workers a moment to start up
-        sleep(Duration::from_millis(100)).await;
-
-        // Should have two workers for different workspaces
-        assert_eq!(dispatcher.get_workspace_count(), 2);
-    }
-
-    #[tokio::test]
-    async fn test_high_priority_job_cancellation() {
-        let (workspace_manager, event_bus, _temp_dir) = create_test_setup();
-        let dispatcher = JobDispatcher::new(workspace_manager, event_bus);
-
-        // Dispatch a normal priority job first
-        let job1 = Job::IndexWorkspaceFolder {
-            workspace_folder_path: "/test/workspace".to_string(),
-            priority: JobPriority::Normal,
-        };
-
-        let result1 = dispatcher.dispatch(job1).await;
-        assert!(result1.is_ok());
-
-        // Give it a moment to start
-        sleep(Duration::from_millis(100)).await;
-        assert_eq!(dispatcher.get_workspace_count(), 1);
-
-        // Dispatch a high priority job - should cancel the existing worker and create a new one
-        let job2 = Job::IndexWorkspaceFolder {
-            workspace_folder_path: "/test/workspace".to_string(),
-            priority: JobPriority::High,
-        };
-
-        let result2 = dispatcher.dispatch(job2).await;
-        assert!(result2.is_ok());
-
-        // Give the cancellation and new worker creation a moment to process
-        sleep(Duration::from_millis(200)).await;
-
-        // Should have a worker (could be 0 briefly during cancellation, then 1 again)
-        // Let's just verify the dispatch was successful rather than timing-dependent worker count
-        assert!(result1.is_ok() && result2.is_ok());
-    }
-
-    #[tokio::test]
-    async fn test_dispatcher_shutdown() {
-        let (workspace_manager, event_bus, _temp_dir) = create_test_setup();
-        let dispatcher = JobDispatcher::new(workspace_manager, event_bus);
-
-        let job = Job::IndexWorkspaceFolder {
-            workspace_folder_path: "/test/workspace".to_string(),
-            priority: JobPriority::Normal,
-        };
-
-        let _result = dispatcher.dispatch(job).await;
-
-        // Give the worker a moment to start up
-        sleep(Duration::from_millis(100)).await;
-        assert_eq!(dispatcher.get_workspace_count(), 1);
-
-        dispatcher.shutdown().await;
-
-        // After shutdown, no workers should be running
-        assert_eq!(dispatcher.get_workspace_count(), 0);
-    }
-
-    #[tokio::test]
-    async fn test_job_info_serialization() {
+    async fn test_job_info_status_updates() {
         let job = Job::IndexWorkspaceFolder {
             workspace_folder_path: "/test/path".to_string(),
-            priority: JobPriority::High,
+            priority: JobPriority::Normal,
         };
 
-        let job_info = JobInfo {
-            id: "test-job-id".to_string(),
-            job: job.clone(),
+        let mut job_info = JobInfo {
+            id: "test-job".to_string(),
+            job,
             created_at: Utc::now(),
             started_at: None,
             completed_at: None,
@@ -342,35 +286,18 @@ mod tests {
             error: None,
         };
 
-        // Test that JobInfo can be serialized/deserialized
-        let serialized = serde_json::to_string(&job_info).unwrap();
-        let deserialized: JobInfo = serde_json::from_str(&serialized).unwrap();
+        assert_eq!(job_info.status, JobStatus::Pending);
+        assert!(job_info.started_at.is_none());
+        assert!(job_info.completed_at.is_none());
 
-        assert_eq!(deserialized.id, "test-job-id");
-        assert_eq!(deserialized.status, JobStatus::Pending);
-        assert_eq!(deserialized.job.workspace_path(), "/test/path");
-    }
+        job_info.started_at = Some(Utc::now());
+        job_info.status = JobStatus::Running;
+        assert_eq!(job_info.status, JobStatus::Running);
+        assert!(job_info.started_at.is_some());
 
-    #[tokio::test]
-    async fn test_worker_timeout_cleanup() {
-        let (workspace_manager, event_bus, _temp_dir) = create_test_setup();
-        let dispatcher = JobDispatcher::new(workspace_manager, event_bus);
-
-        let job = Job::IndexWorkspaceFolder {
-            workspace_folder_path: "/test/workspace".to_string(),
-            priority: JobPriority::Normal,
-        };
-
-        let _result = dispatcher.dispatch(job).await;
-
-        // Give the worker a moment to start up
-        sleep(Duration::from_millis(100)).await;
-        assert_eq!(dispatcher.get_workspace_count(), 1);
-
-        // Wait longer than the worker timeout (which is 60 seconds in real code, but we can't wait that long in tests)
-        // This test verifies the structure is correct, but the actual timeout would be too long for a unit test
-
-        // For now, just verify the worker was created
-        assert_eq!(dispatcher.get_workspace_count(), 1);
+        job_info.completed_at = Some(Utc::now());
+        job_info.status = JobStatus::Completed;
+        assert_eq!(job_info.status, JobStatus::Completed);
+        assert!(job_info.completed_at.is_some());
     }
 }

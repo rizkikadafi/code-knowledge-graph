@@ -1,3 +1,9 @@
+//! Job dispatching and queue management.
+//!
+//! The JobDispatcher is the central orchestrator of the job queue system. It manages
+//! per-workspace job queues, dynamically creates and destroys workers, and handles
+//! job prioritization and cancellation logic.
+
 use anyhow::Result;
 use chrono::Utc;
 use dashmap::DashMap;
@@ -14,7 +20,8 @@ use crate::queue::{
     worker::WorkspaceWorker,
 };
 
-// TODO: Make this configurable or dynamic
+/// Maximum number of jobs that can be queued per workspace before backpressure kicks in.
+/// TODO: Make this configurable or dynamic based on system resources, business logic, etc.
 const JOB_QUEUE_CAPACITY: usize = 1000;
 
 pub struct JobDispatcher {
@@ -25,6 +32,8 @@ pub struct JobDispatcher {
 }
 
 impl JobDispatcher {
+    /// The dispatcher starts with no active workers - they are created dynamically
+    /// as jobs are submitted for each workspace.
     pub fn new(workspace_manager: Arc<WorkspaceManager>, event_bus: Arc<EventBus>) -> Self {
         Self {
             workspace_queues: Arc::new(DashMap::new()),
@@ -34,6 +43,19 @@ impl JobDispatcher {
         }
     }
 
+    /// Dispatches a job to the appropriate workspace queue.
+    ///
+    /// This method:
+    /// 1. Generates a unique job ID
+    /// 2. Checks if the job is high priority and cancels existing workers if needed
+    /// 3. Creates a workspace worker if one doesn't exist
+    /// 4. Queues the job for processing
+    ///
+    /// Returns the job ID on successful dispatch.
+    ///
+    /// # Cancellation Behavior
+    ///
+    /// High-priority jobs will cancel any existing worker for the same workspace.
     pub async fn dispatch(&self, job: Job) -> Result<String> {
         let job_id = Uuid::new_v4().to_string();
         let workspace_path = job.workspace_path().to_string();
@@ -74,6 +96,9 @@ impl JobDispatcher {
         Ok(job_id)
     }
 
+    /// If a queue already exists for the workspace, returns the existing sender.
+    /// Otherwise, creates a new mpsc channel, spawns a WorkspaceWorker to process jobs,
+    /// and sets up automatic cleanup when the worker shuts down.
     async fn get_or_create_workspace_queue(
         &self,
         workspace_path: &str,
@@ -133,6 +158,15 @@ impl JobDispatcher {
         Ok(())
     }
 
+    /// Gracefully shuts down the job dispatcher and all active workers.
+    ///
+    /// This method:
+    /// 1. Cancels all active workers via their cancellation tokens
+    /// 2. Clears all internal data structures
+    /// 3. Ensures clean shutdown of the entire job queue system
+    ///
+    /// Should be called when the application is shutting down to prevent
+    /// resource leaks and ensure jobs are not left in an inconsistent state.
     pub async fn shutdown(&self) {
         info!("Shutting down job dispatcher");
 
@@ -148,5 +182,166 @@ impl JobDispatcher {
 
     pub fn get_workspace_count(&self) -> usize {
         self.workspace_queues.len()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::queue::job::{Job, JobPriority};
+    use event_bus::EventBus;
+    use std::sync::Arc;
+    use tempfile::TempDir;
+    use tokio::time::{Duration, sleep};
+    use workspace_manager::WorkspaceManager;
+
+    fn create_test_setup() -> (Arc<WorkspaceManager>, Arc<EventBus>, TempDir) {
+        let temp_dir = TempDir::new().unwrap();
+        let workspace_manager =
+            Arc::new(WorkspaceManager::new_with_directory(temp_dir.path().to_path_buf()).unwrap());
+        let event_bus = Arc::new(EventBus::new());
+        (workspace_manager, event_bus, temp_dir)
+    }
+
+    #[tokio::test]
+    async fn test_job_dispatcher_creation() {
+        let (workspace_manager, event_bus, _temp_dir) = create_test_setup();
+        let dispatcher = JobDispatcher::new(workspace_manager, event_bus);
+
+        assert_eq!(dispatcher.get_workspace_count(), 0);
+    }
+
+    #[tokio::test]
+    async fn test_dispatch_creates_worker() {
+        let (workspace_manager, event_bus, _temp_dir) = create_test_setup();
+        let dispatcher = JobDispatcher::new(workspace_manager, event_bus);
+
+        let job = Job::IndexWorkspaceFolder {
+            workspace_folder_path: "/nonexistent/path".to_string(),
+            priority: JobPriority::Normal,
+        };
+
+        // This should fail because the workspace doesn't exist, but it should still create a worker
+        let _result = dispatcher.dispatch(job).await;
+
+        // Give the worker a moment to start up
+        sleep(Duration::from_millis(100)).await;
+
+        assert_eq!(dispatcher.get_workspace_count(), 1);
+    }
+
+    #[tokio::test]
+    async fn test_multiple_jobs_same_workspace() {
+        let (workspace_manager, event_bus, _temp_dir) = create_test_setup();
+        let dispatcher = JobDispatcher::new(workspace_manager, event_bus);
+
+        let job1 = Job::IndexWorkspaceFolder {
+            workspace_folder_path: "/test/workspace".to_string(),
+            priority: JobPriority::Normal,
+        };
+
+        let job2 = Job::IndexWorkspaceFolder {
+            workspace_folder_path: "/test/workspace".to_string(),
+            priority: JobPriority::Low,
+        };
+
+        let _result1 = dispatcher.dispatch(job1).await;
+        let _result2 = dispatcher.dispatch(job2).await;
+
+        sleep(Duration::from_millis(100)).await;
+
+        assert_eq!(dispatcher.get_workspace_count(), 1);
+    }
+
+    #[tokio::test]
+    async fn test_multiple_workspaces() {
+        let (workspace_manager, event_bus, _temp_dir) = create_test_setup();
+        let dispatcher = JobDispatcher::new(workspace_manager, event_bus);
+
+        let job1 = Job::IndexWorkspaceFolder {
+            workspace_folder_path: "/test/workspace1".to_string(),
+            priority: JobPriority::Normal,
+        };
+
+        let job2 = Job::IndexWorkspaceFolder {
+            workspace_folder_path: "/test/workspace2".to_string(),
+            priority: JobPriority::Normal,
+        };
+
+        let _result1 = dispatcher.dispatch(job1).await;
+        let _result2 = dispatcher.dispatch(job2).await;
+
+        sleep(Duration::from_millis(100)).await;
+
+        assert_eq!(dispatcher.get_workspace_count(), 2);
+    }
+
+    #[tokio::test]
+    async fn test_high_priority_job_cancellation() {
+        let (workspace_manager, event_bus, _temp_dir) = create_test_setup();
+        let dispatcher = JobDispatcher::new(workspace_manager, event_bus);
+
+        let job1 = Job::IndexWorkspaceFolder {
+            workspace_folder_path: "/test/workspace".to_string(),
+            priority: JobPriority::Normal,
+        };
+
+        let result1 = dispatcher.dispatch(job1).await;
+        assert!(result1.is_ok());
+
+        sleep(Duration::from_millis(100)).await;
+        assert_eq!(dispatcher.get_workspace_count(), 1);
+
+        // Dispatch a high priority job - should cancel the existing worker and create a new one
+        let job2 = Job::IndexWorkspaceFolder {
+            workspace_folder_path: "/test/workspace".to_string(),
+            priority: JobPriority::High,
+        };
+
+        let result2 = dispatcher.dispatch(job2).await;
+        assert!(result2.is_ok());
+
+        // Give the cancellation and new worker creation a moment to process
+        sleep(Duration::from_millis(200)).await;
+
+        assert!(result1.is_ok() && result2.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_dispatcher_shutdown() {
+        let (workspace_manager, event_bus, _temp_dir) = create_test_setup();
+        let dispatcher = JobDispatcher::new(workspace_manager, event_bus);
+
+        let job = Job::IndexWorkspaceFolder {
+            workspace_folder_path: "/test/workspace".to_string(),
+            priority: JobPriority::Normal,
+        };
+
+        let _result = dispatcher.dispatch(job).await;
+
+        sleep(Duration::from_millis(100)).await;
+        assert_eq!(dispatcher.get_workspace_count(), 1);
+
+        dispatcher.shutdown().await;
+
+        assert_eq!(dispatcher.get_workspace_count(), 0);
+    }
+
+    #[tokio::test]
+    async fn test_job_id_generation() {
+        let (workspace_manager, event_bus, _temp_dir) = create_test_setup();
+        let dispatcher = JobDispatcher::new(workspace_manager, event_bus);
+
+        let job = Job::IndexWorkspaceFolder {
+            workspace_folder_path: "/test/workspace".to_string(),
+            priority: JobPriority::Normal,
+        };
+
+        let result1 = dispatcher.dispatch(job.clone()).await;
+        let result2 = dispatcher.dispatch(job).await;
+
+        assert!(result1.is_ok());
+        assert!(result2.is_ok());
+        assert_ne!(result1.unwrap(), result2.unwrap());
     }
 }
