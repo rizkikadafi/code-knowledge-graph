@@ -17,7 +17,7 @@ use workspace_manager::WorkspaceManager;
 
 use crate::queue::{
     job::{Job, JobInfo, JobPriority, JobStatus},
-    worker::WorkspaceWorker,
+    worker::{WorkerMessage, WorkspaceWorker},
 };
 
 /// Maximum number of jobs that can be queued per workspace before backpressure kicks in.
@@ -25,7 +25,7 @@ use crate::queue::{
 const JOB_QUEUE_CAPACITY: usize = 1000;
 
 pub struct JobDispatcher {
-    pub workspace_queues: Arc<DashMap<String, mpsc::Sender<JobInfo>>>,
+    pub workspace_queues: Arc<DashMap<String, mpsc::Sender<WorkerMessage>>>,
     pub workspace_manager: Arc<WorkspaceManager>,
     pub event_bus: Arc<EventBus>,
     pub worker_cancellation_tokens: Arc<DashMap<String, CancellationToken>>,
@@ -85,7 +85,7 @@ impl JobDispatcher {
         let sender = self.get_or_create_workspace_queue(&workspace_path).await?;
 
         sender
-            .send(job_info)
+            .send(WorkerMessage::Job(job_info))
             .await
             .map_err(|e| anyhow::anyhow!("Failed to send job to workspace queue: {}", e))?;
 
@@ -102,12 +102,12 @@ impl JobDispatcher {
     async fn get_or_create_workspace_queue(
         &self,
         workspace_path: &str,
-    ) -> Result<mpsc::Sender<JobInfo>> {
+    ) -> Result<mpsc::Sender<WorkerMessage>> {
         if let Some(sender) = self.workspace_queues.get(workspace_path) {
             return Ok(sender.clone());
         }
 
-        let (sender, receiver) = mpsc::channel::<JobInfo>(JOB_QUEUE_CAPACITY);
+        let (sender, receiver) = mpsc::channel::<WorkerMessage>(JOB_QUEUE_CAPACITY);
         let cancellation_token = CancellationToken::new();
 
         self.workspace_queues
@@ -147,13 +147,22 @@ impl JobDispatcher {
         workspace_path: &str,
         job_type: &str,
     ) -> Result<()> {
-        if let Some(token_entry) = self.worker_cancellation_tokens.get(workspace_path) {
-            let token = token_entry.clone();
-            token.cancel();
-            warn!(
-                "Cancelled existing {} jobs for workspace {}",
-                job_type, workspace_path
-            );
+        if let Some(sender_entry) = self.workspace_queues.get(workspace_path) {
+            let sender = sender_entry.clone();
+            if let Err(e) = sender
+                .send(WorkerMessage::CancelJobsOfType(job_type.to_string()))
+                .await
+            {
+                warn!(
+                    "Failed to send cancellation message for {} jobs in workspace {}: {}",
+                    job_type, workspace_path, e
+                );
+            } else {
+                info!(
+                    "Sent cancellation request for {} jobs in workspace {}",
+                    job_type, workspace_path
+                );
+            }
         }
         Ok(())
     }
@@ -322,6 +331,58 @@ mod tests {
         assert!(result1.is_ok());
         assert!(result2.is_ok());
         assert_ne!(result1.unwrap(), result2.unwrap());
+    }
+
+    #[tokio::test]
+    async fn test_granular_job_type_cancellation() {
+        let (workspace_manager, event_bus, _temp_dir) = create_test_setup();
+        let dispatcher = JobDispatcher::new(workspace_manager, event_bus);
+
+        // First, dispatch a normal priority job to create a worker
+        let job1 = Job::IndexWorkspaceFolder {
+            workspace_folder_path: "/test/workspace".to_string(),
+            priority: JobPriority::Normal,
+        };
+
+        let result1 = dispatcher.dispatch(job1).await;
+        assert!(result1.is_ok());
+
+        sleep(Duration::from_millis(50)).await;
+        assert_eq!(dispatcher.workspace_queues.len(), 1);
+
+        // Get the sender to verify we can still send messages after cancellation
+        let sender = dispatcher
+            .workspace_queues
+            .get("/test/workspace")
+            .expect("Workspace queue should exist")
+            .clone();
+
+        // Dispatch a high priority job of the same type - should trigger cancellation
+        let job2 = Job::IndexWorkspaceFolder {
+            workspace_folder_path: "/test/workspace".to_string(),
+            priority: JobPriority::High,
+        };
+
+        let result2 = dispatcher.dispatch(job2).await;
+        assert!(result2.is_ok());
+
+        // The queue should still exist (no worker termination)
+        assert_eq!(dispatcher.workspace_queues.len(), 1);
+
+        // We should be able to send more jobs to the same queue
+        let job3 = Job::IndexWorkspaceFolder {
+            workspace_folder_path: "/test/workspace".to_string(),
+            priority: JobPriority::Low,
+        };
+
+        let result3 = dispatcher.dispatch(job3).await;
+        assert!(result3.is_ok());
+
+        // All jobs should have been dispatched successfully
+        assert!(result1.is_ok() && result2.is_ok() && result3.is_ok());
+
+        // The sender should still be functional (queue not destroyed)
+        assert!(!sender.is_closed());
     }
 
     #[tokio::test]

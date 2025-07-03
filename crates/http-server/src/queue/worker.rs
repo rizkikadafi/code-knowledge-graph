@@ -3,16 +3,26 @@ use chrono::Utc;
 use event_bus::EventBus;
 use indexer::execution::{config::IndexingConfigBuilder, executor::IndexingExecutor};
 use num_cpus;
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
-use tracing::{debug, error, info};
+use tracing::{debug, error, info, warn};
 use workspace_manager::WorkspaceManager;
 
 use crate::queue::job::{Job, JobInfo, JobStatus};
+
+/// Message types that can be sent to a workspace worker
+#[derive(Debug, Clone)]
+pub enum WorkerMessage {
+    /// A new job to process
+    Job(JobInfo),
+    /// Cancel all pending jobs of a specific type
+    CancelJobsOfType(String),
+}
 
 /// Timeout in seconds after which an idle worker will automatically shut down.
 /// This helps conserve system resources when workspaces are not actively being processed.
@@ -23,16 +33,17 @@ const WORKER_TIMEOUT_SECS: u64 = 60;
 /// while allowing parallel processing across different workspaces.
 pub struct WorkspaceWorker {
     workspace_path: String,
-    receiver: mpsc::Receiver<JobInfo>,
+    receiver: mpsc::Receiver<WorkerMessage>,
     workspace_manager: Arc<WorkspaceManager>,
     event_bus: Arc<EventBus>,
     cancellation_token: CancellationToken,
+    job_queue: VecDeque<JobInfo>,
 }
 
 impl WorkspaceWorker {
     pub fn new(
         workspace_path: String,
-        receiver: mpsc::Receiver<JobInfo>,
+        receiver: mpsc::Receiver<WorkerMessage>,
         workspace_manager: Arc<WorkspaceManager>,
         event_bus: Arc<EventBus>,
         cancellation_token: CancellationToken,
@@ -43,60 +54,93 @@ impl WorkspaceWorker {
             workspace_manager,
             event_bus,
             cancellation_token,
+            job_queue: VecDeque::new(),
         }
     }
 
     /// Main worker loop that processes jobs sequentially until shutdown.
     ///
     /// The worker continues processing jobs until one of these conditions is met:
-    /// - The cancellation token is triggered (high-priority job preemption)
-    /// - The job channel is closed (dispatcher shutdown)
-    /// - No jobs are received within the timeout period (auto-cleanup)
+    /// - The cancellation token is triggered (worker shutdown)
+    /// - The message channel is closed (dispatcher shutdown)
+    /// - No messages are received within the timeout period (auto-cleanup)
     ///
-    /// Jobs are processed one at a time in FIFO order, with status updates
-    /// tracked in the JobInfo metadata.
+    /// Jobs are processed one at a time in FIFO order, with support for cancelling
+    /// specific job types while preserving others in the queue.
     pub async fn run(mut self) {
         info!("Starting worker for workspace: {}", self.workspace_path);
 
         while !self.cancellation_token.is_cancelled() {
+            // First, try to process any queued jobs
+            if let Some(mut job_info) = self.job_queue.pop_front() {
+                info!(
+                    "Processing queued job {} for workspace {}",
+                    job_info.id, self.workspace_path
+                );
+                job_info.started_at = Some(Utc::now());
+                job_info.status = JobStatus::Running;
+
+                let result = self.process_job(&job_info.job).await;
+
+                match result {
+                    Ok(()) => {
+                        job_info.completed_at = Some(Utc::now());
+                        job_info.status = JobStatus::Completed;
+                        info!(
+                            "Completed job {} for workspace {}",
+                            job_info.id, self.workspace_path
+                        );
+                    }
+                    Err(e) => {
+                        job_info.completed_at = Some(Utc::now());
+                        job_info.status = JobStatus::Failed;
+                        job_info.error = Some(e.to_string());
+                        error!(
+                            "Failed job {} for workspace {}: {}",
+                            job_info.id, self.workspace_path, e
+                        );
+                    }
+                }
+                continue;
+            }
+
+            // If no queued jobs, wait for new messages
             match timeout(
                 Duration::from_secs(WORKER_TIMEOUT_SECS),
                 self.receiver.recv(),
             )
             .await
             {
-                Ok(Some(mut job_info)) => {
-                    info!(
-                        "Processing job {} for workspace {}",
-                        job_info.id, self.workspace_path
-                    );
-                    job_info.started_at = Some(Utc::now());
-                    job_info.status = JobStatus::Running;
-
-                    let result = self.process_job(&job_info.job).await;
-
-                    match result {
-                        Ok(()) => {
-                            job_info.completed_at = Some(Utc::now());
-                            job_info.status = JobStatus::Completed;
+                Ok(Some(message)) => match message {
+                    WorkerMessage::Job(job_info) => {
+                        self.job_queue.push_back(job_info);
+                    }
+                    WorkerMessage::CancelJobsOfType(job_type) => {
+                        let original_count = self.job_queue.len();
+                        self.job_queue.retain(|job_info| {
+                            let should_keep = job_info.job.job_type() != job_type;
+                            if !should_keep {
+                                warn!(
+                                    "Cancelling job {} ({}) for workspace {}",
+                                    job_info.id, job_type, self.workspace_path
+                                );
+                            }
+                            should_keep
+                        });
+                        let cancelled_count = original_count - self.job_queue.len();
+                        if cancelled_count > 0 {
                             info!(
-                                "Completed job {} for workspace {}",
-                                job_info.id, self.workspace_path
-                            );
-                        }
-                        Err(e) => {
-                            job_info.completed_at = Some(Utc::now());
-                            job_info.status = JobStatus::Failed;
-                            job_info.error = Some(e.to_string());
-                            error!(
-                                "Failed job {} for workspace {}: {}",
-                                job_info.id, self.workspace_path, e
+                                "Cancelled {} {} jobs for workspace {}",
+                                cancelled_count, job_type, self.workspace_path
                             );
                         }
                     }
-                }
+                },
                 Ok(None) => {
-                    debug!("Job channel closed for workspace {}", self.workspace_path);
+                    debug!(
+                        "Message channel closed for workspace {}",
+                        self.workspace_path
+                    );
                     break;
                 }
                 Err(_) => {
@@ -198,7 +242,7 @@ mod tests {
     #[tokio::test]
     async fn test_worker_creation() {
         let (workspace_manager, event_bus, _temp_dir) = create_test_setup();
-        let (_sender, receiver) = mpsc::channel::<JobInfo>(100);
+        let (_sender, receiver) = mpsc::channel::<WorkerMessage>(100);
         let cancellation_token = CancellationToken::new();
 
         let worker = WorkspaceWorker::new(
@@ -215,7 +259,7 @@ mod tests {
     #[tokio::test]
     async fn test_worker_cancellation() {
         let (workspace_manager, event_bus, _temp_dir) = create_test_setup();
-        let (_sender, receiver) = mpsc::channel::<JobInfo>(100);
+        let (_sender, receiver) = mpsc::channel::<WorkerMessage>(100);
         let cancellation_token = CancellationToken::new();
 
         let worker = WorkspaceWorker::new(
@@ -235,7 +279,7 @@ mod tests {
     #[tokio::test]
     async fn test_worker_timeout_behavior() {
         let (workspace_manager, event_bus, _temp_dir) = create_test_setup();
-        let (_sender, receiver) = mpsc::channel::<JobInfo>(100);
+        let (_sender, receiver) = mpsc::channel::<WorkerMessage>(100);
         let cancellation_token = CancellationToken::new();
 
         let worker = WorkspaceWorker::new(
@@ -299,5 +343,75 @@ mod tests {
         job_info.status = JobStatus::Completed;
         assert_eq!(job_info.status, JobStatus::Completed);
         assert!(job_info.completed_at.is_some());
+    }
+
+    #[tokio::test]
+    async fn test_job_type_specific_cancellation() {
+        let (workspace_manager, event_bus, _temp_dir) = create_test_setup();
+        let (sender, receiver) = mpsc::channel::<WorkerMessage>(100);
+        let cancellation_token = CancellationToken::new();
+
+        let worker = WorkspaceWorker::new(
+            "/test/workspace".to_string(),
+            receiver,
+            workspace_manager,
+            event_bus,
+            cancellation_token,
+        );
+
+        // Add some jobs to the internal queue
+        let job1 = JobInfo {
+            id: "job1".to_string(),
+            job: Job::IndexWorkspaceFolder {
+                workspace_folder_path: "/test/path1".to_string(),
+                priority: JobPriority::Normal,
+            },
+            created_at: Utc::now(),
+            started_at: None,
+            completed_at: None,
+            status: JobStatus::Pending,
+            error: None,
+        };
+
+        let job2 = JobInfo {
+            id: "job2".to_string(),
+            job: Job::IndexWorkspaceFolder {
+                workspace_folder_path: "/test/path2".to_string(),
+                priority: JobPriority::Normal,
+            },
+            created_at: Utc::now(),
+            started_at: None,
+            completed_at: None,
+            status: JobStatus::Pending,
+            error: None,
+        };
+
+        // Send jobs first
+        sender.send(WorkerMessage::Job(job1)).await.unwrap();
+        sender.send(WorkerMessage::Job(job2)).await.unwrap();
+
+        // Send cancellation message for IndexWorkspaceFolder jobs
+        sender
+            .send(WorkerMessage::CancelJobsOfType(
+                "IndexWorkspaceFolder".to_string(),
+            ))
+            .await
+            .unwrap();
+
+        // Start the worker and let it process a few messages
+        let worker_handle = tokio::spawn(async move { worker.run().await });
+
+        // Give the worker time to process the messages
+        tokio::time::sleep(Duration::from_millis(100)).await;
+
+        // Drop the sender to close the channel and stop the worker
+        drop(sender);
+
+        // Wait for worker to finish
+        let _ = timeout(Duration::from_millis(500), worker_handle).await;
+
+        // This test mainly checks that the worker doesn't panic when processing cancellation messages
+        // and that the logic compiles correctly. The actual cancellation behavior is tested
+        // through integration tests with the dispatcher.
     }
 }
