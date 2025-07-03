@@ -91,10 +91,7 @@ mod integration_tests {
 
         sleep(Duration::from_millis(100)).await;
 
-        assert_eq!(dispatcher.get_workspace_count(), 1);
-
-        dispatcher.shutdown().await;
-        assert_eq!(dispatcher.get_workspace_count(), 0);
+        assert_eq!(dispatcher.workspace_queues.len(), 1);
     }
 
     #[tokio::test]
@@ -111,7 +108,7 @@ mod integration_tests {
         assert!(job_id1.is_ok());
 
         sleep(Duration::from_millis(50)).await;
-        assert_eq!(dispatcher.get_workspace_count(), 1);
+        assert_eq!(dispatcher.workspace_queues.len(), 1);
 
         let high_priority_job = Job::IndexWorkspaceFolder {
             workspace_folder_path: "/test/workspace".to_string(),
@@ -124,8 +121,6 @@ mod integration_tests {
         assert_ne!(job_id1.unwrap(), job_id2.unwrap());
 
         sleep(Duration::from_millis(100)).await;
-
-        dispatcher.shutdown().await;
     }
 
     #[tokio::test]
@@ -157,10 +152,7 @@ mod integration_tests {
 
         sleep(Duration::from_millis(100)).await;
 
-        assert_eq!(dispatcher.get_workspace_count(), 3);
-
-        dispatcher.shutdown().await;
-        assert_eq!(dispatcher.get_workspace_count(), 0);
+        assert_eq!(dispatcher.workspace_queues.len(), 3);
     }
 
     #[tokio::test]
@@ -186,9 +178,7 @@ mod integration_tests {
 
         sleep(Duration::from_millis(100)).await;
 
-        assert_eq!(dispatcher.get_workspace_count(), 5);
-
-        dispatcher.shutdown().await;
+        assert_eq!(dispatcher.workspace_queues.len(), 5);
     }
 
     #[tokio::test]

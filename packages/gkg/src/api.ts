@@ -14,59 +14,22 @@ export type InfoResponses = { "200": ServerInfoResponse, };
 
 /**
  * Job types that can be processed by the queue system.
- * 
+ *
  * Each job variant represents a different type of work that can be performed.
  * Jobs are routed to workspace-specific queues for sequential processing.
  */
 export type Job = { "type": "IndexWorkspaceFolder", "data": { workspace_folder_path: string, priority: JobPriority, } };
 
-/**
- * Metadata and lifecycle tracking for a job in the queue.
- * 
- * Contains the job details along with timing information and status updates
- * as the job progresses through the queue system.
- */
-export type JobInfo = { 
-/**
- * Unique identifier for this job instance
- */
-id: string, 
-/**
- * The actual job to be executed
- */
-job: Job, 
-/**
- * When the job was first created and queued
- */
-created_at: string, 
-/**
- * When job execution began (None if not started yet)
- */
-started_at: string | null, 
-/**
- * When job execution finished (None if not completed yet)
- */
-completed_at: string | null, 
-/**
- * Current status of the job
- */
-status: JobStatus, 
-/**
- * Error message if the job failed
- */
-error: string | null, };
+export type JobInfo = { id: string, job: Job, created_at: string, started_at: string | null, completed_at: string | null, status: JobStatus, error: string | null, };
 
 /**
  * Priority levels for job processing.
- * 
+ *
  * Higher priority jobs can cancel existing lower priority jobs for the same workspace.
- * This ensures user-triggered operations take precedence over background tasks.
+ * This ensures user-triggered or high-priority operations take precedence over background tasks.
  */
 export type JobPriority = "Low" | "Normal" | "High";
 
-/**
- * Current execution status of a job.
- */
 export type JobStatus = "Pending" | "Running" | "Completed" | "Failed" | "Cancelled";
 
 export type ServerInfoResponse = { port: number, };

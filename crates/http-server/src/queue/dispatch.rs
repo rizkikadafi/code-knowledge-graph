@@ -25,10 +25,10 @@ use crate::queue::{
 const JOB_QUEUE_CAPACITY: usize = 1000;
 
 pub struct JobDispatcher {
-    workspace_queues: Arc<DashMap<String, mpsc::Sender<JobInfo>>>,
-    workspace_manager: Arc<WorkspaceManager>,
-    event_bus: Arc<EventBus>,
-    worker_cancellation_tokens: Arc<DashMap<String, CancellationToken>>,
+    pub workspace_queues: Arc<DashMap<String, mpsc::Sender<JobInfo>>>,
+    pub workspace_manager: Arc<WorkspaceManager>,
+    pub event_bus: Arc<EventBus>,
+    pub worker_cancellation_tokens: Arc<DashMap<String, CancellationToken>>,
 }
 
 impl JobDispatcher {
@@ -157,31 +157,30 @@ impl JobDispatcher {
         }
         Ok(())
     }
+}
 
-    /// Gracefully shuts down the job dispatcher and all active workers.
-    ///
-    /// This method:
-    /// 1. Cancels all active workers via their cancellation tokens
-    /// 2. Clears all internal data structures
-    /// 3. Ensures clean shutdown of the entire job queue system
-    ///
-    /// Should be called when the application is shutting down to prevent
-    /// resource leaks and ensure jobs are not left in an inconsistent state.
-    pub async fn shutdown(&self) {
-        info!("Shutting down job dispatcher");
+impl Drop for JobDispatcher {
+    /// The Drop implementation cancels all active workers and clears internal state.
+    /// While this is a synchronous operation (Drop trait cannot be async), the
+    /// cancellation tokens will signal workers to shut down gracefully in the background.
+    fn drop(&mut self) {
+        info!("JobDispatcher dropping, shutting down all workers");
 
+        let worker_count = self.worker_cancellation_tokens.len();
+
+        // Cancel all active workers via their cancellation tokens
         for entry in self.worker_cancellation_tokens.iter() {
             entry.value().cancel();
         }
 
+        // Clear internal data structures to release memory
         self.workspace_queues.clear();
         self.worker_cancellation_tokens.clear();
 
-        info!("Job dispatcher shutdown complete");
-    }
-
-    pub fn get_workspace_count(&self) -> usize {
-        self.workspace_queues.len()
+        info!(
+            "JobDispatcher drop complete - {} workers cancelled",
+            worker_count
+        );
     }
 }
 
@@ -208,7 +207,7 @@ mod tests {
         let (workspace_manager, event_bus, _temp_dir) = create_test_setup();
         let dispatcher = JobDispatcher::new(workspace_manager, event_bus);
 
-        assert_eq!(dispatcher.get_workspace_count(), 0);
+        assert_eq!(dispatcher.workspace_queues.len(), 0);
     }
 
     #[tokio::test]
@@ -227,7 +226,7 @@ mod tests {
         // Give the worker a moment to start up
         sleep(Duration::from_millis(100)).await;
 
-        assert_eq!(dispatcher.get_workspace_count(), 1);
+        assert_eq!(dispatcher.workspace_queues.len(), 1);
     }
 
     #[tokio::test]
@@ -250,7 +249,7 @@ mod tests {
 
         sleep(Duration::from_millis(100)).await;
 
-        assert_eq!(dispatcher.get_workspace_count(), 1);
+        assert_eq!(dispatcher.workspace_queues.len(), 1);
     }
 
     #[tokio::test]
@@ -273,7 +272,7 @@ mod tests {
 
         sleep(Duration::from_millis(100)).await;
 
-        assert_eq!(dispatcher.get_workspace_count(), 2);
+        assert_eq!(dispatcher.workspace_queues.len(), 2);
     }
 
     #[tokio::test]
@@ -290,7 +289,7 @@ mod tests {
         assert!(result1.is_ok());
 
         sleep(Duration::from_millis(100)).await;
-        assert_eq!(dispatcher.get_workspace_count(), 1);
+        assert_eq!(dispatcher.workspace_queues.len(), 1);
 
         // Dispatch a high priority job - should cancel the existing worker and create a new one
         let job2 = Job::IndexWorkspaceFolder {
@@ -305,26 +304,6 @@ mod tests {
         sleep(Duration::from_millis(200)).await;
 
         assert!(result1.is_ok() && result2.is_ok());
-    }
-
-    #[tokio::test]
-    async fn test_dispatcher_shutdown() {
-        let (workspace_manager, event_bus, _temp_dir) = create_test_setup();
-        let dispatcher = JobDispatcher::new(workspace_manager, event_bus);
-
-        let job = Job::IndexWorkspaceFolder {
-            workspace_folder_path: "/test/workspace".to_string(),
-            priority: JobPriority::Normal,
-        };
-
-        let _result = dispatcher.dispatch(job).await;
-
-        sleep(Duration::from_millis(100)).await;
-        assert_eq!(dispatcher.get_workspace_count(), 1);
-
-        dispatcher.shutdown().await;
-
-        assert_eq!(dispatcher.get_workspace_count(), 0);
     }
 
     #[tokio::test]
@@ -343,5 +322,58 @@ mod tests {
         assert!(result1.is_ok());
         assert!(result2.is_ok());
         assert_ne!(result1.unwrap(), result2.unwrap());
+    }
+
+    #[tokio::test]
+    async fn test_drop_trait_automatic_shutdown() {
+        let (workspace_manager, event_bus, _temp_dir) = create_test_setup();
+
+        let (queue_arc, token_arc, tokens) = {
+            let dispatcher = JobDispatcher::new(workspace_manager, event_bus);
+
+            let job1 = Job::IndexWorkspaceFolder {
+                workspace_folder_path: "/test/workspace1".to_string(),
+                priority: JobPriority::Normal,
+            };
+
+            let job2 = Job::IndexWorkspaceFolder {
+                workspace_folder_path: "/test/workspace2".to_string(),
+                priority: JobPriority::Normal,
+            };
+
+            let _result1 = dispatcher.dispatch(job1).await;
+            let _result2 = dispatcher.dispatch(job2).await;
+
+            sleep(Duration::from_millis(100)).await;
+
+            assert_eq!(dispatcher.workspace_queues.len(), 2);
+            assert_eq!(dispatcher.worker_cancellation_tokens.len(), 2);
+
+            let queue_arc = Arc::clone(&dispatcher.workspace_queues);
+            let token_arc = Arc::clone(&dispatcher.worker_cancellation_tokens);
+
+            let mut tokens = Vec::new();
+            for entry in dispatcher.worker_cancellation_tokens.iter() {
+                tokens.push(entry.value().clone());
+            }
+
+            assert!(Arc::strong_count(&queue_arc) >= 2);
+            assert!(Arc::strong_count(&token_arc) >= 2);
+            for token in &tokens {
+                assert!(!token.is_cancelled());
+            }
+
+            (queue_arc, token_arc, tokens)
+        };
+
+        sleep(Duration::from_millis(100)).await;
+
+        assert_eq!(Arc::strong_count(&queue_arc), 1);
+        assert_eq!(Arc::strong_count(&token_arc), 1);
+        assert_eq!(queue_arc.len(), 0);
+        assert_eq!(token_arc.len(), 0);
+        for token in &tokens {
+            assert!(token.is_cancelled());
+        }
     }
 }
