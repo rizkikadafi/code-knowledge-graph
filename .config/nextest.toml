@@ -1,0 +1,5 @@
+[profile.default]
+default-filter = "not test(export_bindings_)"
+[profile.ci.junit]
+path = "junit.xml"
+fail-fast = false
