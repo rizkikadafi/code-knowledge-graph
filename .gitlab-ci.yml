@@ -28,12 +28,11 @@ mr-title-check:
   script:
     - ./scripts/check-mr-title.sh
 
-rust-lint-check:
+rust-fmt-check:
   stage: lint
   needs: []
   script:
-    - rustup component add clippy
-    - cargo clippy --all-targets --all-features -- -D warnings  
+    - cargo fmt --check
   extends: .rust-job-template
 
 frontend-build:
@@ -54,6 +53,15 @@ frontend-build:
     - merge_requests
     - tags
 
+rust-lint-check:
+  stage: build
+  needs:
+    - frontend-build
+  script:
+    - rustup component add clippy
+    - cargo clippy --all-targets --all-features -- -D warnings  
+  extends: .rust-job-template
+
 rust-unit-test-report:
   stage: test
   variables:
@@ -68,12 +76,6 @@ rust-unit-test-report:
     reports:
       junit:
         - target/nextest/junit.xml
-
-rust-fmt-check:
-  stage: test
-  script:
-    - cargo fmt --check
-  extends: .rust-job-template
 
 rust-check-packages:
   stage: test
