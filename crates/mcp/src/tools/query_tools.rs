@@ -18,7 +18,7 @@ impl QueryKnowledgeGraphTool {
     pub fn new(query_service: Arc<dyn QueryingService>, query: Query) -> Self {
         Self {
             query_service,
-            name: query.slug,
+            name: query.name,
             query: query.query,
             description: query.description,
             parameters: extract_parameters(query.parameters),
