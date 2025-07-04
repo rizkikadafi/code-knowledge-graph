@@ -18,7 +18,7 @@ impl AvailableToolsService {
 
         add_query_tool(
             &mut tools,
-            QueryLibrary::get_definition_neighbours_query(),
+            QueryLibrary::get_definition_relations_query(),
             query_service.clone(),
         );
 

@@ -30,21 +30,21 @@ pub enum QueryParameterKind {
 }
 
 impl QueryLibrary {
-    pub fn get_definition_neighbours_query() -> Query {
+    pub fn get_definition_relations_query() -> Query {
         Query {
-            name: "list_neighbours",
-            slug: "List Neighbours",
-            description: "Get all neighbouring definitions for any given definition.",
+            name: "list_relations",
+            slug: "List Relations",
+            description: "Get all related definitions for any given definition.",
             query: r#"
-                MATCH (n:DefinitionNode)-[r]-(neighbor)
+                MATCH (n:DefinitionNode)-[r]-(related:DefinitionNode)
                 WHERE n.fqn = $fqn
                 RETURN
-                    neighbor.fqn as neighbor_fqn,
+                    related.fqn as fqn,
                     r.type as relationship_type,
-                    neighbor.name as neighbor_name,
-                    neighbor.definition_type as neighbor_type,
-                    neighbor.primary_file_path as neighbor_file,
-                    neighbor.primary_line_number as neighbor_line
+                    related.name as name,
+                    related.definition_type as definition_type,
+                    related.primary_file_path as file_path,
+                    related.primary_line_number as line_number
                 LIMIT $limit
             "#,
             parameters: HashMap::from([
@@ -52,7 +52,7 @@ impl QueryLibrary {
                     "fqn",
                     QueryParameter {
                         name: "fqn",
-                        description: "The FQN of the definition to get neighbours for.",
+                        description: "The FQN of the definition to get relationships for.",
                         required: true,
                         kind: QueryParameterKind::String,
                         default: None,
@@ -62,7 +62,7 @@ impl QueryLibrary {
                     "limit",
                     QueryParameter {
                         name: "limit",
-                        description: "The maximum number of neighbours to return.",
+                        description: "The maximum number of relationships to return.",
                         required: false,
                         kind: QueryParameterKind::Int,
                         default: Some(Value::Number(100.into())),
@@ -81,8 +81,8 @@ impl QueryLibrary {
                 MATCH (file:FileNode)-[r:FILE_RELATIONSHIPS]->(definition:DefinitionNode)
                 WHERE file.path = $file_path OR file.absolute_path = $file_path
                 RETURN
-                    definition.fqn as definition_fqn,
-                    definition.name as definition_name,
+                    definition.fqn as fqn,
+                    definition.name as name,
                     definition.definition_type as definition_type,
                     definition.primary_line_number as line_number,
                     definition.primary_file_path as file_path
@@ -158,7 +158,7 @@ impl QueryLibrary {
 
     pub fn all_queries() -> Vec<Query> {
         vec![
-            Self::get_definition_neighbours_query(),
+            Self::get_definition_relations_query(),
             Self::get_file_definitions_query(),
             Self::get_list_matches_query(),
         ]
