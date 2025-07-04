@@ -171,11 +171,83 @@ impl QueryLibrary {
         }
     }
 
+    pub fn get_initial_project_graph_query() -> Query {
+        Query {
+            name: "initial_project_graph",
+            description: "Get the initial graph of a project, including nodes and relationships.",
+            query: r#"
+                MATCH (n:DirectoryNode)-[r:DIRECTORY_RELATIONSHIPS]-(m:DirectoryNode)
+                RETURN 
+                    n.id as source_id, 
+                    'DirectoryNode' as source_type,
+                    n.name as source_name,
+                    n.path as source_path,
+                    '' as source_fqn,
+                    m.id as target_id,
+                    'DirectoryNode' as target_type,
+                    m.name as target_name,
+                    m.path as target_path,
+                    '' as target_fqn,
+                    'DIRECTORY_RELATIONSHIPS' as relationship_type,
+                    id(r) as relationship_id
+                LIMIT 50
+                UNION
+                MATCH (f:FileNode)-[r:FILE_RELATIONSHIPS]-(d:DefinitionNode)
+                RETURN 
+                    f.id as source_id,
+                    'FileNode' as source_type,
+                    f.name as source_name,
+                    f.path as source_path,
+                    '' as source_fqn,
+                    d.id as target_id,
+                    'DefinitionNode' as target_type,
+                    d.name as target_name,
+                    d.primary_file_path as target_path,
+                    d.fqn as target_fqn,
+                    'FILE_RELATIONSHIPS' as relationship_type,
+                    id(r) as relationship_id
+                LIMIT 200
+                UNION
+                MATCH (d1:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]-(d2:DefinitionNode)
+                RETURN 
+                    d1.id as source_id,
+                    'DefinitionNode' as source_type,
+                    d1.name as source_name,
+                    d1.primary_file_path as source_path,
+                    d1.fqn as source_fqn,
+                    d2.id as target_id,
+                    'DefinitionNode' as target_type,
+                    d2.name as target_name,
+                    d2.primary_file_path as target_path,
+                    d2.fqn as target_fqn,
+                    'DEFINITION_RELATIONSHIPS' as relationship_type,
+                    id(r) as relationship_id
+                LIMIT 250
+            "#,
+            parameters: HashMap::new(),
+            result: HashMap::from([
+                ("source_id", STRING_MAPPER),
+                ("source_type", STRING_MAPPER),
+                ("source_name", STRING_MAPPER),
+                ("source_path", STRING_MAPPER),
+                ("source_fqn", STRING_MAPPER),
+                ("target_id", STRING_MAPPER),
+                ("target_type", STRING_MAPPER),
+                ("target_name", STRING_MAPPER),
+                ("target_path", STRING_MAPPER),
+                ("target_fqn", STRING_MAPPER),
+                ("relationship_type", STRING_MAPPER),
+                ("relationship_id", STRING_MAPPER),
+            ]),
+        }
+    }
+
     pub fn all_queries() -> Vec<Query> {
         vec![
             Self::get_definition_relations_query(),
             Self::get_file_definitions_query(),
             Self::get_list_matches_query(),
+            Self::get_initial_project_graph_query(),
         ]
     }
 }
