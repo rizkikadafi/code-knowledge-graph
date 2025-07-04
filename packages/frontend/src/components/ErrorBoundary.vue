@@ -15,11 +15,19 @@ const refreshPage = () => {
   location.reload();
 };
 
+// Simple error logging utility
+const logError = (err: Error, context = 'ErrorBoundary') => {
+  console.error(`[${context}] Error caught:`, {
+    message: err.message,
+    stack: err.stack,
+    timestamp: new Date().toISOString(),
+  });
+};
+
 onErrorCaptured((err) => {
   error.value = err;
   hasError.value = true;
-  // TODO: turn into logger
-  console.error('Error caught by boundary:', err);
+  logError(err, 'ErrorBoundary');
   return false; // Prevent error from propagating
 });
 
@@ -27,9 +35,14 @@ provide('resetError', resetError);
 </script>
 
 <template>
-  <div v-if="hasError" class="min-h-screen bg-gray-50 flex items-center justify-center">
-    <div class="max-w-md w-full p-6 bg-white rounded-lg shadow-lg text-center">
-      <div class="text-red-600 mb-4">
+  <div
+    v-if="hasError"
+    class="min-h-screen bg-background flex items-center justify-center"
+    role="alert"
+    aria-live="assertive"
+  >
+    <div class="max-w-md w-full p-6 bg-card border border-border rounded-lg shadow-lg text-center">
+      <div class="text-destructive mb-4" aria-hidden="true">
         <svg class="w-12 h-12 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path
             stroke-linecap="round"
@@ -40,21 +53,29 @@ provide('resetError', resetError);
         </svg>
       </div>
 
-      <h2 class="text-xl font-semibold text-gray-900 mb-2">Something went wrong</h2>
+      <h2 id="error-title" class="text-xl font-semibold text-foreground mb-2">
+        Something went wrong
+      </h2>
 
-      <p class="text-gray-600 mb-4">
+      <p class="text-muted-foreground mb-4" aria-describedby="error-title">
         An unexpected error occurred. Please try refreshing the page or contact the knowledge graph
         team if the problem persists.
       </p>
 
-      <div class="text-sm text-gray-500 mb-4 p-3 bg-gray-50 rounded font-mono text-left">
+      <div
+        class="text-sm text-muted-foreground mb-4 p-3 bg-muted rounded font-mono text-left"
+        role="region"
+        aria-label="Error details"
+      >
         {{ error?.message || 'Unknown error' }}
       </div>
 
-      <div class="flex gap-2 justify-center">
-        <Button variant="outline" @click="resetError"> Try Again </Button>
+      <div class="flex gap-2 justify-center" role="group" aria-label="Error recovery actions">
+        <Button variant="outline" aria-label="Try to recover from the error" @click="resetError">
+          Try Again
+        </Button>
 
-        <Button @click="refreshPage"> Refresh Page </Button>
+        <Button aria-label="Refresh the entire page" @click="refreshPage"> Refresh Page </Button>
       </div>
     </div>
   </div>

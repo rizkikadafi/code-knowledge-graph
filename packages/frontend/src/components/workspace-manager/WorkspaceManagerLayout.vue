@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, watch } from 'vue';
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useColorMode } from '@vueuse/core';
 import { Moon, Sun, Monitor, Folder, GitBranch, Activity } from 'lucide-vue-next';
 import type { GkgEvent } from '@gitlab-org/gkg';
@@ -21,7 +21,7 @@ const sidebarOpen = ref(true);
 const mode = useColorMode();
 
 const { startStream, stopStream, isConnected, lastEvent } = useWorkspaceStream();
-const { data: workspacesData, isLoading: workspacesLoading } = useWorkspaces();
+const { isLoading: workspacesLoading } = useWorkspaces();
 
 const checkScreenSize = () => {
   isSmallScreen.value = window.innerWidth < 768;
@@ -47,15 +47,9 @@ watch(
   () => workspacesLoading.value,
   (isLoading) => {
     if (!isLoading) {
-      if (workspacesData.value) {
-        console.log('Initial workspace data loaded, starting SSE stream...');
-        startStream();
-      } else {
-        console.log('Initial workspace data failed to load, but starting SSE stream anyway...');
-        // Start the stream even if workspace data failed to load
-        // This ensures the connection is established and we can get real-time updates
-        startStream();
-      }
+      // Start the stream regardless of whether workspace data loaded successfully
+      // This ensures the connection is established and we can get real-time updates
+      startStream();
     }
   },
   { immediate: true },
@@ -75,7 +69,7 @@ const getEventStatus = (event: GkgEvent | null): string => {
   return 'idle';
 };
 
-const eventStatus = ref(getEventStatus(lastEvent.value));
+const eventStatus = computed(() => getEventStatus(lastEvent.value));
 </script>
 
 <template>

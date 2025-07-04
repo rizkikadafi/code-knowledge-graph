@@ -1,20 +1,10 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
-import { FolderPlus, Loader2, AlertCircle, CheckCircle, X, ChevronDown } from 'lucide-vue-next';
-import type {
-  WorkspaceIndexingEvent,
-  ProjectIndexingEvent,
-  WorkspaceIndexingStarted,
-  WorkspaceIndexingCompleted,
-  WorkspaceIndexingFailed,
-  ProjectIndexingStarted,
-  ProjectIndexingCompleted,
-  ProjectIndexingFailed,
-} from '@gitlab-org/gkg';
+import { FolderPlus, AlertCircle, X } from 'lucide-vue-next';
+import type { WorkspaceIndexingEvent, ProjectIndexingEvent } from '@gitlab-org/gkg';
+import WorkspaceIndexingProgress from './WorkspaceIndexingProgress.vue';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import { useIndexWorkspace } from '@/hooks/api';
 
 const emit = defineEmits<{
@@ -63,138 +53,78 @@ const formatTime = (timestamp?: string) => {
   });
 };
 
-const getEventDisplayText = (event: WorkspaceIndexingEvent | ProjectIndexingEvent): string => {
-  if ('workspace_folder_info' in event) {
-    // Workspace event
-    const workspaceEvent = event as WorkspaceIndexingEvent;
-    switch (workspaceEvent.status) {
-      case 'Started': {
-        const startedEvent = workspaceEvent as WorkspaceIndexingStarted & { status: 'Started' };
-        return `Started indexing workspace: ${startedEvent.workspace_folder_info.workspace_folder_path}`;
-      }
-      case 'Completed': {
-        const completedEvent = workspaceEvent as WorkspaceIndexingCompleted & {
-          status: 'Completed';
-        };
-        return `Completed indexing workspace: ${completedEvent.workspace_folder_info.workspace_folder_path}`;
-      }
-      case 'Failed': {
-        const failedEvent = workspaceEvent as WorkspaceIndexingFailed & { status: 'Failed' };
-        return `Failed indexing workspace: ${failedEvent.error || 'Unknown error'}`;
-      }
+// Consolidated utility to get all event display properties
+const getEventDisplayProperties = (event: WorkspaceIndexingEvent | ProjectIndexingEvent) => {
+  const isWorkspaceEvent = 'workspace_folder_info' in event;
+  const { status } = event;
+
+  // Helper to get timestamp based on status
+  const getTimestamp = (eventData: any) => {
+    switch (status) {
+      case 'Started':
+        return eventData.started_at;
+      case 'Completed':
+        return eventData.completed_at;
+      case 'Failed':
+        return eventData.failed_at;
       default:
-        return 'Processing workspace...';
+        return new Date().toISOString();
     }
-  } else {
-    // Project event
-    const projectEvent = event as ProjectIndexingEvent;
-    switch (projectEvent.status) {
-      case 'Started': {
-        const startedEvent = projectEvent as ProjectIndexingStarted & { status: 'Started' };
-        return `Started indexing project: ${startedEvent.project_info.project_path}`;
-      }
-      case 'Completed': {
-        const completedEvent = projectEvent as ProjectIndexingCompleted & { status: 'Completed' };
-        return `Completed indexing project: ${completedEvent.project_info.project_path}`;
-      }
-      case 'Failed': {
-        const failedEvent = projectEvent as ProjectIndexingFailed & { status: 'Failed' };
-        return `Failed indexing project: ${failedEvent.error}`;
-      }
+  };
+
+  if (isWorkspaceEvent) {
+    const workspaceEvent = event as any;
+    const timestamp = getTimestamp(workspaceEvent);
+    const wsPath = workspaceEvent.workspace_folder_info?.workspace_folder_path;
+
+    let displayText = '';
+    switch (status) {
+      case 'Started':
+        displayText = `Started indexing workspace: ${wsPath}`;
+        break;
+      case 'Completed':
+        displayText = `Completed indexing workspace: ${wsPath}`;
+        break;
+      case 'Failed':
+        displayText = `Failed indexing workspace: ${workspaceEvent.error || 'Unknown error'}`;
+        break;
       default:
-        return 'Processing project...';
+        displayText = 'Processing workspace...';
     }
+
+    return { displayText, timestamp };
   }
+
+  const projectEvent = event as any;
+  const timestamp = getTimestamp(projectEvent);
+  const projectPath = projectEvent.project_info?.project_path;
+
+  let displayText = '';
+  switch (status) {
+    case 'Started':
+      displayText = `Started indexing project: ${projectPath}`;
+      break;
+    case 'Completed':
+      displayText = `Completed indexing project: ${projectPath}`;
+      break;
+    case 'Failed':
+      displayText = `Failed indexing project: ${projectEvent.error}`;
+      break;
+    default:
+      displayText = 'Processing project...';
+  }
+
+  return { displayText, timestamp };
+};
+
+// Backward compatibility helpers
+const getEventDisplayText = (event: WorkspaceIndexingEvent | ProjectIndexingEvent): string => {
+  return getEventDisplayProperties(event).displayText;
 };
 
 const getEventTimestamp = (event: WorkspaceIndexingEvent | ProjectIndexingEvent): string => {
-  if ('workspace_folder_info' in event) {
-    const workspaceEvent = event as WorkspaceIndexingEvent;
-    switch (workspaceEvent.status) {
-      case 'Started': {
-        const startedEvent = workspaceEvent as WorkspaceIndexingStarted & { status: 'Started' };
-        return startedEvent.started_at;
-      }
-      case 'Completed': {
-        const completedEvent = workspaceEvent as WorkspaceIndexingCompleted & {
-          status: 'Completed';
-        };
-        return completedEvent.completed_at;
-      }
-      case 'Failed': {
-        const failedEvent = workspaceEvent as WorkspaceIndexingFailed & { status: 'Failed' };
-        return failedEvent.failed_at;
-      }
-      default:
-        return new Date().toISOString();
-    }
-  } else {
-    const projectEvent = event as ProjectIndexingEvent;
-    switch (projectEvent.status) {
-      case 'Started': {
-        const startedEvent = projectEvent as ProjectIndexingStarted & { status: 'Started' };
-        return startedEvent.started_at;
-      }
-      case 'Completed': {
-        const completedEvent = projectEvent as ProjectIndexingCompleted & { status: 'Completed' };
-        return completedEvent.completed_at;
-      }
-      case 'Failed': {
-        const failedEvent = projectEvent as ProjectIndexingFailed & { status: 'Failed' };
-        return failedEvent.failed_at;
-      }
-      default:
-        return new Date().toISOString();
-    }
-  }
+  return getEventDisplayProperties(event).timestamp;
 };
-
-const allEventsHistory = computed(() => {
-  const events: {
-    event: WorkspaceIndexingEvent | ProjectIndexingEvent;
-    timestamp: string;
-    type: 'workspace' | 'project';
-  }[] = [];
-
-  // Add workspace events
-  workspaceEventHistory.value.forEach((event) => {
-    events.push({
-      event,
-      timestamp: getEventTimestamp(event),
-      type: 'workspace',
-    });
-  });
-
-  // Add project events
-  projectEventHistory.value.forEach((event) => {
-    events.push({
-      event,
-      timestamp: getEventTimestamp(event),
-      type: 'project',
-    });
-  });
-
-  // Sort by timestamp
-  return events.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
-});
-
-const currentEvent = computed(() => {
-  if (currentProjectEvent.value) {
-    return {
-      event: currentProjectEvent.value,
-      timestamp: getEventTimestamp(currentProjectEvent.value),
-      type: 'project' as const,
-    };
-  }
-  if (currentWorkspaceEvent.value) {
-    return {
-      event: currentWorkspaceEvent.value,
-      timestamp: getEventTimestamp(currentWorkspaceEvent.value),
-      type: 'workspace' as const,
-    };
-  }
-  return null;
-});
 </script>
 
 <template>
@@ -257,90 +187,16 @@ const currentEvent = computed(() => {
     </div>
 
     <!-- Progress Section with VS Code styling - More Compact -->
-    <Collapsible v-if="hasProgress" :open="isIndexing">
-      <CollapsibleContent>
-        <div class="border-t border-border">
-          <!-- Progress Header -->
-          <div class="flex items-center justify-between px-2 py-1.5 bg-muted/20">
-            <div class="flex items-center gap-1.5">
-              <ChevronDown class="h-3 w-3 text-muted-foreground" />
-              <span class="text-xs font-medium text-foreground">Indexing Progress</span>
-            </div>
-            <div class="flex items-center gap-1">
-              <div v-if="isIndexing" class="flex items-center gap-1 text-xs text-muted-foreground">
-                <Loader2 class="h-3 w-3 animate-spin" />
-                <span class="hidden sm:inline">Live</span>
-              </div>
-              <Badge v-else variant="outline" class="text-xs h-4 px-1 bg-background">
-                <CheckCircle class="h-2 w-2 mr-0.5" />
-                Complete
-              </Badge>
-            </div>
-          </div>
-
-          <!-- Current Progress -->
-          <div v-if="currentEvent" class="mx-2 mb-2 bg-background border border-border rounded-sm">
-            <div class="p-2 space-y-1">
-              <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-1">
-                  <span class="text-xs font-medium text-foreground capitalize">
-                    {{ currentEvent.type }}
-                  </span>
-                  <Badge
-                    :variant="currentEvent.event.status === 'Failed' ? 'destructive' : 'secondary'"
-                    class="text-xs h-3 px-1"
-                  >
-                    {{ currentEvent.event.status }}
-                  </Badge>
-                </div>
-                <span class="text-xs text-muted-foreground flex-shrink-0 font-mono">
-                  {{ formatTime(currentEvent.timestamp) }}
-                </span>
-              </div>
-              <p class="text-xs text-muted-foreground break-words font-mono">
-                {{ getEventDisplayText(currentEvent.event) }}
-              </p>
-            </div>
-          </div>
-
-          <!-- Progress History -->
-          <div v-if="allEventsHistory.length > 1" class="px-2 pb-2 space-y-1.5">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-medium text-foreground">Event History</span>
-              <span class="text-xs text-muted-foreground">
-                {{ allEventsHistory.length - 1 }} events
-              </span>
-            </div>
-            <div class="max-h-16 overflow-y-auto space-y-1 pr-1">
-              <div
-                v-for="(item, index) in allEventsHistory.slice(0, -1)"
-                :key="index"
-                class="bg-background border border-border rounded-sm p-1.5"
-              >
-                <div class="flex justify-between items-start gap-2">
-                  <div class="flex items-center gap-1 min-w-0">
-                    <span class="text-xs text-muted-foreground capitalize">
-                      {{ item.type }}
-                    </span>
-                    <Badge
-                      :variant="item.event.status === 'Failed' ? 'destructive' : 'secondary'"
-                      class="text-xs h-3 px-1"
-                    >
-                      {{ item.event.status }}
-                    </Badge>
-                  </div>
-                  <span class="text-xs text-muted-foreground/70 flex-shrink-0 font-mono">
-                    {{ formatTime(item.timestamp) }}
-                  </span>
-                </div>
-                <p class="text-xs text-muted-foreground break-words font-mono mt-0.5">
-                  {{ getEventDisplayText(item.event) }}
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </CollapsibleContent>
-    </Collapsible>
+    <WorkspaceIndexingProgress
+      v-if="hasProgress"
+      :is-indexing="isIndexing"
+      :current-workspace-event="currentWorkspaceEvent"
+      :current-project-event="currentProjectEvent"
+      :workspace-event-history="workspaceEventHistory"
+      :project-event-history="projectEventHistory"
+      :get-event-display-text="getEventDisplayText"
+      :get-event-timestamp="getEventTimestamp"
+      :format-time="formatTime"
+    />
   </div>
 </template>

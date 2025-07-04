@@ -37,15 +37,6 @@ export const useDeleteWorkspace = () => {
   });
 };
 
-export const useHealth = () => {
-  return useQuery({
-    queryKey: ['health'],
-    queryFn: () => apiClient.getHealth(),
-    refetchInterval: 30 * 1000, // 30 seconds
-    retry: 1,
-  });
-};
-
 export const useIndexWorkspace = () => {
   const queryClient = useQueryClient();
   const isIndexing = ref(false);
@@ -128,9 +119,15 @@ export const useWorkspaceStream = () => {
           console.log('SSE stream connected');
         },
         onEvent: (event) => {
+          // note - connection_established is a special event that is not a GkgEvent
+          // it is not a part of the bindings
+          if ((event?.type as string) === 'connection-established') {
+            return;
+          }
+
           lastEvent.value = event;
 
-          // Only invalidate queries for workspace/project events, not connection events
+          // Only invalidate queries for workspace/project events
           if (event.type === 'WorkspaceIndexing' || event.type === 'ProjectIndexing') {
             // eslint-disable-next-line no-void
             void queryClient.invalidateQueries({ queryKey: ['workspaces'] });

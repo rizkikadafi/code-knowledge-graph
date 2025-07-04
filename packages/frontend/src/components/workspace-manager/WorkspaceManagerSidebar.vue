@@ -14,7 +14,6 @@ const { data: workspacesData, isLoading, error, refetch } = useWorkspaces();
 const isIndexerOpen = ref(false);
 
 const workspaces = computed((): WorkspaceListSuccessResponse['workspaces'] => {
-  console.log('workspacesData', workspacesData.value);
   if (workspacesData.value?.workspaces && Array.isArray(workspacesData.value.workspaces)) {
     return workspacesData.value.workspaces.filter(
       (workspace) =>

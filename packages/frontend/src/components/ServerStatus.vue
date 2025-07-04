@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useServerInfo, useHealth } from '@/hooks/api';
+import { useServerInfo } from '@/hooks/api';
 import { Button } from '@/components/ui/button';
 
 const {
@@ -9,39 +9,19 @@ const {
   error: serverError,
   refetch: refetchServer,
 } = useServerInfo();
-const {
-  data: health,
-  isLoading: healthLoading,
-  error: healthError,
-  refetch: refetchHealth,
-} = useHealth();
 
-const isLoading = computed(() => serverLoading.value || healthLoading.value);
-const hasError = computed(() => serverError.value || healthError.value);
+const isLoading = computed(() => serverLoading.value);
+const hasError = computed(() => serverError.value);
 
-const healthStatus = computed(() => {
-  if (healthError.value) return 'error';
-  if (health.value?.status === 'healthy') return 'healthy';
-  if (health.value?.status === 'unhealthy') return 'unhealthy';
-  return 'unknown';
-});
-
-const statusColor = computed(() => {
-  switch (healthStatus.value) {
-    case 'healthy':
-      return 'text-green-600';
-    case 'unhealthy':
-      return 'text-red-600';
-    case 'error':
-      return 'text-red-600';
-    default:
-      return 'text-gray-600';
-  }
+const statusColorAndText = computed(() => {
+  if (hasError.value) return { color: 'text-red-600', text: 'Error' };
+  if (isLoading.value) return { color: 'text-gray-600', text: 'Loading' };
+  if (serverInfo.value) return { color: 'text-green-600', text: 'Healthy' };
+  return { color: 'text-gray-600', text: 'Unknown' };
 });
 
 const handleRefresh = () => {
   refetchServer();
-  refetchHealth();
 };
 </script>
 
@@ -66,15 +46,8 @@ const handleRefresh = () => {
 
       <div class="flex justify-between text-sm">
         <span class="font-medium">Health:</span>
-        <span :class="statusColor">
-          {{ healthStatus }}
-        </span>
-      </div>
-
-      <div v-if="health?.timestamp" class="flex justify-between text-sm">
-        <span class="font-medium">Last Check:</span>
-        <span class="text-gray-600">
-          {{ new Date(health.timestamp).toLocaleTimeString() }}
+        <span :class="statusColorAndText.color">
+          {{ statusColorAndText.text }}
         </span>
       </div>
     </div>

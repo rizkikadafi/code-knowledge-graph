@@ -36,7 +36,7 @@ const formatPath = (path: string) => {
 };
 
 const formatDate = (dateString: string | null) => {
-  if (!dateString) return 'Never';
+  if (!dateString) return '';
   return new Date(dateString).toLocaleDateString();
 };
 

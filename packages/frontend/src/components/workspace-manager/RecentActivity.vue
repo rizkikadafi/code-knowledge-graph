@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { Play, CheckCircle, XCircle, FileText } from 'lucide-vue-next';
 import type {
   GkgEvent,
+  WorkspaceIndexingEvent,
+  ProjectIndexingEvent,
   WorkspaceIndexingStarted,
-  WorkspaceIndexingCompleted,
-  WorkspaceIndexingFailed,
   ProjectIndexingStarted,
+  WorkspaceIndexingCompleted,
   ProjectIndexingCompleted,
+  WorkspaceIndexingFailed,
   ProjectIndexingFailed,
 } from '@gitlab-org/gkg';
+import RecentActivityItem from './RecentActivityItem.vue';
 
 interface Props {
   lastEvent: GkgEvent | null;
@@ -33,76 +36,83 @@ watch(
   },
 );
 
-// Helper function to format event for display
-const formatEventForDisplay = (event: GkgEvent) => {
-  let timestamp = '';
-  let description = '';
-  let status = '';
-  let type = '';
-
-  if (event.type === 'WorkspaceIndexing') {
-    const { payload } = event;
-    const workspacePath =
-      payload.workspace_folder_info?.workspace_folder_path || 'Unknown workspace';
-    const workspaceName = workspacePath.split('/').pop() || workspacePath;
-    description = `Workspace "${workspaceName}"`;
-    status = payload.status;
-    type = 'workspace';
-
-    // Get timestamp from the event payload based on status
-    let eventTime = '';
-    if (payload.status === 'Started') {
-      eventTime = (payload as WorkspaceIndexingStarted).started_at;
-    } else if (payload.status === 'Completed') {
-      eventTime = (payload as WorkspaceIndexingCompleted).completed_at;
-    } else if (payload.status === 'Failed') {
-      eventTime = (payload as WorkspaceIndexingFailed).failed_at;
-    }
-
-    if (eventTime) {
-      timestamp = new Date(eventTime).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-      });
-    }
-  } else if (event.type === 'ProjectIndexing') {
-    const { payload } = event;
-    const projectPath = payload.project_info?.project_path || 'Unknown project';
-    const projectName = projectPath.split('/').pop() || projectPath;
-    description = `Project "${projectName}"`;
-    status = payload.status;
-    type = 'project';
-
-    // Get timestamp from the event payload based on status
-    let eventTime = '';
-    if (payload.status === 'Started') {
-      eventTime = (payload as ProjectIndexingStarted).started_at;
-    } else if (payload.status === 'Completed') {
-      eventTime = (payload as ProjectIndexingCompleted).completed_at;
-    } else if (payload.status === 'Failed') {
-      eventTime = (payload as ProjectIndexingFailed).failed_at;
-    }
-
-    if (eventTime) {
-      timestamp = new Date(eventTime).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-      });
-    }
+// Helper function to extract timestamp from event payload
+const getEventTimestamp = (
+  payload: WorkspaceIndexingEvent | ProjectIndexingEvent,
+  status: string,
+): string => {
+  if (status === 'Started') {
+    const startedEvent = payload as WorkspaceIndexingStarted | ProjectIndexingStarted;
+    return startedEvent.started_at;
+  }
+  if (status === 'Completed') {
+    const completedEvent = payload as WorkspaceIndexingCompleted | ProjectIndexingCompleted;
+    return completedEvent.completed_at;
+  }
+  if (status === 'Failed') {
+    const failedEvent = payload as WorkspaceIndexingFailed | ProjectIndexingFailed;
+    return failedEvent.failed_at;
   }
 
-  // Fallback to current time if no timestamp available
+  return '';
+};
+
+// Helper function to format timestamp
+const formatTimestamp = (timestamp: string): string => {
   if (!timestamp) {
-    timestamp = new Date().toLocaleTimeString([], {
+    return new Date().toLocaleTimeString([], {
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',
     });
   }
 
-  return { timestamp, description, status, type };
+  return new Date(timestamp).toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+};
+
+// Helper function to format event for display
+const formatEventForDisplay = (event: GkgEvent) => {
+  console.log('event', event);
+  const { payload, type } = event;
+  const { status } = payload;
+  const eventTime = getEventTimestamp(payload, status);
+  const timestamp = formatTimestamp(eventTime);
+
+  if (type === 'WorkspaceIndexing') {
+    const workspacePayload = payload as WorkspaceIndexingEvent;
+    const workspacePath =
+      workspacePayload.workspace_folder_info?.workspace_folder_path || 'Unknown workspace';
+    const workspaceName = workspacePath.split('/').pop() || workspacePath;
+    return {
+      timestamp,
+      description: `Workspace "${workspaceName}"`,
+      status,
+      type: 'workspace',
+    };
+  }
+
+  if (type === 'ProjectIndexing') {
+    const projectPayload = payload as ProjectIndexingEvent;
+    const projectPath = projectPayload.project_info?.project_path || 'Unknown project';
+    const projectName = projectPath.split('/').pop() || projectPath;
+    return {
+      timestamp,
+      description: `Project "${projectName}"`,
+      status,
+      type: 'project',
+    };
+  }
+
+  return {
+    timestamp,
+    description: 'Unknown event',
+    status,
+    type: 'unknown',
+  };
 };
 
 // Helper function to get status color
@@ -132,6 +142,19 @@ const getStatusIcon = (status: string) => {
       return FileText;
   }
 };
+
+// Pre-computed formatted events to avoid expensive calculations in template
+const formattedRecentEvents = computed(() => {
+  return recentEvents.value.map((event) => {
+    const formatted = formatEventForDisplay(event);
+    return {
+      event,
+      ...formatted,
+      statusIcon: getStatusIcon(formatted.status),
+      statusColor: getStatusColor(formatted.status),
+    };
+  });
+});
 </script>
 
 <template>
@@ -144,81 +167,11 @@ const getStatusIcon = (status: string) => {
     </div>
 
     <div class="space-y-2">
-      <div
-        v-for="(event, index) in recentEvents"
-        :key="`${event.type}-${index}`"
-        class="p-3 border border-border bg-card rounded-sm hover:bg-muted/30 transition-colors"
-      >
-        <div class="flex items-start gap-3">
-          <!-- Event Icon and Type -->
-          <div class="flex items-center gap-2 min-w-0 flex-1">
-            <div class="flex items-center gap-1.5">
-              <component
-                :is="getStatusIcon(formatEventForDisplay(event).status)"
-                class="h-3 w-3"
-                :class="getStatusColor(formatEventForDisplay(event).status)"
-              />
-              <span class="text-xs font-medium text-foreground capitalize">
-                {{ formatEventForDisplay(event).type }}
-              </span>
-            </div>
-
-            <!-- Event Description -->
-            <div class="min-w-0 flex-1">
-              <p class="text-xs text-foreground truncate">
-                {{ formatEventForDisplay(event).description }}
-              </p>
-            </div>
-          </div>
-
-          <!-- Status and Timestamp -->
-          <div class="flex items-center gap-2 flex-shrink-0">
-            <span
-              class="text-xs font-medium capitalize"
-              :class="getStatusColor(formatEventForDisplay(event).status)"
-            >
-              {{ formatEventForDisplay(event).status }}
-            </span>
-            <span class="text-xs text-muted-foreground font-mono">
-              {{ formatEventForDisplay(event).timestamp }}
-            </span>
-          </div>
-        </div>
-
-        <!-- Additional Event Details -->
-        <div
-          v-if="event.type === 'WorkspaceIndexing' && event.payload.status === 'Started'"
-          class="mt-2 pl-6"
-        >
-          <div class="text-xs text-muted-foreground">
-            <span class="font-medium">Projects to process:</span>
-            {{ (event.payload as WorkspaceIndexingStarted).projects_to_process?.length || 0 }}
-          </div>
-        </div>
-
-        <div
-          v-if="event.type === 'WorkspaceIndexing' && event.payload.status === 'Completed'"
-          class="mt-2 pl-6"
-        >
-          <div class="text-xs text-muted-foreground">
-            <span class="font-medium">Projects indexed:</span>
-            {{ (event.payload as WorkspaceIndexingCompleted).projects_indexed?.length || 0 }}
-          </div>
-        </div>
-
-        <div v-if="event.payload.status === 'Failed'" class="mt-2 pl-6">
-          <div
-            class="text-xs text-red-600 bg-red-50 dark:bg-red-950/20 p-2 rounded border border-red-200 dark:border-red-800"
-          >
-            <span class="font-medium">Error:</span>
-            {{
-              event.type === 'WorkspaceIndexing'
-                ? (event.payload as WorkspaceIndexingFailed).error
-                : (event.payload as ProjectIndexingFailed).error || 'Unknown error'
-            }}
-          </div>
-        </div>
-      </div>
+      <RecentActivityItem
+        v-for="(formattedEvent, index) in formattedRecentEvents"
+        :key="`${formattedEvent.event.type}-${index}`"
+        :formatted-event="formattedEvent"
+      />
     </div>
   </div>
 </template>

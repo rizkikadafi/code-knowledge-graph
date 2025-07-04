@@ -37,8 +37,8 @@ const formatPath = (path: string) => {
 <template>
   <div class="space-y-0.5">
     <div
-      v-for="workspace in processedWorkspaces"
-      :key="workspace.workspace_info?.workspace_folder_path || `workspace-${Math.random()}`"
+      v-for="(workspace, index) in processedWorkspaces"
+      :key="workspace.workspace_info?.workspace_folder_path || `workspace-${index}`"
     >
       <!-- Multi-Project Workspace -->
       <Collapsible v-if="!workspace.isSingleProject" v-slot="{ open }" :default-open="true">
@@ -62,8 +62,8 @@ const formatPath = (path: string) => {
         <CollapsibleContent>
           <div class="mt-1 ml-4 space-y-0.5 border-l-2 border-muted-foreground/20 pl-2">
             <ProjectItem
-              v-for="project in workspace.projects || []"
-              :key="project?.project_hash || `project-${Math.random()}`"
+              v-for="(project, projectIndex) in workspace.projects || []"
+              :key="project?.project_hash || `project-${index}-${projectIndex}`"
               :project="project"
               :workspace-path="workspace.workspace_info?.workspace_folder_path || 'Unknown path'"
               @refresh="emit('refresh')"
