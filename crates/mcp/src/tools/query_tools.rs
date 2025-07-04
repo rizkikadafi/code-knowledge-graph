@@ -190,8 +190,8 @@ mod tests {
         );
 
         Query {
-            name: "Test Query",
-            slug: "test_query",
+            name: "test_query",
+            slug: "Test Query",
             description: "A test query for testing purposes",
             query: "MATCH (n) WHERE n.fqn = $fqn RETURN n LIMIT $limit",
             parameters,
