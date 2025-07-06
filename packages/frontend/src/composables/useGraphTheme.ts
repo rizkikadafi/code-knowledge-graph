@@ -18,7 +18,6 @@ export interface GraphTheme {
 
 export const useGraphTheme = () => {
   const colorMode = useColorMode();
-
   const isDark = computed(() => colorMode.value === 'dark');
 
   const themeColors: Record<'dark' | 'light', GraphTheme> = {

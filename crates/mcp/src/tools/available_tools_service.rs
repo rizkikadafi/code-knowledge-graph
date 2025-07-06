@@ -41,6 +41,20 @@ impl AvailableToolsService {
             workspace_manager.clone(),
         );
 
+        add_query_tool(
+            &mut tools,
+            QueryLibrary::get_initial_project_graph_query(),
+            query_service.clone(),
+            workspace_manager.clone(),
+        );
+
+        add_query_tool(
+            &mut tools,
+            QueryLibrary::get_node_neighbors_query(),
+            query_service.clone(),
+            workspace_manager.clone(),
+        );
+
         Self { tools }
     }
 
