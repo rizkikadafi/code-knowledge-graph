@@ -98,7 +98,6 @@ const handleEdgeLeave = () => {
 
 const initializeGraphWithData = async () => {
   if (!initialGraphData.value) return;
-
   await initializeGraph(initialGraphData.value, {
     onNodeHover: handleNodeHover,
     onNodeLeave: handleNodeLeave,
@@ -196,7 +195,6 @@ onUnmounted(() => clearGraph());
     :y="nodeTooltip.y"
     :visible="nodeTooltip.visible"
   />
-
   <EdgeTooltip
     :relationship="edgeTooltip.relationship"
     :source-node="edgeTooltip.sourceNode"

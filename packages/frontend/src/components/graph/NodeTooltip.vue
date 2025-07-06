@@ -17,7 +17,6 @@ const props = defineProps<Props>();
 
 const nodeIcon = computed(() => {
   if (!props.node) return null;
-
   switch (props.node.node_type) {
     case 'DirectoryNode':
       return Folder;
@@ -32,7 +31,6 @@ const nodeIcon = computed(() => {
 
 const nodeColor = computed(() => {
   if (!props.node) return 'bg-muted';
-
   switch (props.node.node_type) {
     case 'DirectoryNode':
       return 'bg-amber-500';
@@ -84,7 +82,6 @@ const shouldFlipTooltip = computed(() => {
             </Badge>
           </CardTitle>
         </CardHeader>
-
         <CardContent class="pt-0 space-y-3">
           <!-- Directory Node Info -->
           <div v-if="node.node_type === 'DirectoryNode'" class="space-y-2">

@@ -45,7 +45,6 @@ const getNodeColor = (nodeType: string) => {
 
 const relationshipTypeDisplay = computed(() => {
   if (!props.relationship) return '';
-
   switch (props.relationship.relationship_type) {
     case 'DIRECTORY_RELATIONSHIPS':
       return 'Directory Contains';
@@ -60,7 +59,6 @@ const relationshipTypeDisplay = computed(() => {
 
 const relationshipColor = computed(() => {
   if (!props.relationship) return 'bg-muted';
-
   switch (props.relationship.relationship_type) {
     case 'DIRECTORY_RELATIONSHIPS':
       return 'bg-amber-500';

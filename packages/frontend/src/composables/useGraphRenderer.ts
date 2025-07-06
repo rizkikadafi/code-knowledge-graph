@@ -279,7 +279,6 @@ export const useGraphRenderer = () => {
 
   const getRelationship = (edgeId: string) => {
     if (!sigmaInstance || !graphData) return null;
-
     const edgeData = sigmaInstance.getGraph().getEdgeAttributes(edgeId);
     return edgeData.relationshipData || null;
   };
