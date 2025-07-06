@@ -174,7 +174,7 @@ impl QueryLibrary {
     pub fn get_initial_project_graph_query() -> Query {
         Query {
             name: "initial_project_graph",
-            description: "Get the initial graph of a project, including nodes and relationships.",
+            description: "Get the initial graph of a project, including nodes and relationships. Used in the KG panel explorer.",
             query: r#"
                 MATCH (n:DirectoryNode)-[r:DIRECTORY_RELATIONSHIPS]-(m:DirectoryNode)
                 RETURN 
@@ -190,7 +190,7 @@ impl QueryLibrary {
                     '' as target_fqn,
                     'DIRECTORY_RELATIONSHIPS' as relationship_type,
                     id(r) as relationship_id
-                LIMIT 50
+                LIMIT $limit
                 UNION
                 MATCH (f:FileNode)-[r:FILE_RELATIONSHIPS]-(d:DefinitionNode)
                 RETURN 
@@ -206,7 +206,7 @@ impl QueryLibrary {
                     d.fqn as target_fqn,
                     'FILE_RELATIONSHIPS' as relationship_type,
                     id(r) as relationship_id
-                LIMIT 200
+                LIMIT $limit
                 UNION
                 MATCH (d1:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]-(d2:DefinitionNode)
                 RETURN 
@@ -222,9 +222,16 @@ impl QueryLibrary {
                     d2.fqn as target_fqn,
                     'DEFINITION_RELATIONSHIPS' as relationship_type,
                     id(r) as relationship_id
-                LIMIT 250
+                LIMIT $limit
             "#,
-            parameters: HashMap::new(),
+            parameters: HashMap::from([
+                ("limit", QueryParameter {
+                    name: "limit",
+                    description: "The maximum number of nodes and relationships to return.",
+                    required: false,
+                    definition: QueryParameterDefinition::Int(None),
+                }),
+            ]),
             result: HashMap::from([
                 ("source_id", STRING_MAPPER),
                 ("source_type", STRING_MAPPER),

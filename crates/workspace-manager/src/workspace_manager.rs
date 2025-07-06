@@ -343,18 +343,9 @@ impl WorkspaceManager {
         workspace_folder_path: &str,
         project_path: &str,
     ) -> Option<ProjectInfo> {
-        println!("workspace folder path: {workspace_folder_path}");
-        println!("project path: {project_path}");
         let workspace_metadata = self
             .state_service
             .get_workspace_folder(workspace_folder_path)?;
-
-        println!("workspace metadata: {workspace_metadata:?}");
-        println!(
-            "project metadata: {:?}",
-            workspace_metadata.get_project(project_path)
-        );
-
         let project_metadata = workspace_metadata.get_project(project_path)?;
 
         let _ = self.ensure_workspace_loaded(workspace_folder_path);

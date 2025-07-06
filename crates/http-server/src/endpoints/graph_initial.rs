@@ -2,15 +2,17 @@ use crate::AppState;
 use crate::contract::{EmptyRequest, EndpointConfigTypes};
 use crate::define_endpoint;
 use crate::endpoints::shared::StatusResponse;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json};
 use database::querying::{
     QueryLibrary, QueryResult, QueryResultRow, QueryingService, service::DatabaseQueryingService,
 };
+use event_bus::types::project_info::{TSProjectInfo, to_ts_project_info};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
+use tracing::info;
 use ts_rs::TS;
 use urlencoding;
 
@@ -21,15 +23,21 @@ pub struct GraphInitialPathRequest {
     pub project_path: String,
 }
 
-#[derive(Serialize, Deserialize, TS, Default)]
+#[derive(Deserialize, Serialize, TS, Default, Clone)]
+#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
+pub struct GraphInitialQueryRequest {
+    pub limit: Option<i64>,
+}
+
+#[derive(Serialize, Deserialize, TS, Default, Debug)]
 #[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct GraphInitialSuccessResponse {
     pub nodes: Vec<GraphNode>,
     pub relationships: Vec<GraphRelationship>,
-    pub project_info: ProjectInfo,
+    pub project_info: TSProjectInfo,
 }
 
-#[derive(Serialize, Deserialize, TS, Default)]
+#[derive(Serialize, Deserialize, TS, Default, Debug)]
 #[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct GraphNode {
     pub id: String,
@@ -39,7 +47,7 @@ pub struct GraphNode {
     pub properties: HashMap<String, serde_json::Value>,
 }
 
-#[derive(Serialize, Deserialize, TS, Default)]
+#[derive(Serialize, Deserialize, TS, Default, Debug)]
 #[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct GraphRelationship {
     pub id: String,
@@ -50,15 +58,7 @@ pub struct GraphRelationship {
     pub properties: HashMap<String, serde_json::Value>,
 }
 
-#[derive(Serialize, Deserialize, TS, Default)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
-pub struct ProjectInfo {
-    pub name: String,
-    pub path: String,
-    pub repository_name: String,
-}
-
-#[derive(Serialize, Deserialize, TS, Default)]
+#[derive(Serialize, Deserialize, TS, Default, Debug)]
 #[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct GraphInitialResponses {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -76,7 +76,7 @@ pub struct GraphInitialEndpointConfig;
 impl EndpointConfigTypes for GraphInitialEndpointConfig {
     type PathRequest = GraphInitialPathRequest;
     type BodyRequest = EmptyRequest;
-    type QueryRequest = EmptyRequest;
+    type QueryRequest = GraphInitialQueryRequest;
     type Response = GraphInitialResponses;
 }
 
@@ -94,7 +94,7 @@ impl GraphInitialEndpoint {
     pub fn create_success_response(
         nodes: Vec<GraphNode>,
         relationships: Vec<GraphRelationship>,
-        project_info: ProjectInfo,
+        project_info: TSProjectInfo,
     ) -> GraphInitialSuccessResponse {
         GraphInitialSuccessResponse {
             nodes,
@@ -134,13 +134,14 @@ macro_rules! decode_url_param {
 pub async fn graph_initial_handler(
     State(state): State<AppState>,
     Path(path_params): Path<GraphInitialPathRequest>,
+    Query(query_params): Query<GraphInitialQueryRequest>,
 ) -> impl IntoResponse {
-    // URL decode parameters
     let input_project_path = decode_url_param!(&path_params.project_path, "project_path");
     let input_workspace_folder_path =
         decode_url_param!(&path_params.workspace_folder_path, "workspace_folder_path");
 
-    // Validate request
+    let limit = query_params.limit.unwrap_or(500);
+
     if input_project_path.trim().is_empty() {
         return (
             StatusCode::BAD_REQUEST,
@@ -154,7 +155,6 @@ pub async fn graph_initial_handler(
             .into_response();
     }
 
-    println!("Getting project info for {input_workspace_folder_path} {input_project_path}");
     let project_info = match state
         .workspace_manager
         .get_project_info(&input_workspace_folder_path, &input_project_path)
@@ -174,33 +174,37 @@ pub async fn graph_initial_handler(
         }
     };
 
-    // Get the query from the library
     let query = QueryLibrary::get_initial_project_graph_query();
 
-    // Prepare query parameters (none needed for this query)
-    let query_params = serde_json::Map::new();
+    let mut query_params = serde_json::Map::new();
+    query_params.insert("limit".to_string(), serde_json::Value::Number(limit.into()));
 
-    // Create query service
     let query_service = DatabaseQueryingService::new(Arc::clone(&state.database));
 
-    // Execute the query to get initial graph structure: directories, files, and definitions
-    let mut query_result =
-        match query_service.execute_query(project_info.database_path, query.query, query_params) {
-            Ok(result) => result,
-            Err(e) => {
-                tracing::error!("Failed to execute initial graph query: {}", e);
-                return (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(GraphInitialResponses {
-                        internal_server_error: Some(GraphInitialEndpoint::create_error_response(
-                            format!("Failed to execute graph query: {e}"),
-                        )),
-                        ..Default::default()
-                    }),
-                )
-                    .into_response();
-            }
-        };
+    info!(
+        "Executing initial graph query for project {} and workspace folder {}, query params: {:?}",
+        project_info.project_path, input_workspace_folder_path, query_params
+    );
+    let mut query_result = match query_service.execute_query(
+        project_info.database_path.clone(),
+        query.query,
+        query_params,
+    ) {
+        Ok(result) => result,
+        Err(e) => {
+            tracing::error!("Failed to execute initial graph query: {}", e);
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(GraphInitialResponses {
+                    internal_server_error: Some(GraphInitialEndpoint::create_error_response(
+                        format!("Failed to execute graph query: {e}"),
+                    )),
+                    ..Default::default()
+                }),
+            )
+                .into_response();
+        }
+    };
 
     // Convert query result to graph format using structured result mappers
     let graph_data = match convert_query_result_to_graph(&mut query_result) {
@@ -220,33 +224,20 @@ pub async fn graph_initial_handler(
         }
     };
 
-    // Extract repository name from project path (last directory name)
-    let repository_name = std::path::Path::new(&input_project_path)
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("Unknown")
-        .to_string();
-
-    let project_info = ProjectInfo {
-        name: repository_name.clone(),
-        path: input_project_path.clone(),
-        repository_name,
-    };
-
     (
         StatusCode::OK,
-        Json(GraphInitialResponses {
-            ok: Some(GraphInitialEndpoint::create_success_response(
+        Json({
+            Some(GraphInitialEndpoint::create_success_response(
                 graph_data.0,
                 graph_data.1,
-                project_info,
-            )),
-            ..Default::default()
+                to_ts_project_info(&project_info),
+            ))
         }),
     )
         .into_response()
 }
 
+// TODO: migrate this to a type safe query library
 fn convert_query_result_to_graph(
     query_result: &mut Box<dyn QueryResult>,
 ) -> Result<(Vec<GraphNode>, Vec<GraphRelationship>), Box<dyn std::error::Error>> {
@@ -255,7 +246,6 @@ fn convert_query_result_to_graph(
     let mut node_ids = std::collections::HashSet::new();
     let mut relationship_ids = std::collections::HashSet::new();
 
-    // Process query result row by row for better memory efficiency
     while let Some(row) = query_result.next() {
         process_graph_row(
             row,
@@ -469,44 +459,48 @@ mod tests {
             .await;
 
         // Parse the response
-        let body: GraphInitialResponses = response.json();
+        let body = response.json::<GraphInitialSuccessResponse>();
 
         // Should be successful
-        assert!(body.ok.is_some(), "Response should be successful");
-        let success_response = body.ok.unwrap();
+        assert!(
+            response.status_code() == StatusCode::OK,
+            "response should be successful, status: {:?}, body: {:?}",
+            response.status_code(),
+            body
+        );
 
         // Verify project info
-        assert_eq!(success_response.project_info.path, *project_path);
-        assert!(!success_response.project_info.repository_name.is_empty());
+        assert_eq!(body.project_info.project_path, *project_path);
+        assert!(!body.project_info.project_hash.is_empty());
 
-        assert!(!success_response.nodes.is_empty(), "Should have nodes");
+        assert!(!body.nodes.is_empty(), "Should have nodes");
 
         // Verify we have expected node types from the fixtures
-        let directory_nodes: Vec<_> = success_response
+        let directory_nodes: Vec<_> = body
             .nodes
             .iter()
             .filter(|n| n.node_type == "DirectoryNode")
             .collect();
-        let file_nodes: Vec<_> = success_response
+        let file_nodes: Vec<_> = body
             .nodes
             .iter()
             .filter(|n| n.node_type == "FileNode")
             .collect();
         // We should have at least some data (files and/or directories)
-        assert!(!success_response.nodes.is_empty(), "Should have some nodes");
+        assert!(!body.nodes.is_empty(), "Should have some nodes");
         assert!(
             !file_nodes.is_empty() || !directory_nodes.is_empty(),
             "Should have files or directories"
         );
 
         // Print some sample nodes for verification
-        for (i, node) in success_response.nodes.iter().take(10).enumerate() {
+        for (i, node) in body.nodes.iter().take(10).enumerate() {
             println!("  [{}] {} ({}): {}", i, node.node_type, node.id, node.label);
         }
 
         // Print some sample relationships
         println!("\nSample relationships:");
-        for (i, rel) in success_response.relationships.iter().take(5).enumerate() {
+        for (i, rel) in body.relationships.iter().take(5).enumerate() {
             println!(
                 "  [{}] {} -> {} ({})",
                 i, rel.source, rel.target, rel.relationship_type
