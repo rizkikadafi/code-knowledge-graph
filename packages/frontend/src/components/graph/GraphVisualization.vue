@@ -6,7 +6,7 @@ import Sigma from 'sigma';
 import Graph from 'graphology';
 import { circular } from 'graphology-layout';
 import { Network } from 'lucide-vue-next';
-import type { GraphInitialSuccessResponse, GraphInitialBodyRequest } from './types';
+import type { GraphInitialSuccessResponse, GraphInitialQueryRequest, TypedGraphNode } from '@gitlab-org/gkg';
 import GraphControls from './GraphControls.vue';
 import GraphLegend from './GraphLegend.vue';
 import GraphStateOverlay from './GraphStateOverlay.vue';
@@ -14,7 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 
 interface Props {
   projectPath: string;
-  repositoryName: string;
+  workspaceFolderPath: string;
 }
 
 const props = defineProps<Props>();
@@ -60,23 +60,27 @@ const themeColors = {
 const currentTheme = computed(() => (isDark.value ? themeColors.dark : themeColors.light));
 
 const fetchGraphData = async (): Promise<GraphInitialSuccessResponse> => {
-  const requestBody: GraphInitialBodyRequest = {
-    project_path: props.projectPath,
-    repository_name: props.repositoryName,
-    limit: 500,
+  const queryParams: GraphInitialQueryRequest = {
+    directory_limit: 20,
+    file_limit: 100,
+    definition_limit: 500,
   };
-  const response = await fetch('/api/graph/initial', {
-    method: 'POST',
+  
+  const url = new URL(`/api/graph/initial/${encodeURIComponent(props.workspaceFolderPath)}/${encodeURIComponent(props.projectPath)}`, window.location.origin);
+  if (queryParams.directory_limit !== null) url.searchParams.set('directory_limit', queryParams.directory_limit.toString());
+  if (queryParams.file_limit !== null) url.searchParams.set('file_limit', queryParams.file_limit.toString());
+  if (queryParams.definition_limit !== null) url.searchParams.set('definition_limit', queryParams.definition_limit.toString());
+  
+  const response = await fetch(url, {
+    method: 'GET',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(requestBody),
   });
   if (!response.ok) {
     const errorBody = await response.text();
     throw new Error(`Failed to fetch graph data: ${response.statusText} - ${errorBody}`);
   }
   const result = await response.json();
-  if (result.ok) return result.ok;
-  throw new Error(`Unknown error occurred: ${JSON.stringify(result)}`);
+  return result;
 };
 
 const {
@@ -85,9 +89,9 @@ const {
   error: queryError,
   refetch,
 } = useQuery({
-  queryKey: ['graph-initial', props.projectPath, props.repositoryName],
+  queryKey: ['graph-initial', props.projectPath, props.workspaceFolderPath],
   queryFn: fetchGraphData,
-  enabled: computed(() => Boolean(props.projectPath) && Boolean(props.repositoryName)),
+  enabled: computed(() => Boolean(props.projectPath) && Boolean(props.workspaceFolderPath)),
 });
 
 const hasData = computed(() => initialGraphData.value && initialGraphData.value.nodes.length > 0);
@@ -130,7 +134,7 @@ const initializeGraph = async () => {
   await nextTick();
 
   const graph = new Graph({ multi: false, allowSelfLoops: false });
-  initialGraphData.value.nodes.forEach((node) => {
+  initialGraphData.value.nodes.forEach((node: TypedGraphNode) => {
     graph.addNode(node.id, {
       label: node.label,
       size: getNodeSize(node.node_type),
@@ -335,7 +339,7 @@ onUnmounted(() => clearGraph());
             Project Graph
           </CardTitle>
           <CardDescription class="mt-1">
-            Interactive visualization of {{ repositoryName }}
+            Interactive visualization of {{ props.projectPath }} in {{ props.workspaceFolderPath }}
           </CardDescription>
         </div>
         <GraphControls

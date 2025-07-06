@@ -129,7 +129,7 @@ watch(
       <GraphVisualization
         :key="currentProject.projectPath"
         :project-path="currentProject.projectPath"
-        :repository-name="formatProjectName(currentProject.projectPath)"
+        :workspace-folder-path="currentProject.workspacePath"
       />
     </div>
 
