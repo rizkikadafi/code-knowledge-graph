@@ -1,5 +1,9 @@
+use super::shared::{
+    GraphRelationship, TypedGraphNode, create_error_response, create_typed_node, extract_node_data,
+};
 use crate::AppState;
 use crate::contract::{EmptyRequest, EndpointConfigTypes};
+use crate::decode_url_param;
 use crate::define_endpoint;
 use crate::endpoints::shared::StatusResponse;
 use axum::extract::{Path, Query, State};
@@ -37,68 +41,6 @@ pub struct GraphInitialSuccessResponse {
     pub nodes: Vec<TypedGraphNode>,
     pub relationships: Vec<GraphRelationship>,
     pub project_info: TSProjectInfo,
-}
-
-#[derive(Serialize, Deserialize, TS, Default, Debug)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
-pub struct GraphRelationship {
-    pub id: String,
-    pub source: String,
-    pub target: String,
-    pub relationship_type: String,
-    #[ts(type = "Record<string, any>")]
-    pub properties: HashMap<String, serde_json::Value>,
-}
-
-#[derive(Serialize, Deserialize, TS, Debug, Clone)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
-pub struct DirectoryNodeProperties {
-    pub path: String,
-    pub absolute_path: String,
-    pub repository_name: String,
-}
-
-#[derive(Serialize, Deserialize, TS, Debug, Clone)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
-pub struct FileNodeProperties {
-    pub path: String,
-    pub absolute_path: String,
-    pub repository_name: String,
-    pub language: String,
-    pub extension: String,
-}
-
-#[derive(Serialize, Deserialize, TS, Debug, Clone)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
-pub struct DefinitionNodeProperties {
-    pub path: String,
-    pub fqn: String,
-    pub definition_type: String,
-    pub primary_line_number: i32,
-    pub primary_start_byte: i64,
-    pub primary_end_byte: i64,
-    pub total_locations: i32,
-}
-
-#[derive(Serialize, Deserialize, TS, Debug, Clone)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
-#[serde(tag = "node_type")]
-pub enum TypedGraphNode {
-    DirectoryNode {
-        id: String,
-        label: String,
-        properties: DirectoryNodeProperties,
-    },
-    FileNode {
-        id: String,
-        label: String,
-        properties: FileNodeProperties,
-    },
-    DefinitionNode {
-        id: String,
-        label: String,
-        properties: DefinitionNodeProperties,
-    },
 }
 
 #[derive(Serialize, Deserialize, TS, Default, Debug)]
@@ -147,26 +89,8 @@ impl GraphInitialEndpoint {
     }
 
     pub fn create_error_response(status: String) -> StatusResponse {
-        StatusResponse { status }
+        create_error_response(status)
     }
-}
-
-/// Macro to decode URL parameter with early return on error
-macro_rules! decode_url_param {
-    ($param:expr, $param_name:literal) => {
-        match urlencoding::decode($param) {
-            Ok(decoded) => decoded.into_owned(),
-            Err(_) => {
-                return (
-                    StatusCode::BAD_REQUEST,
-                    Json(GraphInitialEndpoint::create_error_response(
-                        concat!("invalid_", $param_name, "_encoding").to_string(),
-                    )),
-                )
-                    .into_response();
-            }
-        }
-    };
 }
 
 /// Handler for the graph initial endpoint
@@ -176,9 +100,16 @@ pub async fn graph_initial_handler(
     Path(path_params): Path<GraphInitialPathRequest>,
     Query(query_params): Query<GraphInitialQueryRequest>,
 ) -> impl IntoResponse {
-    let input_project_path = decode_url_param!(&path_params.project_path, "project_path");
-    let input_workspace_folder_path =
-        decode_url_param!(&path_params.workspace_folder_path, "workspace_folder_path");
+    let input_project_path = decode_url_param!(
+        &path_params.project_path,
+        "project_path",
+        GraphInitialEndpoint::create_error_response
+    );
+    let input_workspace_folder_path = decode_url_param!(
+        &path_params.workspace_folder_path,
+        "workspace_folder_path",
+        GraphInitialEndpoint::create_error_response
+    );
 
     let directory_limit = query_params.directory_limit.unwrap_or(100);
     let file_limit = query_params.file_limit.unwrap_or(200);
@@ -257,7 +188,6 @@ pub async fn graph_initial_handler(
         }
     };
 
-    // Convert query result to graph format using structured result mappers
     let graph_data = match convert_query_result_to_graph(&mut query_result) {
         Ok(data) => data,
         Err(e) => {
@@ -283,7 +213,6 @@ pub async fn graph_initial_handler(
         .into_response()
 }
 
-// TODO: migrate this to a type safe query library
 fn convert_query_result_to_graph(
     query_result: &mut Box<dyn QueryResult>,
 ) -> Result<(Vec<TypedGraphNode>, Vec<GraphRelationship>), Box<dyn std::error::Error>> {
@@ -294,14 +223,12 @@ fn convert_query_result_to_graph(
 
     let mut all_rows = Vec::new();
     while let Some(row) = query_result.next() {
-        let order_priority = row.get_int_value(30)?; // order_priority is now at index 30 due to additional columns
+        let order_priority = row.get_int_value(30)?;
         all_rows.push((row, order_priority));
     }
 
-    // Sort by order_priority (1=directories, 2=files, 3=definitions)
     all_rows.sort_by_key(|(_, priority)| *priority);
 
-    // Process rows in sorted order
     for (row, _) in all_rows {
         process_graph_row(
             row,
@@ -322,28 +249,23 @@ fn process_graph_row(
     node_ids: &mut std::collections::HashSet<String>,
     relationship_ids: &mut std::collections::HashSet<String>,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    // Extract node data
-    let source_data = extract_node_data(&*row, 0)?; // Source starts at index 0
-    let target_data = extract_node_data(&*row, 14)?; // Target starts at index 14
-    
-    // Extract relationship data
+    let source_data = extract_node_data(&*row, 0)?;
+    let target_data = extract_node_data(&*row, 14)?;
+
     let relationship_type = row.get_string_value(28)?;
     let relationship_id = row.get_string_value(29)?;
 
-    // Extract IDs before moving data
     let source_id = source_data.id.clone();
     let target_id = target_data.id.clone();
 
-    // Create nodes if they don't exist
     if node_ids.insert(source_id.clone()) {
         nodes.push(create_typed_node(source_data)?);
     }
-    
+
     if node_ids.insert(target_id.clone()) {
         nodes.push(create_typed_node(target_data)?);
     }
 
-    // Create relationship if it doesn't exist
     if relationship_ids.insert(relationship_id.clone()) {
         relationships.push(GraphRelationship {
             id: relationship_id,
@@ -355,98 +277,6 @@ fn process_graph_row(
     }
 
     Ok(())
-}
-
-#[derive(Debug)]
-struct NodeData {
-    id: String,
-    node_type: String,
-    name: String,
-    path: String,
-    absolute_path: String,
-    repository_name: String,
-    fqn: String,
-    definition_type: String,
-    language: String,
-    extension: String,
-    primary_line_number: i64,
-    primary_start_byte: i64,
-    primary_end_byte: i64,
-    total_locations: i64,
-}
-
-fn extract_node_data(row: &dyn QueryResultRow, start_index: usize) -> Result<NodeData, Box<dyn std::error::Error>> {
-    Ok(NodeData {
-        id: row.get_string_value(start_index)?,
-        node_type: row.get_string_value(start_index + 1)?,
-        name: row.get_string_value(start_index + 2)?,
-        path: row.get_string_value(start_index + 3)?,
-        absolute_path: row.get_string_value(start_index + 4)?,
-        repository_name: row.get_string_value(start_index + 5)?,
-        fqn: row.get_string_value(start_index + 6)?,
-        definition_type: row.get_string_value(start_index + 7)?,
-        language: row.get_string_value(start_index + 8)?,
-        extension: row.get_string_value(start_index + 9)?,
-        primary_line_number: row.get_int_value(start_index + 10)?,
-        primary_start_byte: row.get_int_value(start_index + 11)?,
-        primary_end_byte: row.get_int_value(start_index + 12)?,
-        total_locations: row.get_int_value(start_index + 13)?,
-    })
-}
-
-fn create_typed_node(data: NodeData) -> Result<TypedGraphNode, Box<dyn std::error::Error>> {
-    let label = if data.node_type == "DefinitionNode" && !data.fqn.is_empty() {
-        data.fqn.clone()
-    } else {
-        data.name.clone()
-    };
-
-    let node = match data.node_type.as_str() {
-        "DirectoryNode" => TypedGraphNode::DirectoryNode {
-            id: data.id,
-            label,
-            properties: DirectoryNodeProperties {
-                path: data.path,
-                absolute_path: data.absolute_path,
-                repository_name: data.repository_name,
-            },
-        },
-        "FileNode" => TypedGraphNode::FileNode {
-            id: data.id,
-            label,
-            properties: FileNodeProperties {
-                path: data.path,
-                absolute_path: data.absolute_path,
-                repository_name: data.repository_name,
-                language: data.language,
-                extension: data.extension,
-            },
-        },
-        "DefinitionNode" => TypedGraphNode::DefinitionNode {
-            id: data.id,
-            label,
-            properties: DefinitionNodeProperties {
-                path: data.path,
-                fqn: data.fqn,
-                definition_type: data.definition_type,
-                primary_line_number: data.primary_line_number as i32,
-                primary_start_byte: data.primary_start_byte,
-                primary_end_byte: data.primary_end_byte,
-                total_locations: data.total_locations as i32,
-            },
-        },
-        _ => TypedGraphNode::DirectoryNode {
-            id: data.id,
-            label,
-            properties: DirectoryNodeProperties {
-                path: data.path,
-                absolute_path: data.absolute_path,
-                repository_name: data.repository_name,
-            },
-        },
-    };
-
-    Ok(node)
 }
 
 #[cfg(test)]
@@ -576,27 +406,72 @@ mod tests {
         );
 
         if let Some(TypedGraphNode::DirectoryNode { properties, .. }) = directory_nodes.first() {
-            assert!(!properties.path.is_empty(), "DirectoryNode path should not be empty");
-            assert!(!properties.absolute_path.is_empty(), "DirectoryNode absolute_path should not be empty");
-            assert!(!properties.repository_name.is_empty(), "DirectoryNode repository_name should not be empty");
+            assert!(
+                !properties.path.is_empty(),
+                "DirectoryNode path should not be empty"
+            );
+            assert!(
+                !properties.absolute_path.is_empty(),
+                "DirectoryNode absolute_path should not be empty"
+            );
+            assert!(
+                !properties.repository_name.is_empty(),
+                "DirectoryNode repository_name should not be empty"
+            );
         }
 
         if let Some(TypedGraphNode::FileNode { properties, .. }) = file_nodes.first() {
-            assert!(!properties.path.is_empty(), "FileNode path should not be empty");
-            assert!(!properties.absolute_path.is_empty(), "FileNode absolute_path should not be empty");
-            assert!(!properties.repository_name.is_empty(), "FileNode repository_name should not be empty");
-            assert!(!properties.language.is_empty(), "FileNode language should not be empty");
-            assert!(!properties.extension.is_empty(), "FileNode extension should not be empty");
+            assert!(
+                !properties.path.is_empty(),
+                "FileNode path should not be empty"
+            );
+            assert!(
+                !properties.absolute_path.is_empty(),
+                "FileNode absolute_path should not be empty"
+            );
+            assert!(
+                !properties.repository_name.is_empty(),
+                "FileNode repository_name should not be empty"
+            );
+            assert!(
+                !properties.language.is_empty(),
+                "FileNode language should not be empty"
+            );
+            assert!(
+                !properties.extension.is_empty(),
+                "FileNode extension should not be empty"
+            );
         }
 
         if let Some(TypedGraphNode::DefinitionNode { properties, .. }) = definition_nodes.first() {
-            assert!(!properties.path.is_empty(), "DefinitionNode path should not be empty");
-            assert!(!properties.fqn.is_empty(), "DefinitionNode fqn should not be empty");
-            assert!(!properties.definition_type.is_empty(), "DefinitionNode definition_type should not be empty");
-            assert!(properties.primary_line_number > 0, "DefinitionNode primary_line_number should be positive");
-            assert!(properties.primary_start_byte >= 0, "DefinitionNode primary_start_byte should be non-negative");
-            assert!(properties.primary_end_byte >= properties.primary_start_byte, "DefinitionNode primary_end_byte should be >= start_byte");
-            assert!(properties.total_locations > 0, "DefinitionNode total_locations should be positive");
+            assert!(
+                !properties.path.is_empty(),
+                "DefinitionNode path should not be empty"
+            );
+            assert!(
+                !properties.fqn.is_empty(),
+                "DefinitionNode fqn should not be empty"
+            );
+            assert!(
+                !properties.definition_type.is_empty(),
+                "DefinitionNode definition_type should not be empty"
+            );
+            assert!(
+                properties.primary_line_number > 0,
+                "DefinitionNode primary_line_number should be positive"
+            );
+            assert!(
+                properties.primary_start_byte >= 0,
+                "DefinitionNode primary_start_byte should be non-negative"
+            );
+            assert!(
+                properties.primary_end_byte >= properties.primary_start_byte,
+                "DefinitionNode primary_end_byte should be >= start_byte"
+            );
+            assert!(
+                properties.total_locations > 0,
+                "DefinitionNode total_locations should be positive"
+            );
         }
     }
 }

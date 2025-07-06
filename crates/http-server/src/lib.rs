@@ -10,7 +10,7 @@ use crate::{
     contract::EndpointContract,
     endpoints::{
         events::{EventsEndpoint, events_handler},
-        graph_initial::{GraphInitialEndpoint, graph_initial_handler},
+        graph::graph_initial::{GraphInitialEndpoint, graph_initial_handler},
         info::{InfoEndpoint, info_handler},
         mcp::{mcp_batch_handler, mcp_handler},
         workspace_delete::{WorkspaceDeleteEndpoint, delete_handler},
