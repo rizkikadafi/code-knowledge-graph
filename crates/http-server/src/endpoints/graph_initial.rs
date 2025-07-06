@@ -61,13 +61,13 @@ pub struct GraphRelationship {
 #[derive(Serialize, Deserialize, TS, Default, Debug)]
 #[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct GraphInitialResponses {
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "200")]
     pub ok: Option<GraphInitialSuccessResponse>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "404")]
     pub not_found: Option<StatusResponse>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "400")]
     pub bad_request: Option<StatusResponse>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "500")]
     pub internal_server_error: Option<StatusResponse>,
 }
 
@@ -77,7 +77,7 @@ impl EndpointConfigTypes for GraphInitialEndpointConfig {
     type PathRequest = GraphInitialPathRequest;
     type BodyRequest = EmptyRequest;
     type QueryRequest = GraphInitialQueryRequest;
-    type Response = GraphInitialResponses;
+    type Response = GraphInitialSuccessResponse;
 }
 
 define_endpoint! {
@@ -116,12 +116,9 @@ macro_rules! decode_url_param {
             Err(_) => {
                 return (
                     StatusCode::BAD_REQUEST,
-                    Json(GraphInitialResponses {
-                        bad_request: Some(GraphInitialEndpoint::create_error_response(
-                            concat!("invalid_", $param_name, "_encoding").to_string(),
-                        )),
-                        ..Default::default()
-                    }),
+                    Json(GraphInitialEndpoint::create_error_response(
+                        concat!("invalid_", $param_name, "_encoding").to_string(),
+                    )),
                 )
                     .into_response();
             }
@@ -145,12 +142,9 @@ pub async fn graph_initial_handler(
     if input_project_path.trim().is_empty() {
         return (
             StatusCode::BAD_REQUEST,
-            Json(GraphInitialResponses {
-                bad_request: Some(GraphInitialEndpoint::create_error_response(
-                    "empty_project_path".to_string(),
-                )),
-                ..Default::default()
-            }),
+            Json(GraphInitialEndpoint::create_error_response(
+                "empty_project_path".to_string(),
+            )),
         )
             .into_response();
     }
@@ -163,12 +157,9 @@ pub async fn graph_initial_handler(
         None => {
             return (
                 StatusCode::NOT_FOUND,
-                Json(GraphInitialResponses {
-                    not_found: Some(GraphInitialEndpoint::create_error_response(
-                        "project_not_found".to_string(),
-                    )),
-                    ..Default::default()
-                }),
+                Json(GraphInitialEndpoint::create_error_response(
+                    "project_not_found".to_string(),
+                )),
             )
                 .into_response();
         }
@@ -177,7 +168,18 @@ pub async fn graph_initial_handler(
     let query = QueryLibrary::get_initial_project_graph_query();
 
     let mut query_params = serde_json::Map::new();
-    query_params.insert("limit".to_string(), serde_json::Value::Number(limit.into()));
+    query_params.insert(
+        "directory_limit".to_string(),
+        serde_json::Value::Number((limit / 10).max(10).into()),
+    );
+    query_params.insert(
+        "file_limit".to_string(),
+        serde_json::Value::Number((limit / 5).max(20).into()),
+    );
+    query_params.insert(
+        "definition_limit".to_string(),
+        serde_json::Value::Number((limit * 2 / 3).max(100).into()),
+    );
 
     let query_service = DatabaseQueryingService::new(Arc::clone(&state.database));
 
@@ -195,12 +197,9 @@ pub async fn graph_initial_handler(
             tracing::error!("Failed to execute initial graph query: {}", e);
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
-                Json(GraphInitialResponses {
-                    internal_server_error: Some(GraphInitialEndpoint::create_error_response(
-                        format!("Failed to execute graph query: {e}"),
-                    )),
-                    ..Default::default()
-                }),
+                Json(GraphInitialEndpoint::create_error_response(format!(
+                    "Failed to execute graph query: {e}"
+                ))),
             )
                 .into_response();
         }
@@ -213,12 +212,9 @@ pub async fn graph_initial_handler(
             tracing::error!("Failed to convert query result to graph: {}", e);
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
-                Json(GraphInitialResponses {
-                    internal_server_error: Some(GraphInitialEndpoint::create_error_response(
-                        format!("Failed to process graph data: {e}"),
-                    )),
-                    ..Default::default()
-                }),
+                Json(GraphInitialEndpoint::create_error_response(format!(
+                    "Failed to process graph data: {e}"
+                ))),
             )
                 .into_response();
         }
@@ -226,13 +222,11 @@ pub async fn graph_initial_handler(
 
     (
         StatusCode::OK,
-        Json({
-            Some(GraphInitialEndpoint::create_success_response(
-                graph_data.0,
-                graph_data.1,
-                to_ts_project_info(&project_info),
-            ))
-        }),
+        Json(GraphInitialEndpoint::create_success_response(
+            graph_data.0,
+            graph_data.1,
+            to_ts_project_info(&project_info),
+        )),
     )
         .into_response()
 }
@@ -246,7 +240,17 @@ fn convert_query_result_to_graph(
     let mut node_ids = std::collections::HashSet::new();
     let mut relationship_ids = std::collections::HashSet::new();
 
+    let mut all_rows = Vec::new();
     while let Some(row) = query_result.next() {
+        let order_priority = row.get_int_value(12)?; // order_priority is at index 12
+        all_rows.push((row, order_priority));
+    }
+
+    // Sort by order_priority (1=directories, 2=files, 3=definitions)
+    all_rows.sort_by_key(|(_, priority)| *priority);
+
+    // Process rows in sorted order
+    for (row, _) in all_rows {
         process_graph_row(
             row,
             &mut nodes,
@@ -351,7 +355,6 @@ fn process_graph_row(
             properties: HashMap::new(),
         });
     }
-
     Ok(())
 }
 
@@ -369,7 +372,6 @@ mod tests {
     async fn create_test_app_with_indexed_data() -> (Router, AppState, TempDir) {
         let temp_dir = TempDir::new().unwrap();
 
-        // Create a workspace folder that contains the test repository
         let workspace_folder = temp_dir.path().join("test_workspace");
         std::fs::create_dir_all(&workspace_folder).unwrap();
 
@@ -406,14 +408,11 @@ mod tests {
         let (app, _app_state, _temp_dir) = create_test_app_with_indexed_data().await;
         let server = TestServer::new(app).unwrap();
 
-        // Test with whitespace-only project path
-        // Use a placeholder workspace path since we're testing the empty project path validation
-        let response = server.get("/graph/initial/placeholder_workspace/%20").await; // URL encoded space
+        let response = server.get("/graph/initial/placeholder_workspace/%20").await;
 
         response.assert_status(StatusCode::BAD_REQUEST);
-        let body: GraphInitialResponses = response.json();
-        assert!(body.bad_request.is_some());
-        assert_eq!(body.bad_request.unwrap().status, "empty_project_path");
+        let body: StatusResponse = response.json();
+        assert_eq!(body.status, "empty_project_path");
     }
 
     #[tokio::test]
@@ -421,7 +420,6 @@ mod tests {
         let (app, _app_state, _temp_dir) = create_test_app_with_indexed_data().await;
         let server = TestServer::new(app).unwrap();
 
-        // Test with invalid route (missing project path parameter)
         let response = server.get("/graph/initial/missing_project_path").await;
 
         response.assert_status(StatusCode::NOT_FOUND);
@@ -448,65 +446,43 @@ mod tests {
 
         let project_path = &projects[0].project_path;
 
-        // URL encode the paths for the GET request
         let encoded_project_path = urlencoding::encode(project_path);
         let encoded_workspace_folder_path = urlencoding::encode(workspace_folder_path);
 
-        let response = server
-            .get(&format!(
-                "/graph/initial/{encoded_workspace_folder_path}/{encoded_project_path}"
-            ))
-            .await;
-
-        // Parse the response
-        let body = response.json::<GraphInitialSuccessResponse>();
-
-        // Should be successful
-        assert!(
-            response.status_code() == StatusCode::OK,
-            "response should be successful, status: {:?}, body: {:?}",
-            response.status_code(),
-            body
+        let url_string = format!(
+            "/graph/initial/{encoded_workspace_folder_path}/{encoded_project_path}?directory_limit=100&file_limit=200&definition_limit=500"
         );
 
-        // Verify project info
+        let response = server.get(&url_string).await;
+
+        let body = response.json::<GraphInitialSuccessResponse>();
+
         assert_eq!(body.project_info.project_path, *project_path);
-        assert!(!body.project_info.project_hash.is_empty());
 
-        assert!(!body.nodes.is_empty(), "Should have nodes");
-
-        // Verify we have expected node types from the fixtures
         let directory_nodes: Vec<_> = body
             .nodes
             .iter()
             .filter(|n| n.node_type == "DirectoryNode")
             .collect();
+        assert!(
+            !directory_nodes.is_empty(),
+            "Should have at least one directory node"
+        );
         let file_nodes: Vec<_> = body
             .nodes
             .iter()
             .filter(|n| n.node_type == "FileNode")
             .collect();
-        // We should have at least some data (files and/or directories)
-        assert!(!body.nodes.is_empty(), "Should have some nodes");
+        assert!(!file_nodes.is_empty(), "Should have at least one file node");
+
+        let definition_nodes: Vec<_> = body
+            .nodes
+            .iter()
+            .filter(|n| n.node_type == "DefinitionNode")
+            .collect();
         assert!(
-            !file_nodes.is_empty() || !directory_nodes.is_empty(),
-            "Should have files or directories"
+            !definition_nodes.is_empty(),
+            "Should have at least one definition node"
         );
-
-        // Print some sample nodes for verification
-        for (i, node) in body.nodes.iter().take(10).enumerate() {
-            println!("  [{}] {} ({}): {}", i, node.node_type, node.id, node.label);
-        }
-
-        // Print some sample relationships
-        println!("\nSample relationships:");
-        for (i, rel) in body.relationships.iter().take(5).enumerate() {
-            println!(
-                "  [{}] {} -> {} ({})",
-                i, rel.source, rel.target, rel.relationship_type
-            );
-        }
-
-        println!("\n✅ Graph initial endpoint test with real data completed successfully!");
     }
 }

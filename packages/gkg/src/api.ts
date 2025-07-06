@@ -10,6 +10,20 @@ export type EventsEndpointDef = { method: HttpMethod, path: "/api/events", path_
 
 export type EventsResponses = Record<string, never>;
 
+export type GraphInitialEndpointDef = { method: HttpMethod, path: "/api/graph/initial/{workspace_folder_path}/{project_path}", path_request: GraphInitialPathRequest, body_request: EmptyRequest, query_request: GraphInitialQueryRequest, responses: GraphInitialSuccessResponse, };
+
+export type GraphInitialPathRequest = { workspace_folder_path: string, project_path: string, };
+
+export type GraphInitialQueryRequest = { limit: bigint | null, };
+
+export type GraphInitialResponses = { "200": GraphInitialSuccessResponse | null, "404": StatusResponse | null, "400": StatusResponse | null, "500": StatusResponse | null, };
+
+export type GraphInitialSuccessResponse = { nodes: Array<GraphNode>, relationships: Array<GraphRelationship>, project_info: TSProjectInfo, };
+
+export type GraphNode = { id: string, label: string, node_type: string, properties: Record<string, any>, };
+
+export type GraphRelationship = { id: string, source: string, target: string, relationship_type: string, properties: Record<string, any>, };
+
 export type HttpMethod = "GET" | "POST" | "DELETE";
 
 export type InfoEndpointDef = { method: HttpMethod, path: "/api/info", path_request: EmptyRequest, body_request: EmptyRequest, query_request: EmptyRequest, responses: InfoResponses, };

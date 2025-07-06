@@ -189,8 +189,9 @@ impl QueryLibrary {
                     m.path as target_path,
                     '' as target_fqn,
                     'DIRECTORY_RELATIONSHIPS' as relationship_type,
-                    id(r) as relationship_id
-                LIMIT $limit
+                    id(r) as relationship_id,
+                    1 as order_priority
+                LIMIT $directory_limit
                 UNION
                 MATCH (f:FileNode)-[r:FILE_RELATIONSHIPS]-(d:DefinitionNode)
                 RETURN 
@@ -205,8 +206,9 @@ impl QueryLibrary {
                     d.primary_file_path as target_path,
                     d.fqn as target_fqn,
                     'FILE_RELATIONSHIPS' as relationship_type,
-                    id(r) as relationship_id
-                LIMIT $limit
+                    id(r) as relationship_id,
+                    2 as order_priority
+                LIMIT $file_limit
                 UNION
                 MATCH (d1:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]-(d2:DefinitionNode)
                 RETURN 
@@ -221,16 +223,38 @@ impl QueryLibrary {
                     d2.primary_file_path as target_path,
                     d2.fqn as target_fqn,
                     'DEFINITION_RELATIONSHIPS' as relationship_type,
-                    id(r) as relationship_id
-                LIMIT $limit
+                    id(r) as relationship_id,
+                    3 as order_priority
+                LIMIT $definition_limit
             "#,
             parameters: HashMap::from([
-                ("limit", QueryParameter {
-                    name: "limit",
-                    description: "The maximum number of nodes and relationships to return.",
-                    required: false,
-                    definition: QueryParameterDefinition::Int(None),
-                }),
+                (
+                    "directory_limit",
+                    QueryParameter {
+                        name: "directory_limit",
+                        description: "The maximum number of directory relationships to return.",
+                        required: false,
+                        definition: QueryParameterDefinition::Int(Some(50)),
+                    },
+                ),
+                (
+                    "file_limit",
+                    QueryParameter {
+                        name: "file_limit",
+                        description: "The maximum number of file relationships to return.",
+                        required: false,
+                        definition: QueryParameterDefinition::Int(Some(100)),
+                    },
+                ),
+                (
+                    "definition_limit",
+                    QueryParameter {
+                        name: "definition_limit",
+                        description: "The maximum number of definition relationships to return.",
+                        required: false,
+                        definition: QueryParameterDefinition::Int(Some(200)),
+                    },
+                ),
             ]),
             result: HashMap::from([
                 ("source_id", STRING_MAPPER),
@@ -245,6 +269,7 @@ impl QueryLibrary {
                 ("target_fqn", STRING_MAPPER),
                 ("relationship_type", STRING_MAPPER),
                 ("relationship_id", STRING_MAPPER),
+                ("order_priority", INT_MAPPER),
             ]),
         }
     }
