@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::tools::workspace_tools::get_list_projects_tool;
 use crate::tools::query_tools::QueryKnowledgeGraphTool;
 use crate::tools::types::KnowledgeGraphTool;
+use crate::tools::workspace_tools::get_list_projects_tool;
 use database::querying::{Query, QueryLibrary, QueryingService};
 use rmcp::model::CallToolResult;
 use rmcp::model::JsonObject;

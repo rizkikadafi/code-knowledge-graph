@@ -1,7 +1,7 @@
+use rmcp::model::{CallToolResult, Content, JsonObject, Tool};
+use serde_json::{Value, json};
 use std::borrow::Cow;
 use std::sync::Arc;
-use serde_json::{json, Value};
-use rmcp::model::{CallToolResult, Content, JsonObject, Tool};
 
 use workspace_manager::WorkspaceManager;
 
@@ -15,7 +15,12 @@ pub struct WorkspaceTool {
 }
 
 impl WorkspaceTool {
-    pub fn new<F>(name: String, description: String, workspace_manager: Arc<WorkspaceManager>, closure: F) -> Self
+    pub fn new<F>(
+        name: String,
+        description: String,
+        workspace_manager: Arc<WorkspaceManager>,
+        closure: F,
+    ) -> Self
     where
         F: Fn(&WorkspaceManager) -> Result<Value, String> + Send + Sync + 'static,
     {
@@ -32,7 +37,7 @@ impl KnowledgeGraphTool for WorkspaceTool {
     fn name(&self) -> &str {
         &self.name
     }
-    
+
     fn to_mcp_tool(&self) -> Tool {
         let mut input_schema = JsonObject::new();
         input_schema.insert("type".to_string(), Value::String("object".to_string()));
@@ -46,7 +51,7 @@ impl KnowledgeGraphTool for WorkspaceTool {
             annotations: None,
         }
     }
-    
+
     fn call(&self, _params: JsonObject) -> Result<CallToolResult, rmcp::Error> {
         let result = (self.closure)(&self.workspace_manager).map_err(|e| {
             rmcp::Error::new(
@@ -75,7 +80,7 @@ pub fn get_list_projects_tool(workspace_manager: Arc<WorkspaceManager>) -> Works
         workspace_manager,
         |workspace_manager| {
             let projects = workspace_manager.list_all_projects();
-            
+
             let project_data: Vec<Value> = projects
                 .into_iter()
                 .map(|project| {
@@ -122,32 +127,40 @@ mod tests {
     #[test]
     fn test_workspace_tool_functionality() {
         let (workspace_manager, _project_path) = create_test_workspace_manager();
-        
+
         // Test tool creation
         let tool = get_list_projects_tool(workspace_manager.clone());
         assert_eq!(tool.name(), "list_projects");
-        
+
         // Test MCP tool conversion
         let mcp_tool = tool.to_mcp_tool();
         assert_eq!(mcp_tool.name, "list_projects");
-        assert_eq!(mcp_tool.description.as_ref().unwrap(), "Get a list of all projects in the workspace");
-        
+        assert_eq!(
+            mcp_tool.description.as_ref().unwrap(),
+            "Get a list of all projects in the workspace"
+        );
+
         // Test tool execution
         let empty_params = JsonObject::new();
         let result = tool.call(empty_params).unwrap();
-        
+
         assert!(!result.is_error.unwrap_or(false));
         assert_eq!(result.content.len(), 1);
-        
+
         let content = &result.content[0];
         let json_data: Value = serde_json::from_str(&content.as_text().unwrap().text).unwrap();
-        
+
         assert!(json_data["projects"].is_array());
         let projects = json_data["projects"].as_array().unwrap();
         assert_eq!(projects.len(), 1);
-        
+
         let project = &projects[0];
         assert!(project["project_path"].is_string());
-        assert!(project["project_path"].as_str().unwrap().contains("test_project"));
+        assert!(
+            project["project_path"]
+                .as_str()
+                .unwrap()
+                .contains("test_project")
+        );
     }
 }
