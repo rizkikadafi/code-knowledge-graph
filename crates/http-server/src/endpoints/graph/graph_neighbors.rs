@@ -287,7 +287,7 @@ mod tests {
         let _repository =
             TestRepository::new(&workspace_folder.join("test-repo"), Some("test-repo"));
 
-        let (app_state, temp_dir) = build_app_state(temp_dir, vec![workspace_folder], None).await.unwrap();
+        let (app_state, temp_dir) = build_app_state(temp_dir, vec![workspace_folder], None).unwrap();
 
         let workspace_folder_paths = app_state
             .workspace_manager
@@ -429,7 +429,7 @@ mod tests {
 
         let _repository =
             TestRepository::new(&workspace_folder.join("test-repo"), Some("test-repo"));
-        let (app_state, _temp_dir) = build_app_state(temp_dir, vec![workspace_folder], None).await.unwrap();
+        let (app_state, _temp_dir) = build_app_state(temp_dir, vec![workspace_folder], None).unwrap();
 
         let workspace_folder_paths = app_state
             .workspace_manager
@@ -551,7 +551,7 @@ mod tests {
 
         let _repository =
             TestRepository::new(&workspace_folder.join("test-repo"), Some("test-repo"));
-        let (app_state, _temp_dir) = build_app_state(temp_dir, vec![workspace_folder], None).await.unwrap();
+        let (app_state, _temp_dir) = build_app_state(temp_dir, vec![workspace_folder], None).unwrap();
 
         let workspace_folder_paths = app_state
             .workspace_manager

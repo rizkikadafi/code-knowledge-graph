@@ -15,7 +15,7 @@ pub struct TestServerBuilderDependencies {
 
 /// Build the test app state and return both AppState and TempDir.
 /// The caller is responsible for keeping the TempDir alive for the duration of the test.
-pub async fn build_app_state(
+pub fn build_app_state(
     temp_data_dir: TempDir,
     workspace_folder_paths: Vec<PathBuf>,
     dependencies: Option<TestServerBuilderDependencies>,
