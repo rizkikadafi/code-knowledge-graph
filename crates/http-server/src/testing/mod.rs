@@ -50,7 +50,13 @@ pub async fn build_app_state(
         Arc::new(KuzuDatabase::new())
     };
 
-    let watcher = Arc::new(Watcher::new(workspace_manager.clone()));
+    let job_dispatcher = Arc::new(crate::queue::dispatch::JobDispatcher::new(
+        workspace_manager.clone(),
+        event_bus.clone(),
+        database.clone(),
+    ));
+
+    let watcher = Arc::new(Watcher::new(workspace_manager.clone(), job_dispatcher.clone()));
     watcher.start().await;
 
     let job_dispatcher = Arc::new(crate::queue::dispatch::JobDispatcher::new(

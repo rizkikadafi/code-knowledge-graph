@@ -1,6 +1,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use std::path::PathBuf;
 
 /// Priority levels for job processing.
 ///
@@ -33,10 +34,11 @@ pub enum Job {
     //     workspace_folder_path: String,
     //     priority: JobPriority,
     // },
-    // ReindexWorkspaceFolderWithWatchedFiles {
-    //     workspace_folder_path: String,
-    //     priority: JobPriority,
-    // },
+    ReindexWorkspaceFolderWithWatchedFiles {
+        workspace_folder_path: String,
+        workspace_changes: Vec<PathBuf>,
+        priority: JobPriority,
+    },
 }
 
 impl Job {
@@ -50,10 +52,10 @@ impl Job {
             //     workspace_folder_path,
             //     ..
             // } => workspace_folder_path,
-            // Job::ReindexWorkspaceFolderWithWatchedFiles {
-            //     workspace_folder_path,
-            //     ..
-            // } => workspace_folder_path,
+            Job::ReindexWorkspaceFolderWithWatchedFiles {
+                workspace_folder_path,
+                ..
+            } => workspace_folder_path,
         }
     }
 
@@ -61,7 +63,7 @@ impl Job {
         match self {
             Job::IndexWorkspaceFolder { priority, .. } => priority.clone(),
             // Job::ReindexWorkspaceFolderWithGitStatus { priority, .. } => priority.clone(),
-            // Job::ReindexWorkspaceFolderWithWatchedFiles { priority, .. } => priority.clone(),
+            Job::ReindexWorkspaceFolderWithWatchedFiles { priority, .. } => priority.clone(),
         }
     }
 
@@ -69,7 +71,7 @@ impl Job {
         match self {
             Job::IndexWorkspaceFolder { .. } => "IndexWorkspaceFolder",
             // Job::ReindexWorkspaceFolderWithGitStatus { .. } => "ReindexWorkspaceFolderWithGitStatus",
-            // Job::ReindexWorkspaceFolderWithWatchedFiles { .. } => "ReindexWorkspaceFolderWithWatchedFiles",
+            Job::ReindexWorkspaceFolderWithWatchedFiles { .. } => "ReindexWorkspaceFolderWithWatchedFiles",
         }
     }
 }

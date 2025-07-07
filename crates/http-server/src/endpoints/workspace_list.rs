@@ -136,7 +136,7 @@ mod tests {
             event_bus.clone(),
             database.clone(),
         ));
-        let watcher = Arc::new(Watcher::new(workspace_manager.clone()));
+        let watcher = Arc::new(Watcher::new(workspace_manager.clone(), job_dispatcher.clone()));
         watcher.start().await;
         let database = Arc::new(KuzuDatabase::new());
 
@@ -183,7 +183,7 @@ mod tests {
             database.clone(),
         ));
 
-        let watcher = Arc::new(Watcher::new(workspace_manager.clone()));
+        let watcher = Arc::new(Watcher::new(workspace_manager.clone(), job_dispatcher.clone()));
         watcher.start().await;
 
         let database = Arc::new(KuzuDatabase::new());

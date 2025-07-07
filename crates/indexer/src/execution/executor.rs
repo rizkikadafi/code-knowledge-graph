@@ -1,5 +1,7 @@
 use crate::indexer::{IndexingConfig, RepositoryIndexer};
-use crate::project::source::GitaliskFileSource;
+use crate::project::source::{GitaliskFileSource, ChangesFileSource};
+use crate::parsing::changes::FileChanges;
+
 use anyhow::Result;
 use chrono::Utc;
 use database::kuzu::database::KuzuDatabase;
@@ -9,8 +11,11 @@ use event_bus::{
     EventBus, GkgEvent, ProjectIndexingCompleted, ProjectIndexingEvent, ProjectIndexingFailed,
     ProjectIndexingStarted, WorkspaceIndexingCompleted, WorkspaceIndexingEvent,
     WorkspaceIndexingStarted,
+    WorkspaceReindexingEvent, WorkspaceReindexingCompleted, WorkspaceReindexingStarted,
+    ProjectReindexingEvent, ProjectReindexingStarted, ProjectReindexingCompleted,
+    ProjectReindexingFailed,
 };
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 use tracing::error;
@@ -120,6 +125,98 @@ impl IndexingExecutor {
         Ok(())
     }
 
+    pub fn execute_workspace_reindexing(
+        &mut self,
+        workspace_folder_path: PathBuf,
+        workspace_changes: Vec<PathBuf>,
+        cancellation_token: Option<CancellationToken>,
+    ) -> Result<()> {
+        self.check_cancellation(&cancellation_token, "before starting")?;
+
+        let workspace_folder_info = self
+            .workspace_manager
+            .get_or_register_workspace_folder(&workspace_folder_path)
+            .map_err(|e| anyhow::anyhow!("Failed to get or register workspace folder: {}", e))?;
+
+        let workspace_folder_path_str = &workspace_folder_info.workspace_folder_path;
+        let projects = self
+            .workspace_manager
+            .list_projects_in_workspace(workspace_folder_path_str);
+
+        if projects.is_empty() {
+            self.event_bus.send(&GkgEvent::WorkspaceReindexing(
+                WorkspaceReindexingEvent::Completed(WorkspaceReindexingCompleted {
+                    workspace_folder_info: to_ts_workspace_folder_info(&workspace_folder_info),
+                    projects_indexed: projects.iter().map(|p| p.project_path.clone()).collect(),
+                    completed_at: Utc::now(),
+                }),
+            ));
+            return Ok(());
+        }
+        self.event_bus.send(&GkgEvent::WorkspaceReindexing(
+            WorkspaceReindexingEvent::Started(WorkspaceReindexingStarted {
+                workspace_folder_info: to_ts_workspace_folder_info(&workspace_folder_info),
+                projects_to_process: projects.iter().map(|p| p.project_path.clone()).collect(),
+                started_at: Utc::now(),
+            }),
+        ));
+
+        for project_discovery in projects.iter() {
+            self.check_cancellation(&cancellation_token, "during project iteration")?;
+
+            // Filter changes to only those within this project's path
+            let project_path = Path::new(&project_discovery.project_path);
+            let project_changes: Vec<PathBuf> = workspace_changes
+                .iter()
+                .filter(|path| path.starts_with(project_path))
+                .cloned()
+                .collect();
+
+            match self.execute_project_reindexing(
+                workspace_folder_path_str,
+                &project_discovery.project_path,
+                project_changes,
+                cancellation_token.clone(),
+            ) {
+                Ok(_) => {
+                    // Event sent inside process_single_project
+                }
+                Err(e) => {
+                    let error_msg = format!("Failed to re-index repository: {e}");
+                    self.mark_project_status(
+                        workspace_folder_path_str,
+                        &project_discovery.project_path,
+                        Status::Error,
+                        Some(error_msg.clone()),
+                    )?;
+                    self.event_bus
+                        .send(&GkgEvent::ProjectReindexing(ProjectReindexingEvent::Failed(
+                            ProjectReindexingFailed {
+                                project_info: to_ts_project_info(project_discovery),
+                                error: error_msg.clone(),
+                                failed_at: Utc::now(),
+                            },
+                        )));
+                    error!(
+                        "  ❌ Failed to re-index repository '{}': {}",
+                        &project_discovery.project_path, error_msg
+                    );
+                    continue;
+                }
+            }
+        }
+
+        self.event_bus.send(&GkgEvent::WorkspaceReindexing(
+            WorkspaceReindexingEvent::Completed(WorkspaceReindexingCompleted {
+                workspace_folder_info: to_ts_workspace_folder_info(&workspace_folder_info),
+                projects_indexed: projects.iter().map(|p| p.project_path.clone()).collect(),
+                completed_at: Utc::now(),
+            }),
+        ));
+
+        Ok(())
+    }
+
     // TODO: abstract this into its own executor
     // So that the server side, who cannot use `gitalisk` or the `workspace-manager`
     // can use this executor to index projects.
@@ -164,7 +261,7 @@ impl IndexingExecutor {
             Some(&database_path),
         ) {
             Ok(_) => {
-                self.check_cancellation(&cancellation_token, "after indexing completed")?;
+                self.check_cancellation(&cancellation_token, "after re-indexing completed")?;
                 self.mark_project_status(
                     workspace_folder_path,
                     project_path,
@@ -172,8 +269,8 @@ impl IndexingExecutor {
                     None,
                 )?;
                 self.event_bus
-                    .send(&GkgEvent::ProjectIndexing(ProjectIndexingEvent::Completed(
-                        ProjectIndexingCompleted {
+                    .send(&GkgEvent::ProjectReindexing(ProjectReindexingEvent::Completed(
+                        ProjectReindexingCompleted {
                             project_info: to_ts_project_info(&project_info),
                             completed_at: Utc::now(),
                         },
@@ -181,7 +278,7 @@ impl IndexingExecutor {
                 Ok(())
             }
             Err(e) => {
-                let error_msg = format!("Failed to index project: {e}");
+                let error_msg = format!("Failed to re-index project: {e}");
                 self.mark_project_status(
                     workspace_folder_path,
                     project_path,
@@ -189,17 +286,102 @@ impl IndexingExecutor {
                     Some(error_msg.clone()),
                 )?;
                 self.event_bus
-                    .send(&GkgEvent::ProjectIndexing(ProjectIndexingEvent::Failed(
-                        ProjectIndexingFailed {
+                    .send(&GkgEvent::ProjectReindexing(ProjectReindexingEvent::Failed(
+                        ProjectReindexingFailed {
                             project_info: to_ts_project_info(&project_info),
                             error: error_msg.clone(),
                             failed_at: Utc::now(),
                         },
                     )));
-                Err(anyhow::anyhow!("Project indexing failed: {error_msg}"))
+                Err(anyhow::anyhow!("Project re-indexing failed: {error_msg}"))
             }
         }
     }
+
+    pub fn execute_project_reindexing(
+        &mut self,
+        workspace_folder_path: &str,
+        project_path: &str,
+        project_changes: Vec<PathBuf>,
+        cancellation_token: Option<CancellationToken>,
+    ) -> Result<()> {
+        self.check_cancellation(&cancellation_token, "before starting")?;
+
+        self.mark_project_status(workspace_folder_path, project_path, Status::Reindexing, None)?;
+
+        let project_info = self
+            .workspace_manager
+            .get_project_info(workspace_folder_path, project_path)
+            .ok_or_else(|| anyhow::anyhow!("Project not found"))?;
+
+        self.event_bus
+            .send(&GkgEvent::ProjectReindexing(ProjectReindexingEvent::Started(
+                ProjectReindexingStarted {
+                    project_info: to_ts_project_info(&project_info),
+                    started_at: Utc::now(),
+                },
+            )));
+
+        let parquet_directory = project_info.parquet_directory.to_string_lossy();
+        let database_path = project_info.database_path.to_string_lossy();
+        let repo_name = std::path::Path::new(&project_info.project_path)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("unknown")
+            .to_string();
+
+        let changes_as_strs: Vec<String> = project_changes
+            .iter()
+            .map(|path| path.to_string_lossy().to_string())
+            .collect();
+        let mut indexer = RepositoryIndexer::new(repo_name, project_info.project_path.clone());
+        let changes = FileChanges::from_watched_files(changes_as_strs);
+
+        match indexer.reindex_repository(
+            &self.database,
+            changes,
+            &self.config,
+            &database_path,
+            &parquet_directory,
+        ) {
+            Ok(_) => {
+                self.check_cancellation(&cancellation_token, "after re-indexing completed")?;
+                self.mark_project_status(
+                    workspace_folder_path,
+                    project_path,
+                    Status::Indexed,
+                    None,
+                )?;
+                self.event_bus
+                    .send(&GkgEvent::ProjectReindexing(ProjectReindexingEvent::Completed(
+                        ProjectReindexingCompleted {
+                            project_info: to_ts_project_info(&project_info),
+                            completed_at: Utc::now(),
+                        },
+                    )));
+                Ok(())
+            }
+            Err(e) => {
+                let error_msg = format!("Failed to re-index project: {e}");
+                self.mark_project_status(
+                    workspace_folder_path,
+                    project_path,
+                    Status::Error,
+                    Some(error_msg.clone()),
+                )?;
+                self.event_bus
+                    .send(&GkgEvent::ProjectReindexing(ProjectReindexingEvent::Failed(
+                        ProjectReindexingFailed {
+                            project_info: to_ts_project_info(&project_info),
+                            error: error_msg.clone(),
+                            failed_at: Utc::now(),
+                        },
+                    )));
+                Err(anyhow::anyhow!("Project re-indexing failed: {error_msg}"))
+            }
+        }
+    }
+
     pub fn mark_workspace_status(&self, workspace_folder_path: &str, status: Status) -> Result<()> {
         self.workspace_manager
             .update_workspace_folder_status(workspace_folder_path, Some(status))

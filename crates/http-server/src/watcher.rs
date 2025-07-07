@@ -10,13 +10,18 @@ use tokio::sync::mpsc;
 
 // use tempfile::TempDir;
 use watchexec::Watchexec;
-use watchexec_events::{Event, Priority};
+use watchexec_events::Event;
+// use watchexec_events::{Priority};
 use watchexec_signals;
 use watchexec_filterer_ignore::IgnoreFilterer;
 use ignore_files::{IgnoreFilter, IgnoreFilesFromOriginArgs};
 
+use crate::queue::JobDispatcher;
+use crate::queue::job::{Job, JobPriority};
+
 pub struct Watcher {
     pub workspace_manager: Arc<WorkspaceManager>,
+    pub job_dispatcher: Arc<JobDispatcher>,
     // Map of workspace path to its events, grouped by debounce windows
     workspace_events: Arc<Mutex<HashMap<PathBuf, Vec<Vec<Event>>>>>,
     // Track the start time of the current debounce window for each workspace
@@ -25,32 +30,46 @@ pub struct Watcher {
 }
 
 impl Watcher {
-    pub fn new(workspace_manager: Arc<WorkspaceManager>) -> Self {
+    pub fn new(workspace_manager: Arc<WorkspaceManager>, job_dispatcher: Arc<JobDispatcher>) -> Self {
         let (tx, rx) = mpsc::channel(100);
+        let job_dispatcher_clone = job_dispatcher.clone();
         let watcher = Self {
             workspace_manager,
+            job_dispatcher,
             workspace_events: Arc::new(Mutex::new(HashMap::new())),
             debounce_windows: Arc::new(Mutex::new(HashMap::new())),
             event_sender: tx,
         };
 
-        // Spawn the event processor
         let runtime = tokio::runtime::Handle::current();
         runtime.spawn(async move {
-            Self::process_events(rx).await;
+            Self::process_events(rx, job_dispatcher_clone).await;
         });
 
         watcher
     }
 
-    async fn process_events(mut rx: mpsc::Receiver<(PathBuf, Vec<Event>)>) {
+    async fn process_events(mut rx: mpsc::Receiver<(PathBuf, Vec<Event>)>, job_dispatcher: Arc<JobDispatcher>) {
         while let Some((path, events)) = rx.recv().await {
             println!("\nProcessing events for workspace: {:?}", path);
             println!("Events in group: {}", events.len());
+            
+            let mut changed_paths = Vec::new();
             for event in events {
-                println!("  Event: {:?}", event);
+                let paths = event.paths();
+                for (path, _) in paths {
+                    changed_paths.push(path.to_path_buf());
+                }
             }
-            // TODO: finish doing re-indexing here
+
+            let job = Job::ReindexWorkspaceFolderWithWatchedFiles {
+                workspace_folder_path: path.to_string_lossy().into_owned(),
+                workspace_changes: changed_paths,
+                priority: JobPriority::High,
+            };
+
+            println!("Dispatching job: {:?}", job);
+            let _ = job_dispatcher.dispatch(job).await;
         }
     }
 
@@ -211,6 +230,29 @@ impl Watcher {
             .get(&workspace_path.to_path_buf())
             .cloned()
             .unwrap_or_default()
+    }
+}
+
+// NOTE: I implemented this because I'm not sure why server is not gracefully exiting
+impl Drop for Watcher {
+    fn drop(&mut self) {
+        info!("Watcher dropping, shutting down file watchers and event processors");
+
+        // Clear the events map to stop processing
+        if let Ok(mut events) = self.workspace_events.lock() {
+            events.clear();
+        }
+
+        // Clear the debounce windows
+        if let Ok(mut windows) = self.debounce_windows.lock() {
+            windows.clear();
+        }
+
+        // Close the event channel by dropping the sender
+        // This will cause the receiver loop to exit
+        drop(self.event_sender.clone());
+
+        info!("Watcher cleanup complete");
     }
 }
 
