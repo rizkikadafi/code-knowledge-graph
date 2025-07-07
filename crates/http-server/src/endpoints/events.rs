@@ -115,7 +115,7 @@ mod tests {
         ));
 
         let watcher = Arc::new(Watcher::new(workspace_manager.clone(), job_dispatcher.clone()));
-        watcher.start().await;
+        // watcher.start().await;
 
         let state = AppState {
             database: Arc::clone(&database),

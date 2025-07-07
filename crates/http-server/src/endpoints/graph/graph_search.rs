@@ -240,7 +240,7 @@ mod tests {
             TestRepository::new(&workspace_folder.join("test-repo"), Some("test-repo"));
 
         let (app_state, temp_dir) =
-            build_app_state(temp_dir, vec![workspace_folder], None).unwrap();
+            build_app_state(temp_dir, vec![workspace_folder], None).await.unwrap();
 
         let workspace_folder_paths = app_state
             .workspace_manager

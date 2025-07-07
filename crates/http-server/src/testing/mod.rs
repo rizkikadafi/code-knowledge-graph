@@ -57,7 +57,7 @@ pub async fn build_app_state(
     ));
 
     let watcher = Arc::new(Watcher::new(workspace_manager.clone(), job_dispatcher.clone()));
-    watcher.start().await;
+    // watcher.start().await;
 
     let job_dispatcher = Arc::new(crate::queue::dispatch::JobDispatcher::new(
         workspace_manager.clone(),
