@@ -5,6 +5,10 @@ import type {
   GkgEvent,
   GraphInitialQueryRequest,
   GraphInitialSuccessResponse,
+  GraphNeighborsQueryRequest,
+  GraphNeighborsSuccessResponse,
+  GraphSearchQueryRequest,
+  GraphSearchSuccessResponse,
   HttpMethod,
   ServerInfoResponse,
   WorkspaceDeleteBodyRequest,
@@ -24,6 +28,8 @@ const endpointPaths = {
   index: '/api/workspace/index',
   events: '/api/events',
   graph_initial: '/api/graph/initial/{workspace_folder_path}/{project_path}',
+  graph_neighbors: '/api/graph/neighbors/{workspace_folder_path}/{project_path}/{node_id}',
+  graph_search: '/api/graph/search/{workspace_folder_path}/{project_path}',
 } satisfies Record<keyof ApiContract, ApiContract[keyof ApiContract]['path']>;
 
 export class ApiError extends Error {
@@ -241,6 +247,50 @@ export class ApiClient extends HttpClient {
 
     return this.get<GraphInitialSuccessResponse>(
       endpointPaths.graph_initial,
+      undefined,
+      {
+        workspace_folder_path: workspaceFolderPath,
+        project_path: projectPath,
+      },
+      queryParams,
+    );
+  }
+
+  async fetchNodeNeighbors(
+    workspaceFolderPath: string,
+    projectPath: string,
+    nodeId: string,
+    limit: number = 100,
+  ): Promise<GraphNeighborsSuccessResponse> {
+    const queryParams: GraphNeighborsQueryRequest = {
+      limit,
+    };
+
+    return this.get<GraphNeighborsSuccessResponse>(
+      endpointPaths.graph_neighbors,
+      undefined,
+      {
+        workspace_folder_path: workspaceFolderPath,
+        project_path: projectPath,
+        node_id: nodeId,
+      },
+      queryParams,
+    );
+  }
+
+  async searchNodes(
+    workspaceFolderPath: string,
+    projectPath: string,
+    searchTerm: string,
+    limit: number = 100,
+  ): Promise<GraphSearchSuccessResponse> {
+    const queryParams: GraphSearchQueryRequest = {
+      search_term: searchTerm,
+      limit,
+    };
+
+    return this.get<GraphSearchSuccessResponse>(
+      endpointPaths.graph_search,
       undefined,
       {
         workspace_folder_path: workspaceFolderPath,
