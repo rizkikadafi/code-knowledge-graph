@@ -1,10 +1,7 @@
 use event_bus::EventBus;
 use std::sync::Arc;
 use workspace_manager::WorkspaceManager;
-use miette::Result;
 use std::path::{Path, PathBuf};
-use std::process::Command;
-use tokio::task::JoinHandle;
 use tracing::{info, error, debug};
 
 // use tempfile::TempDir;
@@ -15,25 +12,23 @@ use watchexec_filterer_ignore::IgnoreFilterer;
 use ignore_files::{IgnoreFilter, IgnoreFilesFromOriginArgs};
 
 pub struct Watcher {
-    pub workspace_manager: Arc<WorkspaceManager>,
-    pub event_bus: Arc<EventBus>,
-    pub watch_handles: std::sync::Mutex<Vec<JoinHandle<()>>>,
+    pub workspace_manager: Arc<WorkspaceManager>
 }
 
 impl Watcher {
-    pub fn new(workspace_manager: Arc<WorkspaceManager>, event_bus: Arc<EventBus>) -> Self {
+    pub fn new(workspace_manager: Arc<WorkspaceManager>) -> Self {
         Self {
-            workspace_manager,
-            event_bus,
-            watch_handles: std::sync::Mutex::new(Vec::new()),
+            workspace_manager
         }
     }
+
+    // TODO: we need to somehow listen changes from the workspace manager (does this emit events?) to account for new workspaces being added.
+    // TODO: we need to pass messages via channel that is passed into the watcher, that spawns a re-indexing thread, for a specific workspace.
 
     pub async fn start(&self) {
         info!("Starting file watcher for workspace folders");
         
         let workspace_manager = self.workspace_manager.clone();
-        let event_bus = self.event_bus.clone();
         
         let watch_path = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
         println!("watch_path: {:?}", watch_path);
@@ -41,8 +36,8 @@ impl Watcher {
         // Create an IgnoreFilter that respects .gitignore files
         let args = IgnoreFilesFromOriginArgs::from(watch_path.as_path());
         let (files, _errors) = ignore_files::from_origin(args).await;
-        
         let ignore_filter = IgnoreFilter::new(&watch_path, &files[..]).await;
+
         if let Ok(ignore_filter) = ignore_filter {
             let ignore_filterer = IgnoreFilterer(ignore_filter);
             
@@ -60,7 +55,7 @@ impl Watcher {
 
                 action
             }) {
-                Ok(mut wx) => {
+                Ok(wx) => {
                     wx.config.filterer(ignore_filterer);
                     wx.config.pathset([watch_path.to_string_lossy().to_string()]);
                     
@@ -92,7 +87,7 @@ impl Watcher {
                 .strip_prefix("/private")
                 .map(|p| format!("/{}", p.display()))
                 .unwrap_or(path.display().to_string());
-            
+
             
             info!("  Changed file: {}", relative_path);
             

@@ -175,7 +175,7 @@ mod tests {
             event_bus.clone(),
             database.clone(),
         ));
-        let watcher = Arc::new(Watcher::new(workspace_manager.clone(), event_bus.clone()));
+        let watcher = Arc::new(Watcher::new(workspace_manager.clone()));
         watcher.start();
         let state = crate::AppState {
             workspace_manager,
@@ -211,8 +211,8 @@ mod tests {
             event_bus.clone(),
             database.clone(),
         ));
-        let watcher = Arc::new(Watcher::new(workspace_manager.clone(), event_bus.clone()));
-        watcher.start();
+        let watcher = Arc::new(Watcher::new(workspace_manager.clone()));
+        watcher.start().await;
         let state = crate::AppState {
             workspace_manager,
             event_bus,

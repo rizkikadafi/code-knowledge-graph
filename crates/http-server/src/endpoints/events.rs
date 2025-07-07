@@ -114,8 +114,8 @@ mod tests {
             Arc::clone(&database),
         ));
 
-        let watcher = Arc::new(Watcher::new(workspace_manager.clone(), event_bus.clone()));
-        watcher.start();
+        let watcher = Arc::new(Watcher::new(workspace_manager.clone()));
+        watcher.start().await;
 
         let state = AppState {
             database: Arc::clone(&database),

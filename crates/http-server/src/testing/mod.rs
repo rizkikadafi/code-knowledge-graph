@@ -15,7 +15,7 @@ pub struct TestServerBuilderDependencies {
 
 /// Build the test app state and return both AppState and TempDir.
 /// The caller is responsible for keeping the TempDir alive for the duration of the test.
-pub fn build_app_state(
+pub async fn build_app_state(
     temp_data_dir: TempDir,
     workspace_folder_paths: Vec<PathBuf>,
     dependencies: Option<TestServerBuilderDependencies>,
@@ -50,8 +50,8 @@ pub fn build_app_state(
         Arc::new(KuzuDatabase::new())
     };
 
-    let watcher = Arc::new(Watcher::new(workspace_manager.clone(), event_bus.clone()));
-    watcher.start();
+    let watcher = Arc::new(Watcher::new(workspace_manager.clone()));
+    watcher.start().await;
 
     let job_dispatcher = Arc::new(crate::queue::dispatch::JobDispatcher::new(
         workspace_manager.clone(),
