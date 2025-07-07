@@ -8,11 +8,11 @@ use database::kuzu::database::KuzuDatabase;
 use event_bus::types::project_info::to_ts_project_info;
 use event_bus::types::workspace_folder::to_ts_workspace_folder_info;
 use event_bus::{
-    EventBus, GkgEvent, ProjectIndexingEvent, ProjectIndexingFailed,
-    ProjectIndexingStarted, ProjectIndexingCompleted, ProjectReindexingEvent,
+    EventBus, GkgEvent, ProjectIndexingCompleted, ProjectIndexingEvent, ProjectIndexingFailed,
+    ProjectIndexingStarted, ProjectReindexingCompleted, ProjectReindexingEvent,
     ProjectReindexingFailed, ProjectReindexingStarted, WorkspaceIndexingCompleted,
     WorkspaceIndexingEvent, WorkspaceIndexingStarted, WorkspaceReindexingCompleted,
-    WorkspaceReindexingEvent, WorkspaceReindexingStarted, ProjectReindexingCompleted,
+    WorkspaceReindexingEvent, WorkspaceReindexingStarted,
 };
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -266,12 +266,13 @@ impl IndexingExecutor {
                     Status::Indexed,
                     None,
                 )?;
-                self.event_bus.send(&GkgEvent::ProjectIndexing(
-                    ProjectIndexingEvent::Completed(ProjectIndexingCompleted {
-                        project_info: to_ts_project_info(&project_info),
-                        completed_at: Utc::now(),
-                    }),
-                ));
+                self.event_bus
+                    .send(&GkgEvent::ProjectIndexing(ProjectIndexingEvent::Completed(
+                        ProjectIndexingCompleted {
+                            project_info: to_ts_project_info(&project_info),
+                            completed_at: Utc::now(),
+                        },
+                    )));
                 Ok(())
             }
             Err(e) => {
@@ -282,13 +283,14 @@ impl IndexingExecutor {
                     Status::Error,
                     Some(error_msg.clone()),
                 )?;
-                self.event_bus.send(&GkgEvent::ProjectIndexing(
-                    ProjectIndexingEvent::Failed(ProjectIndexingFailed {
-                        project_info: to_ts_project_info(&project_info),
-                        error: error_msg.clone(),
-                        failed_at: Utc::now(),
-                    }),
-                ));
+                self.event_bus
+                    .send(&GkgEvent::ProjectIndexing(ProjectIndexingEvent::Failed(
+                        ProjectIndexingFailed {
+                            project_info: to_ts_project_info(&project_info),
+                            error: error_msg.clone(),
+                            failed_at: Utc::now(),
+                        },
+                    )));
                 Err(anyhow::anyhow!("Project re-indexing failed: {error_msg}"))
             }
         }

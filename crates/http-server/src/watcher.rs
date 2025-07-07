@@ -133,9 +133,7 @@ impl Watcher {
                     .or_insert(current_time);
 
                 // Get the current group of events for this workspace
-                let workspace_events = events
-                    .entry(workspace_path_clone.clone())
-                    .or_default();
+                let workspace_events = events.entry(workspace_path_clone.clone()).or_default();
 
                 // Create first group if none exists
                 if workspace_events.is_empty() {
@@ -286,7 +284,6 @@ impl Drop for Watcher {
 }
 
 mod tests {
-    
 
     #[test]
     fn test_watcher() {
