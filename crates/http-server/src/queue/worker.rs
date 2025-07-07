@@ -168,11 +168,15 @@ impl WorkspaceWorker {
             } => {
                 self.process_index_workspace_job(workspace_folder_path)
                     .await
-            },
-            Job::ReindexWorkspaceFolderWithWatchedFiles { workspace_folder_path, workspace_changes, .. } => {
-                self.process_reindex_workspace_job(workspace_folder_path, workspace_changes .clone())
+            }
+            Job::ReindexWorkspaceFolderWithWatchedFiles {
+                workspace_folder_path,
+                workspace_changes,
+                ..
+            } => {
+                self.process_reindex_workspace_job(workspace_folder_path, workspace_changes.clone())
                     .await
-            },
+            }
         }
     }
 
@@ -228,7 +232,11 @@ impl WorkspaceWorker {
         }
     }
 
-    async fn process_reindex_workspace_job(&self, workspace_folder_path: &str, workspace_changes: Vec<PathBuf>) -> Result<()> {
+    async fn process_reindex_workspace_job(
+        &self,
+        workspace_folder_path: &str,
+        workspace_changes: Vec<PathBuf>,
+    ) -> Result<()> {
         let workspace_path_buf = PathBuf::from(workspace_folder_path);
         let threads = 1; // Not doing multi-threaded re-indexing yet (will cause perf issues likely)
         let config = IndexingConfigBuilder::build(threads);
@@ -241,7 +249,11 @@ impl WorkspaceWorker {
 
         let cancellation_token = CancellationToken::new();
         let result = tokio::task::spawn_blocking(move || {
-            executor.execute_workspace_reindexing(workspace_path_buf, workspace_changes, Some(cancellation_token))
+            executor.execute_workspace_reindexing(
+                workspace_path_buf,
+                workspace_changes,
+                Some(cancellation_token),
+            )
         })
         .await;
 

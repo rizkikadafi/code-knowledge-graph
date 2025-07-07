@@ -1,7 +1,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use ts_rs::TS;
 use std::path::PathBuf;
+use ts_rs::TS;
 
 /// Priority levels for job processing.
 ///
@@ -71,7 +71,9 @@ impl Job {
         match self {
             Job::IndexWorkspaceFolder { .. } => "IndexWorkspaceFolder",
             // Job::ReindexWorkspaceFolderWithGitStatus { .. } => "ReindexWorkspaceFolderWithGitStatus",
-            Job::ReindexWorkspaceFolderWithWatchedFiles { .. } => "ReindexWorkspaceFolderWithWatchedFiles",
+            Job::ReindexWorkspaceFolderWithWatchedFiles { .. } => {
+                "ReindexWorkspaceFolderWithWatchedFiles"
+            }
         }
     }
 }

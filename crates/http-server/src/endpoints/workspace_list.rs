@@ -99,6 +99,7 @@ pub async fn workspace_list_handler(State(state): State<AppState>) -> impl IntoR
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::watcher::Watcher;
     use axum::{Router, routing::get};
     use axum_test::TestServer;
     use database::kuzu::database::KuzuDatabase;
@@ -107,7 +108,6 @@ mod tests {
     use std::sync::Arc;
     use tempfile::TempDir;
     use workspace_manager::WorkspaceManager;
-    use crate::watcher::Watcher;
 
     fn create_test_workspace(temp_dir: &TempDir, name: &str) {
         let repo_path = temp_dir.path().join(name);
@@ -136,7 +136,10 @@ mod tests {
             event_bus.clone(),
             database.clone(),
         ));
-        let watcher = Arc::new(Watcher::new(workspace_manager.clone(), job_dispatcher.clone()));
+        let watcher = Arc::new(Watcher::new(
+            workspace_manager.clone(),
+            job_dispatcher.clone(),
+        ));
         // watcher.start().await;
         let database = Arc::new(KuzuDatabase::new());
 
@@ -183,7 +186,10 @@ mod tests {
             database.clone(),
         ));
 
-        let watcher = Arc::new(Watcher::new(workspace_manager.clone(), job_dispatcher.clone()));
+        let watcher = Arc::new(Watcher::new(
+            workspace_manager.clone(),
+            job_dispatcher.clone(),
+        ));
         // watcher.start().await;
 
         let database = Arc::new(KuzuDatabase::new());

@@ -1,10 +1,10 @@
 use crate::AppState;
+use crate::watcher::Watcher;
 use database::kuzu::database::KuzuDatabase;
 use event_bus::EventBus;
 use indexer::execution::{config::IndexingConfigBuilder, executor::IndexingExecutor};
 use std::{path::PathBuf, sync::Arc};
 use tempfile::TempDir;
-use crate::watcher::Watcher;
 use workspace_manager::WorkspaceManager;
 
 pub struct TestServerBuilderDependencies {
@@ -56,7 +56,10 @@ pub fn build_app_state(
         database.clone(),
     ));
 
-    let watcher = Arc::new(Watcher::new(workspace_manager.clone(), job_dispatcher.clone()));
+    let watcher = Arc::new(Watcher::new(
+        workspace_manager.clone(),
+        job_dispatcher.clone(),
+    ));
     // watcher.start().await;
 
     let job_dispatcher = Arc::new(crate::queue::dispatch::JobDispatcher::new(

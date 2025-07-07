@@ -1,6 +1,7 @@
 use crate::AppState;
 use crate::contract::{EmptyRequest, EndpointConfigTypes};
 use crate::define_endpoint;
+use crate::watcher::Watcher;
 use axum::extract::State;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use chrono::Utc;
@@ -12,7 +13,6 @@ use std::convert::Infallible;
 use std::time::Duration;
 use tokio_stream::wrappers::BroadcastStream;
 use ts_rs::TS;
-use crate::watcher::Watcher;
 
 #[derive(Serialize, TS, Default)]
 #[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
@@ -114,7 +114,10 @@ mod tests {
             Arc::clone(&database),
         ));
 
-        let watcher = Arc::new(Watcher::new(workspace_manager.clone(), job_dispatcher.clone()));
+        let watcher = Arc::new(Watcher::new(
+            workspace_manager.clone(),
+            job_dispatcher.clone(),
+        ));
         // watcher.start().await;
 
         let state = AppState {

@@ -1,6 +1,6 @@
 use crate::indexer::{IndexingConfig, RepositoryIndexer};
-use crate::project::source::{GitaliskFileSource, ChangesFileSource};
 use crate::parsing::changes::FileChanges;
+use crate::project::source::{ChangesFileSource, GitaliskFileSource};
 
 use anyhow::Result;
 use chrono::Utc;
@@ -9,11 +9,10 @@ use event_bus::types::project_info::to_ts_project_info;
 use event_bus::types::workspace_folder::to_ts_workspace_folder_info;
 use event_bus::{
     EventBus, GkgEvent, ProjectIndexingCompleted, ProjectIndexingEvent, ProjectIndexingFailed,
-    ProjectIndexingStarted, WorkspaceIndexingCompleted, WorkspaceIndexingEvent,
-    WorkspaceIndexingStarted,
-    WorkspaceReindexingEvent, WorkspaceReindexingCompleted, WorkspaceReindexingStarted,
-    ProjectReindexingEvent, ProjectReindexingStarted, ProjectReindexingCompleted,
-    ProjectReindexingFailed,
+    ProjectIndexingStarted, ProjectReindexingCompleted, ProjectReindexingEvent,
+    ProjectReindexingFailed, ProjectReindexingStarted, WorkspaceIndexingCompleted,
+    WorkspaceIndexingEvent, WorkspaceIndexingStarted, WorkspaceReindexingCompleted,
+    WorkspaceReindexingEvent, WorkspaceReindexingStarted,
 };
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -189,14 +188,13 @@ impl IndexingExecutor {
                         Status::Error,
                         Some(error_msg.clone()),
                     )?;
-                    self.event_bus
-                        .send(&GkgEvent::ProjectReindexing(ProjectReindexingEvent::Failed(
-                            ProjectReindexingFailed {
-                                project_info: to_ts_project_info(project_discovery),
-                                error: error_msg.clone(),
-                                failed_at: Utc::now(),
-                            },
-                        )));
+                    self.event_bus.send(&GkgEvent::ProjectReindexing(
+                        ProjectReindexingEvent::Failed(ProjectReindexingFailed {
+                            project_info: to_ts_project_info(project_discovery),
+                            error: error_msg.clone(),
+                            failed_at: Utc::now(),
+                        }),
+                    ));
                     error!(
                         "  ❌ Failed to re-index repository '{}': {}",
                         &project_discovery.project_path, error_msg
@@ -268,13 +266,12 @@ impl IndexingExecutor {
                     Status::Indexed,
                     None,
                 )?;
-                self.event_bus
-                    .send(&GkgEvent::ProjectReindexing(ProjectReindexingEvent::Completed(
-                        ProjectReindexingCompleted {
-                            project_info: to_ts_project_info(&project_info),
-                            completed_at: Utc::now(),
-                        },
-                    )));
+                self.event_bus.send(&GkgEvent::ProjectReindexing(
+                    ProjectReindexingEvent::Completed(ProjectReindexingCompleted {
+                        project_info: to_ts_project_info(&project_info),
+                        completed_at: Utc::now(),
+                    }),
+                ));
                 Ok(())
             }
             Err(e) => {
@@ -285,14 +282,13 @@ impl IndexingExecutor {
                     Status::Error,
                     Some(error_msg.clone()),
                 )?;
-                self.event_bus
-                    .send(&GkgEvent::ProjectReindexing(ProjectReindexingEvent::Failed(
-                        ProjectReindexingFailed {
-                            project_info: to_ts_project_info(&project_info),
-                            error: error_msg.clone(),
-                            failed_at: Utc::now(),
-                        },
-                    )));
+                self.event_bus.send(&GkgEvent::ProjectReindexing(
+                    ProjectReindexingEvent::Failed(ProjectReindexingFailed {
+                        project_info: to_ts_project_info(&project_info),
+                        error: error_msg.clone(),
+                        failed_at: Utc::now(),
+                    }),
+                ));
                 Err(anyhow::anyhow!("Project re-indexing failed: {error_msg}"))
             }
         }
@@ -307,20 +303,24 @@ impl IndexingExecutor {
     ) -> Result<()> {
         self.check_cancellation(&cancellation_token, "before starting")?;
 
-        self.mark_project_status(workspace_folder_path, project_path, Status::Reindexing, None)?;
+        self.mark_project_status(
+            workspace_folder_path,
+            project_path,
+            Status::Reindexing,
+            None,
+        )?;
 
         let project_info = self
             .workspace_manager
             .get_project_info(workspace_folder_path, project_path)
             .ok_or_else(|| anyhow::anyhow!("Project not found"))?;
 
-        self.event_bus
-            .send(&GkgEvent::ProjectReindexing(ProjectReindexingEvent::Started(
-                ProjectReindexingStarted {
-                    project_info: to_ts_project_info(&project_info),
-                    started_at: Utc::now(),
-                },
-            )));
+        self.event_bus.send(&GkgEvent::ProjectReindexing(
+            ProjectReindexingEvent::Started(ProjectReindexingStarted {
+                project_info: to_ts_project_info(&project_info),
+                started_at: Utc::now(),
+            }),
+        ));
 
         let parquet_directory = project_info.parquet_directory.to_string_lossy();
         let database_path = project_info.database_path.to_string_lossy();
@@ -334,14 +334,24 @@ impl IndexingExecutor {
             .iter()
             .map(|path| path.to_string_lossy().to_string())
             .collect();
-        let mut indexer = RepositoryIndexer::new(repo_name.clone(), project_info.project_path.clone());
+        let mut indexer =
+            RepositoryIndexer::new(repo_name.clone(), project_info.project_path.clone());
         let changes = FileChanges::from_watched_files(changes_as_strs);
 
         info!("Re-indexing project with changes: {:?}", changes);
         info!("Re-indexing project with path: {:?}", project_path);
-        info!("Re-indexing project with workspace folder path: {:?}", workspace_folder_path);
-        info!("Re-indexing project with database path: {:?}", database_path);
-        info!("Re-indexing project with parquet directory: {:?}", parquet_directory);
+        info!(
+            "Re-indexing project with workspace folder path: {:?}",
+            workspace_folder_path
+        );
+        info!(
+            "Re-indexing project with database path: {:?}",
+            database_path
+        );
+        info!(
+            "Re-indexing project with parquet directory: {:?}",
+            parquet_directory
+        );
         info!("Re-indexing project with repo name: {:?}", repo_name);
 
         match indexer.reindex_repository(
@@ -359,13 +369,12 @@ impl IndexingExecutor {
                     Status::Indexed,
                     None,
                 )?;
-                self.event_bus
-                    .send(&GkgEvent::ProjectReindexing(ProjectReindexingEvent::Completed(
-                        ProjectReindexingCompleted {
-                            project_info: to_ts_project_info(&project_info),
-                            completed_at: Utc::now(),
-                        },
-                    )));
+                self.event_bus.send(&GkgEvent::ProjectReindexing(
+                    ProjectReindexingEvent::Completed(ProjectReindexingCompleted {
+                        project_info: to_ts_project_info(&project_info),
+                        completed_at: Utc::now(),
+                    }),
+                ));
                 Ok(())
             }
             Err(e) => {
@@ -376,14 +385,13 @@ impl IndexingExecutor {
                     Status::Error,
                     Some(error_msg.clone()),
                 )?;
-                self.event_bus
-                    .send(&GkgEvent::ProjectReindexing(ProjectReindexingEvent::Failed(
-                        ProjectReindexingFailed {
-                            project_info: to_ts_project_info(&project_info),
-                            error: error_msg.clone(),
-                            failed_at: Utc::now(),
-                        },
-                    )));
+                self.event_bus.send(&GkgEvent::ProjectReindexing(
+                    ProjectReindexingEvent::Failed(ProjectReindexingFailed {
+                        project_info: to_ts_project_info(&project_info),
+                        error: error_msg.clone(),
+                        failed_at: Utc::now(),
+                    }),
+                ));
                 Err(anyhow::anyhow!("Project re-indexing failed: {error_msg}"))
             }
         }

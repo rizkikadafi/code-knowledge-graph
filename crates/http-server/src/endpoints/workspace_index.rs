@@ -174,11 +174,11 @@ pub fn spawn_indexing_task(
 mod tests {
     use super::*;
 
+    use crate::watcher::Watcher;
     use axum::{Router, routing::post};
     use axum_test::TestServer;
     use std::fs;
     use tempfile::TempDir;
-    use crate::watcher::Watcher;
 
     fn create_test_workspace() -> TempDir {
         let temp_dir = TempDir::new().unwrap();
@@ -228,7 +228,10 @@ mod tests {
             Arc::clone(&database),
         ));
 
-        let watcher = Arc::new(Watcher::new(workspace_manager.clone(), job_dispatcher.clone()));
+        let watcher = Arc::new(Watcher::new(
+            workspace_manager.clone(),
+            job_dispatcher.clone(),
+        ));
         // watcher.start().await;
 
         let state = crate::AppState {
@@ -238,7 +241,7 @@ mod tests {
             job_dispatcher,
             watcher,
         };
-        
+
         let app = Router::new()
             .route("/workspace/index", post(index_handler))
             .with_state(state);

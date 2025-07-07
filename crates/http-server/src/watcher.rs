@@ -1,20 +1,20 @@
-use std::sync::Arc;
-use workspace_manager::WorkspaceManager;
-use std::path::{Path, PathBuf};
-use tracing::{info, error, debug};
-use std::time::Duration;
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::Mutex;
+use std::time::Duration;
 use std::time::Instant;
 use tokio::sync::mpsc;
+use tracing::{debug, error, info};
+use workspace_manager::WorkspaceManager;
 
 // use tempfile::TempDir;
 use watchexec::Watchexec;
 use watchexec_events::Event;
 // use watchexec_events::{Priority};
-use watchexec_signals;
+use ignore_files::{IgnoreFilesFromOriginArgs, IgnoreFilter};
 use watchexec_filterer_ignore::IgnoreFilterer;
-use ignore_files::{IgnoreFilter, IgnoreFilesFromOriginArgs};
+use watchexec_signals;
 
 use crate::queue::JobDispatcher;
 use crate::queue::job::{Job, JobPriority};
@@ -34,7 +34,10 @@ pub struct Watcher {
 }
 
 impl Watcher {
-    pub fn new(workspace_manager: Arc<WorkspaceManager>, job_dispatcher: Arc<JobDispatcher>) -> Self {
+    pub fn new(
+        workspace_manager: Arc<WorkspaceManager>,
+        job_dispatcher: Arc<JobDispatcher>,
+    ) -> Self {
         let (tx, rx) = mpsc::channel(MAX_EVENTS_PER_DEBOUNCE_WINDOW);
         let job_dispatcher_clone = job_dispatcher.clone();
         let watcher = Self {
@@ -54,11 +57,14 @@ impl Watcher {
     }
 
     // TODO: another bug where we have to CTRL+C for the actual job to be dispatched.
-    async fn process_events(mut rx: mpsc::Receiver<(PathBuf, Vec<Event>)>, job_dispatcher: Arc<JobDispatcher>) {
+    async fn process_events(
+        mut rx: mpsc::Receiver<(PathBuf, Vec<Event>)>,
+        job_dispatcher: Arc<JobDispatcher>,
+    ) {
         while let Some((path, events)) = rx.recv().await {
             println!("\nProcessing events for workspace: {:?}", path);
             println!("Events in group: {}", events.len());
-            
+
             let mut changed_paths = HashSet::new();
             for event in events {
                 let paths = event.paths();
@@ -86,10 +92,14 @@ impl Watcher {
 
     pub async fn start(&self) {
         info!("Starting file watcher for workspace folders");
-        
+
         let workspace_manager = self.workspace_manager.clone();
-        let project_paths = workspace_manager.list_all_projects().iter().map(|p| PathBuf::from(p.project_path.clone())).collect::<Vec<_>>();
-        
+        let project_paths = workspace_manager
+            .list_all_projects()
+            .iter()
+            .map(|p| PathBuf::from(p.project_path.clone()))
+            .collect::<Vec<_>>();
+
         for project_path in project_paths {
             self.start_workspace_watcher(&project_path).await;
         }
@@ -99,45 +109,48 @@ impl Watcher {
         let args = IgnoreFilesFromOriginArgs::from(workspace_path);
         let (files, _errors) = ignore_files::from_origin(args).await;
         let ignore_filter = IgnoreFilter::new(workspace_path, &files[..]).await;
-        
+
         if let Ok(ignore_filter) = ignore_filter {
             let ignore_filterer = IgnoreFilterer(ignore_filter);
             let workspace_path_clone = workspace_path.to_path_buf();
             let events_map = self.workspace_events.clone();
             let windows_map = self.debounce_windows.clone();
             let event_sender = self.event_sender.clone();
-            
+
             match Watchexec::new(move |mut action| {
-                debug!("Received watchexec action with {} events", action.events.len());
-                
+                debug!(
+                    "Received watchexec action with {} events",
+                    action.events.len()
+                );
+
                 let current_time = Instant::now();
                 let mut windows = windows_map.lock().unwrap();
                 let mut events = events_map.lock().unwrap();
-                
+
                 // Get or create window start time for this workspace
                 let window_start = windows
                     .entry(workspace_path_clone.clone())
                     .or_insert(current_time);
-                
+
                 // Get the current group of events for this workspace
                 let workspace_events = events
                     .entry(workspace_path_clone.clone())
                     .or_insert_with(Vec::new);
-                
+
                 // Create first group if none exists
                 if workspace_events.is_empty() {
                     workspace_events.push(Vec::new());
                 }
-                
+
                 // Add events to the current group
                 let current_group = workspace_events.last_mut().unwrap();
-                
+
                 for event in action.events.iter() {
                     // Filter out git-related events
-                    let has_git = event.paths().any(|(path, _)| {
-                        path.components().any(|comp| comp.as_os_str() == ".git")
-                    });
-                    
+                    let has_git = event
+                        .paths()
+                        .any(|(path, _)| path.components().any(|comp| comp.as_os_str() == ".git"));
+
                     if !has_git {
                         current_group.push(event.clone());
                         Self::handle_file_event(event);
@@ -145,11 +158,13 @@ impl Watcher {
                 }
 
                 // If we have events and debounce window elapsed, process them
-                if !current_group.is_empty() && current_time.duration_since(*window_start) >= DEBOUNCE_DURATION {
+                if !current_group.is_empty()
+                    && current_time.duration_since(*window_start) >= DEBOUNCE_DURATION
+                {
                     *window_start = current_time;
                     let events_to_process = workspace_events.pop().unwrap();
                     workspace_events.push(Vec::new());
-                    
+
                     let path = workspace_path_clone.clone();
                     let sender = event_sender.clone();
                     tokio::spawn(async move {
@@ -158,10 +173,13 @@ impl Watcher {
                         }
                     });
                 }
-                
+
                 // TODO: handle SIGTERM, SIGKILL
                 // The quit is initiated once the action handler returns, not when this method is called.
-                if action.signals().any(|sig| sig == watchexec_signals::Signal::Interrupt) {
+                if action
+                    .signals()
+                    .any(|sig| sig == watchexec_signals::Signal::Interrupt)
+                {
                     info!("Received interrupt signal - stopping file watcher");
                     action.quit();
                 }
@@ -170,9 +188,10 @@ impl Watcher {
             }) {
                 Ok(wx) => {
                     wx.config.filterer(ignore_filterer);
-                    wx.config.pathset([workspace_path.to_string_lossy().into_owned()]);
+                    wx.config
+                        .pathset([workspace_path.to_string_lossy().into_owned()]);
                     wx.config.throttle(DEBOUNCE_DURATION);
-                    
+
                     let runtime = tokio::runtime::Handle::current();
                     runtime.spawn(async move {
                         if let Err(e) = wx.main().await {
@@ -192,9 +211,9 @@ impl Watcher {
     fn handle_file_event(event: &Event) {
         // Check if this event has actual file paths (real file events)
         let paths: Vec<_> = event.paths().collect();
-        
+
         info!("File change detected:");
-        
+
         // Log the affected files
         for (path, file_type) in paths {
             let relative_path = path
@@ -203,18 +222,21 @@ impl Watcher {
                 .unwrap_or_else(|_| path.to_path_buf());
 
             // Check if any component in the path is .git
-            if relative_path.components().any(|comp| comp.as_os_str() == ".git") {
+            if relative_path
+                .components()
+                .any(|comp| comp.as_os_str() == ".git")
+            {
                 debug!("Ignoring git directory change: {:?}", relative_path);
                 continue;
             }
-            
+
             info!("  Changed file: {:?}", relative_path);
-            
+
             if let Some(ft) = file_type {
                 debug!("  File type: {:?}", ft);
             }
         }
-        
+
         // Log event kinds
         for tag in &event.tags {
             match tag {
@@ -262,7 +284,6 @@ impl Drop for Watcher {
         info!("Watcher cleanup complete");
     }
 }
-
 
 mod tests {
     use super::*;
