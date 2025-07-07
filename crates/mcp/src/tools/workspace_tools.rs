@@ -7,35 +7,19 @@ use workspace_manager::WorkspaceManager;
 
 use crate::tools::types::KnowledgeGraphTool;
 
-pub struct WorkspaceTool {
-    name: String,
-    description: String,
+pub struct ListProjectsTool {
     workspace_manager: Arc<WorkspaceManager>,
-    closure: Box<dyn Fn(&WorkspaceManager) -> Result<Value, String> + Send + Sync>,
 }
 
-impl WorkspaceTool {
-    pub fn new<F>(
-        name: String,
-        description: String,
-        workspace_manager: Arc<WorkspaceManager>,
-        closure: F,
-    ) -> Self
-    where
-        F: Fn(&WorkspaceManager) -> Result<Value, String> + Send + Sync + 'static,
-    {
-        Self {
-            name,
-            description,
-            workspace_manager,
-            closure: Box::new(closure),
-        }
+impl ListProjectsTool {
+    pub fn new(workspace_manager: Arc<WorkspaceManager>) -> Self {
+        Self { workspace_manager }
     }
 }
 
-impl KnowledgeGraphTool for WorkspaceTool {
+impl KnowledgeGraphTool for ListProjectsTool {
     fn name(&self) -> &str {
-        &self.name
+        "list_projects"
     }
 
     fn to_mcp_tool(&self) -> Tool {
@@ -45,27 +29,36 @@ impl KnowledgeGraphTool for WorkspaceTool {
         input_schema.insert("required".to_string(), Value::Array(vec![]));
 
         Tool {
-            name: Cow::Owned(self.name.clone()),
-            description: Some(Cow::Owned(self.description.clone())),
+            name: Cow::Borrowed("list_projects"),
+            description: Some(Cow::Borrowed(
+                "Get a list of all projects in the knowledge graph.",
+            )),
             input_schema: Arc::new(input_schema),
             annotations: None,
         }
     }
 
     fn call(&self, _params: JsonObject) -> Result<CallToolResult, rmcp::Error> {
-        let result = (self.closure)(&self.workspace_manager).map_err(|e| {
-            rmcp::Error::new(
-                rmcp::model::ErrorCode::INTERNAL_ERROR,
-                format!("Tool execution failed: {}", e),
-                None,
-            )
-        })?;
+        let projects = self.workspace_manager.list_all_projects();
+
+        let project_data: Vec<Value> = projects
+            .into_iter()
+            .map(|project| {
+                json!({
+                    "project_path": project.project_path,
+                })
+            })
+            .collect();
+
+        let result = json!({
+            "projects": project_data,
+        });
 
         Ok(CallToolResult::success(vec![
             Content::json(result).map_err(|e| {
                 rmcp::Error::new(
                     rmcp::model::ErrorCode::INTERNAL_ERROR,
-                    format!("Failed to serialize result: {}", e),
+                    format!("Failed to serialize result: {e}"),
                     None,
                 )
             })?,
@@ -73,28 +66,8 @@ impl KnowledgeGraphTool for WorkspaceTool {
     }
 }
 
-pub fn get_list_projects_tool(workspace_manager: Arc<WorkspaceManager>) -> WorkspaceTool {
-    WorkspaceTool::new(
-        "list_projects".to_string(),
-        "Get a list of all projects in the knowledge graph.".to_string(),
-        workspace_manager,
-        |workspace_manager| {
-            let projects = workspace_manager.list_all_projects();
-
-            let project_data: Vec<Value> = projects
-                .into_iter()
-                .map(|project| {
-                    json!({
-                        "project_path": project.project_path,
-                    })
-                })
-                .collect();
-
-            Ok(json!({
-                "projects": project_data,
-            }))
-        },
-    )
+pub fn get_list_projects_tool(workspace_manager: Arc<WorkspaceManager>) -> ListProjectsTool {
+    ListProjectsTool::new(workspace_manager)
 }
 
 #[cfg(test)]
@@ -125,7 +98,7 @@ mod tests {
     }
 
     #[test]
-    fn test_workspace_tool_functionality() {
+    fn test_list_projects_tool_functionality() {
         let (workspace_manager, _project_path) = create_test_workspace_manager();
 
         // Test tool creation
@@ -137,7 +110,7 @@ mod tests {
         assert_eq!(mcp_tool.name, "list_projects");
         assert_eq!(
             mcp_tool.description.as_ref().unwrap(),
-            "Get a list of all projects in the workspace"
+            "Get a list of all projects in the knowledge graph."
         );
 
         // Test tool execution
