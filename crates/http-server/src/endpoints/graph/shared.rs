@@ -36,6 +36,15 @@ pub struct DefinitionNodeProperties {
 
 #[derive(Serialize, Deserialize, TS, Debug, Clone)]
 #[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
+pub struct CustomNodeProperties {
+    pub custom_node_type: String,
+    pub name: String,
+    #[ts(type = "Record<string, any>")]
+    pub properties: HashMap<String, serde_json::Value>,
+}
+
+#[derive(Serialize, Deserialize, TS, Debug, Clone)]
+#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 #[serde(tag = "node_type")]
 pub enum TypedGraphNode {
     DirectoryNode {
@@ -53,6 +62,22 @@ pub enum TypedGraphNode {
         label: String,
         properties: DefinitionNodeProperties,
     },
+    CustomNode {
+        id: String,
+        label: String,
+        properties: CustomNodeProperties,
+    },
+}
+
+impl TypedGraphNode {
+    pub fn id(&self) -> &String {
+        match self {
+            TypedGraphNode::DirectoryNode { id, .. } => id,
+            TypedGraphNode::FileNode { id, .. } => id,
+            TypedGraphNode::DefinitionNode { id, .. } => id,
+            TypedGraphNode::CustomNode { id, .. } => id,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, TS, Default, Debug)]
@@ -109,6 +134,8 @@ pub fn extract_node_data(
 pub fn create_typed_node(data: NodeData) -> Result<TypedGraphNode, Box<dyn std::error::Error>> {
     let label = if data.node_type == "DefinitionNode" && !data.fqn.is_empty() {
         data.fqn.clone()
+    } else if data.node_type == "CustomNode" && !data.name.is_empty() {
+        data.name.clone()
     } else {
         data.name.clone()
     };
@@ -146,6 +173,42 @@ pub fn create_typed_node(data: NodeData) -> Result<TypedGraphNode, Box<dyn std::
                 primary_end_byte: data.primary_end_byte,
                 total_locations: data.total_locations as i32,
             },
+        },
+        node_type if node_type.starts_with("CustomNode_") => {
+            // Parse properties from JSON string if present in data.extension (overloaded field)
+            let mut properties = HashMap::new();
+            if let Ok(props) = serde_json::from_str::<HashMap<String, serde_json::Value>>(&data.extension) {
+                properties = props;
+            }
+            
+            // Extract the custom node type from the label (e.g., "CustomNode_API_ENDPOINT" -> "API_ENDPOINT")
+            let custom_node_type = node_type.strip_prefix("CustomNode_").unwrap_or(node_type).to_string();
+            
+            TypedGraphNode::CustomNode {
+                id: data.id,
+                label,
+                properties: CustomNodeProperties {
+                    custom_node_type,
+                    name: data.name,
+                    properties,
+                },
+            }
+        },
+        "CustomNode" => {
+            // Parse properties from JSON string if present in data.extension (overloaded field)
+            let mut properties = HashMap::new();
+            if let Ok(props) = serde_json::from_str::<HashMap<String, serde_json::Value>>(&data.extension) {
+                properties = props;
+            }
+            TypedGraphNode::CustomNode {
+                id: data.id,
+                label,
+                properties: CustomNodeProperties {
+                    custom_node_type: data.definition_type,
+                    name: data.name,
+                    properties,
+                },
+            }
         },
         _ => TypedGraphNode::DirectoryNode {
             id: data.id,

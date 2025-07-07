@@ -16,7 +16,7 @@ fn flatten_definitions(graph_data: &GraphData) -> Vec<DefinitionNode> {
         for file_location in &def.file_locations {
             let flattened_definition = DefinitionNode {
                 fqn: def.fqn.clone(),
-                definition_type: def.definition_type,
+                definition_type: def.definition_type.clone(),
                 name: def.name.clone(),
                 file_locations: vec![file_location.clone()],
             };

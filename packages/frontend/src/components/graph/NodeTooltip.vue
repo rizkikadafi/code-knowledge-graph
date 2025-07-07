@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { File, Folder, Code, MapPin, Hash, Type, Calendar, GitBranch } from 'lucide-vue-next';
+import { File, Folder, Code, MapPin, Hash, Type, Calendar, GitBranch, Puzzle } from 'lucide-vue-next';
 import type { TypedGraphNode } from '@gitlab-org/gkg';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -25,6 +25,8 @@ const nodeIcon = computed(() => {
       return File;
     case 'DefinitionNode':
       return Code;
+    case 'CustomNode':
+      return Puzzle;
     default:
       return null;
   }
@@ -40,6 +42,8 @@ const nodeColor = computed(() => {
       return 'bg-emerald-500';
     case 'DefinitionNode':
       return 'bg-violet-500';
+    case 'CustomNode':
+      return 'bg-red-500';
     default:
       return 'bg-muted';
   }
@@ -197,6 +201,34 @@ const tooltipPosition = computed(() => {
             </div>
           </div>
         </div>
+
+          <!-- Custom Node Info -->
+          <div v-if="node.node_type === 'CustomNode'" class="space-y-2">
+            <div class="flex items-center gap-2 text-sm">
+              <Type class="w-4 h-4" />
+              <Badge variant="secondary" class="text-xs">
+                {{ node.properties.custom_node_type }}
+              </Badge>
+            </div>
+            <div v-if="node.properties.name" class="flex items-center gap-2 text-sm">
+              <Hash class="w-4 h-4" />
+              <span class="truncate font-mono text-xs">{{ node.properties.name }}</span>
+            </div>
+            <div v-if="Object.keys(node.properties.properties || {}).length > 0">
+              <Separator />
+              <div class="text-xs text-muted-foreground space-y-1">
+                <div class="font-medium mb-1">Properties:</div>
+                <div
+                  v-for="[key, value] in Object.entries(node.properties.properties || {})"
+                  :key="key"
+                  class="flex items-center gap-2"
+                >
+                  <span class="font-mono">{{ key }}:</span>
+                  <span class="truncate">{{ value }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
       </Card>
     </div>
   </Teleport>

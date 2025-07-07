@@ -188,7 +188,7 @@ pub async fn graph_initial_handler(
         }
     };
 
-    let graph_data = match convert_query_result_to_graph(&mut query_result) {
+    let mut graph_data = match convert_query_result_to_graph(&mut query_result) {
         Ok(data) => data,
         Err(e) => {
             tracing::error!("Failed to convert query result to graph: {}", e);
@@ -202,6 +202,36 @@ pub async fn graph_initial_handler(
         }
     };
 
+    // Try to query custom nodes if custom tables exist
+    let custom_query = QueryLibrary::get_custom_nodes_query();
+    let mut custom_query_params = serde_json::Map::new();
+    custom_query_params.insert(
+        "limit".to_string(),
+        serde_json::Value::Number(100.into()),
+    );
+
+    info!("Attempting to query custom nodes for project {}", project_info.project_path);
+    match query_service.execute_query(
+        project_info.database_path.clone(),
+        custom_query.query,
+        custom_query_params,
+    ) {
+        Ok(mut custom_result) => {
+            info!("Successfully queried custom nodes");
+            match append_custom_nodes_to_graph(&mut custom_result, &mut graph_data) {
+                Ok(_) => info!("Successfully added custom nodes to graph"),
+                Err(e) => {
+                    tracing::warn!("Failed to process custom nodes: {}", e);
+                    // Continue without custom nodes - this is not a fatal error
+                }
+            }
+        },
+        Err(e) => {
+            info!("No custom nodes available (tables may not exist): {}", e);
+            // This is expected for projects without custom extractors
+        }
+    }
+
     (
         StatusCode::OK,
         Json(GraphInitialEndpoint::create_success_response(
@@ -211,6 +241,42 @@ pub async fn graph_initial_handler(
         )),
     )
         .into_response()
+}
+
+fn append_custom_nodes_to_graph(
+    custom_result: &mut Box<dyn QueryResult>,
+    graph_data: &mut (Vec<TypedGraphNode>, Vec<GraphRelationship>),
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut node_ids = std::collections::HashSet::new();
+    let mut relationship_ids = std::collections::HashSet::new();
+
+    // Collect existing IDs to avoid duplicates
+    for node in &graph_data.0 {
+        node_ids.insert(node.id().clone());
+    }
+    for relationship in &graph_data.1 {
+        relationship_ids.insert(relationship.id.clone());
+    }
+
+    let mut custom_rows = Vec::new();
+    while let Some(row) = custom_result.next() {
+        let order_priority = row.get_int_value(30)?;
+        custom_rows.push((row, order_priority));
+    }
+
+    custom_rows.sort_by_key(|(_, priority)| *priority);
+
+    for (row, _) in custom_rows {
+        process_graph_row(
+            row,
+            &mut graph_data.0,
+            &mut graph_data.1,
+            &mut node_ids,
+            &mut relationship_ids,
+        )?;
+    }
+
+    Ok(())
 }
 
 fn convert_query_result_to_graph(

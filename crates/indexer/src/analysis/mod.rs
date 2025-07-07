@@ -1,17 +1,57 @@
+pub mod extractors;
 pub mod files;
 pub mod ruby;
+pub mod typescript;
 
 use crate::parsing::processor::FileProcessingResult;
-use parser_core::{definitions::DefinitionTypeInfo, ruby::types::RubyDefinitionType};
+use parser_core::ruby::types::RubyDefinitionType;
+use crate::analysis::typescript::TypeScriptDefinitionType;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
     time::{Duration, Instant},
 };
+use crate::analysis::extractors::runner::ExtractorRunner;
+use crate::database::utils::NodeIdGenerator;
 
 // Re-export the sub-module functionality
 pub use files::FileSystemAnalyzer;
 pub use ruby::RubyAnalyzer;
+pub use typescript::TypeScriptAnalyzer;
+
+/// Wrapper for TypeScriptDefinitionType to handle serialization
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub enum TypeScriptDefinitionTypeWrapper {
+    Function,
+    Class,
+    Interface,
+    Type,
+    Enum,
+    Namespace,
+    Method,
+    NamedArrowFunction,
+    NamedFunctionExpression,
+    NamedGeneratorFunctionExpression,
+    NamedClassExpression,
+}
+
+impl From<TypeScriptDefinitionType> for TypeScriptDefinitionTypeWrapper {
+    fn from(ts_type: TypeScriptDefinitionType) -> Self {
+        match ts_type {
+            TypeScriptDefinitionType::Function => Self::Function,
+            TypeScriptDefinitionType::Class => Self::Class,
+            TypeScriptDefinitionType::Interface => Self::Interface,
+            TypeScriptDefinitionType::Type => Self::Type,
+            TypeScriptDefinitionType::Enum => Self::Enum,
+            TypeScriptDefinitionType::Namespace => Self::Namespace,
+            TypeScriptDefinitionType::Method => Self::Method,
+            TypeScriptDefinitionType::NamedArrowFunction => Self::NamedArrowFunction,
+            TypeScriptDefinitionType::NamedFunctionExpression => Self::NamedFunctionExpression,
+            TypeScriptDefinitionType::NamedGeneratorFunctionExpression => Self::NamedGeneratorFunctionExpression,
+            TypeScriptDefinitionType::NamedClassExpression => Self::NamedClassExpression,
+        }
+    }
+}
 
 /// Structured graph data ready for writing to Parquet files
 #[derive(Debug, Clone)]
@@ -28,6 +68,10 @@ pub struct GraphData {
     pub file_definition_relationships: Vec<FileDefinitionRelationship>,
     /// Definition-to-definition relationships to be written to definition_relationships.parquet
     pub definition_relationships: Vec<DefinitionRelationship>,
+    /// Custom nodes from extractors, grouped by label
+    pub custom_nodes: HashMap<String, Vec<serde_json::Value>>,
+    /// Custom relationships from extractors, grouped by label
+    pub custom_relationships: HashMap<String, Vec<serde_json::Value>>,
 }
 
 /// Represents a directory node in the graph
@@ -73,21 +117,46 @@ pub struct DefinitionLocation {
     pub line_number: i32,
 }
 
+/// Unified definition type that supports both Ruby and TypeScript
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub enum UnifiedDefinitionType {
+    Ruby(RubyDefinitionType),
+    TypeScript(TypeScriptDefinitionTypeWrapper),
+}
+
+impl std::fmt::Display for UnifiedDefinitionType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            UnifiedDefinitionType::Ruby(ruby_type) => write!(f, "{:?}", ruby_type),
+            UnifiedDefinitionType::TypeScript(ts_type) => write!(f, "{:?}", ts_type),
+        }
+    }
+}
+
+impl UnifiedDefinitionType {
+    pub fn as_str(&self) -> String {
+        match self {
+            UnifiedDefinitionType::Ruby(ruby_type) => format!("{:?}", ruby_type),
+            UnifiedDefinitionType::TypeScript(ts_type) => format!("{:?}", ts_type),
+        }
+    }
+}
+
 /// Represents a definition node in the graph (can span multiple files for Ruby modules/classes)
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DefinitionNode {
     /// Fully qualified name (unique identifier)
     pub fqn: String,
-    /// Simple name of the definition
+    /// Definition name
     pub name: String,
     /// Type of definition (Class, Module, Method, etc.)
-    pub definition_type: RubyDefinitionType,
+    pub definition_type: UnifiedDefinitionType,
     /// All file locations where this definition is found (for Ruby module reopening)
     pub file_locations: Vec<DefinitionLocation>,
 }
 
 impl DefinitionNode {
-    /// Create a new DefinitionNode with a single location
+    /// Create a new DefinitionNode with a single location (Ruby)
     pub fn new(
         fqn: String,
         name: String,
@@ -97,7 +166,22 @@ impl DefinitionNode {
         Self {
             fqn,
             name,
-            definition_type,
+            definition_type: UnifiedDefinitionType::Ruby(definition_type),
+            file_locations: vec![location],
+        }
+    }
+
+    /// Create a new DefinitionNode with a single location (TypeScript)
+    pub fn new_typescript(
+        fqn: String,
+        name: String,
+        definition_type: TypeScriptDefinitionType,
+        location: DefinitionLocation,
+    ) -> Self {
+        Self {
+            fqn,
+            name,
+            definition_type: UnifiedDefinitionType::TypeScript(TypeScriptDefinitionTypeWrapper::from(definition_type)),
             file_locations: vec![location],
         }
     }
@@ -156,6 +240,8 @@ pub struct AnalysisService {
     repository_path: String,
     filesystem_analyzer: FileSystemAnalyzer,
     ruby_analyzer: RubyAnalyzer,
+    typescript_analyzer: TypeScriptAnalyzer,
+    extractor_runner: ExtractorRunner,
 }
 
 impl AnalysisService {
@@ -164,12 +250,19 @@ impl AnalysisService {
         let filesystem_analyzer =
             FileSystemAnalyzer::new(repository_name.clone(), repository_path.clone());
         let ruby_analyzer = RubyAnalyzer::new();
+        let typescript_analyzer = TypeScriptAnalyzer::new();
+        let mut extractor_runner = ExtractorRunner::new();
+        if let Err(e) = extractor_runner.load_extractors(&std::path::Path::new(&repository_path)) {
+            log::warn!("Could not load extractors: {}", e);
+        }
 
         Self {
             repository_name,
             repository_path,
             filesystem_analyzer,
             ruby_analyzer,
+            typescript_analyzer,
+            extractor_runner,
         }
     }
 
@@ -196,6 +289,7 @@ impl AnalysisService {
         let mut created_directories = HashSet::new();
         let mut created_dir_relationships = HashSet::new();
         let mut merged_definitions = HashMap::new();
+        let mut merged_typescript_definitions = HashMap::new();
 
         for file_result in file_results {
             // Create directory nodes and relationships for this file's path
@@ -227,11 +321,9 @@ impl AnalysisService {
 
             file_nodes.push(file_node);
 
-            // Process definitions from this file (currently Ruby-specific)
-            // TODO: refactor this so that we have a cleaner architecture on
-            // parsing detection, language detection, indexer language management, etc.
+            // Process definitions from this file
             if file_result.is_supported {
-                // Pass the relative path to ensure consistency with FileNode primary keys
+                // Process Ruby definitions
                 self.ruby_analyzer.process_definitions(
                     file_result,
                     &relative_file_path,
@@ -239,38 +331,75 @@ impl AnalysisService {
                     &mut file_definition_relationships,
                 )?;
             }
+
+            // Process TypeScript definitions (works for any file type)
+            self.typescript_analyzer.process_definitions(
+                file_result,
+                &relative_file_path,
+                &mut merged_typescript_definitions,
+                &mut file_definition_relationships,
+            )?;
         }
 
         // Extract final definition nodes and create relationships
-        let definition_nodes = self.ruby_analyzer.finalize_definitions_and_relationships(
+        let mut definition_nodes = self.ruby_analyzer.finalize_definitions_and_relationships(
             merged_definitions,
             &mut definition_relationships,
         );
 
-        let analysis_time = start_time.elapsed();
-        log::info!(
-            "Analysis completed in {:?}: {} directories, {} files, {} definitions ({} total locations), {} total relationships",
-            analysis_time,
-            directory_nodes.len(),
-            file_nodes.len(),
-            definition_nodes.len(),
-            definition_nodes
-                .iter()
-                .map(|d| d.file_locations.len())
-                .sum::<usize>(),
-            directory_relationships.len()
-                + file_definition_relationships.len()
-                + definition_relationships.len()
+        // Add TypeScript definitions
+        let typescript_definitions = self.typescript_analyzer.finalize_definitions_and_relationships(
+            merged_typescript_definitions,
+            &mut definition_relationships,
         );
+        definition_nodes.extend(typescript_definitions);
 
-        Ok(GraphData {
+        let mut graph_data = GraphData {
             directory_nodes,
             file_nodes,
             definition_nodes,
             directory_relationships,
             file_definition_relationships,
             definition_relationships,
-        })
+            custom_nodes: HashMap::new(),
+            custom_relationships: HashMap::new(),
+        };
+
+        // Create NodeIdGenerator and assign IDs to all nodes before running extractors
+        let mut node_id_generator = NodeIdGenerator::new();
+        
+        // Assign IDs to all nodes so extractors can reference them
+        for dir_node in &graph_data.directory_nodes {
+            node_id_generator.get_or_assign_directory_id(&dir_node.path);
+        }
+        for file_node in &graph_data.file_nodes {
+            node_id_generator.get_or_assign_file_id(&file_node.path);
+        }
+        for def_node in &graph_data.definition_nodes {
+            node_id_generator.get_or_assign_definition_id(&def_node.fqn);
+        }
+
+        // Run custom extractors with access to node IDs
+        self.extractor_runner.run(&mut graph_data, &mut node_id_generator);
+
+        let analysis_time = start_time.elapsed();
+        log::info!(
+            "Analysis completed in {:?}: {} directories, {} files, {} definitions ({} total locations), {} total relationships",
+            analysis_time,
+            graph_data.directory_nodes.len(),
+            graph_data.file_nodes.len(),
+            graph_data.definition_nodes.len(),
+            graph_data.definition_nodes
+                .iter()
+                .map(|d| d.file_locations.len())
+                .sum::<usize>(),
+            graph_data.directory_relationships.len()
+                + graph_data.file_definition_relationships.len()
+                + graph_data.definition_relationships.len()
+                + graph_data.custom_relationships.values().map(|v| v.len()).sum::<usize>()
+        );
+
+        Ok(graph_data)
     }
 }
 
@@ -306,7 +435,7 @@ impl AnalysisStats {
         // Count definitions by type
         for definition_node in &graph_data.definition_nodes {
             *definitions_by_type
-                .entry(definition_node.definition_type.as_str().to_string())
+                .entry(definition_node.definition_type.to_string())
                 .or_insert(0) += 1;
         }
 
@@ -325,6 +454,11 @@ impl AnalysisStats {
             *relationships_by_type
                 .entry(rel.relationship_type.clone())
                 .or_insert(0) += 1;
+        }
+
+        // Also count custom relationships
+        for (label, rels) in &graph_data.custom_relationships {
+            *relationships_by_type.entry(label.clone()).or_insert(0) += rels.len();
         }
 
         Self {

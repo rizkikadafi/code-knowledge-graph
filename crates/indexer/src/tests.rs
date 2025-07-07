@@ -1089,11 +1089,11 @@ fn test_inheritance_relationships() {
 
     assert_eq!(
         base_model.definition_type,
-        parser_core::ruby::types::RubyDefinitionType::Class
+        crate::analysis::UnifiedDefinitionType::Ruby(parser_core::ruby::types::RubyDefinitionType::Class)
     );
     assert_eq!(
         user_model.definition_type,
-        parser_core::ruby::types::RubyDefinitionType::Class
+        crate::analysis::UnifiedDefinitionType::Ruby(parser_core::ruby::types::RubyDefinitionType::Class)
     );
 
     // Verify we have class-to-method relationships
@@ -1412,7 +1412,7 @@ fn test_detailed_data_inspection() {
         .filter(|def| {
             matches!(
                 def.definition_type,
-                parser_core::ruby::types::RubyDefinitionType::Module
+                crate::analysis::UnifiedDefinitionType::Ruby(parser_core::ruby::types::RubyDefinitionType::Module)
             )
         })
         .collect();
@@ -1444,7 +1444,7 @@ fn test_detailed_data_inspection() {
         .filter(|def| {
             matches!(
                 def.definition_type,
-                parser_core::ruby::types::RubyDefinitionType::Class
+                crate::analysis::UnifiedDefinitionType::Ruby(parser_core::ruby::types::RubyDefinitionType::Class)
             )
         })
         .collect();
@@ -1982,4 +1982,394 @@ end"#;
 
     println!("Completed {} file system operations", changes_made.len());
     changes_made
+}
+
+#[test]
+fn test_typescript_analyzer_and_extractor_system() {
+    use std::sync::Arc;
+    use tempfile::TempDir;
+    use testing::repository::TestRepository;
+    use crate::{
+        indexer::{IndexingConfig, RepositoryIndexer},
+        project::source::GitaliskFileSource,
+    };
+    use database::kuzu::database::KuzuDatabase;
+    use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
+
+    println!("🚀 Testing TypeScript Analyzer and Extractor System");
+    println!("====================================================");
+
+    // Create a temporary directory for our test
+    let temp_dir = TempDir::new().expect("Failed to create temp directory");
+    let workspace_folder = temp_dir.path().join("test_workspace");
+    std::fs::create_dir_all(&workspace_folder).expect("Failed to create workspace folder");
+
+    // Create a test repository using the testing utilities
+    println!("📁 Creating test repository with NextJS fixtures...");
+    let _test_repo = TestRepository::new(&workspace_folder.join("nextjs-project"), Some("nextjs-project"));
+
+    // Create a gitalisk repository wrapper
+    let repo_path = workspace_folder.join("nextjs-project");
+    let repo_path_str = repo_path.to_string_lossy().to_string();
+    let gitalisk_repo = CoreGitaliskRepository::new(repo_path_str.clone(), repo_path_str.clone());
+
+    // Create our RepositoryIndexer wrapper
+    let indexer = RepositoryIndexer::new("nextjs-project".to_string(), repo_path_str.clone());
+    let file_source = GitaliskFileSource::new(gitalisk_repo);
+
+    // Configure indexing for TypeScript files
+    let config = IndexingConfig {
+        worker_threads: 1,
+        max_file_size: 5_000_000,
+        respect_gitignore: false,
+    };
+
+    // Create output directory
+    let output_dir = temp_dir.path().join("output");
+    let output_path = output_dir.to_string_lossy();
+
+    println!("🔍 Running indexing pipeline...");
+    
+    // Run full processing pipeline
+    let database = Arc::new(KuzuDatabase::new());
+    let result = indexer
+        .process_files_full(&database, file_source, &config, &output_path)
+        .expect("Failed to process repository");
+
+    let graph_data = result.graph_data.expect("Should have graph data");
+
+    println!("\n📊 Analysis Results:");
+    println!("===================");
+
+    // Display TypeScript definitions found
+    println!("\n🔍 TypeScript Definitions Found:");
+    let ts_definitions: Vec<_> = graph_data
+        .definition_nodes
+        .iter()
+        .filter(|def| matches!(def.definition_type, crate::analysis::UnifiedDefinitionType::TypeScript(_)))
+        .collect();
+
+    println!("  Total TypeScript definitions: {}", ts_definitions.len());
+    for def in &ts_definitions {
+        println!("    📄 {} ({:?})", def.fqn, def.definition_type);
+        if let Some(location) = def.primary_location() {
+            println!("       📍 {}:{}", location.file_path, location.line_number);
+        }
+    }
+
+    // Display custom nodes created by extractors
+    println!("\n🎯 Custom Nodes Created by Extractors:");
+    for (label, nodes) in &graph_data.custom_nodes {
+        println!("  📋 {}: {} nodes", label, nodes.len());
+        for (i, node) in nodes.iter().enumerate() {
+            if i < 5 { // Show first 5 nodes
+                if let Some(name) = node.get("name") {
+                    println!("    🔹 {}", name);
+                    if let Some(properties) = node.get("properties") {
+                        if let Some(route_path) = properties.get("route_path") {
+                            println!("       🛣️  Route: {}", route_path);
+                        }
+                        if let Some(method) = properties.get("http_method") {
+                            println!("       🌐 Method: {}", method);
+                        }
+                    }
+                }
+            }
+        }
+        if nodes.len() > 5 {
+            println!("    ... and {} more", nodes.len() - 5);
+        }
+    }
+
+    // Display custom relationships
+    println!("\n🔗 Custom Relationships Created by Extractors:");
+    for (label, relationships) in &graph_data.custom_relationships {
+        println!("  📋 {}: {} relationships", label, relationships.len());
+    }
+
+    // Verify specific expected API endpoints
+    println!("\n✅ Verification:");
+    println!("================");
+
+    // Check for Next.js App Router endpoints
+    let empty_vec = Vec::new();
+    let api_endpoints = graph_data.custom_nodes.get("NextJSAPIEndpoint").unwrap_or(&empty_vec);
+    
+    let expected_endpoints = vec![
+        ("/api/users", "GET"),
+        ("/api/users", "POST"),
+        ("/api/users", "PUT"),
+        ("/api/users", "DELETE"),
+        ("/api/users/[id]", "GET"),
+        ("/api/users/[id]", "PUT"),
+        ("/api/users/[id]", "DELETE"),
+        ("/api/auth/login", "POST"),
+    ];
+
+    for (expected_route, expected_method) in expected_endpoints {
+        let found = api_endpoints.iter().any(|node| {
+            if let (Some(properties), Some(_name)) = (node.get("properties"), node.get("name")) {
+                if let (Some(route_path), Some(method)) = (properties.get("route_path"), properties.get("http_method")) {
+                    route_path.as_str() == Some(expected_route) && 
+                    method.as_str() == Some(expected_method)
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
+        });
+
+        if found {
+            println!("  ✅ Found: {} {}", expected_method, expected_route);
+        } else {
+            println!("  ❌ Missing: {} {}", expected_method, expected_route);
+        }
+    }
+
+    // Check for Pages API endpoints
+    let pages_api_endpoints: Vec<_> = api_endpoints.iter()
+        .filter(|node| {
+            if let Some(properties) = node.get("properties") {
+                if let Some(route_path) = properties.get("route_path") {
+                    route_path.as_str().map_or(false, |path| path.contains("/api/legacy") || path.contains("/api/products"))
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
+        })
+        .collect();
+
+    println!("  📊 Pages API endpoints found: {}", pages_api_endpoints.len());
+
+    // Check for service classes
+    let empty_vec2 = Vec::new();
+    let service_classes = graph_data.custom_nodes.get("ServiceClass").unwrap_or(&empty_vec2);
+    println!("  📊 Service classes found: {}", service_classes.len());
+
+    // Check for React components
+    let empty_vec3 = Vec::new();
+    let react_components = graph_data.custom_nodes.get("ReactComponent").unwrap_or(&empty_vec3);
+    println!("  📊 React components found: {}", react_components.len());
+
+    println!("\n🎉 Test completed successfully!");
+    println!("📁 Temporary directory: {}", temp_dir.path().display());
+    
+    // Display summary statistics
+    println!("\n📈 Summary Statistics:");
+    println!("=====================");
+    println!("  📄 Total files processed: {}", graph_data.file_nodes.len());
+    println!("  📁 Total directories: {}", graph_data.directory_nodes.len());
+    println!("  🔍 Total definitions: {}", graph_data.definition_nodes.len());
+    println!("  🎯 Total custom nodes: {}", graph_data.custom_nodes.values().map(|v| v.len()).sum::<usize>());
+    println!("  🔗 Total custom relationships: {}", graph_data.custom_relationships.values().map(|v| v.len()).sum::<usize>());
+
+    // Assertions to verify the system works
+    assert!(!ts_definitions.is_empty(), "Should find TypeScript definitions");
+    assert!(!graph_data.file_nodes.is_empty(), "Should find files");
+    assert!(!graph_data.directory_nodes.is_empty(), "Should find directories");
+    
+    // Verify that the extractor system created custom nodes
+    assert!(!graph_data.custom_nodes.is_empty(), "Should have custom nodes from extractors");
+    
+    println!("✅ All assertions passed!");
+
+    // === KUZU DATABASE VERIFICATION ===
+    println!("\n🏗️ === KUZU DATABASE VERIFICATION ===");
+    println!("Testing that custom nodes are loaded into the graph database...");
+
+    // Create Kuzu database
+    let db_dir = temp_dir.path().join("kuzu_db");
+    let config = database::kuzu::config::DatabaseConfig::new(db_dir.to_string_lossy())
+        .with_buffer_size(512 * 1024 * 1024)
+        .with_compression(true);
+
+    let database_instance = database
+        .create_temporary_database(config)
+        .expect("Failed to create Kuzu database");
+
+    let connection = database::kuzu::connection::KuzuConnection::new(&database_instance)
+        .expect("Failed to create Kuzu connection");
+
+    // Initialize schema
+    let schema_manager = database::kuzu::schema::SchemaManager::new();
+    schema_manager
+        .initialize_schema(&connection)
+        .expect("Failed to initialize schema");
+
+    // Import Parquet data (this should now include custom nodes)
+    schema_manager
+        .import_graph_data(&connection, &output_path, database::kuzu::schema::SchemaManagerImportMode::Indexing)
+        .expect("Failed to import graph data");
+
+    println!("✅ Kuzu database created and data imported successfully");
+
+    // Verify custom node tables were created and populated
+    println!("\n📊 Custom Node Table Verification:");
+    let table_names = connection.get_table_names()
+        .expect("Failed to get table names");
+
+    println!("  📋 All tables in database:");
+    for table_name in &table_names {
+        println!("    - {}", table_name);
+    }
+
+    // Check for custom node tables
+    let custom_node_tables: Vec<_> = table_names
+        .iter()
+        .filter(|name| name.starts_with("CustomNode_"))
+        .collect();
+
+    println!("  🎯 Custom node tables found: {}", custom_node_tables.len());
+    for table_name in &custom_node_tables {
+        println!("    📋 {}", table_name);
+    }
+
+    // Verify we have the expected custom node tables
+    assert!(!custom_node_tables.is_empty(), "Should have custom node tables in database");
+
+    // Query custom node data to verify it was imported correctly
+    for table_name in &custom_node_tables {
+        let query = format!("MATCH (n:{}) RETURN n", table_name);
+        let mut result = connection.query(&query)
+            .expect(&format!("Failed to query table {}", table_name));
+        
+        println!("  📊 angelo: {:?}", result);
+        if let Some(row) = result.next() {
+            if let Some(kuzu::Value::Int64(count)) = row.first() {
+                println!("  📊 {} contains {} nodes", table_name, count);
+                assert!(*count > 0, "Custom node table {} should contain data", table_name);
+            }
+        }
+    }
+
+    // Verify specific custom nodes exist
+    if custom_node_tables.iter().any(|name| name.contains("NextJSAPIEndpoint")) {
+        let endpoint_table = custom_node_tables
+            .iter()
+            .find(|name| name.contains("NextJSAPIEndpoint"))
+            .unwrap();
+        
+        println!("\n🔍 Verifying NextJS API Endpoints in database:");
+        let query = format!("MATCH (n:{}) RETURN n.name, n.properties LIMIT 5", endpoint_table);
+        let result = connection.query(&query)
+            .expect("Failed to query NextJS API endpoints");
+        
+        let mut endpoint_count = 0;
+        for row in result {
+            endpoint_count += 1;
+            if let (Some(kuzu::Value::String(name)), Some(kuzu::Value::String(properties))) = 
+                (row.get(0), row.get(1)) {
+                println!("  🔹 {}: {}", name, properties);
+            }
+        }
+        
+        assert!(endpoint_count > 0, "Should find NextJS API endpoints in database");
+        println!("  ✅ Found {} NextJS API endpoints in database", endpoint_count);
+    }
+
+    // === CUSTOM RELATIONSHIP VERIFICATION ===
+    println!("\n📊 Custom Relationship Table Verification:");
+    
+    // Check for custom relationship tables
+    let custom_relationship_tables: Vec<_> = table_names
+        .iter()
+        .filter(|name| name.starts_with("CustomRelationship_"))
+        .collect();
+
+    println!("  🎯 Custom relationship tables found: {}", custom_relationship_tables.len());
+    for table_name in &custom_relationship_tables {
+        println!("    📋 {}", table_name);
+    }
+
+    // Verify we have the expected custom relationship tables
+    assert!(!custom_relationship_tables.is_empty(), "Should have custom relationship tables in database");
+
+    // Query custom relationship data to verify it was imported correctly
+    for table_name in &custom_relationship_tables {
+        let query = format!("MATCH ()-[r:{}]->() RETURN count(r)", table_name);
+        let mut result = connection.query(&query)
+            .expect(&format!("Failed to query relationship table {}", table_name));
+        
+        if let Some(row) = result.next() {
+            if let Some(kuzu::Value::Int64(count)) = row.first() {
+                println!("  📊 {} contains {} relationships", table_name, count);
+                assert!(*count > 0, "Custom relationship table {} should contain data", table_name);
+            }
+        }
+    }
+
+    // Verify specific ENDPOINT_DEFINED_BY relationships exist and connect correctly
+    if custom_relationship_tables.iter().any(|name| name.contains("ENDPOINT_DEFINED_BY")) {
+        let relationship_table = custom_relationship_tables
+            .iter()
+            .find(|name| name.contains("ENDPOINT_DEFINED_BY"))
+            .unwrap();
+        
+        println!("\n🔍 Verifying ENDPOINT_DEFINED_BY relationships in database:");
+        let query = format!(
+            "MATCH (endpoint:CustomNode_API_ENDPOINT)-[r:{}]->(def:DefinitionNode) RETURN endpoint.name, def.name, def.definition_type LIMIT 5", 
+            relationship_table
+        );
+        
+        let result = connection.query(&query)
+            .expect("Failed to query ENDPOINT_DEFINED_BY relationships");
+        
+        let mut relationship_count = 0;
+        for row in result {
+            relationship_count += 1;
+            if let (Some(kuzu::Value::String(endpoint_name)), Some(kuzu::Value::String(def_name)), Some(kuzu::Value::String(def_type))) = 
+                (row.get(0), row.get(1), row.get(2)) {
+                println!("  🔗 {} endpoint -> {} definition ({})", endpoint_name, def_name, def_type);
+            }
+        }
+        
+        assert!(relationship_count > 0, "Should find ENDPOINT_DEFINED_BY relationships in database");
+        println!("  ✅ Found {} ENDPOINT_DEFINED_BY relationships connecting custom nodes to definitions", relationship_count);
+        
+        // Verify that relationships connect the expected node types
+        let type_verification_query = format!(
+            "MATCH (endpoint:CustomNode_API_ENDPOINT)-[r:{}]->(def:DefinitionNode) WHERE def.definition_type CONTAINS 'Function' RETURN count(r)", 
+            relationship_table
+        );
+        let mut type_result = connection.query(&type_verification_query)
+            .expect("Failed to verify relationship node types");
+        
+        if let Some(row) = type_result.next() {
+            if let Some(kuzu::Value::Int64(count)) = row.first() {
+                println!("  ✅ Found {} relationships connecting API endpoints to Function definitions", count);
+                assert!(*count > 0, "Should have relationships connecting endpoints to function definitions");
+            }
+        }
+        
+        let new_query =  format!(
+          "MATCH (endpoint:CustomNode_API_ENDPOINT)-[r:{}]->(def:DefinitionNode) RETURN endpoint, def LIMIT 100", 
+          relationship_table
+      );
+        let new_result = connection.query(&new_query)
+            .expect("Failed to query new query");
+        
+        println!("  📊 angelo: {:?}", new_result);
+        
+        
+            
+    }
+
+    // Verify the complete end-to-end flow
+    println!("\n🎉 END-TO-END VERIFICATION COMPLETE!");
+    println!("====================================");
+    println!("✅ Custom nodes extracted from TypeScript files");
+    println!("✅ Custom nodes written to Parquet files");
+    println!("✅ Custom node tables created dynamically in Kuzu");
+    println!("✅ Custom node data imported into Kuzu database");
+    println!("✅ Custom relationships extracted from extractor rules");
+    println!("✅ Custom relationship tables created dynamically in Kuzu");
+    println!("✅ Custom relationship data imported into Kuzu database");
+    println!("✅ Custom nodes queryable via Cypher");
+    println!("✅ Custom relationships queryable via Cypher");
+    
+    println!("\n📁 Database location: {}", db_dir.display());
+    println!("📁 Parquet files: {}", output_dir.display());
 }

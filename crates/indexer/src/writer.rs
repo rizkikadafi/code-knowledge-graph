@@ -2,13 +2,18 @@ use crate::analysis::{DefinitionNode, DirectoryNode, FileNode, GraphData};
 use crate::database::utils::{ConsolidatedRelationship, GraphMapper, NodeIdGenerator};
 use anyhow::{Context, Result};
 use arrow::{
-    array::{Int32Array, Int64Array, StringArray, UInt8Array, UInt32Array},
+    array::{
+        Int32Array, Int64Array, RecordBatch,
+        StringArray, UInt32Array, UInt8Array,
+    },
     datatypes::{DataType, Field, Schema},
-    record_batch::RecordBatch,
 };
 use database::graph::RelationshipTypeMapping;
-use parquet::{arrow::ArrowWriter, basic::Compression, file::properties::WriterProperties};
-use parser_core::definitions::DefinitionTypeInfo;
+use parquet::{
+    arrow::ArrowWriter,
+    basic::Compression,
+    file::properties::WriterProperties,
+};
 use std::{
     fs::File,
     path::{Path, PathBuf},
@@ -135,6 +140,23 @@ impl WriterService {
             });
         }
 
+        // Write custom nodes
+        for (label, nodes) in &graph_data.custom_nodes {
+            if !nodes.is_empty() {
+                let file_path = self
+                    .output_directory
+                    .join(format!("custom_nodes_{}.parquet", label));
+                let record_count =
+                    self.write_custom_nodes_to_parquet(&file_path, nodes)?;
+                files_written.push(WrittenFile {
+                    file_path: file_path.clone(),
+                    file_type: format!("custom_nodes_{}", label),
+                    record_count,
+                    file_size_bytes: self.get_file_size(&file_path)?,
+                });
+            }
+        }
+
         // Write directory-to-directory relationships
         if !relationships.directory_to_directory.is_empty() {
             let file_path = self
@@ -201,6 +223,23 @@ impl WriterService {
                 record_count,
                 file_size_bytes: self.get_file_size(&file_path)?,
             });
+        }
+
+        // Write custom relationships
+        for (label, rels) in &graph_data.custom_relationships {
+            if !rels.is_empty() {
+                let file_path = self
+                    .output_directory
+                    .join(format!("custom_relationships_{}.parquet", label));
+                let record_count =
+                    self.write_custom_relationships_to_parquet(&file_path, rels)?;
+                files_written.push(WrittenFile {
+                    file_path: file_path.clone(),
+                    file_type: format!("custom_relationships_{}", label),
+                    record_count,
+                    file_size_bytes: self.get_file_size(&file_path)?,
+                });
+            }
         }
 
         let writing_duration = start_time.elapsed();
@@ -592,6 +631,168 @@ impl WriterService {
         let metadata = std::fs::metadata(file_path)
             .with_context(|| format!("Failed to get metadata for file: {}", file_path.display()))?;
         Ok(metadata.len())
+    }
+
+    /// Write custom nodes from JSON values to a Parquet file
+    fn write_custom_nodes_to_parquet(
+        &self,
+        file_path: &Path,
+        nodes: &[serde_json::Value],
+    ) -> Result<usize> {
+        if nodes.is_empty() {
+            return Ok(0);
+        }
+
+        // Extract structured data from JSON nodes
+        let mut id_values = Vec::new();
+        let mut name_values = Vec::new();
+        let mut properties_values = Vec::new();
+
+        for node in nodes.iter() {
+            // Extract id as u32 (nodes now use integer IDs)
+            let id = if let Some(id_val) = node.get("id") {
+                id_val.as_u64().unwrap_or(0) as u32
+            } else {
+                0u32
+            };
+
+            // Extract name
+            let name = if let Some(name_val) = node.get("name") {
+                name_val.as_str().unwrap_or("unknown").to_string()
+            } else {
+                "unknown".to_string()
+            };
+
+            // Store the entire properties object as JSON string
+            let properties = if let Some(props) = node.get("properties") {
+                serde_json::to_string(props).unwrap_or_default()
+            } else {
+                serde_json::to_string(node).unwrap_or_default()
+            };
+
+            id_values.push(id);
+            name_values.push(name);
+            properties_values.push(properties);
+        }
+
+        // Create Arrow schema compatible with Kuzu custom node tables
+        let schema = Arc::new(Schema::new(vec![
+            Field::new("id", DataType::UInt32, false),
+            Field::new("name", DataType::Utf8, false),
+            Field::new("properties", DataType::Utf8, false),
+        ]));
+
+        // Convert to Arrow arrays
+        let id_array = UInt32Array::from(id_values);
+        let name_array = StringArray::from(name_values);
+        let properties_array = StringArray::from(properties_values);
+
+        let batch = RecordBatch::try_new(
+            schema.clone(),
+            vec![
+                Arc::new(id_array),
+                Arc::new(name_array),
+                Arc::new(properties_array),
+            ],
+        )?;
+
+        let file = File::create(file_path)
+            .with_context(|| format!("Failed to create file: {}", file_path.display()))?;
+
+        let props = WriterProperties::builder()
+            .set_compression(Compression::SNAPPY)
+            .build();
+
+        let mut writer = ArrowWriter::try_new(file, schema, Some(props))?;
+        writer.write(&batch)?;
+        writer.close()?;
+
+        log::info!(
+            "✅ Successfully wrote {} custom nodes to Parquet with structured schema",
+            nodes.len()
+        );
+        Ok(nodes.len())
+    }
+
+    /// Write custom relationships from JSON values to a Parquet file
+    fn write_custom_relationships_to_parquet(
+        &self,
+        file_path: &Path,
+        relationships: &[serde_json::Value],
+    ) -> Result<usize> {
+        if relationships.is_empty() {
+            return Ok(0);
+        }
+
+        // Extract structured relationship data
+        let mut from_values = Vec::new();
+        let mut to_values = Vec::new();
+        let mut label_values = Vec::new();
+
+        for relationship in relationships {
+            // Extract from node ID as u32
+            let from = if let Some(from_val) = relationship.get("from") {
+                from_val.as_u64().unwrap_or(0) as u32
+            } else {
+                0u32
+            };
+
+            // Extract to node ID as u32
+            let to = if let Some(to_val) = relationship.get("to") {
+                to_val.as_u64().unwrap_or(0) as u32
+            } else {
+                0u32
+            };
+
+            // Extract relationship label/type
+            let label = if let Some(label_val) = relationship.get("label") {
+                label_val.as_str().unwrap_or("UNKNOWN").to_string()
+            } else {
+                "UNKNOWN".to_string()
+            };
+
+            from_values.push(from);
+            to_values.push(to);
+            label_values.push(label);
+        }
+
+        // Create Arrow schema for relationships
+        let schema = Arc::new(Schema::new(vec![
+            Field::new("from", DataType::UInt32, false),
+            Field::new("to", DataType::UInt32, false),
+            Field::new("label", DataType::Utf8, false),
+        ]));
+
+        // Convert to Arrow arrays
+        let from_array = UInt32Array::from(from_values);
+        let to_array = UInt32Array::from(to_values);
+        let label_array = StringArray::from(label_values);
+
+        let batch = RecordBatch::try_new(
+            schema.clone(),
+            vec![
+                Arc::new(from_array),
+                Arc::new(to_array),
+                Arc::new(label_array),
+            ],
+        )?;
+
+        let file = File::create(file_path)
+            .with_context(|| format!("Failed to create file: {}", file_path.display()))?;
+
+        let props = WriterProperties::builder()
+            .set_compression(Compression::SNAPPY)
+            .build();
+
+        let mut writer = ArrowWriter::try_new(file, schema, Some(props))?;
+        writer.write(&batch)?;
+        writer.close()?;
+
+        log::info!(
+            "✅ Successfully wrote {} custom relationships to Parquet with structured schema",
+            relationships.len()
+        );
+        Ok(relationships.len())
     }
 }
 

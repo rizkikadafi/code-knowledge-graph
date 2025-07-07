@@ -346,6 +346,94 @@ impl QueryLibrary {
         }
     }
 
+    pub fn get_custom_nodes_query() -> Query {
+        Query {
+            name: "get_custom_nodes",
+            description: "Get custom nodes and their relationships to definition nodes.",
+            query: r#"
+                MATCH (c)-[r:CustomRelationship_ENDPOINT_DEFINED_BY]->(d:DefinitionNode)
+                WHERE c.id IS NOT NULL
+                RETURN 
+                    c.id as source_id,
+                    labels(c)[0] as source_type,
+                    c.name as source_name,
+                    '' as source_path,
+                    '' as source_absolute_path,
+                    '' as source_repository_name,
+                    '' as source_fqn,
+                    '' as source_definition_type,
+                    '' as source_language,
+                    c.properties as source_extension,
+                    CAST(0 AS INT64) as source_primary_line_number,
+                    CAST(0 AS INT64) as source_primary_start_byte,
+                    CAST(0 AS INT64) as source_primary_end_byte,
+                    CAST(0 AS INT64) as source_total_locations,
+                    d.id as target_id,
+                    'DefinitionNode' as target_type,
+                    d.name as target_name,
+                    d.primary_file_path as target_path,
+                    '' as target_absolute_path,
+                    '' as target_repository_name,
+                    d.fqn as target_fqn,
+                    d.definition_type as target_definition_type,
+                    '' as target_language,
+                    '' as target_extension,
+                    CAST(d.primary_line_number AS INT64) as target_primary_line_number,
+                    d.primary_start_byte as target_primary_start_byte,
+                    d.primary_end_byte as target_primary_end_byte,
+                    CAST(d.total_locations AS INT64) as target_total_locations,
+                    'ENDPOINT_DEFINED_BY' as relationship_type,
+                    id(r) as relationship_id,
+                    4 as order_priority
+                LIMIT $limit
+            "#,
+            parameters: HashMap::from([
+                (
+                    "limit",
+                    QueryParameter {
+                        name: "limit",
+                        description: "The maximum number of custom node relationships to return.",
+                        required: false,
+                        definition: QueryParameterDefinition::Int(Some(100)),
+                    },
+                ),
+            ]),
+            result: HashMap::from([
+                ("source_id", STRING_MAPPER),
+                ("source_type", STRING_MAPPER),
+                ("source_name", STRING_MAPPER),
+                ("source_path", STRING_MAPPER),
+                ("source_absolute_path", STRING_MAPPER),
+                ("source_repository_name", STRING_MAPPER),
+                ("source_fqn", STRING_MAPPER),
+                ("source_definition_type", STRING_MAPPER),
+                ("source_language", STRING_MAPPER),
+                ("source_extension", STRING_MAPPER),
+                ("source_primary_line_number", INT_MAPPER),
+                ("source_primary_start_byte", INT_MAPPER),
+                ("source_primary_end_byte", INT_MAPPER),
+                ("source_total_locations", INT_MAPPER),
+                ("target_id", STRING_MAPPER),
+                ("target_type", STRING_MAPPER),
+                ("target_name", STRING_MAPPER),
+                ("target_path", STRING_MAPPER),
+                ("target_absolute_path", STRING_MAPPER),
+                ("target_repository_name", STRING_MAPPER),
+                ("target_fqn", STRING_MAPPER),
+                ("target_definition_type", STRING_MAPPER),
+                ("target_language", STRING_MAPPER),
+                ("target_extension", STRING_MAPPER),
+                ("target_primary_line_number", INT_MAPPER),
+                ("target_primary_start_byte", INT_MAPPER),
+                ("target_primary_end_byte", INT_MAPPER),
+                ("target_total_locations", INT_MAPPER),
+                ("relationship_type", STRING_MAPPER),
+                ("relationship_id", STRING_MAPPER),
+                ("order_priority", INT_MAPPER),
+            ]),
+        }
+    }
+
     pub fn get_node_neighbors_query() -> Query {
         Query {
             name: "get_node_neighbors",

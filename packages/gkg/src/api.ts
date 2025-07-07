@@ -4,6 +4,8 @@ import type { TSWorkspaceFolderInfo } from "./workspace_folder";
 
 export type ApiContract = { info: InfoEndpointDef, workspace_index: WorkspaceIndexEndpointDef, workspace_list: WorkspaceListEndpointDef, workspace_delete: WorkspaceDeleteEndpointDef, index: WorkspaceIndexEndpointDef, events: EventsEndpointDef, graph_initial: GraphInitialEndpointDef, graph_neighbors: GraphNeighborsEndpointDef, graph_search: GraphSearchEndpointDef, };
 
+export type CustomNodeProperties = { custom_node_type: string, name: string, properties: Record<string, any>, };
+
 export type DefinitionNodeProperties = { path: string, fqn: string, definition_type: string, primary_line_number: number, primary_start_byte: bigint, primary_end_byte: bigint, total_locations: number, };
 
 export type DirectoryNodeProperties = { path: string, absolute_path: string, repository_name: string, };
@@ -78,7 +80,7 @@ export type ServerInfoResponse = { port: number, version: string, };
 
 export type StatusResponse = { status: string, };
 
-export type TypedGraphNode = { "node_type": "DirectoryNode", id: string, label: string, properties: DirectoryNodeProperties, } | { "node_type": "FileNode", id: string, label: string, properties: FileNodeProperties, } | { "node_type": "DefinitionNode", id: string, label: string, properties: DefinitionNodeProperties, };
+export type TypedGraphNode = { "node_type": "DirectoryNode", id: string, label: string, properties: DirectoryNodeProperties, } | { "node_type": "FileNode", id: string, label: string, properties: FileNodeProperties, } | { "node_type": "DefinitionNode", id: string, label: string, properties: DefinitionNodeProperties, } | { "node_type": "CustomNode", id: string, label: string, properties: CustomNodeProperties, };
 
 export type WorkspaceDeleteBodyRequest = { workspace_folder_path: string, };
 

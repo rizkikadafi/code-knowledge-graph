@@ -41,22 +41,33 @@ impl RubyAnalyzer {
                 // Check if we already have this definition
                 if let Some((existing_def, _existing_fqn)) = merged_definitions.get_mut(&fqn_string)
                 {
-                    if existing_def.definition_type == definition.definition_type {
-                        // Same type - this is normal in Ruby (method redefinition, module reopening, etc.)
-                        existing_def.add_location(location);
-                        log::debug!(
-                            "Merged definition '{fqn_string}' from file '{relative_file_path}'"
-                        );
+                    if let super::UnifiedDefinitionType::Ruby(existing_ruby_type) = &existing_def.definition_type {
+                        if *existing_ruby_type == definition.definition_type {
+                            // Same type - this is normal in Ruby (method redefinition, module reopening, etc.)
+                            existing_def.add_location(location);
+                            log::debug!(
+                                "Merged definition '{fqn_string}' from file '{relative_file_path}'"
+                            );
+                        } else {
+                            // Different types - this is a true conflict
+                            log::warn!(
+                                "Conflicting definition types for FQN '{}': existing {:?} vs new {:?} in file '{}'",
+                                fqn_string,
+                                existing_ruby_type,
+                                definition.definition_type,
+                                relative_file_path
+                            );
+                            // Still add the location for completeness
+                            existing_def.add_location(location);
+                        }
                     } else {
-                        // Different types - this is a true conflict
+                        // TypeScript definition exists, this is a conflict
                         log::warn!(
-                            "Conflicting definition types for FQN '{}': existing {:?} vs new {:?} in file '{}'",
+                            "Conflicting definition types for FQN '{}': existing TypeScript vs new Ruby {:?} in file '{}'",
                             fqn_string,
-                            existing_def.definition_type,
                             definition.definition_type,
                             relative_file_path
                         );
-                        // Still add the location for completeness
                         existing_def.add_location(location);
                     }
                 } else {
@@ -144,15 +155,17 @@ impl RubyAnalyzer {
             if let Some(parent_fqn_string) = self.get_parent_fqn_from_parts(child_fqn) {
                 if let Some((parent_def, _)) = merged_definitions.get(&parent_fqn_string) {
                     // Determine relationship type based on parent and child types
-                    if let Some(relationship_type) = self.get_definition_relationship_type(
-                        &parent_def.definition_type,
-                        &child_def.definition_type,
-                    ) {
-                        definition_relationships.push(DefinitionRelationship {
-                            from_definition_fqn: parent_fqn_string,
-                            to_definition_fqn: child_fqn_string.clone(),
-                            relationship_type,
-                        });
+                    if let (super::UnifiedDefinitionType::Ruby(parent_ruby_type), super::UnifiedDefinitionType::Ruby(child_ruby_type)) = (&parent_def.definition_type, &child_def.definition_type) {
+                        if let Some(relationship_type) = self.get_definition_relationship_type(
+                            parent_ruby_type,
+                            child_ruby_type,
+                        ) {
+                            definition_relationships.push(DefinitionRelationship {
+                                from_definition_fqn: parent_fqn_string,
+                                to_definition_fqn: child_fqn_string.clone(),
+                                relationship_type,
+                            });
+                        }
                     }
                 }
             }

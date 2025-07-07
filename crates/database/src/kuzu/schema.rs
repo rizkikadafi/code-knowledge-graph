@@ -413,6 +413,12 @@ impl SchemaManager {
         // Import node data
         self.import_nodes(connection, parquet_dir)?;
 
+        // Import custom node data (detect and create tables dynamically)
+        self.import_custom_nodes(connection, parquet_dir)?;
+
+        // Import custom relationship data (detect and create tables dynamically)
+        self.import_custom_relationships(connection, parquet_dir)?;
+
         // Import relationship data (try consolidated format first, fall back to legacy)
         match self.import_consolidated_relationships(connection, parquet_dir, mode) {
             Ok(_) => {
@@ -455,6 +461,206 @@ impl SchemaManager {
             }
         }
 
+        Ok(())
+    }
+
+    /// Import custom node data from Parquet files (detect and create tables dynamically)
+    fn import_custom_nodes(
+        &self,
+        connection: &KuzuConnection,
+        parquet_dir: &str,
+    ) -> Result<(), DatabaseError> {
+        info!("Detecting and importing custom node files...");
+
+        let parquet_path = std::path::Path::new(parquet_dir);
+        
+        // Scan for custom_nodes_{label}.parquet files
+        let custom_node_files = match std::fs::read_dir(parquet_path) {
+            Ok(entries) => {
+                let mut files = Vec::new();
+                for entry in entries {
+                    if let Ok(entry) = entry {
+                        let file_name = entry.file_name();
+                        if let Some(file_name_str) = file_name.to_str() {
+                            if file_name_str.starts_with("custom_nodes_") && file_name_str.ends_with(".parquet") {
+                                // Extract label from filename: custom_nodes_{label}.parquet
+                                let label = file_name_str
+                                    .strip_prefix("custom_nodes_")
+                                    .and_then(|s| s.strip_suffix(".parquet"))
+                                    .unwrap_or("unknown");
+                                files.push((label.to_string(), entry.path()));
+                            }
+                        }
+                    }
+                }
+                files
+            }
+            Err(e) => {
+                warn!("Failed to read parquet directory: {}", e);
+                return Ok(());
+            }
+        };
+
+        if custom_node_files.is_empty() {
+            info!("No custom node files found");
+            return Ok(());
+        }
+
+        info!("Found {} custom node file(s)", custom_node_files.len());
+
+        // Create tables and import data for each custom node type
+        for (label, file_path) in custom_node_files {
+            let table_name = format!("CustomNode_{}", label);
+            
+            // Create the custom node table if it doesn't exist
+            self.create_custom_node_table(connection, &table_name)?;
+            
+            // Import the data
+            if let Some(file_path_str) = file_path.to_str() {
+                info!("Importing custom nodes from {} into table {}", file_path_str, table_name);
+                match connection.copy_from_parquet(&table_name, file_path_str) {
+                    Ok(_) => info!("Successfully imported custom nodes into {}", table_name),
+                    Err(e) => {
+                        warn!("Failed to import custom nodes into {}: {}", table_name, e);
+                        // Continue with other files even if one fails
+                    }
+                }
+            }
+        }
+
+        info!("Custom node import completed");
+        Ok(())
+    }
+
+    /// Create a custom node table with generic schema
+    fn create_custom_node_table(
+        &self,
+        connection: &KuzuConnection,
+        table_name: &str,
+    ) -> Result<(), DatabaseError> {
+        // Check if table already exists
+        if connection.table_exists(table_name)? {
+            info!("Custom node table {} already exists, skipping creation", table_name);
+            return Ok(());
+        }
+
+        let custom_node_table = NodeTable {
+            name: table_name.to_string(),
+            columns: vec![
+                ColumnDefinition {
+                    name: "id".to_string(),
+                    data_type: KuzuDataType::UInt32,
+                    is_primary_key: true,
+                },
+                ColumnDefinition {
+                    name: "name".to_string(),
+                    data_type: KuzuDataType::String,
+                    is_primary_key: false,
+                },
+                ColumnDefinition {
+                    name: "properties".to_string(),
+                    data_type: KuzuDataType::String,
+                    is_primary_key: false,
+                },
+            ],
+            primary_key: "id".to_string(),
+        };
+
+        self.create_node_table(connection, &custom_node_table)?;
+        info!("Successfully created custom node table: {}", table_name);
+        Ok(())
+    }
+
+    /// Import custom relationship data (detect and create tables dynamically)
+    fn import_custom_relationships(
+        &self,
+        connection: &KuzuConnection,
+        parquet_dir: &str,
+    ) -> Result<(), DatabaseError> {
+        info!("Detecting and importing custom relationship files...");
+
+        let parquet_path = std::path::Path::new(parquet_dir);
+        
+        // Scan for custom_relationships_{label}.parquet files
+        let custom_rel_files = match std::fs::read_dir(parquet_path) {
+            Ok(entries) => {
+                let mut files = Vec::new();
+                for entry in entries {
+                    if let Ok(entry) = entry {
+                        let file_name = entry.file_name();
+                        if let Some(file_name_str) = file_name.to_str() {
+                            if file_name_str.starts_with("custom_relationships_") && file_name_str.ends_with(".parquet") {
+                                // Extract label from filename: custom_relationships_{label}.parquet
+                                let label = file_name_str
+                                    .strip_prefix("custom_relationships_")
+                                    .and_then(|s| s.strip_suffix(".parquet"))
+                                    .unwrap_or("unknown");
+                                files.push((label.to_string(), entry.path()));
+                            }
+                        }
+                    }
+                }
+                files
+            }
+            Err(e) => {
+                warn!("Failed to read parquet directory: {}", e);
+                return Ok(());
+            }
+        };
+
+        if custom_rel_files.is_empty() {
+            info!("No custom relationship files found");
+            return Ok(());
+        }
+
+        info!("Found {} custom relationship file(s)", custom_rel_files.len());
+
+        // Create tables and import data for each custom relationship type
+        for (label, file_path) in custom_rel_files {
+            let table_name = format!("CustomRelationship_{}", label);
+            
+            // Create the custom relationship table if it doesn't exist
+            self.create_custom_relationship_table(connection, &table_name)?;
+            
+            // Import the data
+            if let Some(file_path_str) = file_path.to_str() {
+                info!("Importing custom relationships from {} into table {}", file_path_str, table_name);
+                match connection.copy_from_parquet(&table_name, file_path_str) {
+                    Ok(_) => info!("Successfully imported custom relationships into {}", table_name),
+                    Err(e) => {
+                        warn!("Failed to import custom relationships into {}: {}", table_name, e);
+                        // Continue with other files even if one fails
+                    }
+                }
+            }
+        }
+
+        info!("Custom relationship import completed");
+        Ok(())
+    }
+
+    /// Create a custom relationship table with generic schema
+    fn create_custom_relationship_table(
+        &self,
+        connection: &KuzuConnection,
+        table_name: &str,
+    ) -> Result<(), DatabaseError> {
+        // Check if table already exists
+        if connection.table_exists(table_name)? {
+            info!("Custom relationship table {} already exists, skipping creation", table_name);
+            return Ok(());
+        }
+
+        // Create a simple relationship table that connects custom nodes to definition nodes
+        // We'll use STRING IDs for both from and to since that's what our data contains
+        let query = format!(
+            "CREATE REL TABLE IF NOT EXISTS {} (FROM CustomNode_API_ENDPOINT TO DefinitionNode, label STRING)",
+            table_name
+        );
+
+        info!("Creating custom relationship table: {}", table_name);
+        connection.execute_ddl(&query)?;
+        info!("Successfully created custom relationship table: {}", table_name);
         Ok(())
     }
 
@@ -544,12 +750,10 @@ impl SchemaManager {
                     file_path.display()
                 );
             } else {
-                let error_msg = format!("Relationship file not found: {}", file_path.display());
-                warn!("{}", error_msg);
-                return Err(DatabaseError::Io(std::io::Error::new(
-                    std::io::ErrorKind::NotFound,
-                    error_msg,
-                )));
+                info!(
+                    "Relationship file not found: {}, skipping import",
+                    file_path.display()
+                );
             }
         }
 

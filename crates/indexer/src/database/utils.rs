@@ -30,10 +30,13 @@ pub struct NodeIdGenerator {
     file_ids: HashMap<String, u32>,
     /// Definition FQN to ID mapping (TODO: add file path)
     definition_ids: HashMap<String, u32>,
+    /// Custom node key to ID mapping
+    custom_node_ids: HashMap<String, u32>,
     /// Next available IDs for each type
     pub next_directory_id: u32,
     pub next_file_id: u32,
     pub next_definition_id: u32,
+    pub next_custom_node_id: u32,
 }
 
 impl Default for NodeIdGenerator {
@@ -48,9 +51,11 @@ impl NodeIdGenerator {
             directory_ids: HashMap::new(),
             file_ids: HashMap::new(),
             definition_ids: HashMap::new(),
+            custom_node_ids: HashMap::new(),
             next_directory_id: 1,
             next_file_id: 1,
             next_definition_id: 1,
+            next_custom_node_id: 1,
         }
     }
 
@@ -59,6 +64,7 @@ impl NodeIdGenerator {
         self.directory_ids.clear();
         self.file_ids.clear();
         self.definition_ids.clear();
+        self.custom_node_ids.clear();
     }
 
     pub fn get_or_assign_directory_id(&mut self, path: &str) -> u32 {
@@ -94,6 +100,17 @@ impl NodeIdGenerator {
         id
     }
 
+    pub fn get_or_assign_custom_node_id(&mut self, key: &str) -> u32 {
+        if let Some(&id) = self.custom_node_ids.get(key) {
+            return id;
+        }
+
+        let id = self.next_custom_node_id;
+        self.custom_node_ids.insert(key.to_string(), id);
+        self.next_custom_node_id += 1;
+        id
+    }
+
     pub fn get_directory_id(&self, path: &str) -> Option<u32> {
         self.directory_ids.get(path).copied()
     }
@@ -104,6 +121,10 @@ impl NodeIdGenerator {
 
     pub fn get_definition_id(&self, fqn: &str) -> Option<u32> {
         self.definition_ids.get(fqn).copied()
+    }
+
+    pub fn get_custom_node_id(&self, key: &str) -> Option<u32> {
+        self.custom_node_ids.get(key).copied()
     }
 }
 
