@@ -11,6 +11,8 @@ use tracing::{info, error, debug};
 use watchexec::Watchexec;
 use watchexec_events::{Event, Priority};
 use watchexec_signals;
+use watchexec_filterer_ignore::IgnoreFilterer;
+use ignore_files::{IgnoreFilter, IgnoreFilesFromOriginArgs};
 
 pub struct Watcher {
     pub workspace_manager: Arc<WorkspaceManager>,
@@ -27,90 +29,63 @@ impl Watcher {
         }
     }
 
-    pub fn start(&self) {
+    pub async fn start(&self) {
         info!("Starting file watcher for workspace folders");
         
-        // Get workspace folders from workspace manager
-        // We'll spawn a task to handle the async nature of watchexec
         let workspace_manager = self.workspace_manager.clone();
         let event_bus = self.event_bus.clone();
         
-        let handle = tokio::spawn(async move {
-            if let Err(e) = Self::watch_workspace_folders(workspace_manager, event_bus).await {
-                error!("Error in file watcher: {}", e);
-            }
-        });
+        let watch_path = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+        println!("watch_path: {:?}", watch_path);
         
-        // Store the handle for potential cleanup
-        if let Ok(mut handles) = self.watch_handles.lock() {
-            handles.push(handle);
+        // Create an IgnoreFilter that respects .gitignore files
+        let args = IgnoreFilesFromOriginArgs::from(watch_path.as_path());
+        let (files, _errors) = ignore_files::from_origin(args).await;
+        
+        let ignore_filter = IgnoreFilter::new(&watch_path, &files[..]).await;
+        if let Ok(ignore_filter) = ignore_filter {
+            let ignore_filterer = IgnoreFilterer(ignore_filter);
+            
+            match Watchexec::new(move |mut action| {
+                debug!("Received watchexec action with {} events", action.events.len());
+                
+                for event in action.events.iter() {
+                    Self::handle_file_event(event);
+                }
+                
+                if action.signals().any(|sig| sig == watchexec_signals::Signal::Interrupt) {
+                    info!("Received interrupt signal - stopping file watcher");
+                    action.quit();
+                }
+
+                action
+            }) {
+                Ok(mut wx) => {
+                    wx.config.filterer(ignore_filterer);
+                    wx.config.pathset([watch_path.to_string_lossy().to_string()]);
+                    
+                    let runtime = tokio::runtime::Handle::current();
+                    runtime.spawn(async move {
+                        if let Err(e) = wx.main().await {
+                            error!("Error in file watcher: {}", e);
+                        }
+                    });
+                }
+                Err(e) => {
+                    error!("Failed to create file watcher: {}", e);
+                }
+            }
+        } else {
+            error!("Failed to create ignore filter");
         }
     }
 
-    async fn watch_workspace_folders(
-        workspace_manager: Arc<WorkspaceManager>,
-        event_bus: Arc<EventBus>,
-    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-        // Get workspace folders - assuming there's a method to get them
-        // For now, I'll implement a basic version that watches a single path
-        // You might need to adjust this based on the actual WorkspaceManager API
-        
-        info!("Setting up file watcher using watchexec");
-        
-        // Create watchexec instance
-        let wx = Watchexec::new(move |mut action| {
-            debug!("Received watchexec action with {} events", action.events.len());
-            
-            // Process each event
-            for event in action.events.iter() {
-                Self::handle_file_event(event);
-            }
-            
-            // Only quit if we receive an interrupt signal
-            if action
-                .signals()
-                .any(|sig| sig == watchexec_signals::Signal::Interrupt)
-            {
-                info!("Received interrupt signal - stopping file watcher");
-                action.quit();
-            }
-            
-            action
-        })?;
-
-        // For now, let's watch the current directory or a configured path
-        // You'll need to adjust this to get actual workspace folders from WorkspaceManager
-        let watch_path = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-        info!("Watching path: {}", watch_path.display());
-        
-        wx.config.pathset([watch_path.to_string_lossy().to_string()]);
-        
-        // Start the watcher
-        let main = wx.main();
-        
-        // Send initial event to start watching
-        wx.send_event(Event::default(), Priority::Urgent).await?;
-        
-        info!("File watcher started successfully");
-        
-        // Run the watcher
-        main.await?;
-        
-        Ok(())
-    }
-    
     fn handle_file_event(event: &Event) {
         // Check if this event has actual file paths (real file events)
         let paths: Vec<_> = event.paths().collect();
         
-        // if paths.is_empty() {
-        //     debug!("Received control event (no file paths)");
-        //     return;
-        // }
-        
         info!("File change detected:");
         
-
         // Log the affected files
         for (path, file_type) in paths {
             let relative_path = path
@@ -118,10 +93,6 @@ impl Watcher {
                 .map(|p| format!("/{}", p.display()))
                 .unwrap_or(path.display().to_string());
             
-            // Skip .git files for now
-            if relative_path.contains(".git") {
-                continue;
-            }
             
             info!("  Changed file: {}", relative_path);
             

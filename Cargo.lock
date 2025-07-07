@@ -1989,6 +1989,7 @@ dependencies = [
  "futures-util",
  "gitalisk-core",
  "http",
+ "ignore-files",
  "indexer",
  "logging",
  "mcp",
@@ -2015,6 +2016,7 @@ dependencies = [
  "uuid",
  "watchexec",
  "watchexec-events",
+ "watchexec-filterer-ignore",
  "watchexec-signals",
  "workspace-manager",
 ]

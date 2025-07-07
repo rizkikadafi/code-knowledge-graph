@@ -81,7 +81,7 @@ pub async fn run(
     let query_service = Arc::new(DatabaseQueryingService::new(Arc::clone(&database)));
 
     let watcher = Arc::new(Watcher::new(workspace_manager.clone(), event_bus.clone()));
-    watcher.start();
+    watcher.start().await;
 
     let state = AppState {
         database: Arc::clone(&database),

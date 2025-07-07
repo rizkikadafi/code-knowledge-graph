@@ -36,6 +36,8 @@ watchexec.workspace = true
 miette.workspace = true
 watchexec-events.workspace = true
 watchexec-signals.workspace = true
+watchexec-filterer-ignore.workspace = true
+ignore-files = "3.0.4"
 
 [dev-dependencies]
 axum-test = { workspace = true }
