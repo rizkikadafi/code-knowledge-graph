@@ -18,6 +18,7 @@ use ignore_files::{IgnoreFilter, IgnoreFilesFromOriginArgs};
 
 use crate::queue::JobDispatcher;
 use crate::queue::job::{Job, JobPriority};
+use std::collections::HashSet;
 
 const DEBOUNCE_DURATION: Duration = Duration::from_millis(2000);
 const MAX_EVENTS_PER_DEBOUNCE_WINDOW: usize = 8192;
@@ -52,16 +53,17 @@ impl Watcher {
         watcher
     }
 
+    // TODO: another bug where we have to CTRL+C for the actual job to be dispatched.
     async fn process_events(mut rx: mpsc::Receiver<(PathBuf, Vec<Event>)>, job_dispatcher: Arc<JobDispatcher>) {
         while let Some((path, events)) = rx.recv().await {
             println!("\nProcessing events for workspace: {:?}", path);
             println!("Events in group: {}", events.len());
             
-            let mut changed_paths = Vec::new();
+            let mut changed_paths = HashSet::new();
             for event in events {
                 let paths = event.paths();
                 for (path, _) in paths {
-                    changed_paths.push(path.to_path_buf());
+                    changed_paths.insert(path.to_path_buf());
                 }
             }
 
@@ -69,7 +71,7 @@ impl Watcher {
 
             let job = Job::ReindexWorkspaceFolderWithWatchedFiles {
                 workspace_folder_path: path.to_string_lossy().into_owned(),
-                workspace_changes: changed_paths,
+                workspace_changes: changed_paths.into_iter().collect(),
                 priority: JobPriority::Normal,
             };
 
@@ -122,23 +124,6 @@ impl Watcher {
                     .entry(workspace_path_clone.clone())
                     .or_insert_with(Vec::new);
                 
-                // If debounce window has elapsed, send current group and start a new one
-                if current_time.duration_since(*window_start) >= DEBOUNCE_DURATION {
-                    *window_start = current_time;
-                    if let Some(current_group) = workspace_events.pop() {
-                        if !current_group.is_empty() {
-                            let path = workspace_path_clone.clone();
-                            let sender = event_sender.clone();
-                            tokio::spawn(async move {
-                                if let Err(e) = sender.send((path, current_group)).await {
-                                    error!("Failed to send events for processing: {}", e);
-                                }
-                            });
-                        }
-                    }
-                    workspace_events.push(Vec::new());
-                }
-                
                 // Create first group if none exists
                 if workspace_events.is_empty() {
                     workspace_events.push(Vec::new());
@@ -157,6 +142,21 @@ impl Watcher {
                         current_group.push(event.clone());
                         Self::handle_file_event(event);
                     }
+                }
+
+                // If we have events and debounce window elapsed, process them
+                if !current_group.is_empty() && current_time.duration_since(*window_start) >= DEBOUNCE_DURATION {
+                    *window_start = current_time;
+                    let events_to_process = workspace_events.pop().unwrap();
+                    workspace_events.push(Vec::new());
+                    
+                    let path = workspace_path_clone.clone();
+                    let sender = event_sender.clone();
+                    tokio::spawn(async move {
+                        if let Err(e) = sender.send((path, events_to_process)).await {
+                            error!("Failed to send events for processing: {}", e);
+                        }
+                    });
                 }
                 
                 // TODO: handle SIGTERM, SIGKILL
