@@ -1,8 +1,12 @@
-use event_bus::EventBus;
 use std::sync::Arc;
 use workspace_manager::WorkspaceManager;
 use std::path::{Path, PathBuf};
 use tracing::{info, error, debug};
+use std::time::Duration;
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::time::Instant;
+use tokio::sync::mpsc;
 
 // use tempfile::TempDir;
 use watchexec::Watchexec;
@@ -12,13 +16,41 @@ use watchexec_filterer_ignore::IgnoreFilterer;
 use ignore_files::{IgnoreFilter, IgnoreFilesFromOriginArgs};
 
 pub struct Watcher {
-    pub workspace_manager: Arc<WorkspaceManager>
+    pub workspace_manager: Arc<WorkspaceManager>,
+    // Map of workspace path to its events, grouped by debounce windows
+    workspace_events: Arc<Mutex<HashMap<PathBuf, Vec<Vec<Event>>>>>,
+    // Track the start time of the current debounce window for each workspace
+    debounce_windows: Arc<Mutex<HashMap<PathBuf, Instant>>>,
+    event_sender: mpsc::Sender<(PathBuf, Vec<Event>)>,
 }
 
 impl Watcher {
     pub fn new(workspace_manager: Arc<WorkspaceManager>) -> Self {
-        Self {
-            workspace_manager
+        let (tx, rx) = mpsc::channel(100);
+        let watcher = Self {
+            workspace_manager,
+            workspace_events: Arc::new(Mutex::new(HashMap::new())),
+            debounce_windows: Arc::new(Mutex::new(HashMap::new())),
+            event_sender: tx,
+        };
+
+        // Spawn the event processor
+        let runtime = tokio::runtime::Handle::current();
+        runtime.spawn(async move {
+            Self::process_events(rx).await;
+        });
+
+        watcher
+    }
+
+    async fn process_events(mut rx: mpsc::Receiver<(PathBuf, Vec<Event>)>) {
+        while let Some((path, events)) = rx.recv().await {
+            println!("\nProcessing events for workspace: {:?}", path);
+            println!("Events in group: {}", events.len());
+            for event in events {
+                println!("  Event: {:?}", event);
+            }
+            // TODO: finish doing re-indexing here
         }
     }
 
@@ -29,23 +61,78 @@ impl Watcher {
         info!("Starting file watcher for workspace folders");
         
         let workspace_manager = self.workspace_manager.clone();
+        let project_paths = workspace_manager.list_all_projects().iter().map(|p| PathBuf::from(p.project_path.clone())).collect::<Vec<_>>();
         
-        let watch_path = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-        println!("watch_path: {:?}", watch_path);
-        
-        // Create an IgnoreFilter that respects .gitignore files
-        let args = IgnoreFilesFromOriginArgs::from(watch_path.as_path());
-        let (files, _errors) = ignore_files::from_origin(args).await;
-        let ignore_filter = IgnoreFilter::new(&watch_path, &files[..]).await;
+        for project_path in project_paths {
+            self.start_workspace_watcher(&project_path).await;
+        }
+    }
 
+    async fn start_workspace_watcher(&self, workspace_path: &Path) {
+        let args = IgnoreFilesFromOriginArgs::from(workspace_path);
+        let (files, _errors) = ignore_files::from_origin(args).await;
+        let ignore_filter = IgnoreFilter::new(workspace_path, &files[..]).await;
+        
         if let Ok(ignore_filter) = ignore_filter {
             let ignore_filterer = IgnoreFilterer(ignore_filter);
+            let workspace_path_clone = workspace_path.to_path_buf();
+            let events_map = self.workspace_events.clone();
+            let windows_map = self.debounce_windows.clone();
+            let debounce_duration = Duration::from_millis(100);
+            let event_sender = self.event_sender.clone();
             
             match Watchexec::new(move |mut action| {
                 debug!("Received watchexec action with {} events", action.events.len());
                 
+                let current_time = Instant::now();
+                let mut windows = windows_map.lock().unwrap();
+                let mut events = events_map.lock().unwrap();
+                
+                // Get or create window start time for this workspace
+                let window_start = windows
+                    .entry(workspace_path_clone.clone())
+                    .or_insert(current_time);
+                
+                // Get the current group of events for this workspace
+                let workspace_events = events
+                    .entry(workspace_path_clone.clone())
+                    .or_insert_with(Vec::new);
+                
+                // If debounce window has elapsed, send current group and start a new one
+                if current_time.duration_since(*window_start) >= debounce_duration {
+                    *window_start = current_time;
+                    if let Some(current_group) = workspace_events.pop() {
+                        if !current_group.is_empty() {
+                            let path = workspace_path_clone.clone();
+                            let sender = event_sender.clone();
+                            tokio::spawn(async move {
+                                if let Err(e) = sender.send((path, current_group)).await {
+                                    error!("Failed to send events for processing: {}", e);
+                                }
+                            });
+                        }
+                    }
+                    workspace_events.push(Vec::new());
+                }
+                
+                // Create first group if none exists
+                if workspace_events.is_empty() {
+                    workspace_events.push(Vec::new());
+                }
+                
+                // Add events to the current group
+                let current_group = workspace_events.last_mut().unwrap();
+                
                 for event in action.events.iter() {
-                    Self::handle_file_event(event);
+                    // Filter out git-related events
+                    let has_git = event.paths().any(|(path, _)| {
+                        path.components().any(|comp| comp.as_os_str() == ".git")
+                    });
+                    
+                    if !has_git {
+                        current_group.push(event.clone());
+                        Self::handle_file_event(event);
+                    }
                 }
                 
                 if action.signals().any(|sig| sig == watchexec_signals::Signal::Interrupt) {
@@ -57,7 +144,8 @@ impl Watcher {
             }) {
                 Ok(wx) => {
                     wx.config.filterer(ignore_filterer);
-                    wx.config.pathset([watch_path.to_string_lossy().to_string()]);
+                    wx.config.pathset([workspace_path.to_string_lossy().into_owned()]);
+                    wx.config.throttle(debounce_duration);
                     
                     let runtime = tokio::runtime::Handle::current();
                     runtime.spawn(async move {
@@ -85,11 +173,16 @@ impl Watcher {
         for (path, file_type) in paths {
             let relative_path = path
                 .strip_prefix("/private")
-                .map(|p| format!("/{}", p.display()))
-                .unwrap_or(path.display().to_string());
+                .map(|p| Path::new("/").join(p))
+                .unwrap_or_else(|_| path.to_path_buf());
 
+            // Check if any component in the path is .git
+            if relative_path.components().any(|comp| comp.as_os_str() == ".git") {
+                debug!("Ignoring git directory change: {:?}", relative_path);
+                continue;
+            }
             
-            info!("  Changed file: {}", relative_path);
+            info!("  Changed file: {:?}", relative_path);
             
             if let Some(ft) = file_type {
                 debug!("  File type: {:?}", ft);
@@ -109,168 +202,16 @@ impl Watcher {
             }
         }
     }
-}
 
-async fn simulate_debounced_watchexec_file_changes(
-    repo_path: &Path,
-) -> miette::Result<Vec<String>> {
-    println!("\n=== MULTIPLE FILE CHANGES TEST WITH WATCHEXEC ===");
-
-    // Track if we've seen any events and collect them
-    let collected_events = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Event>::new()));
-    let events_seen = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let events_seen_clone = events_seen.clone();
-    let collected_events_clone = collected_events.clone();
-
-    // Key insight: The action handler receives multiple types of events:
-    // 1. Initial startup/control events (empty tags)
-    // 2. Real filesystem events (with Path tags)
-    // We want to collect all filesystem events until timeout, not quit on first event.
-    let wx = Watchexec::new(move |mut action| {
-        // Print out the events as they come in
-        let mut has_real_events = false;
-        for event in action.events.iter() {
-            println!("File event: {event:?}");
-
-            // Check if this event has actual file paths (real file events)
-            if event.paths().next().is_some() {
-                println!("This event has file paths - marking as real event");
-                has_real_events = true;
-                events_seen_clone.store(true, std::sync::atomic::Ordering::Relaxed);
-
-                // Collect the event for later processing
-                if let Ok(mut events) = collected_events_clone.lock() {
-                    events.push(event.clone());
-                    println!("Collected event #{} for later processing", events.len());
-                }
-            } else {
-                println!("This event has no file paths - likely startup/control event");
-            }
-        }
-
-        // Only quit if we receive an interrupt signal (let timeout handle the rest)
-        if action
-            .signals()
-            .any(|sig| sig == watchexec_signals::Signal::Interrupt)
-        {
-            println!("Received interrupt signal - quitting watchexec...");
-            action.quit();
-        } else if has_real_events {
-            println!("Collected real events - continuing to watch for more...");
-        } else {
-            println!("Continuing to watch for events...");
-        }
-
-        action
-    })?;
-
-    // Watch the repository path
-    wx.config.pathset([repo_path.to_string_lossy().to_string()]);
-
-    // Start the engine
-    let main = wx.main();
-
-    // Send an event to start (this triggers the initial startup event)
-    wx.send_event(Event::default(), Priority::Urgent).await?;
-
-    // Give the watcher time to initialize before making changes
-    println!("Waiting for watcher to initialize...");
-    tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
-
-    // // Make comprehensive file changes to trigger real filesystem events
-    // println!("Making file changes...");
-    // let expected_changes = make_comprehensive_file_changes(repo_path).await;
-
-    // println!(
-    //     "Expected {} file system operations to be detected",
-    //     expected_changes.len()
-    // );
-
-    // Give extra time for filesystem events to propagate in CI
-    println!("Allowing time for filesystem events to propagate...");
-    tokio::time::sleep(tokio::time::Duration::from_millis(1000)).await;
-
-    // Add a timeout to prevent hanging forever (safety net) - increased for CI
-    println!("Waiting for events (with 10s timeout)...");
-    let timeout_result = tokio::time::timeout(tokio::time::Duration::from_secs(10), main).await;
-
-    match timeout_result {
-        Ok(result) => {
-            println!("Watchexec completed: {result:?}");
-        }
-        Err(_) => {
-            println!("Timeout reached - sending quit signal");
-            wx.send_event(
-                Event {
-                    tags: vec![watchexec_events::Tag::Signal(
-                        watchexec_signals::Signal::Interrupt,
-                    )],
-                    metadata: std::collections::HashMap::new(),
-                },
-                Priority::Urgent,
-            )
-            .await?;
-
-            // Give it a moment to process the quit
-            tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
-        }
+    // Add method to access events for a workspace
+    pub fn get_workspace_events(&self, workspace_path: &Path) -> Vec<Vec<Event>> {
+        self.workspace_events
+            .lock()
+            .unwrap()
+            .get(&workspace_path.to_path_buf())
+            .cloned()
+            .unwrap_or_default()
     }
-
-    // Process the collected events
-    let events = collected_events.lock().unwrap();
-    let event_count = events.len();
-    let mut affected_files = std::collections::HashSet::new();
-
-    if events_seen.load(std::sync::atomic::Ordering::Relaxed) {
-        println!("Successfully detected file events!");
-        println!("Collected {event_count} events for processing:");
-
-        // Analyze collected events by type
-        let mut event_summary = std::collections::HashMap::new();
-
-        // Process each collected event
-        for (i, event) in events.iter().enumerate() {
-            println!("\n--- Event #{} ---", i + 1);
-
-            // Extract file paths from the event
-            let paths: Vec<_> = event.paths().collect();
-            for (path, file_type) in paths {
-                let relative_path = path
-                    .strip_prefix("/private")
-                    .map(|p| format!("/{}", p.display()))
-                    .unwrap_or(path.display().to_string());
-                println!("Path: {relative_path}");
-
-                // Note this is temporary. We should be using a proper ignore tracker, like watchexec-filterer-ignore. But this issue only shows up in the CI.
-                if !relative_path.contains(".git") {
-                    affected_files.insert(relative_path);
-                }
-
-                if let Some(ft) = file_type {
-                    println!("File type: {ft:?}");
-                }
-            }
-
-            // Extract event kinds and count them
-            for tag in &event.tags {
-                match tag {
-                    watchexec_events::Tag::FileEventKind(kind) => {
-                        let kind_str = format!("{kind:?}");
-                        println!("Event kind: {kind_str}");
-                        *event_summary.entry(kind_str).or_insert(0) += 1;
-                    }
-                    watchexec_events::Tag::Source(source) => {
-                        println!("Source: {source:?}");
-                    }
-                    _ => {}
-                }
-            }
-        }
-    } else {
-        println!("No events were detected");
-    }
-
-    Ok(affected_files.iter().map(|s| s.to_string()).collect())
 }
 
 
