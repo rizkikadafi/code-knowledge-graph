@@ -29,6 +29,14 @@ pub enum Job {
         workspace_folder_path: String,
         priority: JobPriority,
     },
+    // ReindexWorkspaceFolderWithGitStatus {
+    //     workspace_folder_path: String,
+    //     priority: JobPriority,
+    // },
+    // ReindexWorkspaceFolderWithWatchedFiles {
+    //     workspace_folder_path: String,
+    //     priority: JobPriority,
+    // },
 }
 
 impl Job {
@@ -38,18 +46,30 @@ impl Job {
                 workspace_folder_path,
                 ..
             } => workspace_folder_path,
+            // Job::ReindexWorkspaceFolderWithGitStatus {
+            //     workspace_folder_path,
+            //     ..
+            // } => workspace_folder_path,
+            // Job::ReindexWorkspaceFolderWithWatchedFiles {
+            //     workspace_folder_path,
+            //     ..
+            // } => workspace_folder_path,
         }
     }
 
     pub fn priority(&self) -> JobPriority {
         match self {
             Job::IndexWorkspaceFolder { priority, .. } => priority.clone(),
+            // Job::ReindexWorkspaceFolderWithGitStatus { priority, .. } => priority.clone(),
+            // Job::ReindexWorkspaceFolderWithWatchedFiles { priority, .. } => priority.clone(),
         }
     }
 
     pub fn job_type(&self) -> &'static str {
         match self {
             Job::IndexWorkspaceFolder { .. } => "IndexWorkspaceFolder",
+            // Job::ReindexWorkspaceFolderWithGitStatus { .. } => "ReindexWorkspaceFolderWithGitStatus",
+            // Job::ReindexWorkspaceFolderWithWatchedFiles { .. } => "ReindexWorkspaceFolderWithWatchedFiles",
         }
     }
 }

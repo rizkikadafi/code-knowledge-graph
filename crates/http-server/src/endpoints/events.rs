@@ -12,6 +12,7 @@ use std::convert::Infallible;
 use std::time::Duration;
 use tokio_stream::wrappers::BroadcastStream;
 use ts_rs::TS;
+use crate::watcher::Watcher;
 
 #[derive(Serialize, TS, Default)]
 #[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
@@ -113,11 +114,15 @@ mod tests {
             Arc::clone(&database),
         ));
 
+        let watcher = Arc::new(Watcher::new(workspace_manager.clone(), event_bus.clone()));
+        watcher.start();
+
         let state = AppState {
             database: Arc::clone(&database),
             workspace_manager,
             event_bus: Arc::clone(&event_bus),
             job_dispatcher,
+            watcher,
         };
 
         let app = Router::new()

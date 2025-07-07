@@ -1992,6 +1992,7 @@ dependencies = [
  "indexer",
  "logging",
  "mcp",
+ "miette",
  "num_cpus",
  "once_cell",
  "reqwest",
@@ -2012,6 +2013,9 @@ dependencies = [
  "ts-rs",
  "urlencoding",
  "uuid",
+ "watchexec",
+ "watchexec-events",
+ "watchexec-signals",
  "workspace-manager",
 ]
 

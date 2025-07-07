@@ -2,6 +2,7 @@ pub mod api;
 pub mod contract;
 pub mod endpoints;
 pub mod queue;
+pub mod watcher;
 
 #[cfg(test)]
 pub mod testing;
@@ -21,6 +22,7 @@ use crate::{
         workspace_list::{WorkspaceListEndpoint, workspace_list_handler},
     },
     queue::dispatch::JobDispatcher,
+    watcher::Watcher,
 };
 use anyhow::Result;
 use axum::http::HeaderValue;
@@ -46,6 +48,7 @@ pub struct AppState {
     pub workspace_manager: Arc<WorkspaceManager>,
     pub event_bus: Arc<EventBus>,
     pub job_dispatcher: Arc<JobDispatcher>,
+    pub watcher: Arc<Watcher>,
 }
 
 #[derive(Embed, Clone)]
@@ -77,11 +80,15 @@ pub async fn run(
 
     let query_service = Arc::new(DatabaseQueryingService::new(Arc::clone(&database)));
 
+    let watcher = Arc::new(Watcher::new(workspace_manager.clone(), event_bus.clone()));
+    watcher.start();
+
     let state = AppState {
         database: Arc::clone(&database),
         workspace_manager: workspace_manager.clone(),
         event_bus,
         job_dispatcher,
+        watcher,
     };
 
     let mcp_router = Router::new()

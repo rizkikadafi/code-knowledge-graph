@@ -107,6 +107,7 @@ mod tests {
     use std::sync::Arc;
     use tempfile::TempDir;
     use workspace_manager::WorkspaceManager;
+    use crate::watcher::Watcher;
 
     fn create_test_workspace(temp_dir: &TempDir, name: &str) {
         let repo_path = temp_dir.path().join(name);
@@ -135,6 +136,8 @@ mod tests {
             event_bus.clone(),
             database.clone(),
         ));
+        let watcher = Arc::new(Watcher::new(workspace_manager.clone(), event_bus.clone()));
+        watcher.start();
         let database = Arc::new(KuzuDatabase::new());
 
         let state = AppState {
@@ -142,6 +145,7 @@ mod tests {
             workspace_manager,
             event_bus,
             job_dispatcher,
+            watcher,
         };
 
         let app = Router::new()
@@ -178,12 +182,17 @@ mod tests {
             event_bus.clone(),
             database.clone(),
         ));
+        
+        let watcher = Arc::new(Watcher::new(workspace_manager.clone(), event_bus.clone()));
+        watcher.start();
+        
         let database = Arc::new(KuzuDatabase::new());
         let state = AppState {
             database,
             workspace_manager: Arc::clone(&workspace_manager),
             event_bus,
             job_dispatcher,
+            watcher,
         };
         let app = Router::new()
             .route("/workspace/list", get(workspace_list_handler))

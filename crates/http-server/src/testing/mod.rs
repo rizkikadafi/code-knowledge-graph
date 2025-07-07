@@ -4,6 +4,7 @@ use event_bus::EventBus;
 use indexer::execution::{config::IndexingConfigBuilder, executor::IndexingExecutor};
 use std::{path::PathBuf, sync::Arc};
 use tempfile::TempDir;
+use crate::watcher::Watcher;
 use workspace_manager::WorkspaceManager;
 
 pub struct TestServerBuilderDependencies {
@@ -49,6 +50,9 @@ pub fn build_app_state(
         Arc::new(KuzuDatabase::new())
     };
 
+    let watcher = Arc::new(Watcher::new(workspace_manager.clone(), event_bus.clone()));
+    watcher.start();
+
     let job_dispatcher = Arc::new(crate::queue::dispatch::JobDispatcher::new(
         workspace_manager.clone(),
         event_bus.clone(),
@@ -60,6 +64,7 @@ pub fn build_app_state(
         workspace_manager,
         event_bus,
         job_dispatcher,
+        watcher,
     };
 
     Ok((app_state, temp_data_dir))

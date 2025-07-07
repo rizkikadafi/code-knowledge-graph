@@ -178,6 +178,7 @@ mod tests {
     use axum_test::TestServer;
     use std::fs;
     use tempfile::TempDir;
+    use crate::watcher::Watcher;
 
     fn create_test_workspace() -> TempDir {
         let temp_dir = TempDir::new().unwrap();
@@ -227,12 +228,17 @@ mod tests {
             Arc::clone(&database),
         ));
 
+        let watcher = Arc::new(Watcher::new(workspace_manager.clone(), event_bus.clone()));
+        watcher.start();
+
         let state = crate::AppState {
             database: Arc::clone(&database),
             workspace_manager,
             event_bus,
             job_dispatcher,
+            watcher,
         };
+        
         let app = Router::new()
             .route("/workspace/index", post(index_handler))
             .with_state(state);

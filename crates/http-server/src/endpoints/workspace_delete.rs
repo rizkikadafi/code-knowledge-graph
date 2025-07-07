@@ -138,6 +138,7 @@ mod tests {
     use std::sync::Arc;
     use tempfile::TempDir;
     use workspace_manager::WorkspaceManager;
+    use crate::watcher::Watcher;
 
     fn create_test_workspace() -> TempDir {
         let temp_dir = TempDir::new().unwrap();
@@ -174,11 +175,14 @@ mod tests {
             event_bus.clone(),
             database.clone(),
         ));
+        let watcher = Arc::new(Watcher::new(workspace_manager.clone(), event_bus.clone()));
+        watcher.start();
         let state = crate::AppState {
             workspace_manager,
             event_bus,
             job_dispatcher,
             database,
+            watcher,
         };
         let app = Router::new()
             .route("/workspace/delete", delete(delete_handler))
@@ -207,11 +211,14 @@ mod tests {
             event_bus.clone(),
             database.clone(),
         ));
+        let watcher = Arc::new(Watcher::new(workspace_manager.clone(), event_bus.clone()));
+        watcher.start();
         let state = crate::AppState {
             workspace_manager,
             event_bus,
             job_dispatcher,
             database,
+            watcher,
         };
         let app = Router::new()
             .route("/workspace/delete", delete(delete_handler))
