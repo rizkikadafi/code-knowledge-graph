@@ -18,7 +18,7 @@ use event_bus::{
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
-use tracing::error;
+use tracing::{error, info};
 use workspace_manager::{Status, WorkspaceManager};
 
 pub struct IndexingExecutor {
@@ -334,8 +334,15 @@ impl IndexingExecutor {
             .iter()
             .map(|path| path.to_string_lossy().to_string())
             .collect();
-        let mut indexer = RepositoryIndexer::new(repo_name, project_info.project_path.clone());
+        let mut indexer = RepositoryIndexer::new(repo_name.clone(), project_info.project_path.clone());
         let changes = FileChanges::from_watched_files(changes_as_strs);
+
+        info!("Re-indexing project with changes: {:?}", changes);
+        info!("Re-indexing project with path: {:?}", project_path);
+        info!("Re-indexing project with workspace folder path: {:?}", workspace_folder_path);
+        info!("Re-indexing project with database path: {:?}", database_path);
+        info!("Re-indexing project with parquet directory: {:?}", parquet_directory);
+        info!("Re-indexing project with repo name: {:?}", repo_name);
 
         match indexer.reindex_repository(
             &self.database,

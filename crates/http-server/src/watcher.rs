@@ -19,6 +19,9 @@ use ignore_files::{IgnoreFilter, IgnoreFilesFromOriginArgs};
 use crate::queue::JobDispatcher;
 use crate::queue::job::{Job, JobPriority};
 
+const DEBOUNCE_DURATION: Duration = Duration::from_millis(2000);
+const MAX_EVENTS_PER_DEBOUNCE_WINDOW: usize = 8192;
+
 pub struct Watcher {
     pub workspace_manager: Arc<WorkspaceManager>,
     pub job_dispatcher: Arc<JobDispatcher>,
@@ -31,7 +34,7 @@ pub struct Watcher {
 
 impl Watcher {
     pub fn new(workspace_manager: Arc<WorkspaceManager>, job_dispatcher: Arc<JobDispatcher>) -> Self {
-        let (tx, rx) = mpsc::channel(100);
+        let (tx, rx) = mpsc::channel(MAX_EVENTS_PER_DEBOUNCE_WINDOW);
         let job_dispatcher_clone = job_dispatcher.clone();
         let watcher = Self {
             workspace_manager,
@@ -62,14 +65,17 @@ impl Watcher {
                 }
             }
 
+            println!("Changed paths: {:?}", changed_paths);
+
             let job = Job::ReindexWorkspaceFolderWithWatchedFiles {
                 workspace_folder_path: path.to_string_lossy().into_owned(),
                 workspace_changes: changed_paths,
-                priority: JobPriority::High,
+                priority: JobPriority::Normal,
             };
 
-            println!("Dispatching job: {:?}", job);
-            let _ = job_dispatcher.dispatch(job).await;
+            info!("Watcher dispatching re-indexing job: {:?}", job);
+            let job_id = job_dispatcher.dispatch(job).await.unwrap();
+            info!("Watcher dispatched re-indexing job with id: {:?}", job_id);
         }
     }
 
@@ -97,7 +103,6 @@ impl Watcher {
             let workspace_path_clone = workspace_path.to_path_buf();
             let events_map = self.workspace_events.clone();
             let windows_map = self.debounce_windows.clone();
-            let debounce_duration = Duration::from_millis(100);
             let event_sender = self.event_sender.clone();
             
             match Watchexec::new(move |mut action| {
@@ -118,7 +123,7 @@ impl Watcher {
                     .or_insert_with(Vec::new);
                 
                 // If debounce window has elapsed, send current group and start a new one
-                if current_time.duration_since(*window_start) >= debounce_duration {
+                if current_time.duration_since(*window_start) >= DEBOUNCE_DURATION {
                     *window_start = current_time;
                     if let Some(current_group) = workspace_events.pop() {
                         if !current_group.is_empty() {
@@ -164,7 +169,7 @@ impl Watcher {
                 Ok(wx) => {
                     wx.config.filterer(ignore_filterer);
                     wx.config.pathset([workspace_path.to_string_lossy().into_owned()]);
-                    wx.config.throttle(debounce_duration);
+                    wx.config.throttle(DEBOUNCE_DURATION);
                     
                     let runtime = tokio::runtime::Handle::current();
                     runtime.spawn(async move {

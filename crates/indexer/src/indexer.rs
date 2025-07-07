@@ -466,6 +466,8 @@ impl RepositoryIndexer {
             });
         }
 
+        println!("database keys in reindex_repository(): {:?}", database.get_database_keys());
+
         let db_path = database_path;
         let database_instance = database.get_or_create_database(db_path);
 
