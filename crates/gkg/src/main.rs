@@ -37,6 +37,12 @@ fn get_lock_file_path() -> Result<PathBuf> {
     Ok(get_gkg_dir()?.join("gkg.lock"))
 }
 
+fn get_single_instance_path() -> Result<PathBuf> {
+    let home_dir = home_dir().ok_or_else(|| anyhow::anyhow!("Could not find home directory"))?;
+    let single_instance_path = home_dir.join(GKG_HTTP_SERVER);
+    Ok(single_instance_path)
+}
+
 fn is_server_running() -> Result<Option<u16>> {
     let lock_file = get_lock_file_path()?;
     if !lock_file.exists() {
@@ -114,7 +120,7 @@ async fn main() -> anyhow::Result<()> {
             executor.execute_workspace_indexing(workspace_path, None)
         }
         Commands::Server { register_mcp } => {
-            let instance = SingleInstance::new(GKG_HTTP_SERVER)?;
+            let instance = SingleInstance::new(get_single_instance_path()?.to_str().unwrap())?;
             if instance.is_single() {
                 let port = http_server::find_unused_port()?;
 
