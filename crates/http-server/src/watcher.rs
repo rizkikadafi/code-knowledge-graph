@@ -62,7 +62,7 @@ impl Watcher {
         job_dispatcher: Arc<JobDispatcher>,
     ) {
         while let Some((path, events)) = rx.recv().await {
-            println!("\nProcessing events for workspace: {:?}", path);
+            println!("\nProcessing events for workspace: {path:?}");
             println!("Events in group: {}", events.len());
 
             let mut changed_paths = HashSet::new();
@@ -73,7 +73,7 @@ impl Watcher {
                 }
             }
 
-            println!("Changed paths: {:?}", changed_paths);
+            println!("Changed paths: {changed_paths:?}");
 
             let job = Job::ReindexWorkspaceFolderWithWatchedFiles {
                 workspace_folder_path: path.to_string_lossy().into_owned(),
@@ -135,7 +135,7 @@ impl Watcher {
                 // Get the current group of events for this workspace
                 let workspace_events = events
                     .entry(workspace_path_clone.clone())
-                    .or_insert_with(Vec::new);
+                    .or_default();
 
                 // Create first group if none exists
                 if workspace_events.is_empty() {
@@ -286,7 +286,7 @@ impl Drop for Watcher {
 }
 
 mod tests {
-    use super::*;
+    
 
     #[test]
     fn test_watcher() {

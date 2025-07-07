@@ -1,7 +1,6 @@
 use crate::AppState;
 use crate::contract::{EmptyRequest, EndpointConfigTypes};
 use crate::define_endpoint;
-use crate::watcher::Watcher;
 use axum::extract::State;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use chrono::Utc;
@@ -99,6 +98,7 @@ mod tests {
     use tempfile::TempDir;
     use workspace_manager::WorkspaceManager;
     use workspace_manager::{Status, WorkspaceFolderInfo};
+    use crate::watcher::Watcher;
 
     async fn create_test_app() -> (TestServer, Arc<EventBus>, TempDir) {
         let temp_data_dir = TempDir::new().unwrap();

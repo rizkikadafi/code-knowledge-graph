@@ -1,6 +1,6 @@
 use crate::indexer::{IndexingConfig, RepositoryIndexer};
 use crate::parsing::changes::FileChanges;
-use crate::project::source::{ChangesFileSource, GitaliskFileSource};
+use crate::project::source::GitaliskFileSource;
 
 use anyhow::Result;
 use chrono::Utc;
@@ -8,11 +8,11 @@ use database::kuzu::database::KuzuDatabase;
 use event_bus::types::project_info::to_ts_project_info;
 use event_bus::types::workspace_folder::to_ts_workspace_folder_info;
 use event_bus::{
-    EventBus, GkgEvent, ProjectIndexingCompleted, ProjectIndexingEvent, ProjectIndexingFailed,
-    ProjectIndexingStarted, ProjectReindexingCompleted, ProjectReindexingEvent,
+    EventBus, GkgEvent, ProjectIndexingEvent, ProjectIndexingFailed,
+    ProjectIndexingStarted, ProjectIndexingCompleted, ProjectReindexingEvent,
     ProjectReindexingFailed, ProjectReindexingStarted, WorkspaceIndexingCompleted,
     WorkspaceIndexingEvent, WorkspaceIndexingStarted, WorkspaceReindexingCompleted,
-    WorkspaceReindexingEvent, WorkspaceReindexingStarted,
+    WorkspaceReindexingEvent, WorkspaceReindexingStarted, ProjectReindexingCompleted,
 };
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -266,8 +266,8 @@ impl IndexingExecutor {
                     Status::Indexed,
                     None,
                 )?;
-                self.event_bus.send(&GkgEvent::ProjectReindexing(
-                    ProjectReindexingEvent::Completed(ProjectReindexingCompleted {
+                self.event_bus.send(&GkgEvent::ProjectIndexing(
+                    ProjectIndexingEvent::Completed(ProjectIndexingCompleted {
                         project_info: to_ts_project_info(&project_info),
                         completed_at: Utc::now(),
                     }),
@@ -282,8 +282,8 @@ impl IndexingExecutor {
                     Status::Error,
                     Some(error_msg.clone()),
                 )?;
-                self.event_bus.send(&GkgEvent::ProjectReindexing(
-                    ProjectReindexingEvent::Failed(ProjectReindexingFailed {
+                self.event_bus.send(&GkgEvent::ProjectIndexing(
+                    ProjectIndexingEvent::Failed(ProjectIndexingFailed {
                         project_info: to_ts_project_info(&project_info),
                         error: error_msg.clone(),
                         failed_at: Utc::now(),

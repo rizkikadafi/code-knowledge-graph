@@ -78,6 +78,7 @@ impl<'a> KuzuChanges<'a> {
             .map_err(|e| format!("Failed to create writer service: {e}"))
             .unwrap();
 
+        // TODO: this maybe is causing that writer error with transactions
         writer_service.flush_output_directory();
 
         let result = writer_service

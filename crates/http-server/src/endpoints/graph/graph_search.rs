@@ -303,7 +303,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore]
     async fn test_graph_search_with_real_indexed_data() {
         let (app, app_state, _temp_dir) = create_test_app_with_indexed_data().await;
         let server = TestServer::new(app).unwrap();
