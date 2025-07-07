@@ -33,6 +33,7 @@ pub enum TypeScriptDefinitionTypeWrapper {
     NamedFunctionExpression,
     NamedGeneratorFunctionExpression,
     NamedClassExpression,
+    NamedCallExpression,
 }
 
 impl From<TypeScriptDefinitionType> for TypeScriptDefinitionTypeWrapper {
@@ -49,6 +50,7 @@ impl From<TypeScriptDefinitionType> for TypeScriptDefinitionTypeWrapper {
             TypeScriptDefinitionType::NamedFunctionExpression => Self::NamedFunctionExpression,
             TypeScriptDefinitionType::NamedGeneratorFunctionExpression => Self::NamedGeneratorFunctionExpression,
             TypeScriptDefinitionType::NamedClassExpression => Self::NamedClassExpression,
+            TypeScriptDefinitionType::NamedCallExpression => Self::NamedCallExpression,
         }
     }
 }

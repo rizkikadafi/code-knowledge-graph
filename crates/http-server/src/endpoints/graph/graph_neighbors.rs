@@ -16,6 +16,7 @@ use event_bus::types::project_info::{TSProjectInfo, to_ts_project_info};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
+use tracing::info;
 use ts_rs::TS;
 use urlencoding;
 
@@ -179,7 +180,7 @@ pub async fn graph_neighbors_handler(
         }
     };
 
-    let graph_data = match convert_query_result_to_graph(&mut query_result) {
+    let mut graph_data = match convert_query_result_to_graph(&mut query_result) {
         Ok(data) => data,
         Err(e) => {
             tracing::error!("Failed to convert query result to graph: {}", e);
@@ -192,6 +193,18 @@ pub async fn graph_neighbors_handler(
                 .into_response();
         }
     };
+
+    // Try to add custom neighbors to the graph results
+    if let Err(e) = append_custom_neighbors_to_graph(
+        &query_service,
+        &project_info.database_path,
+        &input_node_id,
+        limit.into(),
+        &mut graph_data,
+    ) {
+        info!("Custom neighbors not available: {}", e);
+        // Continue without custom neighbors - this is not an error condition
+    }
 
     (
         StatusCode::OK,
@@ -262,6 +275,52 @@ fn process_neighbors_row(
             relationship_type,
             properties: HashMap::new(),
         });
+    }
+
+    Ok(())
+}
+
+fn append_custom_neighbors_to_graph(
+    query_service: &DatabaseQueryingService,
+    database_path: &std::path::PathBuf,
+    node_id: &str,
+    limit: i64,
+    graph_data: &mut (Vec<TypedGraphNode>, Vec<GraphRelationship>),
+) -> Result<(), Box<dyn std::error::Error>> {
+    let custom_query = QueryLibrary::get_custom_neighbors_query();
+    
+    let mut custom_query_params = serde_json::Map::new();
+    custom_query_params.insert(
+        "node_id".to_string(),
+        serde_json::Value::String(node_id.to_string()),
+    );
+    custom_query_params.insert("limit".to_string(), serde_json::Value::Number(limit.into()));
+
+    let mut custom_query_result = query_service.execute_query(
+        database_path.clone(),
+        custom_query.query,
+        custom_query_params,
+    )?;
+
+    let mut node_ids = std::collections::HashSet::new();
+    let mut relationship_ids = std::collections::HashSet::new();
+
+    // Collect existing IDs to avoid duplicates
+    for node in &graph_data.0 {
+        node_ids.insert(node.id().clone());
+    }
+    for relationship in &graph_data.1 {
+        relationship_ids.insert(relationship.id.clone());
+    }
+
+    while let Some(row) = custom_query_result.next() {
+        process_neighbors_row(
+            row,
+            &mut graph_data.0,
+            &mut graph_data.1,
+            &mut node_ids,
+            &mut relationship_ids,
+        )?;
     }
 
     Ok(())

@@ -182,7 +182,7 @@ pub async fn graph_search_handler(
         }
     };
 
-    let nodes = match convert_query_result_to_nodes(&mut query_result) {
+    let mut nodes = match convert_query_result_to_nodes(&mut query_result) {
         Ok(nodes) => nodes,
         Err(e) => {
             tracing::error!("Failed to convert query result to nodes: {}", e);
@@ -195,6 +195,18 @@ pub async fn graph_search_handler(
                 .into_response();
         }
     };
+
+    // Try to add custom nodes to the search results
+    if let Err(e) = append_custom_nodes_to_search(
+        &query_service,
+        &project_info.database_path,
+        search_term,
+        limit.into(),
+        &mut nodes,
+    ) {
+        info!("Custom nodes not available for search: {}", e);
+        // Continue without custom nodes - this is not an error condition
+    }
 
     (
         StatusCode::OK,
@@ -217,6 +229,36 @@ fn convert_query_result_to_nodes(
     }
 
     Ok(nodes)
+}
+
+fn append_custom_nodes_to_search(
+    query_service: &DatabaseQueryingService,
+    database_path: &std::path::PathBuf,
+    search_term: &str,
+    limit: i64,
+    nodes: &mut Vec<TypedGraphNode>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let custom_query = QueryLibrary::get_search_custom_nodes_query();
+    
+    let mut custom_query_params = serde_json::Map::new();
+    custom_query_params.insert(
+        "search_term".to_string(),
+        serde_json::Value::String(search_term.to_string()),
+    );
+    custom_query_params.insert("limit".to_string(), serde_json::Value::Number(limit.into()));
+
+    let mut custom_query_result = query_service.execute_query(
+        database_path.clone(),
+        custom_query.query,
+        custom_query_params,
+    )?;
+
+    while let Some(row) = custom_query_result.next() {
+        let node_data = extract_node_data(&*row, 0)?;
+        nodes.push(create_typed_node(node_data)?);
+    }
+
+    Ok(())
 }
 
 #[cfg(test)]
@@ -361,6 +403,14 @@ mod tests {
                         label.to_lowercase().contains("main")
                             || properties.fqn.to_lowercase().contains("main"),
                         "DefinitionNode should match search term"
+                    );
+                }
+                TypedGraphNode::CustomNode {
+                    label, ..
+                } => {
+                    assert!(
+                        label.to_lowercase().contains("main"),
+                        "CustomNode should match search term"
                     );
                 }
             }

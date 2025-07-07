@@ -27,6 +27,7 @@ pub struct Match {
 pub struct Create {
     pub r#type: String,
     pub label: String,
+    pub name: Option<String>,
     pub properties: HashMap<String, String>,
     pub relationships: Option<Relationships>,
 }

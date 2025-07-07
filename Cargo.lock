@@ -3126,7 +3126,6 @@ dependencies = [
 [[package]]
 name = "parser-core"
 version = "0.5.0"
-source = "git+https://gitlab.com/gitlab-org/rust/gitlab-code-parser.git?tag=v0.5.0#18df2650e141148c88104f2c43526e4eb0a1fc20"
 dependencies = [
  "ast-grep-config",
  "ast-grep-core",
@@ -5586,3 +5585,7 @@ dependencies = [
  "cc",
  "pkg-config",
 ]
+
+[[patch.unused]]
+name = "gitalisk-core"
+version = "0.3.0"

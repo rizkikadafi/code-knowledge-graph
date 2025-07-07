@@ -597,6 +597,209 @@ impl QueryLibrary {
         }
     }
 
+    pub fn get_custom_neighbors_query() -> Query {
+        Query {
+            name: "get_custom_neighbors",
+            description: "Get custom node neighbors and their relationships.",
+            query: r#"
+                MATCH (c:CustomNode_API_ENDPOINT)-[r:CustomRelationship_ENDPOINT_DEFINED_BY]-(d:DefinitionNode)
+                WHERE c.id = $node_id
+                RETURN 
+                    c.id as source_id,
+                    'CustomNode' as source_type,
+                    c.name as source_name,
+                    '' as source_path,
+                    '' as source_absolute_path,
+                    '' as source_repository_name,
+                    '' as source_fqn,
+                    '' as source_definition_type,
+                    '' as source_language,
+                    CASE 
+                        WHEN c.properties IS NOT NULL THEN c.properties 
+                        ELSE '' 
+                    END as source_extension,
+                    CAST(0 AS INT64) as source_primary_line_number,
+                    CAST(0 AS INT64) as source_primary_start_byte,
+                    CAST(0 AS INT64) as source_primary_end_byte,
+                    CAST(0 AS INT64) as source_total_locations,
+                    d.id as target_id,
+                    'DefinitionNode' as target_type,
+                    d.name as target_name,
+                    d.primary_file_path as target_path,
+                    '' as target_absolute_path,
+                    '' as target_repository_name,
+                    d.fqn as target_fqn,
+                    d.definition_type as target_definition_type,
+                    '' as target_language,
+                    '' as target_extension,
+                    CAST(d.primary_line_number AS INT64) as target_primary_line_number,
+                    d.primary_start_byte as target_primary_start_byte,
+                    d.primary_end_byte as target_primary_end_byte,
+                    CAST(d.total_locations AS INT64) as target_total_locations,
+                    'ENDPOINT_DEFINED_BY' as relationship_type,
+                    id(r) as relationship_id
+                UNION
+                MATCH (d:DefinitionNode)-[r:CustomRelationship_ENDPOINT_DEFINED_BY]-(c:CustomNode_API_ENDPOINT)
+                WHERE d.id = $node_id
+                RETURN 
+                    d.id as source_id,
+                    'DefinitionNode' as source_type,
+                    d.name as source_name,
+                    d.primary_file_path as source_path,
+                    '' as source_absolute_path,
+                    '' as source_repository_name,
+                    d.fqn as source_fqn,
+                    d.definition_type as source_definition_type,
+                    '' as source_language,
+                    '' as source_extension,
+                    CAST(d.primary_line_number AS INT64) as source_primary_line_number,
+                    d.primary_start_byte as source_primary_start_byte,
+                    d.primary_end_byte as source_primary_end_byte,
+                    CAST(d.total_locations AS INT64) as source_total_locations,
+                    c.id as target_id,
+                    'CustomNode' as target_type,
+                    c.name as target_name,
+                    '' as target_path,
+                    '' as target_absolute_path,
+                    '' as target_repository_name,
+                    '' as target_fqn,
+                    '' as target_definition_type,
+                    '' as target_language,
+                    CASE 
+                        WHEN c.properties IS NOT NULL THEN c.properties 
+                        ELSE '' 
+                    END as target_extension,
+                    CAST(0 AS INT64) as target_primary_line_number,
+                    CAST(0 AS INT64) as target_primary_start_byte,
+                    CAST(0 AS INT64) as target_primary_end_byte,
+                    CAST(0 AS INT64) as target_total_locations,
+                    'ENDPOINT_DEFINED_BY' as relationship_type,
+                    id(r) as relationship_id
+                LIMIT $limit
+            "#,
+            parameters: HashMap::from([
+                (
+                    "node_id",
+                    QueryParameter {
+                        name: "node_id",
+                        description: "The ID of the node to get neighbors for.",
+                        required: true,
+                        definition: QueryParameterDefinition::String(None),
+                    },
+                ),
+                (
+                    "limit",
+                    QueryParameter {
+                        name: "limit",
+                        description: "The maximum number of neighbor relationships to return.",
+                        required: false,
+                        definition: QueryParameterDefinition::Int(Some(100)),
+                    },
+                ),
+            ]),
+            result: HashMap::from([
+                ("source_id", STRING_MAPPER),
+                ("source_type", STRING_MAPPER),
+                ("source_name", STRING_MAPPER),
+                ("source_path", STRING_MAPPER),
+                ("source_absolute_path", STRING_MAPPER),
+                ("source_repository_name", STRING_MAPPER),
+                ("source_fqn", STRING_MAPPER),
+                ("source_definition_type", STRING_MAPPER),
+                ("source_language", STRING_MAPPER),
+                ("source_extension", STRING_MAPPER),
+                ("source_primary_line_number", INT_MAPPER),
+                ("source_primary_start_byte", INT_MAPPER),
+                ("source_primary_end_byte", INT_MAPPER),
+                ("source_total_locations", INT_MAPPER),
+                ("target_id", STRING_MAPPER),
+                ("target_type", STRING_MAPPER),
+                ("target_name", STRING_MAPPER),
+                ("target_path", STRING_MAPPER),
+                ("target_absolute_path", STRING_MAPPER),
+                ("target_repository_name", STRING_MAPPER),
+                ("target_fqn", STRING_MAPPER),
+                ("target_definition_type", STRING_MAPPER),
+                ("target_language", STRING_MAPPER),
+                ("target_extension", STRING_MAPPER),
+                ("target_primary_line_number", INT_MAPPER),
+                ("target_primary_start_byte", INT_MAPPER),
+                ("target_primary_end_byte", INT_MAPPER),
+                ("target_total_locations", INT_MAPPER),
+                ("relationship_type", STRING_MAPPER),
+                ("relationship_id", STRING_MAPPER),
+            ]),
+        }
+    }
+
+    pub fn get_search_custom_nodes_query() -> Query {
+        Query {
+            name: "search_custom_nodes",
+            description: "Search across custom node types by name (case insensitive).",
+            query: r#"
+                MATCH (c:CustomNode_API_ENDPOINT)
+                WHERE c.id IS NOT NULL AND c.name IS NOT NULL
+                   AND toLower(c.name) CONTAINS toLower($search_term)
+                RETURN 
+                    c.id as id,
+                    'CustomNode' as node_type,
+                    c.name as name,
+                    '' as path,
+                    '' as absolute_path,
+                    '' as repository_name,
+                    '' as fqn,
+                    '' as definition_type,
+                    '' as language,
+                    CASE 
+                        WHEN c.properties IS NOT NULL THEN c.properties 
+                        ELSE '' 
+                    END as extension,
+                    CAST(0 AS INT64) as primary_line_number,
+                    CAST(0 AS INT64) as primary_start_byte,
+                    CAST(0 AS INT64) as primary_end_byte,
+                    CAST(0 AS INT64) as total_locations
+                ORDER BY node_type, name
+                LIMIT $limit
+            "#,
+            parameters: HashMap::from([
+                (
+                    "search_term",
+                    QueryParameter {
+                        name: "search_term",
+                        description: "The search term to match against custom node names (case insensitive).",
+                        required: true,
+                        definition: QueryParameterDefinition::String(None),
+                    },
+                ),
+                (
+                    "limit",
+                    QueryParameter {
+                        name: "limit",
+                        description: "The maximum number of search results to return.",
+                        required: false,
+                        definition: QueryParameterDefinition::Int(Some(100)),
+                    },
+                ),
+            ]),
+            result: HashMap::from([
+                ("id", STRING_MAPPER),
+                ("node_type", STRING_MAPPER),
+                ("name", STRING_MAPPER),
+                ("path", STRING_MAPPER),
+                ("absolute_path", STRING_MAPPER),
+                ("repository_name", STRING_MAPPER),
+                ("fqn", STRING_MAPPER),
+                ("definition_type", STRING_MAPPER),
+                ("language", STRING_MAPPER),
+                ("extension", STRING_MAPPER),
+                ("primary_line_number", INT_MAPPER),
+                ("primary_start_byte", INT_MAPPER),
+                ("primary_end_byte", INT_MAPPER),
+                ("total_locations", INT_MAPPER),
+            ]),
+        }
+    }
+
     pub fn get_search_nodes_query() -> Query {
         Query {
             name: "search_nodes",

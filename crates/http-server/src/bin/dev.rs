@@ -9,7 +9,7 @@ use workspace_manager::WorkspaceManager;
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    init(LogMode::Cli, true).unwrap();
+    init(LogMode::Cli, false).unwrap();
 
     let port = env::var("DEV_PORT")
         .ok()

@@ -177,7 +177,10 @@ impl ExtractorRunner {
                 if !rule.match_criteria.definition_types.is_empty() {
                     let def_type_str = match &def.definition_type {
                         UnifiedDefinitionType::TypeScript(ts_type) => {
+                          println!("shayon matched type {:?}", ts_type);
+
                             format!("{:?}", ts_type)
+                              
                         }
                         UnifiedDefinitionType::Ruby(ruby_type) => {
                             format!("{:?}", ruby_type)
@@ -225,13 +228,20 @@ impl ExtractorRunner {
             properties.insert(key.clone(), serde_json::Value::String(value));
         }
 
-        // Generate a unique integer ID for the custom node using the same system as other nodes
-        let custom_node_id = node_id_generator.get_or_assign_custom_node_id(&format!("{}_{}", rule.create.label, definition.fqn));
+        // Determine the name to use for the custom node
+        let node_name = if let Some(ref name_template) = rule.create.name {
+            self.apply_template(name_template, definition)
+        } else {
+            definition.name.clone()
+        };
+
+        // Generate a unique integer ID for the custom node using the name instead of definition.fqn
+        let custom_node_id = node_id_generator.get_or_assign_custom_node_id(&format!("{}_{}", rule.create.label, node_name));
 
         // Create the custom node
         let custom_node = serde_json::json!({
             "id": custom_node_id,
-            "name": definition.name,
+            "name": node_name,
             "definition_type": definition.definition_type.to_string(),
             "properties": properties
         });
@@ -244,7 +254,7 @@ impl ExtractorRunner {
             .or_insert_with(Vec::new)
             .push(custom_node);
 
-        log::debug!("Created custom node '{}' with label '{}' and ID {}", definition.name, label, custom_node_id);
+        log::debug!("Created custom node '{}' with label '{}' and ID {}", node_name, label, custom_node_id);
         
         custom_node_id
     }
