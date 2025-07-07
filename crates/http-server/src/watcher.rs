@@ -159,6 +159,8 @@ impl Watcher {
                     }
                 }
                 
+                // TODO: handle SIGTERM, SIGKILL
+                // The quit is initiated once the action handler returns, not when this method is called.
                 if action.signals().any(|sig| sig == watchexec_signals::Signal::Interrupt) {
                     info!("Received interrupt signal - stopping file watcher");
                     action.quit();
