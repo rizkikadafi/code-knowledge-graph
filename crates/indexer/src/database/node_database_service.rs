@@ -185,10 +185,7 @@ impl NodeDatabaseService {
     }
 
     /// Get node counts (for database verification)
-    pub fn get_node_counts(
-        &self,
-        database: &Database,
-    ) -> Result<NodeCounts, DatabaseError> {
+    pub fn get_node_counts(&self, database: &Database) -> Result<NodeCounts, DatabaseError> {
         let connection = get_connection(database);
         let mut directory_count = 0;
         let mut file_count = 0;

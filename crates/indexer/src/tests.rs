@@ -1150,7 +1150,8 @@ fn test_simple_end_to_end_kuzu() {
     assert_eq!(defn_node_count, 94);
 
     // Get file node count
-    let file_node_count = node_database_service.count_nodes(&database_instance, KuzuNodeType::FileNode);
+    let file_node_count =
+        node_database_service.count_nodes(&database_instance, KuzuNodeType::FileNode);
     println!("File node count: {file_node_count}");
     assert_eq!(file_node_count, 7);
 

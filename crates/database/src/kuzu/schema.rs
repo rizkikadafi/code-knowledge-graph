@@ -1,6 +1,6 @@
-use crate::kuzu::types::DatabaseError;
 use crate::kuzu::connection::KuzuConnection;
-use kuzu::{Database, SystemConfig};
+use crate::kuzu::types::DatabaseError;
+use kuzu::Database;
 use tracing::{info, warn};
 
 /// Represents a Kuzu node table definition
@@ -109,7 +109,7 @@ impl<'a> SchemaManager<'a> {
 
     /// Check if the schema already exists by looking for key tables
     fn schema_exists(&self) -> Result<bool, DatabaseError> {
-        let connection = get_connection(&self.database);
+        let connection = get_connection(self.database);
         let required_tables = vec!["DirectoryNode", "FileNode", "DefinitionNode"];
 
         for table in required_tables {
@@ -321,11 +321,8 @@ impl<'a> SchemaManager<'a> {
     }
 
     /// Create a single node table
-    fn create_node_table(
-        &self,
-        table: &NodeTable,
-    ) -> Result<(), DatabaseError> {
-        let connection = get_connection(&self.database);
+    fn create_node_table(&self, table: &NodeTable) -> Result<(), DatabaseError> {
+        let connection = get_connection(self.database);
         let columns_str = table
             .columns
             .iter()
@@ -352,11 +349,8 @@ impl<'a> SchemaManager<'a> {
     }
 
     /// Create a single relationship table
-    fn create_relationship_table(
-        &self,
-        table: &RelationshipTable,
-    ) -> Result<(), DatabaseError> {
-        let connection = get_connection(&self.database);
+    fn create_relationship_table(&self, table: &RelationshipTable) -> Result<(), DatabaseError> {
+        let connection = get_connection(self.database);
         let mut query = format!("CREATE REL TABLE IF NOT EXISTS {} (", table.name);
 
         // Handle multiple FROM-TO pairs if specified
@@ -436,11 +430,8 @@ impl<'a> SchemaManager<'a> {
     }
 
     /// Import node data from Parquet files
-    fn import_nodes(
-        &self,
-        parquet_dir: &str,
-    ) -> Result<(), DatabaseError> {
-        let connection = get_connection(&self.database);
+    fn import_nodes(&self, parquet_dir: &str) -> Result<(), DatabaseError> {
+        let connection = get_connection(self.database);
 
         let node_files = vec![
             ("DirectoryNode", "directories.parquet"),
@@ -470,7 +461,7 @@ impl<'a> SchemaManager<'a> {
         parquet_dir: &str,
         mode: SchemaManagerImportMode,
     ) -> Result<(), DatabaseError> {
-        let connection = get_connection(&self.database);
+        let connection = get_connection(self.database);
 
         // Import directory-to-directory relationships
         let dir_to_dir_file =
@@ -566,7 +557,7 @@ impl<'a> SchemaManager<'a> {
 
     /// Get schema statistics
     pub fn get_schema_stats(&self) -> Result<SchemaStats, DatabaseError> {
-        let connection = get_connection(&self.database);
+        let connection = get_connection(self.database);
         let db_stats = connection.get_database_stats()?;
         let table_names = connection.get_table_names()?;
 

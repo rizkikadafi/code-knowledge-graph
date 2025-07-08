@@ -12,7 +12,6 @@
 // ╚██████╔╝██║  ██║██║  ██║██║     ██║  ██║
 //  ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝     ╚═╝  ╚═╝
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, bounded};
-use database::kuzu::connection::KuzuConnection;
 use database::kuzu::database::KuzuDatabase;
 use database::kuzu::schema::{SchemaManager, SchemaManagerImportMode};
 use gitalisk_core::repository::gitalisk_repository::FileInfo;
@@ -542,10 +541,7 @@ impl RepositoryIndexer {
             .map_err(|e| format!("Failed to initialize database schema: {e:?}"))?;
 
         schema_manager
-            .import_graph_data(
-                parquet_directory,
-                SchemaManagerImportMode::Indexing,
-            )
+            .import_graph_data(parquet_directory, SchemaManagerImportMode::Indexing)
             .map_err(|e| format!("Failed to import graph data: {e:?}"))?;
 
         match schema_manager.get_schema_stats() {
