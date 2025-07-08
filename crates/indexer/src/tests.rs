@@ -413,8 +413,6 @@ fn setup_reindexing_pipeline(
     let database_instance =
         Database::new(&database_path, SystemConfig::default()).expect("Failed to create database");
 
-    let connection = KuzuConnection::new(&database_instance).expect("Failed to create connection");
-
     let node_database_service = NodeDatabaseService;
 
     let all_definition_count =
@@ -495,7 +493,6 @@ async fn test_full_reindexing_pipeline_git_status() {
     let database_instance = database
         .get_or_create_database(&setup.database_path)
         .expect("Failed to create database");
-    let connection = KuzuConnection::new(&database_instance).expect("Failed to create connection");
     let node_database_service = NodeDatabaseService;
 
     let definition_count =
@@ -558,7 +555,6 @@ async fn test_full_reindexing_pipeline_watchexec() {
     let database_instance = database
         .get_or_create_database(&setup.database_path)
         .expect("Failed to create database");
-    let connection = KuzuConnection::new(&database_instance).expect("Failed to create connection");
 
     let node_database_service = NodeDatabaseService;
 
@@ -654,9 +650,6 @@ fn setup_end_to_end_kuzu(temp_repo: &TempDir) {
     let database_instance = database
         .create_temporary_database(config)
         .expect("Failed to create Kuzu database");
-
-    let connection =
-        KuzuConnection::new(&database_instance).expect("Failed to create Kuzu connection");
 
     // Initialize schema
     let schema_manager = SchemaManager::new(&database_instance);
