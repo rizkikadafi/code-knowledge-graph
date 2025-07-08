@@ -5,7 +5,7 @@ description = "Extract Next.js API endpoints from route.ts files"
 [rule.match]
 type = "definition_node"
 file_pattern = "app/.*/route\\.ts"
-definition_types = ["Function", "NamedArrowFunction", "NamedFunctionExpression"]
+definition_types = ["Function", "NamedArrowFunction", "NamedFunctionExpression", "NamedCallExpression"]
 definition_name_pattern = "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$"
 
 [rule.create]
@@ -21,4 +21,4 @@ file_path = "{{ file_path }}"
 type = "custom_relationship"
 label = "ENDPOINT_DEFINED_BY"
 from = "custom_node"
-to = "definition_node" 
+to = "file_node" 

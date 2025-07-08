@@ -183,7 +183,10 @@ pub async fn graph_search_handler(
     };
 
     let mut nodes = match convert_query_result_to_nodes(&mut query_result) {
-        Ok(nodes) => nodes,
+        Ok(nodes) => {
+            info!("Regular search query returned {} nodes", nodes.len());
+            nodes
+        },
         Err(e) => {
             tracing::error!("Failed to convert query result to nodes: {}", e);
             return (
@@ -197,15 +200,20 @@ pub async fn graph_search_handler(
     };
 
     // Try to add custom nodes to the search results
-    if let Err(e) = append_custom_nodes_to_search(
+    match append_custom_nodes_to_search(
         &query_service,
         &project_info.database_path,
         search_term,
         limit.into(),
         &mut nodes,
     ) {
-        info!("Custom nodes not available for search: {}", e);
-        // Continue without custom nodes - this is not an error condition
+        Ok(()) => {
+            info!("Appended custom nodes to search results. Total nodes: {}", nodes.len());
+        }
+        Err(e) => {
+            tracing::error!("Failed to append custom nodes to search: {}", e);
+            // Continue without custom nodes - this is not an error condition
+        }
     }
 
     (
@@ -253,11 +261,15 @@ fn append_custom_nodes_to_search(
         custom_query_params,
     )?;
 
+    let mut custom_node_count = 0;
     while let Some(row) = custom_query_result.next() {
+        custom_node_count += 1;
         let node_data = extract_node_data(&*row, 0)?;
-        nodes.push(create_typed_node(node_data)?);
+        let typed_node = create_typed_node(node_data)?;
+        nodes.push(typed_node);
     }
 
+    info!("Added {} custom nodes to search results", custom_node_count);
     Ok(())
 }
 
@@ -342,6 +354,101 @@ mod tests {
         let response = server.get("/graph/search/missing_project_path").await;
 
         response.assert_status(StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn test_graph_search_with_dub_database() {
+        // Point directly to the dub database for debugging
+        use std::path::PathBuf;
+        use workspace_manager::WorkspaceManager;
+        use database::kuzu::database::KuzuDatabase;
+        use event_bus::EventBus;
+        use crate::{AppState, queue::dispatch::JobDispatcher};
+        use std::sync::Arc;
+
+        let workspace_manager = Arc::new(WorkspaceManager::new_system_default().unwrap());
+        let event_bus = Arc::new(EventBus::new());
+        let database = Arc::new(KuzuDatabase::new());
+        let job_dispatcher = Arc::new(JobDispatcher::new(
+            Arc::clone(&workspace_manager),
+            Arc::clone(&event_bus),
+            Arc::clone(&database),
+        ));
+
+        let app_state = AppState {
+            database,
+            workspace_manager,
+            event_bus,
+            job_dispatcher,
+        };
+
+        let app = Router::new()
+            .route(
+                "/graph/search/{workspace_folder_path}/{project_path}",
+                get(graph_search_handler),
+            )
+            .with_state(app_state.clone());
+
+        let server = TestServer::new(app).unwrap();
+
+        // Use the actual dub project paths
+        let workspace_folder_path = "/Users/angelo.rivera/developer/dub";
+        let project_path = "/Users/angelo.rivera/developer/dub";
+        
+        let encoded_project_path = urlencoding::encode(project_path);
+        let encoded_workspace_folder_path = urlencoding::encode(workspace_folder_path);
+
+        // Test searching for "POST" which should match our custom nodes
+        let url_string = format!(
+            "/graph/search/{encoded_workspace_folder_path}/{encoded_project_path}?search_term=POST&limit=50"
+        );
+
+        println!("Testing URL: {}", url_string);
+
+        let response = server.get(&url_string).await;
+
+        if response.status_code() == StatusCode::OK {
+            let body = response.json::<GraphSearchSuccessResponse>();
+            println!("Search results for 'POST': {} nodes found", body.nodes.len());
+            for node in &body.nodes {
+                println!("Found node: {:?}", node);
+            }
+            
+            // Check if any custom nodes were returned
+            let custom_nodes: Vec<_> = body.nodes.iter().filter(|node| {
+                matches!(node, TypedGraphNode::CustomNode { .. })
+            }).collect();
+            
+            println!("Custom nodes found: {}", custom_nodes.len());
+            
+            // Also test searches for other terms
+            let test_terms = vec!["GET", "api", "/"];
+            for term in test_terms {
+                let url_string_term = format!(
+                    "/graph/search/{encoded_workspace_folder_path}/{encoded_project_path}?search_term={}&limit=50",
+                    term
+                );
+                let response_term = server.get(&url_string_term).await;
+                if response_term.status_code() == StatusCode::OK {
+                    let body_term = response_term.json::<GraphSearchSuccessResponse>();
+                    let custom_nodes_count = body_term.nodes.iter().filter(|node| {
+                        matches!(node, TypedGraphNode::CustomNode { .. })
+                    }).count();
+                    println!("Search results for '{}': {} total nodes, {} custom nodes", 
+                             term, body_term.nodes.len(), custom_nodes_count);
+                    
+                    // Print all custom nodes found
+                    for node in &body_term.nodes {
+                        if let TypedGraphNode::CustomNode { label, properties, .. } = node {
+                            println!("  Custom node: {} -> {:?}", label, properties);
+                        }
+                    }
+                }
+            }
+        } else {
+            let body: StatusResponse = response.json();
+            println!("Search failed with status: {} - {}", response.status_code(), body.status);
+        }
     }
 
     #[tokio::test]

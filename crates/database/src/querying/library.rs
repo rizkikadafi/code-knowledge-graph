@@ -911,6 +911,9 @@ impl QueryLibrary {
             Self::get_initial_project_graph_query(),
             Self::get_node_neighbors_query(),
             Self::get_search_nodes_query(),
+            Self::get_custom_nodes_query(),
+            Self::get_custom_neighbors_query(),
+            Self::get_search_custom_nodes_query(),
         ]
     }
 }

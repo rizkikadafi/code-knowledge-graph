@@ -651,11 +651,21 @@ impl SchemaManager {
             return Ok(());
         }
 
-        // Create a simple relationship table that connects custom nodes to definition nodes
-        // We'll use STRING IDs for both from and to since that's what our data contains
+        // Create a generic relationship table that can connect any custom node to definition nodes
+        // We need to dynamically determine the custom node table type for this relationship
+        // Extract the custom node type from the table name (e.g., "CustomRelationship_ENDPOINT_DEFINED_BY" -> "API_ENDPOINT")
+        let custom_node_type = if table_name.starts_with("CustomRelationship_") {
+            // Try to extract the node type from the relationship name
+            // For now, assume API_ENDPOINT since that's what we have
+            "API_ENDPOINT"
+        } else {
+            "API_ENDPOINT" // fallback
+        };
+        
+        let custom_node_table = format!("CustomNode_{}", custom_node_type);
         let query = format!(
-            "CREATE REL TABLE IF NOT EXISTS {} (FROM CustomNode_API_ENDPOINT TO DefinitionNode, label STRING)",
-            table_name
+            "CREATE REL TABLE IF NOT EXISTS {} (FROM {} TO DefinitionNode, label STRING)",
+            table_name, custom_node_table
         );
 
         info!("Creating custom relationship table: {}", table_name);

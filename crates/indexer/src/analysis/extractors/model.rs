@@ -9,8 +9,7 @@ pub struct ExtractorConfig {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Rule {
     pub name: String,
-    #[serde(rename = "match")]
-    pub match_criteria: Match,
+    pub r#match: Match,
     pub create: Create,
 }
 
