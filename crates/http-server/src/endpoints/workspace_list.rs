@@ -99,7 +99,6 @@ pub async fn workspace_list_handler(State(state): State<AppState>) -> impl IntoR
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::watcher::Watcher;
     use axum::{Router, routing::get};
     use axum_test::TestServer;
     use database::kuzu::database::KuzuDatabase;
@@ -136,11 +135,6 @@ mod tests {
             event_bus.clone(),
             database.clone(),
         ));
-        let watcher = Arc::new(Watcher::new(
-            workspace_manager.clone(),
-            job_dispatcher.clone(),
-        ));
-        // watcher.start().await;
         let database = Arc::new(KuzuDatabase::new());
 
         let state = AppState {
@@ -148,7 +142,6 @@ mod tests {
             workspace_manager,
             event_bus,
             job_dispatcher,
-            watcher,
         };
 
         let app = Router::new()
@@ -186,19 +179,12 @@ mod tests {
             database.clone(),
         ));
 
-        let watcher = Arc::new(Watcher::new(
-            workspace_manager.clone(),
-            job_dispatcher.clone(),
-        ));
-        // watcher.start().await;
-
         let database = Arc::new(KuzuDatabase::new());
         let state = AppState {
             database,
             workspace_manager: Arc::clone(&workspace_manager),
             event_bus,
             job_dispatcher,
-            watcher,
         };
         let app = Router::new()
             .route("/workspace/list", get(workspace_list_handler))

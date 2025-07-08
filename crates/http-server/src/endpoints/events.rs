@@ -87,7 +87,7 @@ pub async fn events_handler(
 mod tests {
     use super::*;
     use crate::AppState;
-    use crate::watcher::Watcher;
+
     use axum::{Router, routing::get};
     use axum_test::TestServer;
     use chrono::Utc;
@@ -114,18 +114,11 @@ mod tests {
             Arc::clone(&database),
         ));
 
-        let watcher = Arc::new(Watcher::new(
-            workspace_manager.clone(),
-            job_dispatcher.clone(),
-        ));
-        // watcher.start().await;
-
         let state = AppState {
             database: Arc::clone(&database),
             workspace_manager,
             event_bus: Arc::clone(&event_bus),
             job_dispatcher,
-            watcher,
         };
 
         let app = Router::new()

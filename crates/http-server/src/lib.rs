@@ -50,7 +50,6 @@ pub struct AppState {
     pub workspace_manager: Arc<WorkspaceManager>,
     pub event_bus: Arc<EventBus>,
     pub job_dispatcher: Arc<JobDispatcher>,
-    pub watcher: Arc<Watcher>,
 }
 
 #[derive(Embed, Clone)]
@@ -95,7 +94,6 @@ pub async fn run(
         workspace_manager: workspace_manager.clone(),
         event_bus,
         job_dispatcher,
-        watcher,
     };
 
     let serve_assets = ServeEmbed::<Assets>::new();

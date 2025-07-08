@@ -130,7 +130,6 @@ pub async fn delete_handler(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::watcher::Watcher;
     use axum::{Router, routing::delete};
     use axum_test::TestServer;
     use database::kuzu::database::KuzuDatabase;
@@ -175,18 +174,12 @@ mod tests {
             event_bus.clone(),
             database.clone(),
         ));
-        let watcher = Arc::new(Watcher::new(
-            workspace_manager.clone(),
-            job_dispatcher.clone(),
-        ));
-        // watcher.start();
 
         let state = crate::AppState {
             workspace_manager,
             event_bus,
             job_dispatcher,
             database,
-            watcher,
         };
         let app = Router::new()
             .route("/workspace/delete", delete(delete_handler))
@@ -215,17 +208,11 @@ mod tests {
             event_bus.clone(),
             database.clone(),
         ));
-        let watcher = Arc::new(Watcher::new(
-            workspace_manager.clone(),
-            job_dispatcher.clone(),
-        ));
-        watcher.start().await;
         let state = crate::AppState {
             workspace_manager,
             event_bus,
             job_dispatcher,
             database,
-            watcher,
         };
         let app = Router::new()
             .route("/workspace/delete", delete(delete_handler))

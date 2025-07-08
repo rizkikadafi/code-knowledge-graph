@@ -173,8 +173,6 @@ pub fn spawn_indexing_task(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    use crate::watcher::Watcher;
     use axum::{Router, routing::post};
     use axum_test::TestServer;
     use std::fs;
@@ -228,18 +226,11 @@ mod tests {
             Arc::clone(&database),
         ));
 
-        let watcher = Arc::new(Watcher::new(
-            workspace_manager.clone(),
-            job_dispatcher.clone(),
-        ));
-        // watcher.start().await;
-
         let state = crate::AppState {
             database: Arc::clone(&database),
             workspace_manager,
             event_bus,
             job_dispatcher,
-            watcher,
         };
 
         let app = Router::new()
