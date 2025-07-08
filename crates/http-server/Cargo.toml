@@ -1,6 +1,6 @@
 [package]
 name = "http-server"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 
 [dependencies]
@@ -33,11 +33,10 @@ chrono = { workspace = true, features = ["serde"] }
 urlencoding = { workspace = true }
 tracing-subscriber = { workspace = true }
 watchexec.workspace = true
-miette.workspace = true
 watchexec-events.workspace = true
 watchexec-signals.workspace = true
 watchexec-filterer-ignore.workspace = true
-ignore-files = "3.0.4"
+ignore-files = { workspace = true }
 
 [dev-dependencies]
 axum-test = { workspace = true }

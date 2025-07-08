@@ -24,6 +24,7 @@ use crate::{
     queue::dispatch::JobDispatcher,
     watcher::Watcher,
 };
+
 use anyhow::Result;
 use axum::http::HeaderValue;
 use axum::{
@@ -133,19 +134,19 @@ pub async fn run(
 
     tracing::info!("HTTP server listening on {}", addr);
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    
+
     // Set up graceful shutdown
     let server = axum::serve(listener, app).with_graceful_shutdown(shutdown_signal());
-    
+
     // Run the server and handle shutdown
     let result = server.await;
-    
+
     // Cancel MCP SSE server
     mcp_sse_cancellation_token.cancel();
-    
+
     // Log shutdown completion
     tracing::info!("HTTP server shut down gracefully");
-    
+
     result.map_err(Into::into)
 }
 
