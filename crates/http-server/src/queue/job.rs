@@ -30,10 +30,6 @@ pub enum Job {
         workspace_folder_path: String,
         priority: JobPriority,
     },
-    // ReindexWorkspaceFolderWithGitStatus {
-    //     workspace_folder_path: String,
-    //     priority: JobPriority,
-    // },
     ReindexWorkspaceFolderWithWatchedFiles {
         workspace_folder_path: String,
         workspace_changes: Vec<PathBuf>,

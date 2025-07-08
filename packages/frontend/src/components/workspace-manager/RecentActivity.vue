@@ -46,7 +46,11 @@ watch(
 
 // Helper function to extract timestamp from event payload
 const getEventTimestamp = (
-  payload: WorkspaceIndexingEvent | ProjectIndexingEvent,
+  payload:
+    | WorkspaceIndexingEvent
+    | ProjectIndexingEvent
+    | WorkspaceReindexingEvent
+    | ProjectReindexingEvent,
   status: string,
 ): string => {
   if (status === 'Started') {
