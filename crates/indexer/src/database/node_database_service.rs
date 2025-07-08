@@ -16,6 +16,10 @@ impl NodeDatabaseService {
         column: &str,
         values: &[T],
     ) -> Result<(), DatabaseError> {
+        if values.is_empty() {
+            return Ok(());
+        }
+
         let values_str = values
             .iter()
             .map(|val| {

@@ -508,6 +508,7 @@ impl RepositoryIndexer {
         // Sync diff changes to kuzu
         let mut kuzu_syncer = KuzuChanges::new(
             connection,
+            &database_instance,
             file_changes,
             graph_data,
             &self.path,

@@ -1,5 +1,6 @@
 use database::kuzu::connection::KuzuConnection;
 use database::kuzu::schema::{SchemaManager, SchemaManagerImportMode};
+use kuzu::Database;
 
 use crate::analysis::{DefinitionNode, GraphData};
 use crate::database::types::FromKuzuNode;
@@ -34,6 +35,7 @@ pub struct KuzuNodeChanges<T> {
 
 pub struct KuzuChanges<'a> {
     pub connection: KuzuConnection<'a>,
+    pub database: &'a Database,
     pub node_database_service: NodeDatabaseService,
     pub file_changes: FileChanges,
     pub graph_data: GraphData,
@@ -44,6 +46,7 @@ pub struct KuzuChanges<'a> {
 impl<'a> KuzuChanges<'a> {
     pub fn new(
         connection: KuzuConnection<'a>,
+        database: &'a Database,
         file_changes: FileChanges,
         graph_data: GraphData,
         repo_path: &str,
@@ -51,6 +54,7 @@ impl<'a> KuzuChanges<'a> {
     ) -> Self {
         Self {
             connection,
+            database,
             node_database_service: NodeDatabaseService,
             file_changes,
             graph_data,
@@ -117,12 +121,17 @@ impl<'a> KuzuChanges<'a> {
             &changed_dirs,
         );
 
+        // Create a new connection for the import operation to ensure transaction isolation
+        // This prevents transaction conflicts between delete operations and import operations
+        let import_connection = KuzuConnection::new(self.database)
+            .expect("Failed to create new connection for import");
+
         // Import the new nodes from Parquet files
         let schema_manager = SchemaManager::new();
 
         schema_manager
             .import_graph_data(
-                &self.connection,
+                &import_connection,
                 &self.output_path,
                 SchemaManagerImportMode::Reindexing,
             )
