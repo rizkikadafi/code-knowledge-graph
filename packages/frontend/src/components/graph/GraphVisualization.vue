@@ -134,28 +134,31 @@ const handleNodeDoubleClick = async (node: TypedGraphNode) => {
       node.id,
       50, // limit
     );
+    console.log('shayon neighborsData', neighborsData);
 
     clickedNodes.value.add(node.id);
 
-    const existingNodeIds = new Set(
-      [...(initialGraphData.value?.nodes || []), ...expandedGraphData.value.nodes].map((n) => n.id),
-    );
+    const graph = useGraphRenderer().sigmaInstance()?.getGraph();
+    const existingNodeIds = new Set(graph ? graph.nodes() : []);
+    console.log('shayon existingNodeIds', existingNodeIds);
     const existingRelationshipIds = new Set(
       [
         ...(initialGraphData.value?.relationships || []),
         ...expandedGraphData.value.relationships,
       ].map((r) => r.id),
     );
-
+    console.log('shayon existingRelationshipIds', existingRelationshipIds);
     const newNodes = neighborsData.nodes.filter((n) => !existingNodeIds.has(n.id));
     const newRelationships = neighborsData.relationships.filter(
       (r) => !existingRelationshipIds.has(r.id),
     );
-
+    console.log('shayon newNodes', newNodes);
+    console.log('shayon newRelationships', newRelationships);
     expandedGraphData.value.nodes.push(...newNodes);
     expandedGraphData.value.relationships.push(...newRelationships);
 
     await addNodesToGraph(newNodes, newRelationships);
+    console.log('shayon newNodes', newNodes);
 
     if (newNodes.length > 0) {
       centerOnNode(node.id);

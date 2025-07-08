@@ -174,15 +174,21 @@ pub fn create_typed_node(data: NodeData) -> Result<TypedGraphNode, Box<dyn std::
                 total_locations: data.total_locations as i32,
             },
         },
-        node_type if node_type.starts_with("CustomNode_") => {
+        "CustomNode" => {
             // Parse properties from JSON string if present in data.extension (overloaded field)
             let mut properties = HashMap::new();
-            if let Ok(props) = serde_json::from_str::<HashMap<String, serde_json::Value>>(&data.extension) {
-                properties = props;
+            if !data.extension.is_empty() {
+                if let Ok(props) = serde_json::from_str::<HashMap<String, serde_json::Value>>(&data.extension) {
+                    properties = props;
+                }
             }
             
-            // Extract the custom node type from the label (e.g., "CustomNode_API_ENDPOINT" -> "API_ENDPOINT")
-            let custom_node_type = node_type.strip_prefix("CustomNode_").unwrap_or(node_type).to_string();
+            // Use definition_type as custom_node_type, fallback to "UNKNOWN" if empty
+            let custom_node_type = if !data.definition_type.is_empty() {
+                data.definition_type
+            } else {
+                "UNKNOWN".to_string()
+            };
             
             TypedGraphNode::CustomNode {
                 id: data.id,
@@ -194,17 +200,23 @@ pub fn create_typed_node(data: NodeData) -> Result<TypedGraphNode, Box<dyn std::
                 },
             }
         },
-        "CustomNode" => {
+        node_type if node_type.starts_with("CustomNode_") => {
             // Parse properties from JSON string if present in data.extension (overloaded field)
             let mut properties = HashMap::new();
-            if let Ok(props) = serde_json::from_str::<HashMap<String, serde_json::Value>>(&data.extension) {
-                properties = props;
+            if !data.extension.is_empty() {
+                if let Ok(props) = serde_json::from_str::<HashMap<String, serde_json::Value>>(&data.extension) {
+                    properties = props;
+                }
             }
+            
+            // Extract the custom node type from the label (e.g., "CustomNode_API_ENDPOINT" -> "API_ENDPOINT")
+            let custom_node_type = node_type.strip_prefix("CustomNode_").unwrap_or(node_type).to_string();
+            
             TypedGraphNode::CustomNode {
                 id: data.id,
                 label,
                 properties: CustomNodeProperties {
-                    custom_node_type: data.definition_type,
+                    custom_node_type,
                     name: data.name,
                     properties,
                 },

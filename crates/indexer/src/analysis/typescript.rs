@@ -43,8 +43,8 @@ impl TypeScriptAnalyzer {
 
         for definition in definitions {
             let fqn = if let Some(ref fqn) = definition.fqn {
-                // Simple FQN to string conversion using node_name field
-                fqn.parts.iter().map(|p| p.node_name.clone()).collect::<Vec<String>>().join("::")
+                // Simple FQN to string conversion using node_name field with relative_file_path prefix
+                format!("{}::{}", relative_file_path, fqn.parts.iter().map(|p| p.node_name.clone()).collect::<Vec<String>>().join("::"))
             } else {
                 format!("{}::{}", relative_file_path, definition.name)
             };
@@ -55,6 +55,10 @@ impl TypeScriptAnalyzer {
                 end_byte: definition.match_info.range.byte_offset.1 as i64,
                 line_number: definition.match_info.range.start.line as i32,
             };
+
+            if definition.definition_type == TypeScriptDefinitionType::NamedCallExpression {
+                println!("shayon definition id {:?}", definition.name);
+            }
 
             if let Some(existing_def) = merged_definitions.get_mut(&fqn) {
                 existing_def.add_location(location);

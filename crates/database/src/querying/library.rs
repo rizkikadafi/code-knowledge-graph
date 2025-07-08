@@ -600,62 +600,25 @@ impl QueryLibrary {
     pub fn get_custom_neighbors_query() -> Query {
         Query {
             name: "get_custom_neighbors",
-            description: "Get custom node neighbors and their relationships.",
+            description: "Get custom node neighbors and their relationships for any node type.",
             query: r#"
-                MATCH (c:CustomNode_API_ENDPOINT)-[r:CustomRelationship_ENDPOINT_DEFINED_BY]-(d:DefinitionNode)
-                WHERE c.id = $node_id
+                MATCH (n:DirectoryNode)-[r:CustomRelationship_ENDPOINT_DEFINED_BY]-(c:CustomNode_API_ENDPOINT)
+                WHERE n.id = $node_id
                 RETURN 
-                    c.id as source_id,
-                    'CustomNode' as source_type,
-                    c.name as source_name,
-                    '' as source_path,
-                    '' as source_absolute_path,
-                    '' as source_repository_name,
+                    n.id as source_id,
+                    'DirectoryNode' as source_type,
+                    n.name as source_name,
+                    n.path as source_path,
+                    n.absolute_path as source_absolute_path,
+                    n.repository_name as source_repository_name,
                     '' as source_fqn,
                     '' as source_definition_type,
                     '' as source_language,
-                    CASE 
-                        WHEN c.properties IS NOT NULL THEN c.properties 
-                        ELSE '' 
-                    END as source_extension,
+                    '' as source_extension,
                     CAST(0 AS INT64) as source_primary_line_number,
                     CAST(0 AS INT64) as source_primary_start_byte,
                     CAST(0 AS INT64) as source_primary_end_byte,
                     CAST(0 AS INT64) as source_total_locations,
-                    d.id as target_id,
-                    'DefinitionNode' as target_type,
-                    d.name as target_name,
-                    d.primary_file_path as target_path,
-                    '' as target_absolute_path,
-                    '' as target_repository_name,
-                    d.fqn as target_fqn,
-                    d.definition_type as target_definition_type,
-                    '' as target_language,
-                    '' as target_extension,
-                    CAST(d.primary_line_number AS INT64) as target_primary_line_number,
-                    d.primary_start_byte as target_primary_start_byte,
-                    d.primary_end_byte as target_primary_end_byte,
-                    CAST(d.total_locations AS INT64) as target_total_locations,
-                    'ENDPOINT_DEFINED_BY' as relationship_type,
-                    id(r) as relationship_id
-                UNION
-                MATCH (d:DefinitionNode)-[r:CustomRelationship_ENDPOINT_DEFINED_BY]-(c:CustomNode_API_ENDPOINT)
-                WHERE d.id = $node_id
-                RETURN 
-                    d.id as source_id,
-                    'DefinitionNode' as source_type,
-                    d.name as source_name,
-                    d.primary_file_path as source_path,
-                    '' as source_absolute_path,
-                    '' as source_repository_name,
-                    d.fqn as source_fqn,
-                    d.definition_type as source_definition_type,
-                    '' as source_language,
-                    '' as source_extension,
-                    CAST(d.primary_line_number AS INT64) as source_primary_line_number,
-                    d.primary_start_byte as source_primary_start_byte,
-                    d.primary_end_byte as source_primary_end_byte,
-                    CAST(d.total_locations AS INT64) as source_total_locations,
                     c.id as target_id,
                     'CustomNode' as target_type,
                     c.name as target_name,
@@ -663,7 +626,7 @@ impl QueryLibrary {
                     '' as target_absolute_path,
                     '' as target_repository_name,
                     '' as target_fqn,
-                    '' as target_definition_type,
+                    'API_ENDPOINT' as target_definition_type,
                     '' as target_language,
                     CASE 
                         WHEN c.properties IS NOT NULL THEN c.properties 
@@ -673,6 +636,191 @@ impl QueryLibrary {
                     CAST(0 AS INT64) as target_primary_start_byte,
                     CAST(0 AS INT64) as target_primary_end_byte,
                     CAST(0 AS INT64) as target_total_locations,
+                    'ENDPOINT_DEFINED_BY' as relationship_type,
+                    id(r) as relationship_id
+                UNION
+                MATCH (n:FileNode)-[r:CustomRelationship_ENDPOINT_DEFINED_BY]-(c:CustomNode_API_ENDPOINT)
+                WHERE n.id = $node_id
+                RETURN 
+                    n.id as source_id,
+                    'FileNode' as source_type,
+                    n.name as source_name,
+                    n.path as source_path,
+                    n.absolute_path as source_absolute_path,
+                    n.repository_name as source_repository_name,
+                    '' as source_fqn,
+                    '' as source_definition_type,
+                    n.language as source_language,
+                    n.extension as source_extension,
+                    CAST(0 AS INT64) as source_primary_line_number,
+                    CAST(0 AS INT64) as source_primary_start_byte,
+                    CAST(0 AS INT64) as source_primary_end_byte,
+                    CAST(0 AS INT64) as source_total_locations,
+                    c.id as target_id,
+                    'CustomNode' as target_type,
+                    c.name as target_name,
+                    '' as target_path,
+                    '' as target_absolute_path,
+                    '' as target_repository_name,
+                    '' as target_fqn,
+                    'API_ENDPOINT' as target_definition_type,
+                    '' as target_language,
+                    CASE 
+                        WHEN c.properties IS NOT NULL THEN c.properties 
+                        ELSE '' 
+                    END as target_extension,
+                    CAST(0 AS INT64) as target_primary_line_number,
+                    CAST(0 AS INT64) as target_primary_start_byte,
+                    CAST(0 AS INT64) as target_primary_end_byte,
+                    CAST(0 AS INT64) as target_total_locations,
+                    'ENDPOINT_DEFINED_BY' as relationship_type,
+                    id(r) as relationship_id
+                UNION
+                MATCH (n:DefinitionNode)-[r:CustomRelationship_ENDPOINT_DEFINED_BY]-(c:CustomNode_API_ENDPOINT)
+                WHERE n.id = $node_id
+                RETURN 
+                    n.id as source_id,
+                    'DefinitionNode' as source_type,
+                    n.name as source_name,
+                    n.primary_file_path as source_path,
+                    '' as source_absolute_path,
+                    '' as source_repository_name,
+                    n.fqn as source_fqn,
+                    n.definition_type as source_definition_type,
+                    '' as source_language,
+                    '' as source_extension,
+                    CAST(n.primary_line_number AS INT64) as source_primary_line_number,
+                    n.primary_start_byte as source_primary_start_byte,
+                    n.primary_end_byte as source_primary_end_byte,
+                    CAST(n.total_locations AS INT64) as source_total_locations,
+                    c.id as target_id,
+                    'CustomNode' as target_type,
+                    c.name as target_name,
+                    '' as target_path,
+                    '' as target_absolute_path,
+                    '' as target_repository_name,
+                    '' as target_fqn,
+                    'API_ENDPOINT' as target_definition_type,
+                    '' as target_language,
+                    CASE 
+                        WHEN c.properties IS NOT NULL THEN c.properties 
+                        ELSE '' 
+                    END as target_extension,
+                    CAST(0 AS INT64) as target_primary_line_number,
+                    CAST(0 AS INT64) as target_primary_start_byte,
+                    CAST(0 AS INT64) as target_primary_end_byte,
+                    CAST(0 AS INT64) as target_total_locations,
+                    'ENDPOINT_DEFINED_BY' as relationship_type,
+                    id(r) as relationship_id
+                UNION
+                MATCH (c:CustomNode_API_ENDPOINT)-[r:CustomRelationship_ENDPOINT_DEFINED_BY]-(n:DirectoryNode)
+                WHERE c.id = $node_id
+                RETURN 
+                    c.id as source_id,
+                    'CustomNode' as source_type,
+                    c.name as source_name,
+                    '' as source_path,
+                    '' as source_absolute_path,
+                    '' as source_repository_name,
+                    '' as source_fqn,
+                    'API_ENDPOINT' as source_definition_type,
+                    '' as source_language,
+                    CASE 
+                        WHEN c.properties IS NOT NULL THEN c.properties 
+                        ELSE '' 
+                    END as source_extension,
+                    CAST(0 AS INT64) as source_primary_line_number,
+                    CAST(0 AS INT64) as source_primary_start_byte,
+                    CAST(0 AS INT64) as source_primary_end_byte,
+                    CAST(0 AS INT64) as source_total_locations,
+                    n.id as target_id,
+                    'DirectoryNode' as target_type,
+                    n.name as target_name,
+                    n.path as target_path,
+                    n.absolute_path as target_absolute_path,
+                    n.repository_name as target_repository_name,
+                    '' as target_fqn,
+                    '' as target_definition_type,
+                    '' as target_language,
+                    '' as target_extension,
+                    CAST(0 AS INT64) as target_primary_line_number,
+                    CAST(0 AS INT64) as target_primary_start_byte,
+                    CAST(0 AS INT64) as target_primary_end_byte,
+                    CAST(0 AS INT64) as target_total_locations,
+                    'ENDPOINT_DEFINED_BY' as relationship_type,
+                    id(r) as relationship_id
+                UNION
+                MATCH (c:CustomNode_API_ENDPOINT)-[r:CustomRelationship_ENDPOINT_DEFINED_BY]-(n:FileNode)
+                WHERE c.id = $node_id
+                RETURN 
+                    c.id as source_id,
+                    'CustomNode' as source_type,
+                    c.name as source_name,
+                    '' as source_path,
+                    '' as source_absolute_path,
+                    '' as source_repository_name,
+                    '' as source_fqn,
+                    'API_ENDPOINT' as source_definition_type,
+                    '' as source_language,
+                    CASE 
+                        WHEN c.properties IS NOT NULL THEN c.properties 
+                        ELSE '' 
+                    END as source_extension,
+                    CAST(0 AS INT64) as source_primary_line_number,
+                    CAST(0 AS INT64) as source_primary_start_byte,
+                    CAST(0 AS INT64) as source_primary_end_byte,
+                    CAST(0 AS INT64) as source_total_locations,
+                    n.id as target_id,
+                    'FileNode' as target_type,
+                    n.name as target_name,
+                    n.path as target_path,
+                    n.absolute_path as target_absolute_path,
+                    n.repository_name as target_repository_name,
+                    '' as target_fqn,
+                    '' as target_definition_type,
+                    n.language as target_language,
+                    n.extension as target_extension,
+                    CAST(0 AS INT64) as target_primary_line_number,
+                    CAST(0 AS INT64) as target_primary_start_byte,
+                    CAST(0 AS INT64) as target_primary_end_byte,
+                    CAST(0 AS INT64) as target_total_locations,
+                    'ENDPOINT_DEFINED_BY' as relationship_type,
+                    id(r) as relationship_id
+                UNION
+                MATCH (c:CustomNode_API_ENDPOINT)-[r:CustomRelationship_ENDPOINT_DEFINED_BY]-(n:DefinitionNode)
+                WHERE c.id = $node_id
+                RETURN 
+                    c.id as source_id,
+                    'CustomNode' as source_type,
+                    c.name as source_name,
+                    '' as source_path,
+                    '' as source_absolute_path,
+                    '' as source_repository_name,
+                    '' as source_fqn,
+                    'API_ENDPOINT' as source_definition_type,
+                    '' as source_language,
+                    CASE 
+                        WHEN c.properties IS NOT NULL THEN c.properties 
+                        ELSE '' 
+                    END as source_extension,
+                    CAST(0 AS INT64) as source_primary_line_number,
+                    CAST(0 AS INT64) as source_primary_start_byte,
+                    CAST(0 AS INT64) as source_primary_end_byte,
+                    CAST(0 AS INT64) as source_total_locations,
+                    n.id as target_id,
+                    'DefinitionNode' as target_type,
+                    n.name as target_name,
+                    n.primary_file_path as target_path,
+                    '' as target_absolute_path,
+                    '' as target_repository_name,
+                    n.fqn as target_fqn,
+                    n.definition_type as target_definition_type,
+                    '' as target_language,
+                    '' as target_extension,
+                    CAST(n.primary_line_number AS INT64) as target_primary_line_number,
+                    n.primary_start_byte as target_primary_start_byte,
+                    n.primary_end_byte as target_primary_end_byte,
+                    CAST(n.total_locations AS INT64) as target_total_locations,
                     'ENDPOINT_DEFINED_BY' as relationship_type,
                     id(r) as relationship_id
                 LIMIT $limit
