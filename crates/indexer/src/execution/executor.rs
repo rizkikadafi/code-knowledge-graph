@@ -443,23 +443,15 @@ impl IndexingExecutor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::database::node_database_service::NodeDatabaseService;
     use crate::execution::config::IndexingConfigBuilder;
     use event_bus::{EventBus, GkgEvent, ProjectIndexingEvent, WorkspaceIndexingEvent};
+    use kuzu::{Database, SystemConfig};
     use std::fs;
     use std::sync::Arc;
     use tempfile::TempDir;
     use tokio_util::sync::CancellationToken;
     use workspace_manager::Status;
-    use kuzu::{Database, SystemConfig};
-    use crate::database::node_database_service::NodeDatabaseService;
-    use crate::database::types::{
-        DefinitionNodeFromKuzu, DirectoryNodeFromKuzu, FileNodeFromKuzu, KuzuNodeType,
-    };
-    use crate::indexer::{IndexingConfig, RepositoryIndexer};
-    use crate::parsing::changes::FileChanges;
-    use crate::project::file_info::FileInfo;
-    use crate::project::source::{GitaliskFileSource, PathFileSource};
-
 
     fn create_test_workspace_manager() -> (Arc<WorkspaceManager>, TempDir) {
         let temp_dir = TempDir::new().unwrap();
@@ -513,16 +505,15 @@ mod tests {
             .output()
             .unwrap();
 
-
         // Copy fixture files from the existing fixtures directory
         let fixtures_path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("fixtures/test-repo");
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join("fixtures/test-repo");
 
-        copy_dir_all(&fixtures_path, &path).expect("Failed to copy fixture files");
+        copy_dir_all(&fixtures_path, path).expect("Failed to copy fixture files");
 
         std::process::Command::new("git")
             .args(["add", "."])
@@ -1039,7 +1030,8 @@ mod tests {
     }
 
     fn check_db(database_path: &Path) {
-        let database_instance = Database::new(&database_path, SystemConfig::default()).expect("Failed to create database");
+        let database_instance = Database::new(database_path, SystemConfig::default())
+            .expect("Failed to create database");
         let node_database_service = NodeDatabaseService::new(&database_instance);
         match node_database_service.get_node_counts() {
             Ok(node_counts) => {
@@ -1096,18 +1088,12 @@ mod tests {
 
         // TODO: Actually verify the database has the correct data
         // Get first database path
-        let database_path = discovered_projects_after_initial_indexing.first().unwrap().database_path.clone();
-        println!("database_path: {}", database_path.display());
-        let database_instance = Database::new(&database_path, SystemConfig::default()).expect("Failed to create database");
-        let node_database_service = NodeDatabaseService::new(&database_instance);
-        match node_database_service.get_node_counts() {
-            Ok(node_counts) => {
-                assert_eq!(node_counts.definition_count, 94);
-            }
-            Err(e) => {
-                println!("Error getting node counts: {e}");
-            }
-        }
+        let database_path = discovered_projects_after_initial_indexing
+            .first()
+            .unwrap()
+            .database_path
+            .clone();
+        check_db(&database_path);
 
         // Clear any events from initial indexing and set up fresh event receiver
         let mut event_receiver = event_bus.subscribe();
