@@ -38,7 +38,7 @@ rust-fmt-check:
   extends: .rust-job-template
 
 rust-lint-check:
-  stage: build
+  stage: lint
   needs: []
   script:
     - cargo clippy --all-targets --all-features -- -D warnings  
@@ -46,6 +46,7 @@ rust-lint-check:
 
 xtask-version-check:
   stage: lint
+  needs: []
   script:
     - cargo run --package xtask --manifest-path crates/xtask/Cargo.toml -- check-versions
   extends: .rust-job-template
