@@ -87,6 +87,7 @@ impl IndexingExecutor {
             ) {
                 Ok(_) => {
                     // Event sent inside process_single_project
+                    println!("Project reindexed: {}", &project_discovery.project_path);
                 }
                 Err(e) => {
                     let error_msg = format!("Failed to index repository: {e}");
@@ -444,16 +445,48 @@ mod tests {
     use super::*;
     use crate::execution::config::IndexingConfigBuilder;
     use event_bus::{EventBus, GkgEvent, ProjectIndexingEvent, WorkspaceIndexingEvent};
+    use std::fs;
     use std::sync::Arc;
     use tempfile::TempDir;
     use tokio_util::sync::CancellationToken;
     use workspace_manager::Status;
+    use kuzu::{Database, SystemConfig};
+    use crate::database::node_database_service::NodeDatabaseService;
+    use crate::database::types::{
+        DefinitionNodeFromKuzu, DirectoryNodeFromKuzu, FileNodeFromKuzu, KuzuNodeType,
+    };
+    use crate::indexer::{IndexingConfig, RepositoryIndexer};
+    use crate::parsing::changes::FileChanges;
+    use crate::project::file_info::FileInfo;
+    use crate::project::source::{GitaliskFileSource, PathFileSource};
+
 
     fn create_test_workspace_manager() -> (Arc<WorkspaceManager>, TempDir) {
         let temp_dir = TempDir::new().unwrap();
         let workspace_manager =
             Arc::new(WorkspaceManager::new_with_directory(temp_dir.path().to_path_buf()).unwrap());
         (workspace_manager, temp_dir)
+    }
+
+    /// Recursively copy a directory and all its contents
+    fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
+        if !dst.exists() {
+            fs::create_dir_all(dst)?;
+        }
+
+        for entry in fs::read_dir(src)? {
+            let entry = entry?;
+            let src_path = entry.path();
+            let dst_path = dst.join(entry.file_name());
+
+            if src_path.is_dir() {
+                copy_dir_all(&src_path, &dst_path)?;
+            } else {
+                fs::copy(&src_path, &dst_path)?;
+            }
+        }
+
+        Ok(())
     }
 
     fn create_test_git_repo(path: &std::path::Path) {
@@ -479,6 +512,17 @@ mod tests {
             .current_dir(path)
             .output()
             .unwrap();
+
+
+        // Copy fixture files from the existing fixtures directory
+        let fixtures_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join("fixtures/test-repo");
+
+        copy_dir_all(&fixtures_path, &path).expect("Failed to copy fixture files");
 
         std::process::Command::new("git")
             .args(["add", "."])
@@ -994,6 +1038,19 @@ mod tests {
         );
     }
 
+    fn check_db(database_path: &Path) {
+        let database_instance = Database::new(&database_path, SystemConfig::default()).expect("Failed to create database");
+        let node_database_service = NodeDatabaseService::new(&database_instance);
+        match node_database_service.get_node_counts() {
+            Ok(node_counts) => {
+                assert_eq!(node_counts.definition_count, 94);
+            }
+            Err(e) => {
+                println!("Error getting node counts: {e}");
+            }
+        }
+    }
+
     #[tokio::test]
     async fn test_run_workspace_reindexing_comprehensive() {
         let (workspace_manager, _temp_dir, workspace_path) = create_test_workspace_with_projects(3);
@@ -1029,6 +1086,29 @@ mod tests {
             "Initial workspace indexing should succeed"
         );
 
+        // Get discovered projects after initial indexing
+        let discovered_projects_after_initial_indexing =
+            workspace_manager.list_projects_in_workspace(&canonical_workspace_path_str);
+        assert!(
+            !discovered_projects_after_initial_indexing.is_empty(),
+            "Should have discovered projects after initial indexing"
+        );
+
+        // TODO: Actually verify the database has the correct data
+        // Get first database path
+        let database_path = discovered_projects_after_initial_indexing.first().unwrap().database_path.clone();
+        println!("database_path: {}", database_path.display());
+        let database_instance = Database::new(&database_path, SystemConfig::default()).expect("Failed to create database");
+        let node_database_service = NodeDatabaseService::new(&database_instance);
+        match node_database_service.get_node_counts() {
+            Ok(node_counts) => {
+                assert_eq!(node_counts.definition_count, 94);
+            }
+            Err(e) => {
+                println!("Error getting node counts: {e}");
+            }
+        }
+
         // Clear any events from initial indexing and set up fresh event receiver
         let mut event_receiver = event_bus.subscribe();
 
@@ -1059,6 +1139,8 @@ mod tests {
         );
 
         assert!(result.is_ok(), "Workspace reindexing should succeed");
+
+        check_db(&database_path);
 
         // Collect all events
         let mut events = Vec::new();
