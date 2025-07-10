@@ -179,6 +179,7 @@ impl IndexingExecutor {
             ) {
                 Ok(_) => {
                     // Event sent inside process_single_project
+                    println!("Project reindexed: {}", &project_discovery.project_path);
                 }
                 Err(e) => {
                     let error_msg = format!("Failed to re-index repository: {e}");
@@ -991,5 +992,253 @@ mod tests {
                 .to_string()
                 .contains("Operation cancelled test stage")
         );
+    }
+
+    #[tokio::test]
+    async fn test_run_workspace_reindexing_comprehensive() {
+        let (workspace_manager, _temp_dir, workspace_path) = create_test_workspace_with_projects(3);
+        let event_bus = Arc::new(EventBus::new());
+        let database = Arc::new(KuzuDatabase::new());
+        let mut execution = IndexingExecutor::new(
+            database,
+            Arc::clone(&workspace_manager),
+            Arc::clone(&event_bus),
+            IndexingConfigBuilder::build(4),
+        );
+
+        // Register workspace and get canonical path
+        workspace_manager
+            .register_workspace_folder(&workspace_path)
+            .unwrap();
+        let canonical_workspace_path = workspace_path.canonicalize().unwrap();
+        let canonical_workspace_path_str = canonical_workspace_path.to_string_lossy().to_string();
+
+        // Get discovered projects
+        let discovered_projects =
+            workspace_manager.list_projects_in_workspace(&canonical_workspace_path_str);
+        assert!(
+            !discovered_projects.is_empty(),
+            "Should have discovered projects"
+        );
+
+        // FIRST: Perform initial workspace indexing to set up the database
+        let initial_indexing_result =
+            execution.execute_workspace_indexing(canonical_workspace_path.clone(), None);
+        assert!(
+            initial_indexing_result.is_ok(),
+            "Initial workspace indexing should succeed"
+        );
+
+        // Clear any events from initial indexing and set up fresh event receiver
+        let mut event_receiver = event_bus.subscribe();
+
+        // Create file changes for different projects
+        let mut workspace_changes = Vec::new();
+
+        // Add changes for first project
+        if let Some(project) = discovered_projects.first() {
+            let project_path = std::path::Path::new(&project.project_path);
+            workspace_changes.push(project_path.join("main.rb"));
+            workspace_changes.push(project_path.join("new_file.rb"));
+        }
+
+        // Add changes for second project (if exists)
+        if discovered_projects.len() > 1 {
+            let project_path = std::path::Path::new(&discovered_projects[1].project_path);
+            workspace_changes.push(project_path.join("README.md"));
+        }
+
+        // Add a change outside any project (should be ignored)
+        workspace_changes.push(canonical_workspace_path.join("global_config.txt"));
+
+        // Execute workspace reindexing
+        let result = execution.execute_workspace_reindexing(
+            canonical_workspace_path.clone(),
+            workspace_changes.clone(),
+            None,
+        );
+
+        assert!(result.is_ok(), "Workspace reindexing should succeed");
+
+        // Collect all events
+        let mut events = Vec::new();
+        while let Ok(event) = event_receiver.try_recv() {
+            events.push(event);
+        }
+
+        assert!(!events.is_empty(), "Should have received events");
+
+        // Verify workspace reindexing events
+        let workspace_started_events = events
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Started(_))
+                )
+            })
+            .count();
+
+        let workspace_completed_events = events
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Completed(_))
+                )
+            })
+            .count();
+
+        assert_eq!(
+            workspace_started_events, 1,
+            "Should have exactly one workspace reindexing started event"
+        );
+        assert_eq!(
+            workspace_completed_events, 1,
+            "Should have exactly one workspace reindexing completed event"
+        );
+
+        // Verify project reindexing events
+        let project_started_events = events
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    GkgEvent::ProjectReindexing(ProjectReindexingEvent::Started(_))
+                )
+            })
+            .count();
+
+        let project_completed_events = events
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    GkgEvent::ProjectReindexing(ProjectReindexingEvent::Completed(_))
+                )
+            })
+            .count();
+
+        // All projects get reindexed during workspace reindexing, regardless of changes
+        // This is the intended behavior - workspace reindexing processes all projects
+        assert_eq!(
+            project_started_events,
+            discovered_projects.len(),
+            "Should have project started events for all projects in workspace"
+        );
+        assert_eq!(
+            project_completed_events,
+            discovered_projects.len(),
+            "Should have project completed events for all projects in workspace"
+        );
+
+        // Verify event sequence
+        let started_pos = events.iter().position(|e| {
+            matches!(
+                e,
+                GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Started(_))
+            )
+        });
+        let completed_pos = events.iter().position(|e| {
+            matches!(
+                e,
+                GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Completed(_))
+            )
+        });
+
+        if let (Some(started), Some(completed)) = (started_pos, completed_pos) {
+            assert!(
+                started < completed,
+                "Workspace started event should come before completed event"
+            );
+        }
+
+        // Verify workspace reindexing started event details
+        if let Some(GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Started(started))) =
+            events.iter().find(|e| {
+                matches!(
+                    e,
+                    GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Started(_))
+                )
+            })
+        {
+            assert_eq!(
+                started.workspace_folder_info.workspace_folder_path,
+                canonical_workspace_path_str
+            );
+            assert_eq!(started.projects_to_process.len(), discovered_projects.len());
+            assert!(started.started_at <= chrono::Utc::now());
+        }
+
+        // Verify workspace reindexing completed event details
+        if let Some(GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Completed(completed))) =
+            events.iter().find(|e| {
+                matches!(
+                    e,
+                    GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Completed(_))
+                )
+            })
+        {
+            assert_eq!(
+                completed.workspace_folder_info.workspace_folder_path,
+                canonical_workspace_path_str
+            );
+            assert_eq!(completed.projects_indexed.len(), discovered_projects.len());
+            assert!(completed.completed_at <= chrono::Utc::now());
+        }
+
+        // Verify project reindexing event details
+        for event in events.iter() {
+            if let GkgEvent::ProjectReindexing(ProjectReindexingEvent::Started(started)) = event {
+                // Verify project info is correct
+                let project = discovered_projects
+                    .iter()
+                    .find(|p| p.project_path == started.project_info.project_path)
+                    .expect("Project should exist in discovered projects");
+
+                assert_eq!(started.project_info.project_path, project.project_path);
+                assert!(started.started_at <= chrono::Utc::now());
+            }
+
+            if let GkgEvent::ProjectReindexing(ProjectReindexingEvent::Completed(completed)) = event
+            {
+                // Verify project info is correct
+                let project = discovered_projects
+                    .iter()
+                    .find(|p| p.project_path == completed.project_info.project_path)
+                    .expect("Project should exist in discovered projects");
+
+                assert_eq!(completed.project_info.project_path, project.project_path);
+                assert!(completed.completed_at <= chrono::Utc::now());
+            }
+        }
+
+        // Verify no failed events
+        let failed_events = events
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Failed(_))
+                        | GkgEvent::ProjectReindexing(ProjectReindexingEvent::Failed(_))
+                )
+            })
+            .count();
+
+        assert_eq!(failed_events, 0, "Should have no failed events");
+
+        // Verify project statuses after reindexing
+        for project in discovered_projects.iter() {
+            let project_info = workspace_manager
+                .get_project_info(&canonical_workspace_path_str, &project.project_path)
+                .expect("Project should exist");
+
+            // Projects should be marked as indexed after successful reindexing
+            assert_eq!(
+                project_info.status,
+                Status::Indexed,
+                "Project should be marked as indexed after successful reindexing"
+            );
+        }
     }
 }
