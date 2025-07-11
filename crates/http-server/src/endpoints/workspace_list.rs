@@ -178,7 +178,6 @@ mod tests {
             event_bus.clone(),
             database.clone(),
         ));
-
         let database = Arc::new(KuzuDatabase::new());
         let state = AppState {
             database,

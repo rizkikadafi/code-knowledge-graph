@@ -87,7 +87,6 @@ pub async fn events_handler(
 mod tests {
     use super::*;
     use crate::AppState;
-
     use axum::{Router, routing::get};
     use axum_test::TestServer;
     use chrono::Utc;

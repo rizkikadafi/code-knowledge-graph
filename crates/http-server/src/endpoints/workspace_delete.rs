@@ -174,7 +174,6 @@ mod tests {
             event_bus.clone(),
             database.clone(),
         ));
-
         let state = crate::AppState {
             workspace_manager,
             event_bus,

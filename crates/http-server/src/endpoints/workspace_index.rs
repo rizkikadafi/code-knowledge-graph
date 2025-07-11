@@ -173,6 +173,7 @@ pub fn spawn_indexing_task(
 #[cfg(test)]
 mod tests {
     use super::*;
+
     use axum::{Router, routing::post};
     use axum_test::TestServer;
     use std::fs;
@@ -232,7 +233,6 @@ mod tests {
             event_bus,
             job_dispatcher,
         };
-
         let app = Router::new()
             .route("/workspace/index", post(index_handler))
             .with_state(state);
