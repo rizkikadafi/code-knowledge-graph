@@ -1350,12 +1350,8 @@ name = "ffi"
 version = "0.5.0"
 dependencies = [
  "anyhow",
- "database",
- "event-bus",
- "gkg",
  "indexer",
  "libc",
- "workspace-manager",
 ]
 
 [[package]]

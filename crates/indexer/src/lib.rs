@@ -6,6 +6,7 @@ pub mod parsing;
 pub mod project;
 pub mod stats;
 pub mod writer;
+pub mod server;
 
 pub use database::*;
 

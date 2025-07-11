@@ -5,6 +5,7 @@ use crate::indexer::IndexingConfig;
 use crate::parsing::changes::FileChanges;
 use crate::project::file_info::FileInfo;
 use parser_core::parser::get_supported_extensions;
+use walkdir::WalkDir;
 
 // File source implementations to support different deployment scenarios:
 //
@@ -44,6 +45,25 @@ impl PathFileSource {
             files,
             supported_extensions,
         }
+    }
+
+    pub fn from_path(path: PathBuf, config: &IndexingConfig) -> Self {
+        // This is duplicate code that also exists in `::new`. But needed now to filter the files
+        let supported_extensions: HashSet<String> = get_supported_extensions()
+            .iter()
+            .map(|ext| ext.to_string())
+            .collect();
+
+        let files = WalkDir::new(path)
+            .into_iter()
+            .filter_map(|entry| entry.ok())  // Handle errors by filtering them out
+            .filter(|entry| entry.file_type().is_file())  // Only files, not directories
+            .map(|entry| entry.path().to_path_buf())  // Convert to PathBuf
+            .map(|path| FileInfo::from_path(path))
+            .filter(|entry| should_process_file_info(&entry, &supported_extensions))
+            .collect();
+
+        Self::new(files)
     }
 }
 

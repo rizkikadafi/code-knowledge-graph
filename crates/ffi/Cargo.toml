@@ -12,10 +12,6 @@ name = "ffi"
 crate-type = ["staticlib"]
 
 [dependencies]
-gkg = { path = "../gkg" }
 indexer = { path = "../indexer" }
-workspace-manager = { path = "../workspace-manager" }
-event-bus = { path = "../event-bus" }
-database = { path = "../database" }
 anyhow = { workspace = true }
 libc = "0.2.2"
