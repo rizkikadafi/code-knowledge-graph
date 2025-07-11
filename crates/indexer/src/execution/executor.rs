@@ -1029,13 +1029,13 @@ mod tests {
         );
     }
 
-    fn check_db(database_path: &Path) {
+    fn check_db_def_count(database_path: &Path, expected_definition_count: u32) {
         let database_instance = Database::new(database_path, SystemConfig::default())
             .expect("Failed to create database");
         let node_database_service = NodeDatabaseService::new(&database_instance);
         match node_database_service.get_node_counts() {
             Ok(node_counts) => {
-                assert_eq!(node_counts.definition_count, 94);
+                assert_eq!(node_counts.definition_count, expected_definition_count);
             }
             Err(e) => {
                 println!("Error getting node counts: {e}");
@@ -1093,7 +1093,7 @@ mod tests {
             .unwrap()
             .database_path
             .clone();
-        check_db(&database_path);
+        check_db_def_count(&database_path, 94);
 
         // Clear any events from initial indexing and set up fresh event receiver
         let mut event_receiver = event_bus.subscribe();
@@ -1126,7 +1126,7 @@ mod tests {
 
         assert!(result.is_ok(), "Workspace reindexing should succeed");
 
-        check_db(&database_path);
+        check_db_def_count(&database_path, 94);
 
         // Collect all events
         let mut events = Vec::new();
