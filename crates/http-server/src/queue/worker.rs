@@ -238,7 +238,7 @@ impl WorkspaceWorker {
         workspace_changes: Vec<PathBuf>,
     ) -> Result<()> {
         let workspace_path_buf = PathBuf::from(workspace_folder_path);
-        let threads = 1; // Not doing multi-threaded re-indexing yet (will cause perf issues likely)
+        let threads = 1; // Note: Not doing multi-threaded re-indexing yet (will cause perf issues likely)
         let config = IndexingConfigBuilder::build(threads);
         let mut executor = IndexingExecutor::new(
             Arc::clone(&self.database),
