@@ -40,10 +40,10 @@ impl QueryGenerator {
         values: &[T],
     ) -> QueryGeneratorResult {
         if values.is_empty() {
-            return (QueryNoop::No, String::new());
+            return (QueryNoop::Yes, String::new());
         }
         let values_str = self.build_values_str(values);
-        (QueryNoop::Yes, format!(
+        (QueryNoop::No, format!(
             "MATCH (n:{}) WHERE n.{column} IN [{values_str}] DETACH DELETE n",
             node_type.as_str(),
         ))
@@ -56,10 +56,10 @@ impl QueryGenerator {
         values: &[T],
     ) -> QueryGeneratorResult {
         if values.is_empty() {
-            return (QueryNoop::No, String::new());
+            return (QueryNoop::Yes, String::new());
         }
         let values_str = self.build_values_str(values);
-        (QueryNoop::Yes, format!(
+        (QueryNoop::No, format!(
             "MATCH (n:{}) WHERE n.{column} IN [{values_str}] RETURN n",
             node_type.as_str(),
         ))
@@ -70,7 +70,7 @@ impl QueryGenerator {
         agg_func: &str,
         field: &str,
     ) -> QueryGeneratorResult {
-        (QueryNoop::Yes, format!(
+        (QueryNoop::No, format!(
             "MATCH (n:{}) RETURN {}(n.{})",
             R::name(),
             agg_func,
@@ -81,7 +81,7 @@ impl QueryGenerator {
     pub fn count_nodes<R: FromKuzuNode>(
         &self,
     ) -> QueryGeneratorResult {
-        (QueryNoop::Yes, format!(
+        (QueryNoop::No, format!(
             "MATCH (n:{}) RETURN COUNT(n)",
             R::name()
         ))
@@ -94,10 +94,10 @@ impl QueryGenerator {
         values: &[T],
     ) -> QueryGeneratorResult {
         if values.is_empty() {
-            return (QueryNoop::No, String::new());
+            return (QueryNoop::Yes, String::new());
         }
         let values_str = self.build_values_str(values);
-        (QueryNoop::Yes, format!(
+        (QueryNoop::No, format!(
             "MATCH (n:{}) WHERE n.{field} IN [{values_str}] RETURN COUNT(n)",
             node_type.as_str()
         ))
@@ -107,7 +107,7 @@ impl QueryGenerator {
         &self,
         kuzu_node_type: KuzuNodeType,
     ) -> QueryGeneratorResult {
-        (QueryNoop::Yes, format!("MATCH (n:{}) RETURN n", kuzu_node_type.as_str()))
+        (QueryNoop::No, format!("MATCH (n:{}) RETURN n", kuzu_node_type.as_str()))
     }
 
 }
@@ -166,12 +166,12 @@ impl<'a> NodeDatabaseService<'a> {
         values: &[T],
     ) -> Result<Vec<R>, DatabaseError> {
         match self.query_generator.get_by::<T, R>(node_type, column, values) {
-            (QueryNoop::Yes, query) => {
+            (QueryNoop::No, query) => {
                 let connection = self.get_connection();
                 let result = connection.query(&query)?;
                 Ok(self.iter_query_result(result))
             }
-            (QueryNoop::No, _) => Ok(Vec::new()),
+            (QueryNoop::Yes, _) => Ok(Vec::new()),
         }
     }
 
@@ -212,8 +212,8 @@ impl<'a> NodeDatabaseService<'a> {
         values: &[T],
     ) -> Result<i64, Option<DatabaseError>> {
         match self.query_generator.count_nodes_by::<T>(node_type, field, values) {
-            (QueryNoop::No, _) => Ok(0),
-            (QueryNoop::Yes, query) => {
+            (QueryNoop::Yes, _) => Ok(0),
+            (QueryNoop::No, query) => {
                 let connection = self.get_connection();
                 let result = connection.query(&query)?;
                 self.get_scalar_query_result(result)
@@ -228,12 +228,12 @@ impl<'a> NodeDatabaseService<'a> {
         kuzu_node_type: KuzuNodeType,
     ) -> Result<Vec<R>, DatabaseError> {
         match self.query_generator.get_all::<R>(kuzu_node_type) {
-            (QueryNoop::Yes, query) => {
+            (QueryNoop::No, query) => {
                 let connection = self.get_connection();
                 let result = connection.query(&query)?;
                 Ok(self.iter_query_result(result))
             }
-            (QueryNoop::No, _) => Ok(Vec::new()),
+            (QueryNoop::Yes, _) => Ok(Vec::new()),
         }
     }
 

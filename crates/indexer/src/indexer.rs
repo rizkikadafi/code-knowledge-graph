@@ -501,8 +501,8 @@ impl RepositoryIndexer {
             output_path,
         );
 
-        if let Ok(writer_result) = kuzu_syncer.sync_changes() {
-            Ok(RepositoryReindexingResult {
+        kuzu_syncer.sync_changes()
+            .map(|writer_result| RepositoryReindexingResult {
                 repository_name: self.name.clone(),
                 repository_path: self.path.clone(),
                 file_results: result.file_results,
@@ -516,9 +516,7 @@ impl RepositoryIndexer {
                 database_path: Some(database_path.to_string()),
                 database_loaded: true,
             })
-        } else {
-            Err(format!("Failed to sync incremental changes to database"))
-        }
+            .map_err(|e| format!("Failed to sync incremental changes to database: {e}"))
     }
 
     /// Load Parquet data into Kuzu database

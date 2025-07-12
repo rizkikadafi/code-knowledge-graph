@@ -84,7 +84,7 @@ impl<'a> KuzuChanges<'a> {
         if !writer_service.flush_output_directory().unwrap() {
             // To note: this is a holdover that will be removed in a future MR
             error!("Output directory not flushed");
-            return Err(anyhow::anyhow!("Output directory not flushed"));
+            // return Err(anyhow::anyhow!("Output directory not flushed"));
         }
 
         let result = writer_service
