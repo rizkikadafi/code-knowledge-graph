@@ -2,7 +2,6 @@ use crate::indexer::{IndexingConfig, RepositoryIndexer};
 use crate::parsing::changes::FileChanges;
 use crate::project::source::GitaliskFileSource;
 
-
 use anyhow::Result;
 use chrono::Utc;
 use database::kuzu::database::KuzuDatabase;
