@@ -254,9 +254,6 @@ mod tests {
             workspace_folder_paths.iter().map(PathBuf::from).collect(),
         );
 
-        // Give the database a moment to fully settle after indexing
-        tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
-
         let app = Router::new()
             .route(
                 "/graph/search/{workspace_folder_path}/{project_path}",
