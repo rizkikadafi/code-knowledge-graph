@@ -1,5 +1,5 @@
 use crate::database::types::{
-    FromKuzuNode, KuzuNodeType, NodeCounts, Query, QueryGeneratorResult, QueryNoop, QuoteEscape,
+    FromKuzuNode, KuzuNodeType, NodeCounts, QueryGeneratorResult, QueryNoop, QuoteEscape,
     RelationshipCounts,
 };
 use anyhow::Error;
@@ -13,6 +13,7 @@ pub struct NodeDatabaseService<'a> {
     query_generator: QueryGenerator,
 }
 
+#[derive(Default)]
 pub struct QueryGenerator {
     log_queries: bool,
 }
@@ -39,7 +40,7 @@ impl QueryGenerator {
 
     pub fn log_query(&self, query: &str) {
         if self.log_queries {
-            println!("Query: {}", query);
+            println!("Query: {query}");
         }
     }
 
@@ -239,7 +240,6 @@ impl<'a> NodeDatabaseService<'a> {
         columns: Vec<&str>,
     ) -> Option<HashMap<String, u64>> {
         result.next().map(|row| {
-            println!("get_scalar_query_results::row: {:?}", row);
             columns
                 .into_iter()
                 .enumerate()
@@ -302,23 +302,17 @@ impl<'a> NodeDatabaseService<'a> {
         let connection = self.get_connection();
         self.query_generator.log_query(&query);
         match connection.query(&query) {
-            Ok(result) => self
-                .get_scalar_query_result(result)
-                .map(|v| v as u64)
-                .ok_or(None),
+            Ok(result) => self.get_scalar_query_result(result).ok_or(None),
             Err(e) => Err(Some(e)),
         }
     }
 
-    pub fn count_nodes<R: FromKuzuNode>(&self) -> i64 {
+    pub fn count_nodes<R: FromKuzuNode>(&self) -> u64 {
         let (_, query) = self.query_generator.count_nodes::<R>();
         let connection = self.get_connection();
         self.query_generator.log_query(&query);
         match connection.query(&query) {
-            Ok(result) => self
-                .get_scalar_query_result(result)
-                .map(|v| v as i64)
-                .unwrap_or(0),
+            Ok(result) => self.get_scalar_query_result(result).unwrap_or(0),
             Err(_) => 0,
         }
     }
