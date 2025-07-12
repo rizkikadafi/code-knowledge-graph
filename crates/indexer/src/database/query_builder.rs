@@ -206,7 +206,7 @@ impl QueryBuilder {
         from_table: Option<&str>,
         to_table: Option<&str>,
     ) -> QueryGeneratorResult {
-        let mut query = format!("COPY {} FROM '{}'", table_name, file_path);
+        let mut query = format!("COPY {table_name} FROM '{file_path}'");
 
         // For Parquet files, only from/to options are needed for relationship tables
         // HEADER is not needed as schema is embedded in Parquet metadata
