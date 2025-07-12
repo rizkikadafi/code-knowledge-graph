@@ -9,7 +9,7 @@ use crate::node_database_service::NodeDatabaseService;
 use crate::parsing::changes::{FileChanges, FileChangesPathType};
 use crate::writer::{WriterResult, WriterService};
 use anyhow::Error;
-use tracing::{error};
+use tracing::error;
 
 // HELPERS
 fn flatten_definitions(graph_data: &GraphData) -> Vec<DefinitionNode> {

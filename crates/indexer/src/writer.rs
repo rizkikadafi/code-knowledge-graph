@@ -1,6 +1,6 @@
 use crate::analysis::{DefinitionNode, DirectoryNode, FileNode, GraphData};
 use crate::database::utils::{ConsolidatedRelationship, GraphMapper, NodeIdGenerator};
-use anyhow::{Context, Result, Error};
+use anyhow::{Context, Error, Result};
 use arrow::{
     array::{Int32Array, Int64Array, StringArray, UInt8Array, UInt32Array},
     datatypes::{DataType, Field, Schema},

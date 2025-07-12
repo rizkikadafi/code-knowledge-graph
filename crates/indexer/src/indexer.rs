@@ -501,7 +501,8 @@ impl RepositoryIndexer {
             output_path,
         );
 
-        kuzu_syncer.sync_changes()
+        kuzu_syncer
+            .sync_changes()
             .map(|writer_result| RepositoryReindexingResult {
                 repository_name: self.name.clone(),
                 repository_path: self.path.clone(),

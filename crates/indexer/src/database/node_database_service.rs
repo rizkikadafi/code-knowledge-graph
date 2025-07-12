@@ -1,6 +1,6 @@
 use crate::database::types::{
-    FromKuzuNode, KuzuNodeType, NodeCounts, QuoteEscape, RelationshipCounts,
-    Query, QueryNoop, QueryGeneratorResult
+    FromKuzuNode, KuzuNodeType, NodeCounts, Query, QueryGeneratorResult, QueryNoop, QuoteEscape,
+    RelationshipCounts,
 };
 use anyhow::Error;
 use database::graph::{RelationshipType, RelationshipTypeMapping};
@@ -19,24 +19,22 @@ pub struct QueryGenerator {
 
 impl QueryGenerator {
     pub fn new() -> Self {
-        Self {
-            log_queries: false,
-        }
+        Self { log_queries: false }
     }
 
     // HELPERS
     fn build_values_str<T: std::fmt::Display + QuoteEscape>(&self, values: &[T]) -> String {
         values
-        .iter()
-        .map(|val| {
-            if val.needs_quotes() {
-                format!("'{val}'")
-            } else {
-                format!("{val}")
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(", ")
+            .iter()
+            .map(|val| {
+                if val.needs_quotes() {
+                    format!("'{val}'")
+                } else {
+                    format!("{val}")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
     }
 
     pub fn log_query(&self, query: &str) {
@@ -55,10 +53,13 @@ impl QueryGenerator {
             return (QueryNoop::Yes, String::new());
         }
         let values_str = self.build_values_str(values);
-        (QueryNoop::No, format!(
-            "MATCH (n:{}) WHERE n.{column} IN [{values_str}] DETACH DELETE n",
-            node_type.as_str(),
-        ))
+        (
+            QueryNoop::No,
+            format!(
+                "MATCH (n:{}) WHERE n.{column} IN [{values_str}] DETACH DELETE n",
+                node_type.as_str(),
+            ),
+        )
     }
 
     pub fn get_by<T: std::fmt::Display + QuoteEscape, R: FromKuzuNode>(
@@ -71,10 +72,13 @@ impl QueryGenerator {
             return (QueryNoop::Yes, String::new());
         }
         let values_str = self.build_values_str(values);
-        (QueryNoop::No, format!(
-            "MATCH (n:{}) WHERE n.{column} IN [{values_str}] RETURN n",
-            node_type.as_str(),
-        ))
+        (
+            QueryNoop::No,
+            format!(
+                "MATCH (n:{}) WHERE n.{column} IN [{values_str}] RETURN n",
+                node_type.as_str(),
+            ),
+        )
     }
 
     pub fn agg_node_by<R: FromKuzuNode>(
@@ -82,21 +86,17 @@ impl QueryGenerator {
         agg_func: &str,
         field: &str,
     ) -> QueryGeneratorResult {
-        (QueryNoop::No, format!(
-            "MATCH (n:{}) RETURN {}(n.{})",
-            R::name(),
-            agg_func,
-            field
-        ))
+        (
+            QueryNoop::No,
+            format!("MATCH (n:{}) RETURN {}(n.{})", R::name(), agg_func, field),
+        )
     }
 
-    pub fn count_nodes<R: FromKuzuNode>(
-        &self,
-    ) -> QueryGeneratorResult {
-        (QueryNoop::No, format!(
-            "MATCH (n:{}) RETURN COUNT(n)",
-            R::name()
-        ))
+    pub fn count_nodes<R: FromKuzuNode>(&self) -> QueryGeneratorResult {
+        (
+            QueryNoop::No,
+            format!("MATCH (n:{}) RETURN COUNT(n)", R::name()),
+        )
     }
 
     pub fn count_nodes_by<T: std::fmt::Display + QuoteEscape>(
@@ -109,42 +109,56 @@ impl QueryGenerator {
             return (QueryNoop::Yes, String::new());
         }
         let values_str = self.build_values_str(values);
-        (QueryNoop::No, format!(
-            "MATCH (n:{}) WHERE n.{field} IN [{values_str}] RETURN COUNT(n)",
-            node_type.as_str()
-        ))
+        (
+            QueryNoop::No,
+            format!(
+                "MATCH (n:{}) WHERE n.{field} IN [{values_str}] RETURN COUNT(n)",
+                node_type.as_str()
+            ),
+        )
     }
 
-    pub fn get_all<R: FromKuzuNode>(
-        &self,
-        kuzu_node_type: KuzuNodeType,
-    ) -> QueryGeneratorResult {
-        (QueryNoop::No, format!("MATCH (n:{}) RETURN n", kuzu_node_type.as_str()))
+    pub fn get_all<R: FromKuzuNode>(&self, kuzu_node_type: KuzuNodeType) -> QueryGeneratorResult {
+        (
+            QueryNoop::No,
+            format!("MATCH (n:{}) RETURN n", kuzu_node_type.as_str()),
+        )
     }
 
     pub fn get_node_counts(&self) -> QueryGeneratorResult {
-        (QueryNoop::No, "
+        (
+            QueryNoop::No,
+            "
             OPTIONAL MATCH (d:DirectoryNode) 
             WITH count(d) as dir_count
             OPTIONAL MATCH (f:FileNode) 
             WITH dir_count, count(f) as file_count
             OPTIONAL MATCH (def:DefinitionNode)
             RETURN dir_count, file_count, count(def) as def_count
-        ".to_string())
+        "
+            .to_string(),
+        )
     }
 
     pub fn get_relationship_counts(&self) -> QueryGeneratorResult {
-        (QueryNoop::No, "
+        (
+            QueryNoop::No,
+            "
             OPTIONAL MATCH ()-[d:DIRECTORY_RELATIONSHIPS]->()
             WITH count(d) as dir_rel_count
             OPTIONAL MATCH ()-[f:FILE_RELATIONSHIPS]->()
             WITH dir_rel_count, count(f) as file_rel_count
             OPTIONAL MATCH ()-[def:DEFINITION_RELATIONSHIPS]->()
             RETURN dir_rel_count, file_rel_count, count(def) as def_rel_count
-        ".to_string())
+        "
+            .to_string(),
+        )
     }
 
-    pub fn count_relationships_of_type(&self, relationship_type: RelationshipType) -> QueryGeneratorResult {
+    pub fn count_relationships_of_type(
+        &self,
+        relationship_type: RelationshipType,
+    ) -> QueryGeneratorResult {
         // Get the relationship label based on the type
         let (rel_label, _type_id) = match relationship_type {
             RelationshipType::DirContainsDir | RelationshipType::DirContainsFile => {
@@ -157,29 +171,40 @@ impl QueryGenerator {
             }
         };
 
-        (QueryNoop::No, format!(
-            "MATCH (from)-[r:{}]->(to) WHERE r.type = {} RETURN COUNT(DISTINCT [from, to])",
-            rel_label,
-            RelationshipTypeMapping::new().get_type_id(relationship_type)
-        ))
+        (
+            QueryNoop::No,
+            format!(
+                "MATCH (from)-[r:{}]->(to) WHERE r.type = {} RETURN COUNT(DISTINCT [from, to])",
+                rel_label,
+                RelationshipTypeMapping::new().get_type_id(relationship_type)
+            ),
+        )
     }
 
-    pub fn count_relationships_of_node_type(&self, node_type: KuzuNodeType) -> QueryGeneratorResult {
+    pub fn count_relationships_of_node_type(
+        &self,
+        node_type: KuzuNodeType,
+    ) -> QueryGeneratorResult {
         // Get the relationship label based on the type
         let (rel_label, _type_id) = match node_type {
             KuzuNodeType::DirectoryNode => ("DIRECTORY_RELATIONSHIPS", node_type.as_str()),
             KuzuNodeType::FileNode => ("FILE_RELATIONSHIPS", node_type.as_str()),
             KuzuNodeType::DefinitionNode => ("DEFINITION_RELATIONSHIPS", node_type.as_str()),
         };
-        (QueryNoop::No, format!("MATCH (from)-[r:{rel_label}]->(to) RETURN COUNT(DISTINCT [from, to])"))
+        (
+            QueryNoop::No,
+            format!("MATCH (from)-[r:{rel_label}]->(to) RETURN COUNT(DISTINCT [from, to])"),
+        )
     }
-
 }
 
 impl<'a> NodeDatabaseService<'a> {
     pub fn new(database: &'a Database) -> Self {
         let query_generator = QueryGenerator::new();
-        Self { database, query_generator }
+        Self {
+            database,
+            query_generator,
+        }
     }
 
     // HELPERS
@@ -208,10 +233,15 @@ impl<'a> NodeDatabaseService<'a> {
         })
     }
 
-    fn get_scalar_query_results(&self, mut result: kuzu::QueryResult, columns: Vec<&str>) -> Option<HashMap<String, u64>> {
+    fn get_scalar_query_results(
+        &self,
+        mut result: kuzu::QueryResult,
+        columns: Vec<&str>,
+    ) -> Option<HashMap<String, u64>> {
         result.next().map(|row| {
             println!("get_scalar_query_results::row: {:?}", row);
-            columns.into_iter()
+            columns
+                .into_iter()
                 .enumerate()
                 .filter_map(|(i, name)| {
                     row.get(i).and_then(|value| match value {
@@ -249,7 +279,10 @@ impl<'a> NodeDatabaseService<'a> {
         column: &str,
         values: &[T],
     ) -> Result<Vec<R>, DatabaseError> {
-        match self.query_generator.get_by::<T, R>(node_type, column, values) {
+        match self
+            .query_generator
+            .get_by::<T, R>(node_type, column, values)
+        {
             (QueryNoop::No, query) => {
                 let connection = self.get_connection();
                 self.query_generator.log_query(&query);
@@ -269,11 +302,10 @@ impl<'a> NodeDatabaseService<'a> {
         let connection = self.get_connection();
         self.query_generator.log_query(&query);
         match connection.query(&query) {
-            Ok(result) => {
-                self.get_scalar_query_result(result)
-                    .map(|v| v as u64)
-                    .ok_or(None)
-            }
+            Ok(result) => self
+                .get_scalar_query_result(result)
+                .map(|v| v as u64)
+                .ok_or(None),
             Err(e) => Err(Some(e)),
         }
     }
@@ -283,11 +315,10 @@ impl<'a> NodeDatabaseService<'a> {
         let connection = self.get_connection();
         self.query_generator.log_query(&query);
         match connection.query(&query) {
-            Ok(result) => {
-                self.get_scalar_query_result(result)
-                    .map(|v| v as i64)
-                    .unwrap_or(0)
-            }
+            Ok(result) => self
+                .get_scalar_query_result(result)
+                .map(|v| v as i64)
+                .unwrap_or(0),
             Err(_) => 0,
         }
     }
@@ -298,7 +329,10 @@ impl<'a> NodeDatabaseService<'a> {
         field: &str,
         values: &[T],
     ) -> Result<i64, Option<DatabaseError>> {
-        match self.query_generator.count_nodes_by::<T>(node_type, field, values) {
+        match self
+            .query_generator
+            .count_nodes_by::<T>(node_type, field, values)
+        {
             (QueryNoop::Yes, _) => Ok(0),
             (QueryNoop::No, query) => {
                 let connection = self.get_connection();
@@ -332,14 +366,14 @@ impl<'a> NodeDatabaseService<'a> {
         self.query_generator.log_query(&query);
         match connection.query(&query) {
             Ok(result) => {
-                match self.get_scalar_query_results(result, vec!["dir_count", "file_count", "def_count"]) {
-                    Some(counts) => {
-                        Ok(NodeCounts {
-                            directory_count: counts["dir_count"] as u32,
-                            file_count: counts["file_count"] as u32,
-                            definition_count: counts["def_count"] as u32,
-                        })
-                    }
+                match self
+                    .get_scalar_query_results(result, vec!["dir_count", "file_count", "def_count"])
+                {
+                    Some(counts) => Ok(NodeCounts {
+                        directory_count: counts["dir_count"] as u32,
+                        file_count: counts["file_count"] as u32,
+                        definition_count: counts["def_count"] as u32,
+                    }),
                     None => Err(Error::msg("No node counts found")),
                 }
             }
@@ -354,14 +388,15 @@ impl<'a> NodeDatabaseService<'a> {
         self.query_generator.log_query(&query);
         match connection.query(&query) {
             Ok(result) => {
-                match self.get_scalar_query_results(result, vec!["dir_rel_count", "file_rel_count", "def_rel_count"]) {
-                    Some(counts) => {
-                        Ok(RelationshipCounts {
-                            directory_relationships: counts["dir_rel_count"] as u32,
-                            file_relationships: counts["file_rel_count"] as u32,
-                            definition_relationships: counts["def_rel_count"] as u32,
-                        })
-                    }
+                match self.get_scalar_query_results(
+                    result,
+                    vec!["dir_rel_count", "file_rel_count", "def_rel_count"],
+                ) {
+                    Some(counts) => Ok(RelationshipCounts {
+                        directory_relationships: counts["dir_rel_count"] as u32,
+                        file_relationships: counts["file_rel_count"] as u32,
+                        definition_relationships: counts["def_rel_count"] as u32,
+                    }),
                     None => Err(Error::msg("No relationship counts found")),
                 }
             }
@@ -372,14 +407,15 @@ impl<'a> NodeDatabaseService<'a> {
     /// Count relationships of a specific type
     pub fn count_relationships_of_type(&self, relationship_type: RelationshipType) -> i64 {
         let connection = self.get_connection();
-        let (_, query) = self.query_generator.count_relationships_of_type(relationship_type);
+        let (_, query) = self
+            .query_generator
+            .count_relationships_of_type(relationship_type);
         self.query_generator.log_query(&query);
         match connection.query(&query) {
-            Ok(result) => {
-                self.get_scalar_query_result(result)
-                    .map(|v| v as i64)
-                    .unwrap_or(0)
-            },
+            Ok(result) => self
+                .get_scalar_query_result(result)
+                .map(|v| v as i64)
+                .unwrap_or(0),
             Err(_) => 0,
         }
     }
@@ -387,14 +423,15 @@ impl<'a> NodeDatabaseService<'a> {
     /// Count relationships of a specific node type
     pub fn count_relationships_of_node_type(&self, node_type: KuzuNodeType) -> i64 {
         let connection = self.get_connection();
-        let (_, query) = self.query_generator.count_relationships_of_node_type(node_type);
+        let (_, query) = self
+            .query_generator
+            .count_relationships_of_node_type(node_type);
         self.query_generator.log_query(&query);
         match connection.query(&query) {
-            Ok(result) => {
-                self.get_scalar_query_result(result)
-                    .map(|v| v as i64)
-                    .unwrap_or(0)
-            },
+            Ok(result) => self
+                .get_scalar_query_result(result)
+                .map(|v| v as i64)
+                .unwrap_or(0),
             Err(_) => 0,
         }
     }
