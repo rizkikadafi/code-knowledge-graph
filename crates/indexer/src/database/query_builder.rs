@@ -2,6 +2,7 @@ use crate::database::types::{
     FromKuzuNode, KuzuNodeType, QueryGeneratorResult, QueryNoop, QuoteEscape,
 };
 use database::graph::{RelationshipType, RelationshipTypeMapping};
+use tracing::info;
 
 #[derive(Default)]
 pub struct QueryBuilder {
@@ -30,7 +31,7 @@ impl QueryBuilder {
 
     pub fn log_query(&self, query: &str) {
         if self.log_queries {
-            println!("Query: {query}");
+            info!("Query: {query}");
         }
     }
 
