@@ -71,13 +71,26 @@ impl<'a> KuzuConnection<'a> {
     pub fn execute_ddl(&self, query: &str) -> Result<(), DatabaseError> {
         debug!("Executing DDL: {}", query);
 
-        let mut result = self.query(query)?;
+        let mut prepared = self.connection.prepare(query)?;
+        let mut result = self.connection.execute(&mut prepared, vec![])?;
 
         // Consume the result to ensure the query executed
         while result.next().is_some() {
             // DDL queries typically don't return data, but we consume any results
         }
 
+        Ok(())
+    }
+
+    pub fn start_transaction(&self) -> Result<(), DatabaseError> {
+        let mut prepared = self.connection.prepare("BEGIN TRANSACTION")?;
+        self.connection.execute(&mut prepared, vec![])?;
+        Ok(())
+    }
+
+    pub fn commit_transaction(&self) -> Result<(), DatabaseError> {
+        let mut prepared = self.connection.prepare("COMMIT TRANSACTION")?;
+        self.connection.execute(&mut prepared, vec![])?;
         Ok(())
     }
 

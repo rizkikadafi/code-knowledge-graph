@@ -1,16 +1,15 @@
-use crate::database::query_builder::QueryBuilder;
-use crate::database::types::{
-    FromKuzuNode, KuzuNodeType, NodeCounts, QueryNoop, QuoteEscape, RelationshipCounts,
-};
+use crate::types::{NodeCounts, RelationshipCounts};
 use anyhow::Error;
 use database::graph::RelationshipType;
+use database::kuzu::types::{FromKuzuNode, KuzuNodeType, QueryNoop, QuoteEscape};
 use database::kuzu::{connection::KuzuConnection, types::DatabaseError};
+use database::querying::query_builder::QueryBuilder;
 use kuzu::Database;
 use std::collections::HashMap;
 
 pub struct NodeDatabaseService<'a> {
     database: &'a Database,
-    query_builder: QueryBuilder,
+    query_builder: QueryBuilder<'a>,
 }
 
 impl<'a> NodeDatabaseService<'a> {

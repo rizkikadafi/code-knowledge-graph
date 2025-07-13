@@ -2,13 +2,14 @@ use database::kuzu::schema::{SchemaManager, SchemaManagerImportMode};
 use kuzu::Database;
 
 use crate::analysis::{DefinitionNode, GraphData};
-use crate::database::types::FromKuzuNode;
-use crate::database::types::*;
 use crate::database::utils::NodeIdGenerator;
 use crate::node_database_service::NodeDatabaseService;
 use crate::parsing::changes::{FileChanges, FileChangesPathType};
 use crate::writer::{WriterResult, WriterService};
 use anyhow::Error;
+use database::kuzu::types::{
+    DefinitionNodeFromKuzu, DirectoryNodeFromKuzu, FileNodeFromKuzu, FromKuzuNode, KuzuNodeType,
+};
 use tracing::error;
 
 // HELPERS

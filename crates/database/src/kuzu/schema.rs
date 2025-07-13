@@ -410,6 +410,8 @@ impl<'a> SchemaManager<'a> {
         }
 
         // Import node data
+        // let connection = get_connection(self.database);
+        // connection.start_transaction()?;
         self.import_nodes(parquet_dir)?;
 
         // Import relationship data (try consolidated format first, fall back to legacy)
@@ -424,6 +426,7 @@ impl<'a> SchemaManager<'a> {
                 return Err(e);
             }
         }
+        // connection.commit_transaction()?;
 
         info!("Successfully imported graph data from Parquet files");
         Ok(())

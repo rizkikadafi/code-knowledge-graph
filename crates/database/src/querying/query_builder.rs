@@ -1,17 +1,32 @@
-use crate::database::types::{
-    FromKuzuNode, KuzuNodeType, QueryGeneratorResult, QueryNoop, QuoteEscape,
+use crate::graph::{RelationshipType, RelationshipTypeMapping};
+use crate::kuzu::{
+    connection::KuzuConnection,
+    types::{FromKuzuNode, KuzuNodeType, QueryGeneratorResult, QueryNoop, QuoteEscape},
 };
-use database::graph::{RelationshipType, RelationshipTypeMapping};
 use tracing::info;
 
 #[derive(Default)]
-pub struct QueryBuilder {
+pub struct QueryBuilder<'a> {
     log_queries: bool,
+    prepared: bool,
+    connection: Option<KuzuConnection<'a>>,
 }
 
-impl QueryBuilder {
+impl<'a> QueryBuilder<'a> {
     pub fn new() -> Self {
-        Self { log_queries: false }
+        Self {
+            log_queries: false,
+            prepared: false,
+            connection: None,
+        }
+    }
+
+    pub fn new_as_prepared(connection: KuzuConnection<'a>) -> Self {
+        Self {
+            log_queries: false,
+            prepared: true,
+            connection: Some(connection),
+        }
     }
 
     // HELPERS
@@ -41,7 +56,7 @@ impl QueryBuilder {
         column: &str,
         values: &[T],
     ) -> QueryGeneratorResult {
-        if values.is_empty() {
+        if self.prepared || values.is_empty() {
             return (QueryNoop::Yes, String::new());
         }
         let values_str = self.build_values_str(values);
@@ -60,7 +75,7 @@ impl QueryBuilder {
         column: &str,
         values: &[T],
     ) -> QueryGeneratorResult {
-        if values.is_empty() {
+        if self.prepared || values.is_empty() {
             return (QueryNoop::Yes, String::new());
         }
         let values_str = self.build_values_str(values);
@@ -78,6 +93,9 @@ impl QueryBuilder {
         agg_func: &str,
         field: &str,
     ) -> QueryGeneratorResult {
+        if self.prepared {
+            return (QueryNoop::Yes, String::new());
+        }
         (
             QueryNoop::No,
             format!("MATCH (n:{}) RETURN {}(n.{})", R::name(), agg_func, field),
@@ -85,6 +103,9 @@ impl QueryBuilder {
     }
 
     pub fn count_nodes<R: FromKuzuNode>(&self) -> QueryGeneratorResult {
+        if self.prepared {
+            return (QueryNoop::Yes, String::new());
+        }
         (
             QueryNoop::No,
             format!("MATCH (n:{}) RETURN COUNT(n)", R::name()),
@@ -97,7 +118,7 @@ impl QueryBuilder {
         field: &str,
         values: &[T],
     ) -> QueryGeneratorResult {
-        if values.is_empty() {
+        if self.prepared || values.is_empty() {
             return (QueryNoop::Yes, String::new());
         }
         let values_str = self.build_values_str(values);
@@ -111,6 +132,9 @@ impl QueryBuilder {
     }
 
     pub fn get_all<R: FromKuzuNode>(&self, kuzu_node_type: KuzuNodeType) -> QueryGeneratorResult {
+        if self.prepared {
+            return (QueryNoop::Yes, String::new());
+        }
         (
             QueryNoop::No,
             format!("MATCH (n:{}) RETURN n", kuzu_node_type.as_str()),
@@ -118,6 +142,9 @@ impl QueryBuilder {
     }
 
     pub fn get_node_counts(&self) -> QueryGeneratorResult {
+        if self.prepared {
+            return (QueryNoop::Yes, String::new());
+        }
         (
             QueryNoop::No,
             "
@@ -133,6 +160,9 @@ impl QueryBuilder {
     }
 
     pub fn get_relationship_counts(&self) -> QueryGeneratorResult {
+        if self.prepared {
+            return (QueryNoop::Yes, String::new());
+        }
         (
             QueryNoop::No,
             "
@@ -151,6 +181,9 @@ impl QueryBuilder {
         &self,
         relationship_type: RelationshipType,
     ) -> QueryGeneratorResult {
+        if self.prepared {
+            return (QueryNoop::Yes, String::new());
+        }
         // Get the relationship label based on the type
         let (rel_label, _type_id) = match relationship_type {
             RelationshipType::DirContainsDir | RelationshipType::DirContainsFile => {
@@ -177,6 +210,9 @@ impl QueryBuilder {
         &self,
         node_type: KuzuNodeType,
     ) -> QueryGeneratorResult {
+        if self.prepared {
+            return (QueryNoop::Yes, String::new());
+        }
         // Get the relationship label based on the type
         let (rel_label, _type_id) = match node_type {
             KuzuNodeType::DirectoryNode => ("DIRECTORY_RELATIONSHIPS", node_type.as_str()),
@@ -194,6 +230,9 @@ impl QueryBuilder {
         table_name: &str,
         file_path: &str,
     ) -> QueryGeneratorResult {
+        if !self.prepared {
+            return (QueryNoop::Yes, String::new());
+        }
         (
             QueryNoop::No,
             format!("COPY {table_name} FROM '{file_path}' (FORMAT 'parquet')"),
@@ -207,6 +246,9 @@ impl QueryBuilder {
         from_table: Option<&str>,
         to_table: Option<&str>,
     ) -> QueryGeneratorResult {
+        if !self.prepared {
+            return (QueryNoop::Yes, String::new());
+        }
         let mut query = format!("COPY {table_name} FROM '{file_path}'");
 
         // For Parquet files, only from/to options are needed for relationship tables
