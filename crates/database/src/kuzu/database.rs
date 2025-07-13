@@ -45,7 +45,7 @@ impl KuzuDatabase {
 
         let database = Database::new(database_path, SystemConfig::default());
         if database.is_err() {
-            println!(
+            info!(
                 "KuzuDatabase::get_or_create_database - Failed to create database error: {:?}",
                 database.err()
             );
