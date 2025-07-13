@@ -99,8 +99,14 @@ impl Watcher {
             .map(|p| PathBuf::from(p.project_path.clone()))
             .collect::<Vec<_>>();
 
-        info!("Starting file watcher for {} workspace folders", project_paths.len());
-        info!("Watcher is excluding the following (sub)directories: {:?}", EXCLUDED_SUBDIRECTORIES);
+        info!(
+            "Starting file watcher for {} workspace folders",
+            project_paths.len()
+        );
+        info!(
+            "Watcher is excluding the following (sub)directories: {:?}",
+            EXCLUDED_SUBDIRECTORIES
+        );
 
         for project_path in project_paths {
             self.start_workspace_watcher(&project_path).await;
@@ -290,7 +296,7 @@ impl Drop for Watcher {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    // use super::*;
 
     #[tokio::test]
     async fn test_watcher() {
