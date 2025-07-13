@@ -59,6 +59,7 @@ struct Assets;
 
 pub async fn run(
     port: u16,
+    enable_reindexing: bool,
     database: Arc<KuzuDatabase>,
     workspace_manager: Arc<WorkspaceManager>,
     event_bus: Arc<EventBus>,
@@ -88,7 +89,9 @@ pub async fn run(
         workspace_manager.clone(),
         job_dispatcher.clone(),
     ));
-    watcher.start().await;
+    if enable_reindexing {
+        watcher.start().await;
+    }
 
     let state = AppState {
         database: Arc::clone(&database),

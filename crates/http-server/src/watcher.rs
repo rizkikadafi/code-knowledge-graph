@@ -22,6 +22,7 @@ use std::collections::HashSet;
 
 const DEBOUNCE_DURATION: Duration = Duration::from_millis(2000);
 const MAX_EVENTS_PER_DEBOUNCE_WINDOW: usize = 8192;
+const EXCLUDED_SUBDIRECTORIES: &[&str] = &[".git", ".idea", ".vscode"];
 
 pub struct Watcher {
     pub workspace_manager: Arc<WorkspaceManager>,
@@ -62,8 +63,8 @@ impl Watcher {
         job_dispatcher: Arc<JobDispatcher>,
     ) {
         while let Some((path, events)) = rx.recv().await {
-            println!("\nProcessing events for workspace: {path:?}");
-            println!("Events in group: {}", events.len());
+            info!("\nProcessing events for workspace: {path:?}");
+            info!("Events in group: {}", events.len());
 
             let mut changed_paths = HashSet::new();
             for event in events {
@@ -73,7 +74,7 @@ impl Watcher {
                 }
             }
 
-            println!("Changed paths: {changed_paths:?}");
+            info!("Changed paths: {changed_paths:?}");
 
             let job = Job::ReindexWorkspaceFolderWithWatchedFiles {
                 workspace_folder_path: path.to_string_lossy().into_owned(),
@@ -91,14 +92,15 @@ impl Watcher {
     // TODO: we need to pass messages via channel that is passed into the watcher, that spawns a re-indexing thread, for a specific workspace.
 
     pub async fn start(&self) {
-        info!("Starting file watcher for workspace folders");
-
         let workspace_manager = self.workspace_manager.clone();
         let project_paths = workspace_manager
             .list_all_projects()
             .iter()
             .map(|p| PathBuf::from(p.project_path.clone()))
             .collect::<Vec<_>>();
+
+        info!("Starting file watcher for {} workspace folders", project_paths.len());
+        info!("Watcher is excluding the following (sub)directories: {:?}", EXCLUDED_SUBDIRECTORIES);
 
         for project_path in project_paths {
             self.start_workspace_watcher(&project_path).await;
@@ -145,9 +147,11 @@ impl Watcher {
 
                 for event in action.events.iter() {
                     // Filter out git-related events
-                    let has_git = event
-                        .paths()
-                        .any(|(path, _)| path.components().any(|comp| comp.as_os_str() == ".git"));
+                    let has_git = event.paths().any(|(path, _)| {
+                        path.components().any(|comp| {
+                            EXCLUDED_SUBDIRECTORIES.contains(&comp.as_os_str().to_str().unwrap())
+                        })
+                    });
 
                     if !has_git {
                         current_group.push(event.clone());
@@ -219,6 +223,7 @@ impl Watcher {
                 .map(|p| Path::new("/").join(p))
                 .unwrap_or_else(|_| path.to_path_buf());
 
+            // TODO: expand scope to cover any type of directory exclusion
             // Check if any component in the path is .git
             if relative_path
                 .components()
@@ -283,10 +288,12 @@ impl Drop for Watcher {
     }
 }
 
+#[cfg(test)]
 mod tests {
+    use super::*;
 
-    #[test]
-    fn test_watcher() {
-        assert_eq!(2 + 2, 4);
+    #[tokio::test]
+    async fn test_watcher() {
+        // TODO: add tests
     }
 }
