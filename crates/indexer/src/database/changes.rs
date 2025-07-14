@@ -54,7 +54,7 @@ impl<'a> KuzuChanges<'a> {
     ) -> Self {
         Self {
             database,
-            node_database_service: NodeDatabaseService::new(database),
+            node_database_service: NodeDatabaseService::new_with_transaction(database),
             file_changes,
             graph_data,
             repo_path: repo_path.to_string(),
@@ -119,6 +119,8 @@ impl<'a> KuzuChanges<'a> {
             &changed_dirs,
         );
 
+        self.node_database_service.commit_transaction();
+
         // Import the new nodes from Parquet files
         let schema_manager = SchemaManager::new(self.database);
 
@@ -175,6 +177,7 @@ impl<'a> KuzuChanges<'a> {
 
     fn apply_destructive_changes(&mut self) {
         // Find removed definitions (exist in kuzu but not in new)
+
         let changed_def_nodes = self.find_nodes::<DefinitionNodeFromKuzu>(
             FileChangesPathType::ChangedFiles,
             KuzuNodeType::DefinitionNode,

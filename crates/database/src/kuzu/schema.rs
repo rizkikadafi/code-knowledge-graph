@@ -97,11 +97,16 @@ impl<'a> SchemaManager<'a> {
             return Ok(());
         }
 
+        let connection = get_connection(self.database);
+        connection.start_transaction()?;
+
         // Create node tables
-        self.create_node_tables()?;
+        self.create_node_tables(&connection)?;
 
         // Create relationship tables
-        self.create_relationship_tables()?;
+        self.create_relationship_tables(&connection)?;
+
+        connection.commit_transaction()?;
 
         info!("Knowledge graph schema initialized successfully");
         Ok(())
@@ -122,7 +127,7 @@ impl<'a> SchemaManager<'a> {
     }
 
     /// Create all node tables
-    fn create_node_tables(&self) -> Result<(), DatabaseError> {
+    fn create_node_tables(&self, transaction_conn: &KuzuConnection) -> Result<(), DatabaseError> {
         info!("Creating node tables...");
 
         // Directory nodes
@@ -256,15 +261,15 @@ impl<'a> SchemaManager<'a> {
         };
 
         // Create the tables
-        self.create_node_table(&directory_table)?;
-        self.create_node_table(&file_table)?;
-        self.create_node_table(&definition_table)?;
+        self.create_node_table(&transaction_conn, &directory_table)?;
+        self.create_node_table(&transaction_conn, &file_table)?;
+        self.create_node_table(&transaction_conn, &definition_table)?;
 
         Ok(())
     }
 
     /// Create all relationship tables with consolidated schema
-    fn create_relationship_tables(&self) -> Result<(), DatabaseError> {
+    fn create_relationship_tables(&self, transaction_conn: &KuzuConnection) -> Result<(), DatabaseError> {
         info!("Creating consolidated relationship tables...");
 
         // Directory relationships (DIR_CONTAINS_DIR + DIR_CONTAINS_FILE)
@@ -313,16 +318,15 @@ impl<'a> SchemaManager<'a> {
         };
 
         // Create consolidated relationship tables
-        self.create_relationship_table(&directory_relationships)?;
-        self.create_relationship_table(&file_relationships)?;
-        self.create_relationship_table(&definition_relationships)?;
+        self.create_relationship_table(&transaction_conn, &directory_relationships)?;
+        self.create_relationship_table(&transaction_conn, &file_relationships)?;
+        self.create_relationship_table(&transaction_conn, &definition_relationships)?;
 
         Ok(())
     }
 
     /// Create a single node table
-    fn create_node_table(&self, table: &NodeTable) -> Result<(), DatabaseError> {
-        let connection = get_connection(self.database);
+    fn create_node_table(&self, transaction_conn: &KuzuConnection, table: &NodeTable) -> Result<(), DatabaseError> {
         let columns_str = table
             .columns
             .iter()
@@ -342,15 +346,14 @@ impl<'a> SchemaManager<'a> {
         );
 
         info!("Creating node table: {}", table.name);
-        connection.execute_ddl(&query)?;
+        transaction_conn.execute_ddl(&query)?;
         info!("Successfully created node table: {}", table.name);
 
         Ok(())
     }
 
     /// Create a single relationship table
-    fn create_relationship_table(&self, table: &RelationshipTable) -> Result<(), DatabaseError> {
-        let connection = get_connection(self.database);
+    fn create_relationship_table(&self, transaction_conn: &KuzuConnection, table: &RelationshipTable) -> Result<(), DatabaseError> {
         let mut query = format!("CREATE REL TABLE IF NOT EXISTS {} (", table.name);
 
         // Handle multiple FROM-TO pairs if specified
@@ -384,7 +387,7 @@ impl<'a> SchemaManager<'a> {
         query.push(')');
 
         info!("Creating relationship table: {}", table.name);
-        connection.execute_ddl(&query)?;
+        transaction_conn.execute_ddl(&query)?;
         info!("Successfully created relationship table: {}", table.name);
 
         Ok(())
@@ -409,13 +412,19 @@ impl<'a> SchemaManager<'a> {
             )));
         }
 
+        self.import_nodes_and_relationships(parquet_dir, mode)?;
+        info!("Successfully imported graph data from Parquet files");
+        Ok(())
+    }
+
+    fn import_nodes_and_relationships(&self, parquet_dir: &str, mode: SchemaManagerImportMode) -> Result<(), DatabaseError> {
         // Import node data
-        // let connection = get_connection(self.database);
-        // connection.start_transaction()?;
-        self.import_nodes(parquet_dir)?;
+        let connection = get_connection(self.database);
+        connection.start_transaction()?;
+        self.import_nodes(&connection, parquet_dir)?;
 
         // Import relationship data (try consolidated format first, fall back to legacy)
-        match self.import_consolidated_relationships(parquet_dir, mode) {
+        match self.import_consolidated_relationships(&connection, parquet_dir, mode) {
             Ok(_) => {
                 info!("Successfully imported consolidated relationships");
             }
@@ -426,16 +435,12 @@ impl<'a> SchemaManager<'a> {
                 return Err(e);
             }
         }
-        // connection.commit_transaction()?;
-
-        info!("Successfully imported graph data from Parquet files");
+        connection.commit_transaction()?;
         Ok(())
     }
 
     /// Import node data from Parquet files
-    fn import_nodes(&self, parquet_dir: &str) -> Result<(), DatabaseError> {
-        let connection = get_connection(self.database);
-
+    fn import_nodes(&self, transaction_conn: &KuzuConnection, parquet_dir: &str) -> Result<(), DatabaseError> {
         let node_files = vec![
             ("DirectoryNode", "directories.parquet"),
             ("FileNode", "files.parquet"),
@@ -446,7 +451,7 @@ impl<'a> SchemaManager<'a> {
             let file_path = std::path::Path::new(parquet_dir).join(file_name);
             if file_path.exists() {
                 info!("Importing {} from {}", table_name, file_path.display());
-                connection.copy_nodes_from_parquet(table_name, file_path.to_str().unwrap())?;
+                transaction_conn.copy_nodes_from_parquet(table_name, file_path.to_str().unwrap())?;
             } else {
                 warn!(
                     "Parquet file not found: {}, skipping import",
@@ -461,16 +466,16 @@ impl<'a> SchemaManager<'a> {
     /// Import consolidated relationship data from Parquet files
     fn import_consolidated_relationships(
         &self,
+        transaction_conn: &KuzuConnection,
         parquet_dir: &str,
         mode: SchemaManagerImportMode,
     ) -> Result<(), DatabaseError> {
-        let connection = get_connection(self.database);
 
         // Import directory-to-directory relationships
         let dir_to_dir_file =
             std::path::Path::new(parquet_dir).join("directory_to_directory_relationships.parquet");
         if dir_to_dir_file.exists() {
-            match connection.copy_relationships_from_parquet(
+            match transaction_conn.copy_relationships_from_parquet(
                 "DIRECTORY_RELATIONSHIPS",
                 dir_to_dir_file.to_str().unwrap(),
                 Some("DirectoryNode"),
@@ -490,7 +495,7 @@ impl<'a> SchemaManager<'a> {
         let dir_to_file_file =
             std::path::Path::new(parquet_dir).join("directory_to_file_relationships.parquet");
         if dir_to_file_file.exists() {
-            match connection.copy_relationships_from_parquet(
+            match transaction_conn.copy_relationships_from_parquet(
                 "DIRECTORY_RELATIONSHIPS",
                 dir_to_file_file.to_str().unwrap(),
                 Some("DirectoryNode"),
@@ -526,7 +531,7 @@ impl<'a> SchemaManager<'a> {
             let file_path = std::path::Path::new(parquet_dir).join(file_name);
             if file_path.exists() {
                 info!("Importing {} from {}", table_name, file_path.display());
-                match connection.copy_relationships_from_parquet(
+                match transaction_conn.copy_relationships_from_parquet(
                     table_name,
                     file_path.to_str().unwrap(),
                     from_table,
@@ -540,6 +545,7 @@ impl<'a> SchemaManager<'a> {
                     }
                 }
             } else if mode == SchemaManagerImportMode::Reindexing {
+                // TODO: This may no longer work with re-indexing
                 info!(
                     "Relationship file not found: {}, skipping import",
                     file_path.display()

@@ -83,13 +83,13 @@ impl<'a> KuzuConnection<'a> {
     }
 
     pub fn start_transaction(&self) -> Result<(), DatabaseError> {
-        let mut prepared = self.connection.prepare("BEGIN TRANSACTION")?;
+        let mut prepared = self.connection.prepare("BEGIN TRANSACTION;")?;
         self.connection.execute(&mut prepared, vec![])?;
         Ok(())
     }
 
     pub fn commit_transaction(&self) -> Result<(), DatabaseError> {
-        let mut prepared = self.connection.prepare("COMMIT TRANSACTION")?;
+        let mut prepared = self.connection.prepare("COMMIT;")?;
         self.connection.execute(&mut prepared, vec![])?;
         Ok(())
     }

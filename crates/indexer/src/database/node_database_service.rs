@@ -9,7 +9,8 @@ use std::collections::HashMap;
 
 pub struct NodeDatabaseService<'a> {
     database: &'a Database,
-    query_builder: QueryBuilder<'a>,
+    query_builder: QueryBuilder,
+    transaction_conn: Option<KuzuConnection<'a>>,
 }
 
 impl<'a> NodeDatabaseService<'a> {
@@ -18,6 +19,25 @@ impl<'a> NodeDatabaseService<'a> {
         Self {
             database,
             query_builder,
+            transaction_conn: None,
+        }
+    }
+
+    pub fn new_with_transaction(database: &'a Database) -> Self {
+        let query_builder = QueryBuilder::new();
+        let transaction_conn = KuzuConnection::new(database).unwrap();
+        transaction_conn.start_transaction().unwrap();
+        Self {
+            database,
+            query_builder,
+            transaction_conn: Some(transaction_conn),
+        }
+    }
+
+    pub fn commit_transaction(&mut self) {
+        if let Some(ref mut conn) = self.transaction_conn {
+            conn.commit_transaction().unwrap();
+            self.transaction_conn = None;
         }
     }
 
@@ -79,7 +99,10 @@ impl<'a> NodeDatabaseService<'a> {
         match self.query_builder.delete_by(node_type, column, values) {
             (QueryNoop::No, query) => {
                 self.query_builder.log_query(&query);
-                self.get_connection().execute_ddl(&query)?;
+                match self.transaction_conn {
+                    Some(ref conn) => conn.execute_ddl(&query)?,
+                    None => self.get_connection().execute_ddl(&query)?,
+                }
                 Ok(())
             }
             (QueryNoop::Yes, _) => Ok(()),

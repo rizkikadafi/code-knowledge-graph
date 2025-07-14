@@ -1,31 +1,20 @@
 use crate::graph::{RelationshipType, RelationshipTypeMapping};
 use crate::kuzu::{
-    connection::KuzuConnection,
     types::{FromKuzuNode, KuzuNodeType, QueryGeneratorResult, QueryNoop, QuoteEscape},
 };
 use tracing::info;
 
 #[derive(Default)]
-pub struct QueryBuilder<'a> {
+pub struct QueryBuilder {
     log_queries: bool,
-    prepared: bool,
-    connection: Option<KuzuConnection<'a>>,
+    prepared: bool
 }
 
-impl<'a> QueryBuilder<'a> {
+impl QueryBuilder {
     pub fn new() -> Self {
         Self {
             log_queries: false,
             prepared: false,
-            connection: None,
-        }
-    }
-
-    pub fn new_as_prepared(connection: KuzuConnection<'a>) -> Self {
-        Self {
-            log_queries: false,
-            prepared: true,
-            connection: Some(connection),
         }
     }
 
