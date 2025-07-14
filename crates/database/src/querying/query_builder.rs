@@ -1,13 +1,13 @@
 use crate::graph::{RelationshipType, RelationshipTypeMapping};
-use crate::kuzu::{
-    types::{FromKuzuNode, KuzuNodeType, QueryGeneratorResult, QueryNoop, QuoteEscape},
+use crate::kuzu::types::{
+    FromKuzuNode, KuzuNodeType, QueryGeneratorResult, QueryNoop, QuoteEscape,
 };
 use tracing::info;
 
 #[derive(Default)]
 pub struct QueryBuilder {
     log_queries: bool,
-    prepared: bool
+    prepared: bool,
 }
 
 impl QueryBuilder {
