@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use crate::indexer::{IndexingConfig, RepositoryIndexer, RepositoryIndexingResult};
 use anyhow::Result;
 use database::kuzu::database::KuzuDatabase;
-use crate::project::source::{GitaliskFileSource, PathFileSource};
+use crate::project::source::PathFileSource;
 
 pub struct ServerIndexingExecutor {
     repository_path: PathBuf,
@@ -26,7 +26,7 @@ impl ServerIndexingExecutor {
             .to_string();
 
         let indexer = RepositoryIndexer::new(repo_name, self.repository_path.to_str().expect("Expected string").to_string());
-        let file_source = PathFileSource::from_path(self.repository_path.clone(), &self.config);
+        let file_source = PathFileSource::from_path(self.repository_path.clone());
         let database = KuzuDatabase::new();
 
         indexer.process_files_full_with_database(

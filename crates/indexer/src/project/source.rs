@@ -47,7 +47,7 @@ impl PathFileSource {
         }
     }
 
-    pub fn from_path(path: PathBuf, config: &IndexingConfig) -> Self {
+    pub fn from_path(path: PathBuf) -> Self {
         // This is duplicate code that also exists in `::new`. But needed now to filter the files
         let supported_extensions: HashSet<String> = get_supported_extensions()
             .iter()
