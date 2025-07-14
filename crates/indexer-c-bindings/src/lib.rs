@@ -68,7 +68,7 @@ mod tests {
     #[test]
     fn test_safe_c_char_to_pathbuf_invalid_utf8() {
         // Create a C string with invalid UTF-8
-        let invalid_utf8_bytes = vec![0xFF, 0xFE, 0xFD, 0x00]; // Invalid UTF-8 sequence ending with null terminator
+        let invalid_utf8_bytes = [0xFF, 0xFE, 0xFD, 0x00]; // Invalid UTF-8 sequence ending with null terminator
         let c_ptr = invalid_utf8_bytes.as_ptr() as *const c_char;
 
         let result = safe_c_char_to_pathbuf(c_ptr);
