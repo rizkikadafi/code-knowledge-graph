@@ -1,8 +1,8 @@
-use std::path::PathBuf;
 use crate::indexer::{IndexingConfig, RepositoryIndexer, RepositoryIndexingResult};
+use crate::project::source::PathFileSource;
 use anyhow::Result;
 use database::kuzu::database::KuzuDatabase;
-use crate::project::source::PathFileSource;
+use std::path::PathBuf;
 
 pub struct ServerIndexingExecutor {
     repository_path: PathBuf,
@@ -12,9 +12,17 @@ pub struct ServerIndexingExecutor {
 }
 
 impl ServerIndexingExecutor {
-    pub fn new(repository_path: PathBuf, database_path: PathBuf, parquet_path: PathBuf, config: IndexingConfig) -> Self {
+    pub fn new(
+        repository_path: PathBuf,
+        database_path: PathBuf,
+        parquet_path: PathBuf,
+        config: IndexingConfig,
+    ) -> Self {
         Self {
-            repository_path, database_path, parquet_path, config,
+            repository_path,
+            database_path,
+            parquet_path,
+            config,
         }
     }
 
@@ -25,7 +33,13 @@ impl ServerIndexingExecutor {
             .unwrap_or("unknown")
             .to_string();
 
-        let indexer = RepositoryIndexer::new(repo_name, self.repository_path.to_str().expect("Expected string").to_string());
+        let indexer = RepositoryIndexer::new(
+            repo_name,
+            self.repository_path
+                .to_str()
+                .expect("Expected string")
+                .to_string(),
+        );
         let file_source = PathFileSource::from_path(self.repository_path.clone());
         let database = KuzuDatabase::new();
 
@@ -33,8 +47,8 @@ impl ServerIndexingExecutor {
             &database,
             file_source,
             &self.config,
-            &self.parquet_path.to_str().unwrap(),
-            Some(&self.database_path.to_str().unwrap())
+            self.parquet_path.to_str().unwrap(),
+            Some(self.database_path.to_str().unwrap()),
         )
     }
 }

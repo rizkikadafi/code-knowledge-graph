@@ -56,11 +56,11 @@ impl PathFileSource {
 
         let files = WalkDir::new(path)
             .into_iter()
-            .filter_map(|entry| entry.ok())  // Handle errors by filtering them out
-            .filter(|entry| entry.file_type().is_file())  // Only files, not directories
-            .map(|entry| entry.path().to_path_buf())  // Convert to PathBuf
-            .map(|path| FileInfo::from_path(path))
-            .filter(|entry| should_process_file_info(&entry, &supported_extensions))
+            .filter_map(|entry| entry.ok()) // Handle errors by filtering them out
+            .filter(|entry| entry.file_type().is_file()) // Only files, not directories
+            .map(|entry| entry.path().to_path_buf()) // Convert to PathBuf
+            .map(FileInfo::from_path)
+            .filter(|entry| should_process_file_info(entry, &supported_extensions))
             .collect();
 
         Self::new(files)

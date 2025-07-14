@@ -1,9 +1,9 @@
 use crate::database::node_database_service::NodeDatabaseService;
+use crate::execution::config::IndexingConfigBuilder;
 use crate::indexer::{IndexingConfig, RepositoryIndexer};
 use crate::parsing::changes::FileChanges;
 use crate::project::file_info::FileInfo;
 use crate::project::source::{GitaliskFileSource, PathFileSource};
-use crate::execution::config::IndexingConfigBuilder;
 use crate::server::ServerIndexingExecutor;
 use database::graph::{RelationshipType, RelationshipTypeMapping};
 use database::kuzu::config::DatabaseConfig;
@@ -1624,8 +1624,11 @@ fn test_server_side_repository_processing() {
     let parquet_path = parquet_temp_path.path().to_path_buf();
 
     let config = IndexingConfigBuilder::build(0); // Number of CPU Cores will be used instead
-    let server_indexer = ServerIndexingExecutor::new(repository_path, database_path, parquet_path, config);
-    let result = server_indexer.execute().expect("Failed to process repository");
+    let server_indexer =
+        ServerIndexingExecutor::new(repository_path, database_path, parquet_path, config);
+    let result = server_indexer
+        .execute()
+        .expect("Failed to process repository");
 
     assert!(
         result.total_files_processed > 0,

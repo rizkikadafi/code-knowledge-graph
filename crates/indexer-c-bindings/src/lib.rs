@@ -1,8 +1,8 @@
-use std::os::raw::{c_char, c_ushort};
-use std::ffi::CStr;
-use std::path::PathBuf;
 use indexer::execution::config::IndexingConfigBuilder;
 use indexer::server::ServerIndexingExecutor;
+use std::ffi::CStr;
+use std::os::raw::{c_char, c_ushort};
+use std::path::PathBuf;
 
 fn safe_c_char_to_pathbuf(c_string: *const c_char) -> Option<PathBuf> {
     if c_string.is_null() {
@@ -16,14 +16,19 @@ fn safe_c_char_to_pathbuf(c_string: *const c_char) -> Option<PathBuf> {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn execute_repository_full_indexing(repository_path: *const c_char, database_path: *const c_char, parquet_path: *const c_char) -> c_ushort {
+pub extern "C" fn execute_repository_full_indexing(
+    repository_path: *const c_char,
+    database_path: *const c_char,
+    parquet_path: *const c_char,
+) -> c_ushort {
     let repository_path = safe_c_char_to_pathbuf(repository_path).expect("Invalid repository path");
     let database_path = safe_c_char_to_pathbuf(database_path).expect("Invalid database path");
     let parquet_path = safe_c_char_to_pathbuf(parquet_path).expect("Invalid parquet path");
 
     let config = IndexingConfigBuilder::build(0); // Number of CPU Cores will be used instead
 
-    let server_indexer = ServerIndexingExecutor::new(repository_path, database_path, parquet_path, config);
+    let server_indexer =
+        ServerIndexingExecutor::new(repository_path, database_path, parquet_path, config);
     let result = server_indexer.execute();
     result.map_or(1, |_| 0)
 }
