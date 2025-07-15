@@ -26,7 +26,7 @@ pub extern "C" fn execute_repository_full_indexing(
     let database_path = safe_c_char_to_pathbuf(database_path).expect("Invalid database path");
     let parquet_path = safe_c_char_to_pathbuf(parquet_path).expect("Invalid parquet path");
 
-    let threads: usize = usize::try_from(threads).unwrap();
+    let threads: usize = usize::from(threads);
     let config = IndexingConfigBuilder::build(threads); // Number of CPU Cores will be used instead
 
     let server_indexer =
