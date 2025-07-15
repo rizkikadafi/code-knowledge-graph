@@ -65,7 +65,6 @@ impl KuzuDatabase {
 
         let database_arc = Arc::new(database.unwrap());
         databases_guard.insert(database_path.to_string(), database_arc.clone());
-        // println!("databases_guard post insert: {:?}", databases_guard.keys());
         Some(database_arc)
     }
 

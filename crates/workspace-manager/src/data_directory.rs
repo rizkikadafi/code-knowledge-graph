@@ -149,14 +149,6 @@ impl DataDirectory {
             log::debug!("Created project directory: {}", project_dir.display());
         }
 
-        let kuzu_dir = self.project_database_path(workspace_folder_name, project_name);
-        if !kuzu_dir.exists() {
-            std::fs::create_dir_all(&kuzu_dir).map_err(|_| {
-                WorkspaceManagerError::DataDirectoryCreationFailed {
-                    path: kuzu_dir.clone(),
-                }
-            })?;
-        }
 
         let parquet_dir = self.project_parquet_directory(workspace_folder_name, project_name);
         if !parquet_dir.exists() {
@@ -437,11 +429,6 @@ mod tests {
         assert!(
             data_dir
                 .project_directory(workspace_folder_name, project_name)
-                .exists()
-        );
-        assert!(
-            data_dir
-                .project_database_path(workspace_folder_name, project_name)
                 .exists()
         );
         assert!(
