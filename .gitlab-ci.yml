@@ -86,8 +86,7 @@ rust-unit-test-report:
         - target/nextest/ci/junit.xml
 
 cargo-update:
-  #stage: deploy
-  stage: build
+  stage: deploy
   extends: .rust-job-template
   script:
     - cargo update --workspace
@@ -98,7 +97,6 @@ cargo-update:
     expire_in: 7 days
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
 
 .linux-build-template:
   image: rust:1.88.0-bookworm
@@ -171,8 +169,7 @@ build:darwin-x86_64:
 build:windows-x86_64:
   tags:
     - saas-windows-medium-amd64
-  #stage: deploy
-  stage: build
+  stage: deploy
   needs:
     - frontend-build
     - cargo-update
@@ -190,7 +187,6 @@ build:windows-x86_64:
     expire_in: 7 days
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   timeout: 2h
 
 publish-release::manual:
