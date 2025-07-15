@@ -1616,9 +1616,9 @@ fn test_server_side_repository_processing() {
     // convert repository_temp_path to path_buf. No mode code. 1 line
     let repository_path = repository_temp_path.path().to_path_buf();
 
-    // Create a new temp direcory called database_path and convert it into a pathbuf
+    // Create a new temp direcory and specify database file path within it
     let database_temp_path = tempfile::tempdir().expect("Failed to create temp directory");
-    let database_path = database_temp_path.path().to_path_buf();
+    let database_path = database_temp_path.path().join("db.kuzu");
 
     let parquet_temp_path = tempfile::tempdir().expect("Failed to create temp directory");
     let parquet_path = parquet_temp_path.path().to_path_buf();
