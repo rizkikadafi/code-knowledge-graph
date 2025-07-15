@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::Path;
+// use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use kuzu::{Database, SystemConfig};
@@ -7,7 +7,7 @@ use kuzu::{Database, SystemConfig};
 use tracing::info;
 
 use crate::kuzu::config::DatabaseConfig;
-use crate::kuzu::types::DatabaseError;
+// use crate::kuzu::types::DatabaseError;
 
 pub struct KuzuQueryResult {
     pub column_names: Vec<String>,
@@ -31,71 +31,7 @@ impl KuzuDatabase {
         }
     }
 
-    pub fn get_database_keys(&self) -> Vec<String> {
-        let databases_guard = self.databases.lock().unwrap();
-        databases_guard.keys().cloned().collect()
-    }
-
-    pub fn get_or_create_database(&self, database_path: &str) -> Option<Arc<Database>> {
-        let mut databases_guard = self.databases.lock().unwrap();
-
-        if databases_guard.contains_key(database_path) {
-            return Some(databases_guard.get(database_path).unwrap().clone());
-        }
-
-        let database = Database::new(database_path, SystemConfig::default());
-        if database.is_err() {
-            info!(
-                "KuzuDatabase::get_or_create_database - Failed to create database error: {:?}",
-                database.err()
-            );
-            return None;
-        }
-
-        let database_arc = Arc::new(database.unwrap());
-        databases_guard.insert(database_path.to_string(), database_arc.clone());
-        Some(database_arc)
-    }
-
-    pub fn create_temporary_database(
-        &self,
-        config: DatabaseConfig,
-    ) -> Result<Database, DatabaseError> {
-        info!(
-            "Creating Kuzu database from config at: {}",
-            config.database_path
-        );
-
-        // Delete existing database if it exists to start fresh
-        let db_path = Path::new(&config.database_path);
-        if db_path.exists() {
-            info!("Removing existing database at: {}", config.database_path);
-            if db_path.is_dir() {
-                std::fs::remove_dir_all(db_path).map_err(|e| {
-                    DatabaseError::InitializationFailed(format!(
-                        "Failed to remove existing database directory: {e}"
-                    ))
-                })?;
-            } else {
-                std::fs::remove_file(db_path).map_err(|e| {
-                    DatabaseError::InitializationFailed(format!(
-                        "Failed to remove existing database file: {e}"
-                    ))
-                })?;
-            }
-        }
-
-        // Create database directory if it doesn't exist
-        if let Some(parent) = Path::new(&config.database_path).parent() {
-            if !parent.exists() {
-                std::fs::create_dir_all(parent).map_err(|e| {
-                    DatabaseError::InitializationFailed(format!(
-                        "Failed to create database directory: {e}"
-                    ))
-                })?;
-            }
-        }
-
+    fn fmt_kuzu_database_config(&self, config: &DatabaseConfig) -> SystemConfig {
         // Configure system settings
         let mut system_config = SystemConfig::default();
 
@@ -114,11 +50,70 @@ impl KuzuDatabase {
         if let Some(max_size) = config.max_db_size {
             system_config = system_config.max_db_size(max_size as u64);
         }
+        system_config
+    }
 
-        // Create database
-        let database = Database::new(&config.database_path, system_config)?;
-        info!("Successfully created Kuzu database");
+    pub fn get_database_keys(&self) -> Vec<String> {
+        let databases_guard = self.databases.lock().unwrap();
+        databases_guard.keys().cloned().collect()
+    }
 
-        Ok(database)
+    fn _get_or_create_database(
+        &self,
+        database_path: &str,
+        config: Option<DatabaseConfig>,
+        force_reset: bool
+    ) -> Option<Arc<Database>> {
+        let mut databases_guard = self.databases.lock().unwrap();
+
+        // optionally remove the database from the map and the file system, called during a fresh indexing job
+        if force_reset {
+            println!(
+                "KuzuDatabase::get_or_create_database - Force resetting database at: {}",
+                database_path
+            );
+            databases_guard.remove(database_path);
+            if std::path::Path::new(database_path).exists() {
+                std::fs::remove_file(database_path).unwrap();
+            }
+        }
+
+        if databases_guard.contains_key(database_path) {
+            println!("Found database_instance: {:?}", databases_guard.get(database_path).unwrap());
+            return Some(databases_guard.get(database_path).unwrap().clone());
+        }
+
+        let database = if let Some(config) = config {
+            let system_config = self.fmt_kuzu_database_config(&config);
+            Database::new(database_path, system_config)
+        } else {
+            Database::new(database_path, SystemConfig::default())
+        };
+
+        if database.is_err() {
+            info!(
+                "KuzuDatabase::get_or_create_database - Failed to create database error: {:?}",
+                database.err()
+            );
+            return None;
+        } else {
+            println!(
+                "KuzuDatabase::get_or_create_database - Database created at: {}",
+                database_path
+            );
+        }
+
+        let database_arc = Arc::new(database.unwrap());
+        databases_guard.insert(database_path.to_string(), database_arc.clone());
+        // println!("databases_guard post insert: {:?}", databases_guard.keys());
+        Some(database_arc)
+    }
+
+    pub fn get_or_create_database(&self, database_path: &str, config: Option<DatabaseConfig>) -> Option<Arc<Database>> {
+        self._get_or_create_database(database_path, config, false)
+    }
+
+    pub fn force_new_database(&self, database_path: &str, config: Option<DatabaseConfig>) -> Option<Arc<Database>> {
+        self._get_or_create_database(database_path, config, true)
     }
 }
