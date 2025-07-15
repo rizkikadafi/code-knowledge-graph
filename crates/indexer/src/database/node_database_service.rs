@@ -26,7 +26,6 @@ impl<'a> NodeDatabaseService<'a> {
     pub fn new_with_transaction(database: &'a Database) -> Self {
         let query_builder = QueryBuilder::new();
         let transaction_conn = KuzuConnection::new(database).unwrap();
-        transaction_conn.start_transaction().unwrap();
         Self {
             database,
             query_builder,
@@ -34,11 +33,17 @@ impl<'a> NodeDatabaseService<'a> {
         }
     }
 
-    pub fn commit_transaction(&mut self) {
-        if let Some(ref mut conn) = self.transaction_conn {
-            conn.commit_transaction().unwrap();
-            self.transaction_conn = None;
+    pub fn transaction(
+        &mut self,
+        f: impl FnOnce(&mut NodeDatabaseService) -> Result<(), DatabaseError>,
+    ) -> Result<(), DatabaseError> {
+        if self.transaction_conn.is_none() {
+            return Err(DatabaseError::Kuzu(kuzu::Error::FailedQuery(
+                "No transaction connection available".to_string(),
+            )));
         }
+        f(self)?;
+        Ok(())
     }
 
     // HELPERS

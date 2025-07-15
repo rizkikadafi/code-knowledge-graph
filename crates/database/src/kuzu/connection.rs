@@ -82,15 +82,35 @@ impl<'a> KuzuConnection<'a> {
         Ok(())
     }
 
-    pub fn start_transaction(&self) -> Result<(), DatabaseError> {
-        let mut prepared = self.connection.prepare("BEGIN TRANSACTION;")?;
-        self.connection.execute(&mut prepared, vec![])?;
+    fn start_transaction(&self) -> Result<(), DatabaseError> {
+        let mut prepared = self
+            .connection
+            .prepare("BEGIN TRANSACTION;")
+            .expect("Failed to prepare begin transaction");
+        self.connection
+            .execute(&mut prepared, vec![])
+            .expect("Failed to begin transaction");
         Ok(())
     }
 
-    pub fn commit_transaction(&self) -> Result<(), DatabaseError> {
-        let mut prepared = self.connection.prepare("COMMIT;")?;
-        self.connection.execute(&mut prepared, vec![])?;
+    fn commit_transaction(&self) -> Result<(), DatabaseError> {
+        let mut prepared = self
+            .connection
+            .prepare("COMMIT;")
+            .expect("Failed to prepare commit transaction");
+        self.connection
+            .execute(&mut prepared, vec![])
+            .expect("Failed to commit transaction");
+        Ok(())
+    }
+
+    pub fn transaction(
+        &mut self,
+        f: impl FnOnce(&mut KuzuConnection) -> Result<(), DatabaseError>,
+    ) -> Result<(), DatabaseError> {
+        self.start_transaction()?;
+        f(self)?;
+        self.commit_transaction()?;
         Ok(())
     }
 

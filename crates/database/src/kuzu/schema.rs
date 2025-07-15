@@ -88,7 +88,7 @@ impl<'a> SchemaManager<'a> {
         Self { database }
     }
 
-    /// Initialize the complete schema for the knowledge graph
+    /// Initialize the complete schema for the knowledge graph, including creating node and relationship tables
     pub fn initialize_schema(&self) -> Result<(), DatabaseError> {
         info!("Initializing knowledge graph schema...");
 
@@ -97,16 +97,13 @@ impl<'a> SchemaManager<'a> {
             return Ok(());
         }
 
-        let connection = get_connection(self.database);
-        connection.start_transaction()?;
-
-        // Create node tables
-        self.create_node_tables(&connection)?;
-
-        // Create relationship tables
-        self.create_relationship_tables(&connection)?;
-
-        connection.commit_transaction()?;
+        get_connection(self.database).transaction(|conn| {
+            self.create_node_tables(conn)
+                .expect("Failed to create node tables");
+            self.create_relationship_tables(conn)
+                .expect("Failed to create relationship tables");
+            Ok(())
+        })?;
 
         info!("Knowledge graph schema initialized successfully");
         Ok(())
@@ -428,29 +425,28 @@ impl<'a> SchemaManager<'a> {
         Ok(())
     }
 
+    // Import nodes and relationships in a single transaction
     fn import_nodes_and_relationships(
         &self,
         parquet_dir: &str,
         mode: SchemaManagerImportMode,
     ) -> Result<(), DatabaseError> {
-        // Import node data
-        let connection = get_connection(self.database);
-        connection.start_transaction()?;
-        self.import_nodes(&connection, parquet_dir)?;
-
-        // Import relationship data (try consolidated format first, fall back to legacy)
-        match self.import_consolidated_relationships(&connection, parquet_dir, mode) {
-            Ok(_) => {
-                info!("Successfully imported consolidated relationships");
-            }
-            Err(e) => {
-                warn!("Failed to import consolidated relationships: {}", e);
-                // For now, we'll continue and let the caller decide how to handle this
-                // In the future, you might want to try legacy format or return the error
-                return Err(e);
-            }
-        }
-        connection.commit_transaction()?;
+        get_connection(self.database)
+            .transaction(|conn| {
+                self.import_nodes(conn, parquet_dir)
+                    .expect("Failed to import nodes");
+                match self.import_relationships(conn, parquet_dir, mode) {
+                    Ok(_) => {
+                        info!("Successfully imported consolidated relationships");
+                        Ok(())
+                    }
+                    Err(e) => {
+                        warn!("Failed to import consolidated relationships: {}", e);
+                        Err(e)
+                    }
+                }
+            })
+            .expect("Failed to import nodes and relationships");
         Ok(())
     }
 
@@ -484,7 +480,7 @@ impl<'a> SchemaManager<'a> {
     }
 
     /// Import consolidated relationship data from Parquet files
-    fn import_consolidated_relationships(
+    fn import_relationships(
         &self,
         transaction_conn: &KuzuConnection,
         parquet_dir: &str,

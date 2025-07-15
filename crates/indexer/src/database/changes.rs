@@ -93,34 +93,6 @@ impl<'a> KuzuChanges<'a> {
             .map_err(|e| format!("Writing failed: {e}"))
             .expect("Failed to write graph data");
 
-        // Delete the nodes for changed files and directories from the database
-        let changed_files = self
-            .file_changes
-            .get_rel_paths(FileChangesPathType::ChangedFiles, &self.repo_path);
-
-        let _ = self.node_database_service.delete_by(
-            KuzuNodeType::DefinitionNode,
-            "primary_file_path",
-            &changed_files,
-        );
-
-        let _ =
-            self.node_database_service
-                .delete_by(KuzuNodeType::FileNode, "path", &changed_files);
-
-        // Delete the nodes for deleted files from the database
-        let changed_dirs = self
-            .file_changes
-            .get_rel_paths(FileChangesPathType::ChangedDirs, &self.repo_path);
-
-        let _ = self.node_database_service.delete_by(
-            KuzuNodeType::DirectoryNode,
-            "path",
-            &changed_dirs,
-        );
-
-        self.node_database_service.commit_transaction();
-
         // Import the new nodes from Parquet files
         let schema_manager = SchemaManager::new(self.database);
 
@@ -177,7 +149,6 @@ impl<'a> KuzuChanges<'a> {
 
     fn apply_destructive_changes(&mut self) {
         // Find removed definitions (exist in kuzu but not in new)
-
         let changed_def_nodes = self.find_nodes::<DefinitionNodeFromKuzu>(
             FileChangesPathType::ChangedFiles,
             KuzuNodeType::DefinitionNode,
@@ -200,11 +171,6 @@ impl<'a> KuzuChanges<'a> {
             .iter()
             .map(|def| def.id)
             .collect::<Vec<_>>();
-        let _ = self.node_database_service.delete_by(
-            KuzuNodeType::DefinitionNode,
-            "id",
-            &deleted_def_ids,
-        );
 
         // Find removed files (exist in kuzu but not in new)
         let deleted_files = self.find_nodes::<FileNodeFromKuzu>(
@@ -212,11 +178,7 @@ impl<'a> KuzuChanges<'a> {
             KuzuNodeType::FileNode,
         );
 
-        // Remove deleted files (and their relationships)
         let deleted_file_ids = deleted_files.iter().map(|file| file.id).collect::<Vec<_>>();
-        let _ =
-            self.node_database_service
-                .delete_by(KuzuNodeType::FileNode, "id", &deleted_file_ids);
 
         // Find removed directories (exist in kuzu but not in new)
         let deleted_dirs = self.find_nodes::<DirectoryNodeFromKuzu>(
@@ -224,12 +186,36 @@ impl<'a> KuzuChanges<'a> {
             KuzuNodeType::DirectoryNode,
         );
 
-        // Remove deleted directories (and their relationships)
         let deleted_dir_ids = deleted_dirs.iter().map(|dir| dir.id).collect::<Vec<_>>();
-        let _ = self.node_database_service.delete_by(
-            KuzuNodeType::DirectoryNode,
-            "id",
-            &deleted_dir_ids,
-        );
+
+        let changed_files = self
+            .file_changes
+            .get_rel_paths(FileChangesPathType::ChangedFiles, &self.repo_path);
+
+        // Delete the nodes for deleted files from the database
+        let changed_dirs = self
+            .file_changes
+            .get_rel_paths(FileChangesPathType::ChangedDirs, &self.repo_path);
+
+        self.node_database_service
+            .transaction(|service| {
+                // Remove deleted definitions (and their relationships)
+                let _ = service.delete_by(KuzuNodeType::DefinitionNode, "id", &deleted_def_ids);
+                // Remove deleted files (and their relationships)
+                let _ = service.delete_by(KuzuNodeType::FileNode, "id", &deleted_file_ids);
+                // Remove deleted directories (and their relationships)
+                let _ = service.delete_by(KuzuNodeType::DirectoryNode, "id", &deleted_dir_ids);
+
+                // Delete the nodes for changed files and directories from the database
+                let _ = service.delete_by(
+                    KuzuNodeType::DefinitionNode,
+                    "primary_file_path",
+                    &changed_files,
+                );
+                let _ = service.delete_by(KuzuNodeType::FileNode, "path", &changed_files);
+                let _ = service.delete_by(KuzuNodeType::DirectoryNode, "path", &changed_dirs);
+                Ok(())
+            })
+            .expect("Failed to apply destructive changes");
     }
 }
