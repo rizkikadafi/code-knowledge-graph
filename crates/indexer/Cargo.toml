@@ -28,7 +28,7 @@ event-bus = { path = "../event-bus" }
 chrono = { workspace = true }
 database = { path = "../database" }
 tempfile = { workspace = true }
-walkdir = "2"
+ignore = { workspace = true }
 
 [dev-dependencies]
 miette = { workspace = true }

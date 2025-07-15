@@ -4,8 +4,9 @@ use std::path::PathBuf;
 use crate::indexer::IndexingConfig;
 use crate::parsing::changes::FileChanges;
 use crate::project::file_info::FileInfo;
+use ignore::WalkBuilder;
 use parser_core::parser::get_supported_extensions;
-use walkdir::WalkDir;
+use std::sync::{Arc, Mutex};
 
 // File source implementations to support different deployment scenarios:
 //
@@ -54,16 +55,36 @@ impl PathFileSource {
             .map(|ext| ext.to_string())
             .collect();
 
-        let files = WalkDir::new(path)
-            .into_iter()
-            .filter_map(|entry| entry.ok()) // Handle errors by filtering them out
-            .filter(|entry| entry.file_type().is_file()) // Only files, not directories
-            .map(|entry| entry.path().to_path_buf()) // Convert to PathBuf
-            .map(FileInfo::from_path)
-            .filter(|entry| should_process_file_info(entry, &supported_extensions))
-            .collect();
+        // Use ignore::WalkBuilder to recursively traverse files in path. Write an example here
+        // to convert the files into vector
+        let files = Arc::new(Mutex::new(Vec::new()));
 
-        Self::new(files)
+        WalkBuilder::new(&path)
+            .hidden(false)
+            .git_ignore(false)
+            .git_global(false)
+            .git_exclude(false)
+            .ignore(false)
+            .parents(false)
+            .build_parallel()
+            .run(|| {
+                let files: Arc<Mutex<Vec<FileInfo>>> = Arc::clone(&files);
+                let supported_extensions = supported_extensions.clone();
+
+                Box::new(move |result| {
+                    if let Ok(entry) = result {
+                        if entry.file_type().map(|ft| ft.is_file()).unwrap_or(false) {
+                            let file_info = FileInfo::from_path(entry.path().to_path_buf());
+                            if should_process_file_info(&file_info, &supported_extensions) {
+                                files.lock().unwrap().push(file_info);
+                            }
+                        }
+                    }
+                    ignore::WalkState::Continue
+                })
+            });
+
+        Self::new(files.lock().unwrap().clone())
     }
 }
 

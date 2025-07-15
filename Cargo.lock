@@ -2296,6 +2296,7 @@ dependencies = [
  "database",
  "event-bus",
  "gitalisk-core",
+ "ignore",
  "kuzu",
  "log",
  "miette",
