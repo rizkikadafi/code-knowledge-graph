@@ -1,10 +1,10 @@
 use crate::database::node_database_service::NodeDatabaseService;
+use crate::deployed::executor::ServerIndexingExecutor;
 use crate::execution::config::IndexingConfigBuilder;
 use crate::indexer::{IndexingConfig, RepositoryIndexer};
 use crate::parsing::changes::FileChanges;
 use crate::project::file_info::FileInfo;
 use crate::project::source::{GitaliskFileSource, PathFileSource};
-use crate::deployed::executor::ServerIndexingExecutor;
 use database::graph::{RelationshipType, RelationshipTypeMapping};
 use database::kuzu::config::DatabaseConfig;
 use database::kuzu::connection::KuzuConnection;

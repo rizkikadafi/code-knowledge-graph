@@ -1,5 +1,5 @@
-use indexer::execution::config::IndexingConfigBuilder;
 use indexer::deployed::executor::ServerIndexingExecutor;
+use indexer::execution::config::IndexingConfigBuilder;
 use std::ffi::CStr;
 use std::os::raw::{c_char, c_ushort};
 use std::path::PathBuf;
