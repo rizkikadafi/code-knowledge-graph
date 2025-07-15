@@ -1,5 +1,5 @@
 use crate::database::node_database_service::NodeDatabaseService;
-use crate::deployed::executor::ServerIndexingExecutor;
+use crate::deployed::executor::DeployedIndexingExecutor;
 use crate::execution::config::IndexingConfigBuilder;
 use crate::indexer::{IndexingConfig, RepositoryIndexer};
 use crate::parsing::changes::FileChanges;
@@ -1625,7 +1625,7 @@ fn test_server_side_repository_processing() {
 
     let config = IndexingConfigBuilder::build(0); // Number of CPU Cores will be used instead
     let server_indexer =
-        ServerIndexingExecutor::new(repository_path, database_path, parquet_path, config);
+        DeployedIndexingExecutor::new(repository_path, database_path, parquet_path, config);
     let result = server_indexer
         .execute()
         .expect("Failed to process repository");

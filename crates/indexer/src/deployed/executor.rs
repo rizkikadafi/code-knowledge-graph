@@ -4,14 +4,22 @@ use anyhow::Result;
 use database::kuzu::database::KuzuDatabase;
 use std::path::PathBuf;
 
-pub struct ServerIndexingExecutor {
+pub struct DeployedIndexingExecutor {
     repository_path: PathBuf,
     database_path: PathBuf,
     parquet_path: PathBuf,
     config: IndexingConfig,
 }
 
-impl ServerIndexingExecutor {
+/// This is the executor for the deployed version of the indexer,
+/// which is a statically linked binary to the GitLab Mesh (formerly GitLab Zoekt Indexer)
+/// Golang binary that is used to index repositories alongside GitLab Rails.
+/// See the design document for more details:
+/// https://handbook.gitlab.com/handbook/engineering/architecture/design-documents/knowledge_graph/
+///
+/// The Golang Binary uses the `indexer-c-bindings` crate to interface with the Rust code.
+/// See the Golang module (UPDATE ME) for the related code.
+impl DeployedIndexingExecutor {
     pub fn new(
         repository_path: PathBuf,
         database_path: PathBuf,

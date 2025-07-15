@@ -1,4 +1,4 @@
-use indexer::deployed::executor::ServerIndexingExecutor;
+use indexer::deployed::executor::DeployedIndexingExecutor;
 use indexer::execution::config::IndexingConfigBuilder;
 use std::ffi::CStr;
 use std::os::raw::{c_char, c_ushort};
@@ -30,7 +30,7 @@ pub extern "C" fn execute_repository_full_indexing(
     let config = IndexingConfigBuilder::build(threads); // Number of CPU Cores will be used instead
 
     let server_indexer =
-        ServerIndexingExecutor::new(repository_path, database_path, parquet_path, config);
+        DeployedIndexingExecutor::new(repository_path, database_path, parquet_path, config);
     let result = server_indexer.execute();
     result.map_or(1, |_| 0)
 }
