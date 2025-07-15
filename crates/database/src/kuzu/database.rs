@@ -69,8 +69,7 @@ impl KuzuDatabase {
         // optionally remove the database from the map and the file system, called during a fresh indexing job
         if force_reset {
             println!(
-                "KuzuDatabase::get_or_create_database - Force resetting database at: {}",
-                database_path
+                "KuzuDatabase::get_or_create_database - Force resetting database at: {database_path}"
             );
             databases_guard.remove(database_path);
             if std::path::Path::new(database_path).exists() {
@@ -101,8 +100,7 @@ impl KuzuDatabase {
             return None;
         } else {
             println!(
-                "KuzuDatabase::get_or_create_database - Database created at: {}",
-                database_path
+                "KuzuDatabase::get_or_create_database - Database created at: {database_path}"
             );
         }
 

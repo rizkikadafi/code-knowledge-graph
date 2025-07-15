@@ -469,7 +469,7 @@ impl RepositoryIndexer {
         if database_instance.is_none() {
             return Err(format!("Failed to create database: {database_path}."));
         } else {
-            println!("Found database_instance: {:?}", database_instance);
+            println!("Found database_instance: {database_instance:?}");
         }
         let database_instance = database_instance.unwrap();
 
