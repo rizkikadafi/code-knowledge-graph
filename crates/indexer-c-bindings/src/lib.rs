@@ -20,12 +20,14 @@ pub extern "C" fn execute_repository_full_indexing(
     repository_path: *const c_char,
     database_path: *const c_char,
     parquet_path: *const c_char,
+    threads: c_ushort,
 ) -> c_ushort {
     let repository_path = safe_c_char_to_pathbuf(repository_path).expect("Invalid repository path");
     let database_path = safe_c_char_to_pathbuf(database_path).expect("Invalid database path");
     let parquet_path = safe_c_char_to_pathbuf(parquet_path).expect("Invalid parquet path");
 
-    let config = IndexingConfigBuilder::build(0); // Number of CPU Cores will be used instead
+    let threads: usize = usize::try_from(threads).unwrap();
+    let config = IndexingConfigBuilder::build(threads); // Number of CPU Cores will be used instead
 
     let server_indexer =
         ServerIndexingExecutor::new(repository_path, database_path, parquet_path, config);
