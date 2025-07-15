@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-// use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use kuzu::{Database, SystemConfig};
@@ -7,7 +6,6 @@ use kuzu::{Database, SystemConfig};
 use tracing::info;
 
 use crate::kuzu::config::DatabaseConfig;
-// use crate::kuzu::types::DatabaseError;
 
 pub struct KuzuQueryResult {
     pub column_names: Vec<String>,
@@ -68,7 +66,7 @@ impl KuzuDatabase {
 
         // optionally remove the database from the map and the file system, called during a fresh indexing job
         if force_reset {
-            println!(
+            info!(
                 "KuzuDatabase::get_or_create_database - Force resetting database at: {database_path}"
             );
             databases_guard.remove(database_path);
@@ -78,7 +76,7 @@ impl KuzuDatabase {
         }
 
         if databases_guard.contains_key(database_path) {
-            println!(
+            info!(
                 "Found database_instance: {:?}",
                 databases_guard.get(database_path).unwrap()
             );
@@ -99,9 +97,7 @@ impl KuzuDatabase {
             );
             return None;
         } else {
-            println!(
-                "KuzuDatabase::get_or_create_database - Database created at: {database_path}"
-            );
+            info!("KuzuDatabase::get_or_create_database - Database created at: {database_path}");
         }
 
         let database_arc = Arc::new(database.unwrap());
