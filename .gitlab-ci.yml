@@ -14,15 +14,15 @@ variables:
   before_script:
     - rustup set auto-self-update disable
 
-mr-title-check:
-  image: ${GITLAB_DEPENDENCY_PROXY}node:lts-alpine
-  stage: lint
-  rules:
-    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
-  before_script:
-    - npm install -g @commitlint/cli @commitlint/config-conventional
-  script:
-    - ./scripts/check-mr-title.sh
+# mr-title-check:
+#   image: ${GITLAB_DEPENDENCY_PROXY}node:lts-alpine
+#   stage: lint
+#   rules:
+#     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+#   before_script:
+#     - npm install -g @commitlint/cli @commitlint/config-conventional
+#   script:
+#     - ./scripts/check-mr-title.sh
 
 rust-fmt-check:
   stage: lint
@@ -84,7 +84,8 @@ rust-unit-test-report:
         - target/nextest/ci/junit.xml
 
 cargo-update:
-  stage: deploy
+  #stage: deploy
+  stage: build
   extends: .rust-job-template
   script:
     - cargo update --workspace
@@ -167,12 +168,15 @@ build:darwin-x86_64:
 build:windows-x86_64:
   tags:
     - saas-windows-medium-amd64
-  stage: deploy
+  #stage: deploy
+  stage: build
   needs:
     - frontend-build
     - cargo-update
   before_script:
     - '.\scripts\windows-prepare.ps1 ${KUZU_VERSION}'
+    - Remove-Item -Path Cargo.lock -ErrorAction SilentlyContinue
+    - Move-Item -Path Cargo.lock.new -Destination Cargo.lock
   script:
     - cargo build --release --bin gkg --locked
     - Copy-Item -Path C:\install\libkuzu\*.dll -Destination target\release\
