@@ -4,7 +4,7 @@ use crate::indexer::{IndexingConfig, RepositoryIndexer};
 use crate::parsing::changes::FileChanges;
 use crate::project::file_info::FileInfo;
 use crate::project::source::{GitaliskFileSource, PathFileSource};
-use crate::server::ServerIndexingExecutor;
+use crate::deployed::executor::ServerIndexingExecutor;
 use database::graph::{RelationshipType, RelationshipTypeMapping};
 use database::kuzu::config::DatabaseConfig;
 use database::kuzu::connection::KuzuConnection;
