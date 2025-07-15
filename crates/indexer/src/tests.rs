@@ -1636,8 +1636,6 @@ fn test_server_side_repository_processing() {
     );
 
     result.graph_data.expect("Should have graph data");
-
-    println!("✅ All verification checks passed!");
 }
 
 #[test]

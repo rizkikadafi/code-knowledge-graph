@@ -55,8 +55,6 @@ impl PathFileSource {
             .map(|ext| ext.to_string())
             .collect();
 
-        // Use ignore::WalkBuilder to recursively traverse files in path. Write an example here
-        // to convert the files into vector
         let files = Arc::new(Mutex::new(Vec::new()));
 
         WalkBuilder::new(&path)
