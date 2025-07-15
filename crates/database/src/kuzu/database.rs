@@ -62,7 +62,7 @@ impl KuzuDatabase {
         &self,
         database_path: &str,
         config: Option<DatabaseConfig>,
-        force_reset: bool
+        force_reset: bool,
     ) -> Option<Arc<Database>> {
         let mut databases_guard = self.databases.lock().unwrap();
 
@@ -79,7 +79,10 @@ impl KuzuDatabase {
         }
 
         if databases_guard.contains_key(database_path) {
-            println!("Found database_instance: {:?}", databases_guard.get(database_path).unwrap());
+            println!(
+                "Found database_instance: {:?}",
+                databases_guard.get(database_path).unwrap()
+            );
             return Some(databases_guard.get(database_path).unwrap().clone());
         }
 
@@ -109,11 +112,19 @@ impl KuzuDatabase {
         Some(database_arc)
     }
 
-    pub fn get_or_create_database(&self, database_path: &str, config: Option<DatabaseConfig>) -> Option<Arc<Database>> {
+    pub fn get_or_create_database(
+        &self,
+        database_path: &str,
+        config: Option<DatabaseConfig>,
+    ) -> Option<Arc<Database>> {
         self._get_or_create_database(database_path, config, false)
     }
 
-    pub fn force_new_database(&self, database_path: &str, config: Option<DatabaseConfig>) -> Option<Arc<Database>> {
+    pub fn force_new_database(
+        &self,
+        database_path: &str,
+        config: Option<DatabaseConfig>,
+    ) -> Option<Arc<Database>> {
         self._get_or_create_database(database_path, config, true)
     }
 }

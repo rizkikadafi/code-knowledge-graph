@@ -390,7 +390,12 @@ fn setup_reindexing_pipeline(
     // Create output directory for this test
     let output_dir = temp_dir.path().join("output");
     let output_path = output_dir.to_str().unwrap();
-    let database_path: String = temp_dir.path().join("db.kuzu").to_str().unwrap().to_string();
+    let database_path: String = temp_dir
+        .path()
+        .join("db.kuzu")
+        .to_str()
+        .unwrap()
+        .to_string();
 
     // Run the full processing pipeline (to index the repo once)
     let indexing_result = indexer
