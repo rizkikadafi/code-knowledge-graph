@@ -167,25 +167,22 @@ build:darwin-x86_64:
 build:windows-x86_64:
   tags:
     - saas-windows-medium-amd64
-  stage: deploy
-  #stage: build
+  stage: build
   needs:
     - frontend-build
-  #  - cargo-update
+    - cargo-update
   before_script:
     - '.\scripts\windows-prepare.ps1 ${KUZU_VERSION}'
   script:
-    - cargo build --release --bin gkg # --locked
+    - cargo build --release --bin gkg --locked
     - Copy-Item -Path C:\install\libkuzu\*.dll -Destination target\release\
     - tar -czvf gkg-windows-x86_64.tar.gz -C target/release gkg.exe *.dll
   artifacts:
     paths:
       - ./gkg-windows-x86_64.tar.gz
     expire_in: 7 days
-  #rules:
-  #  - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   rules:
-    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   timeout: 2h
 
 publish-release::manual:
