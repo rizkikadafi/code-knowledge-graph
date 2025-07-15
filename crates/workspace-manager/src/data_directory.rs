@@ -149,7 +149,6 @@ impl DataDirectory {
             log::debug!("Created project directory: {}", project_dir.display());
         }
 
-
         let parquet_dir = self.project_parquet_directory(workspace_folder_name, project_name);
         if !parquet_dir.exists() {
             std::fs::create_dir_all(&parquet_dir).map_err(|_| {
