@@ -241,7 +241,7 @@ impl<'a> KuzuChanges<'a> {
 
         KuzuChangesIds {
             deleted_definition_ids: deleted_def_ids,
-            deleted_file_ids: deleted_file_ids,
+            deleted_file_ids,
             deleted_directory_ids: deleted_dir_ids,
             changed_file_paths: changed_files,
             changed_dir_paths: changed_dirs,
