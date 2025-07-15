@@ -76,16 +76,16 @@ pub enum SchemaManagerImportMode {
     Reindexing,
 }
 
-fn get_connection(database: &Database) -> KuzuConnection {
-    match KuzuConnection::new(database) {
-        Ok(connection) => connection,
-        Err(e) => panic!("Failed to create database connection: {e}"),
-    }
-}
-
 impl<'a> SchemaManager<'a> {
     pub fn new(database: &'a Database) -> Self {
         Self { database }
+    }
+
+    fn get_connection(&self) -> KuzuConnection {
+        match KuzuConnection::new(self.database) {
+            Ok(connection) => connection,
+            Err(e) => panic!("Failed to create database connection: {e}"),
+        }
     }
 
     /// Initialize the complete schema for the knowledge graph, including creating node and relationship tables
@@ -97,7 +97,7 @@ impl<'a> SchemaManager<'a> {
             return Ok(());
         }
 
-        get_connection(self.database).transaction(|conn| {
+        self.get_connection().transaction(|conn| {
             self.create_node_tables(conn)
                 .expect("Failed to create node tables");
             self.create_relationship_tables(conn)
@@ -111,7 +111,7 @@ impl<'a> SchemaManager<'a> {
 
     /// Check if the schema already exists by looking for key tables
     fn schema_exists(&self) -> Result<bool, DatabaseError> {
-        let connection = get_connection(self.database);
+        let connection = self.get_connection();
         let required_tables = vec!["DirectoryNode", "FileNode", "DefinitionNode"];
 
         for table in required_tables {
@@ -401,12 +401,8 @@ impl<'a> SchemaManager<'a> {
         Ok(())
     }
 
-    /// Import graph data from Parquet files with support for both consolidated and legacy formats
-    pub fn import_graph_data(
-        &self,
-        parquet_dir: &str,
-        mode: SchemaManagerImportMode,
-    ) -> Result<(), DatabaseError> {
+    // Verify that the parquet directory exists and is valid, and log the import
+    fn _init_import_graph_data(&self, parquet_dir: &str) -> Result<(), DatabaseError> {
         info!(
             "Importing graph data from Parquet files in: {}",
             parquet_dir
@@ -420,7 +416,30 @@ impl<'a> SchemaManager<'a> {
             )));
         }
 
-        self.import_nodes_and_relationships(parquet_dir, mode)?;
+        Ok(())
+    }
+
+    /// Import graph data from Parquet files with support for both consolidated and legacy formats
+    pub fn import_graph_data(
+        &self,
+        parquet_dir: &str,
+        mode: SchemaManagerImportMode,
+    ) -> Result<(), DatabaseError> {
+        self._init_import_graph_data(parquet_dir)?;
+        self.import_nodes_and_relationships(parquet_dir, mode, None)?;
+        info!("Successfully imported graph data from Parquet files");
+        Ok(())
+    }
+
+    // Import graph data with an existing connection, this is used for re-indexing and is for preserving transaction guarantees
+    pub fn import_graph_data_with_existing_connection(
+        &self,
+        parquet_dir: &str,
+        mode: SchemaManagerImportMode,
+        existing_connection: &mut KuzuConnection,
+    ) -> Result<(), DatabaseError> {
+        self._init_import_graph_data(parquet_dir)?;
+        self.import_nodes_and_relationships(parquet_dir, mode, Some(existing_connection))?;
         info!("Successfully imported graph data from Parquet files");
         Ok(())
     }
@@ -430,23 +449,20 @@ impl<'a> SchemaManager<'a> {
         &self,
         parquet_dir: &str,
         mode: SchemaManagerImportMode,
+        existing_connection: Option<&mut KuzuConnection>,
     ) -> Result<(), DatabaseError> {
-        get_connection(self.database)
-            .transaction(|conn| {
+        if let Some(connection) = existing_connection {
+            self.import_nodes(connection, parquet_dir)?;
+            self.import_relationships(connection, parquet_dir, mode)?;
+        } else {
+            self.get_connection().transaction(|conn| {
                 self.import_nodes(conn, parquet_dir)
                     .expect("Failed to import nodes");
-                match self.import_relationships(conn, parquet_dir, mode) {
-                    Ok(_) => {
-                        info!("Successfully imported consolidated relationships");
-                        Ok(())
-                    }
-                    Err(e) => {
-                        warn!("Failed to import consolidated relationships: {}", e);
-                        Err(e)
-                    }
-                }
-            })
-            .expect("Failed to import nodes and relationships");
+                self.import_relationships(conn, parquet_dir, mode)
+                    .expect("Failed to import relationships");
+                Ok(())
+            })?;
+        }
         Ok(())
     }
 
@@ -581,7 +597,7 @@ impl<'a> SchemaManager<'a> {
 
     /// Get schema statistics
     pub fn get_schema_stats(&self) -> Result<SchemaStats, DatabaseError> {
-        let connection = get_connection(self.database);
+        let connection = self.get_connection();
         let db_stats = connection.get_database_stats()?;
         let table_names = connection.get_table_names()?;
 

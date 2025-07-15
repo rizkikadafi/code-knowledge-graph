@@ -10,7 +10,7 @@ use std::collections::HashMap;
 pub struct NodeDatabaseService<'a> {
     database: &'a Database,
     query_builder: QueryBuilder,
-    transaction_conn: Option<KuzuConnection<'a>>,
+    pub transaction_conn: Option<KuzuConnection<'a>>,
 }
 
 impl<'a> NodeDatabaseService<'a> {
