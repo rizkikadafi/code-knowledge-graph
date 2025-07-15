@@ -164,7 +164,7 @@ build:darwin-x86_64:
   variables:
     ARCH: x86_64
 
-build:windows-x86_64:dynamic:
+build:windows-x86_64:
   tags:
     - saas-windows-medium-amd64
   #stage: deploy
