@@ -167,7 +167,7 @@ build:darwin-x86_64:
 build:windows-x86_64:
   tags:
     - saas-windows-medium-amd64
-  stage: build
+  stage: deploy
   needs:
     - frontend-build
     - cargo-update
