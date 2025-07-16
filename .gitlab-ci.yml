@@ -124,9 +124,7 @@ cargo-update:
   tags:
     - saas-macos-medium-m1
   stage: deploy
-  needs:
-    - frontend-build
-    - cargo-update
+  needs: []
   #before_script:
   #  - rm -f Cargo.lock
   #  - mv Cargo.lock.new Cargo.lock
@@ -160,7 +158,6 @@ build:linux-x86_64-gnu:
 build:darwin-aarch64:
   extends: .darwin-build-template
   stage: build
-  needs: []
   variables:
     ARCH: aarch64
   when: manual
