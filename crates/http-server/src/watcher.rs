@@ -18,15 +18,18 @@ use crate::queue::JobDispatcher;
 use crate::queue::job::{Job, JobPriority};
 use workspace_manager::WorkspaceManager;
 
+const IGNORE_FILTER_TIMEOUT: Duration = Duration::from_secs(30);
 const WATCHER_SPAWN_INTERVAL: Duration = Duration::from_millis(200);
 const DEBOUNCE_DURATION: Duration = Duration::from_millis(3000);
 const MAX_EVENTS_PER_DEBOUNCE_WINDOW: usize = 8192;
 const EXCLUDED_SUBDIRECTORIES: &[&str] = &[".git", ".idea", ".vscode"];
 
 pub struct Watcher {
+    // Used to list all projects and their paths
     pub workspace_manager: Arc<WorkspaceManager>,
     // Set of watched workspace folders for which we have a watcher active
     pub watched_workspace_folders: Arc<Mutex<HashSet<PathBuf>>>,
+    // Used to trigger reindexing jobs
     pub job_dispatcher: Arc<JobDispatcher>,
     // Map of workspace path to its events, grouped by debounce windows
     workspace_events: Arc<Mutex<HashMap<PathBuf, Vec<Vec<PathBuf>>>>>,
@@ -69,7 +72,6 @@ impl Watcher {
         watcher
     }
 
-    // TODO: another bug where we have to CTRL+C for the actual job to be dispatched.
     async fn process_events(
         mut rx: mpsc::Receiver<(PathBuf, Vec<PathBuf>)>,
         job_dispatcher: Arc<JobDispatcher>,
@@ -188,22 +190,31 @@ impl Watcher {
         });
     }
 
-    async fn start_workspace_watcher(&self, workspace_path: &Path) {
+    async fn resolve_ignore_filter(
+        workspace_path: &Path,
+    ) -> Result<IgnoreFilterer, Box<dyn std::error::Error>> {
         // Move git config reading to blocking context to avoid Rc<gix_config::file::Metadata> Send issues
         // Note: This is due to the fact that the ignore_files crate uses gix_config::file::Metadata which is not Send
         let workspace_path_clone = workspace_path.to_path_buf();
-        let ignore_filter_result = tokio::task::spawn_blocking(move || {
-            let rt = tokio::runtime::Handle::current();
-            rt.block_on(async {
-                let args = IgnoreFilesFromOriginArgs::from(workspace_path_clone.as_path());
-                let (files, _errors) = ignore_files::from_origin(args).await;
-                IgnoreFilter::new(&workspace_path_clone, &files[..]).await
-            })
-        })
-        .await;
+        let ignore_filter = tokio::time::timeout(
+            IGNORE_FILTER_TIMEOUT,
+            tokio::task::spawn_blocking(move || {
+                let rt = tokio::runtime::Handle::current();
+                rt.block_on(async {
+                    let args = IgnoreFilesFromOriginArgs::from(workspace_path_clone.as_path());
+                    let (files, _errors) = ignore_files::from_origin(args).await;
+                    IgnoreFilter::new(&workspace_path_clone, &files[..]).await
+                })
+            }),
+        )
+        .await
+        .map_err(|_| "Timeout resolving ignore filter")?
+        .expect("Failed to resolve ignore filter")?;
+        Ok(IgnoreFilterer(ignore_filter))
+    }
 
-        if let Ok(Ok(ignore_filter)) = ignore_filter_result {
-            let ignore_filterer = IgnoreFilterer(ignore_filter);
+    async fn start_workspace_watcher(&self, workspace_path: &Path) {
+        if let Ok(ignore_filterer) = Self::resolve_ignore_filter(workspace_path).await {
             let workspace_path_clone = workspace_path.to_path_buf();
             let events_map = self.workspace_events.clone();
             let windows_map = self.debounce_windows.clone();
@@ -341,10 +352,6 @@ impl Drop for Watcher {
         if let Ok(mut watched_folders) = self.watched_workspace_folders.lock() {
             watched_folders.clear();
         }
-
-        // Close the event channel by dropping the sender
-        // This will cause the receiver loop to exit
-        // drop(self.event_sender.clone());
 
         info!("Watcher cleanup complete");
     }
