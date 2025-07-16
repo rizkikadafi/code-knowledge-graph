@@ -62,8 +62,7 @@ impl Watcher {
             cancellation_token,
         };
 
-        let runtime = tokio::runtime::Handle::current();
-        runtime.spawn(async move {
+        watcher.runtime.spawn(async move {
             Self::process_events(rx, job_dispatcher_clone).await;
         });
 
