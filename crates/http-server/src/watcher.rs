@@ -15,7 +15,7 @@ use watchexec_filterer_ignore::IgnoreFilterer;
 // use watchexec_signals;
 
 use crate::queue::JobDispatcher;
-use crate::queue::job::{Job, JobPriority};
+use crate::queue::job::{Job, JobPriority, JobType};
 use workspace_manager::WorkspaceManager;
 
 const IGNORE_FILTER_TIMEOUT: Duration = Duration::from_secs(30);
@@ -23,6 +23,7 @@ const WATCHER_SPAWN_INTERVAL: Duration = Duration::from_millis(200);
 const DEBOUNCE_DURATION: Duration = Duration::from_millis(3000);
 const MAX_EVENTS_PER_DEBOUNCE_WINDOW: usize = 8192;
 const EXCLUDED_SUBDIRECTORIES: &[&str] = &[".git", ".idea", ".vscode"];
+const PERIODIC_REINDEX_INTERVAL: Duration = Duration::from_secs(600); // 10 minutes
 
 pub struct Watcher {
     // Used to list all projects and their paths
@@ -188,6 +189,48 @@ impl Watcher {
         self.runtime.spawn(async move {
             Self::monitor_workspace_folders(watcher_clone).await;
         });
+
+        // Start periodic reindexing thread
+        let watcher_clone = Arc::clone(&self);
+        self.runtime.spawn(async move {
+            Self::periodic_force_index(watcher_clone).await;
+        });
+    }
+
+    async fn periodic_force_index(watcher: Arc<Watcher>) {
+        loop {
+            tokio::select! {
+                _ = tokio::time::sleep(PERIODIC_REINDEX_INTERVAL) => {
+                    let project_paths = watcher.workspace_manager.list_all_projects();
+                    
+                    for project in project_paths {
+                        let job = Job::IndexWorkspaceFolder {
+                            workspace_folder_path: project.project_path.clone(),
+                            priority: JobPriority::High,
+                        };
+
+                        // cancel any existing reindexing jobs for this project
+                        if job.job_type_as_enum() == JobType::IndexWorkspaceFolder {
+                            let reindexing_job_type = JobType::ReindexWorkspaceFolderWithWatchedFiles.as_str();
+                            if let Err(e) = watcher.job_dispatcher.cancel_existing_jobs_of_type(&project.project_path, reindexing_job_type)
+                                .await {
+                                    error!("Failed to cancel existing reindexing jobs for {}: {}", project.project_path, e);
+                                }
+                        }
+                        
+                        if let Err(e) = watcher.job_dispatcher.dispatch(job).await {
+                            error!("Failed to dispatch periodic reindex job for {}: {}", project.project_path, e);
+                        } else {
+                            info!("Dispatched periodic reindex job for {}", project.project_path);
+                        }
+                    }
+                }
+                _ = watcher.cancellation_token.cancelled() => {
+                    info!("Periodic reindexing cancelled");
+                    break;
+                }
+            }
+        }
     }
 
     async fn resolve_ignore_filter(
