@@ -35,7 +35,7 @@ pub struct Watcher {
     debounce_windows: Arc<Mutex<HashMap<PathBuf, Instant>>>,
     // Track the task handles for each workspace watcher so we can stop them
     watcher_handles: Arc<Mutex<HashMap<PathBuf, JoinHandle<()>>>>,
-    event_sender: mpsc::Sender<(PathBuf, Vec<Event>)>
+    event_sender: mpsc::Sender<(PathBuf, Vec<Event>)>,
 }
 
 impl Watcher {
@@ -94,7 +94,7 @@ impl Watcher {
         }
     }
 
-    async fn stop_abandoned_watchers(&self, project_paths: &Vec<PathBuf>) {
+    async fn stop_abandoned_watchers(&self, project_paths: &[PathBuf]) {
         let mut watched_folders = self.watched_workspace_folders.lock().unwrap();
         let current_paths: HashSet<PathBuf> = project_paths.iter().cloned().collect();
         let folders_to_remove: Vec<PathBuf> = watched_folders
@@ -103,7 +103,10 @@ impl Watcher {
             .collect();
 
         for folder in folders_to_remove {
-            info!("Stopping workspace watcher for removed folder: {:?}", folder);
+            info!(
+                "Stopping workspace watcher for removed folder: {:?}",
+                folder
+            );
             // Stop the watcher task
             if let Ok(mut handles) = self.watcher_handles.lock() {
                 if let Some(handle) = handles.remove(&folder) {
@@ -124,7 +127,7 @@ impl Watcher {
 
     pub async fn start(&self) {
         let workspace_manager = self.workspace_manager.clone();
-        
+
         info!(
             "Watcher is excluding the following (sub)directories: {:?}",
             EXCLUDED_SUBDIRECTORIES
@@ -138,19 +141,29 @@ impl Watcher {
                 .collect::<Vec<_>>();
 
             self.stop_abandoned_watchers(&project_paths).await;
-            let mut watched_folders = self.watched_workspace_folders.lock().unwrap();
 
-            // Start watchers for new workspace folders
-            for project_path in project_paths {
-                if !watched_folders.contains(&project_path) {
-                    info!("Starting new workspace watcher for: {:?}", project_path);
-                    self.start_workspace_watcher(&project_path).await;
-                    watched_folders.insert(project_path);
+            let paths_needing_watchers = {
+                let mut watched_folders = self.watched_workspace_folders.lock().unwrap();
+
+                // Find project paths that don't have watchers yet
+                let paths_needing_watchers: Vec<PathBuf> = project_paths
+                    .into_iter()
+                    .filter(|project_path| !watched_folders.contains(project_path))
+                    .collect();
+
+                // Mark these paths as being watched (optimistically)
+                for path in &paths_needing_watchers {
+                    watched_folders.insert(path.clone());
                 }
+
+                paths_needing_watchers
+            }; 
+            
+            for project_path in paths_needing_watchers {
+                info!("Starting new workspace watcher for: {:?}", project_path);
+                self.start_workspace_watcher(&project_path).await;
             }
 
-            // Release lock and debounce for 200ms
-            // drop(watched_folders);
             tokio::time::sleep(WATCHER_SPAWN_INTERVAL).await;
         }
     }
