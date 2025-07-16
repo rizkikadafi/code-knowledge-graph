@@ -1,27 +1,25 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::Mutex;
-use std::time::Duration;
-use std::time::Instant;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info};
-use workspace_manager::WorkspaceManager;
 
+use ignore_files::{IgnoreFilesFromOriginArgs, IgnoreFilter};
 use watchexec::Watchexec;
 use watchexec_events::Event;
-// use watchexec_events::{Priority};
-use ignore_files::{IgnoreFilesFromOriginArgs, IgnoreFilter};
 use watchexec_filterer_ignore::IgnoreFilterer;
-use watchexec_signals;
+// use watchexec_events::{Priority};
+// use watchexec_signals;
 
 use crate::queue::JobDispatcher;
 use crate::queue::job::{Job, JobPriority};
-use std::collections::HashSet;
+use workspace_manager::WorkspaceManager;
 
 const WATCHER_SPAWN_INTERVAL: Duration = Duration::from_millis(200);
-const DEBOUNCE_DURATION: Duration = Duration::from_millis(2000);
+const DEBOUNCE_DURATION: Duration = Duration::from_millis(3000);
 const MAX_EVENTS_PER_DEBOUNCE_WINDOW: usize = 8192;
 const EXCLUDED_SUBDIRECTORIES: &[&str] = &[".git", ".idea", ".vscode"];
 
@@ -40,6 +38,8 @@ pub struct Watcher {
     event_sender: mpsc::Sender<(PathBuf, Vec<PathBuf>)>,
     // Current runtime for the watcher
     runtime: tokio::runtime::Handle,
+    // Cancellation token for graceful shutdown
+    cancellation_token: CancellationToken,
 }
 
 impl Watcher {
@@ -49,6 +49,7 @@ impl Watcher {
     ) -> Self {
         let (tx, rx) = mpsc::channel(MAX_EVENTS_PER_DEBOUNCE_WINDOW);
         let job_dispatcher_clone = job_dispatcher.clone();
+        let cancellation_token = CancellationToken::new();
         let watcher = Self {
             workspace_manager,
             watched_workspace_folders: Arc::new(Mutex::new(HashSet::new())),
@@ -58,6 +59,7 @@ impl Watcher {
             watcher_handles: Arc::new(Mutex::new(HashMap::new())),
             event_sender: tx,
             runtime: tokio::runtime::Handle::current(),
+            cancellation_token,
         };
 
         let runtime = tokio::runtime::Handle::current();
@@ -74,6 +76,11 @@ impl Watcher {
         job_dispatcher: Arc<JobDispatcher>,
     ) {
         while let Some((path, changed_paths)) = rx.recv().await {
+            if changed_paths.is_empty() {
+                info!("No changed paths, skipping reindexing job dispatch");
+                continue;
+            }
+
             info!("\nProcessing events for workspace: {path:?}");
             info!("changed paths in group: {}", changed_paths.len());
             info!("Changed paths: {changed_paths:?}");
@@ -103,7 +110,7 @@ impl Watcher {
                 "Stopping workspace watcher for removed folder: {:?}",
                 folder
             );
-            // Stop the watcher task
+            // Join on the abandoned watchers
             if let Ok(mut handles) = self.watcher_handles.lock() {
                 if let Some(handle) = handles.remove(&folder) {
                     handle.abort();
@@ -123,6 +130,11 @@ impl Watcher {
 
     async fn monitor_workspace_folders(watcher: Arc<Watcher>) {
         loop {
+            if watcher.cancellation_token.is_cancelled() {
+                info!("Workspace folder monitoring shutting down");
+                break;
+            }
+
             let project_paths = watcher
                 .workspace_manager
                 .list_all_projects()
@@ -154,7 +166,14 @@ impl Watcher {
                 watcher.start_workspace_watcher(&project_path).await;
             }
 
-            tokio::time::sleep(WATCHER_SPAWN_INTERVAL).await;
+            // Use select! to allow cancellation during sleep
+            tokio::select! {
+                _ = tokio::time::sleep(WATCHER_SPAWN_INTERVAL) => {},
+                _ = watcher.cancellation_token.cancelled() => {
+                    info!("Workspace folder monitoring cancelled during sleep");
+                    break;
+                }
+            }
         }
     }
 
@@ -191,7 +210,7 @@ impl Watcher {
             let windows_map = self.debounce_windows.clone();
             let event_sender = self.event_sender.clone();
 
-            match Watchexec::new(move |mut action| {
+            match Watchexec::new(move |action| {
                 debug!(
                     "Received watchexec action with {} events",
                     action.events.len()
@@ -218,15 +237,11 @@ impl Watcher {
                 let current_group = workspace_events.last_mut().unwrap();
 
                 for event in action.events.iter() {
-                    for path in Self::handle_file_event(event) {
-                        current_group.push(path);
-                    }
+                    current_group.extend(Self::handle_file_event(event));
                 }
 
                 // If we have events and debounce window elapsed, process them
-                if !current_group.is_empty()
-                    && current_time.duration_since(*window_start) >= DEBOUNCE_DURATION
-                {
+                if current_time.duration_since(*window_start) >= DEBOUNCE_DURATION {
                     *window_start = current_time;
                     let events_to_process = workspace_events.pop().unwrap();
                     workspace_events.push(Vec::new());
@@ -239,17 +254,6 @@ impl Watcher {
                         }
                     });
                 }
-
-                // TODO: handle SIGTERM, SIGKILL
-                // The quit is initiated once the action handler returns, not when this method is called.
-                if action
-                    .signals()
-                    .any(|sig| sig == watchexec_signals::Signal::Interrupt)
-                {
-                    info!("Received interrupt signal - stopping file watcher");
-                    action.quit();
-                }
-
                 action
             }) {
                 Ok(wx) => {
@@ -277,7 +281,7 @@ impl Watcher {
         }
     }
 
-    fn handle_file_event(event: &Event) -> Vec<PathBuf> {
+    fn handle_file_event(event: &Event) -> HashSet<PathBuf> {
         // Check if this event has actual file paths (real file events)
         let event_paths: Vec<_> = event
             .paths()
@@ -289,20 +293,7 @@ impl Watcher {
             })
             .collect();
 
-        let mut retained_paths = Vec::new();
-
-        // Old code, but keeping it around for debugging
-        // for tag in &event.tags {
-        //     match tag {
-        //         watchexec_events::Tag::FileEventKind(kind) => {
-        //             info!("  Event kind: {:?}", kind);
-        //         }
-        //         watchexec_events::Tag::Source(source) => {
-        //             debug!("  Source: {:?}", source);
-        //         }
-        //         _ => {}
-        //     }
-        // }
+        let mut retained_paths = HashSet::new();
 
         // retain only the paths that are not excluded
         for (path, file_type) in &event_paths {
@@ -314,9 +305,7 @@ impl Watcher {
             if let Some(ft) = file_type {
                 debug!("  File type: {:?}", ft);
             }
-            debug!("  Changed file: {:?}", relative_path);
-
-            retained_paths.push(relative_path);
+            retained_paths.insert(relative_path);
         }
 
         retained_paths
@@ -327,6 +316,9 @@ impl Watcher {
 impl Drop for Watcher {
     fn drop(&mut self) {
         info!("Watcher dropping, shutting down file watchers and event processors");
+
+        // Cancel the cancellation token to signal all background tasks to shut down
+        self.cancellation_token.cancel();
 
         // Stop all running watcher tasks
         if let Ok(mut handles) = self.watcher_handles.lock() {
@@ -353,18 +345,8 @@ impl Drop for Watcher {
 
         // Close the event channel by dropping the sender
         // This will cause the receiver loop to exit
-        drop(self.event_sender.clone());
+        // drop(self.event_sender.clone());
 
         info!("Watcher cleanup complete");
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    // use super::*;
-
-    #[tokio::test]
-    async fn test_watcher() {
-        // TODO: add tests
     }
 }
