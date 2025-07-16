@@ -27,15 +27,19 @@ const EXCLUDED_SUBDIRECTORIES: &[&str] = &[".git", ".idea", ".vscode"];
 
 pub struct Watcher {
     pub workspace_manager: Arc<WorkspaceManager>,
+    // Set of watched workspace folders for which we have a watcher active
     pub watched_workspace_folders: Arc<Mutex<HashSet<PathBuf>>>,
     pub job_dispatcher: Arc<JobDispatcher>,
     // Map of workspace path to its events, grouped by debounce windows
-    workspace_events: Arc<Mutex<HashMap<PathBuf, Vec<Vec<Event>>>>>,
+    workspace_events: Arc<Mutex<HashMap<PathBuf, Vec<Vec<PathBuf>>>>>,
     // Track the start time of the current debounce window for each workspace
     debounce_windows: Arc<Mutex<HashMap<PathBuf, Instant>>>,
     // Track the task handles for each workspace watcher so we can stop them
     watcher_handles: Arc<Mutex<HashMap<PathBuf, JoinHandle<()>>>>,
-    event_sender: mpsc::Sender<(PathBuf, Vec<Event>)>,
+    // For sending the changed paths to the job dispatcher
+    event_sender: mpsc::Sender<(PathBuf, Vec<PathBuf>)>,
+    // Current runtime for the watcher
+    runtime: tokio::runtime::Handle,
 }
 
 impl Watcher {
@@ -53,6 +57,7 @@ impl Watcher {
             debounce_windows: Arc::new(Mutex::new(HashMap::new())),
             watcher_handles: Arc::new(Mutex::new(HashMap::new())),
             event_sender: tx,
+            runtime: tokio::runtime::Handle::current(),
         };
 
         let runtime = tokio::runtime::Handle::current();
@@ -65,21 +70,12 @@ impl Watcher {
 
     // TODO: another bug where we have to CTRL+C for the actual job to be dispatched.
     async fn process_events(
-        mut rx: mpsc::Receiver<(PathBuf, Vec<Event>)>,
+        mut rx: mpsc::Receiver<(PathBuf, Vec<PathBuf>)>,
         job_dispatcher: Arc<JobDispatcher>,
     ) {
-        while let Some((path, events)) = rx.recv().await {
+        while let Some((path, changed_paths)) = rx.recv().await {
             info!("\nProcessing events for workspace: {path:?}");
-            info!("Events in group: {}", events.len());
-
-            let mut changed_paths = HashSet::new();
-            for event in events {
-                let paths = event.paths();
-                for (path, _) in paths {
-                    changed_paths.insert(path.to_path_buf());
-                }
-            }
-
+            info!("changed paths in group: {}", changed_paths.len());
             info!("Changed paths: {changed_paths:?}");
 
             let job = Job::ReindexWorkspaceFolderWithWatchedFiles {
@@ -125,25 +121,19 @@ impl Watcher {
         }
     }
 
-    pub async fn start(&self) {
-        let workspace_manager = self.workspace_manager.clone();
-
-        info!(
-            "Watcher is excluding the following (sub)directories: {:?}",
-            EXCLUDED_SUBDIRECTORIES
-        );
-
+    async fn monitor_workspace_folders(watcher: Arc<Watcher>) {
         loop {
-            let project_paths = workspace_manager
+            let project_paths = watcher
+                .workspace_manager
                 .list_all_projects()
                 .iter()
                 .map(|p| PathBuf::from(p.project_path.clone()))
                 .collect::<Vec<_>>();
 
-            self.stop_abandoned_watchers(&project_paths).await;
+            watcher.stop_abandoned_watchers(&project_paths).await;
 
             let paths_needing_watchers = {
-                let mut watched_folders = self.watched_workspace_folders.lock().unwrap();
+                let mut watched_folders = watcher.watched_workspace_folders.lock().unwrap();
 
                 // Find project paths that don't have watchers yet
                 let paths_needing_watchers: Vec<PathBuf> = project_paths
@@ -157,23 +147,44 @@ impl Watcher {
                 }
 
                 paths_needing_watchers
-            }; 
-            
+            };
+
             for project_path in paths_needing_watchers {
                 info!("Starting new workspace watcher for: {:?}", project_path);
-                self.start_workspace_watcher(&project_path).await;
+                watcher.start_workspace_watcher(&project_path).await;
             }
 
             tokio::time::sleep(WATCHER_SPAWN_INTERVAL).await;
         }
     }
 
-    async fn start_workspace_watcher(&self, workspace_path: &Path) {
-        let args = IgnoreFilesFromOriginArgs::from(workspace_path);
-        let (files, _errors) = ignore_files::from_origin(args).await;
-        let ignore_filter = IgnoreFilter::new(workspace_path, &files[..]).await;
+    pub async fn start(self: Arc<Self>) {
+        info!(
+            "Watcher is excluding the following (sub)directories: {:?}",
+            EXCLUDED_SUBDIRECTORIES
+        );
 
-        if let Ok(ignore_filter) = ignore_filter {
+        let watcher_clone = Arc::clone(&self);
+        self.runtime.spawn(async move {
+            Self::monitor_workspace_folders(watcher_clone).await;
+        });
+    }
+
+    async fn start_workspace_watcher(&self, workspace_path: &Path) {
+        // Move git config reading to blocking context to avoid Rc<gix_config::file::Metadata> Send issues
+        // Note: This is due to the fact that the ignore_files crate uses gix_config::file::Metadata which is not Send
+        let workspace_path_clone = workspace_path.to_path_buf();
+        let ignore_filter_result = tokio::task::spawn_blocking(move || {
+            let rt = tokio::runtime::Handle::current();
+            rt.block_on(async {
+                let args = IgnoreFilesFromOriginArgs::from(workspace_path_clone.as_path());
+                let (files, _errors) = ignore_files::from_origin(args).await;
+                IgnoreFilter::new(&workspace_path_clone, &files[..]).await
+            })
+        })
+        .await;
+
+        if let Ok(Ok(ignore_filter)) = ignore_filter_result {
             let ignore_filterer = IgnoreFilterer(ignore_filter);
             let workspace_path_clone = workspace_path.to_path_buf();
             let events_map = self.workspace_events.clone();
@@ -207,16 +218,8 @@ impl Watcher {
                 let current_group = workspace_events.last_mut().unwrap();
 
                 for event in action.events.iter() {
-                    // Filter out git-related events
-                    let has_git = event.paths().any(|(path, _)| {
-                        path.components().any(|comp| {
-                            EXCLUDED_SUBDIRECTORIES.contains(&comp.as_os_str().to_str().unwrap())
-                        })
-                    });
-
-                    if !has_git {
-                        current_group.push(event.clone());
-                        Self::handle_file_event(event);
+                    for path in Self::handle_file_event(event) {
+                        current_group.push(path);
                     }
                 }
 
@@ -255,8 +258,7 @@ impl Watcher {
                         .pathset([workspace_path.to_string_lossy().into_owned()]);
                     wx.config.throttle(DEBOUNCE_DURATION);
 
-                    let runtime = tokio::runtime::Handle::current();
-                    let handle = runtime.spawn(async move {
+                    let handle = self.runtime.spawn(async move {
                         if let Err(e) = wx.main().await {
                             error!("Error in file watcher: {}", e);
                         }
@@ -275,58 +277,49 @@ impl Watcher {
         }
     }
 
-    fn handle_file_event(event: &Event) {
+    fn handle_file_event(event: &Event) -> Vec<PathBuf> {
         // Check if this event has actual file paths (real file events)
-        let paths: Vec<_> = event.paths().collect();
+        let event_paths: Vec<_> = event
+            .paths()
+            .filter(|(path, _)| {
+                // Check if any component of the path matches excluded subdirectories
+                !path.components().any(|comp| {
+                    EXCLUDED_SUBDIRECTORIES.contains(&comp.as_os_str().to_str().unwrap())
+                })
+            })
+            .collect();
 
-        info!("File change detected:");
+        let mut retained_paths = Vec::new();
 
-        // Log the affected files
-        for (path, file_type) in paths {
+        // Old code, but keeping it around for debugging
+        // for tag in &event.tags {
+        //     match tag {
+        //         watchexec_events::Tag::FileEventKind(kind) => {
+        //             info!("  Event kind: {:?}", kind);
+        //         }
+        //         watchexec_events::Tag::Source(source) => {
+        //             debug!("  Source: {:?}", source);
+        //         }
+        //         _ => {}
+        //     }
+        // }
+
+        // retain only the paths that are not excluded
+        for (path, file_type) in &event_paths {
             let relative_path = path
                 .strip_prefix("/private")
                 .map(|p| Path::new("/").join(p))
                 .unwrap_or_else(|_| path.to_path_buf());
 
-            // TODO: expand scope to cover any type of directory exclusion
-            // Check if any component in the path is .git
-            if relative_path
-                .components()
-                .any(|comp| comp.as_os_str() == ".git")
-            {
-                debug!("Ignoring git directory change: {:?}", relative_path);
-                continue;
-            }
-
-            info!("  Changed file: {:?}", relative_path);
-
             if let Some(ft) = file_type {
                 debug!("  File type: {:?}", ft);
             }
+            debug!("  Changed file: {:?}", relative_path);
+
+            retained_paths.push(relative_path);
         }
 
-        // Log event kinds
-        for tag in &event.tags {
-            match tag {
-                watchexec_events::Tag::FileEventKind(kind) => {
-                    info!("  Event kind: {:?}", kind);
-                }
-                watchexec_events::Tag::Source(source) => {
-                    debug!("  Source: {:?}", source);
-                }
-                _ => {}
-            }
-        }
-    }
-
-    // Add method to access events for a workspace
-    pub fn get_workspace_events(&self, workspace_path: &Path) -> Vec<Vec<Event>> {
-        self.workspace_events
-            .lock()
-            .unwrap()
-            .get(&workspace_path.to_path_buf())
-            .cloned()
-            .unwrap_or_default()
+        retained_paths
     }
 }
 
