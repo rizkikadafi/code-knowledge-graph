@@ -66,9 +66,15 @@ impl NodeIdGenerator {
             return id;
         }
 
-        let id = self.next_directory_id;
+        // Check if this ID might already be in use by another path in this session
+        let mut candidate_id = self.next_directory_id;
+        while self.directory_ids.values().any(|&id| id == candidate_id) {
+            candidate_id += 1;
+        }
+
+        let id = candidate_id;
         self.directory_ids.insert(path.to_string(), id);
-        self.next_directory_id += 1;
+        self.next_directory_id = id + 1;
         id
     }
 
@@ -77,9 +83,15 @@ impl NodeIdGenerator {
             return id;
         }
 
-        let id = self.next_file_id;
+        // Check if this ID might already be in use by another path in this session
+        let mut candidate_id = self.next_file_id;
+        while self.file_ids.values().any(|&id| id == candidate_id) {
+            candidate_id += 1;
+        }
+
+        let id = candidate_id;
         self.file_ids.insert(path.to_string(), id);
-        self.next_file_id += 1;
+        self.next_file_id = id + 1;
         id
     }
 
@@ -88,9 +100,15 @@ impl NodeIdGenerator {
             return id;
         }
 
-        let id = self.next_definition_id;
+        // Check if this ID might already be in use by another FQN in this session
+        let mut candidate_id = self.next_definition_id;
+        while self.definition_ids.values().any(|&id| id == candidate_id) {
+            candidate_id += 1;
+        }
+
+        let id = candidate_id;
         self.definition_ids.insert(fqn.to_string(), id);
-        self.next_definition_id += 1;
+        self.next_definition_id = id + 1;
         id
     }
 
