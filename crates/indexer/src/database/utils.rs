@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use database::graph::RelationshipTypeMapping;
 
@@ -141,14 +141,7 @@ impl<'a> GraphMapper<'a> {
                 .get_or_assign_file_id(&file_node.path);
         }
 
-        // Assign definition IDs - track seen FQNs to avoid duplicates
-        let mut seen_fqns = std::collections::HashSet::new();
         for def_node in &self.graph_data.definition_nodes {
-            if seen_fqns.contains(&def_node.fqn) {
-                log::warn!("Skipping duplicate definition FQN: {}", def_node.fqn);
-                continue;
-            }
-            seen_fqns.insert(def_node.fqn.clone());
             self.node_id_generator
                 .get_or_assign_definition_id(&def_node.fqn);
         }
