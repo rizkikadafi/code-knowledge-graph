@@ -77,7 +77,7 @@ security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_NAME"
 
 # Convert PEM to P12 format
 P12_FILE="$(mktemp).p12"
-openssl pkcs12 -export -in "$APPLE_DEVELOPER_ID_CERTIFICATE_PEM" -out "$P12_FILE" -password "pass:$APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD"
+openssl pkcs12 -export -in "$APPLE_DEVELOPER_ID_CERTIFICATE_PEM" -out "$P12_FILE" -passin "pass:$APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD" -passout "pass:$APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD"
 
 # Import certificate
 security import "$P12_FILE" -k "$KEYCHAIN_NAME" -P "$APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
