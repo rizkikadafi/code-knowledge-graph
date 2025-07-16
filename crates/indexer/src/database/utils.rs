@@ -28,8 +28,8 @@ pub struct NodeIdGenerator {
     directory_ids: HashMap<String, u32>,
     /// File path to ID mapping
     file_ids: HashMap<String, u32>,
-    /// Definition (FQN, file_path) to ID mapping
-    definition_ids: HashMap<(String, String), u32>,
+    /// Definition FQN to ID mapping (TODO: add file path)
+    definition_ids: HashMap<String, u32>,
     /// Next available IDs for each type
     pub next_directory_id: u32,
     pub next_file_id: u32,
@@ -68,7 +68,7 @@ impl NodeIdGenerator {
 
         let id = self.next_directory_id;
         self.directory_ids.insert(path.to_string(), id);
-        self.next_directory_id = id + 1;
+        self.next_directory_id += 1;
         id
     }
 
@@ -79,19 +79,18 @@ impl NodeIdGenerator {
 
         let id = self.next_file_id;
         self.file_ids.insert(path.to_string(), id);
-        self.next_file_id = id + 1;
+        self.next_file_id += 1;
         id
     }
 
-    pub fn get_or_assign_definition_id(&mut self, fqn: &str, file_path: &str) -> u32 {
-        let key = (fqn.to_string(), file_path.to_string());
-        if let Some(&id) = self.definition_ids.get(&key) {
+    pub fn get_or_assign_definition_id(&mut self, fqn: &str) -> u32 {
+        if let Some(&id) = self.definition_ids.get(fqn) {
             return id;
         }
 
         let id = self.next_definition_id;
-        self.definition_ids.insert(key, id);
-        self.next_definition_id = id + 1;
+        self.definition_ids.insert(fqn.to_string(), id);
+        self.next_definition_id += 1;
         id
     }
 
@@ -103,19 +102,8 @@ impl NodeIdGenerator {
         self.file_ids.get(path).copied()
     }
 
-    pub fn get_definition_id(&self, fqn: &str, file_path: &str) -> Option<u32> {
-        let key = (fqn.to_string(), file_path.to_string());
-        self.definition_ids.get(&key).copied()
-    }
-
-    /// Helper method to find the primary file path for a given FQN
-    fn find_primary_file_path_for_fqn(&self, fqn: &str) -> Option<String> {
-        for ((stored_fqn, file_path), _) in &self.definition_ids {
-            if stored_fqn == fqn {
-                return Some(file_path.clone());
-            }
-        }
-        None
+    pub fn get_definition_id(&self, fqn: &str) -> Option<u32> {
+        self.definition_ids.get(fqn).copied()
     }
 }
 
@@ -153,12 +141,16 @@ impl<'a> GraphMapper<'a> {
                 .get_or_assign_file_id(&file_node.path);
         }
 
-        // Assign definition IDs
+        // Assign definition IDs - track seen FQNs to avoid duplicates
+        let mut seen_fqns = std::collections::HashSet::new();
         for def_node in &self.graph_data.definition_nodes {
-            if let Some(primary_location) = def_node.primary_location() {
-                self.node_id_generator
-                    .get_or_assign_definition_id(&def_node.fqn, &primary_location.file_path);
+            if seen_fqns.contains(&def_node.fqn) {
+                log::warn!("Skipping duplicate definition FQN: {}", def_node.fqn);
+                continue;
             }
+            seen_fqns.insert(def_node.fqn.clone());
+            self.node_id_generator
+                .get_or_assign_definition_id(&def_node.fqn);
         }
     }
 
@@ -228,7 +220,7 @@ impl<'a> GraphMapper<'a> {
                 .get_file_id(&file_rel.file_path)
                 .ok_or_else(|| anyhow::anyhow!("Source file ID not found: {}", file_rel.file_path));
             let target_id = id_generator
-                .get_definition_id(&file_rel.definition_fqn, &file_rel.file_path)
+                .get_definition_id(&file_rel.definition_fqn)
                 .ok_or_else(|| {
                     anyhow::anyhow!(
                         "Target definition ID not found: {}",
@@ -248,25 +240,8 @@ impl<'a> GraphMapper<'a> {
 
         // Process definition relationships
         for def_rel in &graph_data.definition_relationships {
-            let source_file_path = id_generator
-                .find_primary_file_path_for_fqn(&def_rel.from_definition_fqn)
-                .ok_or_else(|| {
-                    anyhow::anyhow!(
-                        "Source definition file path not found: {}",
-                        def_rel.from_definition_fqn
-                    )
-                });
-            let target_file_path = id_generator
-                .find_primary_file_path_for_fqn(&def_rel.to_definition_fqn)
-                .ok_or_else(|| {
-                    anyhow::anyhow!(
-                        "Target definition file path not found: {}",
-                        def_rel.to_definition_fqn
-                    )
-                });
-
             let source_id = id_generator
-                .get_definition_id(&def_rel.from_definition_fqn, &source_file_path.unwrap())
+                .get_definition_id(&def_rel.from_definition_fqn)
                 .ok_or_else(|| {
                     anyhow::anyhow!(
                         "Source definition ID not found: {}",
@@ -274,7 +249,7 @@ impl<'a> GraphMapper<'a> {
                     )
                 });
             let target_id = id_generator
-                .get_definition_id(&def_rel.to_definition_fqn, &target_file_path.unwrap())
+                .get_definition_id(&def_rel.to_definition_fqn)
                 .ok_or_else(|| {
                     anyhow::anyhow!(
                         "Target definition ID not found: {}",

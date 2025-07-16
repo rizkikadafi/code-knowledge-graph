@@ -449,7 +449,7 @@ impl WriterService {
             if let Some(primary_location) = definition_node.primary_location() {
                 id_values.push(
                     id_generator
-                        .get_definition_id(&definition_node.fqn, &primary_location.file_path)
+                        .get_definition_id(&definition_node.fqn)
                         .unwrap(),
                 );
                 fqn_values.push(definition_node.fqn.as_str());
