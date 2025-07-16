@@ -141,6 +141,7 @@ impl<'a> GraphMapper<'a> {
                 .get_or_assign_file_id(&file_node.path);
         }
 
+        // Assign definition IDs
         for def_node in &self.graph_data.definition_nodes {
             self.node_id_generator
                 .get_or_assign_definition_id(&def_node.fqn);
