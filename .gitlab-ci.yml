@@ -141,8 +141,7 @@ cargo-update:
     paths:
       - ./gkg-darwin-${ARCH}.tar.gz
     expire_in: 7 days
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
 
 build:linux-aarch64-gnu:
   extends: .linux-build-template
@@ -164,7 +163,7 @@ build:darwin-aarch64:
   needs: []
   variables:
     ARCH: aarch64
-  rules: []
+  when: manual
 
 build:darwin-x86_64:
   extends: .darwin-build-template
