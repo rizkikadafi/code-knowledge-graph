@@ -122,18 +122,20 @@ cargo-update:
 .darwin-build-template:
   image: macos-15-xcode-16
   tags:
-    - saas-macos-large-m2pro
+    - saas-macos-medium-m1
   stage: deploy
   needs:
     - frontend-build
     - cargo-update
-  before_script:
-    - rm -f Cargo.lock
-    - mv Cargo.lock.new Cargo.lock
+  #before_script:
+  #  - rm -f Cargo.lock
+  #  - mv Cargo.lock.new Cargo.lock
   script:
-    - brew install cmake python
+    - brew install cmake python jq
     - rustup target add ${ARCH}-apple-darwin
-    - cargo build --release --bin gkg --target ${ARCH}-apple-darwin --locked
+    - cargo build --release --bin gkg --target ${ARCH}-apple-darwin #--locked
+    # Sign and notarize the binary
+    - ./scripts/macos-sign-notarize.sh "target/${ARCH}-apple-darwin/release/gkg"
     - tar -czvf gkg-darwin-${ARCH}.tar.gz -C target/${ARCH}-apple-darwin/release gkg
   artifacts:
     paths:
@@ -158,8 +160,11 @@ build:linux-x86_64-gnu:
 
 build:darwin-aarch64:
   extends: .darwin-build-template
+  stage: build
+  needs: []
   variables:
     ARCH: aarch64
+  rules: []
 
 build:darwin-x86_64:
   extends: .darwin-build-template
