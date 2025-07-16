@@ -26,7 +26,7 @@ const EXCLUDED_SUBDIRECTORIES: &[&str] = &[".git", ".idea", ".vscode"];
 const PERIODIC_REINDEX_INTERVAL: Duration = Duration::from_secs(600); // 10 minutes
 
 pub struct Watcher {
-    // Used to list all projects and their paths
+    // Used to list all workspace folders and their paths
     pub workspace_manager: Arc<WorkspaceManager>,
     // Set of watched workspace folders for which we have a watcher active
     pub watched_workspace_folders: Arc<Mutex<HashSet<PathBuf>>>,
@@ -99,9 +99,9 @@ impl Watcher {
         }
     }
 
-    async fn stop_abandoned_watchers(&self, project_paths: &[PathBuf]) {
+    async fn stop_abandoned_watchers(&self, workspace_folder_paths: &[PathBuf]) {
         let mut watched_folders = self.watched_workspace_folders.lock().unwrap();
-        let current_paths: HashSet<PathBuf> = project_paths.iter().cloned().collect();
+        let current_paths: HashSet<PathBuf> = workspace_folder_paths.iter().cloned().collect();
         let folders_to_remove: Vec<PathBuf> = watched_folders
             .difference(&current_paths)
             .cloned()
@@ -137,22 +137,22 @@ impl Watcher {
                 break;
             }
 
-            let project_paths = watcher
+            let workspace_folder_paths = watcher
                 .workspace_manager
-                .list_all_projects()
+                .list_workspace_folders()
                 .iter()
-                .map(|p| PathBuf::from(p.project_path.clone()))
+                .map(|w| PathBuf::from(w.workspace_folder_path.clone()))
                 .collect::<Vec<_>>();
 
-            watcher.stop_abandoned_watchers(&project_paths).await;
+            watcher.stop_abandoned_watchers(&workspace_folder_paths).await;
 
             let paths_needing_watchers = {
                 let mut watched_folders = watcher.watched_workspace_folders.lock().unwrap();
 
-                // Find project paths that don't have watchers yet
-                let paths_needing_watchers: Vec<PathBuf> = project_paths
+                // Find workspace folder paths that don't have watchers yet
+                let paths_needing_watchers: Vec<PathBuf> = workspace_folder_paths
                     .into_iter()
-                    .filter(|project_path| !watched_folders.contains(project_path))
+                    .filter(|workspace_folder_path| !watched_folders.contains(workspace_folder_path))
                     .collect();
 
                 // Mark these paths as being watched (optimistically)
@@ -163,9 +163,9 @@ impl Watcher {
                 paths_needing_watchers
             };
 
-            for project_path in paths_needing_watchers {
-                info!("Starting new workspace watcher for: {:?}", project_path);
-                watcher.start_workspace_watcher(&project_path).await;
+            for workspace_folder_path in paths_needing_watchers {
+                info!("Starting new workspace watcher for: {:?}", workspace_folder_path);
+                watcher.start_workspace_watcher(&workspace_folder_path).await;
             }
 
             // Use select! to allow cancellation during sleep
@@ -201,27 +201,27 @@ impl Watcher {
         loop {
             tokio::select! {
                 _ = tokio::time::sleep(PERIODIC_REINDEX_INTERVAL) => {
-                    let project_paths = watcher.workspace_manager.list_all_projects();
+                    let workspace_folders = watcher.workspace_manager.list_workspace_folders();
                     
-                    for project in project_paths {
+                    for workspace_folder in workspace_folders {
                         let job = Job::IndexWorkspaceFolder {
-                            workspace_folder_path: project.project_path.clone(),
+                            workspace_folder_path: workspace_folder.workspace_folder_path.clone(),
                             priority: JobPriority::High,
                         };
 
-                        // cancel any existing reindexing jobs for this project
+                        // cancel any existing reindexing jobs for this workspace folder
                         if job.job_type_as_enum() == JobType::IndexWorkspaceFolder {
                             let reindexing_job_type = JobType::ReindexWorkspaceFolderWithWatchedFiles.as_str();
-                            if let Err(e) = watcher.job_dispatcher.cancel_existing_jobs_of_type(&project.project_path, reindexing_job_type)
+                            if let Err(e) = watcher.job_dispatcher.cancel_existing_jobs_of_type(&workspace_folder.workspace_folder_path, reindexing_job_type)
                                 .await {
-                                    error!("Failed to cancel existing reindexing jobs for {}: {}", project.project_path, e);
+                                    error!("Failed to cancel existing reindexing jobs for {}: {}", workspace_folder.workspace_folder_path, e);
                                 }
                         }
                         
                         if let Err(e) = watcher.job_dispatcher.dispatch(job).await {
-                            error!("Failed to dispatch periodic reindex job for {}: {}", project.project_path, e);
+                            error!("Failed to dispatch periodic reindex job for {}: {}", workspace_folder.workspace_folder_path, e);
                         } else {
-                            info!("Dispatched periodic reindex job for {}", project.project_path);
+                            info!("Dispatched periodic reindex job for {}", workspace_folder.workspace_folder_path);
                         }
                     }
                 }
