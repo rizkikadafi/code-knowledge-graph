@@ -85,13 +85,13 @@ pub async fn run(
     let query_service: Arc<dyn QueryingService> =
         Arc::new(DatabaseQueryingService::new(Arc::clone(&database)));
 
-    // let watcher = Arc::new(Watcher::new(
-    //     workspace_manager.clone(),
-    //     job_dispatcher.clone(),
-    // ));
-    // if enable_reindexing {
-    //     watcher.start().await;
-    // }
+    let watcher = Arc::new(Watcher::new(
+        workspace_manager.clone(),
+        job_dispatcher.clone(),
+    ));
+    if enable_reindexing {
+        watcher.start().await;
+    }
 
     let state = AppState {
         database: Arc::clone(&database),
