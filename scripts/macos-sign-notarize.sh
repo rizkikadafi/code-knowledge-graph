@@ -77,15 +77,16 @@ security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_NAME"
 
 # Convert PEM to P12 format
 P12_FILE="$(mktemp).p12"
+P12_PASSWORD=$(openssl rand -base64 32)
 openssl pkcs12 -export \
     -in "$APPLE_DEVELOPER_ID_CERTIFICATE_PEM" \
     -out "$P12_FILE" \
     -passin "pass:$APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD" \
-    -passout "pass:$APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD" \
+    -passout "pass:$P12_PASSWORD" \
     -legacy
 
 # Import certificate
-security import "$P12_FILE" -k "$KEYCHAIN_NAME" -P "$APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+security import "$P12_FILE" -k "$KEYCHAIN_NAME" -P "$P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_NAME"
 
 # Add keychain to search list
