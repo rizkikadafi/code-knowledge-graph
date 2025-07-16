@@ -85,8 +85,7 @@ impl KuzuDatabase {
     ) -> Option<Arc<Database>> {
         // optionally remove the database from the map and the file system, called during a fresh indexing job
         if std::path::Path::new(database_path).exists() {
-            let mut databases_guard = self.databases.lock().unwrap();
-            databases_guard.remove(database_path);
+            self.drop_database(database_path);
             std::fs::remove_file(database_path).unwrap();
             info!(
                 "KuzuDatabase::force_new_database - Force resetting database at: {database_path}"
