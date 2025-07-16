@@ -101,6 +101,20 @@ pub async fn delete_handler(
             .into_response();
     }
 
+    // Get all projects in the workspace
+    let all_projects = state.workspace_manager.list_all_projects();
+    let projects = all_projects
+        .iter()
+        .filter(|project| project.workspace_folder_path == payload.workspace_folder_path)
+        .collect::<Vec<_>>();
+
+    // Drop all databases for the projects in the workspace
+    for project in &projects {
+        state
+            .database
+            .drop_database(project.database_path.to_str().unwrap());
+    }
+
     // Attempt to remove the workspace
     match state
         .workspace_manager

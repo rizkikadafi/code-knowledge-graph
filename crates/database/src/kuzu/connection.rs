@@ -129,7 +129,10 @@ impl<'a> KuzuConnection<'a> {
 
         info!("Importing data into {}: {}", table_name, file_path);
         self.execute_ddl(&query).map_err(|e| {
-            error!("Failed to import data into table {} from file {}: {}", table_name, file_path, e);
+            error!(
+                "Failed to import data into table {} from file {}: {}",
+                table_name, file_path, e
+            );
             e
         })?;
         info!("Successfully imported data into {}", table_name);
@@ -172,7 +175,10 @@ impl<'a> KuzuConnection<'a> {
             table_name, file_path
         );
         self.execute_ddl(&query).map_err(|e| {
-            error!("Failed to import relationship data into table {} from file {}: {}", table_name, file_path, e);
+            error!(
+                "Failed to import relationship data into table {} from file {}: {}",
+                table_name, file_path, e
+            );
             e
         })?;
         info!(
