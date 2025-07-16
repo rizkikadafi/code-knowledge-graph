@@ -5,10 +5,10 @@ use std::sync::Mutex;
 use std::time::Duration;
 use std::time::Instant;
 use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 use tracing::{debug, error, info};
 use workspace_manager::WorkspaceManager;
 
-// use tempfile::TempDir;
 use watchexec::Watchexec;
 use watchexec_events::Event;
 // use watchexec_events::{Priority};
@@ -20,18 +20,22 @@ use crate::queue::JobDispatcher;
 use crate::queue::job::{Job, JobPriority};
 use std::collections::HashSet;
 
+const WATCHER_SPAWN_INTERVAL: Duration = Duration::from_millis(200);
 const DEBOUNCE_DURATION: Duration = Duration::from_millis(2000);
 const MAX_EVENTS_PER_DEBOUNCE_WINDOW: usize = 8192;
 const EXCLUDED_SUBDIRECTORIES: &[&str] = &[".git", ".idea", ".vscode"];
 
 pub struct Watcher {
     pub workspace_manager: Arc<WorkspaceManager>,
+    pub watched_workspace_folders: Arc<Mutex<HashSet<PathBuf>>>,
     pub job_dispatcher: Arc<JobDispatcher>,
     // Map of workspace path to its events, grouped by debounce windows
     workspace_events: Arc<Mutex<HashMap<PathBuf, Vec<Vec<Event>>>>>,
     // Track the start time of the current debounce window for each workspace
     debounce_windows: Arc<Mutex<HashMap<PathBuf, Instant>>>,
-    event_sender: mpsc::Sender<(PathBuf, Vec<Event>)>,
+    // Track the task handles for each workspace watcher so we can stop them
+    watcher_handles: Arc<Mutex<HashMap<PathBuf, JoinHandle<()>>>>,
+    event_sender: mpsc::Sender<(PathBuf, Vec<Event>)>
 }
 
 impl Watcher {
@@ -43,9 +47,11 @@ impl Watcher {
         let job_dispatcher_clone = job_dispatcher.clone();
         let watcher = Self {
             workspace_manager,
+            watched_workspace_folders: Arc::new(Mutex::new(HashSet::new())),
             job_dispatcher,
             workspace_events: Arc::new(Mutex::new(HashMap::new())),
             debounce_windows: Arc::new(Mutex::new(HashMap::new())),
+            watcher_handles: Arc::new(Mutex::new(HashMap::new())),
             event_sender: tx,
         };
 
@@ -88,28 +94,64 @@ impl Watcher {
         }
     }
 
-    // TODO: we need to somehow listen changes from the workspace manager (does this emit events?) to account for new workspaces being added.
-    // TODO: we need to pass messages via channel that is passed into the watcher, that spawns a re-indexing thread, for a specific workspace.
+    async fn stop_abandoned_watchers(&self, project_paths: &Vec<PathBuf>) {
+        let mut watched_folders = self.watched_workspace_folders.lock().unwrap();
+        let current_paths: HashSet<PathBuf> = project_paths.iter().cloned().collect();
+        let folders_to_remove: Vec<PathBuf> = watched_folders
+            .difference(&current_paths)
+            .cloned()
+            .collect();
+
+        for folder in folders_to_remove {
+            info!("Stopping workspace watcher for removed folder: {:?}", folder);
+            // Stop the watcher task
+            if let Ok(mut handles) = self.watcher_handles.lock() {
+                if let Some(handle) = handles.remove(&folder) {
+                    handle.abort();
+                }
+            }
+
+            // Remove events, debounce windows, and watched folder
+            if let Ok(mut events) = self.workspace_events.lock() {
+                events.remove(&folder);
+            }
+            if let Ok(mut windows) = self.debounce_windows.lock() {
+                windows.remove(&folder);
+            }
+            watched_folders.remove(&folder);
+        }
+    }
 
     pub async fn start(&self) {
         let workspace_manager = self.workspace_manager.clone();
-        let project_paths = workspace_manager
-            .list_all_projects()
-            .iter()
-            .map(|p| PathBuf::from(p.project_path.clone()))
-            .collect::<Vec<_>>();
-
-        info!(
-            "Starting file watcher for {} workspace folders",
-            project_paths.len()
-        );
+        
         info!(
             "Watcher is excluding the following (sub)directories: {:?}",
             EXCLUDED_SUBDIRECTORIES
         );
 
-        for project_path in project_paths {
-            self.start_workspace_watcher(&project_path).await;
+        loop {
+            let project_paths = workspace_manager
+                .list_all_projects()
+                .iter()
+                .map(|p| PathBuf::from(p.project_path.clone()))
+                .collect::<Vec<_>>();
+
+            self.stop_abandoned_watchers(&project_paths).await;
+            let mut watched_folders = self.watched_workspace_folders.lock().unwrap();
+
+            // Start watchers for new workspace folders
+            for project_path in project_paths {
+                if !watched_folders.contains(&project_path) {
+                    info!("Starting new workspace watcher for: {:?}", project_path);
+                    self.start_workspace_watcher(&project_path).await;
+                    watched_folders.insert(project_path);
+                }
+            }
+
+            // Release lock and debounce for 200ms
+            // drop(watched_folders);
+            tokio::time::sleep(WATCHER_SPAWN_INTERVAL).await;
         }
     }
 
@@ -201,11 +243,15 @@ impl Watcher {
                     wx.config.throttle(DEBOUNCE_DURATION);
 
                     let runtime = tokio::runtime::Handle::current();
-                    runtime.spawn(async move {
+                    let handle = runtime.spawn(async move {
                         if let Err(e) = wx.main().await {
                             error!("Error in file watcher: {}", e);
                         }
                     });
+
+                    // Store the task handle so we can stop it later
+                    let mut handles = self.watcher_handles.lock().unwrap();
+                    handles.insert(workspace_path.to_path_buf(), handle);
                 }
                 Err(e) => {
                     error!("Failed to create file watcher: {}", e);
@@ -276,6 +322,14 @@ impl Drop for Watcher {
     fn drop(&mut self) {
         info!("Watcher dropping, shutting down file watchers and event processors");
 
+        // Stop all running watcher tasks
+        if let Ok(mut handles) = self.watcher_handles.lock() {
+            for (path, handle) in handles.drain() {
+                info!("Stopping watcher task for: {:?}", path);
+                handle.abort();
+            }
+        }
+
         // Clear the events map to stop processing
         if let Ok(mut events) = self.workspace_events.lock() {
             events.clear();
@@ -284,6 +338,11 @@ impl Drop for Watcher {
         // Clear the debounce windows
         if let Ok(mut windows) = self.debounce_windows.lock() {
             windows.clear();
+        }
+
+        // Clear watched folders
+        if let Ok(mut watched_folders) = self.watched_workspace_folders.lock() {
+            watched_folders.clear();
         }
 
         // Close the event channel by dropping the sender
