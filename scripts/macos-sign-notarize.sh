@@ -123,13 +123,21 @@ echo "$API_KEY" > "$API_KEY_PATH"
 
 # Submit for notarization
 echo "Submitting for notarization..."
+set +e  # Temporarily disable exit on error
 NOTARIZATION_OUTPUT=$(xcrun notarytool submit "$ZIP_FILE" \
     --key-id "$API_KEY_ID" \
     --issuer "$API_ISSUER_ID" \
     --key "$API_KEY_PATH" \
     --wait 2>&1)
 NOTARIZATION_EXIT=$?
+set -e  # Re-enable exit on error
 echo "$NOTARIZATION_OUTPUT"
+
+# Exit immediately if notarization failed
+if [ $NOTARIZATION_EXIT -ne 0 ]; then
+    echo "Error: Notarization failed with exit code $NOTARIZATION_EXIT"
+    exit $NOTARIZATION_EXIT
+fi
 
 # Extract submission ID for potential logging
 SUBMISSION_ID=$(echo "$NOTARIZATION_OUTPUT" | grep -oP 'id: \K[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -1)
