@@ -26,10 +26,8 @@ cleanup() {
     echo "Performing cleanup..."
     
     # Delete temporary keychain if it exists
-    if security list-keychains | grep -q "$KEYCHAIN_NAME"; then
-        echo "Deleting temporary keychain..."
-        security delete-keychain "$KEYCHAIN_NAME" 2>/dev/null || true
-    fi
+    echo "Deleting temporary keychain..."
+    security delete-keychain "$KEYCHAIN_NAME" 2>/dev/null || true
     
     # Remove temporary files
     [ -n "$P12_FILE" ] && [ -f "$P12_FILE" ] && rm -f "$P12_FILE"
@@ -72,8 +70,7 @@ KEYCHAIN_PASSWORD=$(openssl rand -base64 32)
 
 # Create temporary keychain
 security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_NAME"
-security set-keychain-settings -lut 21600 "$KEYCHAIN_NAME"
-security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_NAME"
+security list-keychains -s $(security list-keychains -d user | tr -d '"') "$KEYCHAIN_NAME"
 
 # Convert PEM to P12 format
 P12_FILE="$(mktemp).p12"
@@ -87,25 +84,14 @@ openssl pkcs12 -export \
 
 # Import certificate
 security import "$P12_FILE" -k "$KEYCHAIN_NAME" -P "$P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
-security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_NAME"
-
-# Add keychain to search list
-security list-keychains -d user -s "$KEYCHAIN_NAME" $(security list-keychains -d user | sed 's/\"//g')
-
-# Get developer ID from certificate
-echo "Available identities:"
-security find-identity -v -p codesigning "$KEYCHAIN_NAME"
+security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_NAME" >/dev/null
 
 echo "Reading Developer ID from keychain..."
-DEVELOPER_ID=$(security find-identity -v -p codesigning "$KEYCHAIN_NAME" | grep "Developer ID Application" | head -1 | awk -F'"' '{print $2}')
+DEVELOPER_ID=$(security find-identity -v build.keychain | grep "Developer ID Application" | awk '{print $2}')
 
-if [ -z "$DEVELOPER_ID" ]; then
-    echo "Error: Could not find Developer ID Application certificate"
-    exit 1
-fi
 # Sign the binary
 echo "Signing binary..."
-codesign --force --timestamp --options runtime --sign "$DEVELOPER_ID" "$BINARY_PATH"
+codesign --force --timestamp --options runtime --keychain "$KEYCHAIN_NAME" --sign "$DEVELOPER_ID" "$BINARY_PATH"
 
 # Verify signature
 echo "Verifying signature..."
