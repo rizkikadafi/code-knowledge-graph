@@ -137,7 +137,7 @@ set -e  # Re-enable exit on error
 echo "$NOTARIZATION_OUTPUT"
 
 # Extract submission ID for logging
-SUBMISSION_ID=$(echo "$NOTARIZATION_OUTPUT" | grep -oP 'id: \K[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -1)
+SUBMISSION_ID=$(echo "$NOTARIZATION_OUTPUT" | grep -o 'id: [0-9a-f][0-9a-f]*-[0-9a-f][0-9a-f]*-[0-9a-f][0-9a-f]*-[0-9a-f][0-9a-f]*-[0-9a-f][0-9a-f]*' | sed 's/id: //' | head -1)
 
 if [ $NOTARIZATION_EXIT -ne 0 ]; then
     echo "Notarization command exited with code $NOTARIZATION_EXIT"
