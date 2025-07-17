@@ -72,6 +72,13 @@ KEYCHAIN_PASSWORD=$(openssl rand -base64 32)
 security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_NAME"
 security list-keychains -s $(security list-keychains -d user | tr -d '"') "$KEYCHAIN_NAME"
 
+# Download and import Apple intermediate certificate
+echo "Downloading and importing Apple intermediate certificate..."
+INTERMEDIATE_CERT_FILE="$(mktemp).cer"
+curl -s -o "$INTERMEDIATE_CERT_FILE" "https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer"
+security import "$INTERMEDIATE_CERT_FILE" -k "$KEYCHAIN_NAME" -T /usr/bin/codesign -T /usr/bin/security
+rm -f "$INTERMEDIATE_CERT_FILE"
+
 # Convert PEM to P12 format
 P12_FILE="$(mktemp).p12"
 P12_PASSWORD=$(openssl rand -base64 32)
@@ -85,6 +92,9 @@ openssl pkcs12 -export \
 # Import certificate
 security import "$P12_FILE" -k "$KEYCHAIN_NAME" -P "$P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_NAME" >/dev/null
+
+echo "Available identities:"
+security find-identity "$KEYCHAIN_NAME"
 
 echo "Reading Developer ID from keychain..."
 DEVELOPER_ID=$(security find-identity -v build.keychain | grep "Developer ID Application" | awk '{print $2}')
