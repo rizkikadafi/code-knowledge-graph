@@ -128,42 +128,60 @@ NOTARIZATION_OUTPUT=$(xcrun notarytool submit "$ZIP_FILE" \
     --key-id "$API_KEY_ID" \
     --issuer "$API_ISSUER_ID" \
     --key "$API_KEY_PATH" \
-    --wait 2>&1)
+    --wait \
+    --timeout 20m 2>&1)
 NOTARIZATION_EXIT=$?
 set -e  # Re-enable exit on error
+
+# Always log the output
 echo "$NOTARIZATION_OUTPUT"
 
-# Exit immediately if notarization failed
-if [ $NOTARIZATION_EXIT -ne 0 ]; then
-    echo "Error: Notarization failed with exit code $NOTARIZATION_EXIT"
-    exit $NOTARIZATION_EXIT
-fi
-
-# Extract submission ID for potential logging
+# Extract submission ID for logging
 SUBMISSION_ID=$(echo "$NOTARIZATION_OUTPUT" | grep -oP 'id: \K[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -1)
 
 if [ $NOTARIZATION_EXIT -ne 0 ]; then
-    echo "Error: Notarization failed"
-    if [ -n "$SUBMISSION_ID" ]; then
-        echo "Fetching notarization log..."
-        xcrun notarytool log "$SUBMISSION_ID" \
-            --key-id "$API_KEY_ID" \
-            --issuer "$API_ISSUER_ID" \
-            --key "$API_KEY_PATH"
+    echo "Notarization command exited with code $NOTARIZATION_EXIT"
+    
+    # Check if this is a timeout (notarization service continues processing) or actual failure
+    if echo "$NOTARIZATION_OUTPUT" | grep -q "timeout"; then
+        echo "Notarization timed out after 20 minutes, but service continues processing"
+        if [ -n "$SUBMISSION_ID" ]; then
+            echo "Submission ID: $SUBMISSION_ID"
+        fi
+        echo "Continuing with script execution..."
     else
-        echo "Could not extract submission ID for logging"
+        echo "Error: Notarization failed"
+        if [ -n "$SUBMISSION_ID" ]; then
+            echo "Submission ID: $SUBMISSION_ID"
+            echo "Fetching notarization log..."
+            xcrun notarytool log "$SUBMISSION_ID" \
+                --key-id "$API_KEY_ID" \
+                --issuer "$API_ISSUER_ID" \
+                --key "$API_KEY_PATH" || true
+        else
+            echo "Could not extract submission ID for logging"
+        fi
+        exit $NOTARIZATION_EXIT
     fi
-    exit 1
+else
+    echo "Notarization successful!"
+    if [ -n "$SUBMISSION_ID" ]; then
+        echo "Submission ID: $SUBMISSION_ID"
+    fi
 fi
 
-echo "Notarization successful!"
+# Only staple if notarization completed successfully
+if [ $NOTARIZATION_EXIT -eq 0 ]; then
+    # Staple the notarization ticket to the binary
+    echo "Stapling notarization ticket..."
+    xcrun stapler staple "$BINARY_PATH"
 
-# Staple the notarization ticket to the binary
-echo "Stapling notarization ticket..."
-xcrun stapler staple "$BINARY_PATH"
+    # Verify stapling
+    echo "Verifying stapled ticket..."
+    xcrun stapler validate "$BINARY_PATH"
 
-# Verify stapling
-echo "Verifying stapled ticket..."
-xcrun stapler validate "$BINARY_PATH"
-
-echo "Code signing and notarization completed successfully!"
+    echo "Code signing and notarization completed successfully!"
+else
+    echo "Code signing completed, but notarization timed out"
+    echo "Binary is signed but notarization ticket not stapled"
+fi
