@@ -162,12 +162,11 @@ build:darwin-aarch64:
   stage: build
   variables:
     ARCH: aarch64
-  when: manual
 
-build:darwin-x86_64:
-  extends: .darwin-build-template
-  variables:
-    ARCH: x86_64
+#build:darwin-x86_64:
+#  extends: .darwin-build-template
+#  variables:
+#    ARCH: x86_64
 
 build:windows-x86_64:
   tags:

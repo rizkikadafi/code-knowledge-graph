@@ -93,7 +93,10 @@ security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN
 security list-keychains -d user -s "$KEYCHAIN_NAME" $(security list-keychains -d user | sed 's/\"//g')
 
 # Get developer ID from certificate
+echo "Available identities:"
 security find-identity -v -p codesigning "$KEYCHAIN_NAME"
+
+echo "Reading Developer ID from keychain..."
 DEVELOPER_ID=$(security find-identity -v -p codesigning "$KEYCHAIN_NAME" | grep "Developer ID Application" | head -1 | awk -F'"' '{print $2}')
 
 if [ -z "$DEVELOPER_ID" ]; then
