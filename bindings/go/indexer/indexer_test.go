@@ -1,4 +1,4 @@
-package bindings
+package indexer
 
 import (
 	"testing"
