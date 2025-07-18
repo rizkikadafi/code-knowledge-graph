@@ -1,5 +1,9 @@
-use super::{
-    DefinitionLocation, DefinitionNode, DefinitionRelationship, FileDefinitionRelationship,
+use crate::analysis::types::{
+    DefinitionType,
+    DefinitionLocation, 
+    DefinitionNode, 
+    DefinitionRelationship, 
+    FileDefinitionRelationship
 };
 use crate::parsing::processor::FileProcessingResult;
 use parser_core::ruby::{
@@ -64,7 +68,7 @@ impl RubyAnalyzer {
                     let definition_node = DefinitionNode::new(
                         fqn_string.clone(),
                         definition.name.clone(),
-                        definition.definition_type,
+                        DefinitionType::Ruby(definition.definition_type),
                         location,
                     );
                     merged_definitions.insert(fqn_string.clone(), (definition_node, ruby_fqn));
@@ -81,27 +85,6 @@ impl RubyAnalyzer {
         }
 
         Ok(())
-    }
-
-    /// Finalize merged definitions and create definition relationships
-    pub fn finalize_definitions_and_relationships(
-        &self,
-        merged_definitions: HashMap<String, (DefinitionNode, RubyFqn)>,
-        definition_relationships: &mut Vec<DefinitionRelationship>,
-    ) -> Vec<DefinitionNode> {
-        // Extract final definition nodes
-        let definition_nodes: Vec<DefinitionNode> = merged_definitions
-            .values()
-            .map(|(def_node, _)| def_node.clone())
-            .collect();
-
-        // Create definition-to-definition relationships using merged definitions
-        self.create_definition_relationships_from_merged(
-            &merged_definitions,
-            definition_relationships,
-        );
-
-        definition_nodes
     }
 
     /// Create a definition location from a definition info
@@ -134,7 +117,7 @@ impl RubyAnalyzer {
     }
 
     /// Create definition-to-definition relationships using merged definitions
-    fn create_definition_relationships_from_merged(
+    pub fn add_definition_relationships(
         &self,
         merged_definitions: &HashMap<String, (DefinitionNode, RubyFqn)>,
         definition_relationships: &mut Vec<DefinitionRelationship>,
