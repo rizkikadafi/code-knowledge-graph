@@ -124,23 +124,25 @@ cargo-update:
   tags:
     - saas-macos-medium-m1
   stage: deploy
-  needs: []
-  #before_script:
-  #  - rm -f Cargo.lock
-  #  - mv Cargo.lock.new Cargo.lock
+  needs:
+    - frontend-build
+    - cargo-update
+  before_script:
+    - rm -f Cargo.lock
+    - mv Cargo.lock.new Cargo.lock
   script:
-  #  - brew install cmake python jq
-    - brew install jq
-  #  - rustup target add ${ARCH}-apple-darwin
-  #  - cargo build --release --bin gkg --target ${ARCH}-apple-darwin #--locked
+    - brew install cmake python jq
+    - rustup target add ${ARCH}-apple-darwin
+    - cargo build --release --bin gkg --target ${ARCH}-apple-darwin --locked
     # Sign and notarize the binary
-  #  - ./scripts/macos-sign-notarize.sh "target/${ARCH}-apple-darwin/release/gkg"
-    - ./scripts/macos-sign-notarize.sh gkg
+    - ./scripts/macos-sign-notarize.sh "target/${ARCH}-apple-darwin/release/gkg"
     - tar -czvf gkg-darwin-${ARCH}.tar.gz -C target/${ARCH}-apple-darwin/release gkg
   artifacts:
     paths:
       - ./gkg-darwin-${ARCH}.tar.gz
     expire_in: 7 days
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
 
 build:linux-aarch64-gnu:
@@ -159,14 +161,13 @@ build:linux-x86_64-gnu:
 
 build:darwin-aarch64:
   extends: .darwin-build-template
-  stage: build
   variables:
     ARCH: aarch64
 
-#build:darwin-x86_64:
-#  extends: .darwin-build-template
-#  variables:
-#    ARCH: x86_64
+build:darwin-x86_64:
+  extends: .darwin-build-template
+  variables:
+    ARCH: x86_64
 
 build:windows-x86_64:
   tags:
@@ -198,7 +199,7 @@ publish-release::manual:
     - build:linux-aarch64-gnu
     - build:linux-x86_64-gnu
     - build:darwin-aarch64
-  #  - build:darwin-x86_64
+    - build:darwin-x86_64
     - build:windows-x86_64
     - cargo-update
   before_script:
