@@ -1168,11 +1168,10 @@ dependencies = [
 
 [[package]]
 name = "database"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "kuzu",
- "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.12",
@@ -1308,7 +1307,7 @@ dependencies = [
 
 [[package]]
 name = "event-bus"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "chrono",
  "serde",
@@ -1564,6 +1563,7 @@ checksum = "07e28edb80900c19c28f1072f2e8aeca7fa06b23cd4169cefe1af5aa3260783f"
 [[package]]
 name = "gitalisk-core"
 version = "0.3.1"
+source = "git+https://gitlab.com/gitlab-org/rust/gitalisk.git?tag=v0.3.1#c872ce0329ec0589e1642f98a3f1b9beac7f4954"
 dependencies = [
  "ignore",
  "serde",
@@ -1816,21 +1816,18 @@ dependencies = [
 
 [[package]]
 name = "gkg"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "clap",
  "ctrlc",
  "database",
  "event-bus",
- "gitalisk-core",
  "home",
  "http-server",
  "indexer",
  "logging",
  "mcp",
- "num_cpus",
- "parser-core",
  "serde",
  "serde_json",
  "single-instance",
@@ -1976,7 +1973,7 @@ dependencies = [
 
 [[package]]
 name = "http-server"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1994,7 +1991,6 @@ dependencies = [
  "logging",
  "mcp",
  "num_cpus",
- "once_cell",
  "reqwest",
  "rust-embed",
  "serde",
@@ -2009,14 +2005,12 @@ dependencies = [
  "tower",
  "tower-http",
  "tracing",
- "tracing-subscriber",
  "ts-rs",
  "urlencoding",
  "uuid",
  "watchexec",
  "watchexec-events",
  "watchexec-filterer-ignore",
- "watchexec-signals",
  "workspace-manager",
 ]
 
@@ -2285,7 +2279,7 @@ dependencies = [
 
 [[package]]
 name = "indexer"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "arrow",
@@ -2303,13 +2297,10 @@ dependencies = [
  "parquet",
  "parser-core",
  "serde",
- "serde_json",
  "tempfile",
- "thiserror 2.0.12",
  "tokio",
  "tokio-util",
  "tracing",
- "tracing-subscriber",
  "walkdir",
  "watchexec",
  "watchexec-events",
@@ -2320,11 +2311,9 @@ dependencies = [
 
 [[package]]
 name = "indexer-c-bindings"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
- "anyhow",
  "indexer",
- "libc",
 ]
 
 [[package]]
@@ -2657,7 +2646,7 @@ checksum = "13dc2df351e3202783a1fe0d44375f7295ffb4049267b0f3018346dc122a1d94"
 
 [[package]]
 name = "logging"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "file-rotate",
@@ -2693,7 +2682,7 @@ checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
 
 [[package]]
 name = "mcp"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2704,7 +2693,6 @@ dependencies = [
  "tempfile",
  "testing",
  "tokio-util",
- "tracing",
  "workspace-manager",
 ]
 
@@ -3130,6 +3118,7 @@ dependencies = [
 [[package]]
 name = "parser-core"
 version = "0.5.0"
+source = "git+https://gitlab.com/gitlab-org/rust/gitlab-code-parser.git?tag=v0.5.0#18df2650e141148c88104f2c43526e4eb0a1fc20"
 dependencies = [
  "ast-grep-config",
  "ast-grep-core",
@@ -4101,10 +4090,7 @@ dependencies = [
 
 [[package]]
 name = "testing"
-version = "0.5.0"
-dependencies = [
- "tempfile",
-]
+version = "0.6.0"
 
 [[package]]
 name = "thiserror"
@@ -5414,7 +5400,7 @@ dependencies = [
 
 [[package]]
 name = "workspace-manager"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "chrono",
  "dirs",
@@ -5427,7 +5413,6 @@ dependencies = [
  "sha2",
  "tempfile",
  "thiserror 2.0.12",
- "uuid",
 ]
 
 [[package]]
@@ -5438,7 +5423,7 @@ checksum = "ea2f10b9bb0928dfb1b42b65e1f9e36f7f54dbdf08457afefb38afcdec4fa2bb"
 
 [[package]]
 name = "xtask"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "clap",
