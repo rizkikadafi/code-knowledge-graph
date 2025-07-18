@@ -170,18 +170,8 @@ else
     fi
 fi
 
-# Only staple if notarization completed successfully
 if [ $NOTARIZATION_EXIT -eq 0 ]; then
-    # Staple the notarization ticket to the binary
-    echo "Stapling notarization ticket..."
-    xcrun stapler staple "$BINARY_PATH"
-
-    # Verify stapling
-    echo "Verifying stapled ticket..."
-    xcrun stapler validate "$BINARY_PATH"
-
     echo "Code signing and notarization completed successfully!"
 else
     echo "Code signing completed, but notarization timed out"
-    echo "Binary is signed but notarization ticket not stapled"
 fi
