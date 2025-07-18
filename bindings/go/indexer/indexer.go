@@ -1,10 +1,8 @@
 package indexer
 
 /*
-#cgo CFLAGS: -I../../../crates/indexer-c-bindings
-#cgo LDFLAGS: -L../../../target/release -l:libindexer_c_bindings.a -ldl -lm -lstdc++ -lpthread
 #include <stdlib.h>
-#include "c_bindings.h"
+#include "../../../crates/indexer-c-bindings/c_bindings.h"
 */
 import "C"
 import (
