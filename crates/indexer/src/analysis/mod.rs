@@ -1,5 +1,5 @@
 pub mod files;
-pub mod ruby;
+pub mod languages;
 pub mod python;
 pub mod types;
 
@@ -20,7 +20,7 @@ use std::{
 
 // Re-export the sub-module functionality
 pub use files::FileSystemAnalyzer;
-pub use ruby::RubyAnalyzer;
+pub use languages::ruby::RubyAnalyzer;
 pub use python::PythonAnalyzer;
 
 /// Analysis service that orchestrates the transformation of parsing results into graph data
