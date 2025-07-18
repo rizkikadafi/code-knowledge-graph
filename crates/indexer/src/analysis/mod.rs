@@ -1,11 +1,11 @@
 pub mod files;
 pub mod languages;
-pub mod python;
 pub mod types;
 
 use crate::parsing::processor::FileProcessingResult;
 use crate::analysis::types::{
     GraphData, 
+    DefinitionNode,
     FileNode,
     DirectoryNode,
     DirectoryRelationship,
@@ -21,7 +21,7 @@ use std::{
 // Re-export the sub-module functionality
 pub use files::FileSystemAnalyzer;
 pub use languages::ruby::RubyAnalyzer;
-pub use python::PythonAnalyzer;
+pub use languages::python::PythonAnalyzer;
 
 /// Analysis service that orchestrates the transformation of parsing results into graph data
 pub struct AnalysisService {
