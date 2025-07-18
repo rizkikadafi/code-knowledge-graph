@@ -3,6 +3,7 @@ use anyhow::Result;
 use parser_core::{
     parser::{GenericParser, LanguageParser, SupportedLanguage, detect_language_from_extension},
     ruby::{analyzer::RubyAnalyzer, definitions::RubyDefinitionInfo},
+    python::{analyzer::PythonAnalyzer, definitions::PythonDefinitionInfo},
     rules::{RuleManager, run_rules},
 };
 use std::time::{Duration, Instant};
@@ -80,7 +81,7 @@ impl<'a> FileProcessor<'a> {
         self.content = content;
     }
 
-    /// Process the file and extract definitions using Ruby analyzer
+    /// Process the file and extract definitions using a language parser
     pub fn process(&self) -> Result<FileProcessingResult> {
         let start_time = Instant::now();
 
@@ -88,12 +89,13 @@ impl<'a> FileProcessor<'a> {
         let language = detect_language_from_extension(&self.extension)
             .map_err(|e| anyhow::anyhow!("Failed to detect language for '{}': {}", self.path, e))?;
 
-        // For now, only process Ruby files
-        if language != SupportedLanguage::Ruby {
+        // Check if language is supported
+        let is_supported = matches!(language, SupportedLanguage::Ruby | SupportedLanguage::Python);
+        if !is_supported {
             return Ok(FileProcessingResult {
                 file_path: self.path.clone(),
                 language,
-                definitions: Vec::new(),
+                definitions: Definitions::Unsupported(),
                 stats: ProcessingStats {
                     total_time: start_time.elapsed(),
                     parse_time: Duration::from_millis(0),
@@ -120,21 +122,49 @@ impl<'a> FileProcessor<'a> {
         let matches = run_rules(&parse_result.ast, Some(&self.path), &rule_manager);
         let rules_time = rules_start.elapsed();
 
-        // 4. Use Ruby analyzer to extract definitions
+        // 4. Use language-specific analyzer to extract definitions
         let analysis_start = Instant::now();
-        let analyzer = RubyAnalyzer::new();
-        let analysis_result = analyzer
-            .analyze(&matches, &parse_result)
-            .map_err(|e| anyhow::anyhow!("Failed to analyze Ruby file '{}': {}", self.path, e))?;
+        let definitions = match language {
+            SupportedLanguage::Ruby => {
+                let analyzer = RubyAnalyzer::new();
+                let analysis_result = analyzer
+                    .analyze(&matches, &parse_result)
+                    .map_err(|e| anyhow::anyhow!("Failed to analyze Ruby file '{}': {}", self.path, e))?;
+                Definitions::Ruby(analysis_result.definitions)
+            }
+            SupportedLanguage::Python => {
+                let analyzer = PythonAnalyzer::new();
+                let analysis_result = analyzer
+                    .analyze(&matches, &parse_result)
+                    .map_err(|e| anyhow::anyhow!("Failed to analyze Python file '{}': {}", self.path, e))?;
+                DefinitionInfoEnum::Python(analysis_result.definitions)
+            }
+            _ => {
+                // This should not happen due to the is_supported check above
+                return Ok(FileProcessingResult {
+                    file_path: self.path.clone(),
+                    language,
+                    definitions: DefinitionInfoEnum::Unsupported(),
+                    stats: ProcessingStats {
+                        total_time: start_time.elapsed(),
+                        parse_time,
+                        rules_time,
+                        analysis_time: Duration::from_millis(0),
+                        rule_matches: matches.len(),
+                        definitions_count: 0,
+                    },
+                    is_supported: false,
+                });
+            }
+        };
         let analysis_time = analysis_start.elapsed();
-
         let total_time = start_time.elapsed();
-        let definitions_count = analysis_result.definitions.len();
+        let definitions_count = definitions.count();
 
         Ok(FileProcessingResult {
             file_path: self.path.clone(),
             language,
-            definitions: analysis_result.definitions,
+            definitions,
             stats: ProcessingStats {
                 total_time,
                 parse_time,
@@ -148,6 +178,30 @@ impl<'a> FileProcessor<'a> {
     }
 }
 
+/// Enum to hold definitions based on language
+#[derive(Clone, Debug)]
+pub enum Definitions {
+    Ruby(Vec<RubyDefinitionInfo>),
+    Python(Vec<PythonDefinitionInfo>),
+    Unsupported()
+}
+
+impl Definitions {
+    /// Get the count of definitions regardless of type
+    pub fn count(&self) -> usize {
+        match self {
+            DefinitionInfoEnum::Ruby(defs) => defs.len(),
+            DefinitionInfoEnum::Python(defs) => defs.len(),
+            DefinitionInfoEnum::Unsupported => 0,
+        }
+    }
+
+    /// Check if there are any definitions
+    pub fn is_empty(&self) -> bool {
+        self.count() == 0
+    }
+}
+
 /// Result of processing a single file using Ruby analyzer
 #[derive(Clone)]
 pub struct FileProcessingResult {
@@ -156,12 +210,30 @@ pub struct FileProcessingResult {
     /// Detected language
     pub language: SupportedLanguage,
     /// Extracted definitions from Ruby analyzer
-    pub definitions: Vec<RubyDefinitionInfo>,
+    pub definitions: Definitions,
     /// Processing statistics
     pub stats: ProcessingStats,
     /// Whether this language is supported for analysis
     pub is_supported: bool,
 }
+
+// impl FileProcessingResult {
+//     /// Get Ruby definitions if this is a Ruby file
+//     pub fn ruby_definitions(&self) -> Option<&Vec<RubyDefinitionInfo>> {
+//         match &self.definitions {
+//             DefinitionInfoEnum::Ruby(defs) => Some(defs),
+//             _ => None,
+//         }
+//     }
+
+//     /// Get Python definitions if this is a Python file
+//     pub fn python_definitions(&self) -> Option<&Vec<PythonDefinitionInfo>> {
+//         match &self.definitions {
+//             DefinitionInfoEnum::Python(defs) => Some(defs),
+//             _ => None,
+//         }
+//     }
+// }
 
 /// Processing statistics
 #[derive(Debug, Clone)]
