@@ -144,7 +144,6 @@ cargo-update:
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
-
 build:linux-aarch64-gnu:
   extends: .linux-build-template
   tags:
