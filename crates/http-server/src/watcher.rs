@@ -16,9 +16,9 @@ use watchexec_filterer_ignore::IgnoreFilterer;
 
 use crate::queue::JobDispatcher;
 use crate::queue::job::{Job, JobPriority, JobType};
-use workspace_manager::WorkspaceManager;
+use workspace_manager::{Status, WorkspaceManager};
 
-const IGNORE_FILTER_TIMEOUT: Duration = Duration::from_secs(30);
+const RESOLVE_IGNORE_FILTER_TIMEOUT: Duration = Duration::from_secs(30);
 const WATCHER_SPAWN_INTERVAL: Duration = Duration::from_millis(200);
 const DEBOUNCE_DURATION: Duration = Duration::from_millis(3000);
 const MAX_EVENTS_PER_DEBOUNCE_WINDOW: usize = 8192;
@@ -137,20 +137,22 @@ impl Watcher {
                 break;
             }
 
-            let workspace_folder_paths = watcher
+            // Only proceed with launching watchers if the workspace is indexed (Status::Indexed)
+            let indexed_workspace_folder_paths = watcher
                 .workspace_manager
                 .list_workspace_folders()
                 .iter()
+                .filter(|w| w.status == Status::Indexed)
                 .map(|w| PathBuf::from(w.workspace_folder_path.clone()))
                 .collect::<Vec<_>>();
 
-            watcher.stop_abandoned_watchers(&workspace_folder_paths).await;
+            watcher.stop_abandoned_watchers(&indexed_workspace_folder_paths).await;
 
             let paths_needing_watchers = {
                 let mut watched_folders = watcher.watched_workspace_folders.lock().unwrap();
 
                 // Find workspace folder paths that don't have watchers yet
-                let paths_needing_watchers: Vec<PathBuf> = workspace_folder_paths
+                let paths_needing_watchers: Vec<PathBuf> = indexed_workspace_folder_paths
                     .into_iter()
                     .filter(|workspace_folder_path| !watched_folders.contains(workspace_folder_path))
                     .collect();
@@ -240,7 +242,7 @@ impl Watcher {
         // Note: This is due to the fact that the ignore_files crate uses gix_config::file::Metadata which is not Send
         let workspace_path_clone = workspace_path.to_path_buf();
         let ignore_filter = tokio::time::timeout(
-            IGNORE_FILTER_TIMEOUT,
+            RESOLVE_IGNORE_FILTER_TIMEOUT,
             tokio::task::spawn_blocking(move || {
                 let rt = tokio::runtime::Handle::current();
                 rt.block_on(async {
