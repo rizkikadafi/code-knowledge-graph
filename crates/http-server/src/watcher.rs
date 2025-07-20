@@ -146,7 +146,9 @@ impl Watcher {
                 .map(|w| PathBuf::from(w.workspace_folder_path.clone()))
                 .collect::<Vec<_>>();
 
-            watcher.stop_abandoned_watchers(&indexed_workspace_folder_paths).await;
+            watcher
+                .stop_abandoned_watchers(&indexed_workspace_folder_paths)
+                .await;
 
             let paths_needing_watchers = {
                 let mut watched_folders = watcher.watched_workspace_folders.lock().unwrap();
@@ -154,7 +156,9 @@ impl Watcher {
                 // Find workspace folder paths that don't have watchers yet
                 let paths_needing_watchers: Vec<PathBuf> = indexed_workspace_folder_paths
                     .into_iter()
-                    .filter(|workspace_folder_path| !watched_folders.contains(workspace_folder_path))
+                    .filter(|workspace_folder_path| {
+                        !watched_folders.contains(workspace_folder_path)
+                    })
                     .collect();
 
                 // Mark these paths as being watched (optimistically)
@@ -166,8 +170,13 @@ impl Watcher {
             };
 
             for workspace_folder_path in paths_needing_watchers {
-                info!("Starting new workspace watcher for: {:?}", workspace_folder_path);
-                watcher.start_workspace_watcher(&workspace_folder_path).await;
+                info!(
+                    "Starting new workspace watcher for: {:?}",
+                    workspace_folder_path
+                );
+                watcher
+                    .start_workspace_watcher(&workspace_folder_path)
+                    .await;
             }
 
             // Use select! to allow cancellation during sleep
@@ -204,7 +213,7 @@ impl Watcher {
             tokio::select! {
                 _ = tokio::time::sleep(PERIODIC_REINDEX_INTERVAL) => {
                     let workspace_folders = watcher.workspace_manager.list_workspace_folders();
-                    
+
                     for workspace_folder in workspace_folders {
                         let job = Job::IndexWorkspaceFolder {
                             workspace_folder_path: workspace_folder.workspace_folder_path.clone(),
@@ -219,7 +228,7 @@ impl Watcher {
                                     error!("Failed to cancel existing reindexing jobs for {}: {}", workspace_folder.workspace_folder_path, e);
                                 }
                         }
-                        
+
                         if let Err(e) = watcher.job_dispatcher.dispatch(job).await {
                             error!("Failed to dispatch periodic reindex job for {}: {}", workspace_folder.workspace_folder_path, e);
                         } else {
