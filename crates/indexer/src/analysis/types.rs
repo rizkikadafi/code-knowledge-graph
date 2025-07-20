@@ -1,6 +1,7 @@
 use parser_core::{
-    ruby::types::RubyDefinitionType, 
-    python::types::PythonDefinitionType
+    ruby::{fqn::RubyFqn, types::RubyDefinitionType}, 
+    python::{fqn::PythonFqn, definitions::PythonDefinitionType},
+    definitions::DefinitionTypeInfo
 };
 use serde::{Deserialize, Serialize};
 
@@ -65,11 +66,28 @@ pub struct DefinitionLocation {
 }
 
 /// Represents a language-specific definition type (e.g. class, module, method, etc.)
-#[derive(Clone, Debug)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum DefinitionType {
     Ruby(RubyDefinitionType),
     Python(PythonDefinitionType),
     Unsupported()
+}
+
+impl DefinitionType {
+    pub fn as_str(&self) -> &str {
+        match self {
+            DefinitionType::Ruby(ruby_type) => ruby_type.as_str(),
+            DefinitionType::Python(python_type) => python_type.as_str(),
+            DefinitionType::Unsupported() => "unsupported",
+        }
+    }
+}
+
+/// Represents a language-specific FQN type
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum FqnType {
+    Ruby(RubyFqn),
+    Python(PythonFqn)
 }
 
 /// Represents a definition node in the graph (can span multiple files for Ruby modules/classes)

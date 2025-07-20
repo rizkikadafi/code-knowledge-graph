@@ -1,7 +1,7 @@
 use database::kuzu::schema::{SchemaManager, SchemaManagerImportMode};
 use kuzu::Database;
 
-use crate::analysis::{DefinitionNode, GraphData};
+use crate::analysis::types::{DefinitionNode, GraphData};
 use crate::database::utils::NodeIdGenerator;
 use crate::node_database_service::NodeDatabaseService;
 use crate::parsing::changes::{FileChanges, FileChangesPathType};

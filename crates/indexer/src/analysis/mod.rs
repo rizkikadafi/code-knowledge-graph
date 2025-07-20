@@ -2,6 +2,7 @@ pub mod files;
 pub mod languages;
 pub mod types;
 
+use parser_core::parser::SupportedLanguage;
 use crate::parsing::processor::FileProcessingResult;
 use crate::analysis::types::{
     GraphData, 
@@ -10,9 +11,9 @@ use crate::analysis::types::{
     DirectoryNode,
     DirectoryRelationship,
     FileDefinitionRelationship,
-    DefinitionRelationship
+    DefinitionRelationship,
+    FqnType
 };
-use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
     time::{Duration, Instant},
@@ -75,25 +76,25 @@ impl AnalysisService {
 
         let results_by_language = self.group_results_by_language(file_results);
         for (language, results) in results_by_language {
-            let mut merged_definitions = HashMap::new();
+            let mut definition_map = HashMap::new();
             for file_result in results {
                 self.extract_file_system_entities(
                     file_result, 
-                    file_nodes, 
-                    directory_nodes, 
-                    directory_relationships,
-                    created_directories,
-                    created_dir_relationships
+                    &mut file_nodes, 
+                    &mut directory_nodes, 
+                    &mut directory_relationships,
+                    &mut created_directories,
+                    &mut created_dir_relationships
                 );
                 self.extract_language_entities(
                     file_result,
-                    merged_definitions,
-                    file_definition_relationships
+                    &mut definition_map,
+                    &mut file_definition_relationships
                 );
             }
             
-            self.add_definition_nodes(merged_definitions, definition_nodes);
-            self.add_definition_relationships(language, merged_definitions, definition_relationships);
+            self.add_definition_nodes(&definition_map, &mut definition_nodes);
+            self.add_definition_relationships(language, definition_map, &mut definition_relationships);
         }
 
         let analysis_time = start_time.elapsed();
@@ -122,7 +123,7 @@ impl AnalysisService {
         })
     }
 
-    fn group_results_by_language(&self, file_results: &Vec<FileProcessingResult>) -> HashMap<SupportedLanguage, Vec<&FileProcessingResult>> {
+    fn group_results_by_language<'a>(&self, file_results: &'a Vec<FileProcessingResult>) -> HashMap<SupportedLanguage, Vec<&'a FileProcessingResult>> {
         let mut results_by_language = HashMap::new();
 
         for file_result in file_results {
@@ -137,23 +138,23 @@ impl AnalysisService {
     fn extract_file_system_entities(
         &self, 
         file_result: &FileProcessingResult,
-        mut file_nodes: Vec<FileNode>,
-        mut directory_nodes: Vec<DirectoryNode>,
-        mut directory_relationships: Vec<DirectoryRelationship>,
-        mut created_directories: HashSet<String>,
-        mut created_dir_relationships: HashSet<(String, String)>
+        file_nodes: &mut Vec<FileNode>,
+        directory_nodes: &mut Vec<DirectoryNode>,
+        directory_relationships: &mut Vec<DirectoryRelationship>,
+        created_directories: &mut HashSet<String>,
+        created_dir_relationships: &mut HashSet<(String, String)>
     ) {
         // Create directory nodes and relationships for this file's path
         self.filesystem_analyzer.create_directory_hierarchy(
             &file_result.file_path,
-            &mut directory_nodes,
-            &mut directory_relationships,
-            &mut created_directories,
-            &mut created_dir_relationships,
-        )?;
+            directory_nodes,
+            directory_relationships,
+            created_directories,
+            created_dir_relationships,
+        );
 
         // Create file node
-        let file_node = self.filesystem_analyzer.create_file_node(file_result)?;
+        let file_node = self.filesystem_analyzer.create_file_node(file_result);
 
         // Store the relative path before moving file_node
         let relative_file_path = file_node.path.clone();
@@ -172,64 +173,64 @@ impl AnalysisService {
         file_nodes.push(file_node);
     }
 
-    fn extract_language_entities<FqnType>(
+    fn extract_language_entities(
         &self, 
         file_result: &FileProcessingResult, 
-        mut merged_definitions: HashMap<String, (DefinitionNode, FqnType)>,
-        mut file_definition_relationships: Vec<FileDefinitionRelationship>
+        definition_map: &mut HashMap<String, (DefinitionNode, FqnType)>,
+        file_definition_relationships: &mut Vec<FileDefinitionRelationship>
     ) {
-        let relative_path = self.get_relative_path(&file_result.file_path);
+        let relative_path = self.filesystem_analyzer.get_relative_path(&file_result.file_path);
         match file_result.language {
             SupportedLanguage::Ruby => {
-                self.ruby_analyzer.process_definitions(
+                let _ = self.ruby_analyzer.process_definitions(
                     file_result,
                     &relative_path,
-                    &mut merged_definitions,
-                    &mut file_definition_relationships,
-                )?;
+                    definition_map,
+                    file_definition_relationships,
+                );
             }
             SupportedLanguage::Python => {
                 self.python_analyzer.process_definitions(
                     file_result,
                     &relative_path,
-                    &mut merged_definitions,
-                    &mut file_definition_relationships,
-                )?;
+                    definition_map,
+                    file_definition_relationships,
+                );
             }
             _ => {}
         }
     }
 
-    fn add_definition_nodes<FqnType>(
+    fn add_definition_nodes(
         &self, 
-        mut merged_definitions: HashMap<String, (DefinitionNode, FqnType)>,
-        mut definition_nodes: Vec<DefinitionNode>
+        definition_map: &HashMap<String, (DefinitionNode, FqnType)>,
+        definition_nodes: &mut Vec<DefinitionNode>
     ) {
-        let unrolled_definitions = merged_definitions
+        let unrolled_definitions: Vec<DefinitionNode> = definition_map
             .values()
             .map(|(def_node, _)| def_node.clone())
             .collect();
         definition_nodes.extend(unrolled_definitions);
     }
 
-    fn add_definition_relationships<FqnType>(
+    fn add_definition_relationships(
         &self,
         language: SupportedLanguage,
-        mut merged_definitions: HashMap<String, (DefinitionNode, FqnType)>,
-        mut definition_relationships: Vec<DefinitionRelationship>,
+        definition_map: HashMap<String, (DefinitionNode, FqnType)>,
+        definition_relationships: &mut Vec<DefinitionRelationship>,
     ) {
         match language {
             SupportedLanguage::Ruby => {
                 self.ruby_analyzer.add_definition_relationships(
-                    &mut merged_definitions,
-                    &mut definition_relationships
-                )?;
+                    &definition_map,
+                    definition_relationships
+                );
             }
             SupportedLanguage::Python => {
                 self.python_analyzer.add_definition_relationships(
-                    &mut merged_definitions,
-                    &mut definition_relationships
-                )?;
+                    &definition_map,
+                    definition_relationships
+                );
             }
             _ => {}
         }

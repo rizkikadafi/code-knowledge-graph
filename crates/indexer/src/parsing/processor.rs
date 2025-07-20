@@ -95,7 +95,7 @@ impl<'a> FileProcessor<'a> {
             return Ok(FileProcessingResult {
                 file_path: self.path.clone(),
                 language,
-                definitions: Definitions::Unsupported(),
+                definitions: None,
                 stats: ProcessingStats {
                     total_time: start_time.elapsed(),
                     parse_time: Duration::from_millis(0),
@@ -137,14 +137,14 @@ impl<'a> FileProcessor<'a> {
                 let analysis_result = analyzer
                     .analyze(&matches, &parse_result)
                     .map_err(|e| anyhow::anyhow!("Failed to analyze Python file '{}': {}", self.path, e))?;
-                DefinitionInfoEnum::Python(analysis_result.definitions)
+                Definitions::Python(analysis_result.definitions)
             }
             _ => {
                 // This should not happen due to the is_supported check above
                 return Ok(FileProcessingResult {
                     file_path: self.path.clone(),
                     language,
-                    definitions: DefinitionInfoEnum::Unsupported(),
+                    definitions: None,
                     stats: ProcessingStats {
                         total_time: start_time.elapsed(),
                         parse_time,
@@ -164,7 +164,7 @@ impl<'a> FileProcessor<'a> {
         Ok(FileProcessingResult {
             file_path: self.path.clone(),
             language,
-            definitions,
+            definitions: Some(definitions),
             stats: ProcessingStats {
                 total_time,
                 parse_time,
@@ -183,22 +183,34 @@ impl<'a> FileProcessor<'a> {
 pub enum Definitions {
     Ruby(Vec<RubyDefinitionInfo>),
     Python(Vec<PythonDefinitionInfo>),
-    Unsupported()
 }
 
 impl Definitions {
     /// Get the count of definitions regardless of type
     pub fn count(&self) -> usize {
         match self {
-            DefinitionInfoEnum::Ruby(defs) => defs.len(),
-            DefinitionInfoEnum::Python(defs) => defs.len(),
-            DefinitionInfoEnum::Unsupported => 0,
+            Definitions::Ruby(defs) => defs.len(),
+            Definitions::Python(defs) => defs.len(),
         }
     }
 
     /// Check if there are any definitions
     pub fn is_empty(&self) -> bool {
         self.count() == 0
+    }
+
+    pub fn iter_python(&self) -> Option<impl Iterator<Item = &PythonDefinitionInfo>> {
+        match self {
+            Definitions::Python(defs) => Some(defs.iter()),
+            _ => None,
+        }
+    }
+
+    pub fn iter_ruby(&self) -> Option<impl Iterator<Item = &RubyDefinitionInfo>> {
+        match self {
+            Definitions::Ruby(defs) => Some(defs.iter()),
+            _ => None,
+        }
     }
 }
 
@@ -210,7 +222,7 @@ pub struct FileProcessingResult {
     /// Detected language
     pub language: SupportedLanguage,
     /// Extracted definitions from Ruby analyzer
-    pub definitions: Definitions,
+    pub definitions: Option<Definitions>,
     /// Processing statistics
     pub stats: ProcessingStats,
     /// Whether this language is supported for analysis
@@ -221,7 +233,7 @@ pub struct FileProcessingResult {
 //     /// Get Ruby definitions if this is a Ruby file
 //     pub fn ruby_definitions(&self) -> Option<&Vec<RubyDefinitionInfo>> {
 //         match &self.definitions {
-//             DefinitionInfoEnum::Ruby(defs) => Some(defs),
+//             Definitions::Ruby(defs) => Some(defs),
 //             _ => None,
 //         }
 //     }
@@ -229,7 +241,7 @@ pub struct FileProcessingResult {
 //     /// Get Python definitions if this is a Python file
 //     pub fn python_definitions(&self) -> Option<&Vec<PythonDefinitionInfo>> {
 //         match &self.definitions {
-//             DefinitionInfoEnum::Python(defs) => Some(defs),
+//             Definitions::Python(defs) => Some(defs),
 //             _ => None,
 //         }
 //     }

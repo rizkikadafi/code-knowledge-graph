@@ -3,13 +3,13 @@ use crate::analysis::types::{
     DefinitionLocation, 
     DefinitionNode, 
     DefinitionRelationship, 
-    FileDefinitionRelationship
+    FileDefinitionRelationship,
+    FqnType
 };
 use crate::parsing::processor::FileProcessingResult;
 use parser_core::python::{
-    definitions::PythonDefinitionInfo,
-    fqn::{PythonFqn, python_fqn_to_string},
-    types::PythonDefinitionType,
+    definitions::{PythonDefinitionInfo, PythonDefinitionType},
+    fqn::{PythonFqn, python_fqn_to_string}
 };
 use std::collections::HashMap;
 
@@ -28,31 +28,35 @@ impl PythonAnalyzer {
         Self
     }
 
-    /// Process definitions from a file result and update the merged definitions map
+    /// Process definitions from a file result and update the definitions map
     pub fn process_definitions(
         &self,
         file_result: &FileProcessingResult,
         relative_file_path: &str,
-        merged_definitions: &mut HashMap<String, (DefinitionNode, PythonFqn)>,
+        definition_map: &mut HashMap<String, (DefinitionNode, FqnType)>,
         file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
     ) {
-        for definition in &file_result.definitions {
-            if let Some((location, fqn)) =
-                self.create_definition_location(definition, relative_file_path)?
-            {
-                let fqn_string = python_fqn_to_string(&fqn);
-                let definition_node = DefinitionNode::new(
-                    fqn_string.clone(),
-                    definition.name.clone(),
-                    DefinitionType::Python(definition.definition_type),
-                    location,
-                );
-                merged_definitions.insert(fqn_string.clone(), (definition_node, fqn));
-                file_definition_relationships.push(FileDefinitionRelationship {
-                    file_path: relative_file_path.to_string(),
-                    definition_fqn: fqn_string,
-                    relationship_type: "FILE_DEFINES".to_string(),
-                });
+        if let Some(definitions) = &file_result.definitions {
+            if let Some(defs) = definitions.iter_python() {
+                for definition in defs {
+                    if let Ok(Some((location, fqn))) =
+                        self.create_definition_location(definition, relative_file_path)
+                    {
+                        let fqn_string = python_fqn_to_string(&fqn);
+                        let definition_node = DefinitionNode::new(
+                            fqn_string.clone(),
+                            definition.name.clone(),
+                            DefinitionType::Python(definition.definition_type),
+                            location,
+                        );
+                        definition_map.insert(fqn_string.clone(), (definition_node, FqnType::Python(fqn)));
+                        file_definition_relationships.push(FileDefinitionRelationship {
+                            file_path: relative_file_path.to_string(),
+                            definition_fqn: fqn_string,
+                            relationship_type: "FILE_DEFINES".to_string(),
+                        });
+                    }
+                }
             }
         }
     }
@@ -85,16 +89,16 @@ impl PythonAnalyzer {
         }
     }
 
-    /// Create definition-to-definition relationships using merged definitions
+    /// Create definition-to-definition relationships using definitions map
     pub fn add_definition_relationships(
         &self,
-        merged_definitions: &HashMap<String, (DefinitionNode, PythonFqn)>,
+        definition_map: &HashMap<String, (DefinitionNode, FqnType)>,
         definition_relationships: &mut Vec<DefinitionRelationship>,
     ) {
-        for (child_fqn_string, (child_def, child_fqn)) in merged_definitions {
+        for (child_fqn_string, (child_def, child_fqn)) in definition_map {
             if let Some(parent_fqn) = self.get_parent_fqn(child_fqn) {
                 let parent_fqn_string = python_fqn_to_string(&parent_fqn);
-                if let Some((parent_def, _)) = merged_definitions.get(&parent_fqn_string) {
+                if let Some((parent_def, _)) = definition_map.get(&parent_fqn_string) {
                     if let Some(relationship_type) = self.get_definition_relationship_type(
                         &parent_def.definition_type,
                         &child_def.definition_type,
@@ -111,59 +115,61 @@ impl PythonAnalyzer {
     }
 
     /// Extract parent FQN from a given FQN
-    fn get_parent_fqn(&self, fqn: &PythonFqn) -> Option<PythonFqn> {
-        if fqn.parts.len() <= 1 {
-            return None;
-        }
+    fn get_parent_fqn(&self, fqn: &FqnType) -> Option<PythonFqn> {
+        match fqn {
+            FqnType::Python(python_fqn) => {
+                if python_fqn.parts.len() <= 1 {
+                    return None;
+                }
 
-        let parent_parts = fqn.parts[..fqn.parts.len() - 1];
-        if parent_parts.is_empty() {
-            None
-        } else {
-            parent_parts
+                let parent_parts = &python_fqn.parts[..python_fqn.parts.len() - 1];
+                let parent_fqn = PythonFqn::new(parent_parts.to_vec());
+                if parent_fqn.parts.is_empty() {
+                    None
+                } else {
+                    Some(parent_fqn)
+                }
+            }
+            _ => None
         }
     }
 
-    fn simplify_definition_type(&self, definition_type: &PythonDefinitionType) -> PythonDefinitionType {
+    fn simplify_definition_type(&self, definition_type: &DefinitionType) -> Option<DefinitionType> {
         use PythonDefinitionType::*;
 
         match definition_type {
-            Class | DecoratedClass => Class,
-            Method | AsyncMethod | DecoratedMethod | DecoratedAsyncMethod => Method,
-            Function | AsyncFunction | DecoratedFunction | DecoratedAsyncFunction => Function,
-            Lambda => Lambda
+            DefinitionType::Python(Class) | DefinitionType::Python(DecoratedClass) => Some(DefinitionType::Python(Class)),
+            DefinitionType::Python(Method) | DefinitionType::Python(AsyncMethod) | DefinitionType::Python(DecoratedMethod) | DefinitionType::Python(DecoratedAsyncMethod) => Some(DefinitionType::Python(Method)),
+            DefinitionType::Python(Function) | DefinitionType::Python(AsyncFunction) | DefinitionType::Python(DecoratedFunction) | DefinitionType::Python(DecoratedAsyncFunction) => Some(DefinitionType::Python(Function)),
+            DefinitionType::Python(Lambda) => Some(DefinitionType::Python(Lambda)),
+            _ => None
         }
     }
 
     /// Determine the relationship type between parent and child definitions using proper types
     fn get_definition_relationship_type(
         &self,
-        parent_type: &PythonDefinitionType,
-        child_type: &PythonDefinitionType,
+        parent_type: &DefinitionType,
+        child_type: &DefinitionType,
     ) -> Option<String> {
         use PythonDefinitionType::*;
-        
-        let parent_type = self.simplify_definition_type(parent_type);
-        let child_type = self.simplify_definition_type(child_type);
+
+        let parent_type = self.simplify_definition_type(parent_type)?;
+        let child_type = self.simplify_definition_type(child_type)?;
 
         match (parent_type, child_type) {
-            (Class, Class) => Some("CLASS_TO_CLASS".to_string()),
-            (Class, Method) => Some("CLASS_TO_METHOD".to_string()),
-            (Class, Function) => Some("CLASS_TO_FUNCTION".to_string()), // Technically invalid
-            (Class, Lambda) => Some("CLASS_TO_LAMBDA".to_string()),
-            (Method, Method) => Some("METHOD_TO_METHOD".to_string()),
-            (Method, Class) => Some("METHOD_TO_CLASS".to_string()),
-            (Method, Function) => Some("METHOD_TO_FUNCTION".to_string()),
-            (Method, Function) => Some("METHOD_TO_FUNCTION".to_string()),
-            (Method, Lambda) => Some("METHOD_TO_LAMBDA".to_string()),
-            (Function, Function) => Some("FUNCTION_TO_FUNCTION".to_string()),
-            (Function, Class) => Some("FUNCTION_TO_CLASS".to_string()),
-            (Function, Method) => Some("FUNCTION_TO_METHOD".to_string()), // Technically invalid
-            (Function, Lambda) => Some("FUNCTION_TO_LAMBDA".to_string()),
-            (Lambda, Lambda) => Some("LAMBDA_TO_LAMBDA".to_string()),
-            (Lambda, Class) => Some("LAMBDA_TO_CLASS".to_string()),
-            (Lambda, Method) => Some("LAMBDA_TO_METHOD".to_string()),
-            (Lambda, Function) => Some("LAMBDA_TO_FUNCTION".to_string()),
+            (DefinitionType::Python(Class), DefinitionType::Python(Class)) => Some("CLASS_TO_CLASS".to_string()),
+            (DefinitionType::Python(Class), DefinitionType::Python(Method)) => Some("CLASS_TO_METHOD".to_string()),
+            (DefinitionType::Python(Class), DefinitionType::Python(Lambda)) => Some("CLASS_TO_LAMBDA".to_string()),
+            (DefinitionType::Python(Method), DefinitionType::Python(Class)) => Some("METHOD_TO_CLASS".to_string()),
+            (DefinitionType::Python(Method), DefinitionType::Python(Function)) => Some("METHOD_TO_FUNCTION".to_string()),
+            (DefinitionType::Python(Method), DefinitionType::Python(Lambda)) => Some("METHOD_TO_LAMBDA".to_string()),
+            (DefinitionType::Python(Function), DefinitionType::Python(Function)) => Some("FUNCTION_TO_FUNCTION".to_string()),
+            (DefinitionType::Python(Function), DefinitionType::Python(Class)) => Some("FUNCTION_TO_CLASS".to_string()),
+            (DefinitionType::Python(Function), DefinitionType::Python(Lambda)) => Some("FUNCTION_TO_LAMBDA".to_string()),
+            (DefinitionType::Python(Lambda), DefinitionType::Python(Lambda)) => Some("LAMBDA_TO_LAMBDA".to_string()),
+            (DefinitionType::Python(Lambda), DefinitionType::Python(Class)) => Some("LAMBDA_TO_CLASS".to_string()),
+            (DefinitionType::Python(Lambda), DefinitionType::Python(Function)) => Some("LAMBDA_TO_FUNCTION".to_string()),
             _ => None, // Unknown or unsupported relationship
         }
     }
