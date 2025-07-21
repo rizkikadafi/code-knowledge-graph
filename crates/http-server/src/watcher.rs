@@ -8,8 +8,8 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info};
 
 use ignore_files::{IgnoreFilesFromOriginArgs, IgnoreFilter};
+use watchexec::WatchedPath;
 use watchexec::Watchexec;
-// use watchexec::WatchedPath;
 use watchexec_events::Event;
 use watchexec_filterer_ignore::IgnoreFilterer;
 // use watchexec_events::{Priority};
@@ -17,14 +17,28 @@ use watchexec_filterer_ignore::IgnoreFilterer;
 
 use crate::queue::JobDispatcher;
 use crate::queue::job::{Job, JobPriority, JobType};
+use walkdir::WalkDir;
 use workspace_manager::{Status, WorkspaceManager};
 
 const RESOLVE_IGNORE_FILTER_TIMEOUT: Duration = Duration::from_secs(30);
 const WATCHER_SPAWN_INTERVAL: Duration = Duration::from_millis(200);
 const DEBOUNCE_DURATION: Duration = Duration::from_millis(3000);
 const MAX_EVENTS_PER_DEBOUNCE_WINDOW: usize = 8192;
-const EXCLUDED_SUBDIRECTORIES: &[&str] = &[".git", ".idea", ".vscode"];
+const EXCLUDED_SUBDIRECTORIES: &[&str] = &[".git", ".idea", ".vscode", ".cache"];
 const PERIODIC_REINDEX_INTERVAL: Duration = Duration::from_secs(600); // 10 minutes
+
+#[derive(Default)]
+pub struct WatcherConfig {
+    periodic_force_index: bool,
+}
+
+impl WatcherConfig {
+    pub fn new() -> Self {
+        Self {
+            periodic_force_index: false,
+        }
+    }
+}
 
 pub struct Watcher {
     // Used to list all workspaces and their project folders/paths
@@ -45,12 +59,16 @@ pub struct Watcher {
     runtime: tokio::runtime::Handle,
     // Cancellation token for graceful shutdown
     cancellation_token: CancellationToken,
+    // Watcher config
+    watcher_config: WatcherConfig,
 }
 
 impl Watcher {
     pub fn new(
         workspace_manager: Arc<WorkspaceManager>,
         job_dispatcher: Arc<JobDispatcher>,
+        watcher_config: Option<WatcherConfig>,
+
     ) -> Self {
         let (tx, rx) = mpsc::channel(MAX_EVENTS_PER_DEBOUNCE_WINDOW);
         let job_dispatcher_clone = job_dispatcher.clone();
@@ -65,6 +83,7 @@ impl Watcher {
             event_sender: tx,
             runtime: tokio::runtime::Handle::current(),
             cancellation_token,
+            watcher_config: watcher_config.unwrap_or_else(WatcherConfig::new),
         };
 
         watcher.runtime.spawn(async move {
@@ -208,37 +227,39 @@ impl Watcher {
         });
 
         // Start periodic reindexing thread
-        let watcher_clone = Arc::clone(&self);
-        self.runtime.spawn(async move {
-            Self::periodic_force_index(watcher_clone).await;
-        });
+        if self.watcher_config.periodic_force_index {
+            let watcher_clone = Arc::clone(&self);
+            self.runtime.spawn(async move {
+                Self::periodic_force_index(watcher_clone).await;
+            });
+        }
     }
 
     async fn periodic_force_index(watcher: Arc<Watcher>) {
         loop {
             tokio::select! {
                 _ = tokio::time::sleep(PERIODIC_REINDEX_INTERVAL) => {
-                    let workspace_folders = watcher.workspace_manager.list_workspace_folders();
+                    let projects = watcher.workspace_manager.list_all_projects();
 
-                    for workspace_folder in workspace_folders {
+                    for project in projects {
                         let job = Job::IndexWorkspaceFolder {
-                            workspace_folder_path: workspace_folder.workspace_folder_path.clone(),
+                            workspace_folder_path: project.project_path.clone(),
                             priority: JobPriority::High,
                         };
 
                         // cancel any existing reindexing jobs for this workspace folder
                         if job.job_type_as_enum() == JobType::IndexWorkspaceFolder {
                             let reindexing_job_type = JobType::ReindexWorkspaceFolderWithWatchedFiles.as_str();
-                            if let Err(e) = watcher.job_dispatcher.cancel_existing_jobs_of_type(&workspace_folder.workspace_folder_path, reindexing_job_type)
+                            if let Err(e) = watcher.job_dispatcher.cancel_existing_jobs_of_type(&project.project_path, reindexing_job_type)
                                 .await {
-                                    error!("Failed to cancel existing reindexing jobs for {}: {}", workspace_folder.workspace_folder_path, e);
+                                    error!("Failed to cancel existing reindexing jobs for {}: {}", project.project_path, e);
                                 }
                         }
 
                         if let Err(e) = watcher.job_dispatcher.dispatch(job).await {
-                            error!("Failed to dispatch periodic reindex job for {}: {}", workspace_folder.workspace_folder_path, e);
+                            error!("Failed to dispatch periodic reindex job for {}: {}", project.project_path, e);
                         } else {
-                            info!("Dispatched periodic reindex job for {}", workspace_folder.workspace_folder_path);
+                            info!("Dispatched periodic reindex job for {}", project.project_path);
                         }
                     }
                 }
@@ -273,12 +294,123 @@ impl Watcher {
         Ok(IgnoreFilterer(ignore_filter))
     }
 
+    fn compute_project_watcher_pathset(
+        workspace_manager: &WorkspaceManager,
+        workspace_path: &Path,
+        project_path: &Path,
+    ) -> Vec<WatchedPath> {
+        
+        if project_path != workspace_path {
+            return vec![WatchedPath::recursive(project_path.to_path_buf())];
+        }
+
+        let mut pathset: Vec<WatchedPath> = Vec::new();
+
+        // Get all other project paths (excluding the current one)
+        let projects = workspace_manager.list_all_projects();
+        let other_project_paths: std::collections::HashSet<PathBuf> = projects
+            .iter()
+            .filter(|p| PathBuf::from(&p.project_path) != project_path)
+            .map(|p| PathBuf::from(&p.project_path))
+            .collect();
+
+        // Watch the project path non-recursively (files directly in the project root)
+        pathset.push(WatchedPath::non_recursive(project_path.to_path_buf()));
+
+        // First pass: identify which directories contain other projects (need non-recursive watching)
+        let mut directories_with_conflicts: HashSet<PathBuf> = HashSet::new();
+        
+        for entry in WalkDir::new(project_path)
+            .into_iter()
+            .filter_entry(|e| {
+                // Skip excluded subdirectories
+                if let Some(name) = e.file_name().to_str() {
+                    if EXCLUDED_SUBDIRECTORIES.contains(&name) {
+                        return false;
+                    }
+                }
+                true
+            })
+            .flatten()
+        {
+            if entry.file_type().is_dir() {
+                let dir_path = entry.path().to_path_buf();
+                
+                // If this directory contains any other project, mark all its ancestors as conflicted
+                let contains_other_project = other_project_paths.iter()
+                    .any(|other_project| other_project.starts_with(&dir_path));
+                    
+                if contains_other_project {
+                    // Mark this directory and all its parents (up to project_path) as having conflicts
+                    let mut current = Some(dir_path.as_path());
+                    while let Some(dir) = current {
+                        if dir == project_path { break; }
+                        directories_with_conflicts.insert(dir.to_path_buf());
+                        current = dir.parent();
+                    }
+                }
+            }
+        }
+
+        // Second pass: decide how to watch each directory
+        for entry in WalkDir::new(project_path)
+            .into_iter()
+            .filter_entry(|e| {
+                let path = e.path().to_path_buf();
+                
+                // Skip excluded subdirectories
+                if let Some(name) = e.file_name().to_str() {
+                    if EXCLUDED_SUBDIRECTORIES.contains(&name) {
+                        return false;
+                    }
+                }
+                
+                // Skip other project paths entirely
+                if other_project_paths.contains(&path) {
+                    return false;
+                }
+                
+                true
+            })
+            .flatten()
+        {
+            if entry.file_type().is_dir() && entry.path() != project_path {
+                let dir_path = entry.path().to_path_buf();
+                
+                // Only add direct children of directories that have conflicts
+                if let Some(parent) = dir_path.parent() {
+                    if directories_with_conflicts.contains(&parent.to_path_buf()) || parent == project_path {
+                        if directories_with_conflicts.contains(&dir_path) {
+                            debug!("Adding non-recursive watch for directory with nested conflicts: {:?}", dir_path);
+                            pathset.push(WatchedPath::non_recursive(dir_path));
+                        } else {
+                            debug!("Adding recursive watch for clean subdirectory: {:?}", dir_path);
+                            pathset.push(WatchedPath::recursive(dir_path));
+                        }
+                    }
+                }
+            }
+        }
+
+        pathset
+    }
+
     async fn start_project_watcher(&self, workspace_path: &Path, project_path: &Path) {
         if let Ok(ignore_filterer) = Self::resolve_ignore_filter(project_path).await {
             let project_path_clone = project_path.to_path_buf();
             let events_map = self.project_events.clone();
             let windows_map = self.debounce_windows.clone();
             let event_sender = self.event_sender.clone();
+
+            let pathset = Self::compute_project_watcher_pathset(
+                &self.workspace_manager,
+                workspace_path,
+                project_path,
+            );
+            debug!(
+                "computed pathset for project: {:?} in workspace: {:?} ->  {:?}",
+                project_path, workspace_path, pathset
+            );
 
             match Watchexec::new(move |action| {
                 debug!(
@@ -328,8 +460,7 @@ impl Watcher {
             }) {
                 Ok(wx) => {
                     wx.config.filterer(ignore_filterer);
-                    wx.config
-                        .pathset([project_path.to_string_lossy().into_owned()]);
+                    wx.config.pathset(pathset);
                     wx.config.throttle(DEBOUNCE_DURATION);
 
                     let handle = self.runtime.spawn(async move {
