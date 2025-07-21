@@ -149,6 +149,8 @@ impl RubyAnalyzer {
                         &child_def.definition_type,
                     ) {
                         definition_relationships.push(DefinitionRelationship {
+                            from_file_path: parent_def.primary_location().unwrap().file_path.clone(),
+                            to_file_path: child_def.primary_location().unwrap().file_path.clone(),
                             from_definition_fqn: parent_fqn_string,
                             to_definition_fqn: child_fqn_string.clone(),
                             relationship_type,

@@ -94,7 +94,7 @@ impl WriterService {
 
         let mut graph_mapper =
             GraphMapper::new(graph_data, node_id_generator, &mut relationship_mapping);
-        let relationships = graph_mapper.map_graph_data();
+        let relationships = graph_mapper.map_graph_data()?;
 
         // Write node tables with integer IDs
         if !graph_data.directory_nodes.is_empty() {
@@ -449,7 +449,7 @@ impl WriterService {
             if let Some(primary_location) = definition_node.primary_location() {
                 id_values.push(
                     id_generator
-                        .get_definition_id(&definition_node.fqn)
+                        .get_definition_id(&definition_node.fqn, &primary_location.file_path)
                         .unwrap(),
                 );
                 fqn_values.push(definition_node.fqn.as_str());

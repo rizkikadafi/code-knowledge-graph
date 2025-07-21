@@ -29,7 +29,7 @@ pub struct NodeIdGenerator {
     /// File path to ID mapping
     file_ids: HashMap<String, u32>,
     /// Definition FQN to ID mapping (TODO: add file path)
-    definition_ids: HashMap<String, u32>,
+    definition_ids: HashMap<(String, String), u32>,
     /// Next available IDs for each type
     pub next_directory_id: u32,
     pub next_file_id: u32,
@@ -83,13 +83,13 @@ impl NodeIdGenerator {
         id
     }
 
-    pub fn get_or_assign_definition_id(&mut self, fqn: &str) -> u32 {
-        if let Some(&id) = self.definition_ids.get(fqn) {
+    pub fn get_or_assign_definition_id(&mut self, fqn: &str, file_path: &str) -> u32 {
+        if let Some(&id) = self.definition_ids.get(&(fqn.to_string(), file_path.to_string())) {
             return id;
         }
 
         let id = self.next_definition_id;
-        self.definition_ids.insert(fqn.to_string(), id);
+        self.definition_ids.insert((fqn.to_string(), file_path.to_string()), id);
         self.next_definition_id += 1;
         id
     }
@@ -102,8 +102,8 @@ impl NodeIdGenerator {
         self.file_ids.get(path).copied()
     }
 
-    pub fn get_definition_id(&self, fqn: &str) -> Option<u32> {
-        self.definition_ids.get(fqn).copied()
+    pub fn get_definition_id(&self, fqn: &str, file_path: &str) -> Option<u32> {
+        self.definition_ids.get(&(fqn.to_string(), file_path.to_string())).copied()
     }
 }
 
@@ -143,13 +143,14 @@ impl<'a> GraphMapper<'a> {
 
         // Assign definition IDs
         for def_node in &self.graph_data.definition_nodes {
+            let primary_file_path = def_node.primary_location().unwrap().file_path.clone();
             self.node_id_generator
-                .get_or_assign_definition_id(&def_node.fqn);
+                .get_or_assign_definition_id(&def_node.fqn, &primary_file_path);
         }
     }
 
     /// Map the graph data to the integer IDs
-    pub fn map_graph_data(&mut self) -> ConsolidatedRelationships {
+    pub fn map_graph_data(&mut self) -> Result<ConsolidatedRelationships, anyhow::Error> {
         // Pre-assign IDs to all nodes
         self.assign_node_ids();
 
@@ -166,7 +167,7 @@ impl<'a> GraphMapper<'a> {
         graph_data: &GraphData,
         id_generator: &mut NodeIdGenerator,
         relationship_mapping: &mut RelationshipTypeMapping,
-    ) -> ConsolidatedRelationships {
+    ) -> Result<ConsolidatedRelationships, anyhow::Error> {
         let mut relationships = ConsolidatedRelationships::default();
 
         // Process directory relationships
@@ -209,16 +210,44 @@ impl<'a> GraphMapper<'a> {
         }
 
         // Process file-definition relationships
+        // For each relationship, we need to find the definition's primary location to get the correct ID
         for file_rel in &graph_data.file_definition_relationships {
             let source_id = id_generator
                 .get_file_id(&file_rel.file_path)
                 .ok_or_else(|| anyhow::anyhow!("Source file ID not found: {}", file_rel.file_path));
-            let target_id = id_generator
-                .get_definition_id(&file_rel.definition_fqn)
+            
+            // Find the definition node to get its primary location
+            let definition_node = graph_data
+                .definition_nodes
+                .iter()
+                .find(|def| def.fqn == file_rel.definition_fqn)
                 .ok_or_else(|| {
                     anyhow::anyhow!(
-                        "Target definition ID not found: {}",
+                        "Definition node not found for FQN: {}",
                         file_rel.definition_fqn
+                    )
+                })?;
+            
+            // Use primary location file path for ID lookup
+            let primary_file_path = definition_node
+                .primary_location()
+                .ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "No primary location found for definition: {}",
+                        file_rel.definition_fqn
+                    )
+                })?
+                .file_path
+                .clone();
+            
+            let target_id = id_generator
+                .get_definition_id(&file_rel.definition_fqn, &primary_file_path)
+                .ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "Target definition ID not found: {} {} (primary location: {})",
+                        file_rel.definition_fqn,
+                        file_rel.file_path,
+                        primary_file_path
                     )
                 });
             let relationship_type = relationship_mapping.register_type(&file_rel.relationship_type);
@@ -234,20 +263,71 @@ impl<'a> GraphMapper<'a> {
 
         // Process definition relationships
         for def_rel in &graph_data.definition_relationships {
-            let source_id = id_generator
-                .get_definition_id(&def_rel.from_definition_fqn)
+            // Find source definition node to get its primary location
+            let source_definition_node = graph_data
+                .definition_nodes
+                .iter()
+                .find(|def| def.fqn == def_rel.from_definition_fqn)
                 .ok_or_else(|| {
                     anyhow::anyhow!(
-                        "Source definition ID not found: {}",
+                        "Source definition node not found for FQN: {}",
                         def_rel.from_definition_fqn
                     )
-                });
-            let target_id = id_generator
-                .get_definition_id(&def_rel.to_definition_fqn)
+                })?;
+            
+            let source_primary_file_path = source_definition_node
+                .primary_location()
                 .ok_or_else(|| {
                     anyhow::anyhow!(
-                        "Target definition ID not found: {}",
+                        "No primary location found for source definition: {}",
+                        def_rel.from_definition_fqn
+                    )
+                })?
+                .file_path
+                .clone();
+            
+            let source_id = id_generator
+                .get_definition_id(&def_rel.from_definition_fqn, &source_primary_file_path)
+                .ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "Source definition ID not found: {} {} (primary location: {})",
+                        def_rel.from_definition_fqn,
+                        def_rel.from_file_path,
+                        source_primary_file_path
+                    )
+                });
+            
+            // Find target definition node to get its primary location
+            let target_definition_node = graph_data
+                .definition_nodes
+                .iter()
+                .find(|def| def.fqn == def_rel.to_definition_fqn)
+                .ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "Target definition node not found for FQN: {}",
                         def_rel.to_definition_fqn
+                    )
+                })?;
+            
+            let target_primary_file_path = target_definition_node
+                .primary_location()
+                .ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "No primary location found for target definition: {}",
+                        def_rel.to_definition_fqn
+                    )
+                })?
+                .file_path
+                .clone();
+            
+            let target_id = id_generator
+                .get_definition_id(&def_rel.to_definition_fqn, &target_primary_file_path)
+                .ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "Target definition ID not found: {} {} (primary location: {})",
+                        def_rel.to_definition_fqn,
+                        def_rel.to_file_path,
+                        target_primary_file_path
                     )
                 });
 
@@ -262,6 +342,6 @@ impl<'a> GraphMapper<'a> {
                 });
         }
 
-        relationships
+        Ok(relationships)
     }
 }
