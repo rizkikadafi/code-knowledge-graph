@@ -1051,7 +1051,7 @@ fn test_simple_end_to_end_kuzu() {
     let class_method_rel_count =
         node_database_service.count_relationships_of_type(RelationshipType::ClassToMethod);
     println!("Class -> method relationship count: {class_method_rel_count}");
-    // assert_eq!(module_class_rel_count, 7);
+    assert_eq!(class_method_rel_count, 50);
 
     // Get file definition relationships count
     let file_defn_rel_count =
@@ -1084,14 +1084,14 @@ fn test_simple_end_to_end_kuzu() {
 
     // Get all relationships in the definition_relationships table
     let m2m_rel_type = relationship_type_map.get_type_id(RelationshipType::ClassToMethod);
-    let query_module_to_class = format!(
+    let query_class_to_method = format!(
         "MATCH (d:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(c:DefinitionNode) WHERE r.type = {m2m_rel_type} RETURN d, c, r.type"
     );
-    println!("Query: {query_module_to_class}");
+    println!("Query: {query_class_to_method}");
 
     let result = connection
-        .query(&query_module_to_class)
-        .expect("Failed to query module to class");
+        .query(&query_class_to_method)
+        .expect("Failed to query class to method");
     for row in result {
         if let (Some(from_node_value), Some(to_node_value), Some(kuzu::Value::UInt8(rel_type))) =
             (row.first(), row.get(1), row.get(2))
