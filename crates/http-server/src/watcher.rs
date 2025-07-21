@@ -239,6 +239,8 @@ impl Watcher {
             tokio::select! {
                 _ = tokio::time::sleep(PERIODIC_REINDEX_INTERVAL) => {
                     let projects = watcher.workspace_manager.list_all_projects();
+                    // TODO: we should be running the index workspace folder command once...
+                    // TODO: We should also be relaunching watchers
 
                     for project in projects {
                         let job = Job::IndexWorkspaceFolder {
@@ -315,59 +317,25 @@ impl Watcher {
         // Watch the project path non-recursively (files directly in the project root)
         pathset.push(WatchedPath::non_recursive(project_path.to_path_buf()));
 
-        // First pass: identify which directories contain other projects (need non-recursive watching)
-        let mut directories_with_conflicts: HashSet<PathBuf> = HashSet::new();
-
         for entry in WalkDir::new(project_path)
-            .into_iter()
-            .filter_entry(|e| {
-                // Skip excluded subdirectories
-                if let Some(name) = e.file_name().to_str() {
-                    if EXCLUDED_SUBDIRECTORIES.contains(&name) {
-                        return false;
-                    }
-                }
-                true
-            })
-            .flatten()
-        {
-            if entry.file_type().is_dir() {
-                let dir_path = entry.path().to_path_buf();
-
-                // If this directory contains any other project, mark all its ancestors as conflicted
-                let contains_other_project = other_project_paths
-                    .iter()
-                    .any(|other_project| other_project.starts_with(&dir_path));
-
-                if contains_other_project {
-                    // Mark this directory and all its parents (up to project_path) as having conflicts
-                    let mut current = Some(dir_path.as_path());
-                    while let Some(dir) = current {
-                        if dir == project_path {
-                            break;
-                        }
-                        directories_with_conflicts.insert(dir.to_path_buf());
-                        current = dir.parent();
-                    }
-                }
-            }
-        }
-
-        // Second pass: decide how to watch each directory
-        for entry in WalkDir::new(project_path)
+            .follow_links(false) // Don't follow symlinks
             .into_iter()
             .filter_entry(|e| {
                 let path = e.path().to_path_buf();
 
-                // Skip excluded subdirectories
-                if let Some(name) = e.file_name().to_str() {
-                    if EXCLUDED_SUBDIRECTORIES.contains(&name) {
-                        return false;
-                    }
-                }
-
                 // Skip other project paths entirely
                 if other_project_paths.contains(&path) {
+                    return false;
+                }
+
+                // Check ALL path components, not just the first
+                if path.components().any(|comp| {
+                    if let Some(comp_str) = comp.as_os_str().to_str() {
+                        EXCLUDED_SUBDIRECTORIES.contains(&comp_str)
+                    } else {
+                        false
+                    }
+                }) {
                     return false;
                 }
 
@@ -377,13 +345,17 @@ impl Watcher {
         {
             if entry.file_type().is_dir() && entry.path() != project_path {
                 let dir_path = entry.path().to_path_buf();
-
-                // Only add direct children of directories that have conflicts
                 if let Some(parent) = dir_path.parent() {
-                    if directories_with_conflicts.contains(&parent.to_path_buf())
-                        || parent == project_path
-                    {
-                        if directories_with_conflicts.contains(&dir_path) {
+                    let parent_has_conflicts = other_project_paths
+                        .iter()
+                        .any(|other_project| other_project.starts_with(parent));
+
+                    if parent_has_conflicts || parent == project_path {
+                        let dir_has_conflicts = other_project_paths
+                            .iter()
+                            .any(|other_project| other_project.starts_with(&dir_path));
+
+                        if dir_has_conflicts {
                             debug!(
                                 "Adding non-recursive watch for directory with nested conflicts: {:?}",
                                 dir_path
