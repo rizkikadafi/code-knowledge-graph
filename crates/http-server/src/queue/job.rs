@@ -57,9 +57,7 @@ impl JobType {
             JobType::ReindexWorkspaceFolderWithWatchedFiles => {
                 "ReindexWorkspaceFolderWithWatchedFiles"
             }
-            JobType::ReindexProjectFolderWithWatchedFiles => {
-                "ReindexProjectFolderWithWatchedFiles"
-            }
+            JobType::ReindexProjectFolderWithWatchedFiles => "ReindexProjectFolderWithWatchedFiles",
         }
     }
 }

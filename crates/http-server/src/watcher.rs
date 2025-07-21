@@ -68,7 +68,6 @@ impl Watcher {
         workspace_manager: Arc<WorkspaceManager>,
         job_dispatcher: Arc<JobDispatcher>,
         watcher_config: Option<WatcherConfig>,
-
     ) -> Self {
         let (tx, rx) = mpsc::channel(MAX_EVENTS_PER_DEBOUNCE_WINDOW);
         let job_dispatcher_clone = job_dispatcher.clone();
@@ -83,7 +82,7 @@ impl Watcher {
             event_sender: tx,
             runtime: tokio::runtime::Handle::current(),
             cancellation_token,
-            watcher_config: watcher_config.unwrap_or_else(WatcherConfig::new),
+            watcher_config: watcher_config.unwrap_or_default(),
         };
 
         watcher.runtime.spawn(async move {
@@ -200,7 +199,7 @@ impl Watcher {
                     project_path, workspace_folder_path
                 );
                 watcher
-                    .start_project_watcher(&workspace_folder_path, &project_path)
+                    .start_project_watcher(workspace_folder_path, project_path)
                     .await;
             }
 
@@ -299,7 +298,6 @@ impl Watcher {
         workspace_path: &Path,
         project_path: &Path,
     ) -> Vec<WatchedPath> {
-        
         if project_path != workspace_path {
             return vec![WatchedPath::recursive(project_path.to_path_buf())];
         }
@@ -319,7 +317,7 @@ impl Watcher {
 
         // First pass: identify which directories contain other projects (need non-recursive watching)
         let mut directories_with_conflicts: HashSet<PathBuf> = HashSet::new();
-        
+
         for entry in WalkDir::new(project_path)
             .into_iter()
             .filter_entry(|e| {
@@ -335,16 +333,19 @@ impl Watcher {
         {
             if entry.file_type().is_dir() {
                 let dir_path = entry.path().to_path_buf();
-                
+
                 // If this directory contains any other project, mark all its ancestors as conflicted
-                let contains_other_project = other_project_paths.iter()
+                let contains_other_project = other_project_paths
+                    .iter()
                     .any(|other_project| other_project.starts_with(&dir_path));
-                    
+
                 if contains_other_project {
                     // Mark this directory and all its parents (up to project_path) as having conflicts
                     let mut current = Some(dir_path.as_path());
                     while let Some(dir) = current {
-                        if dir == project_path { break; }
+                        if dir == project_path {
+                            break;
+                        }
                         directories_with_conflicts.insert(dir.to_path_buf());
                         current = dir.parent();
                     }
@@ -357,34 +358,42 @@ impl Watcher {
             .into_iter()
             .filter_entry(|e| {
                 let path = e.path().to_path_buf();
-                
+
                 // Skip excluded subdirectories
                 if let Some(name) = e.file_name().to_str() {
                     if EXCLUDED_SUBDIRECTORIES.contains(&name) {
                         return false;
                     }
                 }
-                
+
                 // Skip other project paths entirely
                 if other_project_paths.contains(&path) {
                     return false;
                 }
-                
+
                 true
             })
             .flatten()
         {
             if entry.file_type().is_dir() && entry.path() != project_path {
                 let dir_path = entry.path().to_path_buf();
-                
+
                 // Only add direct children of directories that have conflicts
                 if let Some(parent) = dir_path.parent() {
-                    if directories_with_conflicts.contains(&parent.to_path_buf()) || parent == project_path {
+                    if directories_with_conflicts.contains(&parent.to_path_buf())
+                        || parent == project_path
+                    {
                         if directories_with_conflicts.contains(&dir_path) {
-                            debug!("Adding non-recursive watch for directory with nested conflicts: {:?}", dir_path);
+                            debug!(
+                                "Adding non-recursive watch for directory with nested conflicts: {:?}",
+                                dir_path
+                            );
                             pathset.push(WatchedPath::non_recursive(dir_path));
                         } else {
-                            debug!("Adding recursive watch for clean subdirectory: {:?}", dir_path);
+                            debug!(
+                                "Adding recursive watch for clean subdirectory: {:?}",
+                                dir_path
+                            );
                             pathset.push(WatchedPath::recursive(dir_path));
                         }
                     }

@@ -182,7 +182,11 @@ impl WorkspaceWorker {
                 project_changes,
                 ..
             } => {
-                todo!("ReindexProjectFolderWithWatchedFiles: {:?}, {:?}", project_folder_path, project_changes)
+                todo!(
+                    "ReindexProjectFolderWithWatchedFiles: {:?}, {:?}",
+                    project_folder_path,
+                    project_changes
+                )
             }
         }
     }
