@@ -263,16 +263,15 @@ publish-release::manual:
 # Template for Linux cross-compilation jobs (runs on Linux runners)
 .cross-build-template:
   stage: build
-  extends: .rust-job-template
+  image: rust:1.88.0-bookworm
   variables:
     CARGO_HOME: ${CI_PROJECT_DIR}/.cargo
   before_script:
+    - apt-get update && apt-get install -y build-essential cmake gcc g++ python3
     - rustc --version && cargo --version
     - export PATH=$PATH:$CARGO_HOME/bin
-    # - rustup target add $RUST_TARGET
   script:
     - cargo install cbindgen
-    - make build
   artifacts:
     paths:
       - target/
