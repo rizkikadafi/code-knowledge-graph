@@ -97,34 +97,18 @@ rust-unit-test-report:
 #       - crates/indexer-c-bindings/c_bindings.h
 #     expire_in: 1 hour
 
-# .go-job-template:
-#   image: ${GITLAB_DEPENDENCY_PROXY}golang:latest
-#   variables:
-#     GOPATH: $CI_PROJECT_DIR/.go
-#   before_script:
-#     - mkdir -p .go
-#   cache:
-#     key:
-#       files:
-#         - .gitlab-ci.yml
-#     paths:
-#       - .go/pkg/mod/
-
-go-tests:
-  stage: test
-  script:
-    - cargo install cbindgen
-    - make build
-    - ls -lR lib
-    - find lib
-    - cd bindings/go
-    - apt-get install -y golang
-    - go test ./...
-  # extends: .go-job-template
-  extends: .rust-job-template
-  rules:
-    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+.go-job-template:
+  image: ${GITLAB_DEPENDENCY_PROXY}golang:latest
+  variables:
+    GOPATH: $CI_PROJECT_DIR/.go
+  before_script:
+    - mkdir -p .go
+  cache:
+    key:
+      files:
+        - .gitlab-ci.yml
+    paths:
+      - .go/pkg/mod/
 
 cargo-update:
   stage: deploy
@@ -270,3 +254,52 @@ publish-release::manual:
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   allow_failure: false
+
+# Cross-compilation build jobs for Go bindings static library distribution
+# These jobs build the indexer-c-bindings crate for multiple platforms and architectures
+# The resulting static libraries (.a files) are committed to the repository during release
+# This allows Go users to `go get` the bindings without requiring Rust installation
+
+# Template for Linux cross-compilation jobs (runs on Linux runners)
+.cross-build-template:
+  stage: build
+  extends: .rust-job-template
+  variables:
+    CARGO_HOME: ${CI_PROJECT_DIR}/.cargo
+  before_script:
+    - rustc --version && cargo --version
+    - export PATH=$PATH:$CARGO_HOME/bin
+    # - rustup target add $RUST_TARGET
+  script:
+    - cargo install cbindgen
+    - make build
+  artifacts:
+    paths:
+      - target/
+      - lib/
+      - crates/indexer-c-bindings/c_bindings.h
+    expire_in: 1 hour
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+# Native Linux x86_64 build (no cross-compilation needed)
+cross-build-linux-amd64:
+  extends: .cross-build-template
+  variables:
+    ARCH: "x86_64"
+    PLATFORM: "Linux"
+
+go-tests:
+  stage: test
+  dependencies:
+    - cross-build-linux-amd64
+  script:
+    - ls -l
+    - find
+    - cd bindings/go
+    - go test ./...
+  extends: .go-job-template
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

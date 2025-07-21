@@ -9,6 +9,7 @@ INC_DIR="$PROJECT_ROOT/include"
 echo "Building for available platforms..."
 
 # Detect current platform
+# TODO - get from var
 PLATFORM=$(uname -s)
 ARCH=$(uname -m)
 
