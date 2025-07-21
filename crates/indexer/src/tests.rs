@@ -814,19 +814,6 @@ fn test_full_indexing_pipeline() {
         "Should have definition nodes"
     );
 
-    // // Verify Authentication module is properly merged (should have multiple file locations)
-    // let auth_module = graph_data
-    //     .definition_nodes
-    //     .iter()
-    //     .find(|def| def.fqn == "Authentication")
-    //     .expect("Should find Authentication module");
-
-    // assert!(
-    //     auth_module.file_locations.len() >= 3,
-    //     "Authentication module should have multiple file locations (got {})",
-    //     auth_module.file_locations.len()
-    // );
-
     // Check that we have file-definition relationships
     assert!(
         !graph_data.file_definition_relationships.is_empty(),
@@ -1584,12 +1571,6 @@ fn test_parquet_file_structure() {
         "  📄 File relationships: {} records",
         file_rels_file.record_count
     );
-
-    // // Should equal total definition locations (one FILE_DEFINES relationship per definition location)
-    // assert_eq!(
-    //     file_rels_file.record_count, total_locations,
-    //     "File relationships should equal total definition locations"
-    // );
 
     // Definition relationships (all MODULE_TO_*, CLASS_TO_*, METHOD_*)
     let def_rels_file = writer_result

@@ -182,7 +182,10 @@ impl<'a> GraphMapper<'a> {
         for dir_rel in &graph_data.directory_relationships {
             let Some(source_id) = id_generator.get_directory_id(&dir_rel.from_path) else {
                 dir_not_found += 1;
-                tracing::warn!("Source directory ID not found: {}", dir_rel.from_path);
+                tracing::warn!(
+                    "(DIR_CONTAINS_DIR) Source directory ID not found: Directory({})",
+                    dir_rel.from_path
+                );
                 continue;
             };
 
@@ -192,7 +195,7 @@ impl<'a> GraphMapper<'a> {
                 let Some(target_id) = id_generator.get_directory_id(&dir_rel.to_path) else {
                     dir_not_found += 1;
                     tracing::warn!(
-                        "(DIR_CONTAINS_DIR) Target directory ID not found: {}",
+                        "(DIR_CONTAINS_DIR) Target directory ID not found: Directory({})",
                         dir_rel.to_path
                     );
                     continue;
@@ -209,7 +212,7 @@ impl<'a> GraphMapper<'a> {
                 let Some(target_id) = id_generator.get_file_id(&dir_rel.to_path) else {
                     file_not_found += 1;
                     tracing::warn!(
-                        "(DIR_CONTAINS_FILE) Target file ID not found: {}",
+                        "(DIR_CONTAINS_FILE) Target file ID not found: File({})",
                         dir_rel.to_path
                     );
                     continue;
@@ -231,7 +234,7 @@ impl<'a> GraphMapper<'a> {
             let Some(source_id) = id_generator.get_file_id(&file_rel.file_path) else {
                 file_not_found += 1;
                 tracing::warn!(
-                    "(FILE_DEFINES) Source file ID not found: {}",
+                    "(FILE_DEFINES) Source file ID not found: File({})",
                     file_rel.file_path
                 );
                 continue;
@@ -242,7 +245,7 @@ impl<'a> GraphMapper<'a> {
             else {
                 def_not_found += 1;
                 tracing::warn!(
-                    "(FILE_DEFINES) Target definition ID not found: {} {}",
+                    "(FILE_DEFINES) Target definition ID not found: FQN({}) File({})",
                     file_rel.definition_fqn,
                     file_rel.file_path,
                 );
