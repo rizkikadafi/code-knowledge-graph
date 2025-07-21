@@ -9,6 +9,7 @@ use tracing::{debug, error, info};
 
 use ignore_files::{IgnoreFilesFromOriginArgs, IgnoreFilter};
 use watchexec::Watchexec;
+// use watchexec::WatchedPath;
 use watchexec_events::Event;
 use watchexec_filterer_ignore::IgnoreFilterer;
 // use watchexec_events::{Priority};
@@ -26,17 +27,17 @@ const EXCLUDED_SUBDIRECTORIES: &[&str] = &[".git", ".idea", ".vscode"];
 const PERIODIC_REINDEX_INTERVAL: Duration = Duration::from_secs(600); // 10 minutes
 
 pub struct Watcher {
-    // Used to list all workspace folders and their paths
+    // Used to list all workspaces and their project folders/paths
     pub workspace_manager: Arc<WorkspaceManager>,
-    // Set of watched workspace folders for which we have a watcher active
-    pub watched_workspace_folders: Arc<Mutex<HashSet<PathBuf>>>,
+    // Set of watched project folders for which we have a watcher active
+    pub watched_project_folders: Arc<Mutex<HashSet<PathBuf>>>,
     // Used to trigger reindexing jobs
     pub job_dispatcher: Arc<JobDispatcher>,
-    // Map of workspace path to its events, grouped by debounce windows
-    workspace_events: Arc<Mutex<HashMap<PathBuf, Vec<Vec<PathBuf>>>>>,
-    // Track the start time of the current debounce window for each workspace
+    // Map of project path to its events, grouped by debounce windows
+    project_events: Arc<Mutex<HashMap<PathBuf, Vec<Vec<PathBuf>>>>>,
+    // Track the start time of the current debounce window for each project
     debounce_windows: Arc<Mutex<HashMap<PathBuf, Instant>>>,
-    // Track the task handles for each workspace watcher so we can stop them
+    // Track the task handles for each project watcher so we can stop them
     watcher_handles: Arc<Mutex<HashMap<PathBuf, JoinHandle<()>>>>,
     // For sending the changed paths to the job dispatcher
     event_sender: mpsc::Sender<(PathBuf, Vec<PathBuf>)>,
@@ -56,9 +57,9 @@ impl Watcher {
         let cancellation_token = CancellationToken::new();
         let watcher = Self {
             workspace_manager,
-            watched_workspace_folders: Arc::new(Mutex::new(HashSet::new())),
+            watched_project_folders: Arc::new(Mutex::new(HashSet::new())),
             job_dispatcher,
-            workspace_events: Arc::new(Mutex::new(HashMap::new())),
+            project_events: Arc::new(Mutex::new(HashMap::new())),
             debounce_windows: Arc::new(Mutex::new(HashMap::new())),
             watcher_handles: Arc::new(Mutex::new(HashMap::new())),
             event_sender: tx,
@@ -83,7 +84,7 @@ impl Watcher {
                 continue;
             }
 
-            info!("\nProcessing events for workspace: {path:?}");
+            info!("\nProcessing events for project: {path:?}");
             info!("changed paths in group: {}", changed_paths.len());
             info!("Changed paths: {changed_paths:?}");
 
@@ -99,19 +100,16 @@ impl Watcher {
         }
     }
 
-    async fn stop_abandoned_watchers(&self, workspace_folder_paths: &[PathBuf]) {
-        let mut watched_folders = self.watched_workspace_folders.lock().unwrap();
-        let current_paths: HashSet<PathBuf> = workspace_folder_paths.iter().cloned().collect();
-        let folders_to_remove: Vec<PathBuf> = watched_folders
+    async fn stop_abandoned_project_watchers(&self, project_folder_paths: &[PathBuf]) {
+        let mut watched_project_folders = self.watched_project_folders.lock().unwrap();
+        let current_paths: HashSet<PathBuf> = project_folder_paths.iter().cloned().collect();
+        let folders_to_remove: Vec<PathBuf> = watched_project_folders
             .difference(&current_paths)
             .cloned()
             .collect();
 
         for folder in folders_to_remove {
-            info!(
-                "Stopping workspace watcher for removed folder: {:?}",
-                folder
-            );
+            info!("Stopping project watcher for removed folder: {:?}", folder);
             // Join on the abandoned watchers
             if let Ok(mut handles) = self.watcher_handles.lock() {
                 if let Some(handle) = handles.remove(&folder) {
@@ -120,13 +118,13 @@ impl Watcher {
             }
 
             // Remove events, debounce windows, and watched folder
-            if let Ok(mut events) = self.workspace_events.lock() {
+            if let Ok(mut events) = self.project_events.lock() {
                 events.remove(&folder);
             }
             if let Ok(mut windows) = self.debounce_windows.lock() {
                 windows.remove(&folder);
             }
-            watched_folders.remove(&folder);
+            watched_project_folders.remove(&folder);
         }
     }
 
@@ -137,45 +135,53 @@ impl Watcher {
                 break;
             }
 
-            // Only proceed with launching watchers if the workspace is indexed (Status::Indexed)
-            let indexed_workspace_folder_paths = watcher
+            // Only proceed with launching watchers if the underlying projects are indexed (Status::Indexed)
+            let indexed_project_paths: Vec<(PathBuf, PathBuf)> = watcher
                 .workspace_manager
-                .list_workspace_folders()
+                .list_all_projects()
                 .iter()
-                .filter(|w| w.status == Status::Indexed)
-                .map(|w| PathBuf::from(w.workspace_folder_path.clone()))
+                .filter(|p| p.status == Status::Indexed)
+                .map(|p: &workspace_manager::ProjectInfo| {
+                    (
+                        PathBuf::from(&p.workspace_folder_path),
+                        PathBuf::from(&p.project_path),
+                    )
+                })
                 .collect::<Vec<_>>();
 
             watcher
-                .stop_abandoned_watchers(&indexed_workspace_folder_paths)
+                .stop_abandoned_project_watchers(
+                    &indexed_project_paths
+                        .iter()
+                        .map(|(_, p)| p.clone())
+                        .collect::<Vec<_>>(),
+                )
                 .await;
 
             let paths_needing_watchers = {
-                let mut watched_folders = watcher.watched_workspace_folders.lock().unwrap();
+                let mut watched_folders = watcher.watched_project_folders.lock().unwrap();
 
-                // Find workspace folder paths that don't have watchers yet
-                let paths_needing_watchers: Vec<PathBuf> = indexed_workspace_folder_paths
+                // Find project folder paths that don't have watchers yet
+                let paths_needing_watchers: Vec<(PathBuf, PathBuf)> = indexed_project_paths
                     .into_iter()
-                    .filter(|workspace_folder_path| {
-                        !watched_folders.contains(workspace_folder_path)
-                    })
+                    .filter(|(_, project_path)| !watched_folders.contains(project_path))
                     .collect();
 
                 // Mark these paths as being watched (optimistically)
-                for path in &paths_needing_watchers {
-                    watched_folders.insert(path.clone());
+                for (_, project_path) in &paths_needing_watchers {
+                    watched_folders.insert(project_path.clone());
                 }
 
                 paths_needing_watchers
             };
 
-            for workspace_folder_path in paths_needing_watchers {
+            for (workspace_folder_path, project_path) in &paths_needing_watchers {
                 info!(
-                    "Starting new workspace watcher for: {:?}",
-                    workspace_folder_path
+                    "Starting new project watcher for: {:?} in workspace: {:?}",
+                    project_path, workspace_folder_path
                 );
                 watcher
-                    .start_workspace_watcher(&workspace_folder_path)
+                    .start_project_watcher(&workspace_folder_path, &project_path)
                     .await;
             }
 
@@ -245,19 +251,19 @@ impl Watcher {
     }
 
     async fn resolve_ignore_filter(
-        workspace_path: &Path,
+        project_path: &Path,
     ) -> Result<IgnoreFilterer, Box<dyn std::error::Error>> {
         // Move git config reading to blocking context to avoid Rc<gix_config::file::Metadata> Send issues
         // Note: This is due to the fact that the ignore_files crate uses gix_config::file::Metadata which is not Send
-        let workspace_path_clone = workspace_path.to_path_buf();
+        let project_path_clone = project_path.to_path_buf();
         let ignore_filter = tokio::time::timeout(
             RESOLVE_IGNORE_FILTER_TIMEOUT,
             tokio::task::spawn_blocking(move || {
                 let rt = tokio::runtime::Handle::current();
                 rt.block_on(async {
-                    let args = IgnoreFilesFromOriginArgs::from(workspace_path_clone.as_path());
+                    let args = IgnoreFilesFromOriginArgs::from(project_path_clone.as_path());
                     let (files, _errors) = ignore_files::from_origin(args).await;
-                    IgnoreFilter::new(&workspace_path_clone, &files[..]).await
+                    IgnoreFilter::new(&project_path_clone, &files[..]).await
                 })
             }),
         )
@@ -267,10 +273,10 @@ impl Watcher {
         Ok(IgnoreFilterer(ignore_filter))
     }
 
-    async fn start_workspace_watcher(&self, workspace_path: &Path) {
-        if let Ok(ignore_filterer) = Self::resolve_ignore_filter(workspace_path).await {
-            let workspace_path_clone = workspace_path.to_path_buf();
-            let events_map = self.workspace_events.clone();
+    async fn start_project_watcher(&self, workspace_path: &Path, project_path: &Path) {
+        if let Ok(ignore_filterer) = Self::resolve_ignore_filter(project_path).await {
+            let project_path_clone = project_path.to_path_buf();
+            let events_map = self.project_events.clone();
             let windows_map = self.debounce_windows.clone();
             let event_sender = self.event_sender.clone();
 
@@ -284,21 +290,21 @@ impl Watcher {
                 let mut windows = windows_map.lock().unwrap();
                 let mut events = events_map.lock().unwrap();
 
-                // Get or create window start time for this workspace
+                // Get or create window start time for this project path
                 let window_start = windows
-                    .entry(workspace_path_clone.clone())
+                    .entry(project_path_clone.clone())
                     .or_insert(current_time);
 
-                // Get the current group of events for this workspace
-                let workspace_events = events.entry(workspace_path_clone.clone()).or_default();
+                // Get the current group of events for this project path
+                let project_events = events.entry(project_path_clone.clone()).or_default();
 
                 // Create first group if none exists
-                if workspace_events.is_empty() {
-                    workspace_events.push(Vec::new());
+                if project_events.is_empty() {
+                    project_events.push(Vec::new());
                 }
 
                 // Add events to the current group
-                let current_group = workspace_events.last_mut().unwrap();
+                let current_group = project_events.last_mut().unwrap();
 
                 for event in action.events.iter() {
                     current_group.extend(Self::handle_file_event(event));
@@ -307,10 +313,10 @@ impl Watcher {
                 // If we have events and debounce window elapsed, process them
                 if current_time.duration_since(*window_start) >= DEBOUNCE_DURATION {
                     *window_start = current_time;
-                    let events_to_process = workspace_events.pop().unwrap();
-                    workspace_events.push(Vec::new());
+                    let events_to_process = project_events.pop().unwrap();
+                    project_events.push(Vec::new());
 
-                    let path = workspace_path_clone.clone();
+                    let path = project_path_clone.clone();
                     let sender = event_sender.clone();
                     tokio::spawn(async move {
                         if let Err(e) = sender.send((path, events_to_process)).await {
@@ -323,7 +329,7 @@ impl Watcher {
                 Ok(wx) => {
                     wx.config.filterer(ignore_filterer);
                     wx.config
-                        .pathset([workspace_path.to_string_lossy().into_owned()]);
+                        .pathset([project_path.to_string_lossy().into_owned()]);
                     wx.config.throttle(DEBOUNCE_DURATION);
 
                     let handle = self.runtime.spawn(async move {
@@ -334,7 +340,7 @@ impl Watcher {
 
                     // Store the task handle so we can stop it later
                     let mut handles = self.watcher_handles.lock().unwrap();
-                    handles.insert(workspace_path.to_path_buf(), handle);
+                    handles.insert(project_path.to_path_buf(), handle);
                 }
                 Err(e) => {
                     error!("Failed to create file watcher: {}", e);
@@ -351,6 +357,7 @@ impl Watcher {
             .paths()
             .filter(|(path, _)| {
                 // Check if any component of the path matches excluded subdirectories
+                // retain only the paths that are not excluded
                 !path.components().any(|comp| {
                     EXCLUDED_SUBDIRECTORIES.contains(&comp.as_os_str().to_str().unwrap())
                 })
@@ -359,9 +366,9 @@ impl Watcher {
 
         let mut retained_paths = HashSet::new();
 
-        // retain only the paths that are not excluded
+        // sanitize the paths to remove the /private prefix (macos) and future OS specific prefixes
         for (path, file_type) in &event_paths {
-            let relative_path = path
+            let sanitized_path = path
                 .strip_prefix("/private")
                 .map(|p| Path::new("/").join(p))
                 .unwrap_or_else(|_| path.to_path_buf());
@@ -369,7 +376,7 @@ impl Watcher {
             if let Some(ft) = file_type {
                 debug!("  File type: {:?}", ft);
             }
-            retained_paths.insert(relative_path);
+            retained_paths.insert(sanitized_path);
         }
 
         retained_paths
@@ -393,7 +400,7 @@ impl Drop for Watcher {
         }
 
         // Clear the events map to stop processing
-        if let Ok(mut events) = self.workspace_events.lock() {
+        if let Ok(mut events) = self.project_events.lock() {
             events.clear();
         }
 
@@ -403,7 +410,7 @@ impl Drop for Watcher {
         }
 
         // Clear watched folders
-        if let Ok(mut watched_folders) = self.watched_workspace_folders.lock() {
+        if let Ok(mut watched_folders) = self.watched_project_folders.lock() {
             watched_folders.clear();
         }
 
