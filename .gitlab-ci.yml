@@ -89,7 +89,7 @@ rust-build:
   stage: build
   script:
     - cargo install cbindgen
-    - cargo build --release -p indexer-c-bindings -v
+    - make build
   extends: .rust-job-template
   artifacts:
     paths:

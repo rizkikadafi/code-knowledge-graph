@@ -1,5 +1,5 @@
 #!/bin/bash
-set -e
+set -ex
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
@@ -46,9 +46,11 @@ case "$PLATFORM" in
         echo "Building for Linux..."
         if [ "$ARCH" = "x86_64" ]; then
             echo "Building for Linux x86_64..."
-            cargo build --release --target x86_64-unknown-linux-gnu
+            # cargo build --release --target x86_64-unknown-linux-gnu
+            cargo build --release -p indexer-c-bindings -v
             mkdir -p "$LIB_DIR/linux_amd64"
-            cp target/x86_64-unknown-linux-gnu/release/libindexer_c_bindings.a "$LIB_DIR/linux_amd64/"
+            # cp target/x86_64-unknown-linux-gnu/release/libindexer_c_bindings.a "$LIB_DIR/linux_amd64/"
+            cp target/release/libindexer_c_bindings.a "$LIB_DIR/linux_amd64/"
         elif [ "$ARCH" = "aarch64" ]; then
             echo "Building for Linux ARM64..."
             cargo build --release --target aarch64-unknown-linux-gnu
@@ -58,7 +60,8 @@ case "$PLATFORM" in
         ;;
     *)
         echo "Building for default target..."
-        cargo build --release
+        # cargo build --release
+        cargo build --release -p indexer-c-bindings -v
         mkdir -p "$LIB_DIR/default"
         cp target/release/libindexer_c_bindings.a "$LIB_DIR/default/"
         ;;
