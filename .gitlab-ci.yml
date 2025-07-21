@@ -85,41 +85,46 @@ rust-unit-test-report:
       junit:
         - target/nextest/ci/junit.xml
 
-rust-build:
-  stage: build
-  script:
-    - cargo install cbindgen
-    - make build
-  extends: .rust-job-template
-  artifacts:
-    paths:
-      - lib
-      - crates/indexer-c-bindings/c_bindings.h
-    expire_in: 1 hour
+# rust-build:
+#   stage: build
+#   script:
+#     - cargo install cbindgen
+#     - make build
+#   extends: .rust-job-template
+#   artifacts:
+#     paths:
+#       - lib
+#       - crates/indexer-c-bindings/c_bindings.h
+#     expire_in: 1 hour
 
-.go-job-template:
-  image: ${GITLAB_DEPENDENCY_PROXY}golang:latest
-  variables:
-    GOPATH: $CI_PROJECT_DIR/.go
-  before_script:
-    - mkdir -p .go
-  cache:
-    key:
-      files:
-        - .gitlab-ci.yml
-    paths:
-      - .go/pkg/mod/
+# .go-job-template:
+#   image: ${GITLAB_DEPENDENCY_PROXY}golang:latest
+#   variables:
+#     GOPATH: $CI_PROJECT_DIR/.go
+#   before_script:
+#     - mkdir -p .go
+#   cache:
+#     key:
+#       files:
+#         - .gitlab-ci.yml
+#     paths:
+#       - .go/pkg/mod/
 
 go-tests:
   stage: test
-  dependencies:
-    - rust-build
   script:
-    - ls
+    - cargo install cbindgen
+    - make build
+    - ls -lR lib
     - find lib
     - cd bindings/go
+    - apt-get install -y golang
     - go test ./...
-  extends: .go-job-template
+  # extends: .go-job-template
+  extends: .rust-job-template
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
 cargo-update:
   stage: deploy
