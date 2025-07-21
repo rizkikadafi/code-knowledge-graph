@@ -169,6 +169,23 @@ impl<'a> GraphMapper<'a> {
         relationship_mapping: &mut RelationshipTypeMapping,
     ) -> Result<ConsolidatedRelationships, anyhow::Error> {
         let mut relationships = ConsolidatedRelationships::default();
+        
+        let mut fqn_to_primary_file_path: HashMap<String, String> = HashMap::new();
+        for def in &graph_data.definition_nodes {
+            if let Some(primary_location) = def.primary_location() {
+                if let Some(existing_path) = fqn_to_primary_file_path.insert(
+                    def.fqn.clone(), 
+                    primary_location.file_path.clone()
+                ) {
+                    log::warn!(
+                        "FQN collision detected: '{}' maps to both '{}' and '{}'. Using the latter.",
+                        def.fqn,
+                        existing_path,
+                        primary_location.file_path
+                    );
+                }
+            }
+        }
 
         // Process directory relationships
         for dir_rel in &graph_data.directory_relationships {
@@ -216,32 +233,18 @@ impl<'a> GraphMapper<'a> {
                 .get_file_id(&file_rel.file_path)
                 .ok_or_else(|| anyhow::anyhow!("Source file ID not found: {}", file_rel.file_path));
             
-            // Find the definition node to get its primary location
-            let definition_node = graph_data
-                .definition_nodes
-                .iter()
-                .find(|def| def.fqn == file_rel.definition_fqn)
+            // Use pre-built lookup map for O(1) primary file path lookup
+            let primary_file_path = fqn_to_primary_file_path
+                .get(&file_rel.definition_fqn)
                 .ok_or_else(|| {
                     anyhow::anyhow!(
-                        "Definition node not found for FQN: {}",
+                        "Primary file path not found for FQN: {}",
                         file_rel.definition_fqn
                     )
                 })?;
             
-            // Use primary location file path for ID lookup
-            let primary_file_path = definition_node
-                .primary_location()
-                .ok_or_else(|| {
-                    anyhow::anyhow!(
-                        "No primary location found for definition: {}",
-                        file_rel.definition_fqn
-                    )
-                })?
-                .file_path
-                .clone();
-            
             let target_id = id_generator
-                .get_definition_id(&file_rel.definition_fqn, &primary_file_path)
+                .get_definition_id(&file_rel.definition_fqn, primary_file_path)
                 .ok_or_else(|| {
                     anyhow::anyhow!(
                         "Target definition ID not found: {} {} (primary location: {})",
@@ -263,31 +266,18 @@ impl<'a> GraphMapper<'a> {
 
         // Process definition relationships
         for def_rel in &graph_data.definition_relationships {
-            // Find source definition node to get its primary location
-            let source_definition_node = graph_data
-                .definition_nodes
-                .iter()
-                .find(|def| def.fqn == def_rel.from_definition_fqn)
+            // Use pre-built lookup map for O(1) primary file path lookups
+            let source_primary_file_path = fqn_to_primary_file_path
+                .get(&def_rel.from_definition_fqn)
                 .ok_or_else(|| {
                     anyhow::anyhow!(
-                        "Source definition node not found for FQN: {}",
+                        "Source primary file path not found for FQN: {}",
                         def_rel.from_definition_fqn
                     )
                 })?;
             
-            let source_primary_file_path = source_definition_node
-                .primary_location()
-                .ok_or_else(|| {
-                    anyhow::anyhow!(
-                        "No primary location found for source definition: {}",
-                        def_rel.from_definition_fqn
-                    )
-                })?
-                .file_path
-                .clone();
-            
             let source_id = id_generator
-                .get_definition_id(&def_rel.from_definition_fqn, &source_primary_file_path)
+                .get_definition_id(&def_rel.from_definition_fqn, source_primary_file_path)
                 .ok_or_else(|| {
                     anyhow::anyhow!(
                         "Source definition ID not found: {} {} (primary location: {})",
@@ -297,31 +287,17 @@ impl<'a> GraphMapper<'a> {
                     )
                 });
             
-            // Find target definition node to get its primary location
-            let target_definition_node = graph_data
-                .definition_nodes
-                .iter()
-                .find(|def| def.fqn == def_rel.to_definition_fqn)
+            let target_primary_file_path = fqn_to_primary_file_path
+                .get(&def_rel.to_definition_fqn)
                 .ok_or_else(|| {
                     anyhow::anyhow!(
-                        "Target definition node not found for FQN: {}",
+                        "Target primary file path not found for FQN: {}",
                         def_rel.to_definition_fqn
                     )
                 })?;
             
-            let target_primary_file_path = target_definition_node
-                .primary_location()
-                .ok_or_else(|| {
-                    anyhow::anyhow!(
-                        "No primary location found for target definition: {}",
-                        def_rel.to_definition_fqn
-                    )
-                })?
-                .file_path
-                .clone();
-            
             let target_id = id_generator
-                .get_definition_id(&def_rel.to_definition_fqn, &target_primary_file_path)
+                .get_definition_id(&def_rel.to_definition_fqn, target_primary_file_path)
                 .ok_or_else(|| {
                     anyhow::anyhow!(
                         "Target definition ID not found: {} {} (primary location: {})",
