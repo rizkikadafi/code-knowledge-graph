@@ -1,7 +1,7 @@
 use parser_core::{
-    ruby::{fqn::RubyFqn, types::RubyDefinitionType}, 
-    python::{fqn::PythonFqn, definitions::PythonDefinitionType},
-    definitions::DefinitionTypeInfo
+    definitions::DefinitionTypeInfo,
+    python::{definitions::PythonDefinitionType, fqn::PythonFqn},
+    ruby::{fqn::RubyFqn, types::RubyDefinitionType},
 };
 use serde::{Deserialize, Serialize};
 
@@ -70,7 +70,7 @@ pub struct DefinitionLocation {
 pub enum DefinitionType {
     Ruby(RubyDefinitionType),
     Python(PythonDefinitionType),
-    Unsupported()
+    Unsupported(),
 }
 
 impl DefinitionType {
@@ -87,7 +87,7 @@ impl DefinitionType {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FqnType {
     Ruby(RubyFqn),
-    Python(PythonFqn)
+    Python(PythonFqn),
 }
 
 /// Represents a definition node in the graph (can span multiple files for Ruby modules/classes)

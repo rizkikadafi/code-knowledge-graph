@@ -1,10 +1,6 @@
 use crate::analysis::types::{
-    DefinitionType,
-    DefinitionLocation, 
-    DefinitionNode, 
-    DefinitionRelationship, 
-    FileDefinitionRelationship,
-    FqnType
+    DefinitionLocation, DefinitionNode, DefinitionRelationship, DefinitionType,
+    FileDefinitionRelationship, FqnType,
 };
 use crate::parsing::processor::FileProcessingResult;
 use parser_core::ruby::{
@@ -38,7 +34,7 @@ impl RubyAnalyzer {
         file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
     ) -> Result<(), String> {
         if let Some(definitions) = &file_result.definitions {
-            if let Some(defs) = definitions.iter_ruby() { 
+            if let Some(defs) = definitions.iter_ruby() {
                 for definition in defs {
                     if let Some((location, ruby_fqn)) =
                         self.create_definition_location(definition, relative_file_path)?
@@ -46,9 +42,12 @@ impl RubyAnalyzer {
                         let fqn_string = ruby_fqn_to_string(&ruby_fqn);
 
                         // Check if we already have this definition
-                        if let Some((existing_def, _existing_fqn)) = definition_map.get_mut(&fqn_string)
+                        if let Some((existing_def, _existing_fqn)) =
+                            definition_map.get_mut(&fqn_string)
                         {
-                            if existing_def.definition_type == DefinitionType::Ruby(definition.definition_type) {
+                            if existing_def.definition_type
+                                == DefinitionType::Ruby(definition.definition_type)
+                            {
                                 // Same type - this is normal in Ruby (method redefinition, module reopening, etc.)
                                 existing_def.add_location(location);
                                 log::debug!(
@@ -74,7 +73,10 @@ impl RubyAnalyzer {
                                 DefinitionType::Ruby(definition.definition_type),
                                 location,
                             );
-                            definition_map.insert(fqn_string.clone(), (definition_node, FqnType::Ruby(ruby_fqn)));
+                            definition_map.insert(
+                                fqn_string.clone(),
+                                (definition_node, FqnType::Ruby(ruby_fqn)),
+                            );
                         }
 
                         // Always create file-definition relationship for this specific location
@@ -168,7 +170,7 @@ impl RubyAnalyzer {
                     Some(parent_parts.join("::"))
                 }
             }
-            _ => None
+            _ => None,
         }
     }
 
@@ -181,17 +183,39 @@ impl RubyAnalyzer {
         use RubyDefinitionType::*;
 
         match (parent_type, child_type) {
-            (DefinitionType::Ruby(Module), DefinitionType::Ruby(Class)) => Some("MODULE_TO_CLASS".to_string()),
-            (DefinitionType::Ruby(Module), DefinitionType::Ruby(Module)) => Some("MODULE_TO_MODULE".to_string()),
-            (DefinitionType::Ruby(Module), DefinitionType::Ruby(Method)) => Some("MODULE_TO_METHOD".to_string()),
-            (DefinitionType::Ruby(Module), DefinitionType::Ruby(SingletonMethod)) => Some("MODULE_TO_SINGLETON_METHOD".to_string()),
-            (DefinitionType::Ruby(Module), DefinitionType::Ruby(Lambda)) => Some("MODULE_TO_LAMBDA".to_string()),
-            (DefinitionType::Ruby(Module), DefinitionType::Ruby(Proc)) => Some("MODULE_TO_PROC".to_string()),
-            (DefinitionType::Ruby(Class), DefinitionType::Ruby(Method)) => Some("CLASS_TO_METHOD".to_string()),
-            (DefinitionType::Ruby(Class), DefinitionType::Ruby(SingletonMethod)) => Some("CLASS_TO_SINGLETON_METHOD".to_string()),
-            (DefinitionType::Ruby(Class), DefinitionType::Ruby(Class)) => Some("CLASS_TO_CLASS".to_string()),
-            (DefinitionType::Ruby(Class), DefinitionType::Ruby(Lambda)) => Some("CLASS_TO_LAMBDA".to_string()),
-            (DefinitionType::Ruby(Class), DefinitionType::Ruby(Proc)) => Some("CLASS_TO_PROC".to_string()),
+            (DefinitionType::Ruby(Module), DefinitionType::Ruby(Class)) => {
+                Some("MODULE_TO_CLASS".to_string())
+            }
+            (DefinitionType::Ruby(Module), DefinitionType::Ruby(Module)) => {
+                Some("MODULE_TO_MODULE".to_string())
+            }
+            (DefinitionType::Ruby(Module), DefinitionType::Ruby(Method)) => {
+                Some("MODULE_TO_METHOD".to_string())
+            }
+            (DefinitionType::Ruby(Module), DefinitionType::Ruby(SingletonMethod)) => {
+                Some("MODULE_TO_SINGLETON_METHOD".to_string())
+            }
+            (DefinitionType::Ruby(Module), DefinitionType::Ruby(Lambda)) => {
+                Some("MODULE_TO_LAMBDA".to_string())
+            }
+            (DefinitionType::Ruby(Module), DefinitionType::Ruby(Proc)) => {
+                Some("MODULE_TO_PROC".to_string())
+            }
+            (DefinitionType::Ruby(Class), DefinitionType::Ruby(Method)) => {
+                Some("CLASS_TO_METHOD".to_string())
+            }
+            (DefinitionType::Ruby(Class), DefinitionType::Ruby(SingletonMethod)) => {
+                Some("CLASS_TO_SINGLETON_METHOD".to_string())
+            }
+            (DefinitionType::Ruby(Class), DefinitionType::Ruby(Class)) => {
+                Some("CLASS_TO_CLASS".to_string())
+            }
+            (DefinitionType::Ruby(Class), DefinitionType::Ruby(Lambda)) => {
+                Some("CLASS_TO_LAMBDA".to_string())
+            }
+            (DefinitionType::Ruby(Class), DefinitionType::Ruby(Proc)) => {
+                Some("CLASS_TO_PROC".to_string())
+            }
             _ => None, // Unknown or unsupported relationship
         }
     }

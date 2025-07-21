@@ -2,8 +2,8 @@ use crate::project::file_info::FileInfo;
 use anyhow::Result;
 use parser_core::{
     parser::{GenericParser, LanguageParser, SupportedLanguage, detect_language_from_extension},
-    ruby::{analyzer::RubyAnalyzer, definitions::RubyDefinitionInfo},
     python::{analyzer::PythonAnalyzer, definitions::PythonDefinitionInfo},
+    ruby::{analyzer::RubyAnalyzer, definitions::RubyDefinitionInfo},
     rules::{RuleManager, run_rules},
 };
 use std::time::{Duration, Instant};
@@ -90,7 +90,10 @@ impl<'a> FileProcessor<'a> {
             .map_err(|e| anyhow::anyhow!("Failed to detect language for '{}': {}", self.path, e))?;
 
         // Check if language is supported
-        let is_supported = matches!(language, SupportedLanguage::Ruby | SupportedLanguage::Python);
+        let is_supported = matches!(
+            language,
+            SupportedLanguage::Ruby | SupportedLanguage::Python
+        );
         if !is_supported {
             return Ok(FileProcessingResult {
                 file_path: self.path.clone(),
@@ -127,16 +130,16 @@ impl<'a> FileProcessor<'a> {
         let definitions = match language {
             SupportedLanguage::Ruby => {
                 let analyzer = RubyAnalyzer::new();
-                let analysis_result = analyzer
-                    .analyze(&matches, &parse_result)
-                    .map_err(|e| anyhow::anyhow!("Failed to analyze Ruby file '{}': {}", self.path, e))?;
+                let analysis_result = analyzer.analyze(&matches, &parse_result).map_err(|e| {
+                    anyhow::anyhow!("Failed to analyze Ruby file '{}': {}", self.path, e)
+                })?;
                 Definitions::Ruby(analysis_result.definitions)
             }
             SupportedLanguage::Python => {
                 let analyzer = PythonAnalyzer::new();
-                let analysis_result = analyzer
-                    .analyze(&matches, &parse_result)
-                    .map_err(|e| anyhow::anyhow!("Failed to analyze Python file '{}': {}", self.path, e))?;
+                let analysis_result = analyzer.analyze(&matches, &parse_result).map_err(|e| {
+                    anyhow::anyhow!("Failed to analyze Python file '{}': {}", self.path, e)
+                })?;
                 Definitions::Python(analysis_result.definitions)
             }
             _ => {
@@ -228,24 +231,6 @@ pub struct FileProcessingResult {
     /// Whether this language is supported for analysis
     pub is_supported: bool,
 }
-
-// impl FileProcessingResult {
-//     /// Get Ruby definitions if this is a Ruby file
-//     pub fn ruby_definitions(&self) -> Option<&Vec<RubyDefinitionInfo>> {
-//         match &self.definitions {
-//             Definitions::Ruby(defs) => Some(defs),
-//             _ => None,
-//         }
-//     }
-
-//     /// Get Python definitions if this is a Python file
-//     pub fn python_definitions(&self) -> Option<&Vec<PythonDefinitionInfo>> {
-//         match &self.definitions {
-//             Definitions::Python(defs) => Some(defs),
-//             _ => None,
-//         }
-//     }
-// }
 
 /// Processing statistics
 #[derive(Debug, Clone)]

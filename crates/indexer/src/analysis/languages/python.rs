@@ -1,15 +1,11 @@
 use crate::analysis::types::{
-    DefinitionType,
-    DefinitionLocation, 
-    DefinitionNode, 
-    DefinitionRelationship, 
-    FileDefinitionRelationship,
-    FqnType
+    DefinitionLocation, DefinitionNode, DefinitionRelationship, DefinitionType,
+    FileDefinitionRelationship, FqnType,
 };
 use crate::parsing::processor::FileProcessingResult;
 use parser_core::python::{
     definitions::{PythonDefinitionInfo, PythonDefinitionType},
-    fqn::{PythonFqn, python_fqn_to_string}
+    fqn::{PythonFqn, python_fqn_to_string},
 };
 use std::collections::HashMap;
 
@@ -49,7 +45,8 @@ impl PythonAnalyzer {
                             DefinitionType::Python(definition.definition_type),
                             location,
                         );
-                        definition_map.insert(fqn_string.clone(), (definition_node, FqnType::Python(fqn)));
+                        definition_map
+                            .insert(fqn_string.clone(), (definition_node, FqnType::Python(fqn)));
                         file_definition_relationships.push(FileDefinitionRelationship {
                             file_path: relative_file_path.to_string(),
                             definition_fqn: fqn_string,
@@ -130,7 +127,7 @@ impl PythonAnalyzer {
                     Some(parent_fqn)
                 }
             }
-            _ => None
+            _ => None,
         }
     }
 
@@ -138,11 +135,21 @@ impl PythonAnalyzer {
         use PythonDefinitionType::*;
 
         match definition_type {
-            DefinitionType::Python(Class) | DefinitionType::Python(DecoratedClass) => Some(DefinitionType::Python(Class)),
-            DefinitionType::Python(Method) | DefinitionType::Python(AsyncMethod) | DefinitionType::Python(DecoratedMethod) | DefinitionType::Python(DecoratedAsyncMethod) => Some(DefinitionType::Python(Method)),
-            DefinitionType::Python(Function) | DefinitionType::Python(AsyncFunction) | DefinitionType::Python(DecoratedFunction) | DefinitionType::Python(DecoratedAsyncFunction) => Some(DefinitionType::Python(Function)),
+            DefinitionType::Python(Class) | DefinitionType::Python(DecoratedClass) => {
+                Some(DefinitionType::Python(Class))
+            }
+            DefinitionType::Python(Method)
+            | DefinitionType::Python(AsyncMethod)
+            | DefinitionType::Python(DecoratedMethod)
+            | DefinitionType::Python(DecoratedAsyncMethod) => Some(DefinitionType::Python(Method)),
+            DefinitionType::Python(Function)
+            | DefinitionType::Python(AsyncFunction)
+            | DefinitionType::Python(DecoratedFunction)
+            | DefinitionType::Python(DecoratedAsyncFunction) => {
+                Some(DefinitionType::Python(Function))
+            }
             DefinitionType::Python(Lambda) => Some(DefinitionType::Python(Lambda)),
-            _ => None
+            _ => None,
         }
     }
 
@@ -158,18 +165,42 @@ impl PythonAnalyzer {
         let child_type = self.simplify_definition_type(child_type)?;
 
         match (parent_type, child_type) {
-            (DefinitionType::Python(Class), DefinitionType::Python(Class)) => Some("CLASS_TO_CLASS".to_string()),
-            (DefinitionType::Python(Class), DefinitionType::Python(Method)) => Some("CLASS_TO_METHOD".to_string()),
-            (DefinitionType::Python(Class), DefinitionType::Python(Lambda)) => Some("CLASS_TO_LAMBDA".to_string()),
-            (DefinitionType::Python(Method), DefinitionType::Python(Class)) => Some("METHOD_TO_CLASS".to_string()),
-            (DefinitionType::Python(Method), DefinitionType::Python(Function)) => Some("METHOD_TO_FUNCTION".to_string()),
-            (DefinitionType::Python(Method), DefinitionType::Python(Lambda)) => Some("METHOD_TO_LAMBDA".to_string()),
-            (DefinitionType::Python(Function), DefinitionType::Python(Function)) => Some("FUNCTION_TO_FUNCTION".to_string()),
-            (DefinitionType::Python(Function), DefinitionType::Python(Class)) => Some("FUNCTION_TO_CLASS".to_string()),
-            (DefinitionType::Python(Function), DefinitionType::Python(Lambda)) => Some("FUNCTION_TO_LAMBDA".to_string()),
-            (DefinitionType::Python(Lambda), DefinitionType::Python(Lambda)) => Some("LAMBDA_TO_LAMBDA".to_string()),
-            (DefinitionType::Python(Lambda), DefinitionType::Python(Class)) => Some("LAMBDA_TO_CLASS".to_string()),
-            (DefinitionType::Python(Lambda), DefinitionType::Python(Function)) => Some("LAMBDA_TO_FUNCTION".to_string()),
+            (DefinitionType::Python(Class), DefinitionType::Python(Class)) => {
+                Some("CLASS_TO_CLASS".to_string())
+            }
+            (DefinitionType::Python(Class), DefinitionType::Python(Method)) => {
+                Some("CLASS_TO_METHOD".to_string())
+            }
+            (DefinitionType::Python(Class), DefinitionType::Python(Lambda)) => {
+                Some("CLASS_TO_LAMBDA".to_string())
+            }
+            (DefinitionType::Python(Method), DefinitionType::Python(Class)) => {
+                Some("METHOD_TO_CLASS".to_string())
+            }
+            (DefinitionType::Python(Method), DefinitionType::Python(Function)) => {
+                Some("METHOD_TO_FUNCTION".to_string())
+            }
+            (DefinitionType::Python(Method), DefinitionType::Python(Lambda)) => {
+                Some("METHOD_TO_LAMBDA".to_string())
+            }
+            (DefinitionType::Python(Function), DefinitionType::Python(Function)) => {
+                Some("FUNCTION_TO_FUNCTION".to_string())
+            }
+            (DefinitionType::Python(Function), DefinitionType::Python(Class)) => {
+                Some("FUNCTION_TO_CLASS".to_string())
+            }
+            (DefinitionType::Python(Function), DefinitionType::Python(Lambda)) => {
+                Some("FUNCTION_TO_LAMBDA".to_string())
+            }
+            (DefinitionType::Python(Lambda), DefinitionType::Python(Lambda)) => {
+                Some("LAMBDA_TO_LAMBDA".to_string())
+            }
+            (DefinitionType::Python(Lambda), DefinitionType::Python(Class)) => {
+                Some("LAMBDA_TO_CLASS".to_string())
+            }
+            (DefinitionType::Python(Lambda), DefinitionType::Python(Function)) => {
+                Some("LAMBDA_TO_FUNCTION".to_string())
+            }
             _ => None, // Unknown or unsupported relationship
         }
     }
