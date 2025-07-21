@@ -149,9 +149,8 @@ impl<'a> GraphMapper<'a> {
 
         // Assign definition IDs
         for def_node in &self.graph_data.definition_nodes {
-            let primary_file_path = def_node.location.file_path.clone();
             self.node_id_generator
-                .get_or_assign_definition_id(&def_node.fqn, &primary_file_path);
+                .get_or_assign_definition_id(&def_node.fqn, &def_node.location.file_path);
         }
     }
 
@@ -175,41 +174,52 @@ impl<'a> GraphMapper<'a> {
         relationship_mapping: &mut RelationshipTypeMapping,
     ) -> Result<ConsolidatedRelationships, anyhow::Error> {
         let mut relationships = ConsolidatedRelationships::default();
+        let mut dir_not_found = 0;
+        let mut file_not_found = 0;
+        let mut def_not_found = 0;
 
         // Process directory relationships
         for dir_rel in &graph_data.directory_relationships {
-            let source_id = id_generator
-                .get_directory_id(&dir_rel.from_path)
-                .ok_or_else(|| {
-                    anyhow::anyhow!("Source directory ID not found: {}", dir_rel.from_path)
-                });
+            let Some(source_id) = id_generator.get_directory_id(&dir_rel.from_path) else {
+                dir_not_found += 1;
+                tracing::warn!("Source directory ID not found: {}", dir_rel.from_path);
+                continue;
+            };
 
             let relationship_type = relationship_mapping.register_type(&dir_rel.relationship_type);
 
             if dir_rel.relationship_type == "DIR_CONTAINS_DIR" {
-                let target_id = id_generator
-                    .get_directory_id(&dir_rel.to_path)
-                    .ok_or_else(|| {
-                        anyhow::anyhow!("Target directory ID not found: {}", dir_rel.to_path)
-                    });
+                let Some(target_id) = id_generator.get_directory_id(&dir_rel.to_path) else {
+                    dir_not_found += 1;
+                    tracing::warn!(
+                        "(DIR_CONTAINS_DIR) Target directory ID not found: {}",
+                        dir_rel.to_path
+                    );
+                    continue;
+                };
 
                 relationships
                     .directory_to_directory
                     .push(ConsolidatedRelationship {
-                        source_id: Some(source_id.unwrap()),
-                        target_id: Some(target_id.unwrap()),
+                        source_id: Some(source_id),
+                        target_id: Some(target_id),
                         relationship_type,
                     });
             } else if dir_rel.relationship_type == "DIR_CONTAINS_FILE" {
-                let target_id = id_generator.get_file_id(&dir_rel.to_path).ok_or_else(|| {
-                    anyhow::anyhow!("Target file ID not found: {}", dir_rel.to_path)
-                });
+                let Some(target_id) = id_generator.get_file_id(&dir_rel.to_path) else {
+                    file_not_found += 1;
+                    tracing::warn!(
+                        "(DIR_CONTAINS_FILE) Target file ID not found: {}",
+                        dir_rel.to_path
+                    );
+                    continue;
+                };
 
                 relationships
                     .directory_to_file
                     .push(ConsolidatedRelationship {
-                        source_id: Some(source_id.unwrap()),
-                        target_id: Some(target_id.unwrap()),
+                        source_id: Some(source_id),
+                        target_id: Some(target_id),
                         relationship_type,
                     });
             }
@@ -218,62 +228,80 @@ impl<'a> GraphMapper<'a> {
         // Process file-definition relationships
         // For each relationship, we need to find the definition's primary location to get the correct ID
         for file_rel in &graph_data.file_definition_relationships {
-            let source_id = id_generator
-                .get_file_id(&file_rel.file_path)
-                .ok_or_else(|| anyhow::anyhow!("Source file ID not found: {}", file_rel.file_path));
+            let Some(source_id) = id_generator.get_file_id(&file_rel.file_path) else {
+                file_not_found += 1;
+                tracing::warn!(
+                    "(FILE_DEFINES) Source file ID not found: {}",
+                    file_rel.file_path
+                );
+                continue;
+            };
 
-            let target_id = id_generator
-                .get_definition_id(&file_rel.definition_fqn, &file_rel.file_path)
-                .ok_or_else(|| {
-                    anyhow::anyhow!(
-                        "Target definition ID not found: {} {}",
-                        file_rel.definition_fqn,
-                        file_rel.file_path,
-                    )
-                });
+            let Some(target_id) =
+                id_generator.get_definition_id(&file_rel.definition_fqn, &file_rel.file_path)
+            else {
+                def_not_found += 1;
+                tracing::warn!(
+                    "(FILE_DEFINES) Target definition ID not found: {} {}",
+                    file_rel.definition_fqn,
+                    file_rel.file_path,
+                );
+                continue;
+            };
             let relationship_type = relationship_mapping.register_type(&file_rel.relationship_type);
 
             relationships
                 .file_to_definition
                 .push(ConsolidatedRelationship {
-                    source_id: Some(source_id.unwrap()),
-                    target_id: Some(target_id.unwrap()),
+                    source_id: Some(source_id),
+                    target_id: Some(target_id),
                     relationship_type,
                 });
         }
 
         // Process definition relationships
         for def_rel in &graph_data.definition_relationships {
-            let source_id = id_generator
+            let Some(source_id) = id_generator
                 .get_definition_id(&def_rel.from_definition_fqn, &def_rel.from_file_path)
-                .ok_or_else(|| {
-                    anyhow::anyhow!(
-                        "Source definition ID not found: {} {}",
-                        def_rel.from_definition_fqn,
-                        def_rel.from_file_path,
-                    )
-                });
+            else {
+                def_not_found += 1;
+                tracing::warn!(
+                    "(DEFINITION_RELATIONSHIPS) Source definition ID not found: {} {}",
+                    def_rel.from_definition_fqn,
+                    def_rel.from_file_path,
+                );
+                continue;
+            };
 
-            let target_id = id_generator
-                .get_definition_id(&def_rel.to_definition_fqn, &def_rel.to_file_path)
-                .ok_or_else(|| {
-                    anyhow::anyhow!(
-                        "Target definition ID not found: {} {}",
-                        def_rel.to_definition_fqn,
-                        def_rel.to_file_path,
-                    )
-                });
+            let Some(target_id) =
+                id_generator.get_definition_id(&def_rel.to_definition_fqn, &def_rel.to_file_path)
+            else {
+                def_not_found += 1;
+                tracing::warn!(
+                    "(DEFINITION_RELATIONSHIPS) Target definition ID not found: {} {}",
+                    def_rel.to_definition_fqn,
+                    def_rel.to_file_path,
+                );
+                continue;
+            };
 
             let relationship_type = relationship_mapping.register_type(&def_rel.relationship_type);
 
             relationships
                 .definition_to_definition
                 .push(ConsolidatedRelationship {
-                    source_id: Some(source_id.unwrap()),
-                    target_id: Some(target_id.unwrap()),
+                    source_id: Some(source_id),
+                    target_id: Some(target_id),
                     relationship_type,
                 });
         }
+
+        tracing::info!(
+            "Consolidated relationships: dir_not_found: {}, file_not_found: {}, def_not_found: {}",
+            dir_not_found,
+            file_not_found,
+            def_not_found
+        );
 
         Ok(relationships)
     }
