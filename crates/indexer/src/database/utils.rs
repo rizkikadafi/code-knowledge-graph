@@ -143,7 +143,7 @@ impl<'a> GraphMapper<'a> {
 
         // Assign definition IDs
         for def_node in &self.graph_data.definition_nodes {
-            let primary_file_path = def_node.primary_location().unwrap().file_path.clone();
+            let primary_file_path = def_node.location.file_path.clone();
             self.node_id_generator
                 .get_or_assign_definition_id(&def_node.fqn, &primary_file_path);
         }
@@ -169,23 +169,6 @@ impl<'a> GraphMapper<'a> {
         relationship_mapping: &mut RelationshipTypeMapping,
     ) -> Result<ConsolidatedRelationships, anyhow::Error> {
         let mut relationships = ConsolidatedRelationships::default();
-        
-        let mut fqn_to_primary_file_path: HashMap<String, String> = HashMap::new();
-        for def in &graph_data.definition_nodes {
-            if let Some(primary_location) = def.primary_location() {
-                if let Some(existing_path) = fqn_to_primary_file_path.insert(
-                    def.fqn.clone(), 
-                    primary_location.file_path.clone()
-                ) {
-                    log::warn!(
-                        "FQN collision detected: '{}' maps to both '{}' and '{}'. Using the latter.",
-                        def.fqn,
-                        existing_path,
-                        primary_location.file_path
-                    );
-                }
-            }
-        }
 
         // Process directory relationships
         for dir_rel in &graph_data.directory_relationships {
@@ -232,25 +215,14 @@ impl<'a> GraphMapper<'a> {
             let source_id = id_generator
                 .get_file_id(&file_rel.file_path)
                 .ok_or_else(|| anyhow::anyhow!("Source file ID not found: {}", file_rel.file_path));
-            
-            // Use pre-built lookup map for O(1) primary file path lookup
-            let primary_file_path = fqn_to_primary_file_path
-                .get(&file_rel.definition_fqn)
-                .ok_or_else(|| {
-                    anyhow::anyhow!(
-                        "Primary file path not found for FQN: {}",
-                        file_rel.definition_fqn
-                    )
-                })?;
-            
+    
             let target_id = id_generator
-                .get_definition_id(&file_rel.definition_fqn, primary_file_path)
+                .get_definition_id(&file_rel.definition_fqn, &file_rel.file_path)
                 .ok_or_else(|| {
                     anyhow::anyhow!(
-                        "Target definition ID not found: {} {} (primary location: {})",
+                        "Target definition ID not found: {} {}",
                         file_rel.definition_fqn,
                         file_rel.file_path,
-                        primary_file_path
                     )
                 });
             let relationship_type = relationship_mapping.register_type(&file_rel.relationship_type);
@@ -266,44 +238,25 @@ impl<'a> GraphMapper<'a> {
 
         // Process definition relationships
         for def_rel in &graph_data.definition_relationships {
-            // Use pre-built lookup map for O(1) primary file path lookups
-            let source_primary_file_path = fqn_to_primary_file_path
-                .get(&def_rel.from_definition_fqn)
-                .ok_or_else(|| {
-                    anyhow::anyhow!(
-                        "Source primary file path not found for FQN: {}",
-                        def_rel.from_definition_fqn
-                    )
-                })?;
             
             let source_id = id_generator
-                .get_definition_id(&def_rel.from_definition_fqn, source_primary_file_path)
+                .get_definition_id(&def_rel.from_definition_fqn, &def_rel.from_file_path)
                 .ok_or_else(|| {
                     anyhow::anyhow!(
-                        "Source definition ID not found: {} {} (primary location: {})",
+                        "Source definition ID not found: {} {}",
                         def_rel.from_definition_fqn,
                         def_rel.from_file_path,
-                        source_primary_file_path
                     )
                 });
             
-            let target_primary_file_path = fqn_to_primary_file_path
-                .get(&def_rel.to_definition_fqn)
-                .ok_or_else(|| {
-                    anyhow::anyhow!(
-                        "Target primary file path not found for FQN: {}",
-                        def_rel.to_definition_fqn
-                    )
-                })?;
             
             let target_id = id_generator
-                .get_definition_id(&def_rel.to_definition_fqn, target_primary_file_path)
+                .get_definition_id(&def_rel.to_definition_fqn, &def_rel.to_file_path)
                 .ok_or_else(|| {
                     anyhow::anyhow!(
-                        "Target definition ID not found: {} {} (primary location: {})",
+                        "Target definition ID not found: {} {}",
                         def_rel.to_definition_fqn,
                         def_rel.to_file_path,
-                        target_primary_file_path
                     )
                 });
 

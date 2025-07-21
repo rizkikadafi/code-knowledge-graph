@@ -83,7 +83,7 @@ pub struct DefinitionNode {
     /// Type of definition (Class, Module, Method, etc.)
     pub definition_type: RubyDefinitionType,
     /// All file locations where this definition is found (for Ruby module reopening)
-    pub file_locations: Vec<DefinitionLocation>,
+    pub location: DefinitionLocation,
 }
 
 impl DefinitionNode {
@@ -98,18 +98,8 @@ impl DefinitionNode {
             fqn,
             name,
             definition_type,
-            file_locations: vec![location],
+            location,
         }
-    }
-
-    /// Add a new file location to this definition (for Ruby module reopening)
-    pub fn add_location(&mut self, location: DefinitionLocation) {
-        self.file_locations.push(location);
-    }
-
-    /// Get the primary (first) file location for this definition
-    pub fn primary_location(&self) -> Option<&DefinitionLocation> {
-        self.file_locations.first()
     }
 }
 
@@ -256,7 +246,7 @@ impl AnalysisService {
             definition_nodes.len(),
             definition_nodes
                 .iter()
-                .map(|d| d.file_locations.len())
+                .map(|_d| 1)
                 .sum::<usize>(),
             directory_relationships.len()
                 + file_definition_relationships.len()

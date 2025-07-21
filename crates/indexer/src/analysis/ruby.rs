@@ -33,6 +33,11 @@ impl RubyAnalyzer {
         file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
     ) -> Result<(), String> {
         for definition in &file_result.definitions {
+            if definition.definition_type == RubyDefinitionType::Module {
+                // Modules are not valid definitions, so we skip them
+                continue;
+            }
+
             if let Some((location, ruby_fqn)) =
                 self.create_definition_location(definition, relative_file_path)?
             {
@@ -43,7 +48,6 @@ impl RubyAnalyzer {
                 {
                     if existing_def.definition_type == definition.definition_type {
                         // Same type - this is normal in Ruby (method redefinition, module reopening, etc.)
-                        existing_def.add_location(location);
                         log::debug!(
                             "Merged definition '{fqn_string}' from file '{relative_file_path}'"
                         );
@@ -56,8 +60,6 @@ impl RubyAnalyzer {
                             definition.definition_type,
                             relative_file_path
                         );
-                        // Still add the location for completeness
-                        existing_def.add_location(location);
                     }
                 } else {
                     // Create new definition
@@ -149,8 +151,8 @@ impl RubyAnalyzer {
                         &child_def.definition_type,
                     ) {
                         definition_relationships.push(DefinitionRelationship {
-                            from_file_path: parent_def.primary_location().unwrap().file_path.clone(),
-                            to_file_path: child_def.primary_location().unwrap().file_path.clone(),
+                            from_file_path: parent_def.location.file_path.clone(),
+                            to_file_path: child_def.location.file_path.clone(),
                             from_definition_fqn: parent_fqn_string,
                             to_definition_fqn: child_fqn_string.clone(),
                             relationship_type,
