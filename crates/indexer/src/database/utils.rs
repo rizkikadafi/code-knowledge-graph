@@ -84,12 +84,16 @@ impl NodeIdGenerator {
     }
 
     pub fn get_or_assign_definition_id(&mut self, fqn: &str, file_path: &str) -> u32 {
-        if let Some(&id) = self.definition_ids.get(&(fqn.to_string(), file_path.to_string())) {
+        if let Some(&id) = self
+            .definition_ids
+            .get(&(fqn.to_string(), file_path.to_string()))
+        {
             return id;
         }
 
         let id = self.next_definition_id;
-        self.definition_ids.insert((fqn.to_string(), file_path.to_string()), id);
+        self.definition_ids
+            .insert((fqn.to_string(), file_path.to_string()), id);
         self.next_definition_id += 1;
         id
     }
@@ -103,7 +107,9 @@ impl NodeIdGenerator {
     }
 
     pub fn get_definition_id(&self, fqn: &str, file_path: &str) -> Option<u32> {
-        self.definition_ids.get(&(fqn.to_string(), file_path.to_string())).copied()
+        self.definition_ids
+            .get(&(fqn.to_string(), file_path.to_string()))
+            .copied()
     }
 }
 
@@ -215,7 +221,7 @@ impl<'a> GraphMapper<'a> {
             let source_id = id_generator
                 .get_file_id(&file_rel.file_path)
                 .ok_or_else(|| anyhow::anyhow!("Source file ID not found: {}", file_rel.file_path));
-    
+
             let target_id = id_generator
                 .get_definition_id(&file_rel.definition_fqn, &file_rel.file_path)
                 .ok_or_else(|| {
@@ -238,7 +244,6 @@ impl<'a> GraphMapper<'a> {
 
         // Process definition relationships
         for def_rel in &graph_data.definition_relationships {
-            
             let source_id = id_generator
                 .get_definition_id(&def_rel.from_definition_fqn, &def_rel.from_file_path)
                 .ok_or_else(|| {
@@ -248,8 +253,7 @@ impl<'a> GraphMapper<'a> {
                         def_rel.from_file_path,
                     )
                 });
-            
-            
+
             let target_id = id_generator
                 .get_definition_id(&def_rel.to_definition_fqn, &def_rel.to_file_path)
                 .ok_or_else(|| {

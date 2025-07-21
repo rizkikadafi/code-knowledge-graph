@@ -244,10 +244,7 @@ impl AnalysisService {
             directory_nodes.len(),
             file_nodes.len(),
             definition_nodes.len(),
-            definition_nodes
-                .iter()
-                .map(|_d| 1)
-                .sum::<usize>(),
+            definition_nodes.iter().map(|_d| 1).sum::<usize>(),
             directory_relationships.len()
                 + file_definition_relationships.len()
                 + definition_relationships.len()
