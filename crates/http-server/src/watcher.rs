@@ -54,7 +54,7 @@ pub struct Watcher {
     // Track the task handles for each project watcher so we can stop them
     watcher_handles: Arc<Mutex<HashMap<PathBuf, JoinHandle<()>>>>,
     // For sending the changed paths to the job dispatcher
-    event_sender: mpsc::Sender<(PathBuf, Vec<PathBuf>)>,
+    event_sender: mpsc::Sender<(PathBuf, PathBuf, Vec<PathBuf>)>,
     // Current runtime for the watcher
     runtime: tokio::runtime::Handle,
     // Cancellation token for graceful shutdown
@@ -93,21 +93,21 @@ impl Watcher {
     }
 
     async fn process_events(
-        mut rx: mpsc::Receiver<(PathBuf, Vec<PathBuf>)>,
+        mut rx: mpsc::Receiver<(PathBuf, PathBuf, Vec<PathBuf>)>,
         job_dispatcher: Arc<JobDispatcher>,
     ) {
-        while let Some((path, changed_paths)) = rx.recv().await {
+        while let Some((workspace_path, project_path, changed_paths)) = rx.recv().await {
             if changed_paths.is_empty() {
                 info!("No changed paths, skipping reindexing job dispatch");
                 continue;
             }
 
-            info!("\nProcessing events for project: {path:?}");
+            info!("\nProcessing events for project: {project_path:?}");
             info!("changed paths in group: {}", changed_paths.len());
             info!("Changed paths: {changed_paths:?}");
 
             let job = Job::ReindexWorkspaceFolderWithWatchedFiles {
-                workspace_folder_path: path.to_string_lossy().into_owned(),
+                workspace_folder_path: workspace_path.to_string_lossy().into_owned(),
                 workspace_changes: changed_paths.into_iter().collect(),
                 priority: JobPriority::Normal,
             };
@@ -153,12 +153,12 @@ impl Watcher {
                 break;
             }
 
-            // Only proceed with launching watchers if the underlying projects are indexed (Status::Indexed)
-            let indexed_project_paths: Vec<(PathBuf, PathBuf)> = watcher
+            // Only proceed with launching watchers if the underlying projects are indexed or being reindexed
+            let active_project_paths: Vec<(PathBuf, PathBuf)> = watcher
                 .workspace_manager
                 .list_all_projects()
                 .iter()
-                .filter(|p| p.status == Status::Indexed)
+                .filter(|p| p.status == Status::Indexed || p.status == Status::Reindexing)
                 .map(|p: &workspace_manager::ProjectInfo| {
                     (
                         PathBuf::from(&p.workspace_folder_path),
@@ -169,7 +169,7 @@ impl Watcher {
 
             watcher
                 .stop_abandoned_project_watchers(
-                    &indexed_project_paths
+                    &active_project_paths
                         .iter()
                         .map(|(_, p)| p.clone())
                         .collect::<Vec<_>>(),
@@ -180,7 +180,7 @@ impl Watcher {
                 let mut watched_folders = watcher.watched_project_folders.lock().unwrap();
 
                 // Find project folder paths that don't have watchers yet
-                let paths_needing_watchers: Vec<(PathBuf, PathBuf)> = indexed_project_paths
+                let paths_needing_watchers: Vec<(PathBuf, PathBuf)> = active_project_paths
                     .into_iter()
                     .filter(|(_, project_path)| !watched_folders.contains(project_path))
                     .collect();
@@ -390,6 +390,7 @@ impl Watcher {
     async fn start_project_watcher(&self, workspace_path: &Path, project_path: &Path) {
         if let Ok(ignore_filterer) = Self::resolve_ignore_filter(project_path).await {
             let project_path_clone = project_path.to_path_buf();
+            let workspace_path_clone = workspace_path.to_path_buf();
             let events_map = self.project_events.clone();
             let windows_map = self.debounce_windows.clone();
             let event_sender = self.event_sender.clone();
@@ -440,10 +441,11 @@ impl Watcher {
                     let events_to_process = project_events.pop().unwrap();
                     project_events.push(Vec::new());
 
-                    let path = project_path_clone.clone();
+                    let ws_path = workspace_path_clone.clone();
+                    let proj_path = project_path_clone.clone();
                     let sender = event_sender.clone();
                     tokio::spawn(async move {
-                        if let Err(e) = sender.send((path, events_to_process)).await {
+                        if let Err(e) = sender.send((ws_path, proj_path, events_to_process)).await {
                             error!("Failed to send events for processing: {}", e);
                         }
                     });
