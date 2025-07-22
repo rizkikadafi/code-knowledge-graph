@@ -452,9 +452,14 @@ impl Watcher {
                 workspace_path,
                 project_path,
             );
+
             debug!(
                 "computed pathset for project: {:?} in workspace: {:?} ->  {:?}",
                 project_path, workspace_path, pathset
+            );
+            debug!(
+                "Launching watcher for project: {:?} in workspace: {:?}",
+                project_path, workspace_path
             );
 
             match Watchexec::new(move |action| {
