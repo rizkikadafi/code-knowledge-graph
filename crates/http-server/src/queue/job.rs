@@ -110,7 +110,6 @@ impl Job {
             Job::ReindexProjectFolderWithWatchedFiles { .. } => {
                 JobType::ReindexProjectFolderWithWatchedFiles
             }
-            Job::ReindexProjectFolderWithWatchedFiles { .. } => "ReindexProjectFolderWithWatchedFiles",
         }
     }
 }

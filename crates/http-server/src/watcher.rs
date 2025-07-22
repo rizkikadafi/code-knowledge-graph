@@ -107,8 +107,8 @@ impl Watcher {
             info!("Changed paths: {changed_paths:?}");
 
             let job = Job::ReindexProjectFolderWithWatchedFiles {
-                workspace_folder_path: path.to_string_lossy().into_owned(),
-                project_folder_path: path.to_string_lossy().into_owned(),
+                workspace_folder_path: workspace_path.to_string_lossy().into_owned(),
+                project_folder_path: project_path.to_string_lossy().into_owned(),
                 project_changes: changed_paths.into_iter().collect(),
                 priority: JobPriority::Normal,
             };
