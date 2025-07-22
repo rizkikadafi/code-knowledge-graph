@@ -4,8 +4,8 @@ use crate::analysis::types::{
 };
 use crate::parsing::processor::FileProcessingResult;
 use parser_core::python::{
-    definitions::{PythonDefinitionInfo, PythonDefinitionType},
-    fqn::{PythonFqn, python_fqn_to_string},
+    fqn::python_fqn_to_string,
+    types::{PythonDefinitionInfo, PythonDefinitionType, PythonFqn},
 };
 use std::collections::HashMap;
 
