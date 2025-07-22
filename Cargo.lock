@@ -1985,6 +1985,7 @@ dependencies = [
  "futures-util",
  "gitalisk-core",
  "http",
+ "ignore",
  "ignore-files",
  "indexer",
  "logging",

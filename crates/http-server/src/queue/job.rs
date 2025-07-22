@@ -91,9 +91,24 @@ impl Job {
 
     pub fn job_type(&self) -> &'static str {
         match self {
-            Job::IndexWorkspaceFolder { .. } => "IndexWorkspaceFolder",
+            Job::IndexWorkspaceFolder { .. } => JobType::IndexWorkspaceFolder.as_str(),
             Job::ReindexWorkspaceFolderWithWatchedFiles { .. } => {
-                "ReindexWorkspaceFolderWithWatchedFiles"
+                JobType::ReindexWorkspaceFolderWithWatchedFiles.as_str()
+            }
+            Job::ReindexProjectFolderWithWatchedFiles { .. } => {
+                JobType::ReindexProjectFolderWithWatchedFiles.as_str()
+            }
+        }
+    }
+
+    pub fn job_type_as_enum(&self) -> JobType {
+        match self {
+            Job::IndexWorkspaceFolder { .. } => JobType::IndexWorkspaceFolder,
+            Job::ReindexWorkspaceFolderWithWatchedFiles { .. } => {
+                JobType::ReindexWorkspaceFolderWithWatchedFiles
+            }
+            Job::ReindexProjectFolderWithWatchedFiles { .. } => {
+                JobType::ReindexProjectFolderWithWatchedFiles
             }
             Job::ReindexProjectFolderWithWatchedFiles { .. } => "ReindexProjectFolderWithWatchedFiles",
         }
