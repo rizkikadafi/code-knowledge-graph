@@ -35,6 +35,32 @@ pub enum Job {
         workspace_changes: Vec<PathBuf>,
         priority: JobPriority,
     },
+
+    ReindexProjectFolderWithWatchedFiles {
+        workspace_folder_path: String,
+        project_folder_path: String,
+        project_changes: Vec<PathBuf>,
+        priority: JobPriority,
+    },
+}
+
+#[derive(PartialEq, Eq, Hash)]
+pub enum JobType {
+    IndexWorkspaceFolder,
+    ReindexWorkspaceFolderWithWatchedFiles,
+    ReindexProjectFolderWithWatchedFiles,
+}
+
+impl JobType {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            JobType::IndexWorkspaceFolder => "IndexWorkspaceFolder",
+            JobType::ReindexWorkspaceFolderWithWatchedFiles => {
+                "ReindexWorkspaceFolderWithWatchedFiles"
+            }
+            JobType::ReindexProjectFolderWithWatchedFiles => "ReindexProjectFolderWithWatchedFiles",
+        }
+    }
 }
 
 impl Job {
@@ -48,6 +74,10 @@ impl Job {
                 workspace_folder_path,
                 ..
             } => workspace_folder_path,
+            Job::ReindexProjectFolderWithWatchedFiles {
+                workspace_folder_path,
+                ..
+            } => workspace_folder_path,
         }
     }
 
@@ -55,6 +85,7 @@ impl Job {
         match self {
             Job::IndexWorkspaceFolder { priority, .. } => priority.clone(),
             Job::ReindexWorkspaceFolderWithWatchedFiles { priority, .. } => priority.clone(),
+            Job::ReindexProjectFolderWithWatchedFiles { priority, .. } => priority.clone(),
         }
     }
 
@@ -64,6 +95,7 @@ impl Job {
             Job::ReindexWorkspaceFolderWithWatchedFiles { .. } => {
                 "ReindexWorkspaceFolderWithWatchedFiles"
             }
+            Job::ReindexProjectFolderWithWatchedFiles { .. } => "ReindexProjectFolderWithWatchedFiles",
         }
     }
 }
