@@ -34,7 +34,8 @@ impl RubyAnalyzer {
     ) -> Result<(), String> {
         for definition in &file_result.definitions {
             if definition.definition_type == RubyDefinitionType::Module {
-                // Modules are not valid definitions, so we skip them. This should be handled in the code parser.
+                // Modules are not strictly valid definitions per phase 1, so we skip them for now.
+                // TODO: However, we should handle module call definitions eventually.
                 continue;
             }
 
