@@ -239,33 +239,44 @@ impl Watcher {
             tokio::select! {
                 _ = tokio::time::sleep(PERIODIC_REINDEX_INTERVAL) => {
                     let projects = watcher.workspace_manager.list_all_projects();
-                    // TODO: we should be running the index workspace folder command once...
-                    // TODO: We should also be relaunching watchers
+                    let project_paths: Vec<PathBuf> = projects.iter().map(|p| PathBuf::from(&p.project_path)).collect();
+                    watcher.stop_abandoned_project_watchers(&project_paths).await;
 
-                    for project in projects {
-                        let job = Job::IndexWorkspaceFolder {
-                            workspace_folder_path: project.project_path.clone(),
-                            priority: JobPriority::High,
-                        };
+                    // After stopping all watchers, we can cancel all existing reindexing jobs
+                    for workspace_folder in watcher.workspace_manager.list_workspace_folders() {
+                        let projects_in_workspace = watcher.workspace_manager.list_projects_in_workspace(&workspace_folder.workspace_folder_path);
+                        let project_paths_in_workspace: Vec<PathBuf> = projects_in_workspace.iter().map(|p| PathBuf::from(&p.project_path)).collect();
 
-                        // cancel any existing reindexing jobs for this workspace folder
-                        if job.job_type_as_enum() == JobType::IndexWorkspaceFolder {
+                        for project_path in project_paths_in_workspace {
+                            let project_path_str = project_path.to_string_lossy().into_owned();
                             let reindexing_job_type = JobType::ReindexWorkspaceFolderWithWatchedFiles.as_str();
-                            if let Err(e) = watcher.job_dispatcher.cancel_existing_jobs_of_type(&project.project_path, reindexing_job_type)
+                            match watcher.job_dispatcher.cancel_existing_jobs_of_type(&project_path_str, reindexing_job_type)
                                 .await {
-                                    error!("Failed to cancel existing reindexing jobs for {}: {}", project.project_path, e);
+                                    Ok(_) => {
+                                        info!("Cancelled existing reindexing jobs for {}", project_path_str);
+                                    }
+                                    Err(e) => {
+                                        error!("Failed to cancel existing reindexing jobs for {}: {}", project_path_str, e);
+                                    }
                                 }
                         }
+                    }
 
+                    // After cancelling all existing reindexing jobs, we can dispatch a fresh indexing job for each workspace folder
+                    for workspace_folder in watcher.workspace_manager.list_workspace_folders() {
+                        let job = Job::IndexWorkspaceFolder {
+                                workspace_folder_path: workspace_folder.workspace_folder_path.clone(),
+                                priority: JobPriority::High,
+                        };
                         if let Err(e) = watcher.job_dispatcher.dispatch(job).await {
-                            error!("Failed to dispatch periodic reindex job for {}: {}", project.project_path, e);
+                            error!("Failed to dispatch periodic reindex job for {}: {}", workspace_folder.workspace_folder_path, e);
                         } else {
-                            info!("Dispatched periodic reindex job for {}", project.project_path);
+                            info!("Dispatched periodic reindex job for {}", workspace_folder.workspace_folder_path);
                         }
                     }
                 }
                 _ = watcher.cancellation_token.cancelled() => {
-                    info!("Periodic reindexing cancelled");
+                    info!("Periodic force indexing job cancelled");
                     break;
                 }
             }
