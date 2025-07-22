@@ -7,6 +7,7 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info};
 
+use ignore::WalkBuilder;
 use ignore_files::{IgnoreFilesFromOriginArgs, IgnoreFilter};
 use watchexec::WatchedPath;
 use watchexec::Watchexec;
@@ -17,7 +18,6 @@ use watchexec_filterer_ignore::IgnoreFilterer;
 
 use crate::queue::JobDispatcher;
 use crate::queue::job::{Job, JobPriority, JobType};
-use walkdir::WalkDir;
 use workspace_manager::{Status, WorkspaceManager};
 
 const RESOLVE_IGNORE_FILTER_TIMEOUT: Duration = Duration::from_secs(30);
@@ -106,6 +106,8 @@ impl Watcher {
             info!("changed paths in group: {}", changed_paths.len());
             info!("Changed paths: {changed_paths:?}");
 
+            // TODO: change this to ReindexProjectFolderWithWatchedFiles
+            // TODO: Also allow ReindexWorkspaceFolderWithWatchedFiles with a flag in WatcherConfig
             let job = Job::ReindexWorkspaceFolderWithWatchedFiles {
                 workspace_folder_path: workspace_path.to_string_lossy().into_owned(),
                 workspace_changes: changed_paths.into_iter().collect(),
@@ -328,35 +330,35 @@ impl Watcher {
         // Watch the project path non-recursively (files directly in the project root)
         pathset.push(WatchedPath::non_recursive(project_path.to_path_buf()));
 
-        for entry in WalkDir::new(project_path)
+        let walker = WalkBuilder::new(project_path)
             .follow_links(false) // Don't follow symlinks
-            .into_iter()
-            .filter_entry(|e| {
-                let path = e.path().to_path_buf();
+            .hidden(false) // Include hidden files/directories
+            .git_ignore(true) // Respect .gitignore files
+            .git_global(true) // Respect global git ignore
+            .git_exclude(true) // Respect .git/info/exclude
+            .build();
 
-                // Skip other project paths entirely
-                if other_project_paths.contains(&path) {
-                    return false;
+        for entry in walker.flatten() {
+            let path = entry.path().to_path_buf();
+
+            // Skip other project paths entirely
+            if other_project_paths.contains(&path) {
+                continue;
+            }
+
+            // Check ALL path components for excluded subdirectories
+            if path.components().any(|comp| {
+                if let Some(comp_str) = comp.as_os_str().to_str() {
+                    EXCLUDED_SUBDIRECTORIES.contains(&comp_str)
+                } else {
+                    false
                 }
+            }) {
+                continue;
+            }
 
-                // Check ALL path components, not just the first
-                if path.components().any(|comp| {
-                    if let Some(comp_str) = comp.as_os_str().to_str() {
-                        EXCLUDED_SUBDIRECTORIES.contains(&comp_str)
-                    } else {
-                        false
-                    }
-                }) {
-                    return false;
-                }
-
-                true
-            })
-            .flatten()
-        {
-            if entry.file_type().is_dir() && entry.path() != project_path {
-                let dir_path = entry.path().to_path_buf();
-                if let Some(parent) = dir_path.parent() {
+            if entry.file_type().is_some_and(|ft| ft.is_dir()) && path != project_path {
+                if let Some(parent) = path.parent() {
                     let parent_has_conflicts = other_project_paths
                         .iter()
                         .any(|other_project| other_project.starts_with(parent));
@@ -364,20 +366,17 @@ impl Watcher {
                     if parent_has_conflicts || parent == project_path {
                         let dir_has_conflicts = other_project_paths
                             .iter()
-                            .any(|other_project| other_project.starts_with(&dir_path));
+                            .any(|other_project| other_project.starts_with(&path));
 
                         if dir_has_conflicts {
                             debug!(
                                 "Adding non-recursive watch for directory with nested conflicts: {:?}",
-                                dir_path
+                                path
                             );
-                            pathset.push(WatchedPath::non_recursive(dir_path));
+                            pathset.push(WatchedPath::non_recursive(path));
                         } else {
-                            debug!(
-                                "Adding recursive watch for clean subdirectory: {:?}",
-                                dir_path
-                            );
-                            pathset.push(WatchedPath::recursive(dir_path));
+                            debug!("Adding recursive watch for clean subdirectory: {:?}", path);
+                            pathset.push(WatchedPath::recursive(path));
                         }
                     }
                 }
