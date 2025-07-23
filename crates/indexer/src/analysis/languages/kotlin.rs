@@ -93,11 +93,9 @@ impl KotlinAnalyzer {
         match fqn {
             FqnType::Kotlin(kotlin_fqn) => {
                 if kotlin_fqn.len() <= 1 {
-                    // No parent if FQN has only one part or is empty
                     return None;
                 }
 
-                // Take all parts except the last one to create parent FQN
                 let parent_parts: Vec<String> = kotlin_fqn[..kotlin_fqn.len() - 1]
                     .iter()
                     .map(|part| part.node_name.clone())
