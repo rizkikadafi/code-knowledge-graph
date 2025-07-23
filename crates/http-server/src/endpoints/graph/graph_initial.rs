@@ -502,7 +502,6 @@ mod tests {
             })
             .collect();
 
-        // Check for Directory to Directory relationships
         let dir_to_dir_relationships: Vec<_> = body
             .relationships
             .iter()
@@ -516,7 +515,6 @@ mod tests {
             "Should have at least one Directory to Directory relationship"
         );
 
-        // Check for Directory to File relationships
         let dir_to_file_relationships: Vec<_> = body
             .relationships
             .iter()
@@ -528,7 +526,6 @@ mod tests {
             "Should have at least one Directory to File relationship"
         );
 
-        // Check for File to Definition relationships
         let file_to_def_relationships: Vec<_> = body
             .relationships
             .iter()
@@ -542,7 +539,6 @@ mod tests {
             "Should have at least one File to Definition relationship"
         );
 
-        // Check for Definition to Definition relationships
         let def_to_def_relationships: Vec<_> = body
             .relationships
             .iter()

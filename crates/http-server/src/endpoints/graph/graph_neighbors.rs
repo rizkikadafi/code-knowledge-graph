@@ -24,8 +24,8 @@ use urlencoding;
 pub struct GraphNeighborsPathRequest {
     pub workspace_folder_path: String,
     pub project_path: String,
-    pub node_id: String,
     pub node_type: String,
+    pub node_id: String,
 }
 
 #[derive(Deserialize, Serialize, TS, Default, Clone, Debug)]
@@ -68,8 +68,8 @@ define_endpoint! {
     GraphNeighborsEndpoint,
     GraphNeighborsEndpointDef,
     Get,
-    "/graph/neighbors/{workspace_folder_path}/{project_path}/{node_id}/{node_type}",
-    ts_path_type = "\"/api/graph/neighbors/{workspace_folder_path}/{project_path}/{node_id}/{node_type}\"",
+    "/graph/neighbors/{workspace_folder_path}/{project_path}/{node_type}/{node_id}",
+    ts_path_type = "\"/api/graph/neighbors/{workspace_folder_path}/{project_path}/{node_type}/{node_id}\"",
     config = GraphNeighborsEndpointConfig,
     export_to = "../../../packages/gkg/src/api.ts"
 }
@@ -349,7 +349,7 @@ mod tests {
 
         let app = Router::new()
             .route(
-                "/graph/neighbors/{workspace_folder_path}/{project_path}/{node_id}/{node_type}",
+                "/graph/neighbors/{workspace_folder_path}/{project_path}/{node_type}/{node_id}",
                 get(graph_neighbors_handler),
             )
             .with_state(app_state.clone());
@@ -363,7 +363,7 @@ mod tests {
         let server = TestServer::new(app).unwrap();
 
         let response = server
-            .get("/graph/neighbors/workspace/%20/some_node_id/DefinitionNode")
+            .get("/graph/neighbors/workspace/%20/DefinitionNode/some_node_id")
             .await;
 
         response.assert_status(StatusCode::BAD_REQUEST);
@@ -377,7 +377,7 @@ mod tests {
         let server = TestServer::new(app).unwrap();
 
         let response = server
-            .get("/graph/neighbors/workspace/project/%20/DefinitionNode")
+            .get("/graph/neighbors/workspace/project/DefinitionNode/%20")
             .await;
 
         response.assert_status(StatusCode::BAD_REQUEST);
@@ -391,7 +391,7 @@ mod tests {
         let server = TestServer::new(app).unwrap();
 
         let response = server
-            .get("/graph/neighbors/workspace/project/some_node_id/%20")
+            .get("/graph/neighbors/workspace/project/%20/some_node_id")
             .await;
 
         response.assert_status(StatusCode::BAD_REQUEST);
@@ -468,7 +468,7 @@ mod tests {
         let encoded_node_type = urlencoding::encode("DefinitionNode");
 
         let url_string = format!(
-            "/graph/neighbors/{encoded_workspace_folder_path}/{encoded_project_path}/{encoded_node_id}/{encoded_node_type}?limit=50"
+            "/graph/neighbors/{encoded_workspace_folder_path}/{encoded_project_path}/{encoded_node_type}/{encoded_node_id}?limit=50"
         );
 
         let response = server.get(&url_string).await;
@@ -509,7 +509,7 @@ mod tests {
 
         let app = Router::new()
             .route(
-                "/graph/neighbors/{workspace_folder_path}/{project_path}/{node_id}/{node_type}",
+                "/graph/neighbors/{workspace_folder_path}/{project_path}/{node_type}/{node_id}",
                 axum::routing::get(graph_neighbors_handler),
             )
             .with_state(app_state.clone());
@@ -538,7 +538,7 @@ mod tests {
             let encoded_node_type = urlencoding::encode("DirectoryNode");
 
             let uri = format!(
-                "/graph/neighbors/{encoded_workspace}/{encoded_project}/{encoded_node_id}/{encoded_node_type}?limit=50"
+                "/graph/neighbors/{encoded_workspace}/{encoded_project}/{encoded_node_type}/{encoded_node_id}?limit=50"
             );
 
             let response = server.get(&uri).await;
@@ -568,7 +568,7 @@ mod tests {
             let encoded_node_type = urlencoding::encode("FileNode");
 
             let uri = format!(
-                "/graph/neighbors/{encoded_workspace}/{encoded_project}/{encoded_node_id}/{encoded_node_type}?limit=50"
+                "/graph/neighbors/{encoded_workspace}/{encoded_project}/{encoded_node_type}/{encoded_node_id}?limit=50"
             );
 
             let response = server.get(&uri).await;
@@ -594,7 +594,7 @@ mod tests {
             let encoded_node_type = urlencoding::encode("DefinitionNode");
 
             let uri = format!(
-                "/graph/neighbors/{encoded_workspace}/{encoded_project}/{encoded_node_id}/{encoded_node_type}?limit=50"
+                "/graph/neighbors/{encoded_workspace}/{encoded_project}/{encoded_node_type}/{encoded_node_id}?limit=50"
             );
 
             let response = server.get(&uri).await;
@@ -638,7 +638,7 @@ mod tests {
 
         let app = Router::new()
             .route(
-                "/graph/neighbors/{workspace_folder_path}/{project_path}/{node_id}/{node_type}",
+                "/graph/neighbors/{workspace_folder_path}/{project_path}/{node_type}/{node_id}",
                 axum::routing::get(graph_neighbors_handler),
             )
             .with_state(app_state.clone());
@@ -691,7 +691,7 @@ mod tests {
         let encoded_node_id = urlencoding::encode(&first_node_id);
         let encoded_node_type = urlencoding::encode("DefinitionNode");
         let uri = format!(
-            "/graph/neighbors/{encoded_workspace}/{encoded_project}/{encoded_node_id}/{encoded_node_type}?limit=50"
+            "/graph/neighbors/{encoded_workspace}/{encoded_project}/{encoded_node_type}/{encoded_node_id}?limit=50"
         );
 
         let response = server.get(&uri).await;
@@ -711,7 +711,7 @@ mod tests {
         let encoded_node_id = urlencoding::encode("%20");
         let encoded_node_type = urlencoding::encode("DefinitionNode");
         let uri = format!(
-            "/graph/neighbors/{encoded_workspace}/{encoded_project}/{encoded_node_id}/{encoded_node_type}?limit=50"
+            "/graph/neighbors/{encoded_workspace}/{encoded_project}/{encoded_node_type}/{encoded_node_id}?limit=50"
         );
 
         let response = server.get(&uri).await;
@@ -732,7 +732,7 @@ mod tests {
         let encoded_node_type = urlencoding::encode("DirectoryNode");
 
         let uri = format!(
-            "/graph/neighbors/{encoded_workspace}/{encoded_project}/{encoded_node_id}/{encoded_node_type}?limit=50"
+            "/graph/neighbors/{encoded_workspace}/{encoded_project}/{encoded_node_type}/{encoded_node_id}?limit=50"
         );
 
         let response = server.get(&uri).await;
@@ -752,7 +752,6 @@ mod tests {
                 .map(|node| node.node_type().to_string())
                 .collect();
 
-            // Directory neighbors should include DirectoryNode and/or FileNode
             let has_directory_neighbors = neighbor_types.contains(&"DirectoryNode".to_string());
             let has_file_neighbors = neighbor_types.contains(&"FileNode".to_string());
 
@@ -768,7 +767,6 @@ mod tests {
         let (app, workspace_folder_path, project_path, _app_state) = setup_test_environment().await;
         let server = TestServer::new(app).unwrap();
 
-        // Test with a file that should have directory and definition neighbors
         let file_path = "main.rb";
         let encoded_workspace = urlencoding::encode(&workspace_folder_path);
         let encoded_project = urlencoding::encode(&project_path);
@@ -776,7 +774,7 @@ mod tests {
         let encoded_node_type = urlencoding::encode("FileNode");
 
         let uri = format!(
-            "/graph/neighbors/{encoded_workspace}/{encoded_project}/{encoded_node_id}/{encoded_node_type}?limit=50"
+            "/graph/neighbors/{encoded_workspace}/{encoded_project}/{encoded_node_type}/{encoded_node_id}?limit=50"
         );
 
         let response = server.get(&uri).await;
@@ -796,7 +794,6 @@ mod tests {
                 .map(|node| node.node_type().to_string())
                 .collect();
 
-            // File neighbors should include DirectoryNode and/or DefinitionNode
             let has_directory_neighbors = neighbor_types.contains(&"DirectoryNode".to_string());
             let has_definition_neighbors = neighbor_types.contains(&"DefinitionNode".to_string());
 
@@ -862,7 +859,7 @@ mod tests {
             let encoded_node_type = urlencoding::encode("DefinitionNode");
 
             let uri = format!(
-                "/graph/neighbors/{encoded_workspace}/{encoded_project}/{encoded_node_id}/{encoded_node_type}?limit=50"
+                "/graph/neighbors/{encoded_workspace}/{encoded_project}/{encoded_node_type}/{encoded_node_id}?limit=50"
             );
 
             let response = server.get(&uri).await;
@@ -882,7 +879,6 @@ mod tests {
                     .map(|node| node.node_type().to_string())
                     .collect();
 
-                // Definition neighbors should include FileNode and/or DefinitionNode
                 let has_file_neighbors = neighbor_types.contains(&"FileNode".to_string());
                 let has_definition_neighbors =
                     neighbor_types.contains(&"DefinitionNode".to_string());
