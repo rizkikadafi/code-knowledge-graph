@@ -270,8 +270,8 @@ fn process_neighbors_row(
     let relationship_type = row.get_string_value(28)?;
     let relationship_id = row.get_string_value(29)?;
 
-    let source_id = source_data.unique_id.clone();
-    let target_id = target_data.unique_id.clone();
+    let source_id = source_data.id.clone();
+    let target_id = target_data.id.clone();
 
     if node_ids.insert(source_id.clone()) {
         nodes.push(create_typed_node(source_data)?);

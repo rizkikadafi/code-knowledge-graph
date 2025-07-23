@@ -78,7 +78,7 @@ export type ServerInfoResponse = { port: number, version: string, };
 
 export type StatusResponse = { status: string, };
 
-export type TypedGraphNode = { "node_type": "DirectoryNode", unique_id: string, system_id: string, label: string, properties: DirectoryNodeProperties, } | { "node_type": "FileNode", unique_id: string, system_id: string, label: string, properties: FileNodeProperties, } | { "node_type": "DefinitionNode", unique_id: string, system_id: string, label: string, properties: DefinitionNodeProperties, };
+export type TypedGraphNode = { "node_type": "DirectoryNode", id: string, node_id: string, label: string, properties: DirectoryNodeProperties, } | { "node_type": "FileNode", id: string, node_id: string, label: string, properties: FileNodeProperties, } | { "node_type": "DefinitionNode", id: string, node_id: string, label: string, properties: DefinitionNodeProperties, };
 
 export type WorkspaceDeleteBodyRequest = { workspace_folder_path: string, };
 

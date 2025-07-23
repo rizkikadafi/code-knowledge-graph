@@ -39,20 +39,20 @@ pub struct DefinitionNodeProperties {
 #[serde(tag = "node_type")]
 pub enum TypedGraphNode {
     DirectoryNode {
-        unique_id: String,
-        system_id: String,
+        id: String,
+        node_id: String,
         label: String,
         properties: DirectoryNodeProperties,
     },
     FileNode {
-        unique_id: String,
-        system_id: String,
+        id: String,
+        node_id: String,
         label: String,
         properties: FileNodeProperties,
     },
     DefinitionNode {
-        unique_id: String,
-        system_id: String,
+        id: String,
+        node_id: String,
         label: String,
         properties: DefinitionNodeProperties,
     },
@@ -71,8 +71,8 @@ pub struct GraphRelationship {
 
 #[derive(Debug)]
 pub struct NodeData {
-    pub unique_id: String,
-    pub system_id: String,
+    pub id: String,
+    pub node_id: String,
     pub node_type: String,
     pub name: String,
     pub path: String,
@@ -92,11 +92,11 @@ pub fn extract_node_data(
     row: &dyn QueryResultRow,
     start_index: usize,
 ) -> Result<NodeData, Box<dyn std::error::Error>> {
-    let system_id = row.get_string_value(start_index)?;
+    let node_id = row.get_string_value(start_index)?;
     let node_type = row.get_string_value(start_index + 1)?;
     Ok(NodeData {
-        unique_id: format!("{node_type}_{system_id}"),
-        system_id,
+        id: format!("{node_type}_{node_id}"),
+        node_id,
         node_type,
         name: row.get_string_value(start_index + 2)?,
         path: row.get_string_value(start_index + 3)?,
@@ -116,8 +116,8 @@ pub fn extract_node_data(
 pub fn create_typed_node(data: NodeData) -> Result<TypedGraphNode, Box<dyn std::error::Error>> {
     let node = match data.node_type.as_str() {
         "DirectoryNode" => TypedGraphNode::DirectoryNode {
-            unique_id: data.unique_id,
-            system_id: data.system_id,
+            id: data.id,
+            node_id: data.node_id,
             label: data.name,
             properties: DirectoryNodeProperties {
                 path: data.path,
@@ -126,8 +126,8 @@ pub fn create_typed_node(data: NodeData) -> Result<TypedGraphNode, Box<dyn std::
             },
         },
         "FileNode" => TypedGraphNode::FileNode {
-            unique_id: data.unique_id,
-            system_id: data.system_id,
+            id: data.id,
+            node_id: data.node_id,
             label: data.name,
             properties: FileNodeProperties {
                 path: data.path,
@@ -138,8 +138,8 @@ pub fn create_typed_node(data: NodeData) -> Result<TypedGraphNode, Box<dyn std::
             },
         },
         "DefinitionNode" => TypedGraphNode::DefinitionNode {
-            unique_id: data.unique_id,
-            system_id: data.system_id,
+            id: data.id,
+            node_id: data.node_id,
             label: data.name,
             properties: DefinitionNodeProperties {
                 path: data.path,
@@ -152,8 +152,8 @@ pub fn create_typed_node(data: NodeData) -> Result<TypedGraphNode, Box<dyn std::
             },
         },
         _ => TypedGraphNode::DirectoryNode {
-            unique_id: data.unique_id,
-            system_id: data.system_id,
+            id: data.id,
+            node_id: data.node_id,
             label: data.name,
             properties: DirectoryNodeProperties {
                 path: data.path,

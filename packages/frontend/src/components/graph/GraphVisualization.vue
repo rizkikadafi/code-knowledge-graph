@@ -121,7 +121,7 @@ const handleEdgeLeave = () => {
  * and centers the camera on the node.
  */
 const handleNodeDoubleClick = async (node: TypedGraphNode) => {
-  if (clickedNodes.value.has(node.unique_id)) {
+  if (clickedNodes.value.has(node.id)) {
     return;
   }
 
@@ -129,17 +129,17 @@ const handleNodeDoubleClick = async (node: TypedGraphNode) => {
     const neighborsData = await apiClient.fetchNodeNeighbors(
       props.workspaceFolderPath,
       props.projectPath,
-      node.system_id,
+      node.node_id,
       node.node_type,
       50, // limit
     );
 
-    clickedNodes.value.add(node.unique_id);
+    clickedNodes.value.add(node.id);
 
-    const existingNodeIds = new Set(currentGraphData.value.nodes.map((n) => n.unique_id));
+    const existingNodeIds = new Set(currentGraphData.value.nodes.map((n) => n.id));
     const existingRelationshipIds = new Set(currentGraphData.value.relationships.map((r) => r.id));
 
-    const newNodes = neighborsData.nodes.filter((n) => !existingNodeIds.has(n.unique_id));
+    const newNodes = neighborsData.nodes.filter((n) => !existingNodeIds.has(n.id));
     const newRelationships = neighborsData.relationships.filter(
       (r) => !existingRelationshipIds.has(r.id),
     );
@@ -151,7 +151,7 @@ const handleNodeDoubleClick = async (node: TypedGraphNode) => {
     await addNodesToGraph(newNodes, newRelationships);
 
     if (newNodes.length > 0) {
-      centerOnNode(node.unique_id);
+      centerOnNode(node.id);
     }
   } catch (error) {
     console.error('Failed to fetch node neighbors:', error);
@@ -212,7 +212,7 @@ const handleNodeSelected = async (node: TypedGraphNode) => {
       onNodeDoubleClick: handleNodeDoubleClick,
     });
 
-    centerOnNode(node.unique_id);
+    centerOnNode(node.id);
     isSearchVisible.value = false;
   } catch (error) {
     console.error('Failed to load selected node:', error);

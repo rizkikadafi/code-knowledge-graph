@@ -255,8 +255,8 @@ fn process_graph_row(
     let relationship_type = row.get_string_value(28)?;
     let relationship_id = row.get_string_value(29)?;
 
-    let source_id = source_data.unique_id.clone();
-    let target_id = target_data.unique_id.clone();
+    let source_id = source_data.id.clone();
+    let target_id = target_data.id.clone();
 
     if node_ids.insert(source_id.clone()) {
         nodes.push(create_typed_node(source_data)?);
@@ -479,7 +479,7 @@ mod tests {
             .nodes
             .iter()
             .filter_map(|n| match n {
-                TypedGraphNode::DirectoryNode { unique_id, .. } => Some(unique_id.clone()),
+                TypedGraphNode::DirectoryNode { id, .. } => Some(id.clone()),
                 _ => None,
             })
             .collect();
@@ -488,7 +488,7 @@ mod tests {
             .nodes
             .iter()
             .filter_map(|n| match n {
-                TypedGraphNode::FileNode { unique_id, .. } => Some(unique_id.clone()),
+                TypedGraphNode::FileNode { id, .. } => Some(id.clone()),
                 _ => None,
             })
             .collect();
@@ -497,7 +497,7 @@ mod tests {
             .nodes
             .iter()
             .filter_map(|n| match n {
-                TypedGraphNode::DefinitionNode { unique_id, .. } => Some(unique_id.clone()),
+                TypedGraphNode::DefinitionNode { id, .. } => Some(id.clone()),
                 _ => None,
             })
             .collect();
