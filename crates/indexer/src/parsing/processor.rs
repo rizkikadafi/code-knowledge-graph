@@ -1,10 +1,10 @@
 use crate::project::file_info::FileInfo;
 use anyhow::Result;
 use parser_core::{
-    parser::{GenericParser, LanguageParser, SupportedLanguage, detect_language_from_extension},
-    python::{analyzer::PythonAnalyzer, types::PythonDefinitionInfo},
+    parser::{detect_language_from_extension, GenericParser, LanguageParser, SupportedLanguage, ParseResult},
+    python::{analyzer::PythonAnalyzer, types::{PythonDefinitionInfo}, imports::PythonImportedSymbolInfo},
     ruby::{analyzer::RubyAnalyzer, definitions::RubyDefinitionInfo},
-    rules::{RuleManager, run_rules},
+    rules::{run_rules, MatchWithNodes, RuleManager},
 };
 use std::time::{Duration, Instant};
 
@@ -99,6 +99,7 @@ impl<'a> FileProcessor<'a> {
                 file_path: self.path.clone(),
                 language,
                 definitions: None,
+                imported_symbols: None,
                 stats: ProcessingStats {
                     total_time: start_time.elapsed(),
                     parse_time: Duration::from_millis(0),
@@ -106,6 +107,7 @@ impl<'a> FileProcessor<'a> {
                     analysis_time: Duration::from_millis(0),
                     rule_matches: 0,
                     definitions_count: 0,
+                    imported_symbols_count: 0
                 },
                 is_supported: false,
             });
@@ -113,10 +115,7 @@ impl<'a> FileProcessor<'a> {
 
         // 2. Parse the file
         let parse_start = Instant::now();
-        let parser = GenericParser::default_for_language(language);
-        let parse_result = parser
-            .parse(self.content, Some(&self.path))
-            .map_err(|e| anyhow::anyhow!("Failed to parse '{}': {}", self.path, e))?;
+        let parse_result = self.parse_file(language)?;
         let parse_time = parse_start.elapsed();
 
         // 3. Run rules to find matches
@@ -125,59 +124,58 @@ impl<'a> FileProcessor<'a> {
         let matches = run_rules(&parse_result.ast, Some(&self.path), &rule_manager);
         let rules_time = rules_start.elapsed();
 
-        // 4. Use language-specific analyzer to extract definitions
+        // 4. Use language-specific analyzer to extract constructs
         let analysis_start = Instant::now();
-        let definitions = match language {
+        let (definitions, imports) = self.analyze_file(language, &parse_result, &matches)?;
+        let analysis_time = analysis_start.elapsed();
+
+        let matches_count = matches.len();
+        let definitions_count = definitions.as_ref().map_or(0, |d| d.count());
+        let imported_symbols_count = imports.as_ref().map_or(0, |i| i.count());
+
+        Ok(FileProcessingResult {
+            file_path: self.path.clone(),
+            language,
+            definitions: definitions,
+            imported_symbols: imports,
+            stats: ProcessingStats {
+                total_time: start_time.elapsed(),
+                parse_time,
+                rules_time,
+                analysis_time,
+                rule_matches: matches_count,
+                definitions_count,
+                imported_symbols_count
+            },
+            is_supported: true,
+        })
+    }
+
+    fn parse_file(&self, language: SupportedLanguage) -> Result<ParseResult, anyhow::Error>  {
+        let parser = GenericParser::default_for_language(language);
+        parser
+            .parse(self.content, Some(&self.path))
+            .map_err(|e| anyhow::anyhow!("Failed to parse '{}': {}", self.path, e))
+     }
+
+    fn analyze_file(&self, language: SupportedLanguage, parse_result: &ParseResult, matches: &[MatchWithNodes]) -> Result<(Option<Definitions>, Option<ImportedSymbols>)> {
+        match language {
             SupportedLanguage::Ruby => {
                 let analyzer = RubyAnalyzer::new();
                 let analysis_result = analyzer.analyze(&matches, &parse_result).map_err(|e| {
                     anyhow::anyhow!("Failed to analyze Ruby file '{}': {}", self.path, e)
                 })?;
-                Definitions::Ruby(analysis_result.definitions)
+                Ok((Some(Definitions::Ruby(analysis_result.definitions)), None))
             }
             SupportedLanguage::Python => {
                 let analyzer = PythonAnalyzer::new();
                 let analysis_result = analyzer.analyze(&matches, &parse_result).map_err(|e| {
                     anyhow::anyhow!("Failed to analyze Python file '{}': {}", self.path, e)
                 })?;
-                Definitions::Python(analysis_result.definitions)
+                Ok((Some(Definitions::Python(analysis_result.definitions)), Some(ImportedSymbols::Python(analysis_result.imports))))
             }
-            _ => {
-                // This should not happen due to the is_supported check above
-                return Ok(FileProcessingResult {
-                    file_path: self.path.clone(),
-                    language,
-                    definitions: None,
-                    stats: ProcessingStats {
-                        total_time: start_time.elapsed(),
-                        parse_time,
-                        rules_time,
-                        analysis_time: Duration::from_millis(0),
-                        rule_matches: matches.len(),
-                        definitions_count: 0,
-                    },
-                    is_supported: false,
-                });
-            }
-        };
-        let analysis_time = analysis_start.elapsed();
-        let total_time = start_time.elapsed();
-        let definitions_count = definitions.count();
-
-        Ok(FileProcessingResult {
-            file_path: self.path.clone(),
-            language,
-            definitions: Some(definitions),
-            stats: ProcessingStats {
-                total_time,
-                parse_time,
-                rules_time,
-                analysis_time,
-                rule_matches: matches.len(),
-                definitions_count,
-            },
-            is_supported: true,
-        })
+            _ => Ok((None, None))
+        }
     }
 }
 
@@ -217,6 +215,32 @@ impl Definitions {
     }
 }
 
+/// Enum to hold definitions based on language
+#[derive(Clone, Debug)]
+pub enum ImportedSymbols {
+    Python(Vec<PythonImportedSymbolInfo>),
+}
+
+impl ImportedSymbols {
+    /// Get the count of imported symbols regardless of type
+    pub fn count(&self) -> usize {
+        match self {
+            ImportedSymbols::Python(imported_symbols) => imported_symbols.len(),
+        }
+    }
+
+    /// Check if there are any imported symbols
+    pub fn is_empty(&self) -> bool {
+        self.count() == 0
+    }
+
+    pub fn iter_python(&self) -> Option<impl Iterator<Item = &PythonImportedSymbolInfo>> {
+        match self {
+            ImportedSymbols::Python(imported_symbols) => Some(imported_symbols.iter()),
+        }
+    }
+}
+
 /// Result of processing a single file using Ruby analyzer
 #[derive(Clone)]
 pub struct FileProcessingResult {
@@ -224,8 +248,10 @@ pub struct FileProcessingResult {
     pub file_path: String,
     /// Detected language
     pub language: SupportedLanguage,
-    /// Extracted definitions from Ruby analyzer
+    /// Extracted definitions
     pub definitions: Option<Definitions>,
+    /// Extracted imported symbols
+    pub imported_symbols: Option<ImportedSymbols>,
     /// Processing statistics
     pub stats: ProcessingStats,
     /// Whether this language is supported for analysis
@@ -247,6 +273,8 @@ pub struct ProcessingStats {
     pub rule_matches: usize,
     /// Number of definitions extracted
     pub definitions_count: usize,
+    /// Number of imported symbols extracted
+    pub imported_symbols_count: usize
 }
 
 /// Process a file from its content with pre-computed file info
