@@ -1,4 +1,4 @@
-use database::kuzu::schema::{SchemaManager, SchemaManagerImportMode};
+use database::kuzu::schema::SchemaManager;
 use kuzu::Database;
 
 use crate::analysis::types::{DefinitionNode, GraphData};
@@ -11,23 +11,6 @@ use database::kuzu::types::{
     DefinitionNodeFromKuzu, DirectoryNodeFromKuzu, FileNodeFromKuzu, FromKuzuNode, KuzuNodeType,
 };
 use tracing::error;
-
-// HELPERS
-fn flatten_definitions(graph_data: &GraphData) -> Vec<DefinitionNode> {
-    let mut flattened_definitions: Vec<DefinitionNode> = Vec::new();
-    for def in &graph_data.definition_nodes {
-        for file_location in &def.file_locations {
-            let flattened_definition = DefinitionNode {
-                fqn: def.fqn.clone(),
-                definition_type: def.definition_type,
-                name: def.name.clone(),
-                file_locations: vec![file_location.clone()],
-            };
-            flattened_definitions.push(flattened_definition);
-        }
-    }
-    flattened_definitions
-}
 
 #[derive(Debug, Clone)]
 pub struct KuzuChangesIds {
@@ -57,7 +40,7 @@ impl<'a> KuzuChanges<'a> {
     ) -> Self {
         Self {
             database,
-            node_database_service: NodeDatabaseService::new_with_transaction(database),
+            node_database_service: NodeDatabaseService::new(database),
             file_changes,
             graph_data,
             repo_path: repo_path.to_string(),
@@ -99,8 +82,9 @@ impl<'a> KuzuChanges<'a> {
         // Import the new nodes from Parquet files
         let schema_manager = SchemaManager::new(self.database);
 
-        // First, delete the old nodes and their relationships
-        self.node_database_service
+        // Create a transaction-enabled service for the modification operations
+        let mut transaction_service = NodeDatabaseService::new_with_transaction(self.database);
+        transaction_service
             .transaction(|service| {
                 // Remove deleted definitions (and their relationships)
                 let _ = service.delete_by(
@@ -134,7 +118,6 @@ impl<'a> KuzuChanges<'a> {
                 schema_manager
                     .import_graph_data_with_existing_connection(
                         &self.output_path,
-                        SchemaManagerImportMode::Reindexing,
                         service.transaction_conn.as_mut().unwrap(),
                     )
                     .expect("Failed to import graph data");
@@ -195,14 +178,12 @@ impl<'a> KuzuChanges<'a> {
             FileChangesPathType::ChangedFiles,
             KuzuNodeType::DefinitionNode,
         );
-        let flattened_definitions = flatten_definitions(&self.graph_data);
 
         let deleted_definitions = changed_def_nodes
             .iter()
             .filter(|kuzu_def| {
-                !flattened_definitions.iter().any(|def| {
-                    def.fqn == kuzu_def.fqn
-                        && def.file_locations[0].file_path == kuzu_def.primary_file_path
+                !self.graph_data.definition_nodes.iter().any(|def| {
+                    def.fqn == kuzu_def.fqn && def.location.file_path == kuzu_def.primary_file_path
                 })
             })
             .cloned()
