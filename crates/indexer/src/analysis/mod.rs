@@ -273,17 +273,17 @@ impl AnalysisStats {
         // Count relationships by type
         for rel in &graph_data.directory_relationships {
             *relationships_by_type
-                .entry(rel.relationship_type.clone())
+                .entry(rel.relationship_type)
                 .or_insert(0) += 1;
         }
         for rel in &graph_data.file_definition_relationships {
             *relationships_by_type
-                .entry(rel.relationship_type.clone())
+                .entry(rel.relationship_type)
                 .or_insert(0) += 1;
         }
         for rel in &graph_data.definition_relationships {
             *relationships_by_type
-                .entry(rel.relationship_type.clone())
+                .entry(rel.relationship_type)
                 .or_insert(0) += 1;
         }
 

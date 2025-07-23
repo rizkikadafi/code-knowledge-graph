@@ -189,8 +189,7 @@ impl<'a> GraphMapper<'a> {
                 continue;
             };
 
-            let relationship_type =
-                relationship_mapping.register_type(dir_rel.relationship_type.as_str());
+            let relationship_type = relationship_mapping.get_type_id(dir_rel.relationship_type);
 
             if dir_rel.relationship_type == RelationshipType::DirContainsDir {
                 let Some(target_id) = id_generator.get_directory_id(&dir_rel.to_path) else {
@@ -252,8 +251,7 @@ impl<'a> GraphMapper<'a> {
                 );
                 continue;
             };
-            let relationship_type =
-                relationship_mapping.register_type(file_rel.relationship_type.as_str());
+            let relationship_type = relationship_mapping.get_type_id(file_rel.relationship_type);
 
             relationships
                 .file_to_definition
@@ -290,8 +288,7 @@ impl<'a> GraphMapper<'a> {
                 continue;
             };
 
-            let relationship_type =
-                relationship_mapping.register_type(def_rel.relationship_type.as_str());
+            let relationship_type = relationship_mapping.get_type_id(def_rel.relationship_type);
 
             relationships
                 .definition_to_definition

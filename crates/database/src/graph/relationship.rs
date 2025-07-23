@@ -1,126 +1,81 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use strum::{AsRefStr, EnumIter, IntoEnumIterator};
 
 /// Relationship type mappings for efficient storage
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct RelationshipTypeMapping {
-    /// Map from relationship type string to integer ID
-    type_to_id: HashMap<String, u8>,
-    /// Map from integer ID to relationship type string
-    id_to_type: HashMap<u8, String>,
+    /// Map from relationship type enum to integer ID
+    type_to_id: HashMap<RelationshipType, u8>,
+    /// Map from integer ID to relationship type enum
+    id_to_type: HashMap<u8, RelationshipType>,
     /// Next available ID
     next_id: u8,
 }
 
-impl Default for RelationshipTypeMapping {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, EnumIter, AsRefStr)]
 pub enum RelationshipType {
     // Directory relationships
+    #[strum(serialize = "DIR_CONTAINS_DIR")]
     DirContainsDir,
+    #[strum(serialize = "DIR_CONTAINS_FILE")]
     DirContainsFile,
     // File relationships
+    #[strum(serialize = "FILE_DEFINES")]
     FileDefines,
-    // Definition relationships - Module
-    ModuleToModule,
-    ModuleToClass,
-    ModuleToMethod,
+    // Definition relationships - Module (TODO: add these back in for ruby edge cases)
+    #[strum(serialize = "MODULE_TO_MODULE")]
     ModuleToSingletonMethod,
-    ModuleToLambda,
-    ModuleToProc,
     // Definition relationships - Class
+    #[strum(serialize = "CLASS_TO_METHOD")]
     ClassToMethod,
+    #[strum(serialize = "CLASS_TO_SINGLETON_METHOD")]
     ClassToSingletonMethod,
+    #[strum(serialize = "CLASS_TO_CLASS")]
     ClassToClass,
+    #[strum(serialize = "CLASS_TO_LAMBDA")]
     ClassToLambda,
+    #[strum(serialize = "CLASS_TO_PROC")]
     ClassToProc,
     // Definition relationships - Function
+    #[strum(serialize = "FUNCTION_TO_FUNCTION")]
     FunctionToFunction,
+    #[strum(serialize = "FUNCTION_TO_CLASS")]
     FunctionToClass,
+    #[strum(serialize = "FUNCTION_TO_LAMBDA")]
     FunctionToLambda,
+    #[strum(serialize = "FUNCTION_TO_PROC")]
     FunctionToProc,
     // Definition relationships - Lambda
+    #[strum(serialize = "LAMBDA_TO_LAMBDA")]
     LambdaToLambda,
+    #[strum(serialize = "LAMBDA_TO_CLASS")]
     LambdaToClass,
+    #[strum(serialize = "LAMBDA_TO_FUNCTION")]
     LambdaToFunction,
+    #[strum(serialize = "LAMBDA_TO_PROC")]
     LambdaToProc,
     // Definition relationships - Method
+    #[strum(serialize = "METHOD_TO_METHOD")]
     MethodToMethod,
+    #[strum(serialize = "METHOD_TO_CLASS")]
     MethodToClass,
+    #[strum(serialize = "METHOD_TO_FUNCTION")]
     MethodToFunction,
+    #[strum(serialize = "METHOD_TO_LAMBDA")]
     MethodToLambda,
+    #[strum(serialize = "METHOD_TO_PROC")]
     MethodToProc,
 }
 
-const RELATIONSHIP_TYPES: [&str; 27] = [
-    "DIR_CONTAINS_DIR",
-    "DIR_CONTAINS_FILE",
-    "FILE_DEFINES",
-    "MODULE_TO_MODULE",
-    "MODULE_TO_CLASS",
-    "MODULE_TO_METHOD",
-    "MODULE_TO_SINGLETON_METHOD",
-    "MODULE_TO_LAMBDA",
-    "MODULE_TO_PROC",
-    "CLASS_TO_METHOD",
-    "CLASS_TO_SINGLETON_METHOD",
-    "CLASS_TO_CLASS",
-    "CLASS_TO_LAMBDA",
-    "CLASS_TO_PROC",
-    "FUNCTION_TO_FUNCTION",
-    "FUNCTION_TO_CLASS",
-    "FUNCTION_TO_LAMBDA",
-    "FUNCTION_TO_PROC",
-    "LAMBDA_TO_LAMBDA",
-    "LAMBDA_TO_CLASS",
-    "LAMBDA_TO_FUNCTION",
-    "LAMBDA_TO_PROC",
-    "METHOD_TO_METHOD",
-    "METHOD_TO_CLASS",
-    "METHOD_TO_FUNCTION",
-    "METHOD_TO_LAMBDA",
-    "METHOD_TO_PROC",
-];
-
 impl RelationshipType {
     pub fn as_str(&self) -> &str {
-        match self {
-            RelationshipType::DirContainsDir => "DIR_CONTAINS_DIR",
-            RelationshipType::DirContainsFile => "DIR_CONTAINS_FILE",
-            RelationshipType::FileDefines => "FILE_DEFINES",
-            RelationshipType::ModuleToModule => "MODULE_TO_MODULE",
-            RelationshipType::ModuleToClass => "MODULE_TO_CLASS",
-            RelationshipType::ModuleToMethod => "MODULE_TO_METHOD",
-            RelationshipType::ModuleToSingletonMethod => "MODULE_TO_SINGLETON_METHOD",
-            RelationshipType::ModuleToLambda => "MODULE_TO_LAMBDA",
-            RelationshipType::ModuleToProc => "MODULE_TO_PROC",
-            RelationshipType::ClassToMethod => "CLASS_TO_METHOD",
-            RelationshipType::ClassToSingletonMethod => "CLASS_TO_SINGLETON_METHOD",
-            RelationshipType::ClassToClass => "CLASS_TO_CLASS",
-            RelationshipType::ClassToLambda => "CLASS_TO_LAMBDA",
-            RelationshipType::ClassToProc => "CLASS_TO_PROC",
-            RelationshipType::FunctionToFunction => "FUNCTION_TO_FUNCTION",
-            RelationshipType::FunctionToClass => "FUNCTION_TO_CLASS",
-            RelationshipType::FunctionToLambda => "FUNCTION_TO_LAMBDA",
-            RelationshipType::FunctionToProc => "FUNCTION_TO_PROC",
-            RelationshipType::LambdaToLambda => "LAMBDA_TO_LAMBDA",
-            RelationshipType::LambdaToClass => "LAMBDA_TO_CLASS",
-            RelationshipType::LambdaToFunction => "LAMBDA_TO_FUNCTION",
-            RelationshipType::LambdaToProc => "LAMBDA_TO_PROC",
-            RelationshipType::MethodToMethod => "METHOD_TO_METHOD",
-            RelationshipType::MethodToClass => "METHOD_TO_CLASS",
-            RelationshipType::MethodToFunction => "METHOD_TO_FUNCTION",
-            RelationshipType::MethodToLambda => "METHOD_TO_LAMBDA",
-            RelationshipType::MethodToProc => "METHOD_TO_PROC",
-        }
+        // Now this is automatically generated by strum::AsRefStr
+        self.as_ref()
     }
 
-    pub fn all_types() -> Vec<&'static str> {
-        RELATIONSHIP_TYPES.to_vec()
+    pub fn all_types() -> Vec<RelationshipType> {
+        RelationshipType::iter().collect()
     }
 }
 
@@ -143,14 +98,14 @@ impl RelationshipTypeMapping {
         }
     }
 
-    pub fn register_type(&mut self, type_name: &str) -> u8 {
-        if let Some(&id) = self.type_to_id.get(type_name) {
+    fn register_type(&mut self, relationship_type: RelationshipType) -> u8 {
+        if let Some(&id) = self.type_to_id.get(&relationship_type) {
             return id;
         }
 
         let id = self.next_id;
-        self.type_to_id.insert(type_name.to_string(), id);
-        self.id_to_type.insert(id, type_name.to_string());
+        self.type_to_id.insert(relationship_type, id);
+        self.id_to_type.insert(id, relationship_type);
         self.next_id += 1;
 
         if self.next_id == 0 {
@@ -160,19 +115,49 @@ impl RelationshipTypeMapping {
         id
     }
 
-    pub fn get_type_id(&self, type_name: RelationshipType) -> u8 {
-        self.type_to_id.get(type_name.as_str()).copied().unwrap()
+    pub fn get_type_id(&self, relationship_type: RelationshipType) -> u8 {
+        self.type_to_id.get(&relationship_type).copied().unwrap()
     }
 
-    pub fn get_type_name(&self, type_id: u8) -> &String {
-        self.id_to_type.get(&type_id).unwrap()
+    pub fn get_type_name(&self, type_id: u8) -> &str {
+        // Convert enum back to string only when needed
+        self.id_to_type.get(&type_id).unwrap().as_str()
     }
 
-    pub fn get_all_types(&self) -> Vec<&String> {
-        self.id_to_type.values().collect()
+    pub fn get_type_enum(&self, type_id: u8) -> RelationshipType {
+        self.id_to_type.get(&type_id).copied().unwrap()
     }
 
-    pub fn get_all_mappings(&self) -> HashMap<String, u8> {
+    pub fn get_all_types(&self) -> Vec<RelationshipType> {
+        self.id_to_type.values().copied().collect()
+    }
+
+    pub fn get_all_mappings(&self) -> HashMap<RelationshipType, u8> {
         self.type_to_id.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_relationship_type_mapping_iteration() {
+        let mapping = RelationshipTypeMapping::new();
+        for rel_type in mapping.get_all_types() {
+            println!("{}", rel_type.as_str());
+        }
+    }
+
+    #[test]
+    fn test_relationship_type_mapping() {
+        let mapping = RelationshipTypeMapping::new();
+        let type_id = mapping.get_type_id(RelationshipType::DirContainsDir);
+        assert_eq!(type_id, 1);
+        assert_eq!(mapping.get_type_name(type_id), "DIR_CONTAINS_DIR");
+        assert_eq!(
+            mapping.get_type_enum(type_id),
+            RelationshipType::DirContainsDir
+        );
     }
 }
