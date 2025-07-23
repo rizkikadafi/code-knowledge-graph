@@ -241,6 +241,10 @@ impl AnalysisService {
                 self.python_analyzer
                     .add_definition_relationships(&definition_map, definition_relationships);
             }
+            SupportedLanguage::Kotlin => {
+                self.kotlin_analyzer
+                    .add_definition_relationships(&definition_map, definition_relationships);
+            }
             _ => {}
         }
     }

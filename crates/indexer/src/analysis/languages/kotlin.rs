@@ -64,12 +64,14 @@ impl KotlinAnalyzer {
 
     pub fn add_definition_relationships(
         &self,
-        definition_map: &HashMap<String, (DefinitionNode, FqnType)>,
+        definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
         definition_relationships: &mut Vec<DefinitionRelationship>,
     ) {
-        for (child_fqn_string, (child_def, child_fqn)) in definition_map {
+        for ((child_fqn_string, child_file_path), (child_def, child_fqn)) in definition_map {
             if let Some(parent_fqn) = self.get_parent_fqn(child_fqn) {
-                if let Some((parent_def, _)) = definition_map.get(&parent_fqn) {
+                if let Some((parent_def, _)) =
+                    definition_map.get(&(parent_fqn.clone(), child_file_path.to_string()))
+                {
                     if let Some(relationship_type) = self.get_definition_relationship_type(
                         &parent_def.definition_type,
                         &child_def.definition_type,
