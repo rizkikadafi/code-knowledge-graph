@@ -17,7 +17,7 @@ $BinaryName = "gkg"
 $InstallDir = "$env:LOCALAPPDATA\Programs\gkg"
 $Platform = "windows"
 $Arch = "x86_64"
-$ProjectPath = "gitlab-org%2Frust%2Fknowledge-graph"
+$ProjectPath = "69095239"
 
 # Colors for output
 function Write-Success { Write-Host $args -ForegroundColor Green }
@@ -50,18 +50,27 @@ EXAMPLES:
     # Force reinstall
     irm https://example.com/install.ps1 -OutFile install.ps1; .\install.ps1 -Force
 "@
-    exit 0
+    return
 }
 
 Write-Host "=== $GkgName Installation Script ===" -ForegroundColor Cyan
 Write-Host ""
+
+# Check if curl.exe is available
+$curlPath = "curl.exe"
+try {
+    $null = Get-Command $curlPath -ErrorAction Stop
+} catch {
+    Write-Error "curl.exe not found. This script requires curl.exe (available in Windows 10+)."
+    return
+}
 
 # Check if gkg already exists
 $gkgPath = Join-Path $InstallDir "$BinaryName.exe"
 if ((Test-Path $gkgPath) -and -not $Force) {
     Write-Warning "$GkgName is already installed at $gkgPath"
     Write-Host "Use -Force to reinstall."
-    exit 0
+    return
 }
 
 # Create install directory
@@ -81,11 +90,17 @@ if ($Version) {
     $checksumUrl = "https://gitlab.com/api/v4/projects/$ProjectPath/releases/permalink/latest/downloads/$artifactName.sha256"
 }
 
-# Prepare headers for authentication
-$headers = @{}
+# Prepare curl arguments
+$curlArgs = @(
+    "--fail",           # Fail on HTTP errors
+    "--location",       # Follow redirects
+    "--silent",         # Silent mode
+    "--show-error"      # Show errors
+)
+
 if ($env:GITLAB_TOKEN) {
     Write-Host "Using GitLab authentication token..."
-    $headers["Authorization"] = "Bearer $env:GITLAB_TOKEN"
+    $curlArgs += @("--header", "Authorization: Bearer $env:GITLAB_TOKEN")
 }
 
 # Download the tarball
@@ -94,38 +109,38 @@ $tarballPath = Join-Path $tempDir $artifactName
 
 try {
     Write-Host "Downloading $GkgName for $Platform-$Arch..."
-    $webRequestParams = @{
-        Uri = $downloadUrl
-        OutFile = $tarballPath
-        Headers = $headers
-        UseBasicParsing = $true
+    $downloadArgs = $curlArgs + @("--output", $tarballPath, $downloadUrl)
+    
+    $result = & $curlPath @downloadArgs 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        throw "curl failed with exit code $LASTEXITCODE. Output: $result"
     }
-    Invoke-WebRequest @webRequestParams
 } catch {
     if (-not $env:GITLAB_TOKEN) {
         Write-Error "Failed to download $GkgName. If the repository requires authentication, please set GITLAB_TOKEN environment variable."
     } else {
         Write-Error "Failed to download $GkgName. Please check your internet connection, GitLab token permissions, and the version number."
     }
+    Write-Error "Error details: $_"
     Remove-Item -Recurse -Force $tempDir
-    exit 1
+    return
 }
 
 # Download and verify checksum
 Write-Host "Downloading checksum..."
 $checksumPath = Join-Path $tempDir "$artifactName.sha256"
 try {
-    $webRequestParams = @{
-        Uri = $checksumUrl
-        OutFile = $checksumPath
-        Headers = $headers
-        UseBasicParsing = $true
+    $checksumArgs = $curlArgs + @("--output", $checksumPath, $checksumUrl)
+    
+    $result = & $curlPath @checksumArgs 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        throw "curl failed with exit code $LASTEXITCODE. Output: $result"
     }
-    Invoke-WebRequest @webRequestParams
 } catch {
     Write-Error "Failed to download checksum file. Cannot verify download integrity."
+    Write-Error "Error details: $_"
     Remove-Item -Recurse -Force $tempDir
-    exit 1
+    return
 }
 
 Write-Host "Verifying checksum..."
@@ -140,7 +155,7 @@ try {
 } catch {
     Write-Error $_
     Remove-Item -Recurse -Force $tempDir
-    exit 1
+    return
 }
 
 # Extract the tarball (requires tar in Windows 10+)
@@ -150,26 +165,36 @@ try {
 } catch {
     Write-Error "Failed to extract the tarball. Make sure 'tar' is available (Windows 10+ required)."
     Remove-Item -Recurse -Force $tempDir
-    exit 1
+    return
 }
 
-# Find and move the gkg binary
-$extractedBinary = Get-ChildItem -Path $tempDir -Filter "$BinaryName.exe" -Recurse | Select-Object -First 1
-if (-not $extractedBinary) {
-    # Try without .exe extension
-    $extractedBinary = Get-ChildItem -Path $tempDir -Filter $BinaryName -Recurse | Select-Object -First 1
+# Find all files to install (executable and DLLs)
+$extractedFiles = Get-ChildItem -Path $tempDir -Recurse -File | Where-Object { 
+    $_.Extension -eq ".exe" -or $_.Extension -eq ".dll" 
 }
 
-if (-not $extractedBinary) {
+# Ensure we have the main binary
+$mainBinary = $extractedFiles | Where-Object { 
+    $_.Name -eq "$BinaryName.exe" -or $_.Name -eq $BinaryName 
+} | Select-Object -First 1
+
+if (-not $mainBinary) {
     Write-Error "$BinaryName binary not found in the extracted files."
     Remove-Item -Recurse -Force $tempDir
-    exit 1
+    return
 }
 
-# Move to install directory
-Write-Host "Installing $BinaryName to $InstallDir..."
-$finalPath = Join-Path $InstallDir "$BinaryName.exe"
-Move-Item -Path $extractedBinary.FullName -Destination $finalPath -Force
+# Install all files
+Write-Host "Installing $BinaryName and dependencies to $InstallDir..."
+$installedFiles = @()
+foreach ($file in $extractedFiles) {
+    $destPath = Join-Path $InstallDir $file.Name
+    Move-Item -Path $file.FullName -Destination $destPath -Force
+    $installedFiles += $file.Name
+}
+
+Write-Host "Installed files: $($installedFiles -join ', ')"
+$finalPath = Join-Path $InstallDir $mainBinary.Name
 
 # Clean up temp directory
 Remove-Item -Recurse -Force $tempDir

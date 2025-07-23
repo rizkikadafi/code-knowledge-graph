@@ -1,9 +1,9 @@
 #!/bin/bash
 # GitLab Knowledge Graph (gkg) Installation Script
 # Supports Mac (darwin) and Linux with x86_64 and aarch64 architectures
-# Usage: curl -fsSL https://example.com/install-gkg.sh | bash
-#    or: curl -fsSL https://example.com/install-gkg.sh | bash -s -- --version v0.6.0
-#    or: GITLAB_TOKEN=your-token curl -fsSL https://example.com/install-gkg.sh | bash
+# Usage: curl -fsSL https://example.com/install.sh | bash
+#    or: curl -fsSL https://example.com/install.sh | bash -s -- --version v0.6.0
+#    or: GITLAB_TOKEN=your-token curl -fsSL https://example.com/install.sh | bash
 
 set -euo pipefail
 
@@ -210,7 +210,7 @@ install_gkg() {
     mkdir -p "$INSTALL_DIR"
     
     # Construct download URL using GitLab API v4 to avoid Cloudflare
-    local project_path="gitlab-org%2Frust%2Fknowledge-graph"
+    local project_path="69095239"
     local artifact_name="gkg-${platform}-${arch}.tar.gz"
     local download_url
     local checksum_url
