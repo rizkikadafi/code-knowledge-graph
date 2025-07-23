@@ -100,7 +100,7 @@ pub struct DefinitionNode {
     /// Type of definition
     pub definition_type: DefinitionType,
     /// File location of the definition
-    pub location: DefinitionLocation
+    pub location: DefinitionLocation,
 }
 
 impl DefinitionNode {
@@ -115,7 +115,7 @@ impl DefinitionNode {
             fqn,
             name,
             definition_type,
-            location
+            location,
         }
     }
 }
