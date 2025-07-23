@@ -4,6 +4,8 @@
 # Usage: curl -fsSL https://example.com/install.sh | bash
 #    or: curl -fsSL https://example.com/install.sh | bash -s -- --version v0.6.0
 #    or: GITLAB_TOKEN=your-token curl -fsSL https://example.com/install.sh | bash
+# To run the already downloaded script:
+# cat install.sh | bash
 
 set -euo pipefail
 

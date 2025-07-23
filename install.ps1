@@ -2,6 +2,8 @@
 # Usage: irm https://example.com/install.ps1 | iex
 #    or: irm https://example.com/install.ps1 -OutFile install.ps1; .\install.ps1 -Version v1.2.3
 #    or: $env:GITLAB_TOKEN="your-token"; irm https://example.com/install.ps1 | iex
+# To run the already downloaded script:
+# Get-Content install.ps1 -Raw | iex
 
 param(
     [string]$Version = "",
