@@ -94,29 +94,19 @@ impl RelationshipTypeMapping {
 
     fn register_known_types(&mut self) {
         for rel_type in RelationshipType::all_types() {
-            self.register_type(rel_type);
+            let id = self.next_id;
+            self.type_to_id.insert(rel_type, id);
+            self.id_to_type.insert(id, rel_type);
+            self.next_id += 1;
+
+            if self.next_id == 0 {
+                panic!("Relationship type ID overflow! Consider using UINT16 instead of UINT8");
+            }
         }
-    }
-
-    fn register_type(&mut self, relationship_type: RelationshipType) -> u8 {
-        if let Some(&id) = self.type_to_id.get(&relationship_type) {
-            return id;
-        }
-
-        let id = self.next_id;
-        self.type_to_id.insert(relationship_type, id);
-        self.id_to_type.insert(id, relationship_type);
-        self.next_id += 1;
-
-        if self.next_id == 0 {
-            panic!("Relationship type ID overflow! Consider using UINT16 instead of UINT8");
-        }
-
-        id
     }
 
     pub fn get_type_id(&self, relationship_type: RelationshipType) -> u8 {
-        self.type_to_id.get(&relationship_type).copied().unwrap()
+        *self.type_to_id.get(&relationship_type).unwrap()
     }
 
     pub fn get_type_name(&self, type_id: u8) -> &str {
@@ -125,7 +115,7 @@ impl RelationshipTypeMapping {
     }
 
     pub fn get_type_enum(&self, type_id: u8) -> RelationshipType {
-        self.id_to_type.get(&type_id).copied().unwrap()
+        *self.id_to_type.get(&type_id).unwrap()
     }
 
     pub fn get_all_types(&self) -> Vec<RelationshipType> {
