@@ -1,7 +1,9 @@
 use database::graph::RelationshipType;
 use parser_core::{
     definitions::DefinitionTypeInfo,
+    imports::ImportIdentifier,
     python::types::{PythonDefinitionType, PythonFqn},
+    python::imports::PythonImportType,
     ruby::{fqn::RubyFqn, types::RubyDefinitionType},
 };
 use serde::{Deserialize, Serialize};
@@ -71,7 +73,7 @@ pub struct DefinitionLocation {
 pub enum DefinitionType {
     Ruby(RubyDefinitionType),
     Python(PythonDefinitionType),
-    Unsupported(),
+    Unsupported(), // TODO: Deprecate
 }
 
 impl DefinitionType {
@@ -91,7 +93,7 @@ pub enum FqnType {
     Python(PythonFqn),
 }
 
-/// Represents a definition node in the graph (can span multiple files for Ruby modules/classes)
+/// Represents a definition node in the graph
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DefinitionNode {
     /// Fully qualified name (unique identifier)
@@ -121,6 +123,48 @@ impl DefinitionNode {
     }
 }
 
+/// Represents a single location where an imported symbol is found
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ImportedSymbolLocation {
+    /// File path where this symbol was imported
+    pub file_path: String,
+    /// Start byte position in the file
+    pub start_byte: i64,
+    /// End byte position in the file  
+    pub end_byte: i64,
+    /// Line number where imported symbol starts
+    pub line_number: i32,
+}
+
+/// Represents a language-specific import type
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum ImportType {
+    Python(PythonImportType),
+}
+
+impl ImportType {
+    pub fn as_str(&self) -> &str {
+        match self {
+            DefinitionType::Python(python_type) => python_type.as_str(),
+        }
+    }
+}
+
+/// Represents an imported symbol node in the graph
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ImportedSymbolNode {
+    /// Language-specific type of import (regular, from, aliased, wildcard, etc.)
+    pub import_type: ImportType,
+    /// The import path as specified in the source code
+    /// e.g., "./my_module", "react", "../utils"
+    pub import_path: String,
+    /// Information about the imported identifier(s)
+    /// None for side-effect imports like `import "./styles.css"`
+    pub identifier: Option<ImportIdentifier>,
+    /// Location of the enclosing import statement
+    pub location: ImportedSymbolLocation,
+}
+
 /// Represents a relationship between directories and files
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DirectoryRelationship {
@@ -140,6 +184,17 @@ pub struct FileDefinitionRelationship {
     /// Definition FQN (foreign key to DefinitionNode.fqn)
     pub definition_fqn: String,
     /// Type of relationship (always "DEFINES" for now)
+    pub relationship_type: RelationshipType,
+}
+
+/// Represents a relationship between a file and an imported symbol
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FileImportedSymbolRelationship {
+    /// File path (foreign key to FileNode.path)
+    pub file_path: String,
+    /// Imported symbol location (foreign key to ImportedSymbolNode.location)
+    pub import_location: ImportedSymbolLocation,
+    /// Type of relationship (always "FILE_IMPORTS" for now)
     pub relationship_type: RelationshipType,
 }
 

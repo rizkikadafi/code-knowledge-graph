@@ -23,6 +23,8 @@ pub enum RelationshipType {
     // File relationships
     #[strum(serialize = "FILE_DEFINES")]
     FileDefines,
+    #[strum(serialize = "FILE_IMPORTS")]
+    FileImports,
     // Definition relationships - Module (TODO: add these back in for ruby edge cases)
     #[strum(serialize = "MODULE_TO_MODULE")]
     ModuleToSingletonMethod,
