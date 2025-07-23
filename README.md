@@ -53,4 +53,3 @@ irm https://gitlab.com/gitlab-org/rust/knowledge-graph/-/raw/main/install.ps1 -O
 ```
 
 </details>
- 
