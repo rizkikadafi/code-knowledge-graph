@@ -1,3 +1,4 @@
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 /// Relationship type mappings for efficient storage
@@ -17,6 +18,7 @@ impl Default for RelationshipTypeMapping {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RelationshipType {
     // Directory relationships
     DirContainsDir,
@@ -36,9 +38,25 @@ pub enum RelationshipType {
     ClassToClass,
     ClassToLambda,
     ClassToProc,
+    // Definition relationships - Function
+    FunctionToFunction,
+    FunctionToClass,
+    FunctionToLambda,
+    FunctionToProc,
+    // Definition relationships - Lambda
+    LambdaToLambda,
+    LambdaToClass,
+    LambdaToFunction,
+    LambdaToProc,
+    // Definition relationships - Method
+    MethodToMethod,
+    MethodToClass,
+    MethodToFunction,
+    MethodToLambda,
+    MethodToProc,
 }
 
-const RELATIONSHIP_TYPES: [&str; 14] = [
+const RELATIONSHIP_TYPES: [&str; 27] = [
     "DIR_CONTAINS_DIR",
     "DIR_CONTAINS_FILE",
     "FILE_DEFINES",
@@ -53,6 +71,19 @@ const RELATIONSHIP_TYPES: [&str; 14] = [
     "CLASS_TO_CLASS",
     "CLASS_TO_LAMBDA",
     "CLASS_TO_PROC",
+    "FUNCTION_TO_FUNCTION",
+    "FUNCTION_TO_CLASS",
+    "FUNCTION_TO_LAMBDA",
+    "FUNCTION_TO_PROC",
+    "LAMBDA_TO_LAMBDA",
+    "LAMBDA_TO_CLASS",
+    "LAMBDA_TO_FUNCTION",
+    "LAMBDA_TO_PROC",
+    "METHOD_TO_METHOD",
+    "METHOD_TO_CLASS",
+    "METHOD_TO_FUNCTION",
+    "METHOD_TO_LAMBDA",
+    "METHOD_TO_PROC",
 ];
 
 impl RelationshipType {
@@ -72,6 +103,19 @@ impl RelationshipType {
             RelationshipType::ClassToClass => "CLASS_TO_CLASS",
             RelationshipType::ClassToLambda => "CLASS_TO_LAMBDA",
             RelationshipType::ClassToProc => "CLASS_TO_PROC",
+            RelationshipType::FunctionToFunction => "FUNCTION_TO_FUNCTION",
+            RelationshipType::FunctionToClass => "FUNCTION_TO_CLASS",
+            RelationshipType::FunctionToLambda => "FUNCTION_TO_LAMBDA",
+            RelationshipType::FunctionToProc => "FUNCTION_TO_PROC",
+            RelationshipType::LambdaToLambda => "LAMBDA_TO_LAMBDA",
+            RelationshipType::LambdaToClass => "LAMBDA_TO_CLASS",
+            RelationshipType::LambdaToFunction => "LAMBDA_TO_FUNCTION",
+            RelationshipType::LambdaToProc => "LAMBDA_TO_PROC",
+            RelationshipType::MethodToMethod => "METHOD_TO_METHOD",
+            RelationshipType::MethodToClass => "METHOD_TO_CLASS",
+            RelationshipType::MethodToFunction => "METHOD_TO_FUNCTION",
+            RelationshipType::MethodToLambda => "METHOD_TO_LAMBDA",
+            RelationshipType::MethodToProc => "METHOD_TO_PROC",
         }
     }
 

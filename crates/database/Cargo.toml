@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 kuzu = { workspace = true }
 anyhow = { workspace = true }
+serde = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
 thiserror = { workspace = true }
