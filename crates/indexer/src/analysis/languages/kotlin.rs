@@ -68,7 +68,7 @@ impl KotlinAnalyzer {
         definition_relationships: &mut Vec<DefinitionRelationship>,
     ) {
         for ((child_fqn_string, child_file_path), (child_def, child_fqn)) in definition_map {
-            if let Some(parent_fqn) = self.get_parent_fqn(child_fqn) {
+            if let Some(parent_fqn) = self.get_parent_fqn_string(child_fqn) {
                 if let Some((parent_def, _)) =
                     definition_map.get(&(parent_fqn.clone(), child_file_path.to_string()))
                 {
@@ -89,7 +89,7 @@ impl KotlinAnalyzer {
         }
     }
 
-    fn get_parent_fqn(&self, fqn: &FqnType) -> Option<String> {
+    fn get_parent_fqn_string(&self, fqn: &FqnType) -> Option<String> {
         match fqn {
             FqnType::Kotlin(kotlin_fqn) => {
                 if kotlin_fqn.len() <= 1 {
