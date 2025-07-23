@@ -1,6 +1,6 @@
+use database::graph::RelationshipType;
 use parser_core::{
     definitions::DefinitionTypeInfo,
-    kotlin::types::{KotlinDefinitionType, KotlinFqn},
     python::types::{PythonDefinitionType, PythonFqn},
     ruby::{fqn::RubyFqn, types::RubyDefinitionType},
 };
@@ -71,7 +71,6 @@ pub struct DefinitionLocation {
 pub enum DefinitionType {
     Ruby(RubyDefinitionType),
     Python(PythonDefinitionType),
-    Kotlin(KotlinDefinitionType),
     Unsupported(),
 }
 
@@ -80,7 +79,6 @@ impl DefinitionType {
         match self {
             DefinitionType::Ruby(ruby_type) => ruby_type.as_str(),
             DefinitionType::Python(python_type) => python_type.as_str(),
-            DefinitionType::Kotlin(kotlin_type) => kotlin_type.as_str(),
             DefinitionType::Unsupported() => "unsupported",
         }
     }
@@ -91,7 +89,6 @@ impl DefinitionType {
 pub enum FqnType {
     Ruby(RubyFqn),
     Python(PythonFqn),
-    Kotlin(KotlinFqn),
 }
 
 /// Represents a definition node in the graph (can span multiple files for Ruby modules/classes)
@@ -103,12 +100,12 @@ pub struct DefinitionNode {
     pub name: String,
     /// Type of definition
     pub definition_type: DefinitionType,
-    /// All file locations where this definition is found (e.g. for Ruby module reopening)
-    pub file_locations: Vec<DefinitionLocation>,
+    /// File location of the definition
+    pub location: DefinitionLocation,
 }
 
 impl DefinitionNode {
-    /// Create a new DefinitionNode with a single location
+    /// Create a new DefinitionNode
     pub fn new(
         fqn: String,
         name: String,
@@ -119,18 +116,8 @@ impl DefinitionNode {
             fqn,
             name,
             definition_type,
-            file_locations: vec![location],
+            location,
         }
-    }
-
-    /// Add a new file location to this definition (for Ruby module reopening)
-    pub fn add_location(&mut self, location: DefinitionLocation) {
-        self.file_locations.push(location);
-    }
-
-    /// Get the primary (first) file location for this definition
-    pub fn primary_location(&self) -> Option<&DefinitionLocation> {
-        self.file_locations.first()
     }
 }
 
@@ -142,7 +129,7 @@ pub struct DirectoryRelationship {
     /// Target path (directory or file path)
     pub to_path: String,
     /// Type of relationship ("DIR_CONTAINS_DIR" or "DIR_CONTAINS_FILE")
-    pub relationship_type: String,
+    pub relationship_type: RelationshipType,
 }
 
 /// Represents a relationship between a file and a definition
@@ -153,20 +140,20 @@ pub struct FileDefinitionRelationship {
     /// Definition FQN (foreign key to DefinitionNode.fqn)
     pub definition_fqn: String,
     /// Type of relationship (always "DEFINES" for now)
-    pub relationship_type: String,
+    pub relationship_type: RelationshipType,
 }
 
 /// Represents a hierarchical relationship between definitions
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DefinitionRelationship {
-    // /// Parent definition file path (foreign key to FileNode.path)
-    // pub from_file_path: String,
-    // /// Child definition file path (foreign key to FileNode.path)
-    // pub to_file_path: String,
+    /// Parent definition file path (foreign key to FileNode.path)
+    pub from_file_path: String,
+    /// Child definition file path (foreign key to FileNode.path)
+    pub to_file_path: String,
     /// Parent definition FQN (foreign key to DefinitionNode.fqn)
     pub from_definition_fqn: String,
     /// Child definition FQN (foreign key to DefinitionNode.fqn)
     pub to_definition_fqn: String,
     /// Type of relationship (e.g., "MODULE_TO_CLASS", "CLASS_TO_METHOD", etc.)
-    pub relationship_type: String,
+    pub relationship_type: RelationshipType,
 }

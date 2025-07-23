@@ -3,6 +3,7 @@ use crate::analysis::types::{
     FileDefinitionRelationship, FqnType,
 };
 use crate::parsing::processor::FileProcessingResult;
+use database::graph::RelationshipType;
 use parser_core::python::{
     fqn::python_fqn_to_string,
     types::{PythonDefinitionInfo, PythonDefinitionType, PythonFqn},
@@ -29,7 +30,7 @@ impl PythonAnalyzer {
         &self,
         file_result: &FileProcessingResult,
         relative_file_path: &str,
-        definition_map: &mut HashMap<String, (DefinitionNode, FqnType)>,
+        definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
         file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
     ) {
         if let Some(definitions) = &file_result.definitions {
@@ -45,12 +46,14 @@ impl PythonAnalyzer {
                             DefinitionType::Python(definition.definition_type),
                             location,
                         );
-                        definition_map
-                            .insert(fqn_string.clone(), (definition_node, FqnType::Python(fqn)));
+                        definition_map.insert(
+                            (fqn_string.clone(), relative_file_path.to_string()),
+                            (definition_node, FqnType::Python(fqn)),
+                        );
                         file_definition_relationships.push(FileDefinitionRelationship {
                             file_path: relative_file_path.to_string(),
                             definition_fqn: fqn_string,
-                            relationship_type: "FILE_DEFINES".to_string(),
+                            relationship_type: RelationshipType::FileDefines,
                         });
                     }
                 }
@@ -89,18 +92,21 @@ impl PythonAnalyzer {
     /// Create definition-to-definition relationships using definitions map
     pub fn add_definition_relationships(
         &self,
-        definition_map: &HashMap<String, (DefinitionNode, FqnType)>,
+        definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
         definition_relationships: &mut Vec<DefinitionRelationship>,
     ) {
-        for (child_fqn_string, (child_def, child_fqn)) in definition_map {
-            if let Some(parent_fqn) = self.get_parent_fqn(child_fqn) {
-                let parent_fqn_string = python_fqn_to_string(&parent_fqn);
-                if let Some((parent_def, _)) = definition_map.get(&parent_fqn_string) {
+        for ((child_fqn_string, child_file_path), (child_def, child_fqn)) in definition_map {
+            if let Some(parent_fqn_string) = self.get_parent_fqn_string(child_fqn) {
+                if let Some((parent_def, _)) =
+                    definition_map.get(&(parent_fqn_string.clone(), child_file_path.to_string()))
+                {
                     if let Some(relationship_type) = self.get_definition_relationship_type(
                         &parent_def.definition_type,
                         &child_def.definition_type,
                     ) {
                         definition_relationships.push(DefinitionRelationship {
+                            from_file_path: parent_def.location.file_path.clone(),
+                            to_file_path: child_def.location.file_path.clone(),
                             from_definition_fqn: parent_fqn_string,
                             to_definition_fqn: child_fqn_string.clone(),
                             relationship_type,
@@ -111,21 +117,23 @@ impl PythonAnalyzer {
         }
     }
 
-    /// Extract parent FQN from a given FQN
-    fn get_parent_fqn(&self, fqn: &FqnType) -> Option<PythonFqn> {
+    /// Extract parent FQN string from a given FQN
+    fn get_parent_fqn_string(&self, fqn: &FqnType) -> Option<String> {
         match fqn {
             FqnType::Python(python_fqn) => {
-                if python_fqn.parts.len() <= 1 {
+                let parts_len = python_fqn.parts.len();
+                if parts_len <= 1 {
                     return None;
                 }
 
-                let parent_parts = &python_fqn.parts[..python_fqn.parts.len() - 1];
-                let parent_fqn = PythonFqn::new(parent_parts.to_vec());
-                if parent_fqn.parts.is_empty() {
-                    None
-                } else {
-                    Some(parent_fqn)
-                }
+                // Build parent string directly without creating new Vec
+                Some(
+                    python_fqn.parts[..parts_len - 1]
+                        .iter()
+                        .map(|part| part.node_name.replace('.', "#"))
+                        .collect::<Vec<_>>()
+                        .join("."),
+                )
             }
             _ => None,
         }
@@ -158,7 +166,7 @@ impl PythonAnalyzer {
         &self,
         parent_type: &DefinitionType,
         child_type: &DefinitionType,
-    ) -> Option<String> {
+    ) -> Option<RelationshipType> {
         use PythonDefinitionType::*;
 
         let parent_type = self.simplify_definition_type(parent_type)?;
@@ -166,40 +174,40 @@ impl PythonAnalyzer {
 
         match (parent_type, child_type) {
             (DefinitionType::Python(Class), DefinitionType::Python(Class)) => {
-                Some("CLASS_TO_CLASS".to_string())
+                Some(RelationshipType::ClassToClass)
             }
             (DefinitionType::Python(Class), DefinitionType::Python(Method)) => {
-                Some("CLASS_TO_METHOD".to_string())
+                Some(RelationshipType::ClassToMethod)
             }
             (DefinitionType::Python(Class), DefinitionType::Python(Lambda)) => {
-                Some("CLASS_TO_LAMBDA".to_string())
+                Some(RelationshipType::ClassToLambda)
             }
             (DefinitionType::Python(Method), DefinitionType::Python(Class)) => {
-                Some("METHOD_TO_CLASS".to_string())
+                Some(RelationshipType::MethodToClass)
             }
             (DefinitionType::Python(Method), DefinitionType::Python(Function)) => {
-                Some("METHOD_TO_FUNCTION".to_string())
+                Some(RelationshipType::MethodToFunction)
             }
             (DefinitionType::Python(Method), DefinitionType::Python(Lambda)) => {
-                Some("METHOD_TO_LAMBDA".to_string())
+                Some(RelationshipType::MethodToLambda)
             }
             (DefinitionType::Python(Function), DefinitionType::Python(Function)) => {
-                Some("FUNCTION_TO_FUNCTION".to_string())
+                Some(RelationshipType::FunctionToFunction)
             }
             (DefinitionType::Python(Function), DefinitionType::Python(Class)) => {
-                Some("FUNCTION_TO_CLASS".to_string())
+                Some(RelationshipType::FunctionToClass)
             }
             (DefinitionType::Python(Function), DefinitionType::Python(Lambda)) => {
-                Some("FUNCTION_TO_LAMBDA".to_string())
+                Some(RelationshipType::FunctionToLambda)
             }
             (DefinitionType::Python(Lambda), DefinitionType::Python(Lambda)) => {
-                Some("LAMBDA_TO_LAMBDA".to_string())
+                Some(RelationshipType::LambdaToLambda)
             }
             (DefinitionType::Python(Lambda), DefinitionType::Python(Class)) => {
-                Some("LAMBDA_TO_CLASS".to_string())
+                Some(RelationshipType::LambdaToClass)
             }
             (DefinitionType::Python(Lambda), DefinitionType::Python(Function)) => {
-                Some("LAMBDA_TO_FUNCTION".to_string())
+                Some(RelationshipType::LambdaToFunction)
             }
             _ => None, // Unknown or unsupported relationship
         }

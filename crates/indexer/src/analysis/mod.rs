@@ -7,6 +7,7 @@ use crate::analysis::types::{
     FileDefinitionRelationship, FileNode, FqnType, GraphData,
 };
 use crate::parsing::processor::FileProcessingResult;
+use database::graph::RelationshipType;
 use parser_core::parser::SupportedLanguage;
 use std::{
     collections::{HashMap, HashSet},
@@ -15,7 +16,6 @@ use std::{
 
 // Re-export the sub-module functionality
 pub use files::FileSystemAnalyzer;
-pub use languages::kotlin::KotlinAnalyzer;
 pub use languages::python::PythonAnalyzer;
 pub use languages::ruby::RubyAnalyzer;
 
@@ -26,7 +26,6 @@ pub struct AnalysisService {
     filesystem_analyzer: FileSystemAnalyzer,
     ruby_analyzer: RubyAnalyzer,
     python_analyzer: PythonAnalyzer,
-    kotlin_analyzer: KotlinAnalyzer,
 }
 
 impl AnalysisService {
@@ -36,7 +35,6 @@ impl AnalysisService {
             FileSystemAnalyzer::new(repository_name.clone(), repository_path.clone());
         let ruby_analyzer = RubyAnalyzer::new();
         let python_analyzer = PythonAnalyzer::new();
-        let kotlin_analyzer = KotlinAnalyzer::new();
 
         Self {
             repository_name,
@@ -44,7 +42,6 @@ impl AnalysisService {
             filesystem_analyzer,
             ruby_analyzer,
             python_analyzer,
-            kotlin_analyzer,
         }
     }
 
@@ -106,10 +103,7 @@ impl AnalysisService {
             directory_nodes.len(),
             file_nodes.len(),
             definition_nodes.len(),
-            definition_nodes
-                .iter()
-                .map(|d| d.file_locations.len())
-                .sum::<usize>(),
+            definition_nodes.iter().map(|_d| 1).sum::<usize>(),
             directory_relationships.len()
                 + file_definition_relationships.len()
                 + definition_relationships.len()
@@ -172,7 +166,7 @@ impl AnalysisService {
             directory_relationships.push(DirectoryRelationship {
                 from_path: parent_dir,
                 to_path: relative_file_path.clone(),
-                relationship_type: "DIR_CONTAINS_FILE".to_string(),
+                relationship_type: RelationshipType::DirContainsFile,
             });
         }
         file_nodes.push(file_node);
@@ -181,7 +175,7 @@ impl AnalysisService {
     fn extract_language_entities(
         &self,
         file_result: &FileProcessingResult,
-        definition_map: &mut HashMap<String, (DefinitionNode, FqnType)>,
+        definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
         file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
     ) {
         let relative_path = self
@@ -204,21 +198,13 @@ impl AnalysisService {
                     file_definition_relationships,
                 );
             }
-            SupportedLanguage::Kotlin => {
-                self.kotlin_analyzer.process_definitions(
-                    file_result,
-                    &relative_path,
-                    definition_map,
-                    file_definition_relationships,
-                );
-            }
             _ => {}
         }
     }
 
     fn add_definition_nodes(
         &self,
-        definition_map: &HashMap<String, (DefinitionNode, FqnType)>,
+        definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
         definition_nodes: &mut Vec<DefinitionNode>,
     ) {
         let unrolled_definitions: Vec<DefinitionNode> = definition_map
@@ -231,7 +217,7 @@ impl AnalysisService {
     fn add_definition_relationships(
         &self,
         language: SupportedLanguage,
-        definition_map: HashMap<String, (DefinitionNode, FqnType)>,
+        definition_map: HashMap<(String, String), (DefinitionNode, FqnType)>,
         definition_relationships: &mut Vec<DefinitionRelationship>,
     ) {
         match language {
@@ -241,10 +227,6 @@ impl AnalysisService {
             }
             SupportedLanguage::Python => {
                 self.python_analyzer
-                    .add_definition_relationships(&definition_map, definition_relationships);
-            }
-            SupportedLanguage::Kotlin => {
-                self.kotlin_analyzer
                     .add_definition_relationships(&definition_map, definition_relationships);
             }
             _ => {}
@@ -264,7 +246,7 @@ pub struct AnalysisStats {
     pub analysis_duration: Duration,
     pub files_by_language: HashMap<String, usize>,
     pub definitions_by_type: HashMap<String, usize>,
-    pub relationships_by_type: HashMap<String, usize>,
+    pub relationships_by_type: HashMap<RelationshipType, usize>,
 }
 
 impl AnalysisStats {
@@ -291,17 +273,17 @@ impl AnalysisStats {
         // Count relationships by type
         for rel in &graph_data.directory_relationships {
             *relationships_by_type
-                .entry(rel.relationship_type.clone())
+                .entry(rel.relationship_type)
                 .or_insert(0) += 1;
         }
         for rel in &graph_data.file_definition_relationships {
             *relationships_by_type
-                .entry(rel.relationship_type.clone())
+                .entry(rel.relationship_type)
                 .or_insert(0) += 1;
         }
         for rel in &graph_data.definition_relationships {
             *relationships_by_type
-                .entry(rel.relationship_type.clone())
+                .entry(rel.relationship_type)
                 .or_insert(0) += 1;
         }
 
@@ -368,7 +350,8 @@ impl AnalysisStats {
         if !self.relationships_by_type.is_empty() {
             result.push_str("  • Relationships by type:\n");
             for (rel_type, count) in &self.relationships_by_type {
-                result.push_str(&format!("    - {rel_type}: {count}\n"));
+                let rel_type_str = rel_type.as_str();
+                result.push_str(&format!("    - {rel_type_str}: {count}\n"));
             }
         }
 
