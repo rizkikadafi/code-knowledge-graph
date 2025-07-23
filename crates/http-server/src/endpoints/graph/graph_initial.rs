@@ -255,8 +255,8 @@ fn process_graph_row(
     let relationship_type = row.get_string_value(28)?;
     let relationship_id = row.get_string_value(29)?;
 
-    let source_id = source_data.id.clone();
-    let target_id = target_data.id.clone();
+    let source_id = source_data.unique_id.clone();
+    let target_id = target_data.unique_id.clone();
 
     if node_ids.insert(source_id.clone()) {
         nodes.push(create_typed_node(source_data)?);
@@ -473,5 +473,87 @@ mod tests {
                 "DefinitionNode total_locations should be positive"
             );
         }
+
+        // Validate relationships between different node types
+        let directory_node_ids: std::collections::HashSet<String> = body
+            .nodes
+            .iter()
+            .filter_map(|n| match n {
+                TypedGraphNode::DirectoryNode { unique_id, .. } => Some(unique_id.clone()),
+                _ => None,
+            })
+            .collect();
+
+        let file_node_ids: std::collections::HashSet<String> = body
+            .nodes
+            .iter()
+            .filter_map(|n| match n {
+                TypedGraphNode::FileNode { unique_id, .. } => Some(unique_id.clone()),
+                _ => None,
+            })
+            .collect();
+
+        let definition_node_ids: std::collections::HashSet<String> = body
+            .nodes
+            .iter()
+            .filter_map(|n| match n {
+                TypedGraphNode::DefinitionNode { unique_id, .. } => Some(unique_id.clone()),
+                _ => None,
+            })
+            .collect();
+
+        // Check for Directory to Directory relationships
+        let dir_to_dir_relationships: Vec<_> = body
+            .relationships
+            .iter()
+            .filter(|r| {
+                directory_node_ids.contains(&r.source) && directory_node_ids.contains(&r.target)
+            })
+            .collect();
+
+        assert!(
+            !dir_to_dir_relationships.is_empty(),
+            "Should have at least one Directory to Directory relationship"
+        );
+
+        // Check for Directory to File relationships
+        let dir_to_file_relationships: Vec<_> = body
+            .relationships
+            .iter()
+            .filter(|r| directory_node_ids.contains(&r.source) && file_node_ids.contains(&r.target))
+            .collect();
+
+        assert!(
+            !dir_to_file_relationships.is_empty(),
+            "Should have at least one Directory to File relationship"
+        );
+
+        // Check for File to Definition relationships
+        let file_to_def_relationships: Vec<_> = body
+            .relationships
+            .iter()
+            .filter(|r| {
+                file_node_ids.contains(&r.source) && definition_node_ids.contains(&r.target)
+            })
+            .collect();
+
+        assert!(
+            !file_to_def_relationships.is_empty(),
+            "Should have at least one File to Definition relationship"
+        );
+
+        // Check for Definition to Definition relationships
+        let def_to_def_relationships: Vec<_> = body
+            .relationships
+            .iter()
+            .filter(|r| {
+                definition_node_ids.contains(&r.source) && definition_node_ids.contains(&r.target)
+            })
+            .collect();
+
+        assert!(
+            !def_to_def_relationships.is_empty(),
+            "Should have at least one Definition to Definition relationship"
+        );
     }
 }

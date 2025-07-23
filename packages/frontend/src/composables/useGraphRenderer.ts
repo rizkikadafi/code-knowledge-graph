@@ -52,13 +52,13 @@ export const useGraphRenderer = () => {
     await nextTick();
 
     graphData = data;
-    nodeMap = new Map(data.nodes.map((node) => [node.id, node]));
+    nodeMap = new Map(data.nodes.map((node) => [node.unique_id, node]));
 
     const graph = new Graph({ multi: false, allowSelfLoops: false });
 
     // Add nodes
     data.nodes.forEach((node: TypedGraphNode) => {
-      graph.addNode(node.id, {
+      graph.addNode(node.unique_id, {
         label: node.label,
         size: getNodeSize(node.node_type),
         color: getNodeColor(node.node_type),
@@ -346,7 +346,7 @@ export const useGraphRenderer = () => {
 
     // Add new nodes to the existing graph
     nodes.forEach((node: TypedGraphNode) => {
-      if (!graph.hasNode(node.id)) {
+      if (!graph.hasNode(node.unique_id)) {
         // Position new nodes near existing nodes to avoid them being too far away
         const existingNodes = graph.nodes();
         let x = Math.random() * 100;
@@ -360,7 +360,7 @@ export const useGraphRenderer = () => {
           y = existingAttrs.y + (Math.random() - 0.5) * 50;
         }
 
-        graph.addNode(node.id, {
+        graph.addNode(node.unique_id, {
           label: node.label,
           size: getNodeSize(node.node_type),
           color: getNodeColor(node.node_type),
@@ -372,7 +372,7 @@ export const useGraphRenderer = () => {
         });
 
         // Add to our node map
-        nodeMap.set(node.id, node);
+        nodeMap.set(node.unique_id, node);
       }
     });
 

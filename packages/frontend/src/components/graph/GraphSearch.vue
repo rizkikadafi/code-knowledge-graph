@@ -203,7 +203,7 @@ const highlightSearchTerm = (text: string, term: string) => {
           <div class="flex-1 overflow-y-auto space-y-2">
             <div
               v-for="node in searchResults?.nodes"
-              :key="node.id"
+              :key="node.unique_id"
               class="p-3 border rounded-lg cursor-pointer hover:bg-accent/50 transition-colors group"
               @click="handleNodeClick(node)"
             >
