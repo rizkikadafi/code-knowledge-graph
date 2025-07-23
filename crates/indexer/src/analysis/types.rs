@@ -1,10 +1,10 @@
 use database::graph::RelationshipType;
 use parser_core::{
     definitions::DefinitionTypeInfo,
-    imports::ImportIdentifier,
     python::types::{PythonDefinitionType, PythonFqn},
     python::imports::PythonImportType,
     ruby::{fqn::RubyFqn, types::RubyDefinitionType},
+    imports::ImportTypeInfo
 };
 use serde::{Deserialize, Serialize};
 
@@ -145,9 +145,18 @@ pub enum ImportType {
 impl ImportType {
     pub fn as_str(&self) -> &str {
         match self {
-            DefinitionType::Python(python_type) => python_type.as_str(),
+            ImportType::Python(python_type) => python_type.as_str(),
         }
     }
+}
+
+/// Represents an identifier associated with an imported symbol
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ImportIdentifier {
+    /// Original name, e.g. "foo" in `from module import foo as bar`
+    pub name: String,
+    /// Alias, e.g. "bar" in `from module import foo as bar`
+    pub alias: Option<String>,
 }
 
 /// Represents an imported symbol node in the graph
@@ -163,6 +172,23 @@ pub struct ImportedSymbolNode {
     pub identifier: Option<ImportIdentifier>,
     /// Location of the enclosing import statement
     pub location: ImportedSymbolLocation,
+}
+
+impl ImportedSymbolNode {
+    /// Create a new ImportedSymbolNode
+    pub fn new(
+        import_type: ImportType,
+        import_path: String,
+        identifier: Option<ImportIdentifier>,
+        location: ImportedSymbolLocation,
+    ) -> Self {
+        Self {
+            import_type,
+            import_path,
+            identifier,
+            location
+        }
+    }
 }
 
 /// Represents a relationship between directories and files

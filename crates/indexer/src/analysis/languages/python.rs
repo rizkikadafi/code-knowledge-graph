@@ -1,12 +1,12 @@
 use crate::analysis::types::{
-    DefinitionLocation, DefinitionNode, DefinitionRelationship, DefinitionType,
-    FileDefinitionRelationship, FqnType,
+    DefinitionLocation, DefinitionNode, DefinitionRelationship, DefinitionType, FileDefinitionRelationship, FileImportedSymbolRelationship, FqnType, ImportedSymbolNode, ImportType, ImportedSymbolLocation, ImportIdentifier
 };
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
 use parser_core::python::{
     fqn::python_fqn_to_string,
     types::{PythonDefinitionInfo, PythonDefinitionType, PythonFqn},
+    imports::PythonImportedSymbolInfo
 };
 use std::collections::HashMap;
 
@@ -61,31 +61,33 @@ impl PythonAnalyzer {
         }
     }
 
-    /// Create a definition location from a definition info
-    fn create_definition_location(
+    /// Process imported symbols from a file result and update the import map
+    pub fn process_imports(
         &self,
-        definition: &PythonDefinitionInfo,
-        file_path: &str,
-    ) -> Result<Option<(DefinitionLocation, PythonFqn)>, String> {
-        // Only create definition locations if we have an FQN
-        if let Some(ref fqn) = definition.fqn {
-            let line_number = self.calculate_line_number(definition);
-            let location = DefinitionLocation {
-                file_path: file_path.to_string(),
-                start_byte: definition.match_info.range.byte_offset.0 as i64,
-                end_byte: definition.match_info.range.byte_offset.1 as i64,
-                line_number,
-            };
-
-            Ok(Some((location, fqn.clone())))
-        } else {
-            // Skip definitions without FQNs
-            log::debug!(
-                "Skipping definition '{}' without FQN in file '{}'",
-                definition.name,
-                file_path
-            );
-            Ok(None)
+        file_result: &FileProcessingResult,
+        relative_file_path: &str,
+        imported_symbol_nodes: &mut Vec<ImportedSymbolNode>,
+        file_import_relationships: &mut Vec<FileImportedSymbolRelationship>,
+    ) {
+        if let Some(imported_symbols) = &file_result.imported_symbols {
+            if let Some(imports) = imported_symbols.iter_python() {
+                for imported_symbol in imports {
+                    let location = self.create_imported_symbol_location(imported_symbol, relative_file_path);
+                    let identifier = self.create_imported_symbol_identifier(imported_symbol);
+                    let imported_symbol_node = ImportedSymbolNode::new(
+                        ImportType::Python(imported_symbol.import_type),
+                        imported_symbol.import_path.clone(),
+                        identifier,
+                        location.clone()
+                    );
+                    imported_symbol_nodes.push(imported_symbol_node);
+                    file_import_relationships.push(FileImportedSymbolRelationship {
+                        file_path: relative_file_path.to_string(),
+                        import_location: location.clone(),
+                        relationship_type: RelationshipType::FileImports
+                    });
+                }
+            }
         }
     }
 
@@ -115,6 +117,58 @@ impl PythonAnalyzer {
                 }
             }
         }
+    }
+
+    /// Create a definition location from a definition info
+    fn create_definition_location(
+        &self,
+        definition: &PythonDefinitionInfo,
+        file_path: &str,
+    ) -> Result<Option<(DefinitionLocation, PythonFqn)>, String> {
+        // Only create definition locations if we have an FQN
+        if let Some(ref fqn) = definition.fqn {
+            let location = DefinitionLocation {
+                file_path: file_path.to_string(),
+                start_byte: definition.match_info.range.byte_offset.0 as i64,
+                end_byte: definition.match_info.range.byte_offset.1 as i64,
+                line_number: definition.match_info.range.start.line as i32
+            };
+
+            Ok(Some((location, fqn.clone())))
+        } else {
+            // Skip definitions without FQNs
+            log::debug!(
+                "Skipping definition '{}' without FQN in file '{}'",
+                definition.name,
+                file_path
+            );
+            Ok(None)
+        }
+    }
+
+    /// Create an imported symbol location from an imported symbol info
+    fn create_imported_symbol_location(
+        &self, imported_symbol: &PythonImportedSymbolInfo, file_path: &str
+    ) -> ImportedSymbolLocation {
+        ImportedSymbolLocation {
+            file_path: file_path.to_string(),
+            start_byte: imported_symbol.range.byte_offset.0 as i64,
+            end_byte: imported_symbol.range.byte_offset.1 as i64,
+            line_number: imported_symbol.range.start.line as i32
+        }
+    }
+
+    fn create_imported_symbol_identifier(
+        &self, imported_symbol: &PythonImportedSymbolInfo
+    ) -> Option<ImportIdentifier> {
+        if imported_symbol.identifier.is_some() {
+            return Some(ImportIdentifier {
+                name: imported_symbol.identifier.as_ref().unwrap().name.clone(),
+                alias: imported_symbol.identifier.as_ref().unwrap().alias.clone()
+            });
+        }
+
+        return None;
     }
 
     /// Extract parent FQN string from a given FQN
@@ -211,11 +265,5 @@ impl PythonAnalyzer {
             }
             _ => None, // Unknown or unsupported relationship
         }
-    }
-
-    /// Calculate approximate line number from byte position
-    fn calculate_line_number(&self, definition: &PythonDefinitionInfo) -> i32 {
-        // Use the line number from the match info (1-indexed)
-        definition.match_info.range.start.line as i32
     }
 }
