@@ -124,14 +124,14 @@ impl PythonAnalyzer {
                 if parts_len <= 1 {
                     return None;
                 }
-                
+
                 // Build parent string directly without creating new Vec
                 Some(
                     python_fqn.parts[..parts_len - 1]
                         .iter()
                         .map(|part| part.node_name.replace('.', "#"))
                         .collect::<Vec<_>>()
-                        .join(".")
+                        .join("."),
                 )
             }
             _ => None,
