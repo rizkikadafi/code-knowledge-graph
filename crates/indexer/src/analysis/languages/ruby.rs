@@ -51,12 +51,12 @@ impl RubyAnalyzer {
                         let definition_node = DefinitionNode::new(
                             fqn_string.clone(),
                             definition.name.clone(),
-                            definition.definition_type,
+                            DefinitionType::Ruby(definition.definition_type),
                             location,
                         );
                         definition_map.insert(
                             (fqn_string.clone(), relative_file_path.to_string()),
-                            (definition_node, ruby_fqn),
+                            (definition_node, FqnType::Ruby(ruby_fqn)),
                         );
 
                         // Always create file-definition relationship for this specific location
@@ -111,7 +111,7 @@ impl RubyAnalyzer {
         for ((child_fqn_string, child_file_path), (child_def, child_fqn)) in definition_map {
             // Find parent definition by using FQN parts directly
             if let Some(parent_fqn_string) = self.get_parent_fqn_from_parts(child_fqn) {
-                if let Some((parent_def, _)) = definitions_map.get(&(parent_fqn_string.clone(), child_file_path.clone())) {
+                if let Some((parent_def, _)) = definition_map.get(&(parent_fqn_string.clone(), child_file_path.clone())) {
                     // Determine relationship type based on parent and child types
                     if let Some(relationship_type) = self.get_definition_relationship_type(
                         &parent_def.definition_type,

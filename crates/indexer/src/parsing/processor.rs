@@ -2,7 +2,7 @@ use crate::project::file_info::FileInfo;
 use anyhow::Result;
 use parser_core::{
     parser::{GenericParser, LanguageParser, SupportedLanguage, detect_language_from_extension},
-    python::{analyzer::PythonAnalyzer, definitions::PythonDefinitionInfo},
+    python::{analyzer::PythonAnalyzer, types::PythonDefinitionInfo},
     ruby::{analyzer::RubyAnalyzer, definitions::RubyDefinitionInfo},
     rules::{RuleManager, run_rules},
 };

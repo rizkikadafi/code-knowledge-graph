@@ -4,8 +4,8 @@ use crate::analysis::types::{
 };
 use crate::parsing::processor::FileProcessingResult;
 use parser_core::python::{
-    definitions::{PythonDefinitionInfo, PythonDefinitionType},
-    fqn::{PythonFqn, python_fqn_to_string},
+    types::{PythonDefinitionInfo, PythonDefinitionType, PythonFqn},
+    fqn::{python_fqn_to_string},
 };
 use std::collections::HashMap;
 
@@ -29,7 +29,7 @@ impl PythonAnalyzer {
         &self,
         file_result: &FileProcessingResult,
         relative_file_path: &str,
-        definition_map: &mut HashMap<String, (DefinitionNode, FqnType)>,
+        definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
         file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
     ) {
         if let Some(definitions) = &file_result.definitions {
@@ -46,7 +46,7 @@ impl PythonAnalyzer {
                             location,
                         );
                         definition_map
-                            .insert(fqn_string.clone(), (definition_node, FqnType::Python(fqn)));
+                            .insert((fqn_string.clone(), relative_file_path.to_string()), (definition_node, FqnType::Python(fqn)));
                         file_definition_relationships.push(FileDefinitionRelationship {
                             file_path: relative_file_path.to_string(),
                             definition_fqn: fqn_string,
@@ -89,18 +89,20 @@ impl PythonAnalyzer {
     /// Create definition-to-definition relationships using definitions map
     pub fn add_definition_relationships(
         &self,
-        definition_map: &HashMap<String, (DefinitionNode, FqnType)>,
+        definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
         definition_relationships: &mut Vec<DefinitionRelationship>,
     ) {
-        for (child_fqn_string, (child_def, child_fqn)) in definition_map {
+        for ((child_fqn_string, child_file_path), (child_def, child_fqn)) in definition_map {
             if let Some(parent_fqn) = self.get_parent_fqn(child_fqn) {
                 let parent_fqn_string = python_fqn_to_string(&parent_fqn);
-                if let Some((parent_def, _)) = definition_map.get(&parent_fqn_string) {
+                if let Some((parent_def, _)) = definition_map.get(&(parent_fqn_string.clone(), child_file_path.to_string())) {
                     if let Some(relationship_type) = self.get_definition_relationship_type(
                         &parent_def.definition_type,
                         &child_def.definition_type,
                     ) {
                         definition_relationships.push(DefinitionRelationship {
+                            from_file_path: parent_def.location.file_path.clone(),
+                            to_file_path: child_def.location.file_path.clone(),
                             from_definition_fqn: parent_fqn_string,
                             to_definition_fqn: child_fqn_string.clone(),
                             relationship_type,

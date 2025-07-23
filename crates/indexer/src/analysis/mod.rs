@@ -174,7 +174,7 @@ impl AnalysisService {
     fn extract_language_entities(
         &self,
         file_result: &FileProcessingResult,
-        definition_map: &mut HashMap<String, (DefinitionNode, FqnType)>,
+        definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
         file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
     ) {
         let relative_path = self
@@ -203,7 +203,7 @@ impl AnalysisService {
 
     fn add_definition_nodes(
         &self,
-        definition_map: &HashMap<String, (DefinitionNode, FqnType)>,
+        definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
         definition_nodes: &mut Vec<DefinitionNode>,
     ) {
         let unrolled_definitions: Vec<DefinitionNode> = definition_map
@@ -216,7 +216,7 @@ impl AnalysisService {
     fn add_definition_relationships(
         &self,
         language: SupportedLanguage,
-        definition_map: HashMap<String, (DefinitionNode, FqnType)>,
+        definition_map: HashMap<(String, String), (DefinitionNode, FqnType)>,
         definition_relationships: &mut Vec<DefinitionRelationship>,
     ) {
         match language {

@@ -1,6 +1,6 @@
 use parser_core::{
     definitions::DefinitionTypeInfo,
-    python::{definitions::PythonDefinitionType, fqn::PythonFqn},
+    python::types::{PythonDefinitionType, PythonFqn},
     ruby::{fqn::RubyFqn, types::RubyDefinitionType},
 };
 use serde::{Deserialize, Serialize};
