@@ -220,8 +220,6 @@ pub async fn graph_neighbors_handler(
         }
     };
 
-    tracing::info!("resulting graph_data: {:#?}", graph_data);
-
     (
         StatusCode::OK,
         Json(GraphNeighborsEndpoint::create_success_response(

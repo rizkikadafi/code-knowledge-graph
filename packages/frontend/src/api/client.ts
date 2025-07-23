@@ -28,7 +28,8 @@ const endpointPaths = {
   index: '/api/workspace/index',
   events: '/api/events',
   graph_initial: '/api/graph/initial/{workspace_folder_path}/{project_path}',
-  graph_neighbors: '/api/graph/neighbors/{workspace_folder_path}/{project_path}/{node_id}/{node_type}',
+  graph_neighbors:
+    '/api/graph/neighbors/{workspace_folder_path}/{project_path}/{node_id}/{node_type}',
   graph_search: '/api/graph/search/{workspace_folder_path}/{project_path}',
 } satisfies Record<keyof ApiContract, ApiContract[keyof ApiContract]['path']>;
 

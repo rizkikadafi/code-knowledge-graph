@@ -12,7 +12,7 @@ import EdgeTooltip from './EdgeTooltip.vue';
 import GraphSearch from './GraphSearch.vue';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useGraphTheme } from '@/composables/useGraphTheme';
-import { useGraphRenderer } from '@/composables/useGraphRenderer';
+import { type GraphData, useGraphRenderer } from '@/composables/useGraphRenderer';
 import { apiClient } from '@/api/client';
 
 interface Props {
@@ -45,11 +45,7 @@ const edgeTooltip = ref({
 // State for tracking clicked nodes and expanded graph data
 const clickedNodes = ref(new Set<string>());
 
-const currentGraphData = ref<{
-  nodes: TypedGraphNode[];
-  relationships: GraphRelationship[];
-  project_info?: any;
-}>({
+const currentGraphData = ref<GraphData>({
   nodes: [],
   relationships: [],
 });
@@ -165,7 +161,7 @@ const handleNodeDoubleClick = async (node: TypedGraphNode) => {
 const initializeGraphWithData = async () => {
   if (currentGraphData.value.nodes.length === 0 || !currentGraphData.value.project_info) return;
 
-  await initializeGraph(currentGraphData.value as any, {
+  await initializeGraph(currentGraphData.value, {
     onNodeHover: handleNodeHover,
     onNodeLeave: handleNodeLeave,
     onEdgeHover: handleEdgeHover,
@@ -208,7 +204,7 @@ const handleNodeSelected = async (node: TypedGraphNode) => {
 
     clickedNodes.value.clear();
 
-    await initializeGraph(currentGraphData.value as any, {
+    await initializeGraph(currentGraphData.value, {
       onNodeHover: handleNodeHover,
       onNodeLeave: handleNodeLeave,
       onEdgeHover: handleEdgeHover,
