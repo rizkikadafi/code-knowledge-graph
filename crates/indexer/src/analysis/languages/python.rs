@@ -95,8 +95,7 @@ impl PythonAnalyzer {
         definition_relationships: &mut Vec<DefinitionRelationship>,
     ) {
         for ((child_fqn_string, child_file_path), (child_def, child_fqn)) in definition_map {
-            if let Some(parent_fqn) = self.get_parent_fqn(child_fqn) {
-                let parent_fqn_string = python_fqn_to_string(&parent_fqn);
+            if let Some(parent_fqn_string) = self.get_parent_fqn_string(child_fqn) {
                 if let Some((parent_def, _)) =
                     definition_map.get(&(parent_fqn_string.clone(), child_file_path.to_string()))
                 {
@@ -117,21 +116,23 @@ impl PythonAnalyzer {
         }
     }
 
-    /// Extract parent FQN from a given FQN
-    fn get_parent_fqn(&self, fqn: &FqnType) -> Option<PythonFqn> {
+    /// Extract parent FQN string from a given FQN
+    fn get_parent_fqn_string(&self, fqn: &FqnType) -> Option<String> {
         match fqn {
             FqnType::Python(python_fqn) => {
-                if python_fqn.parts.len() <= 1 {
+                let parts_len = python_fqn.parts.len();
+                if parts_len <= 1 {
                     return None;
                 }
-
-                let parent_parts = &python_fqn.parts[..python_fqn.parts.len() - 1];
-                let parent_fqn = PythonFqn::new(parent_parts.to_vec());
-                if parent_fqn.parts.is_empty() {
-                    None
-                } else {
-                    Some(parent_fqn)
-                }
+                
+                // Build parent string directly without creating new Vec
+                Some(
+                    python_fqn.parts[..parts_len - 1]
+                        .iter()
+                        .map(|part| part.node_name.replace('.', "#"))
+                        .collect::<Vec<_>>()
+                        .join(".")
+                )
             }
             _ => None,
         }
