@@ -11,7 +11,7 @@ Follow progress in the 👉 [Knowledge Graph First Iteration epic](https://gitla
 ## Installation
 
 > [!caution]
-> Check the source code of our install scripts in our [repository](https://gitlab.com/gitlab-org/rust/knowledge-graph).
+> You can always check the source code of our install scripts in our [repository](https://gitlab.com/gitlab-org/rust/knowledge-graph).
 
 <details><summary>Linux and MacOS</summary>
 
@@ -33,6 +33,9 @@ curl -fsSL https://gitlab.com/gitlab-org/rust/knowledge-graph/-/raw/main/.gitlab
 </details>
 
 <details><summary>Windows</summary>
+
+> [!note]
+> The following commands should be executed in the Windows PowerShell.
 
 **One-line installation (latest version):**
 ```powershell
