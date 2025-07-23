@@ -12,6 +12,7 @@ use crate::{
     },
     indexer::FileProcessingResult,
 };
+use database::graph::RelationshipType;
 
 #[derive(Default)]
 pub struct KotlinAnalyzer;
@@ -25,7 +26,7 @@ impl KotlinAnalyzer {
         &self,
         file_result: &FileProcessingResult,
         relative_file_path: &str,
-        definition_map: &mut HashMap<String, (DefinitionNode, FqnType)>,
+        definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
         file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
     ) {
         if let Some(definitions) = &file_result.definitions {
@@ -47,12 +48,14 @@ impl KotlinAnalyzer {
                             file_definition_relationships.push(FileDefinitionRelationship {
                                 file_path: relative_file_path.to_string(),
                                 definition_fqn: fqn_string.clone(),
-                                relationship_type: "FILE_DEFINES".to_string(),
+                                relationship_type: RelationshipType::FileDefines,
                             });
                         }
 
-                        definition_map
-                            .insert(fqn_string.clone(), (definition_node, FqnType::Kotlin(fqn)));
+                        definition_map.insert(
+                            (fqn_string.clone(), relative_file_path.to_string()),
+                            (definition_node, FqnType::Kotlin(fqn)),
+                        );
                     }
                 }
             }
@@ -72,6 +75,8 @@ impl KotlinAnalyzer {
                         &child_def.definition_type,
                     ) {
                         definition_relationships.push(DefinitionRelationship {
+                            from_file_path: parent_def.location.file_path.clone(),
+                            to_file_path: child_def.location.file_path.clone(),
                             from_definition_fqn: parent_fqn,
                             to_definition_fqn: child_fqn_string.clone(),
                             relationship_type,
@@ -110,7 +115,7 @@ impl KotlinAnalyzer {
         &self,
         parent_type: &DefinitionType,
         child_type: &DefinitionType,
-    ) -> Option<String> {
+    ) -> Option<RelationshipType> {
         use KotlinDefinitionType::*;
 
         let parent_type = self.simplify_definition_type(parent_type)?;
@@ -119,67 +124,67 @@ impl KotlinAnalyzer {
         match (parent_type, child_type) {
             // Class relationships
             (DefinitionType::Kotlin(Class), DefinitionType::Kotlin(Class)) => {
-                Some("CLASS_TO_CLASS".to_string())
+                Some(RelationshipType::ClassToClass)
             }
             (DefinitionType::Kotlin(Class), DefinitionType::Kotlin(Interface)) => {
-                Some("CLASS_TO_INTERFACE".to_string())
+                Some(RelationshipType::ClassToInterface)
             }
             (DefinitionType::Kotlin(Class), DefinitionType::Kotlin(Function)) => {
-                Some("CLASS_TO_METHOD".to_string())
+                Some(RelationshipType::ClassToMethod)
             }
             (DefinitionType::Kotlin(Class), DefinitionType::Kotlin(Property)) => {
-                Some("CLASS_TO_PROPERTY".to_string())
+                Some(RelationshipType::ClassToProperty)
             }
             (DefinitionType::Kotlin(Class), DefinitionType::Kotlin(Lambda)) => {
-                Some("CLASS_TO_LAMBDA".to_string())
+                Some(RelationshipType::ClassToLambda)
             }
             (DefinitionType::Kotlin(Class), DefinitionType::Kotlin(Constructor)) => {
-                Some("CLASS_TO_CONSTRUCTOR".to_string())
+                Some(RelationshipType::ClassToConstructor)
             }
             (DefinitionType::Kotlin(Class), DefinitionType::Kotlin(EnumEntry)) => {
-                Some("CLASS_TO_ENUM_ENTRY".to_string())
+                Some(RelationshipType::ClassToEnumEntry)
             }
             // Interface relationships
             (DefinitionType::Kotlin(Interface), DefinitionType::Kotlin(Interface)) => {
-                Some("INTERFACE_TO_INTERFACE".to_string())
+                Some(RelationshipType::InterfaceToInterface)
             }
             (DefinitionType::Kotlin(Interface), DefinitionType::Kotlin(Class)) => {
-                Some("INTERFACE_TO_CLASS".to_string())
+                Some(RelationshipType::InterfaceToClass)
             }
             (DefinitionType::Kotlin(Interface), DefinitionType::Kotlin(Function)) => {
-                Some("INTERFACE_TO_METHOD".to_string())
+                Some(RelationshipType::InterfaceToMethod)
             }
             (DefinitionType::Kotlin(Interface), DefinitionType::Kotlin(Property)) => {
-                Some("INTERFACE_TO_PROPERTY".to_string())
+                Some(RelationshipType::InterfaceToProperty)
             }
             (DefinitionType::Kotlin(Interface), DefinitionType::Kotlin(Lambda)) => {
-                Some("INTERFACE_TO_LAMBDA".to_string())
+                Some(RelationshipType::InterfaceToLambda)
             }
             // Function relationships
             (DefinitionType::Kotlin(Function), DefinitionType::Kotlin(Function)) => {
-                Some("METHOD_TO_METHOD".to_string())
+                Some(RelationshipType::MethodToMethod)
             }
             (DefinitionType::Kotlin(Function), DefinitionType::Kotlin(Property)) => {
-                Some("METHOD_TO_PROPERTY".to_string())
+                Some(RelationshipType::MethodToProperty)
             }
             (DefinitionType::Kotlin(Function), DefinitionType::Kotlin(Lambda)) => {
-                Some("METHOD_TO_LAMBDA".to_string())
+                Some(RelationshipType::MethodToLambda)
             }
             (DefinitionType::Kotlin(Function), DefinitionType::Kotlin(Class)) => {
-                Some("METHOD_TO_CLASS".to_string())
+                Some(RelationshipType::MethodToClass)
             }
             // Lambda relationships
             (DefinitionType::Kotlin(Lambda), DefinitionType::Kotlin(Lambda)) => {
-                Some("LAMBDA_TO_LAMBDA".to_string())
+                Some(RelationshipType::LambdaToLambda)
             }
             (DefinitionType::Kotlin(Lambda), DefinitionType::Kotlin(Class)) => {
-                Some("LAMBDA_TO_CLASS".to_string())
+                Some(RelationshipType::LambdaToClass)
             }
             (DefinitionType::Kotlin(Lambda), DefinitionType::Kotlin(Function)) => {
-                Some("LAMBDA_TO_METHOD".to_string())
+                Some(RelationshipType::LambdaToMethod)
             }
             (DefinitionType::Kotlin(Lambda), DefinitionType::Kotlin(Property)) => {
-                Some("LAMBDA_TO_PROPERTY".to_string())
+                Some(RelationshipType::LambdaToProperty)
             }
             _ => None,
         }
