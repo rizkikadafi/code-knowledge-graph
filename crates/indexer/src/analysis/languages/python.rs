@@ -1,12 +1,14 @@
 use crate::analysis::types::{
-    DefinitionLocation, DefinitionNode, DefinitionRelationship, DefinitionType, FileDefinitionRelationship, FileImportedSymbolRelationship, FqnType, ImportedSymbolNode, ImportType, ImportedSymbolLocation, ImportIdentifier
+    DefinitionLocation, DefinitionNode, DefinitionRelationship, DefinitionType,
+    FileDefinitionRelationship, FileImportedSymbolRelationship, FqnType, ImportIdentifier,
+    ImportType, ImportedSymbolLocation, ImportedSymbolNode,
 };
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
 use parser_core::python::{
     fqn::python_fqn_to_string,
+    imports::PythonImportedSymbolInfo,
     types::{PythonDefinitionInfo, PythonDefinitionType, PythonFqn},
-    imports::PythonImportedSymbolInfo
 };
 use std::collections::HashMap;
 
@@ -76,19 +78,20 @@ impl PythonAnalyzer {
         if let Some(imported_symbols) = &file_result.imported_symbols {
             if let Some(imports) = imported_symbols.iter_python() {
                 for imported_symbol in imports {
-                    let location = self.create_imported_symbol_location(imported_symbol, relative_file_path);
+                    let location =
+                        self.create_imported_symbol_location(imported_symbol, relative_file_path);
                     let identifier = self.create_imported_symbol_identifier(imported_symbol);
                     let imported_symbol_node = ImportedSymbolNode::new(
                         ImportType::Python(imported_symbol.import_type),
                         imported_symbol.import_path.clone(),
                         identifier,
-                        location.clone()
+                        location.clone(),
                     );
                     imported_symbol_nodes.push(imported_symbol_node);
                     file_import_relationships.push(FileImportedSymbolRelationship {
                         file_path: relative_file_path.to_string(),
                         import_location: location.clone(),
-                        relationship_type: RelationshipType::FileImports
+                        relationship_type: RelationshipType::FileImports,
                     });
                 }
             }
@@ -135,7 +138,7 @@ impl PythonAnalyzer {
                 file_path: file_path.to_string(),
                 start_byte: definition.match_info.range.byte_offset.0 as i64,
                 end_byte: definition.match_info.range.byte_offset.1 as i64,
-                line_number: definition.match_info.range.start.line as i32
+                line_number: definition.match_info.range.start.line as i32,
             };
 
             Ok(Some((location, fqn.clone())))
@@ -152,27 +155,30 @@ impl PythonAnalyzer {
 
     /// Create an imported symbol location from an imported symbol info
     fn create_imported_symbol_location(
-        &self, imported_symbol: &PythonImportedSymbolInfo, file_path: &str
+        &self,
+        imported_symbol: &PythonImportedSymbolInfo,
+        file_path: &str,
     ) -> ImportedSymbolLocation {
         ImportedSymbolLocation {
             file_path: file_path.to_string(),
             start_byte: imported_symbol.range.byte_offset.0 as i64,
             end_byte: imported_symbol.range.byte_offset.1 as i64,
-            line_number: imported_symbol.range.start.line as i32
+            line_number: imported_symbol.range.start.line as i32,
         }
     }
 
     fn create_imported_symbol_identifier(
-        &self, imported_symbol: &PythonImportedSymbolInfo
+        &self,
+        imported_symbol: &PythonImportedSymbolInfo,
     ) -> Option<ImportIdentifier> {
         if imported_symbol.identifier.is_some() {
             return Some(ImportIdentifier {
                 name: imported_symbol.identifier.as_ref().unwrap().name.clone(),
-                alias: imported_symbol.identifier.as_ref().unwrap().alias.clone()
+                alias: imported_symbol.identifier.as_ref().unwrap().alias.clone(),
             });
         }
 
-        return None;
+        None
     }
 
     /// Extract parent FQN string from a given FQN

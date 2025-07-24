@@ -3,7 +3,9 @@ pub mod languages;
 pub mod types;
 
 use crate::analysis::types::{
-    DefinitionNode, DefinitionRelationship, DirectoryNode, DirectoryRelationship, FileDefinitionRelationship, FileImportedSymbolRelationship, FileNode, FqnType, GraphData, ImportedSymbolNode
+    DefinitionNode, DefinitionRelationship, DirectoryNode, DirectoryRelationship,
+    FileDefinitionRelationship, FileImportedSymbolRelationship, FileNode, FqnType, GraphData,
+    ImportedSymbolNode,
 };
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
@@ -63,7 +65,8 @@ impl AnalysisService {
         let mut file_nodes: Vec<FileNode> = Vec::new();
         let mut directory_relationships: Vec<DirectoryRelationship> = Vec::new();
         let mut file_definition_relationships: Vec<FileDefinitionRelationship> = Vec::new();
-        let mut file_imported_symbol_relationships: Vec<FileImportedSymbolRelationship> = Vec::new();
+        let mut file_imported_symbol_relationships: Vec<FileImportedSymbolRelationship> =
+            Vec::new();
         let mut definition_relationships: Vec<DefinitionRelationship> = Vec::new();
 
         // TODO: Deprecate these. Can make directory_nodes and directory_relationships HashMaps.
@@ -211,7 +214,7 @@ impl AnalysisService {
                     file_result,
                     &relative_path,
                     imported_symbol_nodes,
-                    file_imported_symbol_relationships
+                    file_imported_symbol_relationships,
                 );
             }
             _ => {}
@@ -326,7 +329,9 @@ impl AnalysisStats {
             total_imported_symbols_created: graph_data.imported_symbol_nodes.len(),
             total_directory_relationships: graph_data.directory_relationships.len(),
             total_file_definition_relationships: graph_data.file_definition_relationships.len(),
-            total_file_imported_symbol_relationships: graph_data.file_imported_symbol_relationships.len(),
+            total_file_imported_symbol_relationships: graph_data
+                .file_imported_symbol_relationships
+                .len(),
             total_definition_relationships: graph_data.definition_relationships.len(),
             analysis_duration,
             files_by_language,

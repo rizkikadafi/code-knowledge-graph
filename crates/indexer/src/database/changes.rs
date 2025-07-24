@@ -8,7 +8,8 @@ use crate::parsing::changes::{FileChanges, FileChangesPathType};
 use crate::writer::{WriterResult, WriterService};
 use anyhow::Error;
 use database::kuzu::types::{
-    DefinitionNodeFromKuzu, ImportedSymbolNodeFromKuzu, DirectoryNodeFromKuzu, FileNodeFromKuzu, FromKuzuNode, KuzuNodeType,
+    DefinitionNodeFromKuzu, DirectoryNodeFromKuzu, FileNodeFromKuzu, FromKuzuNode,
+    ImportedSymbolNodeFromKuzu, KuzuNodeType,
 };
 use tracing::error;
 
@@ -53,7 +54,8 @@ impl<'a> KuzuChanges<'a> {
         let changes = self.get_changes();
 
         // Get the new node ID heads
-        let (max_definition_id, max_imported_symbol_id, max_file_id, max_dir_id) = self.new_node_id_heads();
+        let (max_definition_id, max_imported_symbol_id, max_file_id, max_dir_id) =
+            self.new_node_id_heads();
         let mut node_id_generator = NodeIdGenerator::new();
         node_id_generator.next_definition_id = max_definition_id as u32 + 1;
         node_id_generator.next_imported_symbol_id = max_imported_symbol_id as u32 + 1;
@@ -152,7 +154,12 @@ impl<'a> KuzuChanges<'a> {
             .agg_node_by::<DirectoryNodeFromKuzu>("max", "id")
             .unwrap();
 
-        (max_definition_id, max_imported_symbol_id, max_file_id, max_dir_id)
+        (
+            max_definition_id,
+            max_imported_symbol_id,
+            max_file_id,
+            max_dir_id,
+        )
     }
 
     fn find_nodes<R: FromKuzuNode>(

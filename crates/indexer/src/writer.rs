@@ -1,4 +1,6 @@
-use crate::analysis::types::{DefinitionNode, ImportedSymbolNode, DirectoryNode, FileNode, GraphData};
+use crate::analysis::types::{
+    DefinitionNode, DirectoryNode, FileNode, GraphData, ImportedSymbolNode,
+};
 use crate::database::utils::{ConsolidatedRelationship, GraphMapper, NodeIdGenerator};
 use anyhow::{Context, Error, Result};
 use arrow::{
@@ -197,7 +199,9 @@ impl WriterService {
 
         // Write file-to-definition relationships (FILE_DEFINES)
         if !relationships.file_to_definition.is_empty() {
-            let file_path = self.output_directory.join("file_to_definition_relationships.parquet");
+            let file_path = self
+                .output_directory
+                .join("file_to_definition_relationships.parquet");
             let record_count = relationships.file_to_definition.len();
             self.write_consolidated_relationships(&file_path, &relationships.file_to_definition)?;
 
@@ -211,9 +215,14 @@ impl WriterService {
 
         // Write file-to-imported-symbol relationships (FILE_IMPORTS)
         if !relationships.file_to_imported_symbol.is_empty() {
-            let file_path = self.output_directory.join("file_to_imported_symbol_relationships.parquet");
+            let file_path = self
+                .output_directory
+                .join("file_to_imported_symbol_relationships.parquet");
             let record_count = relationships.file_to_imported_symbol.len();
-            self.write_consolidated_relationships(&file_path, &relationships.file_to_imported_symbol)?;
+            self.write_consolidated_relationships(
+                &file_path,
+                &relationships.file_to_imported_symbol,
+            )?;
 
             files_written.push(WrittenFile {
                 file_path: file_path.clone(),
@@ -556,7 +565,7 @@ impl WriterService {
         &self,
         file_path: &Path,
         imported_symbol_nodes: &[ImportedSymbolNode],
-        id_generator: &NodeIdGenerator
+        id_generator: &NodeIdGenerator,
     ) -> Result<usize> {
         log::info!(
             "Writing {} imported symbol nodes with IDs to Parquet: {}",
@@ -579,11 +588,7 @@ impl WriterService {
             let location = imported_symbol_node.location.clone();
             let identifier = &imported_symbol_node.identifier;
 
-            id_values.push(
-                id_generator
-                    .get_imported_symbol_id(&location)
-                    .unwrap(),
-            );
+            id_values.push(id_generator.get_imported_symbol_id(&location).unwrap());
             import_type_values.push(imported_symbol_node.import_type.as_str());
             import_path_values.push(imported_symbol_node.import_path.clone());
             file_path_values.push(location.file_path.clone());

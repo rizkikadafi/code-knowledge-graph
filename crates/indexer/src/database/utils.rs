@@ -56,7 +56,7 @@ impl NodeIdGenerator {
             next_directory_id: 1,
             next_file_id: 1,
             next_definition_id: 1,
-            next_imported_symbol_id: 1
+            next_imported_symbol_id: 1,
         }
     }
 
@@ -106,16 +106,23 @@ impl NodeIdGenerator {
     }
 
     pub fn get_or_assign_imported_symbol_id(&mut self, location: &ImportedSymbolLocation) -> u32 {
-        if let Some(&id) = self
-            .imported_symbol_ids
-            .get(&(location.file_path.to_string(), location.start_byte, location.end_byte))
-        {
+        if let Some(&id) = self.imported_symbol_ids.get(&(
+            location.file_path.to_string(),
+            location.start_byte,
+            location.end_byte,
+        )) {
             return id;
         }
 
         let id = self.next_imported_symbol_id;
-        self.imported_symbol_ids
-            .insert((location.file_path.to_string(), location.start_byte, location.end_byte), id);
+        self.imported_symbol_ids.insert(
+            (
+                location.file_path.to_string(),
+                location.start_byte,
+                location.end_byte,
+            ),
+            id,
+        );
         self.next_imported_symbol_id += 1;
 
         id
@@ -137,7 +144,11 @@ impl NodeIdGenerator {
 
     pub fn get_imported_symbol_id(&self, location: &ImportedSymbolLocation) -> Option<u32> {
         self.imported_symbol_ids
-            .get(&(location.file_path.clone(), location.start_byte, location.end_byte))
+            .get(&(
+                location.file_path.clone(),
+                location.start_byte,
+                location.end_byte,
+            ))
             .copied()
     }
 }
@@ -212,6 +223,7 @@ impl<'a> GraphMapper<'a> {
         let mut dir_not_found = 0;
         let mut file_not_found = 0;
         let mut def_not_found = 0;
+        let mut import_not_found = 0;
 
         // Process directory relationships
         for dir_rel in &graph_data.directory_relationships {
@@ -307,8 +319,7 @@ impl<'a> GraphMapper<'a> {
                 continue;
             };
 
-            let Some(target_id) =
-                id_generator.get_imported_symbol_id(&file_rel.import_location)
+            let Some(target_id) = id_generator.get_imported_symbol_id(&file_rel.import_location)
             else {
                 import_not_found += 1;
                 tracing::warn!(
@@ -367,10 +378,11 @@ impl<'a> GraphMapper<'a> {
         }
 
         tracing::info!(
-            "Consolidated relationships: dir_not_found: {}, file_not_found: {}, def_not_found: {}",
+            "Consolidated relationships: dir_not_found: {}, file_not_found: {}, def_not_found: {}, import_not_found: {}",
             dir_not_found,
             file_not_found,
-            def_not_found
+            def_not_found,
+            import_not_found
         );
 
         Ok(relationships)

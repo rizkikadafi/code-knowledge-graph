@@ -1,10 +1,15 @@
 use crate::project::file_info::FileInfo;
 use anyhow::Result;
 use parser_core::{
-    parser::{detect_language_from_extension, GenericParser, LanguageParser, SupportedLanguage, ParseResult},
-    python::{analyzer::PythonAnalyzer, types::{PythonDefinitionInfo}, imports::PythonImportedSymbolInfo},
+    parser::{
+        GenericParser, LanguageParser, ParseResult, SupportedLanguage,
+        detect_language_from_extension,
+    },
+    python::{
+        analyzer::PythonAnalyzer, imports::PythonImportedSymbolInfo, types::PythonDefinitionInfo,
+    },
     ruby::{analyzer::RubyAnalyzer, definitions::RubyDefinitionInfo},
-    rules::{run_rules, MatchWithNodes, RuleManager},
+    rules::{MatchWithNodes, RuleManager, run_rules},
 };
 use std::time::{Duration, Instant};
 
@@ -107,7 +112,7 @@ impl<'a> FileProcessor<'a> {
                     analysis_time: Duration::from_millis(0),
                     rule_matches: 0,
                     definitions_count: 0,
-                    imported_symbols_count: 0
+                    imported_symbols_count: 0,
                 },
                 is_supported: false,
             });
@@ -136,7 +141,7 @@ impl<'a> FileProcessor<'a> {
         Ok(FileProcessingResult {
             file_path: self.path.clone(),
             language,
-            definitions: definitions,
+            definitions,
             imported_symbols: imports,
             stats: ProcessingStats {
                 total_time: start_time.elapsed(),
@@ -145,36 +150,44 @@ impl<'a> FileProcessor<'a> {
                 analysis_time,
                 rule_matches: matches_count,
                 definitions_count,
-                imported_symbols_count
+                imported_symbols_count,
             },
             is_supported: true,
         })
     }
 
-    fn parse_file(&self, language: SupportedLanguage) -> Result<ParseResult, anyhow::Error>  {
+    fn parse_file(&self, language: SupportedLanguage) -> Result<ParseResult, anyhow::Error> {
         let parser = GenericParser::default_for_language(language);
         parser
             .parse(self.content, Some(&self.path))
             .map_err(|e| anyhow::anyhow!("Failed to parse '{}': {}", self.path, e))
-     }
+    }
 
-    fn analyze_file(&self, language: SupportedLanguage, parse_result: &ParseResult, matches: &[MatchWithNodes]) -> Result<(Option<Definitions>, Option<ImportedSymbols>)> {
+    fn analyze_file(
+        &self,
+        language: SupportedLanguage,
+        parse_result: &ParseResult,
+        matches: &[MatchWithNodes],
+    ) -> Result<(Option<Definitions>, Option<ImportedSymbols>)> {
         match language {
             SupportedLanguage::Ruby => {
                 let analyzer = RubyAnalyzer::new();
-                let analysis_result = analyzer.analyze(&matches, &parse_result).map_err(|e| {
+                let analysis_result = analyzer.analyze(matches, parse_result).map_err(|e| {
                     anyhow::anyhow!("Failed to analyze Ruby file '{}': {}", self.path, e)
                 })?;
                 Ok((Some(Definitions::Ruby(analysis_result.definitions)), None))
             }
             SupportedLanguage::Python => {
                 let analyzer = PythonAnalyzer::new();
-                let analysis_result = analyzer.analyze(&matches, &parse_result).map_err(|e| {
+                let analysis_result = analyzer.analyze(matches, parse_result).map_err(|e| {
                     anyhow::anyhow!("Failed to analyze Python file '{}': {}", self.path, e)
                 })?;
-                Ok((Some(Definitions::Python(analysis_result.definitions)), Some(ImportedSymbols::Python(analysis_result.imports))))
+                Ok((
+                    Some(Definitions::Python(analysis_result.definitions)),
+                    Some(ImportedSymbols::Python(analysis_result.imports)),
+                ))
             }
-            _ => Ok((None, None))
+            _ => Ok((None, None)),
         }
     }
 }
@@ -274,7 +287,7 @@ pub struct ProcessingStats {
     /// Number of definitions extracted
     pub definitions_count: usize,
     /// Number of imported symbols extracted
-    pub imported_symbols_count: usize
+    pub imported_symbols_count: usize,
 }
 
 /// Process a file from its content with pre-computed file info

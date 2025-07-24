@@ -106,7 +106,12 @@ impl<'a> SchemaManager<'a> {
     /// Check if the schema already exists by looking for key tables
     fn schema_exists(&self) -> Result<bool, DatabaseError> {
         let connection = self.get_connection();
-        let required_tables = vec!["DirectoryNode", "FileNode", "DefinitionNode", "ImportedSymbolNode"];
+        let required_tables = vec![
+            "DirectoryNode",
+            "FileNode",
+            "DefinitionNode",
+            "ImportedSymbolNode",
+        ];
 
         for table in required_tables {
             if !connection.table_exists(table)? {
@@ -345,11 +350,11 @@ impl<'a> SchemaManager<'a> {
             columns: vec![ColumnDefinition {
                 name: "type".to_string(),
                 data_type: KuzuDataType::UInt8,
-                is_primary_key: false
+                is_primary_key: false,
             }],
             from_to_pairs: Some(vec![
                 ("FileNode".to_string(), "DefinitionNode".to_string()),
-                ("FileNode".to_string(), "ImportedSymbolNode".to_string())
+                ("FileNode".to_string(), "ImportedSymbolNode".to_string()),
             ]),
         };
 
@@ -520,7 +525,7 @@ impl<'a> SchemaManager<'a> {
             ("DirectoryNode", "directories.parquet"),
             ("FileNode", "files.parquet"),
             ("DefinitionNode", "definitions.parquet"),
-            ("ImportedSymbolNode", "imported_symbols.parquet")
+            ("ImportedSymbolNode", "imported_symbols.parquet"),
         ];
 
         for (table_name, file_name) in node_files {
@@ -587,7 +592,8 @@ impl<'a> SchemaManager<'a> {
         }
 
         // Import file-to-definition relationships
-        let file_to_def_file = std::path::Path::new(parquet_dir).join("file_to_definition_relationships.parquet");
+        let file_to_def_file =
+            std::path::Path::new(parquet_dir).join("file_to_definition_relationships.parquet");
         if file_to_def_file.exists() {
             match transaction_conn.copy_relationships_from_parquet(
                 "FILE_RELATIONSHIPS",
@@ -595,9 +601,9 @@ impl<'a> SchemaManager<'a> {
                 Some("FileNode"),
                 Some("DefinitionNode"),
             ) {
-                Ok(_) => info!(
-                    "Successfully imported FILE_RELATIONSHIPS (FileNode -> DefinitionNode)"
-                ),
+                Ok(_) => {
+                    info!("Successfully imported FILE_RELATIONSHIPS (FileNode -> DefinitionNode)")
+                }
                 Err(e) => warn!(
                     "Failed to import FileNode->DefinitionNode relationships: {}",
                     e
@@ -606,7 +612,8 @@ impl<'a> SchemaManager<'a> {
         }
 
         // Import file-to-imported-symbol relationships
-        let file_to_imported_symbol_file = std::path::Path::new(parquet_dir).join("file_to_imported_symbol_relationships.parquet");
+        let file_to_imported_symbol_file =
+            std::path::Path::new(parquet_dir).join("file_to_imported_symbol_relationships.parquet");
         if file_to_imported_symbol_file.exists() {
             match transaction_conn.copy_relationships_from_parquet(
                 "FILE_RELATIONSHIPS",
@@ -625,14 +632,12 @@ impl<'a> SchemaManager<'a> {
         }
 
         // Import other relationship files with specific from/to types
-        let other_rel_files = vec![
-            (
-                "DEFINITION_RELATIONSHIPS",
-                "definition_relationships.parquet",
-                Some("DefinitionNode"),
-                Some("DefinitionNode"),
-            ),
-        ];
+        let other_rel_files = vec![(
+            "DEFINITION_RELATIONSHIPS",
+            "definition_relationships.parquet",
+            Some("DefinitionNode"),
+            Some("DefinitionNode"),
+        )];
 
         for (table_name, file_name, from_table, to_table) in other_rel_files {
             let file_path = std::path::Path::new(parquet_dir).join(file_name);

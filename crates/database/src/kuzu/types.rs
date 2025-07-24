@@ -1,4 +1,4 @@
-use kuzu::{Value, LogicalType};
+use kuzu::{LogicalType, Value};
 use thiserror::Error;
 
 #[derive(Error, Debug)]
@@ -54,7 +54,7 @@ pub enum KuzuNodeType {
     DirectoryNode,
     FileNode,
     DefinitionNode,
-    ImportedSymbolNode
+    ImportedSymbolNode,
 }
 
 impl KuzuNodeType {
@@ -216,25 +216,19 @@ impl ImportedSymbolNodeFromKuzu {
                             }
                         }
                     }
-                    "name" | "alias" => {
-                        match prop_value {
-                            Value::String(s) => {
-                                match prop_name.as_str() {
-                                    "name" => node.name = Some(s.to_string()),
-                                    "alias" => node.alias = Some(s.to_string()),
-                                    _ => (),
-                                }
-                            }
-                            Value::Null(LogicalType::String) => {
-                                match prop_name.as_str() {
-                                    "name" => node.name = None,
-                                    "alias" => node.alias = None,
-                                    _ => (),
-                                }
-                            }
+                    "name" | "alias" => match prop_value {
+                        Value::String(s) => match prop_name.as_str() {
+                            "name" => node.name = Some(s.to_string()),
+                            "alias" => node.alias = Some(s.to_string()),
                             _ => (),
-                        }
-                    }
+                        },
+                        Value::Null(LogicalType::String) => match prop_name.as_str() {
+                            "name" => node.name = None,
+                            "alias" => node.alias = None,
+                            _ => (),
+                        },
+                        _ => (),
+                    },
                     "start_byte" | "end_byte" => {
                         if let Value::Int64(i) = prop_value {
                             match prop_name.as_str() {
@@ -244,9 +238,10 @@ impl ImportedSymbolNodeFromKuzu {
                             }
                         }
                     }
-                    "line_number" => {
+                    "line_number" | "primary_line_number" => {
                         if let Value::Int32(i) = prop_value {
                             match prop_name.as_str() {
+                                "line_number" => node.line_number = *i,
                                 "primary_line_number" => node.line_number = *i,
                                 _ => (),
                             }

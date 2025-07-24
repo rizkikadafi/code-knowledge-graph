@@ -158,7 +158,9 @@ impl QueryBuilder {
             RelationshipType::DirContainsDir | RelationshipType::DirContainsFile => {
                 ("DIRECTORY_RELATIONSHIPS", relationship_type.as_str())
             }
-            RelationshipType::FileDefines | RelationshipType::FileImports => ("FILE_RELATIONSHIPS", relationship_type.as_str()),
+            RelationshipType::FileDefines | RelationshipType::FileImports => {
+                ("FILE_RELATIONSHIPS", relationship_type.as_str())
+            }
             _ => {
                 // All other types are definition relationships
                 ("DEFINITION_RELATIONSHIPS", relationship_type.as_str())
@@ -184,7 +186,7 @@ impl QueryBuilder {
             KuzuNodeType::DirectoryNode => ("DIRECTORY_RELATIONSHIPS", node_type.as_str()),
             KuzuNodeType::FileNode => ("FILE_RELATIONSHIPS", node_type.as_str()),
             KuzuNodeType::DefinitionNode => ("DEFINITION_RELATIONSHIPS", node_type.as_str()),
-            KuzuNodeType::ImportedSymbolNode => todo!()
+            KuzuNodeType::ImportedSymbolNode => todo!(),
         };
         (
             QueryNoop::No,

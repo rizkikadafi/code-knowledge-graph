@@ -1,10 +1,10 @@
 use database::graph::RelationshipType;
 use parser_core::{
     definitions::DefinitionTypeInfo,
-    python::types::{PythonDefinitionType, PythonFqn},
+    imports::ImportTypeInfo,
     python::imports::PythonImportType,
+    python::types::{PythonDefinitionType, PythonFqn},
     ruby::{fqn::RubyFqn, types::RubyDefinitionType},
-    imports::ImportTypeInfo
 };
 use serde::{Deserialize, Serialize};
 
@@ -190,7 +190,7 @@ impl ImportedSymbolNode {
             import_type,
             import_path,
             identifier,
-            location
+            location,
         }
     }
 }
