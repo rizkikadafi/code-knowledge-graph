@@ -173,6 +173,9 @@ impl KotlinAnalyzer {
             (DefinitionType::Kotlin(Function), DefinitionType::Kotlin(Class)) => {
                 Some(RelationshipType::MethodToClass)
             }
+            (DefinitionType::Kotlin(Function), DefinitionType::Kotlin(Interface)) => {
+                Some(RelationshipType::MethodToInterface)
+            }
             // Lambda relationships
             (DefinitionType::Kotlin(Lambda), DefinitionType::Kotlin(Lambda)) => {
                 Some(RelationshipType::LambdaToLambda)
@@ -185,6 +188,9 @@ impl KotlinAnalyzer {
             }
             (DefinitionType::Kotlin(Lambda), DefinitionType::Kotlin(Property)) => {
                 Some(RelationshipType::LambdaToProperty)
+            }
+            (DefinitionType::Kotlin(Lambda), DefinitionType::Kotlin(Interface)) => {
+                Some(RelationshipType::LambdaToInterface)
             }
             _ => None,
         }
