@@ -46,15 +46,19 @@ impl PythonAnalyzer {
                             DefinitionType::Python(definition.definition_type),
                             location,
                         );
+
+                        if self.is_top_level_definition(&fqn) {
+                            file_definition_relationships.push(FileDefinitionRelationship {
+                                file_path: relative_file_path.to_string(),
+                                definition_fqn: fqn_string.clone(),
+                                relationship_type: RelationshipType::FileDefines,
+                            });
+                        }
+
                         definition_map.insert(
                             (fqn_string.clone(), relative_file_path.to_string()),
                             (definition_node, FqnType::Python(fqn)),
                         );
-                        file_definition_relationships.push(FileDefinitionRelationship {
-                            file_path: relative_file_path.to_string(),
-                            definition_fqn: fqn_string,
-                            relationship_type: RelationshipType::FileDefines,
-                        });
                     }
                 }
             }
@@ -265,5 +269,9 @@ impl PythonAnalyzer {
             }
             _ => None, // Unknown or unsupported relationship
         }
+    }
+
+    fn is_top_level_definition(&self, fqn: &PythonFqn) -> bool {
+        fqn.len() == 1
     }
 }
