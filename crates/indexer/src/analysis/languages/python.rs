@@ -10,7 +10,7 @@ use parser_core::python::{
 };
 use std::collections::HashMap;
 
-/// Handles Python-specific analysis operations
+// Handles Python-specific analysis operations
 pub struct PythonAnalyzer;
 
 impl Default for PythonAnalyzer {

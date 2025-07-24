@@ -17,8 +17,12 @@ pub struct GraphData {
     pub file_nodes: Vec<FileNode>,
     /// Definition nodes to be written to definitions.parquet  
     pub definition_nodes: Vec<DefinitionNode>,
+    /// Imported symbol nodes to be written to imported_symbols.parquet
+    pub imported_symbol_nodes: Vec<ImportedSymbolNode>,
     /// Directory relationships to be written to directory_relationships.parquet
     pub directory_relationships: Vec<DirectoryRelationship>,
+    /// File-to-imported-symbol relationships to be written to file_imported_symbol_relationships.parquet
+    pub file_imported_symbol_relationships: Vec<FileImportedSymbolRelationship>,
     /// File-to-definition relationships to be written to file_definition_relationships.parquet
     pub file_definition_relationships: Vec<FileDefinitionRelationship>,
     /// Definition-to-definition relationships to be written to definition_relationships.parquet
