@@ -336,21 +336,22 @@ impl<'a> SchemaManager<'a> {
             ]),
         };
 
-        // File relationships (FILE_DEFINES)
+        // File relationships (FILE_DEFINES + FILE_IMPORTS)
         // Note: Kuzu automatically handles FROM-TO connections, we only need custom properties
         let file_relationships = RelationshipTable {
             name: "FILE_RELATIONSHIPS".to_string(),
-            from_table: Some("FileNode".to_string()),
-            to_table: Some("DefinitionNode".to_string()),
+            from_table: None,
+            to_table: None, // Polymorphic: can be a DefinitionNode or ImportedSymbolNode
             columns: vec![ColumnDefinition {
                 name: "type".to_string(),
                 data_type: KuzuDataType::UInt8,
-                is_primary_key: false,
+                is_primary_key: false
             }],
-            from_to_pairs: None,
+            from_to_pairs: Some(vec![
+                ("FileNode".to_string(), "DefinitionNode".to_string()),
+                ("FileNode".to_string(), "ImportedSymbolNode".to_string())
+            ]),
         };
-
-        // TODO: Handle file-to-imported-symbol relationships
 
         // Definition relationships (all MODULE_TO_*, CLASS_TO_*, METHOD_*)
         // Note: Kuzu automatically handles FROM-TO connections, we only need custom properties
@@ -585,14 +586,46 @@ impl<'a> SchemaManager<'a> {
             }
         }
 
-        // Import other relationship files with specific from/to types
-        let other_rel_files = vec![
-            (
+        // Import file-to-definition relationships
+        let file_to_def_file = std::path::Path::new(parquet_dir).join("file_to_definition_relationships.parquet");
+        if file_to_def_file.exists() {
+            match transaction_conn.copy_relationships_from_parquet(
                 "FILE_RELATIONSHIPS",
-                "file_relationships.parquet",
+                file_to_def_file.to_str().unwrap(),
                 Some("FileNode"),
                 Some("DefinitionNode"),
-            ),
+            ) {
+                Ok(_) => info!(
+                    "Successfully imported FILE_RELATIONSHIPS (FileNode -> DefinitionNode)"
+                ),
+                Err(e) => warn!(
+                    "Failed to import FileNode->DefinitionNode relationships: {}",
+                    e
+                ),
+            }
+        }
+
+        // Import file-to-imported-symbol relationships
+        let file_to_imported_symbol_file = std::path::Path::new(parquet_dir).join("file_to_imported_symbol_relationships.parquet");
+        if file_to_imported_symbol_file.exists() {
+            match transaction_conn.copy_relationships_from_parquet(
+                "FILE_RELATIONSHIPS",
+                file_to_imported_symbol_file.to_str().unwrap(),
+                Some("FileNode"),
+                Some("ImportedSymbolNode"),
+            ) {
+                Ok(_) => info!(
+                    "Successfully imported FILE_RELATIONSHIPS (FileNode -> ImportedSymbolNode)"
+                ),
+                Err(e) => warn!(
+                    "Failed to import FileNode->ImportedSymbolNode relationships: {}",
+                    e
+                ),
+            }
+        }
+
+        // Import other relationship files with specific from/to types
+        let other_rel_files = vec![
             (
                 "DEFINITION_RELATIONSHIPS",
                 "definition_relationships.parquet",
@@ -600,7 +633,6 @@ impl<'a> SchemaManager<'a> {
                 Some("DefinitionNode"),
             ),
         ];
-        // TODO: Handle file-to-imported-symbol relationships
 
         for (table_name, file_name, from_table, to_table) in other_rel_files {
             let file_path = std::path::Path::new(parquet_dir).join(file_name);
@@ -620,8 +652,8 @@ impl<'a> SchemaManager<'a> {
                     }
                 }
             } else {
-                // FILE_RELATIONSHIPS and DEFINITION_RELATIONSHIPS are optional
-                // They won't exist when there are no definitions found during indexing, e.g due to an unimplemented language or when re-indexing
+                // DEFINITION_RELATIONSHIPS is optional
+                // Won't exist when there are no definitions found during indexing, e.g due to an unimplemented language or when re-indexing
                 info!(
                     "Relationship file not found: {}, skipping import",
                     file_path.display()
