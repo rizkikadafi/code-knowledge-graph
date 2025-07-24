@@ -96,7 +96,6 @@ impl WriterService {
         let mut graph_mapper =
             GraphMapper::new(graph_data, node_id_generator, &mut relationship_mapping);
         let relationships = graph_mapper.map_graph_data()?;
-        // TODO: Update map_graph_data to handle imported symbol relationships
 
         // Write node tables with integer IDs
         if !graph_data.directory_nodes.is_empty() {
@@ -198,19 +197,31 @@ impl WriterService {
 
         // Write file-to-definition relationships (FILE_DEFINES)
         if !relationships.file_to_definition.is_empty() {
-            let file_path = self.output_directory.join("file_relationships.parquet");
+            let file_path = self.output_directory.join("file_to_definition_relationships.parquet");
             let record_count = relationships.file_to_definition.len();
             self.write_consolidated_relationships(&file_path, &relationships.file_to_definition)?;
 
             files_written.push(WrittenFile {
                 file_path: file_path.clone(),
-                file_type: "file_relationships".to_string(),
+                file_type: "file_to_definition_relationships".to_string(),
                 record_count,
                 file_size_bytes: self.get_file_size(&file_path)?,
             });
         }
 
-        // TODO: Write file-to-imported-symbol relationships (FILE_IMPORTS)
+        // Write file-to-imported-symbol relationships (FILE_IMPORTS)
+        if !relationships.file_to_imported_symbol.is_empty() {
+            let file_path = self.output_directory.join("file_to_imported_symbol_relationships.parquet");
+            let record_count = relationships.file_to_imported_symbol.len();
+            self.write_consolidated_relationships(&file_path, &relationships.file_to_imported_symbol)?;
+
+            files_written.push(WrittenFile {
+                file_path: file_path.clone(),
+                file_type: "file_to_imported_symbol_relationships".to_string(),
+                record_count,
+                file_size_bytes: self.get_file_size(&file_path)?,
+            });
+        }
 
         // Write definition relationships (all MODULE_TO_*, CLASS_TO_*, METHOD_*)
         if !relationships.definition_to_definition.is_empty() {

@@ -264,7 +264,6 @@ impl<'a> GraphMapper<'a> {
         }
 
         // Process file-definition relationships
-        // For each relationship, we need to find the definition's primary location to get the correct ID
         for file_rel in &graph_data.file_definition_relationships {
             let Some(source_id) = id_generator.get_file_id(&file_rel.file_path) else {
                 file_not_found += 1;
@@ -290,6 +289,39 @@ impl<'a> GraphMapper<'a> {
 
             relationships
                 .file_to_definition
+                .push(ConsolidatedRelationship {
+                    source_id: Some(source_id),
+                    target_id: Some(target_id),
+                    relationship_type,
+                });
+        }
+
+        // Process file-imported-symbol relationships
+        for file_rel in &graph_data.file_imported_symbol_relationships {
+            let Some(source_id) = id_generator.get_file_id(&file_rel.file_path) else {
+                file_not_found += 1;
+                tracing::warn!(
+                    "(FILE_IMPORTS) Source file ID not found: File({})",
+                    file_rel.file_path
+                );
+                continue;
+            };
+
+            let Some(target_id) =
+                id_generator.get_imported_symbol_id(&file_rel.import_location)
+            else {
+                import_not_found += 1;
+                tracing::warn!(
+                    "(FILE_IMPORTS) Target imported symbol ID not found: Location({:?}) File({})",
+                    file_rel.import_location,
+                    file_rel.file_path,
+                );
+                continue;
+            };
+            let relationship_type = relationship_mapping.get_type_id(file_rel.relationship_type);
+
+            relationships
+                .file_to_imported_symbol
                 .push(ConsolidatedRelationship {
                     source_id: Some(source_id),
                     target_id: Some(target_id),
