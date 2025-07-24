@@ -170,26 +170,18 @@ build:darwin-x86_64:
 
 build:windows-x86_64:
   tags:
-    - saas-windows-medium-amd64
-  stage: deploy
-  needs:
-    - frontend-build
-    - cargo-update
+    - saas-linux-large-amd64
+  image: rust:1.88.0-trixie
+  stage: build
+  needs: []
   before_script:
-    - '.\scripts\windows-prepare.ps1 ${KUZU_VERSION}'
-    - Remove-Item -Path Cargo.lock -ErrorAction SilentlyContinue
-    - Move-Item -Path Cargo.lock.new -Destination Cargo.lock
+    - apt update && apt install -y cmake ninja-build g++-mingw-w64-x86-64 gcc-mingw-w64-x86-64
   script:
-    - cargo build --release --bin gkg --locked
-    - Copy-Item -Path C:\install\libkuzu\*.dll -Destination target\release\
-    - tar -czvf gkg-windows-x86_64.tar.gz -C target/release gkg.exe *.dll
-  artifacts:
-    paths:
-      - ./gkg-windows-x86_64.tar.gz
-    expire_in: 7 days
+    - rustup target add x86_64-pc-windows-gnu
+    - CMAKE_TOOLCHAIN_FILE="$(pwd)/scripts/no-sections.cmake" cargo build --release --bin gkg --target x86_64-pc-windows-gnu
+    - tar -czvf gkg-windows-x86_64.tar.gz -C target/x86_64-pc-windows-gnu/release gkg.exe
   rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-  timeout: 2h
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
 
 publish-release::manual:
   image: registry.gitlab.com/gitlab-org/editor-extensions/build-images/node-codesign:22.14.0
