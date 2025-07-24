@@ -17,7 +17,7 @@ use database::kuzu::types::{
 use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
 use kuzu::{Database, SystemConfig};
 use std::fs;
-use std::path::{Path};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -559,7 +559,8 @@ fn setup_end_to_end_kuzu(repo: &LocalGitRepository) -> Arc<KuzuDatabase> {
     let workspace_path = repo.workspace_path.to_str().unwrap();
 
     // Create a gitalisk repository wrapper
-    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), workspace_path.to_string());
+    let gitalisk_repo =
+        CoreGitaliskRepository::new(repo_path.to_string(), workspace_path.to_string());
 
     // Create our RepositoryIndexer wrapper
     let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path.to_string());
@@ -615,7 +616,8 @@ fn test_new_indexer_with_gitalisk_file_source() {
     let repo_path = repo.path.to_str().unwrap();
     let workspace_path = repo.workspace_path.to_str().unwrap();
 
-    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), workspace_path.to_string());
+    let gitalisk_repo =
+        CoreGitaliskRepository::new(repo_path.to_string(), workspace_path.to_string());
 
     let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path.to_string());
     let file_source = GitaliskFileSource::new(gitalisk_repo);
@@ -687,7 +689,8 @@ fn test_full_indexing_pipeline() {
     let workspace_path = repo.workspace_path.to_str().unwrap();
 
     // Create a gitalisk repository wrapper
-    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), workspace_path.to_string());
+    let gitalisk_repo =
+        CoreGitaliskRepository::new(repo_path.to_string(), workspace_path.to_string());
 
     // Create our RepositoryIndexer wrapper
     let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path.to_string());
@@ -848,7 +851,8 @@ fn test_inheritance_relationships() {
     let workspace_path = repo.workspace_path.to_str().unwrap();
 
     // Create a gitalisk repository wrapper
-    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), workspace_path.to_string());
+    let gitalisk_repo =
+        CoreGitaliskRepository::new(repo_path.to_string(), workspace_path.to_string());
 
     // Create our RepositoryIndexer wrapper
     let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path.to_string());
@@ -1161,7 +1165,8 @@ fn test_detailed_data_inspection() {
     let workspace_path = repo.workspace_path.to_str().unwrap();
 
     // Create a gitalisk repository wrapper
-    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), workspace_path.to_string());
+    let gitalisk_repo =
+        CoreGitaliskRepository::new(repo_path.to_string(), workspace_path.to_string());
 
     // Create our RepositoryIndexer wrapper
     let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path.to_string());
@@ -1342,7 +1347,8 @@ fn test_parquet_file_structure() {
     let workspace_path = repo.workspace_path.to_str().unwrap();
 
     // Create a gitalisk repository wrapper
-    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), workspace_path.to_string());
+    let gitalisk_repo =
+        CoreGitaliskRepository::new(repo_path.to_string(), workspace_path.to_string());
 
     // Create our RepositoryIndexer wrapper
     let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path.to_string());
@@ -1569,11 +1575,10 @@ async fn make_comprehensive_file_changes(repo: &mut LocalGitRepository) -> Vec<(
     // 3. Create a utility file
     {
         println!("  Creating utility file");
-        repo.fs
-            .create_directory("app/utils")
-            .create_file(
-                "app/utils/string_utils.rb",
-                Some(r#"module StringUtils
+        repo.fs.create_directory("app/utils").create_file(
+            "app/utils/string_utils.rb",
+            Some(
+                r#"module StringUtils
   def self.sanitize(str)
     str.strip.downcase
   end
@@ -1581,8 +1586,9 @@ async fn make_comprehensive_file_changes(repo: &mut LocalGitRepository) -> Vec<(
   def self.titleize(str)
     str.split(' ').map(&:capitalize).join(' ')
   end
-end"#),
-            );
+end"#,
+            ),
+        );
         changes_made.push((
             "CREATE_FILE".to_string(),
             "app/utils/string_utils.rb".to_string(),
@@ -1618,7 +1624,7 @@ end"#),
             .create_directory("app/auth")
             .move_to("lib/authentication/providers.rb", "app/auth/providers.rb")
             .move_to("lib/authentication/tokens.rb", "app/auth/tokens.rb");
-        
+
         changes_made.push((
             "MOVE_FILE".to_string(),
             "lib/authentication/providers.rb -> app/auth/providers.rb".to_string(),

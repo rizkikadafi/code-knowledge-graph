@@ -446,48 +446,41 @@ mod tests {
     use crate::database::node_database_service::NodeDatabaseService;
     use crate::execution::config::IndexingConfigBuilder;
     use event_bus::{EventBus, GkgEvent, ProjectIndexingEvent, WorkspaceIndexingEvent};
+    use gitalisk_core::repository::testing::local::LocalGitRepository;
     use kuzu::{Database, SystemConfig};
     use std::sync::Arc;
     use tempfile::TempDir;
     use tokio_util::sync::CancellationToken;
     use workspace_manager::Status;
-    use gitalisk_core::repository::testing::local::LocalGitRepository;
-
-    fn create_test_workspace_manager() -> (Arc<WorkspaceManager>, TempDir) {
-        let temp_dir = TempDir::new().unwrap();
-        let workspace_manager =
-            Arc::new(WorkspaceManager::new_with_directory(temp_dir.path().to_path_buf()).unwrap());
-        (workspace_manager, temp_dir)
-    }
 
     fn create_test_git_repo() -> LocalGitRepository {
         // Copy fixture files from the existing fixtures directory
         let fixtures_path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("fixtures/test-repo");
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join("fixtures/test-repo");
         let mut repo = LocalGitRepository::new(None);
         repo.copy_dir(fixtures_path.as_path());
         repo.add_all().commit("Initial commit");
         repo
     }
 
-    fn create_test_workspace() -> (Arc<WorkspaceManager>, Vec<LocalGitRepository>) {
-        let (workspace_manager, temp_dir) = create_test_workspace_manager();
-
-        let workspace_path = temp_dir.path().join("test_workspace");
-        std::fs::create_dir_all(&workspace_path).unwrap();
-        let repos = vec![create_test_git_repo(), create_test_git_repo()];
-        (workspace_manager, repos)
+    fn create_test_workspace_manager() -> (Arc<WorkspaceManager>, PathBuf, TempDir) {
+        let temp_dir = TempDir::new().unwrap();
+        let workspace_path = temp_dir.path().to_path_buf();
+        (
+            Arc::new(WorkspaceManager::new_with_directory(workspace_path.clone()).unwrap()),
+            workspace_path,
+            temp_dir,
+        )
     }
 
     fn create_test_workspace_with_projects(
         project_count: usize,
-    ) -> (Arc<WorkspaceManager>, Vec<LocalGitRepository>) {
-        let (workspace_manager, temp_dir) = create_test_workspace_manager();
-
+    ) -> (Vec<LocalGitRepository>, Option<PathBuf>) {
+        let temp_dir = TempDir::new().unwrap();
         let workspace_path = temp_dir.path().join("test_workspace");
         std::fs::create_dir_all(&workspace_path).unwrap();
         let mut repos = Vec::new();
@@ -496,20 +489,24 @@ mod tests {
             let target_path = workspace_path.join(&repo_name);
             let temp_repo = create_test_git_repo();
             std::fs::rename(&temp_repo.path, &target_path).unwrap();
-            // Create a new repo instance with the correct path
             let mut repo = LocalGitRepository::new(None);
             repo.path = target_path;
             repos.push(repo);
         }
-        (workspace_manager, repos)
+        if project_count > 0 {
+            let first_repo = repos.first().unwrap();
+            let workspace_path = first_repo.workspace_path.clone();
+            (repos, Some(workspace_path))
+        } else {
+            (repos, None)
+        }
     }
 
     #[tokio::test]
     async fn test_run_workspace_indexing_empty_workspace() {
-        let (workspace_manager, repos) = create_test_workspace_with_projects(2);
+        let (workspace_manager, workspace_path, _temp_dir) = create_test_workspace_manager();
         let event_bus = Arc::new(EventBus::new());
         let database = Arc::new(KuzuDatabase::new());
-
         let mut execution = IndexingExecutor::new(
             database,
             workspace_manager,
@@ -517,746 +514,753 @@ mod tests {
             IndexingConfigBuilder::build(4),
         );
 
-        for repo in &repos {
-            println!("repo: {:?}", repo.path);
-        }
-
-        // let empty_workspace = temp_dir.path().join("empty_workspace");
-        // std::fs::create_dir_all(&empty_workspace).unwrap();
-
-        // let result = execution.execute_workspace_indexing(empty_workspace, None);
-
-        // assert!(result.is_ok());
+        let result = execution.execute_workspace_indexing(workspace_path, None);
+        assert!(result.is_ok());
     }
 
-    // #[tokio::test]
-    // async fn test_run_workspace_indexing_successful() {
-    //     let (workspace_manager, repos) = create_test_workspace_with_projects(1);
-    //     let event_bus = Arc::new(EventBus::new());
-    //     let database = Arc::new(KuzuDatabase::new());
-    //     let mut execution = IndexingExecutor::new(
-    //         database,
-    //         Arc::clone(&workspace_manager),
-    //         Arc::clone(&event_bus),
-    //         IndexingConfigBuilder::build(4),
-    //     );
-
-    //     let mut event_receiver = event_bus.subscribe();
-
-    //     // workspace_manager
-    //     //     .register_workspace_folder(&workspace_path)
-    //     //     .unwrap();
-
-    //     // // Use canonicalized path since workspace manager stores canonicalized paths
-    //     // let canonical_workspace_path = workspace_path.canonicalize().unwrap();
-    //     // let result = execution.execute_workspace_indexing(canonical_workspace_path.clone(), None);
-
-    //     // assert!(result.is_ok());
-
-    //     // let mut events = Vec::new();
-    //     // while let Ok(event) = event_receiver.try_recv() {
-    //     //     events.push(event);
-    //     // }
-
-    //     // assert!(!events.is_empty(), "Should have received events");
-
-    //     // let completed_event = events.iter().find(|event| {
-    //     //     matches!(
-    //     //         event,
-    //     //         GkgEvent::WorkspaceIndexing(WorkspaceIndexingEvent::Completed(_))
-    //     //     )
-    //     // });
-
-    //     // assert!(
-    //     //     completed_event.is_some(),
-    //     //     "Should have received WorkspaceIndexingCompleted event"
-    //     // );
-
-    //     // if let Some(GkgEvent::WorkspaceIndexing(WorkspaceIndexingEvent::Completed(completed))) =
-    //     //     completed_event
-    //     // {
-    //     //     let expected_path = canonical_workspace_path.to_string_lossy().to_string();
-    //     //     assert_eq!(
-    //     //         completed.workspace_folder_info.workspace_folder_path,
-    //     //         expected_path
-    //     //     );
-    //     //     assert!(completed.completed_at <= chrono::Utc::now());
-    //     // }
-    // }
-
-    // #[tokio::test]
-    // async fn test_run_workspace_indexing_with_projects_events() {
-    //     let (workspace_manager, _temp_dir, workspace_path) = create_test_workspace_with_projects(2);
-    //     let event_bus = Arc::new(EventBus::new());
-    //     let database = Arc::new(KuzuDatabase::new());
-    //     let mut execution = IndexingExecutor::new(
-    //         database,
-    //         Arc::clone(&workspace_manager),
-    //         Arc::clone(&event_bus),
-    //         IndexingConfigBuilder::build(4),
-    //     );
-
-    //     let mut event_receiver = event_bus.subscribe();
-
-    //     workspace_manager
-    //         .register_workspace_folder(&workspace_path)
-    //         .unwrap();
-
-    //     let canonical_workspace_path = workspace_path.canonicalize().unwrap();
-    //     let canonical_workspace_path_str = canonical_workspace_path.to_string_lossy().to_string();
-
-    //     let discovered_projects =
-    //         workspace_manager.list_projects_in_workspace(&canonical_workspace_path_str);
-
-    //     let result = execution.execute_workspace_indexing(canonical_workspace_path, None);
-    //     assert!(result.is_ok());
-
-    //     let mut events = Vec::new();
-    //     while let Ok(event) = event_receiver.try_recv() {
-    //         events.push(event);
-    //     }
-
-    //     if discovered_projects.is_empty() {
-    //         assert_eq!(events.len(), 1);
-    //         assert!(matches!(
-    //             events[0],
-    //             GkgEvent::WorkspaceIndexing(WorkspaceIndexingEvent::Completed(_))
-    //         ));
-    //     } else {
-    //         assert!(!events.is_empty(), "Should have received events");
-
-    //         assert!(matches!(
-    //             events[0],
-    //             GkgEvent::WorkspaceIndexing(WorkspaceIndexingEvent::Started(_))
-    //         ));
-
-    //         assert!(matches!(
-    //             events.last().unwrap(),
-    //             GkgEvent::WorkspaceIndexing(WorkspaceIndexingEvent::Completed(_))
-    //         ));
-
-    //         let project_started_count = events
-    //             .iter()
-    //             .filter(|e| {
-    //                 matches!(
-    //                     e,
-    //                     GkgEvent::ProjectIndexing(ProjectIndexingEvent::Started(_))
-    //                 )
-    //             })
-    //             .count();
-
-    //         let project_completed_count = events
-    //             .iter()
-    //             .filter(|e| {
-    //                 matches!(
-    //                     e,
-    //                     GkgEvent::ProjectIndexing(ProjectIndexingEvent::Completed(_))
-    //                 )
-    //             })
-    //             .count();
-
-    //         assert_eq!(project_started_count, discovered_projects.len());
-    //         assert_eq!(project_completed_count, discovered_projects.len());
-    //     }
-    // }
-
-    // #[tokio::test]
-    // async fn test_run_project_indexing_successful() {
-    //     let (workspace_manager, _temp_dir, workspace_path) = create_test_workspace_with_projects(1);
-    //     let event_bus = Arc::new(EventBus::new());
-    //     let database = Arc::new(KuzuDatabase::new());
-    //     let mut execution = IndexingExecutor::new(
-    //         database,
-    //         Arc::clone(&workspace_manager),
-    //         Arc::clone(&event_bus),
-    //         IndexingConfigBuilder::build(4),
-    //     );
-
-    //     let mut event_receiver = event_bus.subscribe();
-
-    //     workspace_manager
-    //         .register_workspace_folder(&workspace_path)
-    //         .unwrap();
-
-    //     let workspace_str = workspace_path.to_string_lossy().to_string();
-    //     let discovered_projects = workspace_manager.list_projects_in_workspace(&workspace_str);
-
-    //     if discovered_projects.is_empty() {
-    //         let result =
-    //             execution.execute_project_indexing(&workspace_str, "nonexistent_project", None);
-    //         assert!(result.is_err());
-    //         assert!(
-    //             result
-    //                 .unwrap_err()
-    //                 .to_string()
-    //                 .contains("Project not found")
-    //         );
-
-    //         let event = event_receiver.try_recv();
-
-    //         if let Ok(event) = event {
-    //             if let GkgEvent::ProjectIndexing(ProjectIndexingEvent::Failed(failed)) = event {
-    //                 assert_eq!(failed.project_info.project_path, "nonexistent_project");
-    //                 assert!(failed.error.contains("Project not found"));
-    //             } else {
-    //                 panic!("Expected ProjectIndexingFailed event, got: {event:?}");
-    //             }
-    //         }
-    //         return;
-    //     }
-
-    //     let project = &discovered_projects[0];
-    //     let result =
-    //         execution.execute_project_indexing(&workspace_str, &project.project_path, None);
-
-    //     assert!(result.is_ok());
-
-    //     let mut events = Vec::new();
-    //     while let Ok(event) = event_receiver.try_recv() {
-    //         events.push(event);
-    //     }
-
-    //     assert!(events.len() >= 2, "Should have received at least 2 events");
-
-    //     if let GkgEvent::ProjectIndexing(ProjectIndexingEvent::Started(started)) = &events[0] {
-    //         assert_eq!(started.project_info.project_path, project.project_path);
-    //     } else {
-    //         panic!("Expected ProjectIndexingStarted event as first event");
-    //     }
-
-    //     if let GkgEvent::ProjectIndexing(ProjectIndexingEvent::Completed(completed)) =
-    //         events.last().unwrap()
-    //     {
-    //         assert_eq!(completed.project_info.project_path, project.project_path);
-    //     } else {
-    //         panic!("Expected ProjectIndexingCompleted event as last event");
-    //     }
-    // }
-
-    // #[tokio::test]
-    // async fn test_run_project_indexing_project_not_found() {
-    //     let (workspace_manager, _temp_dir) = create_test_workspace_manager();
-    //     let event_bus = Arc::new(EventBus::new());
-    //     let database = Arc::new(KuzuDatabase::new());
-    //     let mut execution = IndexingExecutor::new(
-    //         database,
-    //         workspace_manager,
-    //         Arc::clone(&event_bus),
-    //         IndexingConfigBuilder::build(4),
-    //     );
-
-    //     let mut event_receiver = event_bus.subscribe();
-
-    //     let result = execution.execute_project_indexing(
-    //         "nonexistent_workspace",
-    //         "nonexistent_project",
-    //         None,
-    //     );
-
-    //     assert!(result.is_err());
-    //     assert!(
-    //         result
-    //             .unwrap_err()
-    //             .to_string()
-    //             .contains("Project not found")
-    //     );
-
-    //     // For a completely nonexistent workspace, no events are emitted
-    //     // because the error occurs before event emission in mark_project_status
-    //     let event = event_receiver.try_recv();
-    //     // This should fail to receive an event since no workspace exists
-    //     assert!(
-    //         event.is_err(),
-    //         "Should not have received any events for nonexistent workspace"
-    //     );
-    // }
-
-    // #[tokio::test]
-    // async fn test_workspace_indexing_event_sequence() {
-    //     let (workspace_manager, _temp_dir, workspace_path) = create_test_workspace_with_projects(2);
-    //     let event_bus = Arc::new(EventBus::new());
-    //     let database = Arc::new(KuzuDatabase::new());
-    //     let mut execution = IndexingExecutor::new(
-    //         database,
-    //         Arc::clone(&workspace_manager),
-    //         Arc::clone(&event_bus),
-    //         IndexingConfigBuilder::build(4),
-    //     );
-
-    //     let mut event_receiver = event_bus.subscribe();
-
-    //     workspace_manager
-    //         .register_workspace_folder(&workspace_path)
-    //         .unwrap();
-
-    //     let canonical_workspace_path = workspace_path.canonicalize().unwrap();
-    //     let canonical_workspace_path_str = canonical_workspace_path.to_string_lossy().to_string();
-
-    //     let discovered_projects =
-    //         workspace_manager.list_projects_in_workspace(&canonical_workspace_path_str);
-
-    //     let _result = execution.execute_workspace_indexing(canonical_workspace_path, None);
-
-    //     let mut events = Vec::new();
-    //     while let Ok(event) = event_receiver.try_recv() {
-    //         events.push(event);
-    //     }
-
-    //     if discovered_projects.is_empty() {
-    //         assert_eq!(events.len(), 1);
-    //         assert!(matches!(
-    //             events[0],
-    //             GkgEvent::WorkspaceIndexing(WorkspaceIndexingEvent::Completed(_))
-    //         ));
-    //     } else {
-    //         assert!(!events.is_empty());
-
-    //         let workspace_started_events = events
-    //             .iter()
-    //             .filter(|e| {
-    //                 matches!(
-    //                     e,
-    //                     GkgEvent::WorkspaceIndexing(WorkspaceIndexingEvent::Started(_))
-    //                 )
-    //             })
-    //             .count();
-    //         let workspace_completed_events = events
-    //             .iter()
-    //             .filter(|e| {
-    //                 matches!(
-    //                     e,
-    //                     GkgEvent::WorkspaceIndexing(WorkspaceIndexingEvent::Completed(_))
-    //                 )
-    //             })
-    //             .count();
-
-    //         assert_eq!(
-    //             workspace_started_events, 1,
-    //             "Should have exactly one workspace started event"
-    //         );
-    //         assert_eq!(
-    //             workspace_completed_events, 1,
-    //             "Should have exactly one workspace completed event"
-    //         );
-
-    //         let started_pos = events.iter().position(|e| {
-    //             matches!(
-    //                 e,
-    //                 GkgEvent::WorkspaceIndexing(WorkspaceIndexingEvent::Started(_))
-    //             )
-    //         });
-    //         let completed_pos = events.iter().position(|e| {
-    //             matches!(
-    //                 e,
-    //                 GkgEvent::WorkspaceIndexing(WorkspaceIndexingEvent::Completed(_))
-    //             )
-    //         });
-
-    //         if let (Some(started), Some(completed)) = (started_pos, completed_pos) {
-    //             assert!(
-    //                 started < completed,
-    //                 "Started event should come before completed event"
-    //             );
-    //         }
-    //     }
-    // }
-
-    // #[tokio::test]
-    // async fn test_run_workspace_indexing_cancellation_early() {
-    //     let (workspace_manager, _temp_dir, workspace_path) = create_test_workspace();
-    //     let event_bus = Arc::new(EventBus::new());
-    //     let database = Arc::new(KuzuDatabase::new());
-    //     let mut execution = IndexingExecutor::new(
-    //         database,
-    //         workspace_manager,
-    //         event_bus,
-    //         IndexingConfigBuilder::build(4),
-    //     );
-
-    //     let token = CancellationToken::new();
-    //     token.cancel();
-
-    //     let result = execution.execute_workspace_indexing(workspace_path, Some(token));
-
-    //     assert!(result.is_err());
-    //     assert!(
-    //         result
-    //             .unwrap_err()
-    //             .to_string()
-    //             .contains("Operation cancelled before starting")
-    //     );
-    // }
-
-    // #[tokio::test]
-    // async fn test_run_project_indexing_cancellation_early() {
-    //     let (workspace_manager, _temp_dir, _workspace_path) = create_test_workspace();
-    //     let event_bus = Arc::new(EventBus::new());
-    //     let database = Arc::new(KuzuDatabase::new());
-    //     let mut execution = IndexingExecutor::new(
-    //         database,
-    //         workspace_manager,
-    //         Arc::clone(&event_bus),
-    //         IndexingConfigBuilder::build(4),
-    //     );
-
-    //     let token = CancellationToken::new();
-    //     token.cancel();
-
-    //     let result =
-    //         execution.execute_project_indexing("some_workspace", "some_project", Some(token));
-
-    //     assert!(result.is_err());
-    //     assert!(
-    //         result
-    //             .unwrap_err()
-    //             .to_string()
-    //             .contains("Operation cancelled before starting")
-    //     );
-    // }
-
-    // #[tokio::test]
-    // async fn test_mark_status_invalid_workspace() {
-    //     let (workspace_manager, _temp_dir) = create_test_workspace_manager();
-    //     let event_bus = Arc::new(EventBus::new());
-    //     let database = Arc::new(KuzuDatabase::new());
-    //     let execution = IndexingExecutor::new(
-    //         database,
-    //         workspace_manager,
-    //         event_bus,
-    //         IndexingConfigBuilder::build(4),
-    //     );
-
-    //     let result = execution.mark_workspace_status("nonexistent", Status::Indexing);
-    //     assert!(result.is_err());
-
-    //     let result =
-    //         execution.mark_project_status("nonexistent", "nonexistent", Status::Indexing, None);
-    //     assert!(result.is_err());
-    // }
-
-    // #[tokio::test]
-    // async fn test_check_cancellation_not_cancelled() {
-    //     let (workspace_manager, _temp_dir) = create_test_workspace_manager();
-    //     let event_bus = Arc::new(EventBus::new());
-    //     let database = Arc::new(KuzuDatabase::new());
-    //     let execution = IndexingExecutor::new(
-    //         database,
-    //         workspace_manager,
-    //         event_bus,
-    //         IndexingConfigBuilder::build(4),
-    //     );
-
-    //     let token = CancellationToken::new();
-    //     let result = execution.check_cancellation(&Some(token), "test stage");
-    //     assert!(result.is_ok());
-
-    //     let result = execution.check_cancellation(&None, "test stage");
-    //     assert!(result.is_ok());
-    // }
-
-    // #[tokio::test]
-    // async fn test_check_cancellation_cancelled() {
-    //     let (workspace_manager, _temp_dir) = create_test_workspace_manager();
-    //     let event_bus = Arc::new(EventBus::new());
-    //     let database = Arc::new(KuzuDatabase::new());
-    //     let execution = IndexingExecutor::new(
-    //         database,
-    //         workspace_manager,
-    //         event_bus,
-    //         IndexingConfigBuilder::build(4),
-    //     );
-
-    //     let token = CancellationToken::new();
-    //     token.cancel();
-
-    //     let result = execution.check_cancellation(&Some(token), "test stage");
-    //     assert!(result.is_err());
-    //     assert!(
-    //         result
-    //             .unwrap_err()
-    //             .to_string()
-    //             .contains("Operation cancelled test stage")
-    //     );
-    // }
-
-    // fn check_db_def_count(database_path: &Path, expected_definition_count: u32) {
-    //     let database_instance = Database::new(database_path, SystemConfig::default())
-    //         .expect("Failed to create database");
-    //     let node_database_service = NodeDatabaseService::new(&database_instance);
-    //     match node_database_service.get_node_counts() {
-    //         Ok(node_counts) => {
-    //             assert_eq!(node_counts.definition_count, expected_definition_count);
-    //         }
-    //         Err(e) => {
-    //             println!("Error getting node counts: {e}");
-    //         }
-    //     }
-    // }
-
-    // #[tokio::test]
-    // async fn test_run_workspace_reindexing_comprehensive() {
-    //     let (workspace_manager, _temp_dir, workspace_path) = create_test_workspace_with_projects(3);
-    //     let event_bus = Arc::new(EventBus::new());
-    //     let database = Arc::new(KuzuDatabase::new());
-    //     let mut execution = IndexingExecutor::new(
-    //         database,
-    //         Arc::clone(&workspace_manager),
-    //         Arc::clone(&event_bus),
-    //         IndexingConfigBuilder::build(4),
-    //     );
-
-    //     // Register workspace and get canonical path
-    //     workspace_manager
-    //         .register_workspace_folder(&workspace_path)
-    //         .unwrap();
-    //     let canonical_workspace_path = workspace_path.canonicalize().unwrap();
-    //     let canonical_workspace_path_str = canonical_workspace_path.to_string_lossy().to_string();
-
-    //     // Get discovered projects
-    //     let discovered_projects =
-    //         workspace_manager.list_projects_in_workspace(&canonical_workspace_path_str);
-    //     assert!(
-    //         !discovered_projects.is_empty(),
-    //         "Should have discovered projects"
-    //     );
-
-    //     // FIRST: Perform initial workspace indexing to set up the database
-    //     let initial_indexing_result =
-    //         execution.execute_workspace_indexing(canonical_workspace_path.clone(), None);
-    //     assert!(
-    //         initial_indexing_result.is_ok(),
-    //         "Initial workspace indexing should succeed"
-    //     );
-
-    //     // Get discovered projects after initial indexing
-    //     let discovered_projects_after_initial_indexing =
-    //         workspace_manager.list_projects_in_workspace(&canonical_workspace_path_str);
-    //     assert!(
-    //         !discovered_projects_after_initial_indexing.is_empty(),
-    //         "Should have discovered projects after initial indexing"
-    //     );
-
-    //     // TODO: Actually verify the database has the correct data
-    //     // Get first database path
-    //     let database_path = discovered_projects_after_initial_indexing
-    //         .first()
-    //         .unwrap()
-    //         .database_path
-    //         .clone();
-    //     check_db_def_count(&database_path, 90);
-
-    //     // Clear any events from initial indexing and set up fresh event receiver
-    //     let mut event_receiver = event_bus.subscribe();
-
-    //     // Create file changes for different projects
-    //     let mut workspace_changes = Vec::new();
-
-    //     // Add changes for first project
-    //     if let Some(project) = discovered_projects.first() {
-    //         let project_path = std::path::Path::new(&project.project_path);
-    //         workspace_changes.push(project_path.join("main.rb"));
-    //         workspace_changes.push(project_path.join("new_file.rb"));
-    //     }
-
-    //     // Add changes for second project (if exists)
-    //     if discovered_projects.len() > 1 {
-    //         let project_path = std::path::Path::new(&discovered_projects[1].project_path);
-    //         workspace_changes.push(project_path.join("README.md"));
-    //     }
-
-    //     // Add a change outside any project (should be ignored)
-    //     workspace_changes.push(canonical_workspace_path.join("global_config.txt"));
-
-    //     // Execute workspace reindexing
-    //     let result = execution.execute_workspace_reindexing(
-    //         canonical_workspace_path.clone(),
-    //         workspace_changes.clone(),
-    //         None,
-    //     );
-
-    //     assert!(result.is_ok(), "Workspace reindexing should succeed");
-
-    //     check_db_def_count(&database_path, 90);
-
-    //     // Collect all events
-    //     let mut events = Vec::new();
-    //     while let Ok(event) = event_receiver.try_recv() {
-    //         events.push(event);
-    //     }
-
-    //     assert!(!events.is_empty(), "Should have received events");
-
-    //     // Verify workspace reindexing events
-    //     let workspace_started_events = events
-    //         .iter()
-    //         .filter(|e| {
-    //             matches!(
-    //                 e,
-    //                 GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Started(_))
-    //             )
-    //         })
-    //         .count();
-
-    //     let workspace_completed_events = events
-    //         .iter()
-    //         .filter(|e| {
-    //             matches!(
-    //                 e,
-    //                 GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Completed(_))
-    //             )
-    //         })
-    //         .count();
-
-    //     assert_eq!(
-    //         workspace_started_events, 1,
-    //         "Should have exactly one workspace reindexing started event"
-    //     );
-    //     assert_eq!(
-    //         workspace_completed_events, 1,
-    //         "Should have exactly one workspace reindexing completed event"
-    //     );
-
-    //     // Verify project reindexing events
-    //     let project_started_events = events
-    //         .iter()
-    //         .filter(|e| {
-    //             matches!(
-    //                 e,
-    //                 GkgEvent::ProjectReindexing(ProjectReindexingEvent::Started(_))
-    //             )
-    //         })
-    //         .count();
-
-    //     let project_completed_events = events
-    //         .iter()
-    //         .filter(|e| {
-    //             matches!(
-    //                 e,
-    //                 GkgEvent::ProjectReindexing(ProjectReindexingEvent::Completed(_))
-    //             )
-    //         })
-    //         .count();
-
-    //     // All projects get reindexed during workspace reindexing, regardless of changes
-    //     // This is the intended behavior - workspace reindexing processes all projects
-    //     assert_eq!(
-    //         project_started_events,
-    //         discovered_projects.len(),
-    //         "Should have project started events for all projects in workspace"
-    //     );
-    //     assert_eq!(
-    //         project_completed_events,
-    //         discovered_projects.len(),
-    //         "Should have project completed events for all projects in workspace"
-    //     );
-
-    //     // Verify event sequence
-    //     let started_pos = events.iter().position(|e| {
-    //         matches!(
-    //             e,
-    //             GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Started(_))
-    //         )
-    //     });
-    //     let completed_pos = events.iter().position(|e| {
-    //         matches!(
-    //             e,
-    //             GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Completed(_))
-    //         )
-    //     });
-
-    //     if let (Some(started), Some(completed)) = (started_pos, completed_pos) {
-    //         assert!(
-    //             started < completed,
-    //             "Workspace started event should come before completed event"
-    //         );
-    //     }
-
-    //     // Verify workspace reindexing started event details
-    //     if let Some(GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Started(started))) =
-    //         events.iter().find(|e| {
-    //             matches!(
-    //                 e,
-    //                 GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Started(_))
-    //             )
-    //         })
-    //     {
-    //         assert_eq!(
-    //             started.workspace_folder_info.workspace_folder_path,
-    //             canonical_workspace_path_str
-    //         );
-    //         assert_eq!(started.projects_to_process.len(), discovered_projects.len());
-    //         assert!(started.started_at <= chrono::Utc::now());
-    //     }
-
-    //     // Verify workspace reindexing completed event details
-    //     if let Some(GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Completed(completed))) =
-    //         events.iter().find(|e| {
-    //             matches!(
-    //                 e,
-    //                 GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Completed(_))
-    //             )
-    //         })
-    //     {
-    //         assert_eq!(
-    //             completed.workspace_folder_info.workspace_folder_path,
-    //             canonical_workspace_path_str
-    //         );
-    //         assert_eq!(completed.projects_indexed.len(), discovered_projects.len());
-    //         assert!(completed.completed_at <= chrono::Utc::now());
-    //     }
-
-    //     // Verify project reindexing event details
-    //     for event in events.iter() {
-    //         if let GkgEvent::ProjectReindexing(ProjectReindexingEvent::Started(started)) = event {
-    //             // Verify project info is correct
-    //             let project = discovered_projects
-    //                 .iter()
-    //                 .find(|p| p.project_path == started.project_info.project_path)
-    //                 .expect("Project should exist in discovered projects");
-
-    //             assert_eq!(started.project_info.project_path, project.project_path);
-    //             assert!(started.started_at <= chrono::Utc::now());
-    //         }
-
-    //         if let GkgEvent::ProjectReindexing(ProjectReindexingEvent::Completed(completed)) = event
-    //         {
-    //             // Verify project info is correct
-    //             let project = discovered_projects
-    //                 .iter()
-    //                 .find(|p| p.project_path == completed.project_info.project_path)
-    //                 .expect("Project should exist in discovered projects");
-
-    //             assert_eq!(completed.project_info.project_path, project.project_path);
-    //             assert!(completed.completed_at <= chrono::Utc::now());
-    //         }
-    //     }
-
-    //     // Verify no failed events
-    //     let failed_events = events
-    //         .iter()
-    //         .filter(|e| {
-    //             matches!(
-    //                 e,
-    //                 GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Failed(_))
-    //                     | GkgEvent::ProjectReindexing(ProjectReindexingEvent::Failed(_))
-    //             )
-    //         })
-    //         .count();
-
-    //     assert_eq!(failed_events, 0, "Should have no failed events");
-
-    //     // Verify project statuses after reindexing
-    //     for project in discovered_projects.iter() {
-    //         let project_info = workspace_manager
-    //             .get_project_info(&canonical_workspace_path_str, &project.project_path)
-    //             .expect("Project should exist");
-
-    //         // Projects should be marked as indexed after successful reindexing
-    //         assert_eq!(
-    //             project_info.status,
-    //             Status::Indexed,
-    //             "Project should be marked as indexed after successful reindexing"
-    //         );
-    //     }
-    // }
+    #[tokio::test]
+    async fn test_run_workspace_indexing_successful() {
+        let (_repos, workspace_path) = create_test_workspace_with_projects(1);
+        let event_bus = Arc::new(EventBus::new());
+        let database = Arc::new(KuzuDatabase::new());
+        let workspace_path = workspace_path.unwrap();
+        let workspace_manager =
+            Arc::new(WorkspaceManager::new_with_directory(workspace_path.clone()).unwrap());
+        let mut execution = IndexingExecutor::new(
+            database,
+            Arc::clone(&workspace_manager),
+            Arc::clone(&event_bus),
+            IndexingConfigBuilder::build(4),
+        );
+
+        let mut event_receiver = event_bus.subscribe();
+
+        workspace_manager
+            .register_workspace_folder(&workspace_path)
+            .unwrap();
+
+        // Use canonicalized path since workspace manager stores canonicalized paths
+        let canonical_workspace_path = workspace_path.canonicalize().unwrap();
+        let result = execution.execute_workspace_indexing(canonical_workspace_path.clone(), None);
+
+        assert!(result.is_ok());
+
+        let mut events = Vec::new();
+        while let Ok(event) = event_receiver.try_recv() {
+            events.push(event);
+        }
+
+        assert!(!events.is_empty(), "Should have received events");
+
+        let completed_event = events.iter().find(|event| {
+            matches!(
+                event,
+                GkgEvent::WorkspaceIndexing(WorkspaceIndexingEvent::Completed(_))
+            )
+        });
+
+        assert!(
+            completed_event.is_some(),
+            "Should have received WorkspaceIndexingCompleted event"
+        );
+
+        if let Some(GkgEvent::WorkspaceIndexing(WorkspaceIndexingEvent::Completed(completed))) =
+            completed_event
+        {
+            let expected_path = canonical_workspace_path.to_string_lossy().to_string();
+            assert_eq!(
+                completed.workspace_folder_info.workspace_folder_path,
+                expected_path
+            );
+            assert!(completed.completed_at <= chrono::Utc::now());
+        }
+    }
+
+    #[tokio::test]
+    async fn test_run_workspace_indexing_with_projects_events() {
+        let (_repos, workspace_path) = create_test_workspace_with_projects(2);
+        let event_bus = Arc::new(EventBus::new());
+        let database = Arc::new(KuzuDatabase::new());
+        let workspace_path = workspace_path.unwrap();
+        let workspace_manager =
+            Arc::new(WorkspaceManager::new_with_directory(workspace_path.clone()).unwrap());
+        let mut execution = IndexingExecutor::new(
+            database,
+            Arc::clone(&workspace_manager),
+            Arc::clone(&event_bus),
+            IndexingConfigBuilder::build(4),
+        );
+
+        let mut event_receiver = event_bus.subscribe();
+
+        workspace_manager
+            .register_workspace_folder(&workspace_path)
+            .unwrap();
+
+        let canonical_workspace_path = workspace_path.canonicalize().unwrap();
+        let canonical_workspace_path_str = canonical_workspace_path.to_string_lossy().to_string();
+
+        let discovered_projects =
+            workspace_manager.list_projects_in_workspace(&canonical_workspace_path_str);
+
+        let result = execution.execute_workspace_indexing(canonical_workspace_path, None);
+        assert!(result.is_ok());
+
+        let mut events = Vec::new();
+        while let Ok(event) = event_receiver.try_recv() {
+            events.push(event);
+        }
+
+        if discovered_projects.is_empty() {
+            assert_eq!(events.len(), 1);
+            assert!(matches!(
+                events[0],
+                GkgEvent::WorkspaceIndexing(WorkspaceIndexingEvent::Completed(_))
+            ));
+        } else {
+            assert!(!events.is_empty(), "Should have received events");
+
+            assert!(matches!(
+                events[0],
+                GkgEvent::WorkspaceIndexing(WorkspaceIndexingEvent::Started(_))
+            ));
+
+            assert!(matches!(
+                events.last().unwrap(),
+                GkgEvent::WorkspaceIndexing(WorkspaceIndexingEvent::Completed(_))
+            ));
+
+            let project_started_count = events
+                .iter()
+                .filter(|e| {
+                    matches!(
+                        e,
+                        GkgEvent::ProjectIndexing(ProjectIndexingEvent::Started(_))
+                    )
+                })
+                .count();
+
+            let project_completed_count = events
+                .iter()
+                .filter(|e| {
+                    matches!(
+                        e,
+                        GkgEvent::ProjectIndexing(ProjectIndexingEvent::Completed(_))
+                    )
+                })
+                .count();
+
+            assert_eq!(project_started_count, discovered_projects.len());
+            assert_eq!(project_completed_count, discovered_projects.len());
+        }
+    }
+
+    #[tokio::test]
+    async fn test_run_project_indexing_successful() {
+        let (_repos, workspace_path) = create_test_workspace_with_projects(1);
+        let event_bus = Arc::new(EventBus::new());
+        let database = Arc::new(KuzuDatabase::new());
+        let workspace_path = workspace_path.unwrap();
+        let workspace_manager =
+            Arc::new(WorkspaceManager::new_with_directory(workspace_path.clone()).unwrap());
+        let mut execution = IndexingExecutor::new(
+            database,
+            Arc::clone(&workspace_manager),
+            Arc::clone(&event_bus),
+            IndexingConfigBuilder::build(4),
+        );
+
+        let mut event_receiver = event_bus.subscribe();
+
+        workspace_manager
+            .register_workspace_folder(&workspace_path)
+            .unwrap();
+
+        let workspace_str = workspace_path.to_string_lossy().to_string();
+        let discovered_projects = workspace_manager.list_projects_in_workspace(&workspace_str);
+
+        if discovered_projects.is_empty() {
+            let result =
+                execution.execute_project_indexing(&workspace_str, "nonexistent_project", None);
+            assert!(result.is_err());
+            assert!(
+                result
+                    .unwrap_err()
+                    .to_string()
+                    .contains("Project not found")
+            );
+
+            let event = event_receiver.try_recv();
+
+            if let Ok(event) = event {
+                if let GkgEvent::ProjectIndexing(ProjectIndexingEvent::Failed(failed)) = event {
+                    assert_eq!(failed.project_info.project_path, "nonexistent_project");
+                    assert!(failed.error.contains("Project not found"));
+                } else {
+                    panic!("Expected ProjectIndexingFailed event, got: {event:?}");
+                }
+            }
+            return;
+        }
+
+        let project = &discovered_projects[0];
+        let result =
+            execution.execute_project_indexing(&workspace_str, &project.project_path, None);
+
+        assert!(result.is_ok());
+
+        let mut events = Vec::new();
+        while let Ok(event) = event_receiver.try_recv() {
+            events.push(event);
+        }
+
+        assert!(events.len() >= 2, "Should have received at least 2 events");
+
+        if let GkgEvent::ProjectIndexing(ProjectIndexingEvent::Started(started)) = &events[0] {
+            assert_eq!(started.project_info.project_path, project.project_path);
+        } else {
+            panic!("Expected ProjectIndexingStarted event as first event");
+        }
+
+        if let GkgEvent::ProjectIndexing(ProjectIndexingEvent::Completed(completed)) =
+            events.last().unwrap()
+        {
+            assert_eq!(completed.project_info.project_path, project.project_path);
+        } else {
+            panic!("Expected ProjectIndexingCompleted event as last event");
+        }
+    }
+
+    #[tokio::test]
+    async fn test_run_project_indexing_project_not_found() {
+        let (workspace_manager, _workspace_path, _temp_dir) = create_test_workspace_manager();
+        let event_bus = Arc::new(EventBus::new());
+        let database = Arc::new(KuzuDatabase::new());
+        let mut execution = IndexingExecutor::new(
+            database,
+            workspace_manager,
+            Arc::clone(&event_bus),
+            IndexingConfigBuilder::build(4),
+        );
+
+        let mut event_receiver = event_bus.subscribe();
+
+        let result = execution.execute_project_indexing(
+            "nonexistent_workspace",
+            "nonexistent_project",
+            None,
+        );
+
+        assert!(result.is_err());
+        assert!(
+            result
+                .unwrap_err()
+                .to_string()
+                .contains("Project not found")
+        );
+
+        // For a completely nonexistent workspace, no events are emitted
+        // because the error occurs before event emission in mark_project_status
+        let event = event_receiver.try_recv();
+        // This should fail to receive an event since no workspace exists
+        assert!(
+            event.is_err(),
+            "Should not have received any events for nonexistent workspace"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_workspace_indexing_event_sequence() {
+        let (_repos, workspace_path) = create_test_workspace_with_projects(2);
+        let workspace_path = workspace_path.unwrap();
+        let workspace_manager =
+            Arc::new(WorkspaceManager::new_with_directory(workspace_path.clone()).unwrap());
+        let event_bus = Arc::new(EventBus::new());
+        let database = Arc::new(KuzuDatabase::new());
+        let mut execution = IndexingExecutor::new(
+            database,
+            Arc::clone(&workspace_manager),
+            Arc::clone(&event_bus),
+            IndexingConfigBuilder::build(4),
+        );
+
+        let mut event_receiver = event_bus.subscribe();
+
+        workspace_manager
+            .register_workspace_folder(&workspace_path)
+            .unwrap();
+
+        let canonical_workspace_path = workspace_path.canonicalize().unwrap();
+        let canonical_workspace_path_str = canonical_workspace_path.to_string_lossy().to_string();
+
+        let discovered_projects =
+            workspace_manager.list_projects_in_workspace(&canonical_workspace_path_str);
+
+        let _result = execution.execute_workspace_indexing(canonical_workspace_path, None);
+
+        let mut events = Vec::new();
+        while let Ok(event) = event_receiver.try_recv() {
+            events.push(event);
+        }
+
+        if discovered_projects.is_empty() {
+            assert_eq!(events.len(), 1);
+            assert!(matches!(
+                events[0],
+                GkgEvent::WorkspaceIndexing(WorkspaceIndexingEvent::Completed(_))
+            ));
+        } else {
+            assert!(!events.is_empty());
+
+            let workspace_started_events = events
+                .iter()
+                .filter(|e| {
+                    matches!(
+                        e,
+                        GkgEvent::WorkspaceIndexing(WorkspaceIndexingEvent::Started(_))
+                    )
+                })
+                .count();
+            let workspace_completed_events = events
+                .iter()
+                .filter(|e| {
+                    matches!(
+                        e,
+                        GkgEvent::WorkspaceIndexing(WorkspaceIndexingEvent::Completed(_))
+                    )
+                })
+                .count();
+
+            assert_eq!(
+                workspace_started_events, 1,
+                "Should have exactly one workspace started event"
+            );
+            assert_eq!(
+                workspace_completed_events, 1,
+                "Should have exactly one workspace completed event"
+            );
+
+            let started_pos = events.iter().position(|e| {
+                matches!(
+                    e,
+                    GkgEvent::WorkspaceIndexing(WorkspaceIndexingEvent::Started(_))
+                )
+            });
+            let completed_pos = events.iter().position(|e| {
+                matches!(
+                    e,
+                    GkgEvent::WorkspaceIndexing(WorkspaceIndexingEvent::Completed(_))
+                )
+            });
+
+            if let (Some(started), Some(completed)) = (started_pos, completed_pos) {
+                assert!(
+                    started < completed,
+                    "Started event should come before completed event"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn test_run_workspace_indexing_cancellation_early() {
+        let (workspace_manager, workspace_path, _temp_dir) = create_test_workspace_manager();
+        let event_bus = Arc::new(EventBus::new());
+        let database = Arc::new(KuzuDatabase::new());
+        let mut execution = IndexingExecutor::new(
+            database,
+            workspace_manager,
+            event_bus,
+            IndexingConfigBuilder::build(4),
+        );
+
+        let token = CancellationToken::new();
+        token.cancel();
+
+        let result = execution.execute_workspace_indexing(workspace_path, Some(token));
+
+        assert!(result.is_err());
+        assert!(
+            result
+                .unwrap_err()
+                .to_string()
+                .contains("Operation cancelled before starting")
+        );
+    }
+
+    #[tokio::test]
+    async fn test_run_project_indexing_cancellation_early() {
+        let (workspace_manager, _workspace_path, _temp_dir) = create_test_workspace_manager();
+        let event_bus = Arc::new(EventBus::new());
+        let database = Arc::new(KuzuDatabase::new());
+        let mut execution = IndexingExecutor::new(
+            database,
+            workspace_manager,
+            Arc::clone(&event_bus),
+            IndexingConfigBuilder::build(4),
+        );
+
+        let token = CancellationToken::new();
+        token.cancel();
+
+        let result =
+            execution.execute_project_indexing("some_workspace", "some_project", Some(token));
+
+        assert!(result.is_err());
+        assert!(
+            result
+                .unwrap_err()
+                .to_string()
+                .contains("Operation cancelled before starting")
+        );
+    }
+
+    #[tokio::test]
+    async fn test_mark_status_invalid_workspace() {
+        let (workspace_manager, _workspace_path, _temp_dir) = create_test_workspace_manager();
+        let event_bus = Arc::new(EventBus::new());
+        let database = Arc::new(KuzuDatabase::new());
+        let execution = IndexingExecutor::new(
+            database,
+            workspace_manager,
+            event_bus,
+            IndexingConfigBuilder::build(4),
+        );
+
+        let result = execution.mark_workspace_status("nonexistent", Status::Indexing);
+        assert!(result.is_err());
+
+        let result =
+            execution.mark_project_status("nonexistent", "nonexistent", Status::Indexing, None);
+        assert!(result.is_err());
+    }
+
+    #[tokio::test]
+    async fn test_check_cancellation_not_cancelled() {
+        let (workspace_manager, _workspace_path, _temp_dir) = create_test_workspace_manager();
+        let event_bus = Arc::new(EventBus::new());
+        let database = Arc::new(KuzuDatabase::new());
+        let execution = IndexingExecutor::new(
+            database,
+            workspace_manager,
+            event_bus,
+            IndexingConfigBuilder::build(4),
+        );
+
+        let token = CancellationToken::new();
+        let result = execution.check_cancellation(&Some(token), "test stage");
+        assert!(result.is_ok());
+
+        let result = execution.check_cancellation(&None, "test stage");
+        assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_check_cancellation_cancelled() {
+        let (workspace_manager, _workspace_path, _temp_dir) = create_test_workspace_manager();
+        let event_bus = Arc::new(EventBus::new());
+        let database = Arc::new(KuzuDatabase::new());
+        let execution = IndexingExecutor::new(
+            database,
+            workspace_manager,
+            event_bus,
+            IndexingConfigBuilder::build(4),
+        );
+
+        let token = CancellationToken::new();
+        token.cancel();
+
+        let result = execution.check_cancellation(&Some(token), "test stage");
+        assert!(result.is_err());
+        assert!(
+            result
+                .unwrap_err()
+                .to_string()
+                .contains("Operation cancelled test stage")
+        );
+    }
+
+    fn check_db_def_count(database_path: &Path, expected_definition_count: u32) {
+        let database_instance = Database::new(database_path, SystemConfig::default())
+            .expect("Failed to create database");
+        let node_database_service = NodeDatabaseService::new(&database_instance);
+        match node_database_service.get_node_counts() {
+            Ok(node_counts) => {
+                assert_eq!(node_counts.definition_count, expected_definition_count);
+            }
+            Err(e) => {
+                println!("Error getting node counts: {e}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn test_run_workspace_reindexing_comprehensive() {
+        let (_repos, workspace_path) = create_test_workspace_with_projects(3);
+        let workspace_path = workspace_path.unwrap();
+        let workspace_manager =
+            Arc::new(WorkspaceManager::new_with_directory(workspace_path.clone()).unwrap());
+        let event_bus = Arc::new(EventBus::new());
+        let database = Arc::new(KuzuDatabase::new());
+        let mut execution = IndexingExecutor::new(
+            database,
+            Arc::clone(&workspace_manager),
+            Arc::clone(&event_bus),
+            IndexingConfigBuilder::build(4),
+        );
+
+        // Register workspace and get canonical path
+        workspace_manager
+            .register_workspace_folder(&workspace_path)
+            .unwrap();
+        let canonical_workspace_path = workspace_path.canonicalize().unwrap();
+        let canonical_workspace_path_str = canonical_workspace_path.to_string_lossy().to_string();
+
+        // Get discovered projects
+        let discovered_projects =
+            workspace_manager.list_projects_in_workspace(&canonical_workspace_path_str);
+        assert!(
+            !discovered_projects.is_empty(),
+            "Should have discovered projects"
+        );
+
+        // FIRST: Perform initial workspace indexing to set up the database
+        let initial_indexing_result =
+            execution.execute_workspace_indexing(canonical_workspace_path.clone(), None);
+        assert!(
+            initial_indexing_result.is_ok(),
+            "Initial workspace indexing should succeed"
+        );
+
+        // Get discovered projects after initial indexing
+        let discovered_projects_after_initial_indexing =
+            workspace_manager.list_projects_in_workspace(&canonical_workspace_path_str);
+        assert!(
+            !discovered_projects_after_initial_indexing.is_empty(),
+            "Should have discovered projects after initial indexing"
+        );
+
+        // TODO: Actually verify the database has the correct data
+        // Get first database path
+        let database_path = discovered_projects_after_initial_indexing
+            .first()
+            .unwrap()
+            .database_path
+            .clone();
+        check_db_def_count(&database_path, 90);
+
+        // Clear any events from initial indexing and set up fresh event receiver
+        let mut event_receiver = event_bus.subscribe();
+
+        // Create file changes for different projects
+        let mut workspace_changes = Vec::new();
+
+        // Add changes for first project
+        if let Some(project) = discovered_projects.first() {
+            let project_path = std::path::Path::new(&project.project_path);
+            workspace_changes.push(project_path.join("main.rb"));
+            workspace_changes.push(project_path.join("new_file.rb"));
+        }
+
+        // Add changes for second project (if exists)
+        if discovered_projects.len() > 1 {
+            let project_path = std::path::Path::new(&discovered_projects[1].project_path);
+            workspace_changes.push(project_path.join("README.md"));
+        }
+
+        // Add a change outside any project (should be ignored)
+        workspace_changes.push(canonical_workspace_path.join("global_config.txt"));
+
+        // Execute workspace reindexing
+        let result = execution.execute_workspace_reindexing(
+            canonical_workspace_path.clone(),
+            workspace_changes.clone(),
+            None,
+        );
+
+        assert!(result.is_ok(), "Workspace reindexing should succeed");
+
+        check_db_def_count(&database_path, 90);
+
+        // Collect all events
+        let mut events = Vec::new();
+        while let Ok(event) = event_receiver.try_recv() {
+            events.push(event);
+        }
+
+        assert!(!events.is_empty(), "Should have received events");
+
+        // Verify workspace reindexing events
+        let workspace_started_events = events
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Started(_))
+                )
+            })
+            .count();
+
+        let workspace_completed_events = events
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Completed(_))
+                )
+            })
+            .count();
+
+        assert_eq!(
+            workspace_started_events, 1,
+            "Should have exactly one workspace reindexing started event"
+        );
+        assert_eq!(
+            workspace_completed_events, 1,
+            "Should have exactly one workspace reindexing completed event"
+        );
+
+        // Verify project reindexing events
+        let project_started_events = events
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    GkgEvent::ProjectReindexing(ProjectReindexingEvent::Started(_))
+                )
+            })
+            .count();
+
+        let project_completed_events = events
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    GkgEvent::ProjectReindexing(ProjectReindexingEvent::Completed(_))
+                )
+            })
+            .count();
+
+        // All projects get reindexed during workspace reindexing, regardless of changes
+        // This is the intended behavior - workspace reindexing processes all projects
+        assert_eq!(
+            project_started_events,
+            discovered_projects.len(),
+            "Should have project started events for all projects in workspace"
+        );
+        assert_eq!(
+            project_completed_events,
+            discovered_projects.len(),
+            "Should have project completed events for all projects in workspace"
+        );
+
+        // Verify event sequence
+        let started_pos = events.iter().position(|e| {
+            matches!(
+                e,
+                GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Started(_))
+            )
+        });
+        let completed_pos = events.iter().position(|e| {
+            matches!(
+                e,
+                GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Completed(_))
+            )
+        });
+
+        if let (Some(started), Some(completed)) = (started_pos, completed_pos) {
+            assert!(
+                started < completed,
+                "Workspace started event should come before completed event"
+            );
+        }
+
+        // Verify workspace reindexing started event details
+        if let Some(GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Started(started))) =
+            events.iter().find(|e| {
+                matches!(
+                    e,
+                    GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Started(_))
+                )
+            })
+        {
+            assert_eq!(
+                started.workspace_folder_info.workspace_folder_path,
+                canonical_workspace_path_str
+            );
+            assert_eq!(started.projects_to_process.len(), discovered_projects.len());
+            assert!(started.started_at <= chrono::Utc::now());
+        }
+
+        // Verify workspace reindexing completed event details
+        if let Some(GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Completed(completed))) =
+            events.iter().find(|e| {
+                matches!(
+                    e,
+                    GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Completed(_))
+                )
+            })
+        {
+            assert_eq!(
+                completed.workspace_folder_info.workspace_folder_path,
+                canonical_workspace_path_str
+            );
+            assert_eq!(completed.projects_indexed.len(), discovered_projects.len());
+            assert!(completed.completed_at <= chrono::Utc::now());
+        }
+
+        // Verify project reindexing event details
+        for event in events.iter() {
+            if let GkgEvent::ProjectReindexing(ProjectReindexingEvent::Started(started)) = event {
+                // Verify project info is correct
+                let project = discovered_projects
+                    .iter()
+                    .find(|p| p.project_path == started.project_info.project_path)
+                    .expect("Project should exist in discovered projects");
+
+                assert_eq!(started.project_info.project_path, project.project_path);
+                assert!(started.started_at <= chrono::Utc::now());
+            }
+
+            if let GkgEvent::ProjectReindexing(ProjectReindexingEvent::Completed(completed)) = event
+            {
+                // Verify project info is correct
+                let project = discovered_projects
+                    .iter()
+                    .find(|p| p.project_path == completed.project_info.project_path)
+                    .expect("Project should exist in discovered projects");
+
+                assert_eq!(completed.project_info.project_path, project.project_path);
+                assert!(completed.completed_at <= chrono::Utc::now());
+            }
+        }
+
+        // Verify no failed events
+        let failed_events = events
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    GkgEvent::WorkspaceReindexing(WorkspaceReindexingEvent::Failed(_))
+                        | GkgEvent::ProjectReindexing(ProjectReindexingEvent::Failed(_))
+                )
+            })
+            .count();
+
+        assert_eq!(failed_events, 0, "Should have no failed events");
+
+        // Verify project statuses after reindexing
+        for project in discovered_projects.iter() {
+            let project_info = workspace_manager
+                .get_project_info(&canonical_workspace_path_str, &project.project_path)
+                .expect("Project should exist");
+
+            // Projects should be marked as indexed after successful reindexing
+            assert_eq!(
+                project_info.status,
+                Status::Indexed,
+                "Project should be marked as indexed after successful reindexing"
+            );
+        }
+    }
 }
