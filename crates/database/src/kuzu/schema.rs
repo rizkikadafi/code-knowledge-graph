@@ -106,7 +106,7 @@ impl<'a> SchemaManager<'a> {
     /// Check if the schema already exists by looking for key tables
     fn schema_exists(&self) -> Result<bool, DatabaseError> {
         let connection = self.get_connection();
-        let required_tables = vec!["DirectoryNode", "FileNode", "DefinitionNode"];
+        let required_tables = vec!["DirectoryNode", "FileNode", "DefinitionNode", "ImportedSymbolNode"];
 
         for table in required_tables {
             if !connection.table_exists(table)? {
@@ -197,8 +197,7 @@ impl<'a> SchemaManager<'a> {
             primary_key: "id".to_string(),
         };
 
-        // Definition nodes (one row per unique FQN)
-        // Uses primary location for core data, multiple locations handled separately
+        // Definition nodes
         let definition_table = NodeTable {
             name: "DefinitionNode".to_string(),
             columns: vec![
@@ -251,10 +250,64 @@ impl<'a> SchemaManager<'a> {
             primary_key: "id".to_string(),
         };
 
+        // Imported symbol nodes
+        let imported_symbol_table = NodeTable {
+            name: "ImportedSymbolNode".to_string(),
+            columns: vec![
+                ColumnDefinition {
+                    name: "id".to_string(),
+                    data_type: KuzuDataType::UInt32,
+                    is_primary_key: true,
+                },
+                ColumnDefinition {
+                    name: "import_type".to_string(),
+                    data_type: KuzuDataType::String,
+                    is_primary_key: false,
+                },
+                ColumnDefinition {
+                    name: "import_path".to_string(),
+                    data_type: KuzuDataType::String,
+                    is_primary_key: false,
+                },
+                ColumnDefinition {
+                    name: "name".to_string(),
+                    data_type: KuzuDataType::String,
+                    is_primary_key: false,
+                },
+                ColumnDefinition {
+                    name: "alias".to_string(),
+                    data_type: KuzuDataType::String,
+                    is_primary_key: false,
+                },
+                ColumnDefinition {
+                    name: "file_path".to_string(),
+                    data_type: KuzuDataType::String,
+                    is_primary_key: false,
+                },
+                ColumnDefinition {
+                    name: "start_byte".to_string(),
+                    data_type: KuzuDataType::Int64,
+                    is_primary_key: false,
+                },
+                ColumnDefinition {
+                    name: "end_byte".to_string(),
+                    data_type: KuzuDataType::Int64,
+                    is_primary_key: false,
+                },
+                ColumnDefinition {
+                    name: "line_number".to_string(),
+                    data_type: KuzuDataType::Int32,
+                    is_primary_key: false,
+                },
+            ],
+            primary_key: "id".to_string(),
+        };
+
         // Create the tables
         self.create_node_table(transaction_conn, &directory_table)?;
         self.create_node_table(transaction_conn, &file_table)?;
         self.create_node_table(transaction_conn, &definition_table)?;
+        self.create_node_table(transaction_conn, &imported_symbol_table)?;
 
         Ok(())
     }
@@ -296,6 +349,8 @@ impl<'a> SchemaManager<'a> {
             }],
             from_to_pairs: None,
         };
+
+        // TODO: Handle file-to-imported-symbol relationships
 
         // Definition relationships (all MODULE_TO_*, CLASS_TO_*, METHOD_*)
         // Note: Kuzu automatically handles FROM-TO connections, we only need custom properties
@@ -464,6 +519,7 @@ impl<'a> SchemaManager<'a> {
             ("DirectoryNode", "directories.parquet"),
             ("FileNode", "files.parquet"),
             ("DefinitionNode", "definitions.parquet"),
+            ("ImportedSymbolNode", "imported_symbols.parquet")
         ];
 
         for (table_name, file_name) in node_files {
@@ -544,6 +600,7 @@ impl<'a> SchemaManager<'a> {
                 Some("DefinitionNode"),
             ),
         ];
+        // TODO: Handle file-to-imported-symbol relationships
 
         for (table_name, file_name, from_table, to_table) in other_rel_files {
             let file_path = std::path::Path::new(parquet_dir).join(file_name);
