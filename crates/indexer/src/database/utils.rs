@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::analysis::types::GraphData;
+use crate::analysis::types::{GraphData, ImportedSymbolLocation};
 use database::graph::RelationshipType;
 use database::graph::RelationshipTypeMapping;
 
@@ -18,6 +18,7 @@ pub struct ConsolidatedRelationships {
     pub directory_to_directory: Vec<ConsolidatedRelationship>,
     pub directory_to_file: Vec<ConsolidatedRelationship>,
     pub file_to_definition: Vec<ConsolidatedRelationship>,
+    pub file_to_imported_symbol: Vec<ConsolidatedRelationship>,
     pub definition_to_definition: Vec<ConsolidatedRelationship>,
 }
 
@@ -28,12 +29,15 @@ pub struct NodeIdGenerator {
     directory_ids: HashMap<String, u32>,
     /// File path to ID mapping
     file_ids: HashMap<String, u32>,
-    /// Definition FQN to ID mapping (TODO: add file path)
+    /// Definition FQN to ID mapping
     definition_ids: HashMap<(String, String), u32>,
+    /// Imported symbol location to ID mapping
+    imported_symbol_ids: HashMap<(String, i64, i64), u32>,
     /// Next available IDs for each type
     pub next_directory_id: u32,
     pub next_file_id: u32,
     pub next_definition_id: u32,
+    pub next_imported_symbol_id: u32,
 }
 
 impl Default for NodeIdGenerator {
@@ -48,9 +52,11 @@ impl NodeIdGenerator {
             directory_ids: HashMap::new(),
             file_ids: HashMap::new(),
             definition_ids: HashMap::new(),
+            imported_symbol_ids: HashMap::new(),
             next_directory_id: 1,
             next_file_id: 1,
             next_definition_id: 1,
+            next_imported_symbol_id: 1
         }
     }
 
@@ -59,6 +65,7 @@ impl NodeIdGenerator {
         self.directory_ids.clear();
         self.file_ids.clear();
         self.definition_ids.clear();
+        self.imported_symbol_ids.clear();
     }
 
     pub fn get_or_assign_directory_id(&mut self, path: &str) -> u32 {
@@ -98,6 +105,22 @@ impl NodeIdGenerator {
         id
     }
 
+    pub fn get_or_assign_imported_symbol_id(&mut self, location: &ImportedSymbolLocation) -> u32 {
+        if let Some(&id) = self
+            .imported_symbol_ids
+            .get(&(location.file_path.to_string(), location.start_byte, location.end_byte))
+        {
+            return id;
+        }
+
+        let id = self.next_imported_symbol_id;
+        self.imported_symbol_ids
+            .insert((location.file_path.to_string(), location.start_byte, location.end_byte), id);
+        self.next_imported_symbol_id += 1;
+
+        id
+    }
+
     pub fn get_directory_id(&self, path: &str) -> Option<u32> {
         self.directory_ids.get(path).copied()
     }
@@ -109,6 +132,12 @@ impl NodeIdGenerator {
     pub fn get_definition_id(&self, fqn: &str, file_path: &str) -> Option<u32> {
         self.definition_ids
             .get(&(fqn.to_string(), file_path.to_string()))
+            .copied()
+    }
+
+    pub fn get_imported_symbol_id(&self, location: &ImportedSymbolLocation) -> Option<u32> {
+        self.imported_symbol_ids
+            .get(&(location.file_path.clone(), location.start_byte, location.end_byte))
             .copied()
     }
 }
@@ -151,6 +180,12 @@ impl<'a> GraphMapper<'a> {
         for def_node in &self.graph_data.definition_nodes {
             self.node_id_generator
                 .get_or_assign_definition_id(&def_node.fqn, &def_node.location.file_path);
+        }
+
+        // Assign imported symbol IDs
+        for imported_symbol_node in &self.graph_data.imported_symbol_nodes {
+            self.node_id_generator
+                .get_or_assign_imported_symbol_id(&imported_symbol_node.location);
         }
     }
 
