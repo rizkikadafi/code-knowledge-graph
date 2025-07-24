@@ -16,40 +16,17 @@ use database::kuzu::types::{
 };
 use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
 use kuzu::{Database, SystemConfig};
-use miette::Result;
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::{Path};
 use std::sync::Arc;
+use std::time::Duration;
 
+use gitalisk_core::repository::testing::local::LocalGitRepository;
 use tempfile::TempDir;
 use watchexec::Watchexec;
 use watchexec_events::{Event, Priority};
 
-fn init_test_workspace_with_repo(workspace_path: &Path, repo_name: &str) -> PathBuf {
-    let repo_path = workspace_path.join(repo_name);
-
-    // Initialize a new git repo
-    fs::create_dir_all(&repo_path).unwrap();
-    Command::new("git")
-        .args(["init"])
-        .current_dir(&repo_path)
-        .output()
-        .unwrap();
-
-    // Configure git author for this repository
-    Command::new("git")
-        .args(["config", "--local", "user.name", "test-gl-user"])
-        .current_dir(&repo_path)
-        .output()
-        .unwrap();
-
-    Command::new("git")
-        .args(["config", "--local", "user.email", "test-gl-user@gitlab.com"])
-        .current_dir(&repo_path)
-        .output()
-        .unwrap();
-
+fn init_test_workspace_with_repo() -> LocalGitRepository {
     // Copy fixture files from the existing fixtures directory
     let fixtures_path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
@@ -58,54 +35,29 @@ fn init_test_workspace_with_repo(workspace_path: &Path, repo_name: &str) -> Path
         .unwrap()
         .join("fixtures/test-repo");
 
-    println!("fixtures_path: {fixtures_path:?}");
-
-    copy_dir_all(&fixtures_path, &repo_path).expect("Failed to copy fixture files");
-
-    // Run git add .
-    Command::new("git")
-        .args(["add", "."])
-        .current_dir(&repo_path)
-        .output()
-        .unwrap();
-
-    // Run git commit
-    Command::new("git")
-        .args(["commit", "-m", "Initial commit"])
-        .current_dir(&repo_path)
-        .output()
-        .unwrap();
-
-    repo_path
+    let mut repo = LocalGitRepository::new(Some(Duration::from_millis(100)));
+    repo.copy_dir(&fixtures_path);
+    repo.add_all().commit("Initial commit");
+    repo
 }
 
-pub async fn modify_test_repo(
-    workspace_path: &Path,
-    repo_name: &str,
-) -> Result<(), std::io::Error> {
-    let repo_path = workspace_path.join(repo_name);
-
+pub fn modify_test_repo(repo: &mut LocalGitRepository) {
     // 1. Modify existing file - add whitespace and a new method
-    let base_model_path = repo_path.join("app/models/base_model.rb");
-    let content = tokio::fs::read_to_string(&base_model_path).await?;
-
-    // Insert the new method after the existing class methods (after self.create)
-    let modified_content = content.replace(
-        "  def self.create(attributes)\n    instance = new(attributes)\n    instance.save\n    instance\n  end",
-        "  def self.create(attributes)\n    instance = new(attributes)\n    instance.save\n    instance\n  end\n\n  def self.find_by_attributes(attrs)\n    where(attrs)\n  end"
-    );
-
-    // Add some whitespace at the top
-    let modified_content = format!("\n\n{modified_content}");
-    tokio::fs::write(&base_model_path, modified_content).await?;
-
-    // Simulate some processing time
-    tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
+    repo.fs
+        // First add whitespace at the top
+        .prefix_file_content("app/models/base_model.rb", "\n\n")
+        // Then add the new method after the existing self.create method
+        .replace_file_content(
+            "app/models/base_model.rb",
+            "  def self.create(attributes)\n    instance = new(attributes)\n    instance.save\n    instance\n  end",
+            "  def self.create(attributes)\n    instance = new(attributes)\n    instance.save\n    instance\n  end\n\n  def self.find_by_attributes(attrs)\n    where(attrs)\n  end"
+        );
 
     // 2. Add a new utility file
-    let utils_path = repo_path.join("app/utils/string_utils.rb");
-    tokio::fs::create_dir_all(utils_path.parent().unwrap()).await?;
-    let utils_content = r#"module StringUtils
+    repo.fs.create_directory("app/utils").create_file(
+        "app/utils/string_utils.rb",
+        Some(
+            r#"module StringUtils
   def self.sanitize(str)
     str.strip.downcase
   end
@@ -113,26 +65,24 @@ pub async fn modify_test_repo(
   def self.titleize(str)
     str.split(' ').map(&:capitalize).join(' ')
   end
-end"#;
-    tokio::fs::write(utils_path, utils_content).await?;
-
-    // Simulate some processing time
-    tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
+end"#,
+        ),
+    );
 
     // 3. Modify another existing file to use the new utils
-    let user_model_path = repo_path.join("app/models/user_model.rb");
-    let user_content = tokio::fs::read_to_string(&user_model_path).await?;
-    let modified_user_content = format!(
-        "require_relative '../utils/string_utils'\n\n{user_content}\n  # Add name formatting\n  def format_name\n    StringUtils.titleize(name)\n  end"
-    );
-    tokio::fs::write(user_model_path, modified_user_content).await?;
+    repo.fs
+        .prefix_file_content(
+            "app/models/user_model.rb",
+            "require_relative '../utils/string_utils'\n\n",
+        )
+        .append_file_content(
+            "app/models/user_model.rb",
+            "\n  # Add name formatting\n  def format_name\n    StringUtils.titleize(name)\n  end",
+        );
 
-    // Simulate some processing time
-    tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
-
-    //4. Delete a method
-    let base_model_content = tokio::fs::read_to_string(&base_model_path).await?;
-    let modified_base_model = base_model_content.replace(
+    // 4. Delete a method from base_model.rb
+    repo.fs.replace_file_content(
+        "app/models/base_model.rb",
         r#"  def to_h
     instance_variables.each_with_object({}) do |var, hash|
       key = var.to_s.delete('@').to_sym
@@ -143,35 +93,6 @@ end"#;
 "#,
         "",
     );
-    tokio::fs::write(&base_model_path, modified_base_model).await?;
-
-    Ok(())
-}
-
-/// Helper function to create a temporary git repository by copying existing fixture files
-fn create_test_repository() -> TempDir {
-    let temp_dir = TempDir::new().expect("Failed to create temp directory");
-    let repo_path = temp_dir.path();
-
-    // Create .git directory to make it look like a git repo
-    fs::create_dir_all(repo_path.join(".git")).expect("Failed to create .git directory");
-    fs::write(
-        repo_path.join(".git/config"),
-        "[core]\n    repositoryformatversion = 0\n",
-    )
-    .expect("Failed to write git config");
-
-    // Copy fixture files from the existing fixtures directory
-    let fixtures_path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("fixtures/test-repo");
-
-    copy_dir_all(&fixtures_path, repo_path).expect("Failed to copy fixture files");
-
-    temp_dir
 }
 
 /// Helper function to create a temporary non-git repository by copying existing fixture files
@@ -214,7 +135,7 @@ fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
 }
 
 async fn simulate_debounced_watchexec_file_changes(
-    repo_path: &Path,
+    repo: &mut LocalGitRepository,
 ) -> miette::Result<Vec<String>> {
     println!("\n=== MULTIPLE FILE CHANGES TEST WITH WATCHEXEC ===");
 
@@ -267,7 +188,7 @@ async fn simulate_debounced_watchexec_file_changes(
     })?;
 
     // Watch the repository path
-    wx.config.pathset([repo_path.to_string_lossy().to_string()]);
+    wx.config.pathset([repo.path.to_string_lossy().to_string()]);
 
     // Start the engine
     let main = wx.main();
@@ -281,7 +202,8 @@ async fn simulate_debounced_watchexec_file_changes(
 
     // Make comprehensive file changes to trigger real filesystem events
     println!("Making file changes...");
-    let expected_changes = make_comprehensive_file_changes(repo_path).await;
+
+    let expected_changes = make_comprehensive_file_changes(repo).await;
 
     println!(
         "Expected {} file system operations to be detected",
@@ -376,7 +298,7 @@ async fn simulate_debounced_watchexec_file_changes(
 }
 
 struct ReindexingPipelineSetup {
-    repo_path: PathBuf,
+    repo: LocalGitRepository,
     indexer: RepositoryIndexer,
     file_source: GitaliskFileSource,
     config: IndexingConfig,
@@ -384,17 +306,15 @@ struct ReindexingPipelineSetup {
     output_path: String,
 }
 
-fn setup_reindexing_pipeline(
-    database: &Arc<KuzuDatabase>,
-    temp_dir: &TempDir,
-) -> ReindexingPipelineSetup {
+fn setup_reindexing_pipeline(database: &Arc<KuzuDatabase>) -> ReindexingPipelineSetup {
     // Create temporary repository with test files
-    let repo_path = init_test_workspace_with_repo(temp_dir.path(), "test-repo");
-    let repo_path_str = repo_path.to_str().unwrap();
+    let repo = init_test_workspace_with_repo();
+    let repo_path_str = repo.path.to_str().unwrap();
+    let workspace_path = repo.workspace_path.as_path().to_str().unwrap();
 
     // Create a gitalisk repository wrapper
     let gitalisk_repo =
-        CoreGitaliskRepository::new(repo_path_str.to_string(), repo_path_str.to_string());
+        CoreGitaliskRepository::new(repo_path_str.to_string(), workspace_path.to_string());
 
     // Create our RepositoryIndexer wrapper
     let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path_str.to_string());
@@ -408,10 +328,9 @@ fn setup_reindexing_pipeline(
     };
 
     // Create output directory for this test
-    let output_dir = temp_dir.path().join("output");
+    let output_dir = Path::new(workspace_path).join("output");
     let output_path = output_dir.to_str().unwrap();
-    let database_path: String = temp_dir
-        .path()
+    let database_path: String = Path::new(workspace_path)
         .join("db.kuzu")
         .to_str()
         .unwrap()
@@ -464,14 +383,14 @@ fn setup_reindexing_pipeline(
         "Should have 33 definitions after initial indexing (user_model.rb and base_model.rb)"
     );
 
-    println!("repo_path: {repo_path:?}");
+    println!("repo_path: {:?}", repo.path);
     println!("file_source: {file_source:?}");
     println!("config: {config:?}");
     println!("database_path: {database_path:?}");
     println!("output_path: {output_path:?}");
 
     ReindexingPipelineSetup {
-        repo_path,
+        repo,
         indexer,
         file_source,
         config,
@@ -482,15 +401,12 @@ fn setup_reindexing_pipeline(
 
 #[tokio::test]
 async fn test_full_reindexing_pipeline_git_status() {
-    let temp_dir: TempDir = TempDir::new().expect("Failed to create temp directory");
     let database = Arc::new(KuzuDatabase::new());
-
-    let mut setup = setup_reindexing_pipeline(&database, &temp_dir);
+    let mut setup = setup_reindexing_pipeline(&database);
 
     // Modify the test repo, we should optionally allow
-    modify_test_repo(temp_dir.path(), "test-repo")
-        .await
-        .expect("Failed to modify test repo");
+    modify_test_repo(&mut setup.repo);
+
     let git_status = setup
         .file_source
         .repository
@@ -554,13 +470,11 @@ async fn test_full_reindexing_pipeline_git_status() {
 #[tokio::test]
 #[ignore]
 async fn test_full_reindexing_pipeline_watchexec() {
-    let temp_dir: TempDir = TempDir::new().expect("Failed to create temp directory");
     let database = Arc::new(KuzuDatabase::new());
-    let mut setup = setup_reindexing_pipeline(&database, &temp_dir);
-    let repo_path = setup.repo_path;
+    let mut setup = setup_reindexing_pipeline(&database);
 
     // Modify the test repo, we should optionally allow
-    let affected_files = simulate_debounced_watchexec_file_changes(&repo_path)
+    let affected_files = simulate_debounced_watchexec_file_changes(&mut setup.repo)
         .await
         .expect("Failed to simulate watchexec file changes");
     let reindexer_file_changes = FileChanges::from_watched_files(affected_files);
@@ -639,12 +553,13 @@ async fn test_full_reindexing_pipeline_watchexec() {
     );
 }
 
-fn setup_end_to_end_kuzu(temp_repo: &TempDir) -> Arc<KuzuDatabase> {
+fn setup_end_to_end_kuzu(repo: &LocalGitRepository) -> Arc<KuzuDatabase> {
     // Create temporary repository with test files
-    let repo_path = temp_repo.path().to_str().unwrap();
+    let repo_path = repo.path.to_str().unwrap();
+    let workspace_path = repo.workspace_path.to_str().unwrap();
 
     // Create a gitalisk repository wrapper
-    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), repo_path.to_string());
+    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), workspace_path.to_string());
 
     // Create our RepositoryIndexer wrapper
     let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path.to_string());
@@ -658,7 +573,7 @@ fn setup_end_to_end_kuzu(temp_repo: &TempDir) -> Arc<KuzuDatabase> {
     };
 
     // Run full processing pipeline
-    let output_dir = temp_repo.path().join("output");
+    let output_dir = repo.workspace_path.join("output");
     let output_path = output_dir.to_str().unwrap();
 
     // Create database as done in the working example
@@ -668,7 +583,7 @@ fn setup_end_to_end_kuzu(temp_repo: &TempDir) -> Arc<KuzuDatabase> {
         .expect("Failed to process repository");
 
     // Create Kuzu database
-    let db_dir = temp_repo.path().join("db.kuzu");
+    let db_dir = repo.workspace_path.join("db.kuzu");
 
     let config = DatabaseConfig::new(db_dir.to_string_lossy())
         .with_buffer_size(512 * 1024 * 1024)
@@ -696,10 +611,11 @@ fn setup_end_to_end_kuzu(temp_repo: &TempDir) -> Arc<KuzuDatabase> {
 
 #[test]
 fn test_new_indexer_with_gitalisk_file_source() {
-    let temp_repo = create_test_repository();
-    let repo_path = temp_repo.path().to_str().unwrap();
+    let repo = init_test_workspace_with_repo();
+    let repo_path = repo.path.to_str().unwrap();
+    let workspace_path = repo.workspace_path.to_str().unwrap();
 
-    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), repo_path.to_string());
+    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), workspace_path.to_string());
 
     let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path.to_string());
     let file_source = GitaliskFileSource::new(gitalisk_repo);
@@ -726,8 +642,8 @@ fn test_new_indexer_with_gitalisk_file_source() {
 
 #[test]
 fn test_new_indexer_with_path_file_source() {
-    let temp_repo = create_test_repository();
-    let repo_path = temp_repo.path();
+    let repo = init_test_workspace_with_repo();
+    let repo_path = repo.path.as_path();
 
     let mut ruby_files = Vec::new();
     for entry in walkdir::WalkDir::new(repo_path) {
@@ -766,11 +682,12 @@ fn test_new_indexer_with_path_file_source() {
 #[test]
 fn test_full_indexing_pipeline() {
     // Create temporary repository with test files
-    let temp_repo = create_test_repository();
-    let repo_path = temp_repo.path().to_str().unwrap();
+    let repo = init_test_workspace_with_repo();
+    let repo_path = repo.path.to_str().unwrap();
+    let workspace_path = repo.workspace_path.to_str().unwrap();
 
     // Create a gitalisk repository wrapper
-    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), repo_path.to_string());
+    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), workspace_path.to_string());
 
     // Create our RepositoryIndexer wrapper
     let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path.to_string());
@@ -784,7 +701,7 @@ fn test_full_indexing_pipeline() {
     };
 
     // Create output directory for this test
-    let output_dir = temp_repo.path().join("output");
+    let output_dir = repo.workspace_path.join("output");
     let output_path = output_dir.to_str().unwrap();
 
     // Run the full processing pipeline
@@ -871,7 +788,7 @@ fn test_full_indexing_pipeline() {
     println!("\n🏗️ === KUZU DATABASE END-TO-END VERIFICATION ===");
 
     // Create Kuzu database
-    let db_dir = temp_repo.path().join("db.kuzu");
+    let db_dir = repo.workspace_path.join("db.kuzu");
 
     let config = DatabaseConfig::new(db_dir.to_string_lossy())
         .with_buffer_size(512 * 1024 * 1024)
@@ -926,11 +843,12 @@ fn test_full_indexing_pipeline() {
 #[test]
 fn test_inheritance_relationships() {
     // Create temporary repository with test files
-    let temp_repo = create_test_repository();
-    let repo_path = temp_repo.path().to_str().unwrap();
+    let repo = init_test_workspace_with_repo();
+    let repo_path = repo.path.to_str().unwrap();
+    let workspace_path = repo.workspace_path.to_str().unwrap();
 
     // Create a gitalisk repository wrapper
-    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), repo_path.to_string());
+    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), workspace_path.to_string());
 
     // Create our RepositoryIndexer wrapper
     let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path.to_string());
@@ -944,7 +862,7 @@ fn test_inheritance_relationships() {
     };
 
     // Run full processing
-    let output_dir = temp_repo.path().join("output");
+    let output_dir = repo.workspace_path.join("output");
     let output_path = output_dir.to_str().unwrap();
 
     let database = Arc::new(KuzuDatabase::new());
@@ -1014,10 +932,10 @@ fn test_inheritance_relationships() {
 #[test]
 fn test_simple_end_to_end_kuzu() {
     // Create temporary repository with test files
-    let temp_repo = create_test_repository();
-    let database = setup_end_to_end_kuzu(&temp_repo);
+    let repo = init_test_workspace_with_repo();
+    let database = setup_end_to_end_kuzu(&repo);
 
-    let db_dir = temp_repo.path().join("db.kuzu");
+    let db_dir = repo.workspace_path.join("db.kuzu");
     let database_instance = database
         .get_or_create_database(&db_dir.to_string_lossy(), None)
         .expect("Failed to create database");
@@ -1238,11 +1156,12 @@ fn test_simple_end_to_end_kuzu() {
 #[test]
 fn test_detailed_data_inspection() {
     // Create temporary repository with test files
-    let temp_repo = create_test_repository();
-    let repo_path = temp_repo.path().to_str().unwrap();
+    let repo = init_test_workspace_with_repo();
+    let repo_path = repo.path.to_str().unwrap();
+    let workspace_path = repo.workspace_path.to_str().unwrap();
 
     // Create a gitalisk repository wrapper
-    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), repo_path.to_string());
+    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), workspace_path.to_string());
 
     // Create our RepositoryIndexer wrapper
     let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path.to_string());
@@ -1256,7 +1175,7 @@ fn test_detailed_data_inspection() {
     };
 
     // Run full processing pipeline
-    let output_dir = temp_repo.path().join("output");
+    let output_dir = repo.workspace_path.join("output");
     let output_path = output_dir.to_str().unwrap();
 
     let database = Arc::new(KuzuDatabase::new());
@@ -1418,11 +1337,12 @@ fn test_parquet_file_structure() {
     use std::fs;
 
     // Create temporary repository with test files
-    let temp_repo = create_test_repository();
-    let repo_path = temp_repo.path().to_str().unwrap();
+    let repo = init_test_workspace_with_repo();
+    let repo_path = repo.path.to_str().unwrap();
+    let workspace_path = repo.workspace_path.to_str().unwrap();
 
     // Create a gitalisk repository wrapper
-    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), repo_path.to_string());
+    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), workspace_path.to_string());
 
     // Create our RepositoryIndexer wrapper
     let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path.to_string());
@@ -1436,7 +1356,7 @@ fn test_parquet_file_structure() {
     };
 
     // Create a known output directory
-    let output_dir = temp_repo.path().join("parquet_test_output");
+    let output_dir = repo.workspace_path.join("parquet_test_output");
     fs::create_dir_all(&output_dir).expect("Failed to create output directory");
     let output_path = output_dir.to_str().unwrap();
 
@@ -1618,7 +1538,7 @@ fn test_parquet_file_structure() {
 
 /// Performs a comprehensive set of file system operations to test file watching
 /// Returns a vector of (description, relative_path) for each change made
-async fn make_comprehensive_file_changes(repo_path: &Path) -> Vec<(String, String)> {
+async fn make_comprehensive_file_changes(repo: &mut LocalGitRepository) -> Vec<(String, String)> {
     let mut changes_made = Vec::new();
 
     println!("Making comprehensive file changes...");
@@ -1626,43 +1546,34 @@ async fn make_comprehensive_file_changes(repo_path: &Path) -> Vec<(String, Strin
     // 1. Create new config file
     {
         println!("  Creating new config file");
-        let config_path = repo_path.join("config.rb");
-        tokio::fs::write(
-            config_path,
-            "# New config file\nmodule Config\n  VERSION = '1.0'\nend",
-        )
-        .await
-        .unwrap();
+        repo.fs.create_file(
+            "config.rb",
+            Some("# New config file\nmodule Config\n  VERSION = '1.0'\nend"),
+        );
         changes_made.push(("CREATE_FILE".to_string(), "config.rb".to_string()));
-        tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
     }
 
     // 2. Modify existing file
     {
         println!("  Modifying existing base_model.rb");
-        let base_model_path = repo_path.join("app/models/base_model.rb");
-        let content = tokio::fs::read_to_string(&base_model_path).await.unwrap();
-        tokio::fs::write(
-            base_model_path,
-            format!("{content}\n  # Added timestamp method\n  def timestamp\n    Time.now\n  end"),
-        )
-        .await
-        .unwrap();
+        repo.fs.append_file_content(
+            "app/models/base_model.rb",
+            "\n  # Added timestamp method\n  def timestamp\n    Time.now\n  end",
+        );
         changes_made.push((
             "MODIFY_FILE".to_string(),
             "app/models/base_model.rb".to_string(),
         ));
-        tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
     }
 
     // 3. Create a utility file
     {
         println!("  Creating utility file");
-        let utils_path = repo_path.join("app/utils/string_utils.rb");
-        tokio::fs::create_dir_all(repo_path.join("app/utils"))
-            .await
-            .unwrap();
-        let utils_content = r#"module StringUtils
+        repo.fs
+            .create_directory("app/utils")
+            .create_file(
+                "app/utils/string_utils.rb",
+                Some(r#"module StringUtils
   def self.sanitize(str)
     str.strip.downcase
   end
@@ -1670,104 +1581,72 @@ async fn make_comprehensive_file_changes(repo_path: &Path) -> Vec<(String, Strin
   def self.titleize(str)
     str.split(' ').map(&:capitalize).join(' ')
   end
-end"#;
-        tokio::fs::write(utils_path, utils_content).await.unwrap();
+end"#),
+            );
         changes_made.push((
             "CREATE_FILE".to_string(),
             "app/utils/string_utils.rb".to_string(),
         ));
-        tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
     }
 
     // 4. Move file to new location
     {
         println!("  Moving user_model.rb to new location");
-        let old_path = repo_path.join("app/models/user_model.rb");
-        let new_path = repo_path.join("lib/models/user_model.rb");
-        tokio::fs::create_dir_all(repo_path.join("lib/models"))
-            .await
-            .unwrap();
-        tokio::fs::rename(old_path, new_path).await.unwrap();
+        repo.fs
+            .create_directory("lib/models")
+            .move_to("app/models/user_model.rb", "lib/models/user_model.rb");
         changes_made.push((
             "MOVE_FILE".to_string(),
             "app/models/user_model.rb -> lib/models/user_model.rb".to_string(),
         ));
-        tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
     }
 
     // 5. Create another new file
     {
         println!("  Creating helper file");
-        let helper_path = repo_path.join("lib/helper.rb");
-        tokio::fs::write(
-            helper_path,
-            "# Helper module\nmodule Helper\n  def self.help\n    'helping'\n  end\nend",
-        )
-        .await
-        .unwrap();
+        repo.fs.create_file(
+            "lib/helper.rb",
+            Some("# Helper module\nmodule Helper\n  def self.help\n    'helping'\n  end\nend"),
+        );
         changes_made.push(("CREATE_FILE".to_string(), "lib/helper.rb".to_string()));
-        tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
     }
 
     // 6. Move directory with files
     {
         println!("  Moving authentication directory");
-        let old_dir = repo_path.join("lib/authentication");
-        let new_dir = repo_path.join("app/auth");
-        tokio::fs::create_dir_all(&new_dir).await.unwrap();
-
-        let files = vec!["providers.rb", "tokens.rb"];
-        for file in files {
-            let old_file = old_dir.join(file);
-            let new_file = new_dir.join(file);
-            if tokio::fs::try_exists(&old_file).await.unwrap_or(false) {
-                tokio::fs::rename(old_file, new_file).await.unwrap();
-                changes_made.push((
-                    "MOVE_FILE".to_string(),
-                    format!("lib/authentication/{file} -> app/auth/{file}"),
-                ));
-            }
-        }
-
-        // Remove old directory if empty
-        if tokio::fs::try_exists(&old_dir).await.unwrap_or(false) {
-            if let Ok(mut entries) = tokio::fs::read_dir(&old_dir).await {
-                if entries.next_entry().await.unwrap().is_none() {
-                    tokio::fs::remove_dir(old_dir).await.unwrap();
-                    changes_made.push(("REMOVE_DIR".to_string(), "lib/authentication".to_string()));
-                }
-            }
-        }
-        tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
+        repo.fs
+            .create_directory("app/auth")
+            .move_to("lib/authentication/providers.rb", "app/auth/providers.rb")
+            .move_to("lib/authentication/tokens.rb", "app/auth/tokens.rb");
+        
+        changes_made.push((
+            "MOVE_FILE".to_string(),
+            "lib/authentication/providers.rb -> app/auth/providers.rb".to_string(),
+        ));
+        changes_made.push((
+            "MOVE_FILE".to_string(),
+            "lib/authentication/tokens.rb -> app/auth/tokens.rb".to_string(),
+        ));
     }
 
     // 7. Modify moved file
     {
         println!("  Modifying moved user_model.rb");
-        let moved_model_path = repo_path.join("lib/models/user_model.rb");
-        let content = tokio::fs::read_to_string(&moved_model_path).await.unwrap();
-        tokio::fs::write(
-            moved_model_path,
-            format!("{content}\n  # Another added method\n  def updated_at\n    Time.now\n  end"),
-        )
-        .await
-        .unwrap();
+        repo.fs.append_file_content(
+            "lib/models/user_model.rb",
+            "\n  # Another added method\n  def updated_at\n    Time.now\n  end",
+        );
         changes_made.push((
             "MODIFY_FILE".to_string(),
             "lib/models/user_model.rb".to_string(),
         ));
-        tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
     }
 
     // 8. Delete a file
     {
         println!("  Deleting helper file");
-        let helper_path = repo_path.join("lib/helper.rb");
-        if tokio::fs::try_exists(&helper_path).await.unwrap_or(false) {
-            tokio::fs::remove_file(helper_path).await.unwrap();
-            changes_made.push(("DELETE_FILE".to_string(), "lib/helper.rb".to_string()));
-        }
-        tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
+        repo.fs.delete_file("lib/helper.rb");
+        changes_made.push(("DELETE_FILE".to_string(), "lib/helper.rb".to_string()));
     }
 
     println!("Completed {} file system operations", changes_made.len());
