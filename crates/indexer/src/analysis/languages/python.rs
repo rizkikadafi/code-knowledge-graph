@@ -1,7 +1,7 @@
 use crate::analysis::types::{
     DefinitionLocation, DefinitionNode, DefinitionRelationship, DefinitionType,
     FileDefinitionRelationship, FileImportedSymbolRelationship, FqnType, ImportIdentifier,
-    ImportType, ImportedSymbolLocation, ImportedSymbolNode,
+    ImportType, ImportedSymbolLocation, ImportedSymbolNode, DefinitionImportedSymbolRelationship
 };
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
@@ -72,7 +72,7 @@ impl PythonAnalyzer {
         &self,
         file_result: &FileProcessingResult,
         relative_file_path: &str,
-        imported_symbol_nodes: &mut Vec<ImportedSymbolNode>,
+        imported_symbol_map: &mut HashMap<(String, String), Vec<ImportedSymbolNode>>,
         file_import_relationships: &mut Vec<FileImportedSymbolRelationship>,
     ) {
         if let Some(imported_symbols) = &file_result.imported_symbols {
@@ -81,13 +81,25 @@ impl PythonAnalyzer {
                     let location =
                         self.create_imported_symbol_location(imported_symbol, relative_file_path);
                     let identifier = self.create_imported_symbol_identifier(imported_symbol);
+                    let scope_fqn_string = python_fqn_to_string(&imported_symbol.scope); // TODO: If scope is none, return empty string
                     let imported_symbol_node = ImportedSymbolNode::new(
                         ImportType::Python(imported_symbol.import_type),
                         imported_symbol.import_path.clone(),
                         identifier,
                         location.clone(),
                     );
-                    imported_symbol_nodes.push(imported_symbol_node);
+
+                    if let Some(imported_symbol_nodes) =
+                        imported_symbol_map.get_mut(&(scope_fqn_string.clone(), relative_file_path.to_string()))
+                    {
+                        imported_symbol_nodes.push(imported_symbol_node);
+                    } else {
+                        imported_symbol_map.insert(
+                            (scope_fqn_string.clone(), relative_file_path.to_string()),
+                            vec![imported_symbol_node],
+                        );
+                    }
+
                     file_import_relationships.push(FileImportedSymbolRelationship {
                         file_path: relative_file_path.to_string(),
                         import_location: location.clone(),
@@ -98,13 +110,28 @@ impl PythonAnalyzer {
         }
     }
 
-    /// Create definition-to-definition relationships using definitions map
+    /// Create definition-to-definition and definition-to-imported-symbol relationships using definitions map
     pub fn add_definition_relationships(
         &self,
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
+        imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
         definition_relationships: &mut Vec<DefinitionRelationship>,
+        definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
     ) {
         for ((child_fqn_string, child_file_path), (child_def, child_fqn)) in definition_map {
+            // Handle definition-to-imported-symbol relationships
+            if let Some(imported_symbol_nodes) = imported_symbol_map.get(&(child_fqn_string.clone(), child_file_path.to_string())) {
+                for imported_symbol in imported_symbol_nodes {
+                    definition_imported_symbol_relationships.push(DefinitionImportedSymbolRelationship {
+                        file_path: child_file_path.clone(),
+                        definition_fqn: child_fqn.clone(),
+                        imported_symbol_location: imported_symbol.location.clone(),
+                        relationship_type: RelationshipType::DefinesImportedSymbol
+                    });
+                }
+            }
+
+            // Handle definition-to-definition relationships
             if let Some(parent_fqn_string) = self.get_parent_fqn_string(child_fqn) {
                 if let Some((parent_def, _)) =
                     definition_map.get(&(parent_fqn_string.clone(), child_file_path.to_string()))
