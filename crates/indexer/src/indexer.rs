@@ -375,6 +375,7 @@ impl RepositoryIndexer {
                 + graph_data.file_definition_relationships.len()
                 + graph_data.file_imported_symbol_relationships.len()
                 + graph_data.definition_relationships.len()
+                + graph_data.definition_imported_symbol_relationships.len()
         );
 
         let writer_service = WriterService::new(output_directory)

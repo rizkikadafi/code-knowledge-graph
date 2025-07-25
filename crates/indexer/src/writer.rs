@@ -34,6 +34,7 @@ pub struct WriterResult {
     pub total_file_definition_relationships: usize,
     pub total_file_imported_symbol_relationships: usize,
     pub total_definition_relationships: usize,
+    pub total_definition_imported_symbol_relationships: usize,
     pub writing_duration: Duration,
 }
 
@@ -236,7 +237,7 @@ impl WriterService {
         if !relationships.definition_to_definition.is_empty() {
             let file_path = self
                 .output_directory
-                .join("definition_relationships.parquet");
+                .join("definition_to_definition_relationships.parquet");
             let record_count = relationships.definition_to_definition.len();
             self.write_consolidated_relationships(
                 &file_path,
@@ -245,7 +246,26 @@ impl WriterService {
 
             files_written.push(WrittenFile {
                 file_path: file_path.clone(),
-                file_type: "definition_relationships".to_string(),
+                file_type: "definition_to_definition_relationships".to_string(),
+                record_count,
+                file_size_bytes: self.get_file_size(&file_path)?,
+            });
+        }
+
+        // Write definition-to-imported-symbol relationships (all DEFINES_IMPORTED_SYMBOL)
+        if !relationships.definition_to_imported_symbol.is_empty() {
+            let file_path = self
+                .output_directory
+                .join("definition_to_imported_symbol_relationships.parquet");
+            let record_count = relationships.definition_to_imported_symbol.len();
+            self.write_consolidated_relationships(
+                &file_path,
+                &relationships.definition_to_imported_symbol,
+            )?;
+
+            files_written.push(WrittenFile {
+                file_path: file_path.clone(),
+                file_type: "definition_to_imported_symbol_relationships".to_string(),
                 record_count,
                 file_size_bytes: self.get_file_size(&file_path)?,
             });
@@ -270,6 +290,9 @@ impl WriterService {
             total_file_definition_relationships: relationships.file_to_definition.len(),
             total_file_imported_symbol_relationships: relationships.file_to_imported_symbol.len(),
             total_definition_relationships: relationships.definition_to_definition.len(),
+            total_definition_imported_symbol_relationships: relationships
+                .definition_to_imported_symbol
+                .len(),
             writing_duration,
         })
     }
@@ -778,8 +801,12 @@ impl WriterResult {
             self.total_file_imported_symbol_relationships
         ));
         result.push_str(&format!(
-            "  • Definition relationships: {}\n",
+            "  • Definition-definition relationships: {}\n",
             self.total_definition_relationships
+        ));
+        result.push_str(&format!(
+            "  • Definition-imported-symbol relationships: {}\n",
+            self.total_definition_imported_symbol_relationships
         ));
 
         if !self.files_written.is_empty() {
