@@ -110,7 +110,7 @@ cargo-update:
   script:
     - apt-get update && apt-get install -y build-essential cmake gcc g++ python3
     - rustup target add ${ARCH}-unknown-linux-gnu
-    - make build
+    - mise build
   variables:
     PLATFORM: Linux
   artifacts:
@@ -135,7 +135,7 @@ cargo-update:
   script:
     - brew install cmake python jq
     - rustup target add ${ARCH}-apple-darwin
-    - make build
+    - mise build
   variables:
     PLATFORM: Darwin
   artifacts:
@@ -216,7 +216,7 @@ build-bindings:
   script:
     - apt-get update && apt-get install -y build-essential cmake gcc g++ python3
     - rustup target add ${ARCH}-unknown-linux-gnu
-    - make build_lib
+    - mise build-lib
   variables:
     PLATFORM: Linux
     ARCH: x86_64
