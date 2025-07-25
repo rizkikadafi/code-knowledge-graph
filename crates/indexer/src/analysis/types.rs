@@ -27,6 +27,8 @@ pub struct GraphData {
     pub file_definition_relationships: Vec<FileDefinitionRelationship>,
     /// Definition-to-definition relationships to be written to definition_relationships.parquet
     pub definition_relationships: Vec<DefinitionRelationship>,
+    /// Definition-to-imported-symbol relationships to be written to definition_imported_symbol_relationships.parquet
+    pub definition_imported_symbol_relationships: Vec<DefinitionImportedSymbolRelationship>,
 }
 
 /// Represents a directory node in the graph
@@ -241,4 +243,19 @@ pub struct DefinitionRelationship {
     pub to_definition_fqn: String,
     /// Type of relationship (e.g., "MODULE_TO_CLASS", "CLASS_TO_METHOD", etc.)
     pub relationship_type: RelationshipType,
+}
+
+/// Represents a relationship between a definition and an imported symbol
+/// (i.e. when an import is contained in the body of a definition)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DefinitionImportedSymbolRelationship {
+    /// File path that the definition and import are contained in 
+    /// (foreign key to FileNode.path)
+    pub file_path: String,
+    /// Definition FQN (foreign key to DefinitionNode.fqn)
+    pub definition_fqn: String,
+    /// Imported symbol location (foreign key to ImportedSymbolNode.location)
+    pub imported_symbol_location: ImportedSymbolLocation,
+    /// Type of relationship (always "DEFINES_IMPORTED_SYMBOL" for now)
+    pub relationship_type: RelationshipType
 }
