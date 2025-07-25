@@ -110,7 +110,7 @@ cargo-update:
   script:
     - apt-get update && apt-get install -y build-essential cmake gcc g++ python3
     - rustup target add ${ARCH}-unknown-linux-gnu
-    - mise build
+    - ./scripts/build.sh
   variables:
     PLATFORM: Linux
   artifacts:
@@ -135,7 +135,7 @@ cargo-update:
   script:
     - brew install cmake python jq
     - rustup target add ${ARCH}-apple-darwin
-    - mise build
+    - ./scripts/build.sh
   variables:
     PLATFORM: Darwin
   artifacts:
@@ -216,10 +216,11 @@ build-bindings:
   script:
     - apt-get update && apt-get install -y build-essential cmake gcc g++ python3
     - rustup target add ${ARCH}-unknown-linux-gnu
-    - mise build-lib
+    - ./scripts/build.sh lib
   variables:
     PLATFORM: Linux
     ARCH: x86_64
+    CARGO_PARAMS: '--release'
   artifacts:
     paths:
       - ./gkg-linux-${ARCH}.tar.gz
@@ -235,7 +236,8 @@ go-tests:
   needs:
     - build-bindings
   script:
-    - mise gotest
+    - cd bindings/go/
+    - go test ./...
   extends: .go-job-template
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
