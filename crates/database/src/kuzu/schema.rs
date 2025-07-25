@@ -358,18 +358,21 @@ impl<'a> SchemaManager<'a> {
             ]),
         };
 
-        // Definition relationships (all MODULE_TO_*, CLASS_TO_*, METHOD_*)
+        // Definition relationships (DEFINES_IMPORTED_SYMBOL, all MODULE_TO_*, CLASS_TO_*, METHOD_*)
         // Note: Kuzu automatically handles FROM-TO connections, we only need custom properties
-        let definition_relationships = RelationshipTable {
+        let file_relationships = RelationshipTable {
             name: "DEFINITION_RELATIONSHIPS".to_string(),
-            from_table: Some("DefinitionNode".to_string()),
-            to_table: Some("DefinitionNode".to_string()),
+            from_table: None,
+            to_table: None, // Polymorphic: can be a DefinitionNode or ImportedSymbolNode
             columns: vec![ColumnDefinition {
                 name: "type".to_string(),
                 data_type: KuzuDataType::UInt8,
                 is_primary_key: false,
             }],
-            from_to_pairs: None,
+            from_to_pairs: Some(vec![
+                ("DefinitionNode".to_string(), "DefinitionNode".to_string()),
+                ("DefinitionNode".to_string(), "ImportedSymbolNode".to_string()),
+            ]),
         };
 
         // Create consolidated relationship tables
@@ -631,38 +634,43 @@ impl<'a> SchemaManager<'a> {
             }
         }
 
-        // Import other relationship files with specific from/to types
-        let other_rel_files = vec![(
-            "DEFINITION_RELATIONSHIPS",
-            "definition_relationships.parquet",
-            Some("DefinitionNode"),
-            Some("DefinitionNode"),
-        )];
-
-        for (table_name, file_name, from_table, to_table) in other_rel_files {
-            let file_path = std::path::Path::new(parquet_dir).join(file_name);
-            if file_path.exists() {
-                info!("Importing {} from {}", table_name, file_path.display());
-                match transaction_conn.copy_relationships_from_parquet(
-                    table_name,
-                    file_path.to_str().unwrap(),
-                    from_table,
-                    to_table,
-                ) {
-                    Ok(_) => info!("Successfully imported {}", table_name),
-                    Err(e) => {
-                        let error_msg = format!("Failed to import {table_name}: {e}");
-                        warn!("{}", error_msg);
-                        return Err(e);
-                    }
+        // Import definition-to-definition relationships
+        let def_to_def_file =
+            std::path::Path::new(parquet_dir).join("definition_to_definition_relationships.parquet");
+        if def_to_def_file.exists() {
+            match transaction_conn.copy_relationships_from_parquet(
+                "DEFINITION_RELATIONSHIPS",
+                def_to_def_file.to_str().unwrap(),
+                Some("DefinitionNode"),
+                Some("DefinitionNode"),
+            ) {
+                Ok(_) => {
+                    info!("Successfully imported DEFINITION_RELATIONSHIPS (DefinitionNode -> DefinitionNode)")
                 }
-            } else {
-                // DEFINITION_RELATIONSHIPS is optional
-                // Won't exist when there are no definitions found during indexing, e.g due to an unimplemented language or when re-indexing
-                info!(
-                    "Relationship file not found: {}, skipping import",
-                    file_path.display()
-                );
+                Err(e) => warn!(
+                    "Failed to import DefinitionNode->DefinitionNode relationships: {}",
+                    e
+                ),
+            }
+        }
+
+        // Import definition-to-imported-symbol relationships
+        let def_to_def_file =
+            std::path::Path::new(parquet_dir).join("definition_to_imported_symbol_relationships.parquet");
+        if def_to_def_file.exists() {
+            match transaction_conn.copy_relationships_from_parquet(
+                "DEFINITION_RELATIONSHIPS",
+                def_to_def_file.to_str().unwrap(),
+                Some("DefinitionNode"),
+                Some("ImportedSymbolNode"),
+            ) {
+                Ok(_) => {
+                    info!("Successfully imported DEFINITION_RELATIONSHIPS (DefinitionNode -> ImportedSymbolNode)")
+                }
+                Err(e) => warn!(
+                    "Failed to import DefinitionNode->ImportedSymbolNode relationships: {}",
+                    e
+                ),
             }
         }
 
