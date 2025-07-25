@@ -360,7 +360,7 @@ impl<'a> SchemaManager<'a> {
 
         // Definition relationships (DEFINES_IMPORTED_SYMBOL, all MODULE_TO_*, CLASS_TO_*, METHOD_*)
         // Note: Kuzu automatically handles FROM-TO connections, we only need custom properties
-        let file_relationships = RelationshipTable {
+        let definition_relationships = RelationshipTable {
             name: "DEFINITION_RELATIONSHIPS".to_string(),
             from_table: None,
             to_table: None, // Polymorphic: can be a DefinitionNode or ImportedSymbolNode

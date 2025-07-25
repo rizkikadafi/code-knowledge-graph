@@ -81,7 +81,11 @@ impl PythonAnalyzer {
                     let location =
                         self.create_imported_symbol_location(imported_symbol, relative_file_path);
                     let identifier = self.create_imported_symbol_identifier(imported_symbol);
-                    let scope_fqn_string = python_fqn_to_string(&imported_symbol.scope); // TODO: If scope is none, return empty string
+                    let scope_fqn_string = if let Some(ref scope) = imported_symbol.scope {
+                        python_fqn_to_string(scope)
+                    } else {
+                        "".to_string()
+                    };
                     let imported_symbol_node = ImportedSymbolNode::new(
                         ImportType::Python(imported_symbol.import_type),
                         imported_symbol.import_path.clone(),
@@ -124,7 +128,7 @@ impl PythonAnalyzer {
                 for imported_symbol in imported_symbol_nodes {
                     definition_imported_symbol_relationships.push(DefinitionImportedSymbolRelationship {
                         file_path: child_file_path.clone(),
-                        definition_fqn: child_fqn.clone(),
+                        definition_fqn: child_fqn_string.clone(),
                         imported_symbol_location: imported_symbol.location.clone(),
                         relationship_type: RelationshipType::DefinesImportedSymbol
                     });

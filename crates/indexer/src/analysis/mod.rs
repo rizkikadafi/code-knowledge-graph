@@ -5,7 +5,7 @@ pub mod types;
 use crate::analysis::types::{
     DefinitionNode, DefinitionRelationship, DirectoryNode, DirectoryRelationship,
     FileDefinitionRelationship, FileImportedSymbolRelationship, FileNode, FqnType, GraphData,
-    ImportedSymbolNode,
+    ImportedSymbolNode, DefinitionImportedSymbolRelationship
 };
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
