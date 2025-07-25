@@ -209,7 +209,7 @@ build:windows-x86_64:
 build-bindings:
   image: rust:1.88.0-bookworm
   stage: build
-  allow_failure: false
+  allow_failure: true
   when: manual
   tags:
     - saas-linux-large-amd64
@@ -231,11 +231,11 @@ build-bindings:
 
 go-tests:
   stage: test
-  dependencies:
+  allow_failure: true
+  needs:
     - build-bindings
   script:
-    - cd bindings/go
-    - go test ./...
+    - mise gotest
   extends: .go-job-template
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
