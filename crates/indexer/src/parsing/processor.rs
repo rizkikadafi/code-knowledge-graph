@@ -8,7 +8,7 @@ use parser_core::{
     ruby::{analyzer::RubyAnalyzer, definitions::RubyDefinitionInfo},
     rules::{MatchWithNodes, RuleManager, run_rules},
 };
-use std::{f32::consts::E, time::{Duration, Instant}};
+use std::{time::{Duration, Instant}};
 
 /// Represents a file that was skipped during processing
 #[derive(Debug, Clone)]
@@ -172,19 +172,8 @@ impl<'a> FileProcessor<'a> {
         if !is_supported {
             return ProcessingResult::Skipped(SkippedFile {
                 file_path: self.path.clone(),
-                language,
-                definitions: None,
-                imported_symbols: None,
-                stats: ProcessingStats {
-                    total_time: start_time.elapsed(),
-                    parse_time: Duration::from_millis(0),
-                    rules_time: Duration::from_millis(0),
-                    analysis_time: Duration::from_millis(0),
-                    rule_matches: 0,
-                    definitions_count: 0,
-                    imported_symbols_count: 0,
-                },
-                is_supported: false,
+                reason: format!("Unsupported language: {language:?}"),
+                file_size: Some(self.size()),
             });
         }
 
@@ -224,7 +213,7 @@ impl<'a> FileProcessor<'a> {
         let analysis_time = analysis_start.elapsed();
 
         let matches_count = matches.len();
-        let definitions_count = definitions.as_ref().map_or(0, |d| d.count());
+        let definitions_count = definitions.count();
         let imported_symbols_count = imports.as_ref().map_or(0, |i| i.count());
 
         ProcessingResult::Success(FileProcessingResult {
@@ -257,7 +246,7 @@ impl<'a> FileProcessor<'a> {
             SupportedLanguage::Ruby => {
                 let analyzer = RubyAnalyzer::new();
                 match analyzer.analyze(matches, parse_result) {
-                    Ok(analysis_result) => Ok((Some(Definitions::Ruby(analysis_result.definitions)), None)),
+                    Ok(analysis_result) => Ok((Definitions::Ruby(analysis_result.definitions), None)),
                     Err(e) => Err(anyhow::anyhow!("Failed to analyze Ruby file '{}': {}", self.path, e)),
                 }
             }
@@ -265,10 +254,24 @@ impl<'a> FileProcessor<'a> {
                 let analyzer = PythonAnalyzer::new();
                 match analyzer.analyze(matches, parse_result) {
                     Ok(analysis_result) => Ok((
-                        Some(Definitions::Python(analysis_result.definitions)),
+                        Definitions::Python(analysis_result.definitions),
                         Some(ImportedSymbols::Python(analysis_result.imports)),
                     )),
                     Err(e) => Err(anyhow::anyhow!("Failed to analyze Python file '{}': {}", self.path, e)),
+                }
+            }
+            SupportedLanguage::Kotlin => {
+                let analyzer = KotlinAnalyzer::new();
+                match analyzer.analyze(&matches, &parse_result) {
+                    Ok(analysis_result) => Ok((Definitions::Kotlin(analysis_result.definitions), None)),
+                    Err(e) => Err(anyhow::anyhow!("Failed to analyze Kotlin file '{}': {}", self.path, e)),
+                }
+            }
+            SupportedLanguage::Java => {
+                let analyzer = JavaAnalyzer::new();
+                match analyzer.analyze(&matches, &parse_result) {
+                    Ok(analysis_result) => Ok((Definitions::Java(analysis_result.definitions), None)),
+                    Err(e) => Err(anyhow::anyhow!("Failed to analyze Java file '{}': {}", self.path, e)),
                 }
             }
             // This should not happen due to the is_supported check earlier
@@ -391,7 +394,7 @@ pub struct FileProcessingResult {
     /// Detected language
     pub language: SupportedLanguage,
     /// Extracted definitions
-    pub definitions: Option<Definitions>,
+    pub definitions: Definitions,
     /// Extracted imported symbols
     pub imported_symbols: Option<ImportedSymbols>,
     /// Processing statistics
