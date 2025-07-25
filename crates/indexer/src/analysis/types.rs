@@ -3,9 +3,12 @@ use parser_core::{
     definitions::DefinitionTypeInfo,
     imports::ImportTypeInfo,
     python::imports::PythonImportType,
+    java::types::{JavaDefinitionType, JavaFqn},
+    kotlin::types::{KotlinDefinitionType, KotlinFqn},
     python::types::{PythonDefinitionType, PythonFqn},
     ruby::{fqn::RubyFqn, types::RubyDefinitionType},
 };
+
 use serde::{Deserialize, Serialize};
 
 /// Structured graph data ready for writing to Parquet files
@@ -79,7 +82,9 @@ pub struct DefinitionLocation {
 pub enum DefinitionType {
     Ruby(RubyDefinitionType),
     Python(PythonDefinitionType),
-    Unsupported(), // TODO: Deprecate
+    Kotlin(KotlinDefinitionType),
+    Java(JavaDefinitionType),
+    Unsupported(),
 }
 
 impl DefinitionType {
@@ -87,6 +92,8 @@ impl DefinitionType {
         match self {
             DefinitionType::Ruby(ruby_type) => ruby_type.as_str(),
             DefinitionType::Python(python_type) => python_type.as_str(),
+            DefinitionType::Kotlin(kotlin_type) => kotlin_type.as_str(),
+            DefinitionType::Java(java_type) => java_type.as_str(),
             DefinitionType::Unsupported() => "unsupported",
         }
     }
@@ -97,6 +104,8 @@ impl DefinitionType {
 pub enum FqnType {
     Ruby(RubyFqn),
     Python(PythonFqn),
+    Kotlin(KotlinFqn),
+    Java(JavaFqn),
 }
 
 /// Represents a definition node in the graph

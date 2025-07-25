@@ -1,17 +1,72 @@
 use crate::project::file_info::FileInfo;
-use anyhow::Result;
 use parser_core::{
-    parser::{
-        GenericParser, LanguageParser, ParseResult, SupportedLanguage,
-        detect_language_from_extension,
-    },
-    python::{
-        analyzer::PythonAnalyzer, imports::PythonImportedSymbolInfo, types::PythonDefinitionInfo,
-    },
+    definitions::DefinitionTypeInfo,
+    java::{analyzer::JavaAnalyzer, types::JavaDefinitionInfo},
+    kotlin::{analyzer::KotlinAnalyzer, types::KotlinDefinitionInfo},
+    parser::{GenericParser, LanguageParser, SupportedLanguage, ParseResult, detect_language_from_extension},
+    python::{analyzer::PythonAnalyzer, types::PythonDefinitionInfo, imports::PythonImportedSymbolInfo},
     ruby::{analyzer::RubyAnalyzer, definitions::RubyDefinitionInfo},
     rules::{MatchWithNodes, RuleManager, run_rules},
 };
-use std::time::{Duration, Instant};
+use std::{f32::consts::E, time::{Duration, Instant}};
+
+/// Represents a file that was skipped during processing
+#[derive(Debug, Clone)]
+pub struct SkippedFile {
+    pub file_path: String,
+    pub reason: String,
+    pub file_size: Option<u64>,
+}
+
+/// Represents a file that encountered an error during processing
+#[derive(Debug, Clone)]
+pub struct ErroredFile {
+    pub file_path: String,
+    pub error_message: String,
+    pub error_stage: ProcessingStage,
+}
+
+/// Represents the stage where processing failed
+#[derive(Debug, Clone)]
+pub enum ProcessingStage {
+    FileSystem, // Failed to read file metadata or content
+    Parsing,    // Failed during parsing/analysis
+    Unknown,    // Unknown stage
+}
+
+/// Result of processing a file that can be success, skipped, or error
+#[derive(Debug)]
+pub enum ProcessingResult {
+    Success(FileProcessingResult),
+    Skipped(SkippedFile),
+    Error(ErroredFile),
+}
+
+impl ProcessingResult {
+    /// Check if the result is a success
+    pub fn is_success(&self) -> bool {
+        matches!(self, ProcessingResult::Success(_))
+    }
+
+    /// Check if the result is skipped
+    pub fn is_skipped(&self) -> bool {
+        matches!(self, ProcessingResult::Skipped(_))
+    }
+
+    /// Check if the result is an error
+    pub fn is_error(&self) -> bool {
+        matches!(self, ProcessingResult::Error(_))
+    }
+
+    /// Get the file path regardless of result type
+    pub fn file_path(&self) -> &str {
+        match self {
+            ProcessingResult::Success(result) => &result.file_path,
+            ProcessingResult::Skipped(skipped) => &skipped.file_path,
+            ProcessingResult::Error(errored) => &errored.file_path,
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct FileProcessor<'a> {
@@ -86,21 +141,36 @@ impl<'a> FileProcessor<'a> {
         self.content = content;
     }
 
+    pub fn size(&self) -> u64 {
+        self.content.len() as u64
+    }
+
     /// Process the file and extract definitions using a language parser
-    pub fn process(&self) -> Result<FileProcessingResult> {
+    pub fn process(&self) -> ProcessingResult {
         let start_time = Instant::now();
 
         // 1. Detect language using pre-computed extension (avoids duplicate parsing)
-        let language = detect_language_from_extension(&self.extension)
-            .map_err(|e| anyhow::anyhow!("Failed to detect language for '{}': {}", self.path, e))?;
+        let language = match detect_language_from_extension(&self.extension) {
+            Ok(lang) => lang,
+            Err(e) => {
+                return ProcessingResult::Error(ErroredFile {
+                    file_path: self.path.clone(),
+                    error_message: format!("Failed to detect language: {e}"),
+                    error_stage: ProcessingStage::Parsing,
+                });
+            }
+        };
 
         // Check if language is supported
         let is_supported = matches!(
             language,
-            SupportedLanguage::Ruby | SupportedLanguage::Python
+            SupportedLanguage::Ruby
+                | SupportedLanguage::Python
+                | SupportedLanguage::Kotlin
+                | SupportedLanguage::Java
         );
         if !is_supported {
-            return Ok(FileProcessingResult {
+            return ProcessingResult::Skipped(SkippedFile {
                 file_path: self.path.clone(),
                 language,
                 definitions: None,
@@ -120,7 +190,17 @@ impl<'a> FileProcessor<'a> {
 
         // 2. Parse the file
         let parse_start = Instant::now();
-        let parse_result = self.parse_file(language)?;
+        let parser = GenericParser::default_for_language(language);
+        let parse_result = match parser.parse(self.content, Some(&self.path)) {
+            Ok(result) => result,
+            Err(e) => {
+                return ProcessingResult::Error(ErroredFile {
+                    file_path: self.path.clone(),
+                    error_message: format!("Failed to parse: {e}"),
+                    error_stage: ProcessingStage::Parsing,
+                });
+            }
+        };
         let parse_time = parse_start.elapsed();
 
         // 3. Run rules to find matches
@@ -131,15 +211,26 @@ impl<'a> FileProcessor<'a> {
 
         // 4. Use language-specific analyzer to extract constructs
         let analysis_start = Instant::now();
-        let (definitions, imports) = self.analyze_file(language, &parse_result, &matches)?;
+        let (definitions, imports) = match self.analyze_file(language, &parse_result, &matches) {
+            Ok(result) => result,
+            Err(e) => {
+                return ProcessingResult::Error(ErroredFile {
+                    file_path: self.path.clone(),
+                    error_message: format!("Failed to analyze: {e}"),
+                    error_stage: ProcessingStage::Parsing,
+                });
+            }
+        };
         let analysis_time = analysis_start.elapsed();
 
         let matches_count = matches.len();
         let definitions_count = definitions.as_ref().map_or(0, |d| d.count());
         let imported_symbols_count = imports.as_ref().map_or(0, |i| i.count());
 
-        Ok(FileProcessingResult {
+        ProcessingResult::Success(FileProcessingResult {
             file_path: self.path.clone(),
+            extension: self.extension.clone(),
+            file_size: self.size(),
             language,
             definitions,
             imported_symbols: imports,
@@ -156,38 +247,32 @@ impl<'a> FileProcessor<'a> {
         })
     }
 
-    fn parse_file(&self, language: SupportedLanguage) -> Result<ParseResult, anyhow::Error> {
-        let parser = GenericParser::default_for_language(language);
-        parser
-            .parse(self.content, Some(&self.path))
-            .map_err(|e| anyhow::anyhow!("Failed to parse '{}': {}", self.path, e))
-    }
-
     fn analyze_file(
         &self,
         language: SupportedLanguage,
         parse_result: &ParseResult,
         matches: &[MatchWithNodes],
-    ) -> Result<(Option<Definitions>, Option<ImportedSymbols>)> {
+    ) -> Result<(Definitions, Option<ImportedSymbols>), anyhow::Error> {
         match language {
             SupportedLanguage::Ruby => {
                 let analyzer = RubyAnalyzer::new();
-                let analysis_result = analyzer.analyze(matches, parse_result).map_err(|e| {
-                    anyhow::anyhow!("Failed to analyze Ruby file '{}': {}", self.path, e)
-                })?;
-                Ok((Some(Definitions::Ruby(analysis_result.definitions)), None))
+                match analyzer.analyze(matches, parse_result) {
+                    Ok(analysis_result) => Ok((Some(Definitions::Ruby(analysis_result.definitions)), None)),
+                    Err(e) => Err(anyhow::anyhow!("Failed to analyze Ruby file '{}': {}", self.path, e)),
+                }
             }
             SupportedLanguage::Python => {
                 let analyzer = PythonAnalyzer::new();
-                let analysis_result = analyzer.analyze(matches, parse_result).map_err(|e| {
-                    anyhow::anyhow!("Failed to analyze Python file '{}': {}", self.path, e)
-                })?;
-                Ok((
-                    Some(Definitions::Python(analysis_result.definitions)),
-                    Some(ImportedSymbols::Python(analysis_result.imports)),
-                ))
+                match analyzer.analyze(matches, parse_result) {
+                    Ok(analysis_result) => Ok((
+                        Some(Definitions::Python(analysis_result.definitions)),
+                        Some(ImportedSymbols::Python(analysis_result.imports)),
+                    )),
+                    Err(e) => Err(anyhow::anyhow!("Failed to analyze Python file '{}': {}", self.path, e)),
+                }
             }
-            _ => Ok((None, None)),
+            // This should not happen due to the is_supported check earlier
+            _ => Err(anyhow::anyhow!("Unsupported language: {:?}", language)),
         }
     }
 }
@@ -197,6 +282,8 @@ impl<'a> FileProcessor<'a> {
 pub enum Definitions {
     Ruby(Vec<RubyDefinitionInfo>),
     Python(Vec<PythonDefinitionInfo>),
+    Kotlin(Vec<KotlinDefinitionInfo>),
+    Java(Vec<JavaDefinitionInfo>),
 }
 
 impl Definitions {
@@ -205,12 +292,36 @@ impl Definitions {
         match self {
             Definitions::Ruby(defs) => defs.len(),
             Definitions::Python(defs) => defs.len(),
+            Definitions::Kotlin(defs) => defs.len(),
+            Definitions::Java(defs) => defs.len(),
         }
     }
 
     /// Check if there are any definitions
     pub fn is_empty(&self) -> bool {
         self.count() == 0
+    }
+
+    /// Get an iterator over definition type strings using the proper DefinitionTypeInfo trait
+    pub fn iter_definition_types(&self) -> Box<dyn Iterator<Item = String> + '_> {
+        match self {
+            Definitions::Ruby(defs) => Box::new(
+                defs.iter()
+                    .map(|def| def.definition_type.as_str().to_string()),
+            ),
+            Definitions::Python(defs) => Box::new(
+                defs.iter()
+                    .map(|def| def.definition_type.as_str().to_string()),
+            ),
+            Definitions::Kotlin(defs) => Box::new(
+                defs.iter()
+                    .map(|def| def.definition_type.as_str().to_string()),
+            ),
+            Definitions::Java(defs) => Box::new(
+                defs.iter()
+                    .map(|def| def.definition_type.as_str().to_string()),
+            ),
+        }
     }
 
     pub fn iter_python(&self) -> Option<impl Iterator<Item = &PythonDefinitionInfo>> {
@@ -223,6 +334,20 @@ impl Definitions {
     pub fn iter_ruby(&self) -> Option<impl Iterator<Item = &RubyDefinitionInfo>> {
         match self {
             Definitions::Ruby(defs) => Some(defs.iter()),
+            _ => None,
+        }
+    }
+
+    pub fn iter_kotlin(&self) -> Option<impl Iterator<Item = &KotlinDefinitionInfo>> {
+        match self {
+            Definitions::Kotlin(defs) => Some(defs.iter()),
+            _ => None,
+        }
+    }
+
+    pub fn iter_java(&self) -> Option<impl Iterator<Item = &JavaDefinitionInfo>> {
+        match self {
+            Definitions::Java(defs) => Some(defs.iter()),
             _ => None,
         }
     }
@@ -255,10 +380,14 @@ impl ImportedSymbols {
 }
 
 /// Result of processing a single file using Ruby analyzer
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct FileProcessingResult {
     /// File path
     pub file_path: String,
+    /// Extension of the file
+    pub extension: String,
+    /// File size in bytes
+    pub file_size: u64,
     /// Detected language
     pub language: SupportedLanguage,
     /// Extracted definitions
@@ -288,16 +417,4 @@ pub struct ProcessingStats {
     pub definitions_count: usize,
     /// Number of imported symbols extracted
     pub imported_symbols_count: usize,
-}
-
-/// Process a file from its content with pre-computed file info
-pub fn process_file_info(file_info: FileInfo, content: &str) -> Result<FileProcessingResult> {
-    let file = FileProcessor::from_file_info(file_info, content);
-    file.process()
-}
-
-/// Process a file from its content (legacy method)
-pub fn process_file_content(file_path: &str, content: &str) -> Result<FileProcessingResult> {
-    let file = FileProcessor::new(file_path.to_string(), content);
-    file.process()
 }
