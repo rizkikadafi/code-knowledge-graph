@@ -20,6 +20,7 @@ pub struct ConsolidatedRelationships {
     pub file_to_definition: Vec<ConsolidatedRelationship>,
     pub file_to_imported_symbol: Vec<ConsolidatedRelationship>,
     pub definition_to_definition: Vec<ConsolidatedRelationship>,
+    pub definition_to_imported_symbol: Vec<ConsolidatedRelationship>
 }
 
 /// Node ID generator for assigning integer IDs to nodes
@@ -225,7 +226,7 @@ impl<'a> GraphMapper<'a> {
         let mut def_not_found = 0;
         let mut import_not_found = 0;
 
-        // Process directory relationships
+        // Process directory-to-directory and directory-to-file relationships
         for dir_rel in &graph_data.directory_relationships {
             let Some(source_id) = id_generator.get_directory_id(&dir_rel.from_path) else {
                 dir_not_found += 1;
@@ -275,7 +276,7 @@ impl<'a> GraphMapper<'a> {
             }
         }
 
-        // Process file-definition relationships
+        // Process file-to-definition relationships
         for file_rel in &graph_data.file_definition_relationships {
             let Some(source_id) = id_generator.get_file_id(&file_rel.file_path) else {
                 file_not_found += 1;
@@ -308,7 +309,7 @@ impl<'a> GraphMapper<'a> {
                 });
         }
 
-        // Process file-imported-symbol relationships
+        // Process file-to-imported-symbol relationships
         for file_rel in &graph_data.file_imported_symbol_relationships {
             let Some(source_id) = id_generator.get_file_id(&file_rel.file_path) else {
                 file_not_found += 1;
@@ -340,7 +341,7 @@ impl<'a> GraphMapper<'a> {
                 });
         }
 
-        // Process definition relationships
+        // Process definition-to-definition relationships
         for def_rel in &graph_data.definition_relationships {
             let Some(source_id) = id_generator
                 .get_definition_id(&def_rel.from_definition_fqn, &def_rel.from_file_path)
@@ -370,6 +371,42 @@ impl<'a> GraphMapper<'a> {
 
             relationships
                 .definition_to_definition
+                .push(ConsolidatedRelationship {
+                    source_id: Some(source_id),
+                    target_id: Some(target_id),
+                    relationship_type,
+                });
+        }
+
+        // Process definition-to-imported-symbol relationships
+        for def_rel in &graph_data.definition_imported_symbol_relationships {
+            let Some(source_id) = id_generator
+                .get_definition_id(&def_rel.definition_fqn, &def_rel.file_path)
+            else {
+                def_not_found += 1;
+                tracing::warn!(
+                    "(DEFINES_IMPORTED_SYMBOL) Source definition ID not found: {} {}",
+                    def_rel.definition_fqn,
+                    def_rel.file_path,
+                );
+                continue;
+            };
+
+            let Some(target_id) =
+                id_generator.get_imported_symbol_id(&def_rel.imported_symbol_location)
+            else {
+                import_not_found += 1;
+                tracing::warn!(
+                    "(DEFINITION_IMPORTED_SYMBOL_RELATIONSHIPS) Target imported symbol ID not found: {:?}",
+                    def_rel.imported_symbol_location,
+                );
+                continue;
+            };
+
+            let relationship_type = relationship_mapping.get_type_id(def_rel.relationship_type);
+
+            relationships
+                .definition_to_imported_symbol
                 .push(ConsolidatedRelationship {
                     source_id: Some(source_id),
                     target_id: Some(target_id),
