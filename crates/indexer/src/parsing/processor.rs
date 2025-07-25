@@ -3,12 +3,17 @@ use parser_core::{
     definitions::DefinitionTypeInfo,
     java::{analyzer::JavaAnalyzer, types::JavaDefinitionInfo},
     kotlin::{analyzer::KotlinAnalyzer, types::KotlinDefinitionInfo},
-    parser::{GenericParser, LanguageParser, SupportedLanguage, ParseResult, detect_language_from_extension},
-    python::{analyzer::PythonAnalyzer, types::PythonDefinitionInfo, imports::PythonImportedSymbolInfo},
+    parser::{
+        GenericParser, LanguageParser, ParseResult, SupportedLanguage,
+        detect_language_from_extension,
+    },
+    python::{
+        analyzer::PythonAnalyzer, imports::PythonImportedSymbolInfo, types::PythonDefinitionInfo,
+    },
     ruby::{analyzer::RubyAnalyzer, definitions::RubyDefinitionInfo},
     rules::{MatchWithNodes, RuleManager, run_rules},
 };
-use std::{time::{Duration, Instant}};
+use std::time::{Duration, Instant};
 
 /// Represents a file that was skipped during processing
 #[derive(Debug, Clone)]
@@ -246,8 +251,14 @@ impl<'a> FileProcessor<'a> {
             SupportedLanguage::Ruby => {
                 let analyzer = RubyAnalyzer::new();
                 match analyzer.analyze(matches, parse_result) {
-                    Ok(analysis_result) => Ok((Definitions::Ruby(analysis_result.definitions), None)),
-                    Err(e) => Err(anyhow::anyhow!("Failed to analyze Ruby file '{}': {}", self.path, e)),
+                    Ok(analysis_result) => {
+                        Ok((Definitions::Ruby(analysis_result.definitions), None))
+                    }
+                    Err(e) => Err(anyhow::anyhow!(
+                        "Failed to analyze Ruby file '{}': {}",
+                        self.path,
+                        e
+                    )),
                 }
             }
             SupportedLanguage::Python => {
@@ -257,21 +268,37 @@ impl<'a> FileProcessor<'a> {
                         Definitions::Python(analysis_result.definitions),
                         Some(ImportedSymbols::Python(analysis_result.imports)),
                     )),
-                    Err(e) => Err(anyhow::anyhow!("Failed to analyze Python file '{}': {}", self.path, e)),
+                    Err(e) => Err(anyhow::anyhow!(
+                        "Failed to analyze Python file '{}': {}",
+                        self.path,
+                        e
+                    )),
                 }
             }
             SupportedLanguage::Kotlin => {
                 let analyzer = KotlinAnalyzer::new();
-                match analyzer.analyze(&matches, &parse_result) {
-                    Ok(analysis_result) => Ok((Definitions::Kotlin(analysis_result.definitions), None)),
-                    Err(e) => Err(anyhow::anyhow!("Failed to analyze Kotlin file '{}': {}", self.path, e)),
+                match analyzer.analyze(matches, parse_result) {
+                    Ok(analysis_result) => {
+                        Ok((Definitions::Kotlin(analysis_result.definitions), None))
+                    }
+                    Err(e) => Err(anyhow::anyhow!(
+                        "Failed to analyze Kotlin file '{}': {}",
+                        self.path,
+                        e
+                    )),
                 }
             }
             SupportedLanguage::Java => {
                 let analyzer = JavaAnalyzer::new();
-                match analyzer.analyze(&matches, &parse_result) {
-                    Ok(analysis_result) => Ok((Definitions::Java(analysis_result.definitions), None)),
-                    Err(e) => Err(anyhow::anyhow!("Failed to analyze Java file '{}': {}", self.path, e)),
+                match analyzer.analyze(matches, parse_result) {
+                    Ok(analysis_result) => {
+                        Ok((Definitions::Java(analysis_result.definitions), None))
+                    }
+                    Err(e) => Err(anyhow::anyhow!(
+                        "Failed to analyze Java file '{}': {}",
+                        self.path,
+                        e
+                    )),
                 }
             }
             // This should not happen due to the is_supported check earlier

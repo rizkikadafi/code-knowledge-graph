@@ -2,9 +2,9 @@ use database::graph::RelationshipType;
 use parser_core::{
     definitions::DefinitionTypeInfo,
     imports::ImportTypeInfo,
-    python::imports::PythonImportType,
     java::types::{JavaDefinitionType, JavaFqn},
     kotlin::types::{KotlinDefinitionType, KotlinFqn},
+    python::imports::PythonImportType,
     python::types::{PythonDefinitionType, PythonFqn},
     ruby::{fqn::RubyFqn, types::RubyDefinitionType},
 };
