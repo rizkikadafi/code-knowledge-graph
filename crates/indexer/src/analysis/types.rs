@@ -249,7 +249,7 @@ pub struct DefinitionRelationship {
 /// (i.e. when an import is contained in the body of a definition)
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DefinitionImportedSymbolRelationship {
-    /// File path that the definition and import are contained in 
+    /// File path that the definition and import are contained in
     /// (foreign key to FileNode.path)
     pub file_path: String,
     /// Definition FQN (foreign key to DefinitionNode.fqn)
@@ -257,5 +257,5 @@ pub struct DefinitionImportedSymbolRelationship {
     /// Imported symbol location (foreign key to ImportedSymbolNode.location)
     pub imported_symbol_location: ImportedSymbolLocation,
     /// Type of relationship (always "DEFINES_IMPORTED_SYMBOL" for now)
-    pub relationship_type: RelationshipType
+    pub relationship_type: RelationshipType,
 }

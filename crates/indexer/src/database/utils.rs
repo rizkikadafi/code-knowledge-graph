@@ -20,7 +20,7 @@ pub struct ConsolidatedRelationships {
     pub file_to_definition: Vec<ConsolidatedRelationship>,
     pub file_to_imported_symbol: Vec<ConsolidatedRelationship>,
     pub definition_to_definition: Vec<ConsolidatedRelationship>,
-    pub definition_to_imported_symbol: Vec<ConsolidatedRelationship>
+    pub definition_to_imported_symbol: Vec<ConsolidatedRelationship>,
 }
 
 /// Node ID generator for assigning integer IDs to nodes
@@ -380,8 +380,8 @@ impl<'a> GraphMapper<'a> {
 
         // Process definition-to-imported-symbol relationships
         for def_rel in &graph_data.definition_imported_symbol_relationships {
-            let Some(source_id) = id_generator
-                .get_definition_id(&def_rel.definition_fqn, &def_rel.file_path)
+            let Some(source_id) =
+                id_generator.get_definition_id(&def_rel.definition_fqn, &def_rel.file_path)
             else {
                 def_not_found += 1;
                 tracing::warn!(

@@ -371,7 +371,10 @@ impl<'a> SchemaManager<'a> {
             }],
             from_to_pairs: Some(vec![
                 ("DefinitionNode".to_string(), "DefinitionNode".to_string()),
-                ("DefinitionNode".to_string(), "ImportedSymbolNode".to_string()),
+                (
+                    "DefinitionNode".to_string(),
+                    "ImportedSymbolNode".to_string(),
+                ),
             ]),
         };
 
@@ -635,8 +638,8 @@ impl<'a> SchemaManager<'a> {
         }
 
         // Import definition-to-definition relationships
-        let def_to_def_file =
-            std::path::Path::new(parquet_dir).join("definition_to_definition_relationships.parquet");
+        let def_to_def_file = std::path::Path::new(parquet_dir)
+            .join("definition_to_definition_relationships.parquet");
         if def_to_def_file.exists() {
             match transaction_conn.copy_relationships_from_parquet(
                 "DEFINITION_RELATIONSHIPS",
@@ -645,7 +648,9 @@ impl<'a> SchemaManager<'a> {
                 Some("DefinitionNode"),
             ) {
                 Ok(_) => {
-                    info!("Successfully imported DEFINITION_RELATIONSHIPS (DefinitionNode -> DefinitionNode)")
+                    info!(
+                        "Successfully imported DEFINITION_RELATIONSHIPS (DefinitionNode -> DefinitionNode)"
+                    )
                 }
                 Err(e) => warn!(
                     "Failed to import DefinitionNode->DefinitionNode relationships: {}",
@@ -655,8 +660,8 @@ impl<'a> SchemaManager<'a> {
         }
 
         // Import definition-to-imported-symbol relationships
-        let def_to_def_file =
-            std::path::Path::new(parquet_dir).join("definition_to_imported_symbol_relationships.parquet");
+        let def_to_def_file = std::path::Path::new(parquet_dir)
+            .join("definition_to_imported_symbol_relationships.parquet");
         if def_to_def_file.exists() {
             match transaction_conn.copy_relationships_from_parquet(
                 "DEFINITION_RELATIONSHIPS",
@@ -665,7 +670,9 @@ impl<'a> SchemaManager<'a> {
                 Some("ImportedSymbolNode"),
             ) {
                 Ok(_) => {
-                    info!("Successfully imported DEFINITION_RELATIONSHIPS (DefinitionNode -> ImportedSymbolNode)")
+                    info!(
+                        "Successfully imported DEFINITION_RELATIONSHIPS (DefinitionNode -> ImportedSymbolNode)"
+                    )
                 }
                 Err(e) => warn!(
                     "Failed to import DefinitionNode->ImportedSymbolNode relationships: {}",

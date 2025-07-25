@@ -1,7 +1,8 @@
 use crate::analysis::types::{
-    DefinitionLocation, DefinitionNode, DefinitionRelationship, DefinitionType,
-    FileDefinitionRelationship, FileImportedSymbolRelationship, FqnType, ImportIdentifier,
-    ImportType, ImportedSymbolLocation, ImportedSymbolNode, DefinitionImportedSymbolRelationship
+    DefinitionImportedSymbolRelationship, DefinitionLocation, DefinitionNode,
+    DefinitionRelationship, DefinitionType, FileDefinitionRelationship,
+    FileImportedSymbolRelationship, FqnType, ImportIdentifier, ImportType, ImportedSymbolLocation,
+    ImportedSymbolNode,
 };
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
@@ -93,8 +94,8 @@ impl PythonAnalyzer {
                         location.clone(),
                     );
 
-                    if let Some(imported_symbol_nodes) =
-                        imported_symbol_map.get_mut(&(scope_fqn_string.clone(), relative_file_path.to_string()))
+                    if let Some(imported_symbol_nodes) = imported_symbol_map
+                        .get_mut(&(scope_fqn_string.clone(), relative_file_path.to_string()))
                     {
                         imported_symbol_nodes.push(imported_symbol_node);
                     } else {
@@ -124,14 +125,18 @@ impl PythonAnalyzer {
     ) {
         for ((child_fqn_string, child_file_path), (child_def, child_fqn)) in definition_map {
             // Handle definition-to-imported-symbol relationships
-            if let Some(imported_symbol_nodes) = imported_symbol_map.get(&(child_fqn_string.clone(), child_file_path.to_string())) {
+            if let Some(imported_symbol_nodes) =
+                imported_symbol_map.get(&(child_fqn_string.clone(), child_file_path.to_string()))
+            {
                 for imported_symbol in imported_symbol_nodes {
-                    definition_imported_symbol_relationships.push(DefinitionImportedSymbolRelationship {
-                        file_path: child_file_path.clone(),
-                        definition_fqn: child_fqn_string.clone(),
-                        imported_symbol_location: imported_symbol.location.clone(),
-                        relationship_type: RelationshipType::DefinesImportedSymbol
-                    });
+                    definition_imported_symbol_relationships.push(
+                        DefinitionImportedSymbolRelationship {
+                            file_path: child_file_path.clone(),
+                            definition_fqn: child_fqn_string.clone(),
+                            imported_symbol_location: imported_symbol.location.clone(),
+                            relationship_type: RelationshipType::DefinesImportedSymbol,
+                        },
+                    );
                 }
             }
 

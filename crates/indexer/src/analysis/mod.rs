@@ -3,9 +3,9 @@ pub mod languages;
 pub mod types;
 
 use crate::analysis::types::{
-    DefinitionNode, DefinitionRelationship, DirectoryNode, DirectoryRelationship,
-    FileDefinitionRelationship, FileImportedSymbolRelationship, FileNode, FqnType, GraphData,
-    ImportedSymbolNode, DefinitionImportedSymbolRelationship
+    DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship, DirectoryNode,
+    DirectoryRelationship, FileDefinitionRelationship, FileImportedSymbolRelationship, FileNode,
+    FqnType, GraphData, ImportedSymbolNode,
 };
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
@@ -68,7 +68,9 @@ impl AnalysisService {
         let mut file_imported_symbol_relationships: Vec<FileImportedSymbolRelationship> =
             Vec::new();
         let mut definition_relationships: Vec<DefinitionRelationship> = Vec::new();
-        let mut definition_imported_symbol_relationships: Vec<DefinitionImportedSymbolRelationship> = Vec::new();
+        let mut definition_imported_symbol_relationships: Vec<
+            DefinitionImportedSymbolRelationship,
+        > = Vec::new();
 
         // TODO: Deprecate these. Can make directory_nodes and directory_relationships HashMaps.
         let mut created_directories = HashSet::new();
@@ -97,13 +99,18 @@ impl AnalysisService {
                 );
             }
 
-            self.add_nodes(&definition_map, &imported_symbol_map, &mut definition_nodes, &mut imported_symbol_nodes);
+            self.add_nodes(
+                &definition_map,
+                &imported_symbol_map,
+                &mut definition_nodes,
+                &mut imported_symbol_nodes,
+            );
             self.add_relationships(
                 language,
                 definition_map,
                 imported_symbol_map,
                 &mut definition_relationships,
-                &mut definition_imported_symbol_relationships
+                &mut definition_imported_symbol_relationships,
             );
         }
 
@@ -132,8 +139,8 @@ impl AnalysisService {
             directory_relationships,
             file_imported_symbol_relationships,
             file_definition_relationships,
-            definition_relationships: definition_relationships,
-            definition_imported_symbol_relationships: definition_imported_symbol_relationships
+            definition_relationships,
+            definition_imported_symbol_relationships,
         })
     }
 
@@ -233,7 +240,7 @@ impl AnalysisService {
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
         imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
         definition_nodes: &mut Vec<DefinitionNode>,
-        imported_symbol_nodes: &mut Vec<ImportedSymbolNode>
+        imported_symbol_nodes: &mut Vec<ImportedSymbolNode>,
     ) {
         // Add definition nodes
         let unrolled_definitions: Vec<DefinitionNode> = definition_map
@@ -244,9 +251,11 @@ impl AnalysisService {
 
         // Add imported symbol nodes
         imported_symbol_nodes.extend(
-            imported_symbol_map.values().cloned()
-                .flat_map(|node_vec| node_vec) 
-                .collect::<Vec<_>>()
+            imported_symbol_map
+                .values()
+                .flatten()
+                .cloned()
+                .collect::<Vec<_>>(),
         );
     }
 
@@ -256,7 +265,7 @@ impl AnalysisService {
         definition_map: HashMap<(String, String), (DefinitionNode, FqnType)>,
         imported_symbol_map: HashMap<(String, String), Vec<ImportedSymbolNode>>,
         definition_relationships: &mut Vec<DefinitionRelationship>,
-        definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>
+        definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
     ) {
         match language {
             SupportedLanguage::Ruby => {
@@ -264,8 +273,12 @@ impl AnalysisService {
                     .add_definition_relationships(&definition_map, definition_relationships);
             }
             SupportedLanguage::Python => {
-                self.python_analyzer
-                    .add_definition_relationships(&definition_map, &imported_symbol_map, definition_relationships, definition_imported_symbol_relationships);
+                self.python_analyzer.add_definition_relationships(
+                    &definition_map,
+                    &imported_symbol_map,
+                    definition_relationships,
+                    definition_imported_symbol_relationships,
+                );
             }
             _ => {}
         }
@@ -358,7 +371,9 @@ impl AnalysisStats {
                 .file_imported_symbol_relationships
                 .len(),
             total_definition_relationships: graph_data.definition_relationships.len(),
-            total_definition_imported_symbol_relationships: graph_data.definition_imported_symbol_relationships.len(),
+            total_definition_imported_symbol_relationships: graph_data
+                .definition_imported_symbol_relationships
+                .len(),
             analysis_duration,
             files_by_language,
             definitions_by_type,
