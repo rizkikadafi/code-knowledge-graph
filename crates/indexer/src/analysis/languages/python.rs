@@ -8,8 +8,7 @@ use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
 use parser_core::python::{
     fqn::python_fqn_to_string,
-    imports::PythonImportedSymbolInfo,
-    types::{PythonDefinitionInfo, PythonDefinitionType, PythonFqn},
+    types::{PythonDefinitionInfo, PythonDefinitionType, PythonFqn, PythonImportedSymbolInfo},
 };
 use std::collections::HashMap;
 

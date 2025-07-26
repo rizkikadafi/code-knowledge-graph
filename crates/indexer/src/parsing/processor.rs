@@ -8,7 +8,8 @@ use parser_core::{
         detect_language_from_extension,
     },
     python::{
-        analyzer::PythonAnalyzer, imports::PythonImportedSymbolInfo, types::PythonDefinitionInfo,
+        analyzer::PythonAnalyzer,
+        types::{PythonDefinitionInfo, PythonImportedSymbolInfo},
     },
     ruby::{analyzer::RubyAnalyzer, definitions::RubyDefinitionInfo},
     rules::{MatchWithNodes, RuleManager, run_rules},
