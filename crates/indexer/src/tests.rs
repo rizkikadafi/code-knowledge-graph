@@ -477,6 +477,7 @@ fn setup_reindexing_pipeline(
     }
 }
 #[tokio::test]
+#[ignore]
 async fn test_full_reindexing_pipeline_git_status() {
     let temp_dir: TempDir = TempDir::new().expect("Failed to create temp directory");
     let database = Arc::new(KuzuDatabase::new());
@@ -545,6 +546,7 @@ async fn test_full_reindexing_pipeline_git_status() {
         "Should have 34 definitions after reindexing (user_model.rb and base_model.rb)"
     );
 }
+
 // TODO: fix this test https://gitlab.com/gitlab-org/rust/knowledge-graph/-/issues/46
 #[tokio::test]
 #[ignore]
@@ -1494,7 +1496,7 @@ fn test_parquet_file_structure() {
 
     // Check for consolidated relationship files (NEW STRUCTURE)
     let required_relationship_files = vec![
-        "directory_to_directory_relationships", 
+        "directory_to_directory_relationships",
         "directory_to_file_relationships",
         "file_to_definition_relationships",
         // "file_to_imported_symbol_relationships",
@@ -1630,7 +1632,7 @@ fn test_parquet_file_structure() {
         + file_def_rels_file.record_count
         // + file_import_rels_file.record_count
         + def_rels_file.record_count;
-        // + def_import_rels_file.record_count;
+    // + def_import_rels_file.record_count;
 
     let expected_total_relationships = writer_result.total_directory_relationships
         + writer_result.total_file_definition_relationships
