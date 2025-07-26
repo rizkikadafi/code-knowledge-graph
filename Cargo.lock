@@ -1618,6 +1618,7 @@ checksum = "07e28edb80900c19c28f1072f2e8aeca7fa06b23cd4169cefe1af5aa3260783f"
 [[package]]
 name = "gitalisk-core"
 version = "0.5.0"
+source = "git+https://gitlab.com/gitlab-org/rust/gitalisk.git?tag=v0.5.0#7182150e168896be789522abcb80a10d84082fe9"
 dependencies = [
  "ignore",
  "serde",
@@ -3219,7 +3220,8 @@ dependencies = [
 
 [[package]]
 name = "parser-core"
-version = "0.7.0"
+version = "0.8.0"
+source = "git+https://gitlab.com/gitlab-org/rust/gitlab-code-parser.git?tag=v0.8.0#9702cb7e1e88b80b55185785563458eeef867fe2"
 dependencies = [
  "ast-grep-config",
  "ast-grep-core",
