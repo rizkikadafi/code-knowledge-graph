@@ -660,12 +660,12 @@ impl<'a> SchemaManager<'a> {
         }
 
         // Import definition-to-imported-symbol relationships
-        let def_to_def_file = std::path::Path::new(parquet_dir)
+        let def_to_import_file = std::path::Path::new(parquet_dir)
             .join("definition_to_imported_symbol_relationships.parquet");
-        if def_to_def_file.exists() {
+        if def_to_import_file.exists() {
             match transaction_conn.copy_relationships_from_parquet(
                 "DEFINITION_RELATIONSHIPS",
-                def_to_def_file.to_str().unwrap(),
+                def_to_import_file.to_str().unwrap(),
                 Some("DefinitionNode"),
                 Some("ImportedSymbolNode"),
             ) {
