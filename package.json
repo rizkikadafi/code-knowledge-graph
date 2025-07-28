@@ -1,5 +1,5 @@
 {
-  "name": "@gitlab-org/knowledge-graph",
+  "name": "@bohdanpk/knowledge-graph-2",
   "version": "0.6.0",
   "description": "A framework to create a structured, queryable graph database from code repositories to power AI features and enhance developer productivity.",
   "workspaces": [
