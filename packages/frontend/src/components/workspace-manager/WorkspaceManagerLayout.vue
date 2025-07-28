@@ -79,7 +79,7 @@ const getEventStatus = (event: GkgEvent | null): string => {
 const eventStatus = computed(() => getEventStatus(lastEvent.value));
 
 const openGitLabRepository = () => {
-  window.open('https://gitlab.com/gitlab-org/rust/knowledge-graph', '_blank');
+  window.open('https://gitlab.com/bohdanpk/knowledge-graph-2', '_blank');
 };
 
 const selectedProjectPath = ref<string | null>(null);

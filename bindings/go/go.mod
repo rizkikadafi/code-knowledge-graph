@@ -1,3 +1,3 @@
-module gitlab.com/gitlab-org/rust/knowledge-graph/bindings/go
+module gitlab.com/bohdanpk/knowledge-graph-2/bindings/go
 
 go 1.24.5

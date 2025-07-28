@@ -45,11 +45,6 @@ fi
 build_bin() {
     cargo build $CARGO_PARAMS --bin gkg --target $TARGET
 
-    # Sign and notarize the binary
-    if [ "$PLATFORM" = "Darwin" ];then
-        ./scripts/macos-sign-notarize.sh "target/${TARGET}/release/gkg"
-    fi
-
     tar -czvf gkg-linux-${ARCH}.tar.gz -C target/${TARGET}/release gkg
     echo "created gkg-linux-${ARCH}.tar.gz"
 }

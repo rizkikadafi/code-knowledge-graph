@@ -11,7 +11,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@gitlab.com/gitlab-org/rust/knowledge-graph.git"
+    "url": "git+ssh://git@gitlab.com/bohdanpk/knowledge-graph-2.git"
   },
   "keywords": [
     "gitlab",
@@ -21,9 +21,9 @@
   "author": "GitLab",
   "license": "MIT",
   "bugs": {
-    "url": "https://gitlab.com/gitlab-org/rust/knowledge-graph/issues"
+    "url": "https://gitlab.com/bohdanpk/knowledge-graph-2/issues"
   },
-  "homepage": "https://gitlab.com/gitlab-org/rust/knowledge-graph#readme",
+  "homepage": "https://gitlab.com/bohdanpk/knowledge-graph-2#readme",
   "devDependencies": {
     "@semantic-release/changelog": "^6.0.3",
     "@semantic-release/commit-analyzer": "^13.0.1",
