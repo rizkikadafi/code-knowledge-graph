@@ -411,7 +411,7 @@ publish-release::manual:
     - PREVIOUS_VERSION=$(node -p "require('./package.json').version")
     # Generate SHA256 checksums for all binaries
     - for file in *.tar.gz; do if [ -f "$file" ]; then sha256sum "$file" > "${file}.sha256"; fi; done
-    - npm run semantic-release
+    - npm run semantic-release -- --debug
   when: manual
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
