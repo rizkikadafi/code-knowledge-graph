@@ -242,22 +242,6 @@ impl TypeScriptAnalyzer {
         }
     }
 
-    //     /// Types of definitions that can be found in TS/JS code
-    // #[derive(Debug, Clone, PartialEq, Eq, Hash, Copy)]
-    // pub enum TypeScriptDefinitionType {
-    //     Class,
-    //     NamedClassExpression,
-    //     Method,
-    //     Function,
-    //     NamedFunctionExpression,
-    //     NamedArrowFunction,
-    //     NamedGeneratorFunctionExpression,
-    //     NamedCallExpression,
-    //     Interface,
-    //     Namespace,
-    //     Type,
-    //     Enum,
-    // }
     fn simplify_definition_type(&self, definition_type: &DefinitionType) -> DefinitionType {
         match definition_type {
             DefinitionType::TypeScript(TypeScriptDefinitionType::NamedClassExpression) => {
@@ -308,17 +292,11 @@ impl TypeScriptAnalyzer {
             (DefinitionType::TypeScript(Function), DefinitionType::TypeScript(Function)) => {
                 Some(RelationshipType::FunctionToFunction)
             }
-            // (DefinitionType::TypeScript(Function), DefinitionType::TypeScript(Interface)) => {
-            //     Some(RelationshipType::FunctionToInterface)
-            // }
             (DefinitionType::TypeScript(Interface), DefinitionType::TypeScript(Class)) => {
                 Some(RelationshipType::InterfaceToClass)
             }
-            // (DefinitionType::TypeScript(Interface), DefinitionType::TypeScript(Function)) => {
-            //     Some(RelationshipType::InterfaceToFunction)
-            // }
-            (DefinitionType::TypeScript(Interface), DefinitionType::TypeScript(Interface)) => {
-                Some(RelationshipType::InterfaceToInterface)
+            (DefinitionType::TypeScript(Interface), DefinitionType::TypeScript(Function)) => {
+                Some(RelationshipType::InterfaceToFunction)
             }
             _ => None, // Unknown or unsupported relationship
         }
