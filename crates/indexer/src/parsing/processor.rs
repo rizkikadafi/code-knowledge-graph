@@ -178,6 +178,7 @@ impl<'a> FileProcessor<'a> {
                 | SupportedLanguage::Python
                 | SupportedLanguage::Kotlin
                 | SupportedLanguage::Java
+                | SupportedLanguage::TypeScript
         );
         if !is_supported {
             return ProcessingResult::Skipped(SkippedFile {
