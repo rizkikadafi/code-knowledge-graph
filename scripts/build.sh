@@ -43,7 +43,7 @@ fi
 
 
 build_bin() {
-    CMAKE_BUILD_TYPE=Release CFLAGS="-O0 -g0 -DNDEBUG" CXXFLAGS="-O0 -g0 -DNDEBUG" cargo build $CARGO_PARAMS --bin gkg --target $TARGET
+    cargo build $CARGO_PARAMS --bin gkg --target $TARGET
 
     tar -czvf gkg-linux-${ARCH}.tar.gz -C target/${TARGET}/release gkg
     echo "created gkg-linux-${ARCH}.tar.gz"
@@ -52,7 +52,7 @@ build_bin() {
 build_lib() {
     mkdir -p $LIB_DIR
 
-    CMAKE_BUILD_TYPE=Release CFLAGS="-O0 -g0 -DNDEBUG" CXXFLAGS="-O0 -g0 -DNDEBUG" cargo build $CARGO_PARAMS --target $TARGET -p indexer-c-bindings
+    cargo build $CARGO_PARAMS --target $TARGET -p indexer-c-bindings
     cp target/${TARGET}/release/libindexer_c_bindings.a "$LIB_DIR/"
     echo "created $LIB_DIR/libindexer_c_bindings.a"
 }

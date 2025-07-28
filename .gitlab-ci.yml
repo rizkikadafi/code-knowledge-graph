@@ -188,7 +188,6 @@ publish-release::manual:
   before_script:
     - apt update && apt install git-lfs -y
     - git lfs install
-    - git lfs pull
     # Use the new Cargo.lock from cargo-update step
     - rm -f Cargo.lock
     - mv Cargo.lock.new Cargo.lock
