@@ -72,14 +72,14 @@ pub struct DefinitionLocation {
     pub start_byte: i64,
     /// End byte position in the file  
     pub end_byte: i64,
-    /// Start line number 
+    /// Start line number
     pub start_line: i32,
     /// End line number
     pub end_line: i32,
     /// Start column number
     pub start_col: i32,
     /// End column number
-    pub end_col: i32
+    pub end_col: i32,
 }
 
 /// Represents a language-specific definition type (e.g. class, module, method, etc.)
@@ -159,7 +159,7 @@ pub struct ImportedSymbolLocation {
     /// Start column
     pub start_col: i32,
     /// End column
-    pub end_col: i32
+    pub end_col: i32,
 }
 
 /// Represents a language-specific import type
