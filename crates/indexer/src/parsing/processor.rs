@@ -11,12 +11,12 @@ use parser_core::{
         analyzer::PythonAnalyzer,
         types::{PythonDefinitionInfo, PythonImportedSymbolInfo},
     },
+    ruby::{analyzer::RubyAnalyzer, definitions::RubyDefinitionInfo},
+    rules::{MatchWithNodes, RuleManager, run_rules},
     typescript::{
         analyzer::TypeScriptAnalyzer,
         types::{TypeScriptDefinitionInfo, TypeScriptImportedSymbolInfo},
     },
-    ruby::{analyzer::RubyAnalyzer, definitions::RubyDefinitionInfo},
-    rules::{MatchWithNodes, RuleManager, run_rules},
 };
 use std::time::{Duration, Instant};
 
@@ -309,12 +309,10 @@ impl<'a> FileProcessor<'a> {
             SupportedLanguage::TypeScript => {
                 let analyzer = TypeScriptAnalyzer::new();
                 match analyzer.analyze(matches, parse_result) {
-                    Ok(analysis_result) => {
-                        Ok((
-                            Definitions::TypeScript(analysis_result.definitions),
-                            Some(ImportedSymbols::TypeScript(analysis_result.imports)),
-                        ))
-                    }
+                    Ok(analysis_result) => Ok((
+                        Definitions::TypeScript(analysis_result.definitions),
+                        Some(ImportedSymbols::TypeScript(analysis_result.imports)),
+                    )),
                     Err(e) => Err(anyhow::anyhow!(
                         "Failed to analyze TypeScript file '{}': {}",
                         self.path,

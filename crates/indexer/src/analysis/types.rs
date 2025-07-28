@@ -1,5 +1,5 @@
 use database::graph::RelationshipType;
-use parser_core::fqn::{Fqn, FQNPart};
+use parser_core::fqn::{FQNPart, Fqn};
 use parser_core::{
     definitions::DefinitionTypeInfo,
     imports::ImportTypeInfo,

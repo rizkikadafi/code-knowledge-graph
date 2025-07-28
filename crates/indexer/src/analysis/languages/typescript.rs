@@ -6,9 +6,9 @@ use crate::analysis::types::{
 };
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
-use parser_core::fqn::{Fqn, FQNPart};
+use parser_core::fqn::{FQNPart, Fqn};
 use parser_core::typescript::{
-    fqn::{typescript_fqn_to_string},
+    fqn::typescript_fqn_to_string,
     types::{TypeScriptDefinitionInfo, TypeScriptDefinitionType, TypeScriptImportedSymbolInfo},
 };
 use std::collections::HashMap;
@@ -38,9 +38,8 @@ impl TypeScriptAnalyzer {
     ) {
         if let Some(defs) = file_result.definitions.iter_typescript() {
             for definition in defs {
-                match definition.definition_type {
-                    TypeScriptDefinitionType::Namespace => continue,
-                    _ => (),
+                if definition.definition_type == TypeScriptDefinitionType::Namespace {
+                    continue;
                 }
 
                 if let Ok(Some((location, fqn))) =
@@ -236,37 +235,47 @@ impl TypeScriptAnalyzer {
                         .iter()
                         .map(|part| part.node_name.as_str())
                         .collect::<Vec<_>>()
-                        .join("::")
+                        .join("::"),
                 )
             }
             _ => None,
         }
     }
 
-//     /// Types of definitions that can be found in TS/JS code
-// #[derive(Debug, Clone, PartialEq, Eq, Hash, Copy)]
-// pub enum TypeScriptDefinitionType {
-//     Class,
-//     NamedClassExpression,
-//     Method,
-//     Function,
-//     NamedFunctionExpression,
-//     NamedArrowFunction,
-//     NamedGeneratorFunctionExpression,
-//     NamedCallExpression,
-//     Interface,
-//     Namespace,
-//     Type,
-//     Enum,
-// }
+    //     /// Types of definitions that can be found in TS/JS code
+    // #[derive(Debug, Clone, PartialEq, Eq, Hash, Copy)]
+    // pub enum TypeScriptDefinitionType {
+    //     Class,
+    //     NamedClassExpression,
+    //     Method,
+    //     Function,
+    //     NamedFunctionExpression,
+    //     NamedArrowFunction,
+    //     NamedGeneratorFunctionExpression,
+    //     NamedCallExpression,
+    //     Interface,
+    //     Namespace,
+    //     Type,
+    //     Enum,
+    // }
     fn simplify_definition_type(&self, definition_type: &DefinitionType) -> DefinitionType {
         match definition_type {
-            DefinitionType::TypeScript(TypeScriptDefinitionType::NamedClassExpression) => DefinitionType::TypeScript(TypeScriptDefinitionType::Class),
-            DefinitionType::TypeScript(TypeScriptDefinitionType::NamedFunctionExpression) => DefinitionType::TypeScript(TypeScriptDefinitionType::Function),
-            DefinitionType::TypeScript(TypeScriptDefinitionType::NamedArrowFunction) => DefinitionType::TypeScript(TypeScriptDefinitionType::Function),
-            DefinitionType::TypeScript(TypeScriptDefinitionType::NamedGeneratorFunctionExpression) => DefinitionType::TypeScript(TypeScriptDefinitionType::Function),
-            DefinitionType::TypeScript(TypeScriptDefinitionType::NamedCallExpression) => DefinitionType::TypeScript(TypeScriptDefinitionType::Function),
-            _ => definition_type.clone(),
+            DefinitionType::TypeScript(TypeScriptDefinitionType::NamedClassExpression) => {
+                DefinitionType::TypeScript(TypeScriptDefinitionType::Class)
+            }
+            DefinitionType::TypeScript(TypeScriptDefinitionType::NamedFunctionExpression) => {
+                DefinitionType::TypeScript(TypeScriptDefinitionType::Function)
+            }
+            DefinitionType::TypeScript(TypeScriptDefinitionType::NamedArrowFunction) => {
+                DefinitionType::TypeScript(TypeScriptDefinitionType::Function)
+            }
+            DefinitionType::TypeScript(
+                TypeScriptDefinitionType::NamedGeneratorFunctionExpression,
+            ) => DefinitionType::TypeScript(TypeScriptDefinitionType::Function),
+            DefinitionType::TypeScript(TypeScriptDefinitionType::NamedCallExpression) => {
+                DefinitionType::TypeScript(TypeScriptDefinitionType::Function)
+            }
+            _ => *definition_type,
         }
     }
     /// Determine the relationship type between parent and child definitions using proper types
