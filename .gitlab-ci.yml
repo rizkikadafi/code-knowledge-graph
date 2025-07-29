@@ -408,6 +408,8 @@ docs-build:
     url: $CI_PAGES_URL
 
 docs-comment:
+  tags:
+    - saas-linux-medium-amd64
   stage: deploy
   needs:
     - docs-build
