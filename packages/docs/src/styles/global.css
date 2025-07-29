@@ -55,6 +55,120 @@
   [data-theme="light"] .site-title span {
     color: var(--site-title-light) !important;
   }
+
+  /* Hero Title Styling */
+  .hero-title {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 0.4rem !important;
+    font-weight: 700 !important;
+    font-size: clamp(1.8rem, 6vw, 3.5rem) !important;
+    line-height: 1.2 !important;
+    white-space: nowrap !important;
+    text-transform: none !important;
+  }
+
+  /* GitLab text with official GitLab orange */
+  .gitlab-text {
+    background: linear-gradient(135deg, #fc6d26 0%, #e24329 100%) !important;
+    background-clip: text !important;
+    -webkit-background-clip: text !important;
+    -webkit-text-fill-color: transparent !important;
+    color: transparent !important;
+    position: relative !important;
+    display: inline-block !important;
+    -moz-background-clip: text !important;
+    -moz-text-fill-color: transparent !important;
+  }
+
+  /* Knowledge and Graph text with GitLab purple accent */
+  .graph-text {
+    background: linear-gradient(135deg, #6b46c1 0%, #7c3aed 100%) !important;
+    background-clip: text !important;
+    -webkit-background-clip: text !important;
+    -webkit-text-fill-color: transparent !important;
+    color: transparent !important;
+    position: relative !important;
+    display: inline-block !important;
+    -moz-background-clip: text !important;
+    -moz-text-fill-color: transparent !important;
+  }
+
+  /* Dark mode adjustments for better visibility */
+  [data-theme="dark"] .gitlab-text {
+    background: linear-gradient(135deg, #fca326 0%, #fc6d26 50%, #e24329 100%) !important;
+    background-clip: text !important;
+    -webkit-background-clip: text !important;
+  }
+
+  [data-theme="dark"] .knowledge-text,
+  [data-theme="dark"] .graph-text {
+    background: linear-gradient(135deg, #8b5cf6 0%, #a78bfa 50%, #c4b5fd 100%) !important;
+    background-clip: text !important;
+    -webkit-background-clip: text !important;
+  }
+
+  /* Also handle prefers-color-scheme for system dark mode */
+  @media (prefers-color-scheme: dark) {
+    .gitlab-text {
+      background: linear-gradient(135deg, #fca326 0%, #fc6d26 50%, #e24329 100%) !important;
+      background-clip: text !important;
+      -webkit-background-clip: text !important;
+    }
+    
+    .knowledge-text,
+    .graph-text {
+      background: linear-gradient(135deg, #8b5cf6 0%, #a78bfa 50%, #c4b5fd 100%) !important;
+      background-clip: text !important;
+      -webkit-background-clip: text !important;
+    }
+  }
+
+  /* Ensure smooth gradient rendering */
+  .gitlab-text,
+  .knowledge-text,
+  .graph-text {
+    background-size: 200% 200% !important;
+    background-position: 0% 0% !important;
+  }
+
+  /* Fallback for browsers that don't support background-clip: text */
+  @supports not (-webkit-background-clip: text) {
+    .gitlab-text {
+      color: #fc6d26 !important;
+    }
+    .knowledge-text {
+      color: #6b46c1 !important;
+    }
+    .graph-text {
+      color: #6b46c1 !important;
+    }
+    
+    [data-theme="dark"] .gitlab-text {
+      color: #fca326 !important;
+    }
+    
+    [data-theme="dark"] .knowledge-text,
+    [data-theme="dark"] .graph-text {
+      color: #a78bfa !important;
+    }
+  }
+
+  /* Responsive adjustments for smaller screens */
+  @media (max-width: 768px) {
+    .hero-title {
+      font-size: clamp(1.5rem, 8vw, 2.8rem) !important;
+      gap: 0.3rem !important;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .hero-title {
+      font-size: clamp(1.3rem, 10vw, 2.2rem) !important;
+      gap: 0.2rem !important;
+    }
+  }
 }
 
 /* GitLab Fonts */
