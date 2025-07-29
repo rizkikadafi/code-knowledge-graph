@@ -82,8 +82,8 @@ ${fontFaces.join('\n\n')}
 // https://astro.build/config
 // https://astro.build/config
 export default defineConfig({
-  site: getSiteUrl(),
-  base: getBaseUrl(),
+  site: process.env.CI ? process.env.PAGES_PREFIX ? `https://gitlab-org.gitlab.io/rust/knowledge-graph/${process.env.PAGES_PREFIX}/` : 'https://gitlab-org.gitlab.io/rust/knowledge-graph/' : undefined,
+  base: process.env.CI ? process.env.PAGES_PREFIX ? `/rust/knowledge-graph/${process.env.PAGES_PREFIX}/` : '/rust/knowledge-graph/' : '/',
   trailingSlash: 'always',
   build: {
     format: 'directory'
