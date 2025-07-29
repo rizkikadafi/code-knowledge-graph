@@ -1,308 +1,55 @@
-@import 'tailwindcss';
-@import '@astrojs/starlight-tailwind';
+@layer base, starlight, theme, components, utilities;
+
+@import "@astrojs/starlight-tailwind";
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
 
 @theme {
-  /* GitLab brand colors */
-  --color-gitlab-orange: #fc6d26;
-  --color-gitlab-orange-50: #fef7f0;
-  --color-gitlab-orange-100: #fdeee1;
-  --color-gitlab-orange-200: #fadac3;
-  --color-gitlab-orange-300: #f7c19a;
-  --color-gitlab-orange-400: #f4a16a;
-  --color-gitlab-orange-500: #fc6d26;
-  --color-gitlab-orange-600: #e24329;
-  --color-gitlab-orange-700: #c73e1d;
-  --color-gitlab-orange-800: #a2321a;
-  --color-gitlab-orange-900: #7d2918;
-  
-  --color-gitlab-blue: #1f75cb;
-  --color-gitlab-blue-50: #f0f8ff;
-  --color-gitlab-blue-100: #e0f0ff;
-  --color-gitlab-blue-200: #bae0ff;
-  --color-gitlab-blue-300: #7cc8ff;
-  --color-gitlab-blue-400: #36aeff;
-  --color-gitlab-blue-500: #1f75cb;
-  --color-gitlab-blue-600: #0969da;
-  --color-gitlab-blue-700: #0550ae;
-  --color-gitlab-blue-800: #033d8b;
-  --color-gitlab-blue-900: #0a3069;
-  
-  /* Override Starlight's accent colors with GitLab orange */
-  --color-accent-50: #fef7f0;
-  --color-accent-100: #fdeee1;
-  --color-accent-200: #fadac3;
-  --color-accent-300: #f7c19a;
-  --color-accent-400: #f4a16a;
-  --color-accent-500: #fc6d26;
-  --color-accent-600: #e24329;
-  --color-accent-700: #c73e1d;
-  --color-accent-800: #a2321a;
-  --color-accent-900: #7d2918;
-  --color-accent-950: #5d1a0f;
-
-  /* Custom gray scale for better contrast */
-  --color-gray-50: #f9fafb;
-  --color-gray-100: #f3f4f6;
-  --color-gray-200: #e5e7eb;
-  --color-gray-300: #d1d5db;
-  --color-gray-400: #9ca3af;
-  --color-gray-500: #6b7280;
-  --color-gray-600: #4b5563;
-  --color-gray-700: #374151;
-  --color-gray-800: #1f2937;
-  --color-gray-900: #111827;
-  --color-gray-950: #030712;
+  /* Generated accent color palettes. */
+  --color-accent-200: #feb3a6;
+  --color-accent-600: #c90e00;
+  --color-accent-900: #640300;
+  --color-accent-950: #460b05;
+  /* Generated gray color palettes. */
+  --color-gray-100: #f6f6f6;
+  --color-gray-200: #eeeeed;
+  --color-gray-300: #c2c2c1;
+  --color-gray-400: #8b8c8a;
+  --color-gray-500: #585857;
+  --color-gray-700: #383837;
+  --color-gray-800: #272726;
+  --color-gray-900: #181818;
 }
 
-/* Dark mode GitLab theme overrides */
-[data-theme='dark'] {
-  /* Muted GitLab orange for dark mode - less bright */
-  --color-gitlab-orange-dark: #e85a1f;
-  --color-gitlab-orange-muted: #d9531c;
-  
-  /* Enhanced GitLab colors for dark mode with muted orange */
-  --color-accent-50: #2a1810;
-  --color-accent-100: #3d2317;
-  --color-accent-200: #5d351e;
-  --color-accent-300: #7d4725;
-  --color-accent-400: #9d5a2c;
-  --color-accent-500: #e85a1f; /* Muted orange instead of bright fc6d26 */
-  --color-accent-600: #e85a1f;
-  --color-accent-700: #d9531c;
-  --color-accent-800: #c44919;
-  --color-accent-900: #b03f16;
-  --color-accent-950: #1a0f08;
-  
-  /* Improved dark mode backgrounds - more sophisticated */
-  --sl-color-bg: #0d1117;          /* GitHub-style dark background */
-  --sl-color-bg-nav: #161b22;      /* Slightly lighter for navigation */
-  --sl-color-bg-sidebar: #0d1117;  /* Match main background */
-  --sl-color-bg-inline-code: #21262d; /* Subtle code background */
-  
-  /* Card and surface backgrounds */
-  --sl-color-bg-card: #161b22;
-  --sl-color-bg-surface: #21262d;
-  
-  /* Enhanced text contrast for dark mode */
-  --sl-color-text: #f0f6fc;        /* Brighter white for better contrast */
-  --sl-color-text-accent: #e85a1f; /* Muted orange for text */
-  --sl-color-text-invert: #0d1117;
-  --sl-color-text-secondary: #8b949e; /* Muted secondary text */
-  
-  /* GitLab blue accents for dark mode */
-  --sl-color-blue: #4d9cff;
-  --sl-color-blue-low: #1a2e4d;
-  --sl-color-blue-high: #66b3ff;
-  
-  /* Enhanced borders and dividers - more subtle */
-  --sl-color-hairline: #30363d;
-  --sl-color-hairline-light: #21262d;
-  --sl-color-hairline-shade: #161b22;
-  
-  /* Improved shadow and depth */
-  --sl-shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
-  --sl-shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
-  --sl-shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
-}
-
-/* Site title styling for light and dark modes */
-.site-title span {
-  color: #000000 !important; /* Black in light mode */
-}
-
-[data-theme='dark'] .site-title span {
-  color: #ffffff !important; /* White in dark mode */
-}
-
-/* GitLab-themed component styling */
-@layer components {
-  .gitlab-gradient {
-    background: linear-gradient(135deg, var(--color-gitlab-orange-500), var(--color-gitlab-blue-500));
+/* Site title color customization using Tailwind's theme system */
+@layer utilities {
+  :root {
+    --site-title-light: theme(colors.black);
+    --site-title-dark: theme(colors.white);
   }
-  
-  .gitlab-card-hover {
-    transition: all 0.3s ease;
-    border: 1px solid var(--color-accent-200);
+
+  /* Target the site title link and text */
+  .site-title,
+  .site-title span {
+    color: var(--site-title-light) !important;
   }
-  
-  .gitlab-card-hover:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 25px rgba(252, 109, 38, 0.15);
-    border-color: var(--color-accent-400);
+
+  /* Dark mode using prefers-color-scheme */
+  @media (prefers-color-scheme: dark) {
+    .site-title,
+    .site-title span {
+      color: var(--site-title-dark) !important;
+    }
   }
-  
-  .gitlab-badge {
-    background: linear-gradient(135deg, var(--color-accent-500), var(--color-accent-600));
-    color: white;
-    padding: 0.25rem 0.75rem;
-    border-radius: 9999px;
-    font-weight: 600;
-    font-size: 0.875rem;
+
+  /* Also handle data-theme attribute for Starlight's theme toggle */
+  [data-theme="dark"] .site-title,
+  [data-theme="dark"] .site-title span {
+    color: var(--site-title-dark) !important;
+  }
+
+  [data-theme="light"] .site-title,
+  [data-theme="light"] .site-title span {
+    color: var(--site-title-light) !important;
   }
 }
-
-/* Logo sizing - Starlight navigation header only */
-header .site-title img {
-  height: 3rem !important;
-  width: auto !important;
-  max-height: 3rem !important;
-}
-
-/* Ensure navigation height accommodates larger logo */
-:root {
-  --sl-nav-height: 4.5rem;
-}
-
-/* Reset any global image styles that might affect content */
-.hero img,
-.sl-markdown-content img {
-  height: auto !important;
-  width: auto !important;
-  max-height: none !important;
-  max-width: 100% !important;
-}
-
-/* Custom hero logo styling */
-.hero-logo-container {
-  display: flex;
-  justify-content: center;
-  margin: 2rem 0;
-}
-
-.hero-logo {
-  width: 150px;
-  height: auto;
-  max-width: 80vw;
-}
-
-/* Theme-based logo visibility */
-.light-logo {
-  display: block;
-}
-
-.dark-logo {
-  display: none;
-}
-
-[data-theme='dark'] .light-logo {
-  display: none;
-}
-
-[data-theme='dark'] .dark-logo {
-  display: block;
-}
-
-/* GitLab logo color customization */
-/* Target the GitLab social link icon in light mode - multiple selectors for different structures */
-.social-links a[href*="gitlab.com"] svg,
-.sl-flex a[href*="gitlab.com"] svg,
-header a[href*="gitlab.com"] svg,
-nav a[href*="gitlab.com"] svg,
-.starlight a[href*="gitlab.com"] svg {
-  color: var(--color-gitlab-orange-500) !important;
-  fill: var(--color-gitlab-orange-500) !important;
-}
-
-/* More specific targeting for GitLab icon */
-a[href*="gitlab.com"] svg path,
-a[href*="gitlab.com"] svg circle,
-a[href*="gitlab.com"] svg rect {
-  fill: var(--color-gitlab-orange-500) !important;
-}
-
-/* Keep GitLab logo muted orange in dark mode */
-[data-theme='dark'] .social-links a[href*="gitlab.com"] svg,
-[data-theme='dark'] .sl-flex a[href*="gitlab.com"] svg,
-[data-theme='dark'] header a[href*="gitlab.com"] svg,
-[data-theme='dark'] nav a[href*="gitlab.com"] svg,
-[data-theme='dark'] .starlight a[href*="gitlab.com"] svg {
-  color: var(--color-gitlab-orange-dark) !important;
-  fill: var(--color-gitlab-orange-dark) !important;
-}
-
-[data-theme='dark'] a[href*="gitlab.com"] svg path,
-[data-theme='dark'] a[href*="gitlab.com"] svg circle,
-[data-theme='dark'] a[href*="gitlab.com"] svg rect {
-  fill: var(--color-gitlab-orange-dark) !important;
-}
-
-/* Ultimate fallback - target any GitLab link with highest specificity */
-html a[href*="gitlab.com"] svg {
-  color: var(--color-gitlab-orange-500) !important;
-  fill: var(--color-gitlab-orange-500) !important;
-}
-
-html a[href*="gitlab.com"] svg * {
-  fill: var(--color-gitlab-orange-500) !important;
-}
-
-/* Dark mode override for ultimate fallback - muted orange */
-html[data-theme='dark'] a[href*="gitlab.com"] svg {
-  color: var(--color-gitlab-orange-dark) !important;
-  fill: var(--color-gitlab-orange-dark) !important;
-}
-
-html[data-theme='dark'] a[href*="gitlab.com"] svg * {
-  fill: var(--color-gitlab-orange-dark) !important;
-}
-
-/* Get Started button customization */
-/* Target the primary action button (Get Started) */
-.hero .actions a[href*="/getting-started/"] {
-  color: #ffffff !important; /* White text in both modes */
-  background-color: #fc6d26 !important; /* GitLab orange in light mode */
-  border: none !important; /* Remove border in light mode */
-}
-
-/* Get Started button in dark mode - use muted orange */
-[data-theme='dark'] .hero .actions a[href*="/getting-started/"] {
-  color: #ffffff !important;
-  background-color: var(--color-gitlab-orange-dark) !important; /* Muted orange in dark mode */
-}
-
-/* Hover effects for Get Started button */
-.hero .actions a[href*="/getting-started/"]:hover {
-  background-color: #e24329 !important; /* Slightly darker GitLab orange for hover */
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(252, 109, 38, 0.3);
-}
-
-[data-theme='dark'] .hero .actions a[href*="/getting-started/"]:hover {
-  background-color: var(--color-gitlab-orange-muted) !important;
-  box-shadow: 0 4px 12px rgba(232, 90, 31, 0.3);
-}
-
-/* Sidebar selection styling */
-/* Light mode sidebar - GitLab orange selection */
-.sidebar-content a[aria-current="page"],
-.sidebar-content a.active,
-.sl-sidebar a[aria-current="page"],
-.sl-sidebar a.active {
-  background-color: rgba(252, 109, 38, 0.1) !important;
-  color: #fc6d26 !important;
-  border-left: 3px solid #fc6d26 !important;
-}
-
-/* Sidebar hover effects in light mode */
-.sidebar-content a:hover,
-.sl-sidebar a:hover {
-  background-color: rgba(252, 109, 38, 0.05) !important;
-  color: #fc6d26 !important;
-}
-
-/* Dark mode sidebar selection - muted orange */
-[data-theme='dark'] .sidebar-content a[aria-current="page"],
-[data-theme='dark'] .sidebar-content a.active,
-[data-theme='dark'] .sl-sidebar a[aria-current="page"],
-[data-theme='dark'] .sl-sidebar a.active {
-  background-color: rgba(232, 90, 31, 0.15) !important;
-  color: var(--color-gitlab-orange-dark) !important;
-  border-left: 3px solid var(--color-gitlab-orange-dark) !important;
-}
-
-[data-theme='dark'] .sidebar-content a:hover,
-[data-theme='dark'] .sl-sidebar a:hover {
-  background-color: rgba(232, 90, 31, 0.08) !important;
-  color: var(--color-gitlab-orange-dark) !important;
-}
-
