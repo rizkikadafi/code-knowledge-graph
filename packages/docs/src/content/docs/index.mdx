@@ -6,11 +6,11 @@ hero:
   tagline: Create structured, queryable representations of code repositories to power AI features and enhance developer productivity.
   image:
     alt: GitLab Knowledge Graph Logo
-    dark: ../../assets/gkg-logo-white.png
+    dark: ../../assets/gkg-logo.png
     light: ../../assets/gkg-logo.png
   actions:
     - text: Get Started
-      link: /getting-started/overview/
+      link: /getting-started/install/
       icon: right-arrow
     - text: View on GitLab
       link: https://gitlab.com/gitlab-org/rust/knowledge-graph
@@ -18,37 +18,62 @@ hero:
       variant: minimal
 ---
 
-import { Card, CardGrid, LinkCard, Steps, Badge } from '@astrojs/starlight/components';
-
-
+import {
+  Card,
+  CardGrid,
+  LinkCard,
+  Steps,
+  Badge,
+} from "@astrojs/starlight/components";
 
 ## Why GitLab Knowledge Graph?
 
 <CardGrid>
-	<Card title="Universal Call Graph" icon="translate">
-		<div class="space-y-2">
-			<p class="text-orange-600 dark:text-orange-400 font-semibold">Native parsing</p>
-			<p>Support for Rust, TypeScript, Python, Ruby, and more. Extensible architecture powered by tree-sitter means new languages can be added seamlessly.</p>
-		</div>
-	</Card>
-	<Card title="Lightning-Fast Queries" icon="rocket">
-		<div class="space-y-2">
-			<p class="text-orange-600 dark:text-orange-400 font-semibold">Kuzu Graph Database</p>
-			<p>Purpose-built for complex relationship queries. Find dependencies, trace function calls, and explore architecture at the speed of thought.</p>
-		</div>
-	</Card>
-	<Card title="Developer-First Design" icon="laptop">
-		<div class="space-y-2">
-			<p class="text-orange-600 dark:text-orange-400 font-semibold">Three Ways to Access</p>
-			<p>Powerful CLI for automation, HTTP API for integration, and beautiful web UI for exploration. Works with your existing tools.</p>
-		</div>
-	</Card>
-	<Card title="AI-Ready Integration" icon="open-book">
-		<div class="space-y-2">
-			<p class="text-orange-600 dark:text-orange-400 font-semibold">MCP Protocol Support</p>
-			<p>Enables AI tools to understand your codebase structure and provide context-aware assistance.</p>
-		</div>
-	</Card>
+  <Card title="Universal Call Graph" icon="translate">
+    <div class="space-y-2">
+      <p class="text-orange-600 dark:text-orange-400 font-semibold">
+        Native parsing
+      </p>
+      <p>
+        Support for Rust, TypeScript, Python, Ruby, and more. Extensible
+        architecture powered by tree-sitter means new languages can be added
+        with ease.
+      </p>
+    </div>
+  </Card>
+  <Card title="Lightning-Fast Queries" icon="rocket">
+    <div class="space-y-2">
+      <p class="text-orange-600 dark:text-orange-400 font-semibold">
+        Kuzu Graph Database
+      </p>
+      <p>
+        Purpose-built for complex relationship queries. Find dependencies, trace
+        function calls, and explore architecture at any scale.
+      </p>
+    </div>
+  </Card>
+  <Card title="Developer-First Design" icon="laptop">
+    <div class="space-y-2">
+      <p class="text-orange-600 dark:text-orange-400 font-semibold">
+        Three Ways to Access
+      </p>
+      <p>
+        Powerful CLI for automation, HTTP API for integration, and beautiful web
+        UI for exploration. Works with your existing tools.
+      </p>
+    </div>
+  </Card>
+  <Card title="AI-Ready Integration" icon="open-book">
+    <div class="space-y-2">
+      <p class="text-orange-600 dark:text-orange-400 font-semibold">
+        MCP Protocol Support
+      </p>
+      <p>
+        Enables AI tools to understand your codebase structure and provide
+        context-aware assistance.
+      </p>
+    </div>
+  </Card>
 </CardGrid>
 
 ## Get Started in Minutes
@@ -56,55 +81,56 @@ import { Card, CardGrid, LinkCard, Steps, Badge } from '@astrojs/starlight/compo
 <Steps>
 
 1. **Install GitLab Knowledge Graph**
-   
+
    One-line installation for Linux, macOS, and Windows:
+
    ```bash
    curl -fsSL https://gitlab.com/gitlab-org/rust/knowledge-graph/-/raw/main/install.sh | bash
    ```
 
 2. **Index your first repository**
-   
+
    Navigate to your project and create the knowledge graph:
+
    ```bash
    gkg index
    ```
 
 3. **Explore with the web interface**
-   
+
    Start the server and open your browser:
+
    ```bash
    gkg server --enable-reindexing
    ```
 
 </Steps>
 
-## Popular Use Cases
+## Use Cases
 
 <CardGrid>
-	<LinkCard
-		title="🔍 Code Navigation"
-		description="Find all references, dependencies, and relationships across your codebase"
-		href="/getting-started/quick-start/#common-workflows"
-	/>
-	<LinkCard
-		title="🎯 Impact Analysis"
-		description="Understand how changes affect other parts of your system before you make them"
-		href="/cli/server/#file-watching"
-	/>
-	<LinkCard
-		title="🤖 AI-Powered Features"
-		description="Enable context-aware code suggestions and analysis with MCP integration"
-		href="/cli/server/#mcp-integration"
-	/>
-	<LinkCard
-		title="📊 Architecture Visualization"
-		description="Generate interactive graphs of system structure and dependencies"
-		href="/getting-started/quick-start/#server-mode"
-	/>
+  <LinkCard
+    title="Codebase RAG"
+    description="Enable context-aware code suggestions and analysis with MCP integration"
+    href="/cli/server/#mcp-integration"
+  />
+  <LinkCard
+    title="Code Navigation"
+    description="Find all references, dependencies, and relationships across your codebase"
+    href="/getting-started/quick-start/#common-workflows"
+  />
+  <LinkCard
+    title="Impact Analysis"
+    description="Understand how changes affect other parts of your system before you make them"
+    href="/cli/server/#file-watching"
+  />
+  <LinkCard
+    title="Architecture Visualization"
+    description="Generate interactive graphs of system structure and dependencies"
+    href="/getting-started/quick-start/#server-mode"
+  />
 </CardGrid>
 
-## Project Status
-
-<Badge text="Under Active Development" variant="caution" />
+## Project Status <Badge text="Under Active Development" variant="caution" />
 
 This project is not production ready and is still under active development. Follow progress in the [Knowledge Graph First Iteration epic](https://gitlab.com/groups/gitlab-org/-/epics/17514).
