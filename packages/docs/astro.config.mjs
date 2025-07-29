@@ -5,7 +5,6 @@ import tailwindcss from '@tailwindcss/vite';
 import { copyFileSync, mkdirSync, writeFileSync, readdirSync, existsSync } from 'fs';
 import { join } from 'path';
 
-// Simple font copying function
 function copyGitLabFonts() {
   let fontsCopied = false;
   
@@ -88,6 +87,7 @@ export default defineConfig({
         light: './src/assets/gkg-logo.png',
         dark: './src/assets/gkg-logo.png',
       },
+      favicon: 'favicon.ico',
       components: {
         SiteTitle: './src/components/SiteTitle.astro',
       },
