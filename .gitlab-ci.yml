@@ -392,6 +392,7 @@ docs-build:
         PAGES_PREFIX: "$CI_COMMIT_REF_SLUG"
   before_script:
     - npm ci
+    - npm run lint --workspace=docs
   script:
     - npm run build --workspace=docs
     - echo "Pages accessible through ${CI_PAGES_URL}"
