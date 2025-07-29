@@ -10,3 +10,4 @@ curl -L "https://github.com/kuzudb/kuzu/releases/download/v${KUZU_VERSION}/libku
 export KUZU_INCLUDE_DIR="${KUZU_INSTALL_DIR}"
 export KUZU_LIBRARY_DIR="${KUZU_INSTALL_DIR}"
 export KUZU_SHARED=1
+export DYLD_LIBRARY_PATH="${KUZU_INSTALL_DIR}"
