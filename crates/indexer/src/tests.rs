@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use crate::analysis::types::{DefinitionType, GraphData};
@@ -478,7 +478,7 @@ async fn test_full_reindexing_pipeline_git_status_typescript() {
         )
         .unwrap();
 
-    imported_symbols.sort_by_key(|symbol| symbol.start_line.clone());
+    imported_symbols.sort_by_key(|symbol| symbol.start_line);
     for symbol in &imported_symbols {
         println!("symbol: {symbol:?}");
     }
