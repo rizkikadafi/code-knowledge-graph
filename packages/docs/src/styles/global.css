@@ -95,6 +95,29 @@
     -moz-text-fill-color: transparent !important;
   }
 
+  /* GKG subtitle styling */
+  .gkg-subtitle {
+    font-size: 0.5em !important;
+    color: #374151 !important;
+    font-weight: 400 !important;
+    margin-left: 0.5rem !important;
+    vertical-align: text-bottom !important;
+    display: inline-block !important;
+    margin-top: 1.0rem !important;
+    margin-left: -0.05rem !important;
+  }
+
+  /* Dark mode styling for GKG subtitle */
+  [data-theme="dark"] .gkg-subtitle {
+    color: #9ca3af !important;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    .gkg-subtitle {
+      color: #9ca3af !important;
+    }
+  }
+
   /* Dark mode adjustments for better visibility */
   [data-theme="dark"] .gitlab-text {
     background: linear-gradient(135deg, #fca326 0%, #fc6d26 50%, #e24329 100%) !important;
