@@ -149,11 +149,8 @@ gkg-benchmark-macos:
   variables:
     ARCH: "macos-arm64"
     RUNNER_OS: "macOS"
-    KUZU_SHARED: "1"
-    KUZU_INCLUDE_DIR: "/opt/homebrew/include"
-    KUZU_LIBRARY_DIR: "/opt/homebrew/lib"
   before_script:
-    - brew install kuzu@${KUZU_VERSION}
+    - source ./scripts/macos-kuzu-install.sh
     - rustc --version && cargo --version
     - rustup set auto-self-update disable
   parallel:
