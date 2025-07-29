@@ -107,4 +107,4 @@ export class BaseModel {
       storage[index] = this;
     }
   }
-} 
+}

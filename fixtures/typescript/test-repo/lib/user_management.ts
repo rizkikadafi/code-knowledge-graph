@@ -114,4 +114,4 @@ export namespace UserManagement {
     
     return user.verifyPassword(password) ? user : null;
   }
-} 
+}
