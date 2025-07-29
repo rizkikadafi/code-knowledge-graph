@@ -422,11 +422,7 @@ docs-comment:
     - *install-gitlab-xtasks
     - |
       # Construct the docs URL based on the branch
-      if [[ -n "$PAGES_PREFIX" ]]; then
-        DOCS_URL="${CI_PAGES_URL}/${PAGES_PREFIX}"
-      else
-        DOCS_URL="${CI_PAGES_URL}"
-      fi
+      DOCS_URL="${CI_PAGES_URL}/${PAGES_PREFIX}"
       
       # Create markdown comment content
       cat > docs-ready-comment.md << EOF
