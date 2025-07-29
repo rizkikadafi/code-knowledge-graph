@@ -4,6 +4,7 @@ import starlight from '@astrojs/starlight';
 import tailwindcss from '@tailwindcss/vite';
 import { copyFileSync, mkdirSync, writeFileSync, readdirSync, existsSync } from 'fs';
 import { join } from 'path';
+import { getBaseUrl, getSiteUrl } from './src/lib/url';
 
 function copyGitLabFonts() {
   let fontsCopied = false;
@@ -81,8 +82,8 @@ ${fontFaces.join('\n\n')}
 // https://astro.build/config
 // https://astro.build/config
 export default defineConfig({
-  site: process.env.CI ? process.env.PAGES_PREFIX ? `https://gitlab-org.gitlab.io/rust/knowledge-graph/${process.env.PAGES_PREFIX}/` : 'https://gitlab-org.gitlab.io/rust/knowledge-graph/' : undefined,
-  base: process.env.CI ? process.env.PAGES_PREFIX ? `/rust/knowledge-graph/${process.env.PAGES_PREFIX}/` : '/rust/knowledge-graph/' : '/',
+  site: getSiteUrl(),
+  base: getBaseUrl(),
   trailingSlash: 'always',
   build: {
     format: 'directory'
