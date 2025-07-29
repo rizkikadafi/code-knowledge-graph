@@ -1,76 +1,31 @@
 ---
 title: Overview
-description: Introduction to GitLab Knowledge Graph - a system for creating structured, queryable representations of code repositories
+description: An introduction to the GitLab Knowledge Graph, a system that creates a structured, queryable representation of your code.
 ---
 
-# GitLab Knowledge Graph
+The GitLab Knowledge Graph is a powerful system designed to create a queryable map of your code repositories and tie them to the GitLab SDLC. This structured data provides deep insights into your codebase, paving the way for advanced code analysis and AI-driven features.
 
-The GitLab Knowledge Graph is a system to create a structured, queryable representation of code repositories. It captures entities like files, directories, classes, functions, and their relationships (imports, calls, inheritance, etc.), enabling advanced code understanding and AI features.
+![UI screenshot](../../../assets/ui-screenshot.png)
 
 ## What is it?
 
-GitLab Knowledge Graph processes your code repositories and extracts meaningful information about:
+At its core, the GitLab Knowledge Graph is a code analysis engine that transforms your repositories into a structured knowledge base. It scans your code to identify:
 
-- **Code Structure**: Files, directories, classes, functions, and modules
-- **Relationships**: Imports, function calls, inheritance hierarchies, and dependencies  
-- **Git Information**: Commits, branches, and repository metadata
-- **Cross-references**: How different parts of your codebase connect and depend on each other
+- **Structural Elements**: Files, directories, classes, functions, and modules that form the backbone of your application.
+- **Code Relationships**: Intricate connections like function calls, inheritance hierarchies, and module dependencies.
 
-This structured information is stored in a graph database that can be queried and analyzed to power AI features and enhance developer productivity.
+All of this information is stored in a high-performance graph database called [`Kuzu`](https://kuzudb.com/), allowing you to query and explore your code at scale.
 
-## Key Features
-
-### Multi-Language Support
-- **Rust**: Full support for modules, structs, traits, implementations
-- **TypeScript/JavaScript**: Classes, functions, imports, exports
-- **Python**: Modules, classes, functions, decorators
-- **Ruby**: Classes, modules, methods, mixins
-- **And more**: Extensible parser framework supports additional languages
-
-### Workspace Management
-- **Project Discovery**: Automatically finds Git repositories in workspace folders
-- **Status Tracking**: Monitors indexing progress for each project
-- **Incremental Updates**: Re-indexes only changed files for efficiency
-- **Data Persistence**: Maintains state across restarts
-
-### Query Interface
-- **Graph Database**: Powered by Kuzu for high-performance graph queries
-- **HTTP API**: RESTful endpoints for programmatic access
-- **Real-time Events**: WebSocket-based progress updates
-- **MCP Integration**: Model Context Protocol support for AI tools
-
-### CLI and Server Modes
-- **Command Line**: Simple `gkg index` for one-time indexing
-- **Server Mode**: Long-running service with web interface and API
-- **File Watching**: Automatic re-indexing when files change
-- **Background Processing**: Queue-based job system for concurrent operations
-
-## Use Cases
-
-- **Code Navigation**: Find all references, dependencies, and relationships
-- **Impact Analysis**: Understand how changes affect other parts of the codebase
-- **Architecture Visualization**: Generate graphs of system structure and dependencies
-- **AI-Powered Features**: Enable context-aware code suggestions and analysis
-- **Documentation Generation**: Extract API documentation from code structure
-- **Refactoring Support**: Identify safe refactoring opportunities
+## Common Use Cases
+- **RAG (Retrieval-Augmented Generation)**: Use the GitLab Knowledge Graph as a database for your RAG use cases.
+- **Architectural Visualization**: Generate insightful diagrams of your system's structure and dependencies.
 
 ## Project Status
 
-> **Note**: This project is not production ready and is still under active development.
+> **Note**: This project is currently in active development and is not yet ready for production use.
 
-Follow progress in the [Knowledge Graph First Iteration epic](https://gitlab.com/groups/gitlab-org/-/epics/17514).
-
-## Architecture
-
-The GitLab Knowledge Graph consists of several components:
-
-- **Parser Core**: Language-agnostic parsing using tree-sitter
-- **Indexer**: Processes repositories and extracts structured data
-- **Database**: Kuzu graph database for storage and querying
-- **Workspace Manager**: Tracks projects and their indexing status
-- **HTTP Server**: Web API and frontend interface
-- **Event Bus**: Real-time progress and status updates
+You can follow our progress and contribute to the discussion in the [Knowledge Graph First Iteration epic](https://gitlab.com/groups/gitlab-org/-/epics/17514).
 
 ## Next Steps
 
-Ready to get started? Check out the [Installation](/getting-started/installation) guide to set up GitLab Knowledge Graph on your system. 
+Ready to dive in? Check out the [Installation](/getting-started/installation) guide to get the GitLab Knowledge Graph up and running on your local machine. 

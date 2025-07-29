@@ -8,6 +8,7 @@ hero:
     <span class="hero-title">
       <span class="gitlab-text">GitLab</span>
       <span class="graph-text">Knowledge Graph</span>
+      <span class="gkg-subtitle">(gkg)</span>
     </span>
   image:
     alt: GitLab Knowledge Graph Logo
@@ -24,61 +25,41 @@ hero:
 ---
 
 import {
-  Card,
   CardGrid,
   LinkCard,
   Steps,
   Badge,
 } from "@astrojs/starlight/components";
+import FeatureCard from "../../components/FeatureCard.astro";
 
-## Why GitLab Knowledge Graph?
+## Why GKG?
 
 <CardGrid>
-  <Card title="Universal Call Graph" icon="translate">
-    <div class="space-y-2">
-      <p class="text-orange-600 dark:text-orange-400 font-semibold">
-        Native parsing
-      </p>
-      <p>
-        Support for Rust, TypeScript, Python, Ruby, and more. Extensible
-        architecture powered by tree-sitter means new languages can be added
-        with ease.
-      </p>
-    </div>
-  </Card>
-  <Card title="Lightning-Fast Queries" icon="rocket">
-    <div class="space-y-2">
-      <p class="text-orange-600 dark:text-orange-400 font-semibold">
-        Kuzu Graph Database
-      </p>
-      <p>
-        Purpose-built for complex relationship queries. Find dependencies, trace
-        function calls, and explore architecture at any scale.
-      </p>
-    </div>
-  </Card>
-  <Card title="Developer-First Design" icon="laptop">
-    <div class="space-y-2">
-      <p class="text-orange-600 dark:text-orange-400 font-semibold">
-        Three Ways to Access
-      </p>
-      <p>
-        Powerful CLI for automation, HTTP API for integration, and beautiful web
-        UI for exploration. Works with your existing tools.
-      </p>
-    </div>
-  </Card>
-  <Card title="AI-Ready Integration" icon="open-book">
-    <div class="space-y-2">
-      <p class="text-orange-600 dark:text-orange-400 font-semibold">
-        MCP Protocol Support
-      </p>
-      <p>
-        Enables AI tools to understand your codebase structure and provide
-        context-aware assistance.
-      </p>
-    </div>
-  </Card>
+  <FeatureCard title="Universal Call Graph" icon="forward-slash" badgeText="Native parsing">
+    <p>
+      Support for Rust, TypeScript, Python, Ruby, and more. Extensible
+      architecture powered by tree-sitter means new languages can be added
+      with ease.
+    </p>
+  </FeatureCard>
+  <FeatureCard title="Lightning-Fast Queries" icon="rocket" badgeText="Kuzu Graph Database">
+    <p>
+      Purpose-built for complex relationship queries. Find dependencies, trace
+      function calls, and explore architecture at any scale.
+    </p>
+  </FeatureCard>
+  <FeatureCard title="Developer-First Design" icon="laptop" badgeText="Many Ways to Access">
+    <p>
+      Powerful CLI for automation, IDE integration, and beautiful web
+      UI for exploration. Works with all major OS.
+    </p>
+  </FeatureCard>
+  <FeatureCard title="AI-Ready Integration" icon="open-book" badgeText="MCP Protocol Support">
+    <p>
+      Enables AI tools to understand your codebase structure and provide
+      context-aware assistance.
+    </p>
+  </FeatureCard>
 </CardGrid>
 
 ## Get Started in Minutes

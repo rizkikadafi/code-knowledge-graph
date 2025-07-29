@@ -88,6 +88,9 @@ export default defineConfig({
         light: './src/assets/gkg-logo.png',
         dark: './src/assets/gkg-logo.png',
       },
+      components: {
+        SiteTitle: './src/components/SiteTitle.astro',
+      },
       customCss: [
         './src/fonts/font-face.css',
         './src/styles/global.css',
@@ -107,6 +110,10 @@ export default defineConfig({
         {
           label: 'CLI Reference',
           autogenerate: { directory: 'cli' },
+        },
+        {
+          label: 'Architecture',
+          autogenerate: { directory: 'architecture' },
         },
       ],
       editLink: {
