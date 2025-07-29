@@ -78,9 +78,11 @@ ${fontFaces.join('\n\n')}
   };
 }
 
+const base = 'rust/knowledge-graph'
+
 // https://astro.build/config
 export default defineConfig({
-  base: process.env.PAGES_PREFIX ? `/${process.env.PAGES_PREFIX}/` : '/',
+  base: process.env.PAGES_PREFIX ? `/${base}/${process.env.PAGES_PREFIX}/` : `/${base}/`,
   integrations: [
     starlight({
       title: 'GitLab Knowledge Graph',
