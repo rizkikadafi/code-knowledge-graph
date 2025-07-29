@@ -420,13 +420,20 @@ docs-comment:
   script:
     - *install-gitlab-xtasks
     - |
+      # Construct the docs URL based on the branch
+      if [[ -n "$PAGES_PREFIX" ]]; then
+        DOCS_URL="${CI_PAGES_URL}/${PAGES_PREFIX}"
+      else
+        DOCS_URL="${CI_PAGES_URL}"
+      fi
+      
       # Create markdown comment content
       cat > docs-ready-comment.md << EOF
       ## 📚 Documentation Preview Ready
       
       The documentation for this merge request has been built and deployed.
       
-      **📖 View Documentation:** [${CI_PAGES_URL}](${CI_PAGES_URL})
+      **📖 View Documentation:** [${DOCS_URL}](${DOCS_URL})
       
       This preview will be available until the merge request is closed or merged.
       EOF
@@ -438,7 +445,7 @@ docs-comment:
         --file-path docs-ready-comment.md
       
       echo "Documentation preview comment posted successfully"
-      echo "Documentation available at: ${CI_PAGES_URL}"
+      echo "Documentation available at: ${DOCS_URL}"
   extends: .rust-job-template
 
 publish-release::manual:
