@@ -80,7 +80,7 @@ ${fontFaces.join('\n\n')}
 
 // https://astro.build/config
 export default defineConfig({
-  base: process.env.CI ? '/rust/knowledge-graph/' : undefined,
+  base: process.env.PAGES_PREFIX ? `/${process.env.PAGES_PREFIX}/` : '/',
   integrations: [
     starlight({
       title: 'GitLab Knowledge Graph',
