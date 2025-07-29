@@ -407,6 +407,45 @@ docs-build:
     name: "Docs ${PAGES_PREFIX}"
     url: $CI_PAGES_URL
 
+docs-comment:
+  stage: deploy
+  needs:
+    - docs-build
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+  variables:
+    PAGES_PREFIX: "$CI_COMMIT_REF_SLUG"
+  script:
+    - *install-gitlab-xtasks
+    - |
+      # Construct the docs URL based on the branch
+      if [[ -n "$PAGES_PREFIX" ]]; then
+        DOCS_URL="${CI_PAGES_URL}/rust/knowledge-graph/${PAGES_PREFIX}/"
+      else
+        DOCS_URL="${CI_PAGES_URL}/rust/knowledge-graph/"
+      fi
+      
+      # Create markdown comment content
+      cat > docs-ready-comment.md << EOF
+      ## 📚 Documentation Preview Ready
+      
+      The documentation for this merge request has been built and deployed.
+      
+      **📖 View Documentation:** [${DOCS_URL}](${DOCS_URL})
+      
+      This preview will be available until the merge request is closed or merged.
+      EOF
+      
+      # Post the comment
+      gitlab-xtasks comment post \
+        --type delete-and-add \
+        --unique-id "docs-preview-comment" \
+        --file-path docs-ready-comment.md
+      
+      echo "Documentation preview comment posted successfully"
+      echo "Documentation available at: ${DOCS_URL}"
+  extends: .rust-job-template
+
 publish-release::manual:
   image: registry.gitlab.com/gitlab-org/editor-extensions/build-images/node-codesign:22.14.0
   stage: deploy
