@@ -80,7 +80,7 @@ ${fontFaces.join('\n\n')}
 
 // https://astro.build/config
 export default defineConfig({
-  base: process.env.CI_ENVIRONMENT_URL ? process.env.CI_ENVIRONMENT_URL : '/',
+  base: process.env.CI_PAGES_URL ? new URL(process.env.CI_PAGES_URL).pathname : '/',
   integrations: [
     starlight({
       title: 'GitLab Knowledge Graph',
