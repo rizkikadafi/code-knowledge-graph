@@ -1,6 +1,3 @@
-const projectPath = 'rust/knowledge-graph';
-const repoUrl = `https://gitlab-org.gitlab.io/${projectPath}/`;
-
 /**
  * Provides a compatible base url for the docs site to be deployed to GitLab Pages.
  * 
@@ -10,7 +7,7 @@ const repoUrl = `https://gitlab-org.gitlab.io/${projectPath}/`;
  */
 export const getBaseUrl = () => {
   if (import.meta.env.CI) {
-    return import.meta.env.PAGES_PREFIX ? `/${projectPath}/${import.meta.env.PAGES_PREFIX}/` : `/${projectPath}/`;
+    return import.meta.env.PAGES_PREFIX ? `/rust/knowledge-graph/${import.meta.env.PAGES_PREFIX}/` : '/rust/knowledge-graph/';
   }
   return '/';
 };
@@ -22,7 +19,7 @@ export const getBaseUrl = () => {
  */
 export const getSiteUrl = () => {
   if (import.meta.env.CI) {
-    return import.meta.env.PAGES_PREFIX ? `${repoUrl}${import.meta.env.PAGES_PREFIX}/` : repoUrl;
+    return import.meta.env.PAGES_PREFIX ? `https://gitlab-org.gitlab.io/rust/knowledge-graph/${import.meta.env.PAGES_PREFIX}/` : 'https://gitlab-org.gitlab.io/rust/knowledge-graph/';
   }
   return undefined;
 };
