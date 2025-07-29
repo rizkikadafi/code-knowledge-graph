@@ -4,13 +4,16 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
 
+/* https://starlight.astro.build/guides/customization */
+
 @theme {
-  /* Generated accent color palettes. */
-  --color-accent-200: #feb3a6;
-  --color-accent-600: #c90e00;
-  --color-accent-900: #640300;
-  --color-accent-950: #460b05;
-  /* Generated gray color palettes. */
+  /* GitLab-inspired accent color palette using official GitLab Orange (#FC6D26) */
+  --color-accent-200: #fddbc7; /* Very light GitLab orange with transparency */
+  --color-accent-600: #fc6d26; /* Official GitLab Orange */
+  --color-accent-900: #b54a1a; /* Darker GitLab orange */
+  --color-accent-950: #8a3714; /* Darkest GitLab orange */
+  
+  /* Refined gray color palette for better contrast */
   --color-gray-100: #f6f6f6;
   --color-gray-200: #eeeeed;
   --color-gray-300: #c2c2c1;
@@ -52,4 +55,10 @@
   [data-theme="light"] .site-title span {
     color: var(--site-title-light) !important;
   }
+}
+
+/* GitLab Fonts */
+:root {
+  --sl-font: 'Gitlab Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --sl-font-mono: 'Gitlab Mono', 'JetBrains Mono', 'SF Mono', Monaco, Inconsolata, 'Roboto Mono', 'Courier New', monospace;
 }
