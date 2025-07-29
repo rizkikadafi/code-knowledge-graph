@@ -16,6 +16,7 @@ use tracing::error;
 #[derive(Debug, Clone)]
 pub struct KuzuChangesIds {
     pub deleted_definition_ids: Vec<u32>,
+    pub deleted_imported_symbol_ids: Vec<u32>,
     pub deleted_file_ids: Vec<u32>,
     pub deleted_directory_ids: Vec<u32>,
     pub changed_file_paths: Vec<String>,
@@ -95,6 +96,14 @@ impl<'a> KuzuChanges<'a> {
                     "id",
                     &changes.deleted_definition_ids,
                 );
+
+                // Remove deleted imported symbols (and their relationships)
+                let _ = service.delete_by(
+                    KuzuNodeType::ImportedSymbolNode,
+                    "id",
+                    &changes.deleted_imported_symbol_ids,
+                );
+
                 // Remove deleted files (and their relationships)
                 let _ = service.delete_by(KuzuNodeType::FileNode, "id", &changes.deleted_file_ids);
                 // Remove deleted directories (and their relationships)
@@ -103,10 +112,16 @@ impl<'a> KuzuChanges<'a> {
                     "id",
                     &changes.deleted_directory_ids,
                 );
+
                 // Delete the nodes for changed files and directories from the database
                 let _ = service.delete_by(
                     KuzuNodeType::DefinitionNode,
                     "primary_file_path",
+                    &changes.changed_file_paths,
+                );
+                let _ = service.delete_by(
+                    KuzuNodeType::ImportedSymbolNode,
+                    "file_path",
                     &changes.changed_file_paths,
                 );
                 let _ =
@@ -227,6 +242,16 @@ impl<'a> KuzuChanges<'a> {
             .map(|def| def.id)
             .collect::<Vec<_>>();
 
+        // Find deleted imported symbols
+        let deleted_symbols = self.find_nodes::<ImportedSymbolNodeFromKuzu>(
+            FileChangesPathType::ChangedFiles,
+            KuzuNodeType::ImportedSymbolNode,
+        );
+        let deleted_import_ids = deleted_symbols
+            .iter()
+            .map(|symbol| symbol.id)
+            .collect::<Vec<_>>();
+
         // Find removed files (exist in kuzu but not in new)
         let deleted_files = self.find_nodes::<FileNodeFromKuzu>(
             FileChangesPathType::DeletedFiles,
@@ -254,6 +279,7 @@ impl<'a> KuzuChanges<'a> {
 
         KuzuChangesIds {
             deleted_definition_ids: deleted_def_ids,
+            deleted_imported_symbol_ids: deleted_import_ids,
             deleted_file_ids,
             deleted_directory_ids: deleted_dir_ids,
             changed_file_paths: changed_files,

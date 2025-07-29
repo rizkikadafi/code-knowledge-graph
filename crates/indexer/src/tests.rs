@@ -1,5 +1,4 @@
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Arc;
 
 use crate::analysis::types::{DefinitionType, GraphData};
@@ -18,61 +17,33 @@ use database::kuzu::types::{
     KuzuNodeType,
 };
 use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
+use gitalisk_core::repository::testing::local::LocalGitRepository;
 use kuzu::{Database, SystemConfig};
+use parser_core::SupportedLanguage;
 use std::fs;
 use tempfile::TempDir;
 
-fn init_test_workspace_with_repo(workspace_path: &Path, repo_name: &str) -> PathBuf {
-    let repo_path = workspace_path.join(repo_name);
-
-    // Initialize a new git repo
-    fs::create_dir_all(&repo_path).unwrap();
-    Command::new("git")
-        .args(["init"])
-        .current_dir(&repo_path)
-        .output()
-        .unwrap();
-
-    // Configure git author for this repository
-    Command::new("git")
-        .args(["config", "--local", "user.name", "test-gl-user"])
-        .current_dir(&repo_path)
-        .output()
-        .unwrap();
-
-    Command::new("git")
-        .args(["config", "--local", "user.email", "test-gl-user@gitlab.com"])
-        .current_dir(&repo_path)
-        .output()
-        .unwrap();
-
-    // Copy fixture files from the existing fixtures directory
-    let fixtures_path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("fixtures/test-repo");
-
-    println!("fixtures_path: {fixtures_path:?}");
-
-    copy_dir_all(&fixtures_path, &repo_path).expect("Failed to copy fixture files");
-
-    // Run git add .
-    Command::new("git")
-        .args(["add", "."])
-        .current_dir(&repo_path)
-        .output()
-        .unwrap();
-
-    // Run git commit
-    Command::new("git")
-        .args(["commit", "-m", "Initial commit"])
-        .current_dir(&repo_path)
-        .output()
-        .unwrap();
-
-    repo_path
+fn init_local_git_repository(language: SupportedLanguage) -> LocalGitRepository {
+    let mut local_repo = LocalGitRepository::new(None);
+    if language == SupportedLanguage::Ruby {
+        let fixtures_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join("fixtures/test-repo");
+        local_repo.copy_dir(&fixtures_path);
+    } else if language == SupportedLanguage::TypeScript {
+        let fixtures_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join("fixtures/typescript/test-repo");
+        local_repo.copy_dir(&fixtures_path);
+    }
+    local_repo.add_all().commit("Initial commit");
+    local_repo
 }
 
 pub async fn modify_test_repo_ruby(
@@ -146,30 +117,20 @@ end"#;
     Ok(())
 }
 
-/// Helper function to create a temporary git repository by copying existing fixture files
-fn create_test_repository() -> TempDir {
-    let temp_dir = TempDir::new().expect("Failed to create temp directory");
-    let repo_path = temp_dir.path();
-
-    // Create .git directory to make it look like a git repo
-    fs::create_dir_all(repo_path.join(".git")).expect("Failed to create .git directory");
-    fs::write(
-        repo_path.join(".git/config"),
-        "[core]\n    repositoryformatversion = 0\n",
-    )
-    .expect("Failed to write git config");
-
-    // Copy fixture files from the existing fixtures directory
-    let fixtures_path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("fixtures/test-repo");
-
-    copy_dir_all(&fixtures_path, repo_path).expect("Failed to copy fixture files");
-
-    temp_dir
+pub async fn modify_test_repo_typescript(
+    workspace_path: &Path,
+    repo_name: &str,
+) -> Result<(), std::io::Error> {
+    let repo_path = workspace_path.join(repo_name);
+    // Add imports to main.ts
+    let main_ts_path = repo_path.join("main.ts");
+    let content = tokio::fs::read_to_string(&main_ts_path).await?;
+    let modified_content = content.replace(
+        "import { Authentication } from './lib/authentication';",
+        "import { Authentication } from './lib/authentication';\nimport { UserManagement } from './lib/user_management';\nimport { UserModel } from './app/models/user_model';",
+    );
+    tokio::fs::write(&main_ts_path, modified_content).await?;
+    Ok(())
 }
 
 /// Helper function to create a temporary non-git repository by copying existing fixture files
@@ -212,7 +173,7 @@ fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
 }
 
 struct ReindexingPipelineSetup {
-    repo_path: PathBuf,
+    local_repo: LocalGitRepository,
     indexer: RepositoryIndexer,
     file_source: GitaliskFileSource,
     config: IndexingConfig,
@@ -222,15 +183,16 @@ struct ReindexingPipelineSetup {
 
 fn setup_reindexing_pipeline(
     database: &Arc<KuzuDatabase>,
-    temp_dir: &TempDir,
+    language: SupportedLanguage,
 ) -> ReindexingPipelineSetup {
     // Create temporary repository with test files
-    let repo_path = init_test_workspace_with_repo(temp_dir.path(), "test-repo");
-    let repo_path_str = repo_path.to_str().unwrap();
+    let local_repo = init_local_git_repository(language);
+    let repo_path_str = local_repo.path.to_str().unwrap();
+    let workspace_path = local_repo.workspace_path.to_str().unwrap();
 
     // Create a gitalisk repository wrapper
     let gitalisk_repo =
-        CoreGitaliskRepository::new(repo_path_str.to_string(), repo_path_str.to_string());
+        CoreGitaliskRepository::new(repo_path_str.to_string(), workspace_path.to_string());
 
     // Create our RepositoryIndexer wrapper
     let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path_str.to_string());
@@ -244,10 +206,10 @@ fn setup_reindexing_pipeline(
     };
 
     // Create output directory for this test
-    let output_dir = temp_dir.path().join("output");
+    let output_dir = local_repo.workspace_path.join("output");
     let output_path = output_dir.to_str().unwrap();
-    let database_path: String = temp_dir
-        .path()
+    let database_path: String = local_repo
+        .workspace_path
         .join("db.kuzu")
         .to_str()
         .unwrap()
@@ -277,16 +239,30 @@ fn setup_reindexing_pipeline(
 
     let all_definition_count = node_database_service.count_nodes::<DefinitionNodeFromKuzu>();
     println!("all_definition_count: {all_definition_count}");
-    assert_eq!(
-        all_definition_count, 90,
-        "Should have 90 definitions globally after initial indexing"
-    );
-
+    if language == SupportedLanguage::Ruby {
+        assert_eq!(
+            all_definition_count, 90,
+            "Should have 90 definitions globally after initial indexing"
+        );
+    } else if language == SupportedLanguage::TypeScript {
+        assert_eq!(
+            all_definition_count, 101,
+            "Should have 101 definitions globally after initial indexing"
+        );
+    }
     // file_paths: ["app/models/user_model.rb", "app/models/base_model.rb"]
-    let file_paths = vec![
-        "app/models/user_model.rb".to_string(),
-        "app/models/base_model.rb".to_string(),
-    ];
+    let mut file_paths = vec![];
+    if language == SupportedLanguage::Ruby {
+        file_paths = vec![
+            "app/models/user_model.rb".to_string(),
+            "app/models/base_model.rb".to_string(),
+        ];
+    } else if language == SupportedLanguage::TypeScript {
+        file_paths = vec![
+            "app/models/user_model.ts".to_string(),
+            "app/models/base_model.ts".to_string(),
+        ];
+    }
     let definition_count = node_database_service
         .count_node_by(
             KuzuNodeType::DefinitionNode,
@@ -294,32 +270,55 @@ fn setup_reindexing_pipeline(
             &file_paths,
         )
         .unwrap();
-    assert_eq!(
-        definition_count, 33,
-        "Should have 33 definitions after initial indexing (user_model.rb and base_model.rb)"
-    );
+
+    if language == SupportedLanguage::Ruby {
+        assert_eq!(
+            definition_count, 33,
+            "Should have 33 definitions after initial indexing (user_model.rb and base_model.rb)"
+        );
+    } else if language == SupportedLanguage::TypeScript {
+        assert_eq!(
+            definition_count, 40,
+            "Should have 40 definitions after initial indexing (user_model.ts and base_model.ts)"
+        );
+    }
 
     // This makes sense, as ruby doesn't support imports as of v0.7.0
     let imported_symbol_count = node_database_service.count_nodes::<ImportedSymbolNodeFromKuzu>();
     println!("imported_symbol_count: {imported_symbol_count}");
-    assert_eq!(
-        imported_symbol_count, 0,
-        "Should have 0 imported symbols after initial indexing"
-    );
+    if language == SupportedLanguage::Ruby {
+        assert_eq!(
+            imported_symbol_count, 0,
+            "Should have 0 imported symbols after initial indexing"
+        );
+    } else if language == SupportedLanguage::TypeScript {
+        assert_eq!(
+            imported_symbol_count, 8,
+            "Should have 8 imported symbols after initial indexing"
+        );
+        let imported_symbols = node_database_service
+            .get_by::<String, ImportedSymbolNodeFromKuzu>(
+                KuzuNodeType::ImportedSymbolNode,
+                "file_path",
+                &["main.ts".to_string()],
+            )
+            .unwrap();
+        assert_eq!(imported_symbols.len(), 3);
+    }
 
     let agg_by_file_path = node_database_service
         .agg_node_by::<ImportedSymbolNodeFromKuzu>("count", "file_path")
         .unwrap();
     println!("agg_by_file_path: {agg_by_file_path}");
 
-    println!("repo_path: {repo_path:?}");
+    println!("repo_path: {repo_path_str:?}");
     println!("file_source: {file_source:?}");
     println!("config: {config:?}");
     println!("database_path: {database_path:?}");
     println!("output_path: {output_path:?}");
 
     ReindexingPipelineSetup {
-        repo_path,
+        local_repo,
         indexer,
         file_source,
         config,
@@ -327,14 +326,14 @@ fn setup_reindexing_pipeline(
         output_path: output_path.to_string(),
     }
 }
+
 #[tokio::test]
 async fn test_full_reindexing_pipeline_git_status_ruby() {
-    let temp_dir: TempDir = TempDir::new().expect("Failed to create temp directory");
     let database = Arc::new(KuzuDatabase::new());
-    let mut setup = setup_reindexing_pipeline(&database, &temp_dir);
+    let mut setup = setup_reindexing_pipeline(&database, SupportedLanguage::Ruby);
 
     // Modify the test repo, we should optionally allow
-    modify_test_repo_ruby(temp_dir.path(), "test-repo")
+    modify_test_repo_ruby(&setup.local_repo.workspace_path, "test-repo")
         .await
         .expect("Failed to modify test repo");
     let git_status = setup
@@ -401,12 +400,94 @@ async fn test_full_reindexing_pipeline_git_status_ruby() {
     //     imported_symbol_count, 1,
     //     "Should have 1 imported symbol after reindexing"
     // );
-    
 }
 
-fn setup_end_to_end_kuzu(temp_repo: &TempDir) -> Arc<KuzuDatabase> {
+#[tokio::test]
+async fn test_full_reindexing_pipeline_git_status_typescript() {
+    let database = Arc::new(KuzuDatabase::new());
+    let mut setup = setup_reindexing_pipeline(&database, SupportedLanguage::TypeScript);
+
+    // Modify the test repo, we should optionally allow
+    modify_test_repo_typescript(&setup.local_repo.workspace_path, "test-repo")
+        .await
+        .expect("Failed to modify test repo");
+    let git_status = setup
+        .file_source
+        .repository
+        .get_status()
+        .expect("Failed to get git status");
+    let reindexer_file_changes = FileChanges::from_git_status(git_status);
+    reindexer_file_changes.pretty_print();
+
+    // check if the database path exists
+    assert!(
+        Path::new(&setup.database_path).exists(),
+        "Database path should exist"
+    );
+    println!("database path: {:?}", setup.database_path);
+    println!("database keys: {:?}", database.get_database_keys());
+
+    // Run the full processing pipeline (to reindex the repo)
+    let result = setup
+        .indexer
+        .reindex_repository(
+            &database,
+            reindexer_file_changes,
+            &setup.config,
+            &setup.database_path,
+            &setup.output_path,
+        )
+        .expect("Failed to reindex repository");
+
+    println!("result: {:?}", result.writer_result);
+
+    let database_instance = database
+        .get_or_create_database(&setup.database_path, None)
+        .expect("Failed to create database");
+    let node_database_service = NodeDatabaseService::new(&database_instance);
+
+    let definition_count = node_database_service.count_nodes::<DefinitionNodeFromKuzu>();
+    println!("definition_count: {definition_count}");
+    println!("definition_count: {definition_count}");
+    assert_eq!(
+        definition_count, 101,
+        "Should have 101 definitions globally after reindexing"
+    );
+
+    let file_paths = vec![
+        "app/models/user_model.ts".to_string(),
+        "app/models/base_model.ts".to_string(),
+    ];
+    let definition_count = node_database_service
+        .count_node_by(
+            KuzuNodeType::DefinitionNode,
+            "primary_file_path",
+            &file_paths,
+        )
+        .unwrap();
+    assert_eq!(
+        definition_count, 40,
+        "Should have 40 definitions after reindexing (user_model.ts and base_model.ts)"
+    );
+
+    let mut imported_symbols = node_database_service
+        .get_by::<String, ImportedSymbolNodeFromKuzu>(
+            KuzuNodeType::ImportedSymbolNode,
+            "file_path",
+            &["main.ts".to_string()],
+        )
+        .unwrap();
+
+    imported_symbols.sort_by_key(|symbol| symbol.start_line.clone());
+    for symbol in &imported_symbols {
+        println!("symbol: {symbol:?}");
+    }
+    assert_eq!(imported_symbols.len(), 5);
+}
+
+fn setup_end_to_end_kuzu(temp_repo: &LocalGitRepository) -> Arc<KuzuDatabase> {
     // Create temporary repository with test files
-    let repo_path = temp_repo.path().to_str().unwrap();
+    let repo_path = temp_repo.path.to_str().unwrap();
 
     // Create a gitalisk repository wrapper
     let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), repo_path.to_string());
@@ -423,9 +504,9 @@ fn setup_end_to_end_kuzu(temp_repo: &TempDir) -> Arc<KuzuDatabase> {
     };
 
     // Run full processing pipeline
-    let output_dir = temp_repo.path().join("output");
+    let output_dir = temp_repo.workspace_path.join("output");
     let output_path = output_dir.to_str().unwrap();
-    let database_path = temp_repo.path().join("db.kuzu");
+    let database_path = temp_repo.workspace_path.join("db.kuzu");
     let database_path_str = database_path.to_str().unwrap();
 
     // Create database as done in the working example
@@ -447,8 +528,8 @@ fn setup_end_to_end_kuzu(temp_repo: &TempDir) -> Arc<KuzuDatabase> {
 
 #[test]
 fn test_new_indexer_with_gitalisk_file_source() {
-    let temp_repo = create_test_repository();
-    let repo_path = temp_repo.path().to_str().unwrap();
+    let temp_repo = init_local_git_repository(SupportedLanguage::Ruby);
+    let repo_path = temp_repo.path.to_str().unwrap();
 
     let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), repo_path.to_string());
 
@@ -461,9 +542,9 @@ fn test_new_indexer_with_gitalisk_file_source() {
         respect_gitignore: false,
     };
 
-    let temp_output_dir = temp_repo.path().join("output");
+    let temp_output_dir = temp_repo.workspace_path.join("output");
     let output_path = temp_output_dir.to_str().unwrap();
-    let temp_db_path = temp_repo.path().join("db.kuzu");
+    let temp_db_path = temp_repo.workspace_path.join("db.kuzu");
     let db_path = temp_db_path.to_str().unwrap();
     let database = Arc::new(KuzuDatabase::new());
 
@@ -483,8 +564,8 @@ fn test_new_indexer_with_gitalisk_file_source() {
 
 #[test]
 fn test_new_indexer_with_path_file_source() {
-    let temp_repo = create_test_repository();
-    let repo_path = temp_repo.path();
+    let temp_repo = init_local_git_repository(SupportedLanguage::Ruby);
+    let repo_path = temp_repo.path.to_str().unwrap();
 
     let mut ruby_files = Vec::new();
     for entry in walkdir::WalkDir::new(repo_path) {
@@ -494,10 +575,7 @@ fn test_new_indexer_with_path_file_source() {
         }
     }
 
-    let indexer = RepositoryIndexer::new(
-        "test-repo".to_string(),
-        repo_path.to_string_lossy().to_string(),
-    );
+    let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path.to_string());
     let file_source = PathFileSource::new(ruby_files);
 
     let config = IndexingConfig {
@@ -506,9 +584,9 @@ fn test_new_indexer_with_path_file_source() {
         respect_gitignore: false,
     };
 
-    let temp_output_dir = temp_repo.path().join("output");
+    let temp_output_dir = temp_repo.workspace_path.join("output");
     let output_path = temp_output_dir.to_str().unwrap();
-    let temp_db_path = temp_repo.path().join("db.kuzu");
+    let temp_db_path = temp_repo.workspace_path.join("db.kuzu");
     let db_path = temp_db_path.to_str().unwrap();
     let database = Arc::new(KuzuDatabase::new());
 
@@ -529,8 +607,8 @@ fn test_new_indexer_with_path_file_source() {
 #[test]
 fn test_full_indexing_pipeline() {
     // Create temporary repository with test files
-    let temp_repo = create_test_repository();
-    let repo_path = temp_repo.path().to_str().unwrap();
+    let temp_repo = init_local_git_repository(SupportedLanguage::Ruby);
+    let repo_path = temp_repo.path.to_str().unwrap();
 
     // Create a gitalisk repository wrapper
     let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), repo_path.to_string());
@@ -547,9 +625,9 @@ fn test_full_indexing_pipeline() {
     };
 
     // Create output directory for this test
-    let output_dir = temp_repo.path().join("output");
+    let output_dir = temp_repo.workspace_path.join("output");
     let output_path = output_dir.to_str().unwrap();
-    let database_path = temp_repo.path().join("db.kuzu");
+    let database_path = temp_repo.workspace_path.join("db.kuzu");
     let database_path_str = database_path.to_str().unwrap();
 
     // Run the full processing pipeline
@@ -674,8 +752,8 @@ fn test_full_indexing_pipeline() {
 #[test]
 fn test_inheritance_relationships() {
     // Create temporary repository with test files
-    let temp_repo = create_test_repository();
-    let repo_path = temp_repo.path().to_str().unwrap();
+    let temp_repo = init_local_git_repository(SupportedLanguage::Ruby);
+    let repo_path = temp_repo.path.to_str().unwrap();
 
     // Create a gitalisk repository wrapper
     let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), repo_path.to_string());
@@ -692,9 +770,9 @@ fn test_inheritance_relationships() {
     };
 
     // Run full processing
-    let output_dir = temp_repo.path().join("output");
+    let output_dir = temp_repo.workspace_path.join("output");
     let output_path = output_dir.to_str().unwrap();
-    let database_path = temp_repo.path().join("db.kuzu");
+    let database_path = temp_repo.workspace_path.join("db.kuzu");
     let database_path_str = database_path.to_str().unwrap();
 
     let database = Arc::new(KuzuDatabase::new());
@@ -770,10 +848,10 @@ fn test_inheritance_relationships() {
 #[test]
 fn test_simple_end_to_end_kuzu() {
     // Create temporary repository with test files
-    let temp_repo = create_test_repository();
+    let temp_repo = init_local_git_repository(SupportedLanguage::Ruby);
     let database = setup_end_to_end_kuzu(&temp_repo);
 
-    let db_dir = temp_repo.path().join("db.kuzu");
+    let db_dir = temp_repo.workspace_path.join("db.kuzu");
     let database_instance = database
         .get_or_create_database(&db_dir.to_string_lossy(), None)
         .expect("Failed to create database");
@@ -994,8 +1072,8 @@ fn test_simple_end_to_end_kuzu() {
 #[test]
 fn test_detailed_data_inspection() {
     // Create temporary repository with test files
-    let temp_repo = create_test_repository();
-    let repo_path = temp_repo.path().to_str().unwrap();
+    let temp_repo = init_local_git_repository(SupportedLanguage::Ruby);
+    let repo_path = temp_repo.path.to_str().unwrap();
 
     // Create a gitalisk repository wrapper
     let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), repo_path.to_string());
@@ -1012,9 +1090,9 @@ fn test_detailed_data_inspection() {
     };
 
     // Run full processing pipeline
-    let output_dir = temp_repo.path().join("output");
+    let output_dir = temp_repo.workspace_path.join("output");
     let output_path = output_dir.to_str().unwrap();
-    let database_path = temp_repo.path().join("db.kuzu");
+    let database_path = temp_repo.workspace_path.join("db.kuzu");
     let database_path_str = database_path.to_str().unwrap();
 
     let database = Arc::new(KuzuDatabase::new());
@@ -1183,8 +1261,8 @@ fn test_parquet_file_structure() {
     use std::fs;
 
     // Create temporary repository with test files
-    let temp_repo = create_test_repository();
-    let repo_path = temp_repo.path().to_str().unwrap();
+    let temp_repo = init_local_git_repository(SupportedLanguage::Ruby);
+    let repo_path = temp_repo.path.to_str().unwrap();
 
     // Create a gitalisk repository wrapper
     let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), repo_path.to_string());
@@ -1201,10 +1279,10 @@ fn test_parquet_file_structure() {
     };
 
     // Create a known output directory
-    let output_dir = temp_repo.path().join("parquet_test_output");
+    let output_dir = temp_repo.workspace_path.join("parquet_test_output");
     fs::create_dir_all(&output_dir).expect("Failed to create output directory");
     let output_path = output_dir.to_str().unwrap();
-    let database_path = temp_repo.path().join("db.kuzu");
+    let database_path = temp_repo.workspace_path.join("db.kuzu");
     let database_path_str = database_path.to_str().unwrap();
 
     // Run full processing pipeline
