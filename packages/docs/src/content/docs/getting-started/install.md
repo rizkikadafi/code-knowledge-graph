@@ -16,16 +16,19 @@ GitLab Knowledge Graph (`gkg`) can be installed on Linux, macOS, and Windows usi
 #### Linux and macOS
 
 **One-line installation (latest version):**
+
 ```bash
 curl -fsSL https://gitlab.com/gitlab-org/rust/knowledge-graph/-/raw/main/install.sh | bash
 ```
 
 **Install specific version:**
+
 ```bash
 curl -fsSL https://gitlab.com/gitlab-org/rust/knowledge-graph/-/raw/main/install.sh | bash -s -- --version v0.6.0
 ```
 
 **Force reinstall:**
+
 ```bash
 curl -fsSL https://gitlab.com/gitlab-org/rust/knowledge-graph/-/raw/main/install.sh | bash -s -- --force
 ```
@@ -35,16 +38,19 @@ curl -fsSL https://gitlab.com/gitlab-org/rust/knowledge-graph/-/raw/main/install
 > **Note**: The following commands should be executed in Windows PowerShell.
 
 **One-line installation (latest version):**
+
 ```powershell
 irm https://gitlab.com/gitlab-org/rust/knowledge-graph/-/raw/main/install.ps1 | iex
 ```
 
 **Install specific version:**
+
 ```powershell
 irm https://gitlab.com/gitlab-org/rust/knowledge-graph/-/raw/main/install.ps1 -OutFile install.ps1; .\install.ps1 -Version v0.6.0
 ```
 
 **Force reinstall:**
+
 ```powershell
 irm https://gitlab.com/gitlab-org/rust/knowledge-graph/-/raw/main/install.ps1 -OutFile install.ps1; .\install.ps1 -Force
 ```
@@ -67,4 +73,4 @@ For development or if pre-built binaries aren't available for your platform:
 
 ## Next Steps
 
-Once installed, continue to the [Quick Start](/getting-started/quick-start) guide to learn how to use GitLab Knowledge Graph. 
+Once installed, continue to the [Quick Start](/getting-started/quick-start) guide to learn how to use GitLab Knowledge Graph.

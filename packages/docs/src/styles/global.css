@@ -12,7 +12,7 @@
   --color-accent-600: #fc6d26; /* Official GitLab Orange */
   --color-accent-900: #b54a1a; /* Darker GitLab orange */
   --color-accent-950: #8a3714; /* Darkest GitLab orange */
-  
+
   /* Refined gray color palette for better contrast */
   --color-gray-100: #f6f6f6;
   --color-gray-200: #eeeeed;
@@ -103,7 +103,7 @@
     margin-left: 0.5rem !important;
     vertical-align: text-bottom !important;
     display: inline-block !important;
-    margin-top: 1.0rem !important;
+    margin-top: 1rem !important;
     margin-left: -0.05rem !important;
   }
 
@@ -120,14 +120,24 @@
 
   /* Dark mode adjustments for better visibility */
   [data-theme="dark"] .gitlab-text {
-    background: linear-gradient(135deg, #fca326 0%, #fc6d26 50%, #e24329 100%) !important;
+    background: linear-gradient(
+      135deg,
+      #fca326 0%,
+      #fc6d26 50%,
+      #e24329 100%
+    ) !important;
     background-clip: text !important;
     -webkit-background-clip: text !important;
   }
 
   [data-theme="dark"] .knowledge-text,
   [data-theme="dark"] .graph-text {
-    background: linear-gradient(135deg, #8b5cf6 0%, #a78bfa 50%, #c4b5fd 100%) !important;
+    background: linear-gradient(
+      135deg,
+      #8b5cf6 0%,
+      #a78bfa 50%,
+      #c4b5fd 100%
+    ) !important;
     background-clip: text !important;
     -webkit-background-clip: text !important;
   }
@@ -135,14 +145,24 @@
   /* Also handle prefers-color-scheme for system dark mode */
   @media (prefers-color-scheme: dark) {
     .gitlab-text {
-      background: linear-gradient(135deg, #fca326 0%, #fc6d26 50%, #e24329 100%) !important;
+      background: linear-gradient(
+        135deg,
+        #fca326 0%,
+        #fc6d26 50%,
+        #e24329 100%
+      ) !important;
       background-clip: text !important;
       -webkit-background-clip: text !important;
     }
-    
+
     .knowledge-text,
     .graph-text {
-      background: linear-gradient(135deg, #8b5cf6 0%, #a78bfa 50%, #c4b5fd 100%) !important;
+      background: linear-gradient(
+        135deg,
+        #8b5cf6 0%,
+        #a78bfa 50%,
+        #c4b5fd 100%
+      ) !important;
       background-clip: text !important;
       -webkit-background-clip: text !important;
     }
@@ -167,11 +187,11 @@
     .graph-text {
       color: #6b46c1 !important;
     }
-    
+
     [data-theme="dark"] .gitlab-text {
       color: #fca326 !important;
     }
-    
+
     [data-theme="dark"] .knowledge-text,
     [data-theme="dark"] .graph-text {
       color: #a78bfa !important;
@@ -196,6 +216,10 @@
 
 /* GitLab Fonts */
 :root {
-  --sl-font: 'Gitlab Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --sl-font-mono: 'Gitlab Mono', 'JetBrains Mono', 'SF Mono', Monaco, Inconsolata, 'Roboto Mono', 'Courier New', monospace;
+  --sl-font:
+    "Gitlab Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --sl-font-mono:
+    "Gitlab Mono", "JetBrains Mono", "SF Mono", Monaco, Inconsolata,
+    "Roboto Mono", "Courier New", monospace;
 }

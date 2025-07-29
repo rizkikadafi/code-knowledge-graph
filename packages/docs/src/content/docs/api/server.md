@@ -10,6 +10,7 @@ The GitLab Knowledge Graph server provides a comprehensive HTTP API for programm
 ## Base URL
 
 When running locally:
+
 ```
 http://localhost:3000
 ```
@@ -23,9 +24,11 @@ Currently, the server runs without authentication for local development. Product
 ### Workspaces
 
 #### `GET /api/workspaces`
+
 List all indexed workspaces.
 
 **Response:**
+
 ```json
 {
   "workspaces": [
@@ -40,9 +43,11 @@ List all indexed workspaces.
 ```
 
 #### `POST /api/workspaces`
+
 Index a new workspace.
 
 **Request Body:**
+
 ```json
 {
   "path": "/path/to/workspace",
@@ -56,12 +61,15 @@ Index a new workspace.
 ### Projects
 
 #### `GET /api/workspaces/{workspace_id}/projects`
+
 List projects within a workspace.
 
 #### `GET /api/projects/{project_id}/graph`
+
 Get the knowledge graph for a specific project.
 
 **Query Parameters:**
+
 - `format`: Response format (`json` | `cypher` | `graphml`)
 - `include_git`: Include git commit information
 - `depth`: Maximum relationship depth to traverse
@@ -69,9 +77,11 @@ Get the knowledge graph for a specific project.
 ### Query Interface
 
 #### `POST /api/query`
+
 Execute Cypher queries against the knowledge graph.
 
 **Request Body:**
+
 ```json
 {
   "query": "MATCH (f:File)-[:CONTAINS]->(fn:Function) RETURN f.name, fn.name LIMIT 10",
@@ -81,6 +91,7 @@ Execute Cypher queries against the knowledge graph.
 ```
 
 **Response:**
+
 ```json
 {
   "results": [
@@ -100,6 +111,7 @@ Connect to `/ws` for real-time updates during indexing operations.
 ### Event Types
 
 #### `indexing_started`
+
 ```json
 {
   "type": "indexing_started",
@@ -109,9 +121,10 @@ Connect to `/ws` for real-time updates during indexing operations.
 ```
 
 #### `repository_progress`
+
 ```json
 {
-  "type": "repository_progress", 
+  "type": "repository_progress",
   "repository_name": "my-project",
   "files_processed": 150,
   "total_files": 200,
@@ -120,6 +133,7 @@ Connect to `/ws` for real-time updates during indexing operations.
 ```
 
 #### `indexing_complete`
+
 ```json
 {
   "type": "indexing_complete",
@@ -136,10 +150,11 @@ All endpoints return standard HTTP status codes:
 
 - `200`: Success
 - `400`: Bad Request - Invalid parameters
-- `404`: Not Found - Resource doesn't exist  
+- `404`: Not Found - Resource doesn't exist
 - `500`: Internal Server Error - Processing failed
 
 Error responses include details:
+
 ```json
 {
   "error": "Invalid workspace path",
@@ -151,6 +166,7 @@ Error responses include details:
 ## Rate Limiting
 
 The server implements basic rate limiting:
+
 - API endpoints: 100 requests/minute per IP
 - WebSocket connections: 5 concurrent connections per IP
 
@@ -176,10 +192,10 @@ curl -X POST http://localhost:3000/api/query \
 ### WebSocket Connection
 
 ```javascript
-const ws = new WebSocket('ws://localhost:3000/ws');
+const ws = new WebSocket("ws://localhost:3000/ws");
 
 ws.onmessage = (event) => {
   const data = JSON.parse(event.data);
-  console.log('Progress update:', data);
+  console.log("Progress update:", data);
 };
-``` 
+```

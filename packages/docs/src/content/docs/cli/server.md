@@ -39,6 +39,7 @@ Register the server with MCP (Model Context Protocol) configuration.
 This option automatically registers the GitLab Knowledge Graph server with your MCP configuration file, enabling AI tools to discover and use the knowledge graph API.
 
 **Example:**
+
 ```bash
 gkg server --register-mcp ~/.gitlab/duo/mcp.json
 ```
@@ -53,6 +54,7 @@ Enable automatic file watching and re-indexing.
 When enabled, the server monitors registered workspaces for file changes and automatically queues re-indexing jobs. This keeps the knowledge graph up-to-date as you develop.
 
 **Example:**
+
 ```bash
 gkg server --enable-reindexing
 ```

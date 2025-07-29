@@ -25,6 +25,7 @@ gkg index
 ```
 
 This will:
+
 1. Discover all Git repositories in the current directory
 2. Parse and analyze the code structure
 3. Store the results in a local graph database
@@ -54,6 +55,7 @@ Workspace Statistics:
 ## Server Mode
 
 For more advanced usage, you can start GitLab Knowledge Graph in server mode, which provides:
+
 - Web-based interface
 - HTTP API for programmatic access
 - Real-time file watching and re-indexing

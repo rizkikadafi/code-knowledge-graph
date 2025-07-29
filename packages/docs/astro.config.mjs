@@ -1,10 +1,15 @@
 // @ts-check
-import { defineConfig } from 'astro/config';
-import starlight from '@astrojs/starlight';
-import tailwindcss from '@tailwindcss/vite';
-import { copyFileSync, mkdirSync, writeFileSync, readdirSync, existsSync } from 'fs';
-import { join } from 'path';
-import { getBaseUrl, getSiteUrl } from './src/lib/url';
+import { defineConfig } from "astro/config";
+import starlight from "@astrojs/starlight";
+import tailwindcss from "@tailwindcss/vite";
+import {
+  copyFileSync,
+  mkdirSync,
+  writeFileSync,
+  readdirSync,
+  existsSync,
+} from "fs";
+import { join } from "path";
 
 function copyGitLabFonts() {
   let fontsCopied = false;
@@ -13,11 +18,11 @@ function copyGitLabFonts() {
     if (fontsCopied) return;
 
     try {
-      const fontsSource = '../../node_modules/@gitlab/fonts';
-      const fontsDest = 'src/fonts';
+      const fontsSource = "../../node_modules/@gitlab/fonts";
+      const fontsDest = "src/fonts";
 
       if (!existsSync(fontsSource)) {
-        console.warn('GitLab fonts not found, skipping...');
+        console.warn("GitLab fonts not found, skipping...");
         return;
       }
 
@@ -25,9 +30,9 @@ function copyGitLabFonts() {
 
       /** @type {string[]} */
       const fontFaces = [];
-      const families = ['gitlab-sans', 'gitlab-mono', 'jetbrains-mono'];
+      const families = ["gitlab-sans", "gitlab-mono", "jetbrains-mono"];
 
-      families.forEach(family => {
+      families.forEach((family) => {
         const sourceDir = join(fontsSource, family);
         const destDir = join(fontsDest, family);
 
@@ -35,14 +40,17 @@ function copyGitLabFonts() {
           mkdirSync(destDir, { recursive: true });
 
           readdirSync(sourceDir)
-            .filter(file => file.endsWith('.woff2'))
-            .forEach(file => {
+            .filter((file) => file.endsWith(".woff2"))
+            .forEach((file) => {
               copyFileSync(join(sourceDir, file), join(destDir, file));
               console.log(`✓ Copied ${family}/${file}`);
 
-              const fontName = family.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
-              const weight = file.includes('Bold') ? 'bold' : 'normal';
-              const style = file.includes('Italic') ? 'italic' : 'normal';
+              const fontName = family
+                .split("-")
+                .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+                .join(" ");
+              const weight = file.includes("Bold") ? "bold" : "normal";
+              const style = file.includes("Italic") ? "italic" : "normal";
 
               fontFaces.push(`@font-face {
   font-family: '${fontName}';
@@ -56,7 +64,7 @@ function copyGitLabFonts() {
       });
 
       const css = `/* GitLab Fonts */
-${fontFaces.join('\n\n')}
+${fontFaces.join("\n\n")}
 
 :root {
   --font-gitlab-sans: 'Gitlab Sans', system-ui, sans-serif;
@@ -64,68 +72,73 @@ ${fontFaces.join('\n\n')}
   --font-jetbrains-mono: 'Jetbrains Mono', monospace;
 }`;
 
-      writeFileSync(join(fontsDest, 'font-face.css'), css);
-      console.log('✅ Generated font-face.css');
+      writeFileSync(join(fontsDest, "font-face.css"), css);
+      console.log("✅ Generated font-face.css");
       fontsCopied = true;
     } catch (error) {
-      console.warn('Font copy failed:', error instanceof Error ? error.message : String(error));
+      console.warn(
+        "Font copy failed:",
+        error instanceof Error ? error.message : String(error),
+      );
     }
   };
 
   return {
-    name: 'copy-gitlab-fonts',
+    name: "copy-gitlab-fonts",
     buildStart: copyFonts,
-    configureServer: copyFonts
+    configureServer: copyFonts,
   };
 }
 
 // https://astro.build/config
 // https://astro.build/config
 export default defineConfig({
-  site: process.env.CI ? 'https://gitlab-org.gitlab.io/' : undefined,
-  base: process.env.CI ? process.env.PAGES_PREFIX ? `/rust/knowledge-graph/${process.env.PAGES_PREFIX}/` : '/rust/knowledge-graph/' : '/',
-  trailingSlash: 'always',
+  site: process.env.CI ? "https://gitlab-org.gitlab.io/" : undefined,
+  base: process.env.CI
+    ? process.env.PAGES_PREFIX
+      ? `/rust/knowledge-graph/${process.env.PAGES_PREFIX}/`
+      : "/rust/knowledge-graph/"
+    : "/",
+  trailingSlash: "always",
   build: {
-    format: 'directory'
+    format: "directory",
   },
   integrations: [
     starlight({
-      title: 'GitLab Knowledge Graph',
+      title: "GitLab Knowledge Graph",
       logo: {
-        light: './src/assets/gkg-logo.png',
-        dark: './src/assets/gkg-logo.png',
+        light: "./src/assets/gkg-logo.png",
+        dark: "./src/assets/gkg-logo.png",
       },
-      favicon: 'favicon.ico',
+      favicon: "favicon.ico",
       components: {
-        SiteTitle: './src/components/SiteTitle.astro',
+        SiteTitle: "./src/components/SiteTitle.astro",
       },
-      customCss: [
-        './src/fonts/font-face.css',
-        './src/styles/global.css',
-      ],
+      customCss: ["./src/fonts/font-face.css", "./src/styles/global.css"],
       social: [
         {
-          icon: 'gitlab',
-          label: 'GitLab',
-          href: 'https://gitlab.com/gitlab-org/rust/knowledge-graph'
-        }
+          icon: "gitlab",
+          label: "GitLab",
+          href: "https://gitlab.com/gitlab-org/rust/knowledge-graph",
+        },
       ],
       sidebar: [
         {
-          label: 'Getting Started',
-          autogenerate: { directory: 'getting-started' },
+          label: "Getting Started",
+          autogenerate: { directory: "getting-started" },
         },
         {
-          label: 'CLI Reference',
-          autogenerate: { directory: 'cli' },
+          label: "CLI Reference",
+          autogenerate: { directory: "cli" },
         },
         {
-          label: 'Architecture',
-          autogenerate: { directory: 'architecture' },
+          label: "Architecture",
+          autogenerate: { directory: "architecture" },
         },
       ],
       editLink: {
-        baseUrl: 'https://gitlab.com/gitlab-org/rust/knowledge-graph/-/edit/main/packages/docs/src/content',
+        baseUrl:
+          "https://gitlab.com/gitlab-org/rust/knowledge-graph/-/edit/main/packages/docs/src/content",
       },
     }),
   ],

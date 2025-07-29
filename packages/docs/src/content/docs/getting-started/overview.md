@@ -17,6 +17,7 @@ At its core, the GitLab Knowledge Graph is a code analysis engine that transform
 All of this information is stored in a high-performance graph database called [`Kuzu`](https://kuzudb.com/), allowing you to query and explore your code at scale.
 
 ## Common Use Cases
+
 - **RAG (Retrieval-Augmented Generation)**: Use the GitLab Knowledge Graph as a database for your RAG use cases.
 - **Architectural Visualization**: Generate insightful diagrams of your system's structure and dependencies.
 
@@ -28,4 +29,4 @@ You can follow our progress and contribute to the discussion in the [Knowledge G
 
 ## Next Steps
 
-Ready to dive in? Check out the [Installation](/getting-started/installation) guide to get the GitLab Knowledge Graph up and running on your local machine. 
+Ready to dive in? Check out the [Installation](/getting-started/installation) guide to get the GitLab Knowledge Graph up and running on your local machine.
