@@ -83,6 +83,10 @@ ${fontFaces.join('\n\n')}
 export default defineConfig({
   site: process.env.CI_PAGES_URL || 'https://gitlab-org.gitlab.io/rust/knowledge-graph/',
   base: process.env.PAGES_PREFIX ? `/${process.env.PAGES_PREFIX}/` : '/',
+  trailingSlash: 'always',
+  build: {
+    format: 'directory'
+  },
   integrations: [
     starlight({
       title: 'GitLab Knowledge Graph',
