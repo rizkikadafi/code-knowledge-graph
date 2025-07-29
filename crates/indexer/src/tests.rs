@@ -14,7 +14,8 @@ use database::graph::{RelationshipType, RelationshipTypeMapping};
 use database::kuzu::connection::KuzuConnection;
 use database::kuzu::database::KuzuDatabase;
 use database::kuzu::types::{
-    DefinitionNodeFromKuzu, DirectoryNodeFromKuzu, FileNodeFromKuzu, KuzuNodeType,
+    DefinitionNodeFromKuzu, DirectoryNodeFromKuzu, FileNodeFromKuzu, ImportedSymbolNodeFromKuzu,
+    KuzuNodeType,
 };
 use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
 use kuzu::{Database, SystemConfig};
@@ -74,7 +75,7 @@ fn init_test_workspace_with_repo(workspace_path: &Path, repo_name: &str) -> Path
     repo_path
 }
 
-pub async fn modify_test_repo(
+pub async fn modify_test_repo_ruby(
     workspace_path: &Path,
     repo_name: &str,
 ) -> Result<(), std::io::Error> {
@@ -97,10 +98,12 @@ pub async fn modify_test_repo(
     // Simulate some processing time
     tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
 
-    // 2. Add a new utility file
+    // 2. Add a new utility file and an import
     let utils_path = repo_path.join("app/utils/string_utils.rb");
     tokio::fs::create_dir_all(utils_path.parent().unwrap()).await?;
-    let utils_content = r#"module StringUtils
+    let utils_content = r#"
+    require 'string_toolkit'
+    module StringUtils
   def self.sanitize(str)
     str.strip.downcase
   end
@@ -296,6 +299,19 @@ fn setup_reindexing_pipeline(
         "Should have 33 definitions after initial indexing (user_model.rb and base_model.rb)"
     );
 
+    // This makes sense, as ruby doesn't support imports as of v0.7.0
+    let imported_symbol_count = node_database_service.count_nodes::<ImportedSymbolNodeFromKuzu>();
+    println!("imported_symbol_count: {imported_symbol_count}");
+    assert_eq!(
+        imported_symbol_count, 0,
+        "Should have 0 imported symbols after initial indexing"
+    );
+
+    let agg_by_file_path = node_database_service
+        .agg_node_by::<ImportedSymbolNodeFromKuzu>("count", "file_path")
+        .unwrap();
+    println!("agg_by_file_path: {agg_by_file_path}");
+
     println!("repo_path: {repo_path:?}");
     println!("file_source: {file_source:?}");
     println!("config: {config:?}");
@@ -312,14 +328,13 @@ fn setup_reindexing_pipeline(
     }
 }
 #[tokio::test]
-async fn test_full_reindexing_pipeline_git_status() {
+async fn test_full_reindexing_pipeline_git_status_ruby() {
     let temp_dir: TempDir = TempDir::new().expect("Failed to create temp directory");
     let database = Arc::new(KuzuDatabase::new());
-
     let mut setup = setup_reindexing_pipeline(&database, &temp_dir);
 
     // Modify the test repo, we should optionally allow
-    modify_test_repo(temp_dir.path(), "test-repo")
+    modify_test_repo_ruby(temp_dir.path(), "test-repo")
         .await
         .expect("Failed to modify test repo");
     let git_status = setup
@@ -379,8 +394,15 @@ async fn test_full_reindexing_pipeline_git_status() {
         definition_count, 34,
         "Should have 34 definitions after reindexing (user_model.rb and base_model.rb)"
     );
+    // Disabled for now, as we don't support imports yet for ruby as of v0.7.0
+    // let imported_symbol_count = node_database_service.count_nodes::<ImportedSymbolNodeFromKuzu>();
+    // // println!("imported_symbol_count: {imported_symbol_count}");
+    // assert_eq!(
+    //     imported_symbol_count, 1,
+    //     "Should have 1 imported symbol after reindexing"
+    // );
+    
 }
-
 
 fn setup_end_to_end_kuzu(temp_repo: &TempDir) -> Arc<KuzuDatabase> {
     // Create temporary repository with test files

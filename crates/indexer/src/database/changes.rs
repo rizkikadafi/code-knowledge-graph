@@ -133,26 +133,40 @@ impl<'a> KuzuChanges<'a> {
     }
 
     fn new_node_id_heads(&mut self) -> (u64, u64, u64, u64) {
+        let node_counts = self.node_database_service.get_node_counts().unwrap();
+
         // Compute the max id of each node type
-        let max_definition_id = self
-            .node_database_service
-            .agg_node_by::<DefinitionNodeFromKuzu>("max", "id")
-            .unwrap();
+        let max_definition_id = if node_counts.definition_count > 0 {
+            self.node_database_service
+                .agg_node_by::<DefinitionNodeFromKuzu>("max", "id")
+                .unwrap()
+        } else {
+            0
+        };
 
-        let max_imported_symbol_id = self
-            .node_database_service
-            .agg_node_by::<ImportedSymbolNodeFromKuzu>("max", "id")
-            .unwrap();
+        let max_imported_symbol_id = if node_counts.imported_symbol_count > 0 {
+            self.node_database_service
+                .agg_node_by::<ImportedSymbolNodeFromKuzu>("max", "id")
+                .unwrap()
+        } else {
+            0
+        };
 
-        let max_file_id = self
-            .node_database_service
-            .agg_node_by::<FileNodeFromKuzu>("max", "id")
-            .unwrap();
+        let max_file_id = if node_counts.file_count > 0 {
+            self.node_database_service
+                .agg_node_by::<FileNodeFromKuzu>("max", "id")
+                .unwrap()
+        } else {
+            0
+        };
 
-        let max_dir_id = self
-            .node_database_service
-            .agg_node_by::<DirectoryNodeFromKuzu>("max", "id")
-            .unwrap();
+        let max_dir_id = if node_counts.directory_count > 0 {
+            self.node_database_service
+                .agg_node_by::<DirectoryNodeFromKuzu>("max", "id")
+                .unwrap()
+        } else {
+            0
+        };
 
         (
             max_definition_id,
