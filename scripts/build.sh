@@ -12,7 +12,7 @@ CARGO_PARAMS=${CARGO_PARAMS:-"--locked --release"}
 case "$PLATFORM" in
     Darwin)
         case "$ARCH" in
-            aarch64)
+            aarch64|arm64)
                 LIB_DIR="$PROJECT_ROOT/lib/darwin_arm64"
                 TARGET="aarch64-apple-darwin"
                 ;;
@@ -36,7 +36,7 @@ case "$PLATFORM" in
         ;;
 esac
 
-if [ -z "LIB_DIR" ]; then
+if [ -z "$LIB_DIR" ]; then
     echo "unknown arch '$ARCH' or platform '$PLATFORM'"
     exit 1
 fi
