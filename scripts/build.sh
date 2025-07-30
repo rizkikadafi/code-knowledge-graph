@@ -2,8 +2,8 @@
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
-INC_DIR="$PROJECT_ROOT/include"
+GO_ROOT="$(dirname "$SCRIPT_DIR")/bindings/go"
+INC_DIR="$GO_ROOT/include"
 
 PLATFORM=${PLATFORM:-$(uname -s)}
 ARCH=${ARCH:-$(uname -m)}
@@ -13,11 +13,11 @@ case "$PLATFORM" in
     Darwin)
         case "$ARCH" in
             aarch64)
-                LIB_DIR="$PROJECT_ROOT/lib/darwin_arm64"
+                LIB_DIR="$GO_ROOT/lib/darwin_arm64"
                 TARGET="aarch64-apple-darwin"
                 ;;
             x86_64)
-                LIB_DIR="$PROJECT_ROOT/lib/darwin_amd64"
+                LIB_DIR="$GO_ROOT/lib/darwin_amd64"
                 TARGET="x86_64-apple-darwin"
                 ;;
         esac
@@ -25,11 +25,11 @@ case "$PLATFORM" in
     Linux)
         case "$ARCH" in
             aarch64)
-                LIB_DIR="$PROJECT_ROOT/lib/linux_arm64"
+                LIB_DIR="$GO_ROOT/lib/linux_arm64"
                 TARGET="aarch64-unknown-linux-gnu"
                 ;;
             x86_64)
-                LIB_DIR="$PROJECT_ROOT/lib/linux_amd64"
+                LIB_DIR="$GO_ROOT/lib/linux_amd64"
                 TARGET="x86_64-unknown-linux-gnu"
                 ;;
         esac
@@ -60,6 +60,9 @@ build_lib() {
     cargo build $CARGO_PARAMS --target $TARGET -p indexer-c-bindings
     cp target/${TARGET}/release/libindexer_c_bindings.a "$LIB_DIR/"
     echo "created $LIB_DIR/libindexer_c_bindings.a"
+
+    cp crates/indexer-c-bindings/c_bindings.h $INC_DIR
+    echo "copied crates/indexer-c-bindings/c_bindings.h to $INC_DIR"
 }
 
 TASK="${1:-all}"

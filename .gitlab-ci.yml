@@ -249,7 +249,7 @@ cargo-update:
   artifacts:
     paths:
       - ./gkg-linux-${ARCH}.tar.gz
-      - ./lib
+      - ./bindings/go/lib
     expire_in: 7 days
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
@@ -274,7 +274,7 @@ cargo-update:
   artifacts:
     paths:
       - ./gkg-darwin-${ARCH}.tar.gz
-      - ./lib
+      - ./bindings/go/lib
     expire_in: 7 days
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
@@ -357,7 +357,7 @@ build-bindings:
   artifacts:
     paths:
       - ./gkg-linux-${ARCH}.tar.gz
-      - ./lib
+      - ./bindings/go/lib
     expire_in: 7 days
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
