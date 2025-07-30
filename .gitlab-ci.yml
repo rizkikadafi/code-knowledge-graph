@@ -5,7 +5,7 @@ stages:
   - benchmark
   - prepare-release
   - build-release
-  - deploy
+  - release
   
 variables:
   KUZU_VERSION: "0.11.1"
@@ -441,9 +441,9 @@ build:windows-x86_64:
     expire_in: 7 days
   timeout: 2h
 
-deploy:
+release:
   image: registry.gitlab.com/gitlab-org/editor-extensions/build-images/node-codesign:22.14.0
-  stage: deploy
+  stage: release
   needs:
     - build:linux-aarch64-gnu
     - build:linux-x86_64-gnu
