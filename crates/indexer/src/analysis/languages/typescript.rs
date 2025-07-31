@@ -6,10 +6,12 @@ use crate::analysis::types::{
 };
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
-use parser_core::fqn::{FQNPart, Fqn};
 use parser_core::typescript::{
     fqn::typescript_fqn_to_string,
-    types::{TypeScriptDefinitionInfo, TypeScriptDefinitionType, TypeScriptImportedSymbolInfo},
+    types::{
+        TypeScriptDefinitionInfo, TypeScriptDefinitionType, TypeScriptFqn,
+        TypeScriptImportedSymbolInfo,
+    },
 };
 use std::collections::HashMap;
 
@@ -50,7 +52,7 @@ impl TypeScriptAnalyzer {
                         fqn_string.clone(),
                         definition.name.clone(),
                         DefinitionType::TypeScript(definition.definition_type),
-                        location,
+                        location.clone(),
                     );
 
                     // If top-level definition, add file-to-definition relationship
@@ -59,12 +61,13 @@ impl TypeScriptAnalyzer {
                             file_path: relative_file_path.to_string(),
                             definition_fqn: fqn_string.clone(),
                             relationship_type: RelationshipType::FileDefines,
+                            definition_location: location.clone(),
                         });
                     }
 
                     definition_map.insert(
                         (fqn_string.clone(), relative_file_path.to_string()),
-                        (definition_node, FqnType::TypeScript(fqn)),
+                        (definition_node, FqnType::TypeScript(fqn.clone())),
                     );
                 }
             }
@@ -138,6 +141,7 @@ impl TypeScriptAnalyzer {
                             definition_fqn: child_fqn_string.clone(),
                             imported_symbol_location: imported_symbol.location.clone(),
                             relationship_type: RelationshipType::DefinesImportedSymbol,
+                            definition_location: child_def.location.clone(),
                         },
                     );
                 }
@@ -157,6 +161,8 @@ impl TypeScriptAnalyzer {
                             to_file_path: child_def.location.file_path.clone(),
                             from_definition_fqn: parent_fqn_string,
                             to_definition_fqn: child_fqn_string.clone(),
+                            from_location: parent_def.location.clone(),
+                            to_location: child_def.location.clone(),
                             relationship_type,
                         });
                     }
@@ -170,7 +176,7 @@ impl TypeScriptAnalyzer {
         &self,
         definition: &TypeScriptDefinitionInfo,
         file_path: &str,
-    ) -> Result<Option<(DefinitionLocation, Fqn<FQNPart>)>, String> {
+    ) -> Result<Option<(DefinitionLocation, TypeScriptFqn)>, String> {
         // Only create definition locations if we have an FQN
         if let Some(ref fqn) = definition.fqn {
             let location = DefinitionLocation {
@@ -230,14 +236,14 @@ impl TypeScriptAnalyzer {
     fn get_parent_fqn_string(&self, fqn: &FqnType) -> Option<String> {
         match fqn {
             FqnType::TypeScript(typescript_fqn) => {
-                let parts_len = typescript_fqn.parts.len();
+                let parts_len = typescript_fqn.len();
                 if parts_len <= 1 {
                     return None;
                 }
 
                 // Build parent string directly without creating new Vec
                 Some(
-                    typescript_fqn.parts[..parts_len - 1]
+                    typescript_fqn[..parts_len - 1]
                         .iter()
                         .map(|part| part.node_name.as_str())
                         .collect::<Vec<_>>()
