@@ -88,6 +88,6 @@ zip = "4.3.0"
 [profile.release]
 lto = "thin"
 panic = "abort"
-opt-level = "s"
+opt-level = "3"
 strip = "symbols"
 codegen-units = 1
