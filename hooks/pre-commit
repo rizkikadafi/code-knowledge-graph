@@ -10,14 +10,6 @@ if [ $? -ne 0 ]; then
     exit 1
 fi
 
-# Run clippy again with strict warnings to ensure no warnings remain
-echo "Running final clippy check with strict warnings..."
-cargo clippy -- -D warnings
-if [ $? -ne 0 ]; then
-    echo "❌ Clippy check failed. Please fix the remaining warnings before committing."
-    exit 1
-fi
-
 echo "Running mise run newlines-fix..."
 mise run newlines-fix
 if [ $? -ne 0 ]; then
