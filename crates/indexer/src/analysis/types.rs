@@ -194,7 +194,7 @@ impl ImportType {
 }
 
 /// Represents an identifier associated with an imported symbol
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone)]
 pub struct ImportIdentifier {
     /// Original name, e.g. "foo" in `from module import foo as bar`
     pub name: String,
@@ -203,7 +203,7 @@ pub struct ImportIdentifier {
 }
 
 /// Represents an imported symbol node in the graph
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone)]
 pub struct ImportedSymbolNode {
     /// Language-specific type of import (regular, from, aliased, wildcard, etc.)
     pub import_type: ImportType,
@@ -270,7 +270,7 @@ pub struct FileImportedSymbolRelationship {
 }
 
 /// Represents a hierarchical relationship between definitions
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone)]
 pub struct DefinitionRelationship {
     /// Parent definition file path (foreign key to FileNode.path)
     pub from_file_path: String,
@@ -290,7 +290,7 @@ pub struct DefinitionRelationship {
 
 /// Represents a relationship between a definition and an imported symbol
 /// (i.e. when an import is contained in the body of a definition)
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone)]
 pub struct DefinitionImportedSymbolRelationship {
     /// File path that the definition and import are contained in
     /// (foreign key to FileNode.path)
