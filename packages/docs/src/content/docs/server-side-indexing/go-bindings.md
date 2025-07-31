@@ -3,7 +3,7 @@ title: Go Bindings
 description: A reference for the Go Bindings that are used for Server Side Indexing
 ---
 
-Knowledge Graph is also used on the server side, on the Zoekt Indexer, to parse repositories
+Knowledge Graph is also used on the server side by [Zoekt Indexer](https://gitlab.com/gitlab-org/gitlab-zoekt-indexer), to parse repositories
 code and generate Graph Database that is stored on the Zoekt nodes.
 
 The interface is defined in the `indexer-c-bindings` crate.
