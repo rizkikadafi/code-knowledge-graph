@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use crate::analysis::types::{GraphData, ImportedSymbolLocation};
 use database::graph::RelationshipType;
 use database::graph::RelationshipTypeMapping;
+use parser_core::utils::Range;
 
 /// Consolidated relationship data for efficient storage
 #[derive(Debug, Clone, Default, Copy)]
@@ -31,7 +32,7 @@ pub struct NodeIdGenerator {
     /// File path to ID mapping
     file_ids: HashMap<String, u32>,
     /// Definition FQN to ID mapping
-    definition_ids: HashMap<(String, String), u32>,
+    definition_ids: HashMap<(String, String, Range), u32>,
     /// Imported symbol location to ID mapping
     imported_symbol_ids: HashMap<(String, i64, i64), u32>,
     /// Next available IDs for each type
@@ -91,17 +92,17 @@ impl NodeIdGenerator {
         id
     }
 
-    pub fn get_or_assign_definition_id(&mut self, fqn: &str, file_path: &str) -> u32 {
+    pub fn get_or_assign_definition_id(&mut self, fqn: &str, file_path: &str, range: &Range) -> u32 {
         if let Some(&id) = self
             .definition_ids
-            .get(&(fqn.to_string(), file_path.to_string()))
+            .get(&(fqn.to_string(), file_path.to_string(), *range))
         {
             return id;
         }
 
         let id = self.next_definition_id;
         self.definition_ids
-            .insert((fqn.to_string(), file_path.to_string()), id);
+            .insert((fqn.to_string(), file_path.to_string(), *range), id);
         self.next_definition_id += 1;
         id
     }
@@ -137,9 +138,9 @@ impl NodeIdGenerator {
         self.file_ids.get(path).copied()
     }
 
-    pub fn get_definition_id(&self, fqn: &str, file_path: &str) -> Option<u32> {
+    pub fn get_definition_id(&self, fqn: &str, file_path: &str, range: &Range) -> Option<u32> {
         self.definition_ids
-            .get(&(fqn.to_string(), file_path.to_string()))
+            .get(&(fqn.to_string(), file_path.to_string(), *range))
             .copied()
     }
 
@@ -191,7 +192,7 @@ impl<'a> GraphMapper<'a> {
         // Assign definition IDs
         for def_node in &self.graph_data.definition_nodes {
             self.node_id_generator
-                .get_or_assign_definition_id(&def_node.fqn, &def_node.location.file_path);
+                .get_or_assign_definition_id(&def_node.fqn, &def_node.location.file_path, &def_node.location.to_range());
         }
 
         // Assign imported symbol IDs
@@ -288,7 +289,7 @@ impl<'a> GraphMapper<'a> {
             };
 
             let Some(target_id) =
-                id_generator.get_definition_id(&file_rel.definition_fqn, &file_rel.file_path)
+                id_generator.get_definition_id(&file_rel.definition_fqn, &file_rel.file_path, &file_rel.definition_location.to_range())
             else {
                 def_not_found += 1;
                 tracing::warn!(
@@ -344,7 +345,7 @@ impl<'a> GraphMapper<'a> {
         // Process definition-to-definition relationships
         for def_rel in &graph_data.definition_relationships {
             let Some(source_id) = id_generator
-                .get_definition_id(&def_rel.from_definition_fqn, &def_rel.from_file_path)
+                .get_definition_id(&def_rel.from_definition_fqn, &def_rel.from_file_path, &def_rel.from_location.to_range())
             else {
                 def_not_found += 1;
                 tracing::warn!(
@@ -356,7 +357,7 @@ impl<'a> GraphMapper<'a> {
             };
 
             let Some(target_id) =
-                id_generator.get_definition_id(&def_rel.to_definition_fqn, &def_rel.to_file_path)
+                id_generator.get_definition_id(&def_rel.to_definition_fqn, &def_rel.to_file_path, &def_rel.to_location.to_range())
             else {
                 def_not_found += 1;
                 tracing::warn!(
@@ -381,7 +382,7 @@ impl<'a> GraphMapper<'a> {
         // Process definition-to-imported-symbol relationships
         for def_rel in &graph_data.definition_imported_symbol_relationships {
             let Some(source_id) =
-                id_generator.get_definition_id(&def_rel.definition_fqn, &def_rel.file_path)
+                id_generator.get_definition_id(&def_rel.definition_fqn, &def_rel.file_path, &def_rel.definition_location.to_range())
             else {
                 def_not_found += 1;
                 tracing::warn!(
