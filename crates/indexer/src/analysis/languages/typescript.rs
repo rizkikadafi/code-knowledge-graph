@@ -7,9 +7,10 @@ use crate::analysis::types::{
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
 use parser_core::typescript::{
-    fqn::{typescript_fqn_to_string},
+    fqn::typescript_fqn_to_string,
     types::{
-        TypeScriptDefinitionInfo, TypeScriptDefinitionType, TypeScriptFqn, TypeScriptImportedSymbolInfo,
+        TypeScriptDefinitionInfo, TypeScriptDefinitionType, TypeScriptFqn,
+        TypeScriptImportedSymbolInfo,
     },
 };
 use std::collections::HashMap;

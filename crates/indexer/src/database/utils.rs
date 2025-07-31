@@ -92,10 +92,15 @@ impl NodeIdGenerator {
         id
     }
 
-    pub fn get_or_assign_definition_id(&mut self, fqn: &str, file_path: &str, range: &Range) -> u32 {
-        if let Some(&id) = self
-            .definition_ids
-            .get(&(fqn.to_string(), file_path.to_string(), *range))
+    pub fn get_or_assign_definition_id(
+        &mut self,
+        fqn: &str,
+        file_path: &str,
+        range: &Range,
+    ) -> u32 {
+        if let Some(&id) =
+            self.definition_ids
+                .get(&(fqn.to_string(), file_path.to_string(), *range))
         {
             return id;
         }
@@ -191,8 +196,11 @@ impl<'a> GraphMapper<'a> {
 
         // Assign definition IDs
         for def_node in &self.graph_data.definition_nodes {
-            self.node_id_generator
-                .get_or_assign_definition_id(&def_node.fqn, &def_node.location.file_path, &def_node.location.to_range());
+            self.node_id_generator.get_or_assign_definition_id(
+                &def_node.fqn,
+                &def_node.location.file_path,
+                &def_node.location.to_range(),
+            );
         }
 
         // Assign imported symbol IDs
@@ -288,9 +296,11 @@ impl<'a> GraphMapper<'a> {
                 continue;
             };
 
-            let Some(target_id) =
-                id_generator.get_definition_id(&file_rel.definition_fqn, &file_rel.file_path, &file_rel.definition_location.to_range())
-            else {
+            let Some(target_id) = id_generator.get_definition_id(
+                &file_rel.definition_fqn,
+                &file_rel.file_path,
+                &file_rel.definition_location.to_range(),
+            ) else {
                 def_not_found += 1;
                 tracing::warn!(
                     "(FILE_DEFINES) Target definition ID not found: FQN({}) File({})",
@@ -344,9 +354,11 @@ impl<'a> GraphMapper<'a> {
 
         // Process definition-to-definition relationships
         for def_rel in &graph_data.definition_relationships {
-            let Some(source_id) = id_generator
-                .get_definition_id(&def_rel.from_definition_fqn, &def_rel.from_file_path, &def_rel.from_location.to_range())
-            else {
+            let Some(source_id) = id_generator.get_definition_id(
+                &def_rel.from_definition_fqn,
+                &def_rel.from_file_path,
+                &def_rel.from_location.to_range(),
+            ) else {
                 def_not_found += 1;
                 tracing::warn!(
                     "(DEFINITION_RELATIONSHIPS) Source definition ID not found: {} {}",
@@ -356,9 +368,11 @@ impl<'a> GraphMapper<'a> {
                 continue;
             };
 
-            let Some(target_id) =
-                id_generator.get_definition_id(&def_rel.to_definition_fqn, &def_rel.to_file_path, &def_rel.to_location.to_range())
-            else {
+            let Some(target_id) = id_generator.get_definition_id(
+                &def_rel.to_definition_fqn,
+                &def_rel.to_file_path,
+                &def_rel.to_location.to_range(),
+            ) else {
                 def_not_found += 1;
                 tracing::warn!(
                     "(DEFINITION_RELATIONSHIPS) Target definition ID not found: {} {}",
@@ -381,9 +395,11 @@ impl<'a> GraphMapper<'a> {
 
         // Process definition-to-imported-symbol relationships
         for def_rel in &graph_data.definition_imported_symbol_relationships {
-            let Some(source_id) =
-                id_generator.get_definition_id(&def_rel.definition_fqn, &def_rel.file_path, &def_rel.definition_location.to_range())
-            else {
+            let Some(source_id) = id_generator.get_definition_id(
+                &def_rel.definition_fqn,
+                &def_rel.file_path,
+                &def_rel.definition_location.to_range(),
+            ) else {
                 def_not_found += 1;
                 tracing::warn!(
                     "(DEFINES_IMPORTED_SYMBOL) Source definition ID not found: {} {}",
