@@ -1,5 +1,4 @@
 use database::graph::RelationshipType;
-use parser_core::utils::{Position, Range};
 use parser_core::{
     definitions::DefinitionTypeInfo,
     imports::ImportTypeInfo,
@@ -8,6 +7,7 @@ use parser_core::{
     python::types::{PythonDefinitionType, PythonFqn, PythonImportType},
     ruby::{fqn::RubyFqn, types::RubyDefinitionType},
     typescript::types::{TypeScriptDefinitionType, TypeScriptFqn, TypeScriptImportType},
+    utils::{Position, Range},
 };
 
 use serde::{Deserialize, Serialize};
