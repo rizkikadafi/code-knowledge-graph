@@ -90,7 +90,7 @@ impl AnalysisService {
 
         let results_by_language = self.group_results_by_language(file_results);
         for (language, results) in results_by_language {
-            let mut definition_map = HashMap::new(); // (fqn_str, file_path) -> (node, fqn)
+            let mut definition_map = HashMap::new(); // (fqn_str, start_byte, end_byte) -> (node, fqn)
             let mut imported_symbol_map = HashMap::new(); // (fqn_str, file_path) -> [node, ...]
 
             for file_result in results {
@@ -119,8 +119,8 @@ impl AnalysisService {
             );
             self.add_relationships(
                 language,
-                definition_map,
-                imported_symbol_map,
+                &definition_map,
+                &imported_symbol_map,
                 &mut definition_relationships,
                 &mut definition_imported_symbol_relationships,
             );
@@ -212,7 +212,7 @@ impl AnalysisService {
     fn extract_language_entities(
         &self,
         file_result: &FileProcessingResult,
-        definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
+        definition_map: &mut HashMap<(String, String, i64, i64), (DefinitionNode, FqnType)>,
         imported_symbol_map: &mut HashMap<(String, String), Vec<ImportedSymbolNode>>,
         file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
         file_imported_symbol_relationships: &mut Vec<FileImportedSymbolRelationship>,
@@ -279,7 +279,7 @@ impl AnalysisService {
 
     fn add_nodes(
         &self,
-        definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
+        definition_map: &HashMap<(String, String, i64, i64), (DefinitionNode, FqnType)>,
         imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
         definition_nodes: &mut Vec<DefinitionNode>,
         imported_symbol_nodes: &mut Vec<ImportedSymbolNode>,
@@ -304,31 +304,31 @@ impl AnalysisService {
     fn add_relationships(
         &self,
         language: SupportedLanguage,
-        definition_map: HashMap<(String, String), (DefinitionNode, FqnType)>,
-        imported_symbol_map: HashMap<(String, String), Vec<ImportedSymbolNode>>,
+        definition_map: &HashMap<(String, String, i64, i64), (DefinitionNode, FqnType)>,
+        imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
         definition_relationships: &mut Vec<DefinitionRelationship>,
         definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
     ) {
         match language {
             SupportedLanguage::Ruby => {
                 self.ruby_analyzer
-                    .add_definition_relationships(&definition_map, definition_relationships);
+                    .add_definition_relationships(definition_map, definition_relationships);
             }
             SupportedLanguage::Python => {
                 self.python_analyzer.add_definition_relationships(
-                    &definition_map,
-                    &imported_symbol_map,
+                    definition_map,
+                    imported_symbol_map,
                     definition_relationships,
                     definition_imported_symbol_relationships,
                 );
             }
             SupportedLanguage::Kotlin => {
                 self.kotlin_analyzer
-                    .add_definition_relationships(&definition_map, definition_relationships);
+                    .add_definition_relationships(definition_map, definition_relationships);
             }
             SupportedLanguage::Java => {
                 self.java_analyzer
-                    .add_definition_relationships(&definition_map, definition_relationships);
+                    .add_definition_relationships(definition_map, definition_relationships);
             }
             SupportedLanguage::TypeScript => {
                 self.typescript_analyzer.add_definition_relationships(
