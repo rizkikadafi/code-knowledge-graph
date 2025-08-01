@@ -33,7 +33,7 @@ Example of calling indexer from a Go app:
 import "gitlab.com/gitlab-org/rust/knowledge-graph.git/bindings/go/indexer"
 
 +// downloads pre-compiled static bindings lib into "lib/" directory
-+//go:generate go run gitlab.com/jprovaznik/knowledge-graph.git/bindings/go/cmd/download lib
++//go:generate go run gitlab.com/gitlab-org/rust/knowledge-graph.git/bindings/go/cmd/download lib
 
 func main() {
     repoDir := "/tmp/gitlab"
