@@ -332,8 +332,8 @@ impl AnalysisService {
             }
             SupportedLanguage::TypeScript => {
                 self.typescript_analyzer.add_definition_relationships(
-                    &definition_map,
-                    &imported_symbol_map,
+                    definition_map,
+                    imported_symbol_map,
                     definition_relationships,
                     definition_imported_symbol_relationships,
                 );
