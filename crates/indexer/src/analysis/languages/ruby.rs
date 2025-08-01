@@ -31,7 +31,7 @@ impl RubyAnalyzer {
         &self,
         file_result: &FileProcessingResult,
         relative_file_path: &str,
-        definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
+        definition_map: &mut HashMap<(String, String, i64, i64), (DefinitionNode, FqnType)>,
         file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
     ) -> Result<(), String> {
         if let Some(defs) = file_result.definitions.iter_ruby() {
@@ -55,7 +55,12 @@ impl RubyAnalyzer {
                         location.clone(),
                     );
                     definition_map.insert(
-                        (fqn_string.clone(), relative_file_path.to_string()),
+                        (
+                            fqn_string.clone(),
+                            relative_file_path.to_string(),
+                            location.start_byte,
+                            location.end_byte,
+                        ),
                         (definition_node, FqnType::Ruby(ruby_fqn)),
                     );
 
@@ -106,15 +111,22 @@ impl RubyAnalyzer {
     /// Create definition-to-definition relationships using definitions map
     pub fn add_definition_relationships(
         &self,
-        definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
+        definition_map: &HashMap<(String, String, i64, i64), (DefinitionNode, FqnType)>,
         definition_relationships: &mut Vec<DefinitionRelationship>,
     ) {
-        for ((child_fqn_string, child_file_path), (child_def, child_fqn)) in definition_map {
+        for (
+            (child_fqn_string, child_rel_path, child_start_byte, child_end_byte),
+            (child_def, child_fqn),
+        ) in definition_map
+        {
             // Find parent definition by using FQN parts directly
             if let Some(parent_fqn_string) = self.get_parent_fqn_from_parts(child_fqn) {
-                if let Some((parent_def, _)) =
-                    definition_map.get(&(parent_fqn_string.clone(), child_file_path.clone()))
-                {
+                if let Some((parent_def, _)) = definition_map.get(&(
+                    parent_fqn_string.clone(),
+                    child_rel_path.clone(),
+                    *child_start_byte,
+                    *child_end_byte,
+                )) {
                     // Determine relationship type based on parent and child types
                     if let Some(relationship_type) = self.get_definition_relationship_type(
                         &parent_def.definition_type,
