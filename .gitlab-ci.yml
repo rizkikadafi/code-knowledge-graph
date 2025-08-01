@@ -164,7 +164,7 @@ docs-comment:
       
       # Post the comment
       gitlab-xtasks comment post \
-        --type delete-and-add \
+        --type add-or-edit \
         --unique-id "docs-preview-comment" \
         --file-path docs-ready-comment.md
       
@@ -304,11 +304,11 @@ gkg-benchmark-analyze:
       echo "- Markdown: gkg-benchmark-results.md"
       echo "- JSON: gkg-benchmark-results.json"
       
-      # Post benchmark results as MR comment using delete-and-add strategy
+      # Post benchmark results as MR comment using add-or-edit strategy
       if [[ -n "$CI_MERGE_REQUEST_IID" ]]; then
         echo "Posting GKG benchmark results to MR !$CI_MERGE_REQUEST_IID..."
         gitlab-xtasks comment post \
-          --type delete-and-add \
+          --type add-or-edit \
           --unique-id "gkg-benchmarking-comment" \
           --file-path gkg-benchmark-results.md
         echo "GKG benchmark comment posted successfully"
