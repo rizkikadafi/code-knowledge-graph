@@ -11,14 +11,15 @@
 // ██║   ██║██╔══██╗██╔══██║██╔═══╝ ██╔══██║
 // ╚██████╔╝██║  ██║██║  ██║██║     ██║  ██║
 //  ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝     ╚═╝  ╚═╝
-use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, bounded};
 use database::kuzu::database::KuzuDatabase;
 use database::kuzu::schema::SchemaManager;
 use gitalisk_core::repository::gitalisk_repository::FileInfo;
 use log::{debug, error, info, warn};
 use std::path::Path;
-use std::thread;
 use std::time::{Duration, Instant};
+use futures::stream::{self, StreamExt};
+use tokio::fs;
+use tokio::task;
 
 // Simplified imports - file processing is now handled by the File module
 use crate::analysis::{AnalysisService, types::GraphData};
@@ -36,10 +37,7 @@ pub use crate::parsing::processor::{
 };
 use crate::project::source::ChangesFileSource;
 
-const DEFAULT_WORKER_THREADS: usize = 8;
-const WORK_QUEUE_CAPACITY: usize = 10000;
-const RESULT_QUEUE_CAPACITY: usize = 10000;
-const RESULT_TIMEOUT_SECS: u64 = 30;
+
 
 type ParseFilesResult = (
     Vec<FileProcessingResult>,
@@ -48,11 +46,14 @@ type ParseFilesResult = (
     Vec<(String, String)>,
 );
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub struct IndexingConfig {
     pub worker_threads: usize,
     pub max_file_size: usize,
     pub respect_gitignore: bool,
+    pub small_file_threshold: usize,
+    pub batch_size: usize,
+    pub max_concurrent_batches: usize,
 }
 
 impl Default for IndexingConfig {
@@ -61,6 +62,9 @@ impl Default for IndexingConfig {
             worker_threads: 0,
             max_file_size: 5_000_000,
             respect_gitignore: true,
+            small_file_threshold: 50_000, // 50KB
+            batch_size: 50,               // Files per batch
+            max_concurrent_batches: 4,    // Number of concurrent batches
         }
     }
 }
@@ -129,16 +133,7 @@ impl std::fmt::Display for FatalIndexingError {
     }
 }
 
-/// Internal messages for worker communication
-enum WorkMessage {
-    ProcessFile(FileInfo),
-}
 
-enum ResultMessage {
-    Success(FileProcessingResult),
-    Skipped(String, String),
-    Error(String, String),
-}
 
 pub struct RepositoryIndexer {
     pub name: String,
@@ -159,7 +154,7 @@ impl RepositoryIndexer {
     }
 
     /// FIXME: SEPARATE THIS INTO A SEPARATE MODULE/EXECUTOR
-    pub fn index_files<F: FileSource>(
+    pub async fn index_files<F: FileSource>(
         &self,
         database: &KuzuDatabase,
         output_directory: &str,
@@ -177,7 +172,7 @@ impl RepositoryIndexer {
         let total_files = files.len();
 
         let (file_results, skipped_files, errored_files, errors) =
-            self.parse_files(files, config)?;
+            self.parse_files(files, config).await?;
 
         let (graph_data, writer_result) = self.analyze_and_write_graph_data(
             database,
@@ -222,8 +217,7 @@ impl RepositoryIndexer {
         Ok(indexing_result)
     }
 
-    /// FIXME: SEPARATE THIS INTO A SEPARATE MODULE/EXECUTOR
-    pub fn parse_files(
+    pub async fn parse_files(
         &self,
         files: Vec<FileInfo>,
         config: &IndexingConfig,
@@ -232,171 +226,315 @@ impl RepositoryIndexer {
             return Ok((Vec::new(), Vec::new(), Vec::new(), Vec::new()));
         }
 
-        let num_cores: usize = num_cpus::get();
-        let worker_count = if config.worker_threads == 0 {
-            if files.len() < num_cores && !files.is_empty() {
-                files.len()
-            } else {
-                std::cmp::max(num_cores, DEFAULT_WORKER_THREADS)
-            }
-        } else {
-            config.worker_threads
-        };
+        self.parse_files_impl(files, config).await
+    }
 
+    async fn parse_files_impl(
+        &self,
+        files: Vec<FileInfo>,
+        config: &IndexingConfig,
+    ) -> Result<ParseFilesResult, FatalIndexingError> {
         let total_files = files.len();
-        info!("Processing {total_files} files using {worker_count} worker threads");
+        info!("Processing {total_files} files with async I/O and batching");
 
-        let (work_sender, work_receiver) =
-            bounded::<WorkMessage>(WORK_QUEUE_CAPACITY.max(total_files));
-        let (result_sender, result_receiver) = bounded::<ResultMessage>(RESULT_QUEUE_CAPACITY);
+        // Classify files into small and large
+        let (small_files, large_files) = self.classify_files(files, config).await;
+        
+        let small_file_count = small_files.len();
+        let large_file_count = large_files.len();
+        
+        info!(
+            "Classified files: {} small files (< {}KB), {} large files", 
+            small_file_count,
+            config.small_file_threshold / 1024,
+            large_file_count
+        );
 
-        let feeder_work_sender = work_sender;
-        let feeder_handle = thread::spawn(move || {
-            info!("Feeder thread started, distributing {} files", files.len());
-            for file_info in files {
-                if feeder_work_sender
-                    .send(WorkMessage::ProcessFile(file_info))
-                    .is_err()
-                {
-                    error!("Work channel closed unexpectedly");
-                    break;
+        // Create batches for small files
+        let batches = self.create_file_batches(small_files, config);
+        info!("Created {} batches for small files", batches.len());
+
+        let mut all_results = Vec::new();
+        let mut all_skipped = Vec::new();
+        let mut all_errored = Vec::new();
+        let mut all_errors = Vec::new();
+
+        // Process batches concurrently
+        if !batches.is_empty() {
+            let batch_stream = stream::iter(batches)
+                .map(|batch| self.process_file_batch_async(batch, config))
+                .buffer_unordered(config.max_concurrent_batches);
+
+            let batch_results: Vec<_> = batch_stream.collect().await;
+            
+            for batch_result in batch_results {
+                match batch_result {
+                    Ok((results, skipped, errored, errors)) => {
+                        all_results.extend(results);
+                        all_skipped.extend(skipped);
+                        all_errored.extend(errored);
+                        all_errors.extend(errors);
+                    }
+                    Err(e) => {
+                        error!("Batch processing failed: {e}");
+                        return Err(e);
+                    }
                 }
             }
-            drop(feeder_work_sender);
-            info!("Feeder thread finished");
-        });
+        }
 
-        let mut worker_handles = Vec::with_capacity(worker_count);
-        for worker_id in 0..worker_count {
-            let worker_receiver = work_receiver.clone();
-            let worker_sender = result_sender.clone();
+        // Process large files individually
+        if !large_files.is_empty() {
+            let large_file_stream = stream::iter(large_files)
+                .map(|file| self.process_single_file_async(file, config))
+                .buffer_unordered(std::cmp::min(4, num_cpus::get()));
+
+            let large_file_results: Vec<_> = large_file_stream.collect().await;
+            
+            for file_result in large_file_results {
+                match file_result {
+                    Ok(ProcessingResult::Success(result)) => all_results.push(result),
+                    Ok(ProcessingResult::Skipped(skipped)) => all_skipped.push(skipped),
+                    Ok(ProcessingResult::Error(errored)) => {
+                        all_errors.push((errored.file_path.clone(), errored.error_message.clone()));
+                        all_errored.push(errored);
+                    }
+                    Err(e) => {
+                        error!("Large file processing failed: {e}");
+                        return Err(FatalIndexingError::FailedToProcessFiles(e.to_string()));
+                    }
+                }
+            }
+        }
+
+        let processed_count = all_results.len();
+        let skipped_count = all_skipped.len();
+        let error_count = all_errored.len();
+
+        info!(
+            "✅ Async processing completed: {} processed, {} skipped, {} errors",
+            processed_count, skipped_count, error_count
+        );
+
+        Ok((all_results, all_skipped, all_errored, all_errors))
+    }
+
+    async fn classify_files(
+        &self,
+        files: Vec<FileInfo>,
+        config: &IndexingConfig,
+    ) -> (Vec<FileInfo>, Vec<FileInfo>) {
+        let mut small_files = Vec::new();
+        let mut large_files = Vec::new();
+
+        // Get file sizes concurrently in chunks to avoid overwhelming the filesystem
+        let chunk_size = 100;
+        for chunk in files.chunks(chunk_size) {
+            let size_futures = chunk.iter().map(|file| async {
+                let full_path = if file.path.to_string_lossy().starts_with(&self.path) {
+                    file.path.to_path_buf()
+                } else {
+                    Path::new(&self.path).join(&file.path)
+                };
+
+                match fs::metadata(&full_path).await {
+                    Ok(metadata) => Some((file.clone(), metadata.len())),
+                    Err(_) => None, // Will be handled as an error during processing
+                }
+            });
+
+            let sizes: Vec<_> = futures::future::join_all(size_futures).await;
+            
+            for size_result in sizes {
+                if let Some((file, size)) = size_result {
+                    if size as usize <= config.small_file_threshold {
+                        small_files.push(file);
+                    } else {
+                        large_files.push(file);
+                    }
+                }
+            }
+        }
+
+        (small_files, large_files)
+    }
+
+    fn create_file_batches(&self, files: Vec<FileInfo>, config: &IndexingConfig) -> Vec<Vec<FileInfo>> {
+        let mut batches = Vec::new();
+        let mut current_batch = Vec::new();
+
+        for file in files {
+            current_batch.push(file);
+            
+            if current_batch.len() >= config.batch_size {
+                batches.push(std::mem::take(&mut current_batch));
+            }
+        }
+
+        // Add remaining files as final batch
+        if !current_batch.is_empty() {
+            batches.push(current_batch);
+        }
+
+        batches
+    }
+
+    async fn process_file_batch_async(
+        &self,
+        batch: Vec<FileInfo>,
+        config: &IndexingConfig,
+    ) -> Result<ParseFilesResult, FatalIndexingError> {
+        let batch_size = batch.len();
+        debug!("Processing batch of {} files", batch_size);
+
+        // Read all files in the batch concurrently
+        let read_futures = batch.into_iter().map(|file| {
             let repo_path = self.path.clone();
             let max_file_size = config.max_file_size;
 
-            let handle = thread::spawn(move || {
-                debug!("Worker {worker_id} started");
-                Self::worker_task(
-                    worker_id,
-                    worker_receiver,
-                    worker_sender,
-                    repo_path,
-                    max_file_size,
-                );
-                debug!("Worker {worker_id} finished");
-            });
-            worker_handles.push(handle);
-        }
+            async move {
+                let full_path = if file.path.to_string_lossy().starts_with(&repo_path) {
+                    file.path.to_path_buf()
+                } else {
+                    Path::new(&repo_path).join(&file.path)
+                };
 
-        drop(work_receiver);
-        drop(result_sender);
+                // Check file size first
+                let metadata = match fs::metadata(&full_path).await {
+                    Ok(metadata) => metadata,
+                    Err(e) => {
+                        return Err(ProcessingError::Error(
+                            file.path.to_string_lossy().to_string(),
+                            format!("Failed to read metadata: {e}")
+                        ));
+                    }
+                };
 
+                if metadata.len() as usize > max_file_size {
+                    return Err(ProcessingError::Skipped(
+                        file.path.to_string_lossy().to_string(),
+                        format!("File too large: {} bytes", metadata.len()),
+                    ));
+                }
+
+                // Read file content
+                let content = match fs::read_to_string(&full_path).await {
+                    Ok(content) => content,
+                    Err(e) => {
+                        return Err(ProcessingError::Error(
+                            file.path.to_string_lossy().to_string(),
+                            format!("Failed to read file: {e}")
+                        ));
+                    }
+                };
+
+                Ok((file, content))
+            }
+        });
+
+        let file_contents: Vec<_> = futures::future::join_all(read_futures).await;
+
+        // Process files in the batch using CPU threads
+        let processing_tasks: Vec<_> = file_contents
+            .into_iter()
+            .map(|file_result| {
+                task::spawn_blocking(move || {
+                    match file_result {
+                        Ok((file_info, content)) => {
+                            let processor = FileProcessor::from_file_info(file_info, &content);
+                            processor.process()
+                        }
+                        Err(ProcessingError::Skipped(file_path, reason)) => {
+                            ProcessingResult::Skipped(SkippedFile {
+                                file_path,
+                                reason,
+                                file_size: None,
+                            })
+                        }
+                        Err(ProcessingError::Error(file_path, error_msg)) => {
+                            ProcessingResult::Error(ErroredFile {
+                                file_path,
+                                error_message: error_msg,
+                                error_stage: ProcessingStage::FileSystem,
+                            })
+                        }
+                    }
+                })
+            })
+            .collect();
+
+        let processing_results = futures::future::join_all(processing_tasks).await;
+
+        // Collect results
         let mut file_results = Vec::new();
-        let mut errors = Vec::new();
-        let mut messages_received = 0;
-        let mut last_reported_percentage: u8 = 0;
-
         let mut skipped_files = Vec::new();
         let mut errored_files = Vec::new();
-        let mut processed_files = 0;
+        let mut errors = Vec::new();
 
-        // Use timeout-based result collection to prevent hanging
-        loop {
-            let timeout = Duration::from_secs(RESULT_TIMEOUT_SECS);
-            match result_receiver.recv_timeout(timeout) {
-                Ok(result_msg) => {
-                    messages_received += 1;
-                    match result_msg {
-                        ResultMessage::Success(file_result) => {
-                            processed_files += 1;
-
-                            file_results.push(file_result);
-                        }
-                        ResultMessage::Skipped(file_path, reason) => {
-                            skipped_files.push(SkippedFile {
-                                file_path: file_path.clone(),
-                                reason: reason.clone(),
-                                file_size: None,
-                            });
-                            debug!("Skipped {file_path}: {reason}");
-                        }
-                        ResultMessage::Error(file_path, error_msg) => {
-                            errored_files.push(ErroredFile {
-                                file_path: file_path.clone(),
-                                error_message: error_msg.clone(),
-                                error_stage: ProcessingStage::Unknown,
-                            });
-                            errors.push((file_path.clone(), error_msg.clone()));
-                            error!("Error processing {file_path}: {error_msg}");
-                        }
-                    }
-
-                    // Log progress only on each 5% chunk
-                    let progress_pct = (processed_files as f64 / total_files as f64) * 100.0;
-                    let current_percentage_chunk = (progress_pct / 5.0) as u8 * 5;
-
-                    if current_percentage_chunk > last_reported_percentage
-                        && current_percentage_chunk <= 100
-                    {
-                        let completed = processed_files;
-                        info!(
-                            "🔄 Progress: {}% ({}/{} files) - {} processed, {} skipped, {} errors",
-                            current_percentage_chunk,
-                            completed,
-                            total_files,
-                            processed_files,
-                            skipped_files.len(),
-                            errored_files.len()
-                        );
-                        last_reported_percentage = current_percentage_chunk;
-                    }
-
-                    if messages_received >= total_files {
-                        info!("All {total_files} files processed, finishing result collection");
-                        break;
-                    }
+        for task_result in processing_results {
+            match task_result {
+                Ok(ProcessingResult::Success(result)) => file_results.push(result),
+                Ok(ProcessingResult::Skipped(skipped)) => skipped_files.push(skipped),
+                Ok(ProcessingResult::Error(errored)) => {
+                    errors.push((errored.file_path.clone(), errored.error_message.clone()));
+                    errored_files.push(errored);
                 }
-                Err(RecvTimeoutError::Timeout) => {
-                    warn!(
-                        "Result collection timeout after {RESULT_TIMEOUT_SECS}s. Received {messages_received}/{total_files} messages. Checking if workers are still alive..."
-                    );
-
-                    let mut active_workers = 0;
-                    for handle in &worker_handles {
-                        if !handle.is_finished() {
-                            active_workers += 1;
-                        }
-                    }
-
-                    if active_workers == 0 {
-                        warn!("No active workers remaining, breaking from result collection");
-                        break;
-                    } else {
-                        info!("{active_workers} workers still active, continuing to wait...");
-                    }
-                }
-                Err(RecvTimeoutError::Disconnected) => {
-                    info!("Result channel closed, all workers finished");
-                    break;
+                Err(e) => {
+                    error!("Task execution failed: {e}");
+                    return Err(FatalIndexingError::FailedToProcessFiles(
+                        format!("Batch processing task failed: {e}")
+                    ));
                 }
             }
         }
 
-        info!("Waiting for feeder thread to complete...");
-        feeder_handle.join().map_err(|_| {
-            FatalIndexingError::FailedToProcessFiles("Feeder thread panicked".to_string())
-        })?;
-
-        info!(
-            "Waiting for {} worker threads to complete...",
-            worker_handles.len()
+        debug!(
+            "Batch processed: {} results, {} skipped, {} errors",
+            file_results.len(),
+            skipped_files.len(),
+            errored_files.len()
         );
-        for (i, handle) in worker_handles.into_iter().enumerate() {
-            handle.join().map_err(|_| {
-                FatalIndexingError::FailedToProcessFiles(format!("Worker thread {i} panicked"))
-            })?;
-        }
 
         Ok((file_results, skipped_files, errored_files, errors))
+    }
+
+    async fn process_single_file_async(
+        &self,
+        file: FileInfo,
+        config: &IndexingConfig,
+    ) -> Result<ProcessingResult, anyhow::Error> {
+        let repo_path = self.path.clone();
+        let max_file_size = config.max_file_size;
+        
+        // Read file asynchronously
+        let (file_info, content) = {
+            let full_path = if file.path.to_string_lossy().starts_with(&repo_path) {
+                file.path.to_path_buf()
+            } else {
+                Path::new(&repo_path).join(&file.path)
+            };
+
+            let metadata = fs::metadata(&full_path).await?;
+            
+            if metadata.len() as usize > max_file_size {
+                return Ok(ProcessingResult::Skipped(SkippedFile {
+                    file_path: file.path.to_string_lossy().to_string(),
+                    reason: format!("File too large: {} bytes", metadata.len()),
+                    file_size: Some(metadata.len()),
+                }));
+            }
+
+            let content = fs::read_to_string(&full_path).await?;
+            (file, content)
+        };
+
+        // Process file in a blocking task
+        let result = task::spawn_blocking(move || {
+            let processor = FileProcessor::from_file_info(file_info, &content);
+            processor.process()
+        }).await?;
+
+        Ok(result)
     }
 
     fn get_files<F: FileSource>(
@@ -478,7 +616,7 @@ impl RepositoryIndexer {
         Ok((graph_data, writer_result))
     }
 
-    pub fn process_files_full_with_database<F: FileSource>(
+    pub async fn process_files_full_with_database<F: FileSource>(
         &self,
         database: &KuzuDatabase,
         file_source: F,
@@ -492,12 +630,12 @@ impl RepositoryIndexer {
             database_path,
             file_source,
             config,
-        )?;
+        ).await?;
 
         Ok(indexing_result)
     }
 
-    pub fn reindex_repository(
+    pub async fn reindex_repository(
         &mut self,
         database: &KuzuDatabase,
         file_changes: FileChanges,
@@ -540,7 +678,7 @@ impl RepositoryIndexer {
         let files = self.get_files(file_source, config)?;
 
         let (file_results, skipped_files, errored_files, errors) =
-            self.parse_files(files, config)?;
+            self.parse_files(files, config).await?;
 
         let analysis_service = AnalysisService::new(self.name.clone(), self.path.clone());
 
@@ -621,83 +759,7 @@ impl RepositoryIndexer {
         Ok(())
     }
 
-    fn worker_task(
-        worker_id: usize,
-        work_receiver: Receiver<WorkMessage>,
-        result_sender: Sender<ResultMessage>,
-        repo_path: String,
-        max_file_size: usize,
-    ) {
-        while let Ok(work_msg) = work_receiver.recv() {
-            match work_msg {
-                WorkMessage::ProcessFile(file_info) => {
-                    let result =
-                        Self::process_single_file_info(file_info, &repo_path, max_file_size);
 
-                    let result_msg = match result {
-                        Ok(file_result) => ResultMessage::Success(file_result),
-                        Err(ProcessingError::Skipped(file_path, reason)) => {
-                            ResultMessage::Skipped(file_path, reason)
-                        }
-                        Err(ProcessingError::Error(file_path, error_msg)) => {
-                            ResultMessage::Error(file_path, error_msg)
-                        }
-                    };
-
-                    if result_sender.send(result_msg).is_err() {
-                        error!("Worker {worker_id}: Result channel closed");
-                        break;
-                    }
-                }
-            }
-        }
-    }
-
-    fn process_single_file_info(
-        file_info: FileInfo,
-        repo_path: &str,
-        max_file_size: usize,
-    ) -> Result<FileProcessingResult, ProcessingError> {
-        let file_path = file_info.path.to_string_lossy().to_string();
-
-        let full_path = if file_path.starts_with(repo_path) {
-            file_path.clone()
-        } else {
-            Path::new(repo_path)
-                .join(&file_path)
-                .to_string_lossy()
-                .to_string()
-        };
-
-        let metadata = std::fs::metadata(&full_path).map_err(|e| {
-            ProcessingError::Error(file_path.clone(), format!("Failed to read metadata: {e}"))
-        })?;
-
-        // FIXME: MOVE THIS TO THE PROCESSOR
-        if metadata.len() as usize > max_file_size {
-            return Err(ProcessingError::Skipped(
-                file_path.clone(),
-                format!("File too large: {} bytes", metadata.len()),
-            ));
-        }
-
-        let content = std::fs::read_to_string(&full_path).map_err(|e| {
-            ProcessingError::Error(file_path.clone(), format!("Failed to read file: {e}"))
-        })?;
-
-        let file = FileProcessor::from_file_info(file_info, &content);
-
-        match file.process() {
-            ProcessingResult::Success(file_result) => Ok(file_result),
-            ProcessingResult::Skipped(skipped) => {
-                Err(ProcessingError::Skipped(skipped.file_path, skipped.reason))
-            }
-            ProcessingResult::Error(errored) => Err(ProcessingError::Error(
-                errored.file_path,
-                errored.error_message,
-            )),
-        }
-    }
 }
 
 #[derive(Debug)]
