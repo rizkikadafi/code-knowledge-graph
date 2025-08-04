@@ -93,11 +93,14 @@ impl IndexingExecutor {
         for project_discovery in projects.iter() {
             self.check_cancellation(&cancellation_token, "during project iteration")?;
 
-            match self.execute_project_indexing(
-                workspace_folder_path_str,
-                &project_discovery.project_path,
-                cancellation_token.clone(),
-            ).await {
+            match self
+                .execute_project_indexing(
+                    workspace_folder_path_str,
+                    &project_discovery.project_path,
+                    cancellation_token.clone(),
+                )
+                .await
+            {
                 Ok(project_stats) => {
                     // Event sent inside process_single_project
                     println!("Project reindexed: {}", &project_discovery.project_path);
@@ -188,12 +191,15 @@ impl IndexingExecutor {
                 .cloned()
                 .collect();
 
-            match self.execute_project_reindexing(
-                workspace_folder_path_str,
-                &project_discovery.project_path,
-                project_changes,
-                cancellation_token.clone(),
-            ).await {
+            match self
+                .execute_project_reindexing(
+                    workspace_folder_path_str,
+                    &project_discovery.project_path,
+                    project_changes,
+                    cancellation_token.clone(),
+                )
+                .await
+            {
                 Ok(_) => {
                     // Event sent inside process_single_project
                     println!("Project reindexed: {}", &project_discovery.project_path);
@@ -269,13 +275,16 @@ impl IndexingExecutor {
         let indexer = RepositoryIndexer::new(repo_name.clone(), project_info.project_path.clone());
         let file_source = GitaliskFileSource::new(project_info.repository.clone());
 
-        match indexer.process_files_full_with_database(
-            &self.database,
-            file_source,
-            &self.config,
-            &parquet_directory,
-            &database_path,
-        ).await {
+        match indexer
+            .process_files_full_with_database(
+                &self.database,
+                file_source,
+                &self.config,
+                &parquet_directory,
+                &database_path,
+            )
+            .await
+        {
             Ok(project_stats) => {
                 self.check_cancellation(&cancellation_token, "after re-indexing completed")?;
                 self.mark_project_status(
@@ -388,13 +397,16 @@ impl IndexingExecutor {
         );
         info!("Re-indexing project with repo name: {:?}", repo_name);
 
-        match indexer.reindex_repository(
-            &self.database,
-            changes,
-            &self.config,
-            &database_path,
-            &parquet_directory,
-        ).await {
+        match indexer
+            .reindex_repository(
+                &self.database,
+                changes,
+                &self.config,
+                &database_path,
+                &parquet_directory,
+            )
+            .await
+        {
             Ok(_) => {
                 self.check_cancellation(&cancellation_token, "after re-indexing completed")?;
                 self.mark_project_status(
@@ -762,8 +774,9 @@ mod tests {
         let discovered_projects = workspace_manager.list_projects_in_workspace(&workspace_str);
 
         if discovered_projects.is_empty() {
-            let result =
-                execution.execute_project_indexing(&workspace_str, "nonexistent_project", None).await;
+            let result = execution
+                .execute_project_indexing(&workspace_str, "nonexistent_project", None)
+                .await;
             assert!(result.is_err());
             assert!(
                 result
@@ -827,11 +840,9 @@ mod tests {
 
         let mut event_receiver = event_bus.subscribe();
 
-        let result = execution.execute_project_indexing(
-            "nonexistent_workspace",
-            "nonexistent_project",
-            None,
-        ).await;
+        let result = execution
+            .execute_project_indexing("nonexistent_workspace", "nonexistent_project", None)
+            .await;
 
         assert!(result.is_err());
         assert!(
@@ -875,7 +886,9 @@ mod tests {
         let discovered_projects =
             workspace_manager.list_projects_in_workspace(&canonical_workspace_path_str);
 
-        let _result = execution.execute_workspace_indexing(canonical_workspace_path, None).await;
+        let _result = execution
+            .execute_workspace_indexing(canonical_workspace_path, None)
+            .await;
 
         let mut events = Vec::new();
         while let Ok(event) = event_receiver.try_recv() {
@@ -956,7 +969,9 @@ mod tests {
         let token = CancellationToken::new();
         token.cancel();
 
-        let result = execution.execute_workspace_indexing(workspace_path, Some(token)).await;
+        let result = execution
+            .execute_workspace_indexing(workspace_path, Some(token))
+            .await;
 
         assert!(result.is_err());
         assert!(
@@ -982,8 +997,9 @@ mod tests {
         let token = CancellationToken::new();
         token.cancel();
 
-        let result =
-            execution.execute_project_indexing("some_workspace", "some_project", Some(token)).await;
+        let result = execution
+            .execute_project_indexing("some_workspace", "some_project", Some(token))
+            .await;
 
         assert!(result.is_err());
         assert!(

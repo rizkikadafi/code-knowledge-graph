@@ -146,7 +146,9 @@ pub fn spawn_indexing_task(
         let config = IndexingConfigBuilder::build(threads);
         let mut executor = IndexingExecutor::new(database, workspace_manager, event_bus, config);
         let result = tokio::task::spawn(async move {
-            executor.execute_workspace_indexing(workspace_path_buf, None).await
+            executor
+                .execute_workspace_indexing(workspace_path_buf, None)
+                .await
         })
         .await;
 
