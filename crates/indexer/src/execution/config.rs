@@ -8,6 +8,9 @@ impl IndexingConfigBuilder {
             worker_threads: IndexingConfigBuilder::get_effective_threads(threads),
             max_file_size: 5_000_000,
             respect_gitignore: true,
+            small_file_threshold: 50_000, // 50KB
+            batch_size: 50,               // Files per batch
+            max_concurrent_batches: 4,    // Number of concurrent batches
         }
     }
 
@@ -31,5 +34,8 @@ mod tests {
         assert!(config.worker_threads > 0);
         assert_eq!(config.max_file_size, 5_000_000);
         assert!(config.respect_gitignore);
+        assert_eq!(config.small_file_threshold, 50_000);
+        assert_eq!(config.batch_size, 50);
+        assert_eq!(config.max_concurrent_batches, 4);
     }
 }
