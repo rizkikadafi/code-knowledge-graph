@@ -21,6 +21,7 @@ kuzu = { workspace = true }
 tracing = { workspace = true }
 tokio = { workspace = true }
 tokio-util = { workspace = true }
+futures = { workspace = true }
 event-bus = { path = "../event-bus" }
 chrono = { workspace = true }
 database = { path = "../database" }
