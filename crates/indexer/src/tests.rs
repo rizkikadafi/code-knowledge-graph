@@ -225,7 +225,8 @@ async fn setup_reindexing_pipeline(
             output_path,
             &database_path,
         )
-        .await.expect("Failed to process repository");
+        .await
+        .expect("Failed to process repository");
 
     // Verify we have graph data and that the database path is set
     assert!(
@@ -363,7 +364,8 @@ async fn test_full_reindexing_pipeline_git_status_ruby() {
             &setup.database_path,
             &setup.output_path,
         )
-        .await.expect("Failed to reindex repository");
+        .await
+        .expect("Failed to reindex repository");
 
     println!("result: {:?}", result.writer_result);
 
@@ -438,7 +440,8 @@ async fn test_full_reindexing_pipeline_git_status_typescript() {
             &setup.database_path,
             &setup.output_path,
         )
-        .await.expect("Failed to reindex repository");
+        .await
+        .expect("Failed to reindex repository");
 
     println!("result: {:?}", result.writer_result);
 
@@ -502,9 +505,6 @@ async fn setup_end_to_end_kuzu(temp_repo: &LocalGitRepository) -> Arc<KuzuDataba
         worker_threads: 1,
         max_file_size: 5_000_000,
         respect_gitignore: false,
-        small_file_threshold: 50_000,
-        batch_size: 50,
-        max_concurrent_batches: 4,
     };
 
     // Run full processing pipeline
@@ -523,7 +523,8 @@ async fn setup_end_to_end_kuzu(temp_repo: &LocalGitRepository) -> Arc<KuzuDataba
             output_path,
             database_path_str,
         )
-        .await.expect("Failed to process repository");
+        .await
+        .expect("Failed to process repository");
 
     println!("✅ Kuzu database created and data imported successfully");
     println!("database keys: {:?}", database.get_database_keys());
@@ -544,9 +545,6 @@ async fn test_new_indexer_with_gitalisk_file_source() {
         worker_threads: 1,
         max_file_size: 5_000_000,
         respect_gitignore: false,
-        small_file_threshold: 50_000,
-        batch_size: 50,
-        max_concurrent_batches: 4,
     };
 
     let temp_output_dir = temp_repo.workspace_path.join("output");
@@ -590,9 +588,6 @@ async fn test_new_indexer_with_path_file_source() {
         worker_threads: 1,
         max_file_size: 5_000_000,
         respect_gitignore: false,
-        small_file_threshold: 50_000,
-        batch_size: 50,
-        max_concurrent_batches: 4,
     };
 
     let temp_output_dir = temp_repo.workspace_path.join("output");
@@ -634,9 +629,7 @@ async fn test_full_indexing_pipeline() {
         worker_threads: 1, // Use single thread for deterministic testing
         max_file_size: 5_000_000,
         respect_gitignore: false, // Don't use gitignore in tests
-        small_file_threshold: 50_000,
-        batch_size: 50,
-        max_concurrent_batches: 4,
+
         ..Default::default()
     };
 
@@ -656,7 +649,8 @@ async fn test_full_indexing_pipeline() {
             output_path,
             database_path_str,
         )
-        .await.expect("Failed to process repository");
+        .await
+        .expect("Failed to process repository");
 
     // Verify we processed files
     assert!(
@@ -783,9 +777,6 @@ async fn test_inheritance_relationships() {
         worker_threads: 1,
         max_file_size: 5_000_000,
         respect_gitignore: false,
-        small_file_threshold: 50_000,
-        batch_size: 50,
-        max_concurrent_batches: 4,
     };
 
     // Run full processing
@@ -803,7 +794,8 @@ async fn test_inheritance_relationships() {
             output_path,
             database_path_str,
         )
-        .await.expect("Failed to process repository");
+        .await
+        .expect("Failed to process repository");
 
     let graph_data = result.graph_data.expect("Should have graph data");
 
@@ -1106,9 +1098,6 @@ async fn test_detailed_data_inspection() {
         worker_threads: 1,
         max_file_size: 5_000_000,
         respect_gitignore: false,
-        small_file_threshold: 50_000,
-        batch_size: 50,
-        max_concurrent_batches: 4,
     };
 
     // Run full processing pipeline
@@ -1126,7 +1115,8 @@ async fn test_detailed_data_inspection() {
             output_path,
             database_path_str,
         )
-        .await.expect("Failed to process repository");
+        .await
+        .expect("Failed to process repository");
 
     let graph_data = result.graph_data.expect("Should have graph data");
 
@@ -1267,7 +1257,8 @@ async fn test_server_side_repository_processing() {
         DeployedIndexingExecutor::new(repository_path, database_path, parquet_path, config);
     let result = server_indexer
         .execute()
-        .await.expect("Failed to process repository");
+        .await
+        .expect("Failed to process repository");
 
     assert!(!result.total_files > 0, "Should have processed some files");
 
@@ -1298,9 +1289,6 @@ async fn test_parquet_file_structure() {
         worker_threads: 1,
         max_file_size: 5_000_000,
         respect_gitignore: false,
-        small_file_threshold: 50_000,
-        batch_size: 50,
-        max_concurrent_batches: 4,
     };
 
     // Create a known output directory
@@ -1320,7 +1308,8 @@ async fn test_parquet_file_structure() {
             output_path,
             database_path_str,
         )
-        .await.expect("Failed to process repository");
+        .await
+        .expect("Failed to process repository");
 
     let writer_result = result.writer_result.expect("Should have writer result");
 
