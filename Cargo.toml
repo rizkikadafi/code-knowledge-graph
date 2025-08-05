@@ -59,6 +59,7 @@ once_cell = "1.21.3"
 rust-embed = "8.7.2"
 tower = "0.5.2"
 tower-http = { version = "0.6.6", features = ["cors"] }
+futures = "0.3.31"
 futures-util = "0.3.31"
 tokio-stream = "0.1.17"
 ts-rs = "11.0.1"
