@@ -453,7 +453,7 @@ impl RepositoryIndexer {
         let mut node_id_generator = NodeIdGenerator::new();
 
         let writer_result = writer_service
-            .write_graph_data(&graph_data, &mut node_id_generator)
+            .write_graph_data_parallel(&graph_data, &mut node_id_generator)
             .map_err(|e| {
                 FatalIndexingError::FailedToWrite(AnalyzeAndWriteErrors::FailedToWrite(
                     e.to_string(),
