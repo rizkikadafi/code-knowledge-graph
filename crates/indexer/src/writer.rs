@@ -368,7 +368,7 @@ impl WriterService {
             .with_context(|| format!("Failed to create file: {}", file_path.display()))?;
 
         let props = WriterProperties::builder()
-            .set_compression(Compression::SNAPPY)
+            .set_compression(Compression::UNCOMPRESSED)
             .build();
 
         let mut writer = ArrowWriter::try_new(file, schema, Some(props))?;
@@ -469,7 +469,7 @@ impl WriterService {
             .with_context(|| format!("Failed to create file: {}", file_path.display()))?;
 
         let props = WriterProperties::builder()
-            .set_compression(Compression::SNAPPY)
+            .set_compression(Compression::UNCOMPRESSED)
             .build();
 
         let mut writer = ArrowWriter::try_new(file, schema, Some(props))?;
@@ -587,7 +587,7 @@ impl WriterService {
             .with_context(|| format!("Failed to create file: {}", file_path.display()))?;
 
         let props = WriterProperties::builder()
-            .set_compression(Compression::SNAPPY)
+            .set_compression(Compression::UNCOMPRESSED)
             .build();
 
         let mut writer = ArrowWriter::try_new(file, schema, Some(props))?;
@@ -706,7 +706,7 @@ impl WriterService {
             .with_context(|| format!("Failed to create file: {}", file_path.display()))?;
 
         let props = WriterProperties::builder()
-            .set_compression(Compression::SNAPPY)
+            .set_compression(Compression::UNCOMPRESSED)
             .build();
 
         let mut writer = ArrowWriter::try_new(file, schema, Some(props))?;
@@ -771,7 +771,7 @@ impl WriterService {
             .with_context(|| format!("Failed to create file: {}", file_path.display()))?;
 
         let props = WriterProperties::builder()
-            .set_compression(Compression::SNAPPY)
+            .set_compression(Compression::UNCOMPRESSED)
             .build();
 
         let mut writer = ArrowWriter::try_new(file, schema, Some(props))?;
