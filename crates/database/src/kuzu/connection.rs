@@ -114,6 +114,27 @@ impl<'a> KuzuConnection<'a> {
         Ok(())
     }
 
+    pub fn export_database(&self, file_path: &str) -> Result<(), DatabaseError> {
+        let query = format!("EXPORT DATABASE '{}' (format='parquet')", file_path);
+        self.execute_ddl(&query).map_err(|e| {
+            error!("Failed to export database to {}: {}", file_path, e);
+            e
+        })?;
+        Ok(())
+    }
+
+    pub fn import_database(&self, file_path: &str) -> Result<(), DatabaseError> {
+        let absolute_path = std::path::Path::new(file_path)
+            .canonicalize()
+            .map_err(DatabaseError::Io)?;
+        let query = format!("IMPORT DATABASE '{}'", absolute_path.display());
+        self.execute_ddl(&query).map_err(|e| {
+            error!("Failed to import database from {}: {}", file_path, e);
+            e
+        })?;
+        Ok(())
+    }
+
     pub fn copy_nodes_from_parquet(
         &self,
         table_name: &str,

@@ -52,15 +52,16 @@ impl KuzuDatabase {
         }
 
         let already_exists = std::path::Path::new(database_path).exists();
+        let db_path = if already_exists { database_path} else { ":memory:" };
         info!(
-            "KuzuDatabase::get_or_create_database - Database already exists in filesystem: {already_exists}"
+            "KuzuDatabase::get_or_create_database - Database already exists in filesystem: {already_exists}, path: {db_path}"
         );
 
         let database = if let Some(config) = config {
             let system_config = config.fmt_kuzu_database_config();
-            Database::new(database_path, system_config)
+            Database::new(db_path, system_config)
         } else {
-            Database::new(database_path, SystemConfig::default())
+            Database::new(db_path, SystemConfig::default())
         };
 
         if database.is_err() {
@@ -83,15 +84,17 @@ impl KuzuDatabase {
         database_path: &str,
         config: Option<DatabaseConfig>,
     ) -> Option<Arc<Database>> {
-        // optionally remove the database from the map and the file system, called during a fresh indexing job
+        // Always remove from HashMap (in case it's in-memory)
+        self.drop_database(database_path);
+        
+        // Remove file if it exists on disk
         if std::path::Path::new(database_path).exists() {
-            self.drop_database(database_path);
             std::fs::remove_file(database_path).unwrap();
             info!(
                 "KuzuDatabase::force_new_database - Force resetting database at: {database_path}"
             );
         } else {
-            info!("KuzuDatabase::force_new_database - Database not found at: {database_path}");
+            info!("KuzuDatabase::force_new_database - Database not found at (or is in-memory): {database_path}");
         }
         self.get_or_create_database(database_path, config)
     }

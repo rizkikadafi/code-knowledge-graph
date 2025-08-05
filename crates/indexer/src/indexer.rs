@@ -12,7 +12,7 @@
 // ╚██████╔╝██║  ██║██║  ██║██║     ██║  ██║
 //  ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝     ╚═╝  ╚═╝
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, bounded};
-use database::kuzu::database::KuzuDatabase;
+use database::kuzu::{connection::KuzuConnection, database::KuzuDatabase};
 use database::kuzu::schema::SchemaManager;
 use gitalisk_core::repository::gitalisk_repository::FileInfo;
 use log::{debug, error, info, warn};
@@ -475,6 +475,76 @@ impl RepositoryIndexer {
                 )
             })?;
 
+        let config = DatabaseConfig::new(database_path)
+        .with_buffer_size(512 * 1024 * 1024)
+        .with_compression(true);
+
+        let database_instance = database
+            .get_or_create_database(database_path, Some(config.clone()))
+            .ok_or(FatalIndexingError::FailedToLoadDatabase(
+                AnalyzeAndWriteErrors::FailedToLoadDatabase(format!(
+                    "Failed to create database: {database_path}."
+                )),
+            ))?;
+
+        let connection = KuzuConnection::new(&database_instance).map_err(|e| {
+            format!("Failed to create database connection: {e:?}")
+        }).map_err(|e| {
+            FatalIndexingError::FailedToLoadDatabase(
+                AnalyzeAndWriteErrors::FailedToLoadDatabase(format!(
+                    "Failed to create database connection: {e:?}"
+                )),
+            )
+        })?;
+
+        // Cleanup the parquet directory - EXPORT DATABASE will create it
+        if std::path::Path::new(output_directory).exists() {
+            std::fs::remove_dir_all(output_directory).map_err(|e| {
+                FatalIndexingError::FailedToLoadDatabase(
+                    AnalyzeAndWriteErrors::FailedToLoadDatabase(format!(
+                        "Failed to cleanup parquet directory: {e:?}"
+                    )),
+                )
+            })?;
+        }
+
+        // Export the database to the output directory for backup/sharing
+        connection.export_database(output_directory).map_err(|e| {
+            format!("Failed to export database: {e:?}")
+        }).map_err(|e| {
+            FatalIndexingError::FailedToLoadDatabase(
+                AnalyzeAndWriteErrors::FailedToLoadDatabase(format!(
+                    "Failed to export database: {e:?}"
+                )),
+            )
+        })?;
+
+        // Create a new persistent database and import the data
+        let persistent_database = database
+            .force_new_database(database_path, Some(config.clone()))
+            .ok_or(FatalIndexingError::FailedToLoadDatabase(
+                AnalyzeAndWriteErrors::FailedToLoadDatabase(format!(
+                    "Failed to create persistent database: {database_path}."
+                )),
+            ))?;
+
+        let persistent_connection = KuzuConnection::new(&persistent_database).map_err(|e| {
+            FatalIndexingError::FailedToLoadDatabase(
+                AnalyzeAndWriteErrors::FailedToLoadDatabase(format!(
+                    "Failed to create persistent database connection: {e:?}"
+                )),
+            )
+        })?;
+
+        // Import the database from the output directory
+        persistent_connection.import_database(output_directory).map_err(|e| {
+            FatalIndexingError::FailedToLoadDatabase(
+                AnalyzeAndWriteErrors::FailedToLoadDatabase(format!(
+                    "Failed to import database: {e:?}"
+                )),
+            )
+        })?;
+
         Ok((graph_data, writer_result))
     }
 
@@ -579,6 +649,8 @@ impl RepositoryIndexer {
             .map_err(|e| FatalIndexingError::FailedToSyncChanges(e.to_string()))
     }
 
+    // fn persist_database(&self, database: &KuzuDatabase, parquet_directory: &str) -> Result<(), FatalIndexingError> {
+        
     /// Load Parquet data into Kuzu database
     /// FIXME: SEPARATE THIS INTO A SEPARATE MODULE/EXECUTOR
     fn load_into_database(
@@ -594,10 +666,8 @@ impl RepositoryIndexer {
             .with_compression(true);
 
         let database_instance = database
-            .force_new_database(database_path, Some(config))
+            .force_new_database(database_path, Some(config.clone()))
             .ok_or(format!("Failed to create database: {database_path}."))?;
-
-        let database_instance = database_instance;
 
         let schema_manager = SchemaManager::new(&database_instance);
         schema_manager
@@ -608,6 +678,30 @@ impl RepositoryIndexer {
             .import_graph_data(parquet_directory)
             .map_err(|e| format!("Failed to import graph data: {e:?}"))?;
 
+        // // Cleanup the parquet directory, but keep directory itself
+        // std::fs::remove_dir_all(parquet_directory).map_err(|e| {
+        //     format!("Failed to cleanup parquet directory: {e:?}")
+        // })?;
+
+        // std::fs::create_dir(parquet_directory).map_err(|e| {
+        //     format!("Failed to create parquet directory: {e:?}")
+        // })?;
+
+        // let connection = KuzuConnection::new(&database_instance).map_err(|e| {
+        //     format!("Failed to create database connection: {e:?}")
+        // })?;
+
+        // // Export the database to the output directory
+        // connection.export_database(parquet_directory).map_err(|e| {
+        //     format!("Failed to export database: {e:?}")
+        // })?;
+
+        // // Import the database from the output directory
+        // connection.import_database(parquet_directory).map_err(|e| {
+        //     format!("Failed to import database: {e:?}")
+        // })?;
+
+        // Get the schema stats
         match schema_manager.get_schema_stats() {
             Ok(stats) => {
                 info!("Database loading completed successfully:");

@@ -5,7 +5,7 @@ use parser_core::{
     java::types::{JavaDefinitionType, JavaFqn},
     kotlin::types::{KotlinDefinitionType, KotlinFqn},
     python::types::{PythonDefinitionType, PythonFqn, PythonImportType},
-    ruby::{fqn::RubyFqn, types::RubyDefinitionType},
+    ruby::types::{RubyDefinitionType, RubyFqn},
     typescript::types::{TypeScriptDefinitionType, TypeScriptFqn, TypeScriptImportType},
     utils::{Position, Range},
 };
