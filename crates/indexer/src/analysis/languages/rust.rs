@@ -1,11 +1,14 @@
 use crate::analysis::types::{
-    DefinitionLocation, DefinitionNode, DefinitionRelationship, DefinitionType,
-    FileDefinitionRelationship, FqnType,
+    DefinitionImportedSymbolRelationship, DefinitionLocation, DefinitionNode,
+    DefinitionRelationship, DefinitionType, FileDefinitionRelationship,
+    FileImportedSymbolRelationship, FqnType, ImportIdentifier, ImportType, ImportedSymbolLocation,
+    ImportedSymbolNode,
 };
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
 use parser_core::rust::{
     fqn::rust_fqn_to_string,
+    imports::RustImportedSymbolInfo,
     types::{RustDefinitionInfo, RustDefinitionType, RustFqn},
 };
 use smallvec::SmallVec;
@@ -71,11 +74,52 @@ impl RustAnalyzer {
         }
     }
 
+    /// Process imports from a file result and update the imports map
+    pub fn process_imports(
+        &self,
+        file_result: &FileProcessingResult,
+        relative_file_path: &str,
+        imported_symbol_map: &mut HashMap<(String, String), Vec<ImportedSymbolNode>>,
+        file_imported_symbol_relationships: &mut Vec<FileImportedSymbolRelationship>,
+    ) {
+        if let Some(imports) = file_result.imported_symbols.as_ref() {
+            if let Some(rust_imports) = imports.iter_rust() {
+                for import in rust_imports {
+                    if let Ok(Some((location, import_fqn))) =
+                        self.create_import_location(import, relative_file_path)
+                    {
+                        let import_fqn_string = rust_fqn_to_string(&import_fqn);
+                        let imported_symbol_node = ImportedSymbolNode::new(
+                            ImportType::Rust(import.import_type),
+                            import.import_path.clone(),
+                            Some(self.create_import_identifier(import)),
+                            location.clone(),
+                        );
+
+                        let key = (import_fqn_string, relative_file_path.to_string());
+                        imported_symbol_map
+                            .entry(key)
+                            .or_default()
+                            .push(imported_symbol_node.clone());
+
+                        file_imported_symbol_relationships.push(FileImportedSymbolRelationship {
+                            file_path: relative_file_path.to_string(),
+                            import_location: location.clone(),
+                            relationship_type: RelationshipType::FileImports,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
     /// Add definition relationships for Rust
     pub fn add_definition_relationships(
         &self,
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
+        _imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
         definition_relationships: &mut Vec<DefinitionRelationship>,
+        _definition_imported_symbol_relationships: &mut [DefinitionImportedSymbolRelationship],
     ) {
         self.add_rust_definition_relationships(definition_map, definition_relationships);
     }
@@ -97,6 +141,48 @@ impl RustAnalyzer {
         };
 
         Ok(Some((location, definition.fqn.clone())))
+    }
+
+    /// Create import location from Rust import info
+    fn create_import_location(
+        &self,
+        import: &RustImportedSymbolInfo,
+        file_path: &str,
+    ) -> Result<Option<(ImportedSymbolLocation, RustFqn)>, String> {
+        let location = ImportedSymbolLocation {
+            file_path: file_path.to_string(),
+            start_line: import.range.start.line as i32,
+            start_col: import.range.start.column as i32,
+            end_line: import.range.end.line as i32,
+            end_col: import.range.end.column as i32,
+            start_byte: import.range.byte_offset.0 as i64,
+            end_byte: import.range.byte_offset.1 as i64,
+        };
+
+        // For Rust imports, we need to construct an FQN from the import information
+        let import_fqn = if let Some(scope) = &import.scope {
+            scope.clone()
+        } else {
+            // Create a simple FQN from the import path
+            RustFqn::new(SmallVec::new())
+        };
+
+        Ok(Some((location, import_fqn)))
+    }
+
+    /// Create import identifier from Rust import info
+    fn create_import_identifier(&self, import: &RustImportedSymbolInfo) -> ImportIdentifier {
+        if let Some(identifier) = &import.identifier {
+            ImportIdentifier {
+                name: identifier.name.clone(),
+                alias: identifier.alias.clone(),
+            }
+        } else {
+            ImportIdentifier {
+                name: import.import_path.clone(),
+                alias: None,
+            }
+        }
     }
 
     /// Add Rust-specific definition relationships
