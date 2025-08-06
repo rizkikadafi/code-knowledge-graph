@@ -3,8 +3,7 @@ use parser_core::{
     definitions::DefinitionTypeInfo,
     imports::ImportTypeInfo,
     java::{
-        imports::JavaImportType,
-        types::{JavaDefinitionType, JavaFqn},
+        types::{JavaDefinitionType, JavaFqn, JavaImportType},
     },
     kotlin::{
         imports::KotlinImportType,
