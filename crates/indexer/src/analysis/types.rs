@@ -6,6 +6,7 @@ use parser_core::{
     kotlin::types::{KotlinDefinitionType, KotlinFqn, KotlinImportType},
     python::types::{PythonDefinitionType, PythonFqn, PythonImportType},
     ruby::types::{RubyDefinitionType, RubyFqn},
+    rust::types::{RustDefinitionType, RustFqn, RustImportType},
     typescript::types::{TypeScriptDefinitionType, TypeScriptFqn, TypeScriptImportType},
     utils::{Position, Range},
 };
@@ -102,6 +103,7 @@ pub enum DefinitionType {
     Kotlin(KotlinDefinitionType),
     Java(JavaDefinitionType),
     TypeScript(TypeScriptDefinitionType),
+    Rust(RustDefinitionType),
     Unsupported(),
 }
 
@@ -113,6 +115,7 @@ impl DefinitionType {
             DefinitionType::Kotlin(kotlin_type) => kotlin_type.as_str(),
             DefinitionType::Java(java_type) => java_type.as_str(),
             DefinitionType::TypeScript(typescript_type) => typescript_type.as_str(),
+            DefinitionType::Rust(rust_type) => rust_type.as_str(),
             DefinitionType::Unsupported() => "unsupported",
         }
     }
@@ -126,6 +129,7 @@ pub enum FqnType {
     Kotlin(KotlinFqn),
     Java(JavaFqn),
     TypeScript(TypeScriptFqn),
+    Rust(RustFqn),
 }
 
 /// Represents a definition node in the graph
@@ -184,6 +188,7 @@ pub enum ImportType {
     Kotlin(KotlinImportType),
     Python(PythonImportType),
     TypeScript(TypeScriptImportType),
+    Rust(RustImportType),
 }
 
 impl ImportType {
@@ -193,6 +198,7 @@ impl ImportType {
             ImportType::Kotlin(kotlin_type) => kotlin_type.as_str(),
             ImportType::Python(python_type) => python_type.as_str(),
             ImportType::TypeScript(typescript_type) => typescript_type.as_str(),
+            ImportType::Rust(rust_type) => rust_type.as_str(),
         }
     }
 }
