@@ -3,9 +3,7 @@ use parser_core::{
     definitions::DefinitionTypeInfo,
     imports::ImportTypeInfo,
     java::types::{JavaDefinitionType, JavaFqn, JavaImportType},
-    kotlin::{
-        types::{KotlinDefinitionType, KotlinFqn, KotlinImportType},
-    },
+    kotlin::types::{KotlinDefinitionType, KotlinFqn, KotlinImportType},
     python::types::{PythonDefinitionType, PythonFqn, PythonImportType},
     ruby::types::{RubyDefinitionType, RubyFqn},
     typescript::types::{TypeScriptDefinitionType, TypeScriptFqn, TypeScriptImportType},
