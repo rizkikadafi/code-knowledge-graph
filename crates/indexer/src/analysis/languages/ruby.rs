@@ -79,7 +79,6 @@ impl RubyAnalyzer {
         definition: &RubyDefinitionInfo,
         file_path: &str,
     ) -> Result<Option<(DefinitionLocation, RubyFqn)>, String> {
-        // All definitions now have mandatory FQNs
         let location = DefinitionLocation {
             file_path: file_path.to_string(),
             start_byte: definition.range.byte_offset.0 as i64,
