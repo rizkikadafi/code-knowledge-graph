@@ -1,10 +1,10 @@
 use database::kuzu::schema::SchemaManager;
 use database::kuzu::service::NodeDatabaseService;
+use database::kuzu::database::KuzuDatabase;
 use database::kuzu::types::{
     DefinitionNodeFromKuzu, DirectoryNodeFromKuzu, FileNodeFromKuzu, FromKuzuNode,
     ImportedSymbolNodeFromKuzu, KuzuNodeType,
 };
-use kuzu::Database;
 
 use crate::analysis::types::GraphData;
 use crate::mutation::utils::NodeIdGenerator;
@@ -24,7 +24,7 @@ pub struct KuzuChangesIds {
 }
 
 pub struct KuzuChanges<'a> {
-    pub database: &'a Database,
+    pub database: &'a KuzuDatabase,
     pub node_database_service: NodeDatabaseService<'a>,
     pub file_changes: FileChanges,
     pub graph_data: GraphData,
@@ -34,7 +34,7 @@ pub struct KuzuChanges<'a> {
 
 impl<'a> KuzuChanges<'a> {
     pub fn new(
-        database: &'a Database,
+        database: &'a KuzuDatabase,
         file_changes: FileChanges,
         graph_data: GraphData,
         repo_path: &str,

@@ -3,18 +3,18 @@ use crate::kuzu::types::{FromKuzuNode, KuzuNodeType, QueryNoop, QuoteEscape};
 use crate::kuzu::types::{NodeCounts, RelationshipCounts};
 use crate::kuzu::{connection::KuzuConnection, types::DatabaseError};
 use crate::querying::query_builder::QueryBuilder;
+use crate::kuzu::database::KuzuDatabase;
 use anyhow::Error;
-use kuzu::Database;
 use std::collections::HashMap;
 
 pub struct NodeDatabaseService<'a> {
-    database: &'a Database,
+    database: &'a KuzuDatabase,
     query_builder: QueryBuilder,
     pub transaction_conn: Option<KuzuConnection<'a>>,
 }
 
 impl<'a> NodeDatabaseService<'a> {
-    pub fn new(database: &'a Database) -> Self {
+    pub fn new(database: &'a KuzuDatabase) -> Self {
         let query_builder = QueryBuilder::new();
         Self {
             database,
@@ -23,7 +23,7 @@ impl<'a> NodeDatabaseService<'a> {
         }
     }
 
-    pub fn new_with_transaction(database: &'a Database) -> Self {
+    pub fn new_with_transaction(database: &'a KuzuDatabase) -> Self {
         let query_builder = QueryBuilder::new();
         let transaction_conn = KuzuConnection::new(database).unwrap();
         Self {
