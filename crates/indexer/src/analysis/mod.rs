@@ -323,6 +323,7 @@ impl AnalysisService {
                     file_definition_relationships,
                 );
             }
+            _ => {}
         }
     }
 
@@ -395,6 +396,7 @@ impl AnalysisService {
                 self.rust_analyzer
                     .add_definition_relationships(&definition_map, definition_relationships);
             }
+            _ => {}
         }
     }
 }
