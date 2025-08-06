@@ -2367,6 +2367,7 @@ dependencies = [
  "parser-core",
  "serde",
  "serde_json",
+ "smallvec",
  "tempfile",
  "tokio",
  "tokio-util",
