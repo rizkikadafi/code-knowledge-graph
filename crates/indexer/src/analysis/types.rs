@@ -2,10 +2,7 @@ use database::graph::RelationshipType;
 use parser_core::{
     definitions::DefinitionTypeInfo,
     imports::ImportTypeInfo,
-    java::{
-        imports::JavaImportType,
-        types::{JavaDefinitionType, JavaFqn},
-    },
+    java::types::{JavaDefinitionType, JavaFqn, JavaImportType},
     kotlin::{
         imports::KotlinImportType,
         types::{KotlinDefinitionType, KotlinFqn},
