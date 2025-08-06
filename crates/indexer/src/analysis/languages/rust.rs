@@ -58,17 +58,14 @@ impl RustAnalyzer {
                         continue;
                     }
 
-                    definition_map
-                        .insert(key, (definition_node.clone(), FqnType::Rust(fqn.clone())));
+                    definition_map.insert(key, (definition_node.clone(), FqnType::Rust(fqn)));
 
-                    if self.is_top_level_definition(&fqn) {
-                        file_definition_relationships.push(FileDefinitionRelationship {
-                            file_path: relative_file_path.to_string(),
-                            definition_fqn: definition_node.fqn.clone(),
-                            relationship_type: RelationshipType::FileDefines,
-                            definition_location: location.clone(),
-                        });
-                    }
+                    file_definition_relationships.push(FileDefinitionRelationship {
+                        file_path: relative_file_path.to_string(),
+                        definition_fqn: definition_node.fqn.clone(),
+                        relationship_type: RelationshipType::FileDefines,
+                        definition_location: location.clone(),
+                    });
                 }
             }
         }
@@ -223,9 +220,5 @@ impl RustAnalyzer {
             }
             _ => None,
         }
-    }
-
-    fn is_top_level_definition(&self, fqn: &RustFqn) -> bool {
-        fqn.len() == 1
     }
 }
