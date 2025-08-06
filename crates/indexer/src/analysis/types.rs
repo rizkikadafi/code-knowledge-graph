@@ -4,8 +4,7 @@ use parser_core::{
     imports::ImportTypeInfo,
     java::types::{JavaDefinitionType, JavaFqn, JavaImportType},
     kotlin::{
-        imports::KotlinImportType,
-        types::{KotlinDefinitionType, KotlinFqn},
+        types::{KotlinDefinitionType, KotlinFqn, KotlinImportType},
     },
     python::types::{PythonDefinitionType, PythonFqn, PythonImportType},
     ruby::types::{RubyDefinitionType, RubyFqn},
