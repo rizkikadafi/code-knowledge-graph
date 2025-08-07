@@ -228,7 +228,8 @@ go-tests:
       else
         cargo install --locked hyperfine
       fi
-      
+      # Build gkg with no-frontend feature before running the benchmark
+      cargo build --package gkg --release --features no-frontend
       # Run benchmark with unique filename
       OUTPUT_FILE="gkg-benchmark-${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}-${ARCH}-${SCENARIO}.json"
       gitlab-xtasks benchmark hyperfine \
