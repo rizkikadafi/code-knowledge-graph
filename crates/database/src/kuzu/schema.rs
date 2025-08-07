@@ -568,8 +568,16 @@ impl<'a> SchemaManager<'a> {
             let file_path = std::path::Path::new(parquet_dir).join(file_name);
             if file_path.exists() {
                 info!("Importing {} from {}", table_name, file_path.display());
-                transaction_conn
-                    .copy_nodes_from_parquet(table_name, file_path.to_str().unwrap())?;
+                println!("DEBUG: About to import {} from {}", table_name, file_path.display());
+                match transaction_conn.copy_nodes_from_parquet(table_name, file_path.to_str().unwrap()) {
+                    Ok(_) => {
+                        println!("DEBUG: Successfully imported {}", table_name);
+                    }
+                    Err(e) => {
+                        println!("DEBUG: FAILED to import {} - Error: {:?}", table_name, e);
+                        return Err(e);
+                    }
+                }
             } else {
                 warn!(
                     "Parquet file not found: {}, skipping import",

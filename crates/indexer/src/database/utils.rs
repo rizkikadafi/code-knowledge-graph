@@ -116,23 +116,20 @@ impl NodeIdGenerator {
     }
 
     pub fn get_or_assign_imported_symbol_id(&mut self, location: &ImportedSymbolLocation) -> u32 {
-        if let Some(&id) = self.imported_symbol_ids.get(&(
+        let key = (
             location.file_path.to_string(),
             location.start_byte as usize,
             location.end_byte as usize,
-        )) {
+        );
+        
+        if let Some(&id) = self.imported_symbol_ids.get(&key) {
+            println!("DEBUG: Reusing imported symbol ID {} for key {:?}", id, key);
             return id;
         }
 
         let id = self.next_imported_symbol_id;
-        self.imported_symbol_ids.insert(
-            (
-                location.file_path.to_string(),
-                location.start_byte as usize,
-                location.end_byte as usize,
-            ),
-            id,
-        );
+        println!("DEBUG: Assigning new imported symbol ID {} for key {:?}", id, key);
+        self.imported_symbol_ids.insert(key, id);
         self.next_imported_symbol_id += 1;
 
         id

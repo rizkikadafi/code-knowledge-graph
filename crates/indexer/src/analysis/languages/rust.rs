@@ -6,10 +6,13 @@ use crate::analysis::types::{
 };
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
-use parser_core::rust::{
-    fqn::rust_fqn_to_string,
-    imports::RustImportedSymbolInfo,
-    types::{RustDefinitionInfo, RustDefinitionType, RustFqn},
+use parser_core::{
+    definitions::DefinitionTypeInfo,
+    rust::{
+        fqn::rust_fqn_to_string,
+        imports::RustImportedSymbolInfo,
+        types::{RustDefinitionInfo, RustDefinitionType, RustFqn},
+    },
 };
 use smallvec::SmallVec;
 use std::collections::HashMap;
@@ -42,7 +45,10 @@ impl RustAnalyzer {
                 if let Ok(Some((location, fqn))) =
                     self.create_definition_location(definition, relative_file_path)
                 {
-                    let fqn_string = rust_fqn_to_string(&fqn);
+                    // Create unique FQN by including definition type
+                    let base_fqn_string = rust_fqn_to_string(&fqn);
+                    let fqn_string = format!("{}::{}", base_fqn_string, definition.definition_type.as_str());
+                    
                     let definition_node = DefinitionNode::new(
                         fqn_string.clone(),
                         definition.name.clone(),
@@ -50,7 +56,7 @@ impl RustAnalyzer {
                         location.clone(),
                     );
 
-                    let key = (fqn_string, relative_file_path.to_string());
+                    let key = (fqn_string.clone(), relative_file_path.to_string());
 
                     if definition_map.contains_key(&key) {
                         log::warn!(
@@ -60,7 +66,6 @@ impl RustAnalyzer {
                         );
                         continue;
                     }
-
                     definition_map.insert(key, (definition_node.clone(), FqnType::Rust(fqn)));
 
                     file_definition_relationships.push(FileDefinitionRelationship {
@@ -95,18 +100,42 @@ impl RustAnalyzer {
                             Some(self.create_import_identifier(import)),
                             location.clone(),
                         );
+                        
+                        // Debug the actual import data from parser
+                        println!("DEBUG IMPORT PARSER: path='{}', identifier={:?}, range={}:{} ({}:{} to {}:{})", 
+                                 import.import_path,
+                                 import.identifier,
+                                 import.range.byte_offset.0, import.range.byte_offset.1,
+                                 import.range.start.line, import.range.start.column,
+                                 import.range.end.line, import.range.end.column);
 
-                        let key = (import_fqn_string, relative_file_path.to_string());
-                        imported_symbol_map
-                            .entry(key)
-                            .or_default()
-                            .push(imported_symbol_node.clone());
-
-                        file_imported_symbol_relationships.push(FileImportedSymbolRelationship {
-                            file_path: relative_file_path.to_string(),
-                            import_location: location.clone(),
-                            relationship_type: RelationshipType::FileImports,
-                        });
+                        // Create a unique key that includes the identifier to distinguish different imports
+                        let identifier_key = if let Some(identifier) = &import.identifier {
+                            format!("{}::{}", identifier.name, identifier.alias.as_deref().unwrap_or(""))
+                        } else {
+                            import.import_path.clone()
+                        };
+                        let key = (
+                            format!("{}::{}", import_fqn_string, identifier_key), 
+                            relative_file_path.to_string()
+                        );
+                        
+                        // Only add if this exact node doesn't already exist  
+                        let nodes = imported_symbol_map.entry(key).or_default();
+                        if !nodes.iter().any(|existing| {
+                            existing.location.start_byte == imported_symbol_node.location.start_byte &&
+                            existing.location.end_byte == imported_symbol_node.location.end_byte &&
+                            existing.location.file_path == imported_symbol_node.location.file_path
+                        }) {
+                            nodes.push(imported_symbol_node.clone());
+                            
+                            // Only create relationship when we actually add the node
+                            file_imported_symbol_relationships.push(FileImportedSymbolRelationship {
+                                file_path: relative_file_path.to_string(),
+                                import_location: location.clone(),
+                                relationship_type: RelationshipType::FileImports,
+                            });
+                        }
                     }
                 }
             }
