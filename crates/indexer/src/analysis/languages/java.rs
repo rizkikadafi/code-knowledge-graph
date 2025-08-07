@@ -72,8 +72,8 @@ impl JavaAnalyzer {
         imported_symbol_map: &mut HashMap<(String, String), Vec<ImportedSymbolNode>>,
         file_import_relationships: &mut Vec<FileImportedSymbolRelationship>,
     ) {
-        if let Some(imported_symbols) = &file_result.imported_symbols {
-            if let Some(imports) = imported_symbols.iter_java() {
+        if let Some(imported_symbols) = &file_result.imported_symbols
+            && let Some(imports) = imported_symbols.iter_java() {
                 for imported_symbol in imports {
                     let location =
                         self.create_imported_symbol_location(imported_symbol, relative_file_path);
@@ -101,7 +101,6 @@ impl JavaAnalyzer {
                     });
                 }
             }
-        }
     }
 
     /// Create definition-to-definition relationships using definitions map
@@ -111,12 +110,10 @@ impl JavaAnalyzer {
         definition_relationships: &mut Vec<DefinitionRelationship>,
     ) {
         for ((child_fqn_string, child_file_path), (child_def, child_fqn)) in definition_map {
-            // Handle definition-to-definition relationships
-            if let Some(parent_fqn_string) = self.get_parent_fqn_string(child_fqn) {
-                if let Some((parent_def, _)) =
+            if let Some(parent_fqn_string) = self.get_parent_fqn_string(child_fqn)
+                && let Some((parent_def, _)) =
                     definition_map.get(&(parent_fqn_string.clone(), child_file_path.to_string()))
-                {
-                    if let Some(relationship_type) = self.get_definition_relationship_type(
+                    && let Some(relationship_type) = self.get_definition_relationship_type(
                         &parent_def.definition_type,
                         &child_def.definition_type,
                     ) {
@@ -130,8 +127,6 @@ impl JavaAnalyzer {
                             relationship_type,
                         });
                     }
-                }
-            }
         }
     }
 
