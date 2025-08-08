@@ -3,9 +3,9 @@ use database::kuzu::database::KuzuDatabase;
 use event_bus::EventBus;
 use http_server::{find_unused_port, run};
 use logging::{LogMode, init};
-use tracing::info;
 use std::env;
 use std::sync::Arc;
+use tracing::info;
 use workspace_manager::WorkspaceManager;
 
 #[tokio::main]
