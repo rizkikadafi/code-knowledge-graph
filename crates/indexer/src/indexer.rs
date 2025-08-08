@@ -15,12 +15,11 @@ use database::kuzu::database::KuzuDatabase;
 use database::kuzu::schema::SchemaManager;
 use futures::stream::{self, StreamExt};
 use gitalisk_core::repository::gitalisk_repository::FileInfo;
-use log::{debug, error, info, warn};
+use log::{info, warn};
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
-use tokio::sync::mpsc;
+use tokio::sync::Semaphore;
 use tokio::task;
 
 // Simplified imports - file processing is now handled by the File module
@@ -47,11 +46,7 @@ type ParseFilesResult = (
     Vec<(String, String)>,
 );
 
-#[derive(Debug)]
-struct FileTask {
-    file_info: FileInfo,
-    content: Option<String>, // None means needs to be read
-}
+// Removed legacy worker task struct in favor of pipelined processing
 
 #[derive(Debug)]
 enum IndexingProcessingResult {
@@ -232,14 +227,6 @@ impl RepositoryIndexer {
             return Ok((Vec::new(), Vec::new(), Vec::new(), Vec::new()));
         }
 
-        self.parse_files_impl(files, config).await
-    }
-
-    async fn parse_files_impl(
-        &self,
-        files: Vec<FileInfo>,
-        config: &IndexingConfig,
-    ) -> Result<ParseFilesResult, FatalIndexingError> {
         let total_files = files.len();
         info!("Processing {total_files} files");
 
@@ -251,58 +238,9 @@ impl RepositoryIndexer {
             config.worker_threads
         };
 
-        info!("Using {worker_count} async workers");
-
-        // Create result collection
-        let (result_sender, mut result_receiver) =
-            mpsc::unbounded_channel::<IndexingProcessingResult>();
-
-        // Progress tracking
-        let files_completed = Arc::new(AtomicUsize::new(0));
-        let files_processed = Arc::new(AtomicUsize::new(0));
-
-        // Create a stream of tasks and split among workers
-        let tasks = files.into_iter().map(|file_info| FileTask {
-            file_info,
-            content: None,
-        });
-
-        // Convert to async stream and process with workers
-        let task_stream = stream::iter(tasks);
-
-        // Spawn worker tasks - each will consume from the shared task stream
-        let mut worker_handles = Vec::with_capacity(worker_count);
-        let task_stream: Arc<
-            tokio::sync::Mutex<
-                std::pin::Pin<Box<dyn futures::Stream<Item = FileTask> + Send + 'static>>,
-            >,
-        > = Arc::new(tokio::sync::Mutex::new(Box::pin(task_stream)));
-
-        for worker_id in 0..worker_count {
-            let worker_result_sender = result_sender.clone();
-            let worker_processed = Arc::clone(&files_processed);
-            let worker_completed = Arc::clone(&files_completed);
-            let repo_path = self.path.clone();
-            let max_file_size = config.max_file_size;
-            let shared_stream = Arc::clone(&task_stream);
-
-            let handle = task::spawn(async move {
-                Self::async_worker_task_with_stream(
-                    worker_id,
-                    shared_stream,
-                    worker_result_sender,
-                    worker_processed,
-                    worker_completed,
-                    repo_path,
-                    max_file_size,
-                )
-                .await;
-            });
-
-            worker_handles.push(handle);
-        }
-
-        drop(result_sender);
+        info!("Using {worker_count} CPU workers (spawn_blocking)");
+        let io_concurrency = std::cmp::max(worker_count * 2, 8);
+        let cpu_sem = Arc::new(Semaphore::new(worker_count));
 
         // Collect results
         let mut file_results = Vec::with_capacity(total_files);
@@ -310,84 +248,118 @@ impl RepositoryIndexer {
         let mut errored_files = Vec::new();
         let mut errors = Vec::new();
 
-        let mut last_progress = 0;
+        let repo_path = self.path.clone();
+        let max_file_size = config.max_file_size;
         let start_time = Instant::now();
+        let mut last_progress = 0usize;
 
-        // Result collection loop
-        while file_results.len() + skipped_files.len() + errored_files.len() < total_files {
-            // Use a timeout to avoid hanging and provide progress updates
-            match tokio::time::timeout(Duration::from_secs(5), result_receiver.recv()).await {
-                Ok(Some(result)) => {
-                    match result {
-                        IndexingProcessingResult::Success(file_result) => {
-                            file_results.push(file_result);
-                        }
-                        IndexingProcessingResult::Skipped(skipped) => {
-                            skipped_files.push(skipped);
-                        }
-                        IndexingProcessingResult::Error(errored) => {
-                            errors.push((errored.file_path.clone(), errored.error_message.clone()));
-                            errored_files.push(errored);
+        // Stage 1: async read -> Stage 2: CPU parse (bounded)
+        let pipeline = stream::iter(files.into_iter().map(|file_info| {
+            let file_path_str = file_info.path.to_string_lossy().to_string();
+            let full_path = if file_path_str.starts_with(&repo_path) {
+                file_info.path.to_path_buf()
+            } else {
+                Path::new(&repo_path).join(&file_info.path)
+            };
+            (file_info, full_path)
+        }))
+        .map(move |(file_info, full_path)| async move {
+            let content_res = read_text_file(&full_path, max_file_size).await;
+            (file_info, content_res)
+        })
+        .buffer_unordered(io_concurrency)
+        .map(|(file_info, content_res)| {
+            let cpu_sem = Arc::clone(&cpu_sem);
+            async move {
+                match content_res {
+                    Ok(content) => {
+                        // Acquire CPU permit then parse in blocking pool
+                        let _permit = cpu_sem.acquire_owned().await.expect("semaphore closed");
+                        let file_path_for_error = file_info.path.to_string_lossy().to_string();
+                        let fi_for_parse = file_info;
+                        let parse_res = task::spawn_blocking(move || {
+                            let processor = FileProcessor::from_file_info(fi_for_parse, &content);
+                            processor.process()
+                        })
+                        .await;
+
+                        match parse_res {
+                            Ok(proc_res) => match proc_res {
+                                crate::parsing::processor::ProcessingResult::Success(
+                                    file_result,
+                                ) => IndexingProcessingResult::Success(file_result),
+                                crate::parsing::processor::ProcessingResult::Skipped(skipped) => {
+                                    IndexingProcessingResult::Skipped(skipped)
+                                }
+                                crate::parsing::processor::ProcessingResult::Error(errored) => {
+                                    IndexingProcessingResult::Error(errored)
+                                }
+                            },
+                            Err(e) => IndexingProcessingResult::Error(ErroredFile {
+                                file_path: file_path_for_error,
+                                error_message: format!("Task execution failed: {e}"),
+                                error_stage: ProcessingStage::Unknown,
+                            }),
                         }
                     }
-
-                    let completed = file_results.len() + skipped_files.len() + errored_files.len();
-                    let progress = (completed * 100) / total_files;
-
-                    if progress >= last_progress + 10 && progress <= 100 {
-                        let elapsed = start_time.elapsed();
-                        let files_per_sec = completed as f64 / elapsed.as_secs_f64();
-
-                        info!(
-                            "🔄 Progress: {}% ({}/{} files) - {:.1} files/sec - {} processed, {} skipped, {} errors",
-                            progress,
-                            completed,
-                            total_files,
-                            files_per_sec,
-                            file_results.len(),
-                            skipped_files.len(),
-                            errored_files.len()
-                        );
-                        last_progress = progress;
-                    }
-                }
-                Ok(None) => {
-                    // Channel closed, all workers finished
-                    break;
-                }
-                Err(_) => {
-                    // Timeout - log progress and continue
-                    let completed = file_results.len() + skipped_files.len() + errored_files.len();
-                    let processed = files_processed.load(Ordering::Relaxed);
-
-                    debug!(
-                        "Progress check: {completed} results collected, {processed} files processed, {total_files} files total"
-                    );
-
-                    // Check if all workers are done
-                    let active_workers = worker_handles.iter().filter(|h| !h.is_finished()).count();
-
-                    if active_workers == 0 {
-                        warn!("All workers finished but expecting more results");
-                        break;
-                    }
+                    Err(processing_error) => match processing_error {
+                        ProcessingError::Skipped(file_path, reason) => {
+                            IndexingProcessingResult::Skipped(SkippedFile {
+                                file_path,
+                                reason,
+                                file_size: None,
+                            })
+                        }
+                        ProcessingError::Error(file_path, error_msg) => {
+                            IndexingProcessingResult::Error(ErroredFile {
+                                file_path,
+                                error_message: error_msg,
+                                error_stage: ProcessingStage::FileSystem,
+                            })
+                        }
+                    },
                 }
             }
-        }
+        })
+        .buffer_unordered(worker_count);
 
-        // Wait for all workers to complete
-        for (i, handle) in worker_handles.into_iter().enumerate() {
-            if let Err(e) = handle.await {
-                error!("Worker {i} panicked: {e}");
-                return Err(FatalIndexingError::FailedToProcessFiles(format!(
-                    "Worker {i} panicked: {e}"
-                )));
+        tokio::pin!(pipeline);
+        while let Some(result) = pipeline.next().await {
+            match result {
+                IndexingProcessingResult::Success(file_result) => {
+                    file_results.push(file_result);
+                }
+                IndexingProcessingResult::Skipped(skipped) => {
+                    skipped_files.push(skipped);
+                }
+                IndexingProcessingResult::Error(errored) => {
+                    errors.push((errored.file_path.clone(), errored.error_message.clone()));
+                    errored_files.push(errored);
+                }
+            }
+
+            let completed = file_results.len() + skipped_files.len() + errored_files.len();
+            let progress = (completed * 100) / total_files;
+            if progress >= last_progress + 10 && progress <= 100 {
+                let elapsed = start_time.elapsed();
+                let files_per_sec = completed as f64 / elapsed.as_secs_f64();
+                info!(
+                    "🔄 Progress: {}% ({}/{} files) - {:.1} files/sec - {} processed, {} skipped, {} errors",
+                    progress,
+                    completed,
+                    total_files,
+                    files_per_sec,
+                    file_results.len(),
+                    skipped_files.len(),
+                    errored_files.len()
+                );
+                last_progress = progress;
             }
         }
 
         let final_completed = file_results.len() + skipped_files.len() + errored_files.len();
         info!(
-            "✅ Tokio work-stealing completed: {} processed, {} skipped, {} errors ({} total)",
+            "✅ Pipelined processing completed: {} processed, {} skipped, {} errors ({} total)",
             file_results.len(),
             skipped_files.len(),
             errored_files.len(),
@@ -395,119 +367,6 @@ impl RepositoryIndexer {
         );
 
         Ok((file_results, skipped_files, errored_files, errors))
-    }
-
-    async fn async_worker_task_with_stream(
-        worker_id: usize,
-        task_stream: Arc<
-            tokio::sync::Mutex<
-                std::pin::Pin<Box<dyn futures::Stream<Item = FileTask> + Send + 'static>>,
-            >,
-        >,
-        result_sender: mpsc::UnboundedSender<IndexingProcessingResult>,
-        files_processed: Arc<AtomicUsize>,
-        files_completed: Arc<AtomicUsize>,
-        repo_path: String,
-        max_file_size: usize,
-    ) {
-        debug!("Async worker {worker_id} started");
-
-        loop {
-            // Get next task from the shared stream
-            let task_opt = {
-                let mut stream = task_stream.lock().await;
-                stream.next().await
-            };
-
-            let Some(mut task) = task_opt else {
-                break;
-            };
-            // Read file content if not already loaded
-            if task.content.is_none() {
-                let file_path = task.file_info.path.to_string_lossy().to_string();
-
-                let full_path = if file_path.starts_with(&repo_path) {
-                    task.file_info.path.to_path_buf()
-                } else {
-                    Path::new(&repo_path).join(&task.file_info.path)
-                };
-
-                match read_text_file(&full_path, max_file_size).await {
-                    Ok(content) => {
-                        task.content = Some(content);
-                        files_processed.fetch_add(1, Ordering::Relaxed);
-                    }
-                    Err(processing_error) => {
-                        files_processed.fetch_add(1, Ordering::Relaxed);
-                        files_completed.fetch_add(1, Ordering::Relaxed);
-
-                        let result = match processing_error {
-                            ProcessingError::Skipped(file_path, reason) => {
-                                IndexingProcessingResult::Skipped(SkippedFile {
-                                    file_path,
-                                    reason,
-                                    file_size: None,
-                                })
-                            }
-                            ProcessingError::Error(file_path, error_msg) => {
-                                IndexingProcessingResult::Error(ErroredFile {
-                                    file_path,
-                                    error_message: error_msg,
-                                    error_stage: ProcessingStage::FileSystem,
-                                })
-                            }
-                        };
-
-                        if result_sender.send(result).is_err() {
-                            error!("Worker {worker_id}: Result channel closed during I/O error");
-                            break;
-                        }
-                        continue;
-                    }
-                }
-            }
-
-            // Process the file (this is CPU-intensive, so we spawn it on a blocking thread)
-            let file_info = task.file_info.clone();
-            let content = task.content.unwrap();
-
-            let process_result = task::spawn_blocking(move || {
-                let processor = FileProcessor::from_file_info(file_info, &content);
-                processor.process()
-            })
-            .await;
-
-            let result = match process_result {
-                Ok(processing_result) => match processing_result {
-                    crate::parsing::processor::ProcessingResult::Success(file_result) => {
-                        IndexingProcessingResult::Success(file_result)
-                    }
-                    crate::parsing::processor::ProcessingResult::Skipped(skipped) => {
-                        IndexingProcessingResult::Skipped(skipped)
-                    }
-                    crate::parsing::processor::ProcessingResult::Error(errored) => {
-                        IndexingProcessingResult::Error(errored)
-                    }
-                },
-                Err(e) => {
-                    let file_path = task.file_info.path.to_string_lossy().to_string();
-                    IndexingProcessingResult::Error(ErroredFile {
-                        file_path,
-                        error_message: format!("Task execution failed: {e}"),
-                        error_stage: ProcessingStage::Unknown,
-                    })
-                }
-            };
-
-            files_completed.fetch_add(1, Ordering::Relaxed);
-
-            if result_sender.send(result).is_err() {
-                error!("Worker {worker_id}: Result channel closed");
-                break;
-            }
-        }
-
-        debug!("Async worker {worker_id} finished");
     }
 
     fn get_files<F: FileSource>(
