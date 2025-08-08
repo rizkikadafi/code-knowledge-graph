@@ -227,6 +227,8 @@ go-tests:
   needs: []
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+  variables:
+    CARGO_HOME: ${CI_PROJECT_DIR}/.cargo
   interruptible: true
   script:
     - *install-gitlab-xtasks
@@ -266,7 +268,6 @@ gkg-benchmark-linux:
     - .gitlab-xtasks-cache
   variables:
     ARCH: "linux-x86_64"
-    CARGO_HOME: ${CI_PROJECT_DIR}/.cargo
   parallel:
     matrix:
       - SCENARIO: [gkg_index_gdk_release_4_threads]
@@ -283,8 +284,6 @@ gkg-benchmark-macos:
     - source ./scripts/macos-kuzu-install.sh
     - rustc --version && cargo --version
     - rustup set auto-self-update disable
-    - export CARGO_HOME="$CI_PROJECT_DIR/.cargo"
-    - export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
   parallel:
     matrix:
       - SCENARIO: [gkg_index_gdk_release_4_threads]
