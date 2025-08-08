@@ -21,13 +21,14 @@ variables:
     fi
 
 .gitlab-xtasks-cache:
-  variables:
-    CARGO_HOME: ${CI_PROJECT_DIR}/.cargo
   cache:
-    key: "gitlab-xtasks-${GITLAB_XTASKS_VERSION}"
+    key: "gitlab-xtasks-${GITLAB_XTASKS_VERSION}-${CI_RUNNER_EXECUTABLE_ARCH}"
     paths:
       - .cargo/bin/gitlab-xtasks
     policy: pull-push
+  before_script:
+    - export CARGO_HOME="$CI_PROJECT_DIR/.cargo"
+    - export PATH="$CARGO_HOME/bin:$PATH"
 
 .rust-job-template:
   tags:
@@ -282,6 +283,7 @@ gkg-benchmark-macos:
     - source ./scripts/macos-kuzu-install.sh
     - rustc --version && cargo --version
     - rustup set auto-self-update disable
+    - export CARGO_HOME="$CI_PROJECT_DIR/.cargo"
     - export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
   parallel:
     matrix:
