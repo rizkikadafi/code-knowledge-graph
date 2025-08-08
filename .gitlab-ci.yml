@@ -25,7 +25,7 @@ variables:
 
 .gitlab-xtasks-cache:
   cache:
-    key: "gitlab-xtasks-${GITLAB_XTASKS_VERSION}
+    key: "gitlab-xtasks-${GITLAB_XTASKS_VERSION}"
     paths:
       - ${CARGO_HOME}/bin/gitlab-xtasks
     policy: pull-push
