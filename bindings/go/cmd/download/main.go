@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/tar"
 	"compress/gzip"
 	"context"
 	"fmt"
@@ -35,12 +36,12 @@ func run() error {
 		return fmt.Errorf("getting working directory: %w", err)
 	}
 
-	targetDir := filepath.Join(workDir, "lib")
+	targetDir := filepath.Join(workDir, "libindexer")
 	if len(os.Args) > 1 {
 		targetDir = os.Args[1]
 	}
 
-	targetFile, err := filepath.Abs(filepath.Join(targetDir, "libindexer_c_bindings.a"))
+	targetFile, err := filepath.Abs(filepath.Join(targetDir, "lib", "libindexer_c_bindings.a"))
 	if err != nil {
 		return fmt.Errorf("getting target location: %w", err)
 	}
@@ -55,22 +56,22 @@ func run() error {
 	// for now REST API is used to authenticate with GITLAB_TOKEN
 	projectId := "69095239" // https://gitlab.com/gitlab-org/rust/knowledge-graph
 	platform := runtime.GOOS + "-" + runtime.GOARCH
-	url := fmt.Sprintf("https://gitlab.com/api/v4/projects/%s/packages/generic/release/%s/libindexer_c_bindings-%s.a.gz", projectId, Version, platform)
+	url := fmt.Sprintf("https://gitlab.com/api/v4/projects/%s/packages/generic/release/%s/libindexer_c_bindings-%s.tar.gz", projectId, Version, platform)
 
 	slog.Info("Starting download",
 		"version", Version,
 		"platform", platform,
-		"target", targetFile)
+		"target", targetDir)
 
-	if err := downloadAndExtract(url, targetFile); err != nil {
+	if err := downloadAndExtract(url, targetDir); err != nil {
 		return fmt.Errorf("downloading and extracting library: %w", err)
 	}
 
-	slog.Info("Successfully downloaded and extracted library", "path", targetFile)
+	slog.Info("Successfully downloaded and extracted library", "path", targetDir)
 	return nil
 }
 
-func downloadAndExtract(url string, targetFile string) error {
+func downloadAndExtract(url string, targetDir string) error {
 	tmpFile, err := os.CreateTemp("", "libindexer_c_bindings-*.gz")
 	if err != nil {
 		return fmt.Errorf("creating temporary file: %w", err)
@@ -128,16 +129,9 @@ func downloadAndExtract(url string, targetFile string) error {
 	}
 
 	// Ensure target directory exists
-	targetDir := filepath.Dir(targetFile)
 	if err := os.MkdirAll(targetDir, 0755); err != nil {
 		return fmt.Errorf("creating target directory %s: %w", targetDir, err)
 	}
-
-	out, err := os.Create(targetFile)
-	if err != nil {
-		return fmt.Errorf("creating target file %s: %w", targetFile, err)
-	}
-	defer out.Close()
 
 	gzr, err := gzip.NewReader(tmpFile)
 	if err != nil {
@@ -145,10 +139,34 @@ func downloadAndExtract(url string, targetFile string) error {
 	}
 	defer gzr.Close()
 
-	slog.Info("Extracting file", "target", targetFile)
-	if _, err = io.Copy(out, gzr); err != nil {
-		return fmt.Errorf("extracting content: %w", err)
-	}
+	tarReader := tar.NewReader(gzr)
+	slog.Info("Extracting file", "target", targetDir)
+	for {
+		header, err := tarReader.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("reading tar: %w", err)
+		}
 
+		switch header.Typeflag {
+		case tar.TypeDir:
+			if err := os.Mkdir(filepath.Join(targetDir, header.Name), 0755); err != nil {
+				return fmt.Errorf("ExtractTarGz: Mkdir() failed: %w", err)
+			}
+		case tar.TypeReg:
+			outFile, err := os.Create(header.Name)
+			if err != nil {
+				return fmt.Errorf("ExtractTarGz: Create() failed: %w", err)
+			}
+			defer outFile.Close()
+			if _, err := io.Copy(outFile, tarReader); err != nil {
+				return fmt.Errorf("ExtractTarGz: Copy() failed: %w", err)
+			}
+		default:
+			return fmt.Errorf("ExtractTarGz: unknown type: %s in %s", header.Typeflag, header.Name)
+		}
+	}
 	return nil
 }
