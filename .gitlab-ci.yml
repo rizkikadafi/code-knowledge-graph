@@ -18,17 +18,17 @@ variables:
       echo "gitlab-xtasks found in cache, skipping install"
     else
       cargo install --git https://gitlab.com/gitlab-org/rust/gitlab-xtasks --tag v${GITLAB_XTASKS_VERSION}
+      if [ -x "$CARGO_HOME_DIR/bin/gitlab-xtasks" ]; then
+        export PATH="$CARGO_HOME_DIR/bin:$PATH"
+      fi
     fi
 
 .gitlab-xtasks-cache:
   cache:
-    key: "gitlab-xtasks-${GITLAB_XTASKS_VERSION}-${CI_RUNNER_EXECUTABLE_ARCH}"
+    key: "gitlab-xtasks-${GITLAB_XTASKS_VERSION}
     paths:
-      - .cargo/bin/gitlab-xtasks
+      - ${CARGO_HOME}/bin/gitlab-xtasks
     policy: pull-push
-  before_script:
-    - export CARGO_HOME="$CI_PROJECT_DIR/.cargo"
-    - export PATH="$CARGO_HOME/bin:$PATH"
 
 .rust-job-template:
   tags:
