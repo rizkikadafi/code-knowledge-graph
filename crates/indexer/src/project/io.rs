@@ -65,7 +65,9 @@ mod tests {
         let file = NamedTempFile::new().unwrap();
         std::fs::write(file.path(), "hello world").unwrap();
 
-        let content = read_text_file(file.path(), 1024).await.expect("should read");
+        let content = read_text_file(file.path(), 1024)
+            .await
+            .expect("should read");
         assert_eq!(content, "hello world");
     }
 
@@ -82,7 +84,9 @@ mod tests {
         let data = vec![b'a'; 2048];
         std::fs::write(file.path(), &data).unwrap();
 
-        let err = read_text_file(file.path(), 1024).await.err().expect("should error");
+        let err = read_text_file(file.path(), 1024)
+            .await
+            .expect_err("should error");
         match err {
             ProcessingError::Skipped(_path, reason) => {
                 assert!(reason.contains("File too large"));
