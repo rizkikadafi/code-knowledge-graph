@@ -1,13 +1,18 @@
 package main
 
 import (
+	"archive/tar"
 	"compress/gzip"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
+	"path"
 	"path/filepath"
 	"runtime"
 	"time"
@@ -23,79 +28,70 @@ func main() {
 	}))
 	slog.SetDefault(logger)
 
-	if err := run(); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
+	if err := run(ctx); err != nil {
 		slog.Error("Application failed", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
+func run(ctx context.Context) error {
 	workDir, err := os.Getwd()
 	if err != nil {
 		return fmt.Errorf("getting working directory: %w", err)
 	}
 
-	targetDir := filepath.Join(workDir, "lib")
+	targetDir := filepath.Join(workDir, "libindexer")
 	if len(os.Args) > 1 {
 		targetDir = os.Args[1]
 	}
 
-	targetFile, err := filepath.Abs(filepath.Join(targetDir, "libindexer_c_bindings.a"))
-	if err != nil {
-		return fmt.Errorf("getting target location: %w", err)
+	if err := os.MkdirAll(targetDir, 0755); err != nil {
+		return fmt.Errorf("mkdirall: %w", err)
 	}
 
-	if _, err := os.Stat(targetFile); err == nil {
-		slog.Info("File already exists, skipping download", "path", targetFile)
+	root, err := os.OpenRoot(targetDir)
+	if err != nil {
+		return fmt.Errorf("open root: %w", err)
+	}
+
+	if _, err := root.Stat(path.Join("lib", "libindexer_c_bindings.a")); err == nil {
+		slog.Info("File already exists, skipping download")
 		return nil
 	}
 
-	// when the repository is public, we can switch to
-	// https://gitlab.com/gitlab-org/rust/knowledge-graph/-/releases URL
-	// for now REST API is used to authenticate with GITLAB_TOKEN
 	projectId := "69095239" // https://gitlab.com/gitlab-org/rust/knowledge-graph
 	platform := runtime.GOOS + "-" + runtime.GOARCH
-	url := fmt.Sprintf("https://gitlab.com/api/v4/projects/%s/packages/generic/release/%s/libindexer_c_bindings-%s.a.gz", projectId, Version, platform)
+	url := fmt.Sprintf("https://gitlab.com/api/v4/projects/%s/packages/generic/release/%s/libindexer_c_bindings-%s.tar.gz", projectId, Version, platform)
 
 	slog.Info("Starting download",
 		"version", Version,
 		"platform", platform,
-		"target", targetFile)
+		"target", targetDir)
 
-	if err := downloadAndExtract(url, targetFile); err != nil {
+	if err := downloadAndExtract(ctx, url, root); err != nil {
 		return fmt.Errorf("downloading and extracting library: %w", err)
 	}
 
-	slog.Info("Successfully downloaded and extracted library", "path", targetFile)
+	slog.Info("Successfully downloaded and extracted library", "path", targetDir)
 	return nil
 }
 
-func downloadAndExtract(url string, targetFile string) error {
-	tmpFile, err := os.CreateTemp("", "libindexer_c_bindings-*.gz")
-	if err != nil {
-		return fmt.Errorf("creating temporary file: %w", err)
-	}
-	defer func() {
-		tmpFile.Close()
-		if err := os.Remove(tmpFile.Name()); err != nil {
-			slog.Warn("Failed to remove temporary file", "file", tmpFile.Name(), "error", err)
-		}
-	}()
+func downloadAndExtract(ctx context.Context, url string, root *os.Root) (retErr error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
 
-	// Create HTTP client with timeout
 	client := &http.Client{
 		Timeout: 5 * time.Minute,
 	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-	defer cancel()
 
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
 		return fmt.Errorf("creating request: %w", err)
 	}
 
-	// Use GITLAB_TOKEN instead of TOKEN
 	if token := os.Getenv("GITLAB_TOKEN"); token != "" {
 		req.Header.Set("PRIVATE-TOKEN", token)
 		slog.Debug("Using GitLab token for authentication")
@@ -108,7 +104,12 @@ func downloadAndExtract(url string, targetFile string) error {
 	if err != nil {
 		return fmt.Errorf("downloading file: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() {
+		err := resp.Body.Close()
+		if retErr == nil && err != nil {
+			retErr = fmt.Errorf("closing file: %w", err)
+		}
+	}()
 
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("HTTP %d: %s", resp.StatusCode, resp.Status)
@@ -119,35 +120,59 @@ func downloadAndExtract(url string, targetFile string) error {
 		slog.Info("Download started", "size_bytes", resp.ContentLength)
 	}
 
-	if _, err = io.Copy(tmpFile, resp.Body); err != nil {
-		return fmt.Errorf("writing to temporary file: %w", err)
-	}
-
-	if _, err = tmpFile.Seek(0, io.SeekStart); err != nil {
-		return fmt.Errorf("seeking temporary file: %w", err)
-	}
-
-	// Ensure target directory exists
-	targetDir := filepath.Dir(targetFile)
-	if err := os.MkdirAll(targetDir, 0755); err != nil {
-		return fmt.Errorf("creating target directory %s: %w", targetDir, err)
-	}
-
-	out, err := os.Create(targetFile)
-	if err != nil {
-		return fmt.Errorf("creating target file %s: %w", targetFile, err)
-	}
-	defer out.Close()
-
-	gzr, err := gzip.NewReader(tmpFile)
+	gzr, err := gzip.NewReader(resp.Body)
 	if err != nil {
 		return fmt.Errorf("creating gzip reader: %w", err)
 	}
-	defer gzr.Close()
+	defer func() {
+		err := gzr.Close()
+		if err != nil && retErr == nil {
+			retErr = fmt.Errorf("close gzip: %w", err)
+		}
+	}()
 
-	slog.Info("Extracting file", "target", targetFile)
-	if _, err = io.Copy(out, gzr); err != nil {
-		return fmt.Errorf("extracting content: %w", err)
+	tarReader := tar.NewReader(gzr)
+	slog.Info("Extracting file")
+	for {
+		header, err := tarReader.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("reading tar: %w", err)
+		}
+
+		if err := extractTarHeader(tarReader, header, root); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func extractTarHeader(tarReader *tar.Reader, header *tar.Header, root *os.Root) (retErr error) {
+	switch header.Typeflag {
+	case tar.TypeDir:
+		err := root.Mkdir(header.Name, 0755)
+		if err != nil && !errors.Is(err, fs.ErrExist) {
+			return fmt.Errorf("mkdirall: %q: %w", header.Name, err)
+		}
+	case tar.TypeReg:
+		outFile, err := root.Create(header.Name)
+		if err != nil {
+			return fmt.Errorf("create file: %w", err)
+		}
+		defer func() {
+			err := outFile.Close()
+			if retErr == nil && err != nil {
+				retErr = fmt.Errorf("close file: %w", err)
+			}
+		}()
+
+		if _, err := io.Copy(outFile, tarReader); err != nil {
+			return fmt.Errorf("copy: %w", err)
+		}
+	default:
+		return fmt.Errorf("unknown type: %c in %s", header.Typeflag, header.Name)
 	}
 
 	return nil
