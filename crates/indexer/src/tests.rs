@@ -203,7 +203,6 @@ async fn setup_reindexing_pipeline(
         worker_threads: 1, // Use single thread for deterministic testing
         max_file_size: 5_000_000,
         respect_gitignore: false, // Don't use gitignore in tests
-        ..Default::default()
     };
 
     // Create output directory for this test
@@ -629,8 +628,6 @@ async fn test_full_indexing_pipeline() {
         worker_threads: 1, // Use single thread for deterministic testing
         max_file_size: 5_000_000,
         respect_gitignore: false, // Don't use gitignore in tests
-
-        ..Default::default()
     };
 
     // Create output directory for this test
