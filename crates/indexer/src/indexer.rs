@@ -20,7 +20,6 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
-use tokio::fs;
 use tokio::sync::mpsc;
 use tokio::task;
 
@@ -38,6 +37,7 @@ pub use crate::parsing::changes::{FileChanges, FileChangesPathType};
 pub use crate::parsing::processor::{
     ErroredFile, FileProcessingResult, ProcessingStage, ProcessingStats, SkippedFile,
 };
+use crate::project::io::{ProcessingError, read_text_file};
 use crate::project::source::ChangesFileSource;
 
 type ParseFilesResult = (
@@ -241,7 +241,7 @@ impl RepositoryIndexer {
         config: &IndexingConfig,
     ) -> Result<ParseFilesResult, FatalIndexingError> {
         let total_files = files.len();
-        info!("Processing {total_files} files with Tokio work-stealing");
+        info!("Processing {total_files} files");
 
         // Calculate optimal worker count
         let num_cores = num_cpus::get();
@@ -432,7 +432,7 @@ impl RepositoryIndexer {
                     Path::new(&repo_path).join(&task.file_info.path)
                 };
 
-                match Self::read_file_async(&full_path, max_file_size).await {
+                match read_text_file(&full_path, max_file_size).await {
                     Ok(content) => {
                         task.content = Some(content);
                         files_processed.fetch_add(1, Ordering::Relaxed);
@@ -508,32 +508,6 @@ impl RepositoryIndexer {
         }
 
         debug!("Async worker {worker_id} finished");
-    }
-
-    async fn read_file_async(
-        full_path: &Path,
-        max_file_size: usize,
-    ) -> Result<String, ProcessingError> {
-        let file_path = full_path.to_string_lossy().to_string();
-
-        // Check file metadata
-        let metadata = fs::metadata(full_path).await.map_err(|e| {
-            ProcessingError::Error(file_path.clone(), format!("Failed to read metadata: {e}"))
-        })?;
-
-        if metadata.len() as usize > max_file_size {
-            return Err(ProcessingError::Skipped(
-                file_path,
-                format!("File too large: {} bytes", metadata.len()),
-            ));
-        }
-
-        // Read file content
-        let content = fs::read_to_string(full_path).await.map_err(|e| {
-            ProcessingError::Error(file_path.clone(), format!("Failed to read file: {e}"))
-        })?;
-
-        Ok(content)
     }
 
     fn get_files<F: FileSource>(
@@ -759,10 +733,4 @@ impl RepositoryIndexer {
 
         Ok(())
     }
-}
-
-#[derive(Debug)]
-enum ProcessingError {
-    Skipped(String, String), // file_path, reason
-    Error(String, String),   // file_path, error_message
 }
