@@ -1883,6 +1883,7 @@ dependencies = [
  "home",
  "http-server",
  "indexer",
+ "libc",
  "logging",
  "mcp",
  "serde",
