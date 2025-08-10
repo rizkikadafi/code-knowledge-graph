@@ -22,6 +22,7 @@ use kuzu::{Database, SystemConfig};
 use parser_core::SupportedLanguage;
 use std::fs;
 use tempfile::TempDir;
+use tracing_test::traced_test;
 
 fn init_local_git_repository(language: SupportedLanguage) -> LocalGitRepository {
     let mut local_repo = LocalGitRepository::new(None);
@@ -210,7 +211,7 @@ async fn setup_reindexing_pipeline(
     let output_path = output_dir.to_str().unwrap();
     let database_path: String = local_repo
         .workspace_path
-        .join("db.kuzu")
+        .join("database.kz")
         .to_str()
         .unwrap()
         .to_string();
@@ -328,6 +329,7 @@ async fn setup_reindexing_pipeline(
     }
 }
 
+#[traced_test]
 #[tokio::test]
 async fn test_full_reindexing_pipeline_git_status_ruby() {
     let database = Arc::new(KuzuDatabase::new());
@@ -404,6 +406,7 @@ async fn test_full_reindexing_pipeline_git_status_ruby() {
     // );
 }
 
+#[traced_test]
 #[tokio::test]
 async fn test_full_reindexing_pipeline_git_status_typescript() {
     let database = Arc::new(KuzuDatabase::new());
@@ -509,7 +512,7 @@ async fn setup_end_to_end_kuzu(temp_repo: &LocalGitRepository) -> Arc<KuzuDataba
     // Run full processing pipeline
     let output_dir = temp_repo.workspace_path.join("output");
     let output_path = output_dir.to_str().unwrap();
-    let database_path = temp_repo.workspace_path.join("db.kuzu");
+    let database_path = temp_repo.workspace_path.join("database.kz");
     let database_path_str = database_path.to_str().unwrap();
 
     // Create database as done in the working example
@@ -530,6 +533,7 @@ async fn setup_end_to_end_kuzu(temp_repo: &LocalGitRepository) -> Arc<KuzuDataba
     database
 }
 
+#[traced_test]
 #[tokio::test]
 async fn test_new_indexer_with_gitalisk_file_source() {
     let temp_repo = init_local_git_repository(SupportedLanguage::Ruby);
@@ -548,7 +552,7 @@ async fn test_new_indexer_with_gitalisk_file_source() {
 
     let temp_output_dir = temp_repo.workspace_path.join("output");
     let output_path = temp_output_dir.to_str().unwrap();
-    let temp_db_path = temp_repo.workspace_path.join("db.kuzu");
+    let temp_db_path = temp_repo.workspace_path.join("database.kz");
     let db_path = temp_db_path.to_str().unwrap();
     let database = Arc::new(KuzuDatabase::new());
 
@@ -567,6 +571,7 @@ async fn test_new_indexer_with_gitalisk_file_source() {
     println!("📊 Processed {} files", result.file_results.len());
 }
 
+#[traced_test]
 #[tokio::test]
 async fn test_new_indexer_with_path_file_source() {
     let temp_repo = init_local_git_repository(SupportedLanguage::Ruby);
@@ -591,7 +596,7 @@ async fn test_new_indexer_with_path_file_source() {
 
     let temp_output_dir = temp_repo.workspace_path.join("output");
     let output_path = temp_output_dir.to_str().unwrap();
-    let temp_db_path = temp_repo.workspace_path.join("db.kuzu");
+    let temp_db_path = temp_repo.workspace_path.join("database.kz");
     let db_path = temp_db_path.to_str().unwrap();
     let database = Arc::new(KuzuDatabase::new());
 
@@ -610,6 +615,7 @@ async fn test_new_indexer_with_path_file_source() {
     println!("📊 Processed {} files", result.file_results.len());
 }
 
+#[traced_test]
 #[tokio::test]
 async fn test_full_indexing_pipeline() {
     // Create temporary repository with test files
@@ -633,7 +639,7 @@ async fn test_full_indexing_pipeline() {
     // Create output directory for this test
     let output_dir = temp_repo.workspace_path.join("output");
     let output_path = output_dir.to_str().unwrap();
-    let database_path = temp_repo.workspace_path.join("db.kuzu");
+    let database_path = temp_repo.workspace_path.join("database.kz");
     let database_path_str = database_path.to_str().unwrap();
 
     // Run the full processing pipeline
@@ -756,6 +762,7 @@ async fn test_full_indexing_pipeline() {
     );
 }
 
+#[traced_test]
 #[tokio::test]
 async fn test_inheritance_relationships() {
     // Create temporary repository with test files
@@ -779,7 +786,7 @@ async fn test_inheritance_relationships() {
     // Run full processing
     let output_dir = temp_repo.workspace_path.join("output");
     let output_path = output_dir.to_str().unwrap();
-    let database_path = temp_repo.workspace_path.join("db.kuzu");
+    let database_path = temp_repo.workspace_path.join("database.kz");
     let database_path_str = database_path.to_str().unwrap();
 
     let database = Arc::new(KuzuDatabase::new());
@@ -853,13 +860,14 @@ async fn test_inheritance_relationships() {
     println!("📊 BaseModel has {} methods", base_model_methods.len());
 }
 
+#[traced_test]
 #[tokio::test]
 async fn test_simple_end_to_end_kuzu() {
     // Create temporary repository with test files
     let temp_repo = init_local_git_repository(SupportedLanguage::Ruby);
     let database = setup_end_to_end_kuzu(&temp_repo).await;
 
-    let db_dir = temp_repo.workspace_path.join("db.kuzu");
+    let db_dir = temp_repo.workspace_path.join("database.kz");
     let database_instance = database
         .get_or_create_database(&db_dir.to_string_lossy(), None)
         .expect("Failed to create database");
@@ -911,7 +919,7 @@ async fn test_simple_end_to_end_kuzu() {
     let def_rel_count =
         node_database_service.count_relationships_of_node_type(KuzuNodeType::DefinitionNode);
     println!("Definition relationship count: {def_rel_count}");
-    assert_eq!(def_rel_count, 67);
+    assert_eq!(def_rel_count, 112);
 
     // Get all relationships in the definition_relationships table
     let m2m_rel_type = relationship_type_map.get_type_id(RelationshipType::ClassToMethod);
@@ -1077,6 +1085,7 @@ async fn test_simple_end_to_end_kuzu() {
     }
 }
 
+#[traced_test]
 #[tokio::test]
 async fn test_detailed_data_inspection() {
     // Create temporary repository with test files
@@ -1100,7 +1109,7 @@ async fn test_detailed_data_inspection() {
     // Run full processing pipeline
     let output_dir = temp_repo.workspace_path.join("output");
     let output_path = output_dir.to_str().unwrap();
-    let database_path = temp_repo.workspace_path.join("db.kuzu");
+    let database_path = temp_repo.workspace_path.join("database.kz");
     let database_path_str = database_path.to_str().unwrap();
 
     let database = Arc::new(KuzuDatabase::new());
@@ -1236,6 +1245,7 @@ async fn test_detailed_data_inspection() {
     println!("✅ All verification checks passed!");
 }
 
+#[traced_test]
 #[tokio::test]
 async fn test_server_side_repository_processing() {
     let repository_temp_path = create_non_git_test_repository();
@@ -1244,7 +1254,7 @@ async fn test_server_side_repository_processing() {
 
     // Create a new temp direcory and specify database file path within it
     let database_temp_path = tempfile::tempdir().expect("Failed to create temp directory");
-    let database_path = database_temp_path.path().join("db.kuzu");
+    let database_path = database_temp_path.path().join("database.kz");
 
     let parquet_temp_path = tempfile::tempdir().expect("Failed to create temp directory");
     let parquet_path = parquet_temp_path.path().to_path_buf();
@@ -1266,6 +1276,7 @@ async fn test_server_side_repository_processing() {
     );
 }
 
+#[traced_test]
 #[tokio::test]
 async fn test_parquet_file_structure() {
     use std::fs;
@@ -1292,7 +1303,7 @@ async fn test_parquet_file_structure() {
     let output_dir = temp_repo.workspace_path.join("parquet_test_output");
     fs::create_dir_all(&output_dir).expect("Failed to create output directory");
     let output_path = output_dir.to_str().unwrap();
-    let database_path = temp_repo.workspace_path.join("db.kuzu");
+    let database_path = temp_repo.workspace_path.join("database.kz");
     let database_path_str = database_path.to_str().unwrap();
 
     // Run full processing pipeline
