@@ -8,66 +8,63 @@ use std::sync::Arc;
 use tracing::{error, info};
 
 use crate::utils::is_server_running;
+use database::kuzu::database::KuzuDatabase;
 use event_bus::EventBus;
 use workspace_manager::WorkspaceManager;
-use database::kuzu::database::KuzuDatabase;
 
 fn handle_statistics_output(
     workspace_stats: &WorkspaceStatistics,
     stats_output: Option<Option<PathBuf>>,
 ) {
-    match stats_output {
-        Some(stats_path_option) => {
-            if let Some(stats_path) = stats_path_option {
-                match workspace_stats.export_to_file(&stats_path) {
-                    Ok(_) => {
-                        info!("Statistics saved to: {}", stats_path.display());
-                    }
-                    Err(e) => {
-                        error!("Failed to save statistics: {e}");
-                    }
+    if let Some(stats_path_option) = stats_output {
+        if let Some(stats_path) = stats_path_option {
+            match workspace_stats.export_to_file(&stats_path) {
+                Ok(_) => {
+                    info!("Statistics saved to: {}", stats_path.display());
                 }
-            }
-
-            info!("Indexing Summary:");
-            info!("  - Total Projects: {}", workspace_stats.total_projects);
-            info!(
-                "  - Total Definitions: {}",
-                workspace_stats.total_definitions
-            );
-
-            if !workspace_stats.projects.is_empty() {
-                info!("Project Timing:");
-                for project in &workspace_stats.projects {
-                    info!(
-                        "  - {}: {:.2}s ({} files, {} definitions)",
-                        project.project_name,
-                        project.indexing_duration_seconds,
-                        project.total_files,
-                        project.total_definitions
-                    );
-                }
-            }
-
-            if !workspace_stats.total_languages.is_empty() {
-                info!("Language Breakdown:");
-                let mut languages: Vec<(&String, &indexer::stats::LanguageSummary)> =
-                    workspace_stats.total_languages.iter().collect();
-                languages.sort_by(|a, b| b.1.file_count.cmp(&a.1.file_count));
-
-                for (language, summary) in languages.iter().take(10) {
-                    info!(
-                        "  - {}: {} files, {} definitions",
-                        language, summary.file_count, summary.definitions_count
-                    );
-                }
-
-                if languages.len() > 10 {
-                    info!("  ... and {} more languages", languages.len() - 10);
+                Err(e) => {
+                    error!("Failed to save statistics: {e}");
                 }
             }
         }
-        None => {}
+
+        info!("Indexing Summary:");
+        info!("  - Total Projects: {}", workspace_stats.total_projects);
+        info!(
+            "  - Total Definitions: {}",
+            workspace_stats.total_definitions
+        );
+
+        if !workspace_stats.projects.is_empty() {
+            info!("Project Timing:");
+            for project in &workspace_stats.projects {
+                info!(
+                    "  - {}: {:.2}s ({} files, {} definitions)",
+                    project.project_name,
+                    project.indexing_duration_seconds,
+                    project.total_files,
+                    project.total_definitions
+                );
+            }
+        }
+
+        if !workspace_stats.total_languages.is_empty() {
+            info!("Language Breakdown:");
+            let mut languages: Vec<(&String, &indexer::stats::LanguageSummary)> =
+                workspace_stats.total_languages.iter().collect();
+            languages.sort_by(|a, b| b.1.file_count.cmp(&a.1.file_count));
+
+            for (language, summary) in languages.iter().take(10) {
+                info!(
+                    "  - {}: {} files, {} definitions",
+                    language, summary.file_count, summary.definitions_count
+                );
+            }
+
+            if languages.len() > 10 {
+                info!("  ... and {} more languages", languages.len() - 10);
+            }
+        }
     }
 }
 
@@ -87,9 +84,7 @@ pub async fn run(
     }
 
     let mut rx = event_bus.subscribe();
-    tokio::spawn(async move {
-        while (rx.recv().await).is_ok() {}
-    });
+    tokio::spawn(async move { while (rx.recv().await).is_ok() {} });
 
     let config = IndexingConfigBuilder::build(threads);
     let mut executor = IndexingExecutor::new(

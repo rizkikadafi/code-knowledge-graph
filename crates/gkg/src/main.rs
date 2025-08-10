@@ -36,30 +36,34 @@ async fn main() -> anyhow::Result<()> {
             threads,
             verbose: _,
             stats_output,
-        } => index::run(
-            workspace_path,
-            threads,
-            stats_output,
-            Arc::clone(&workspace_manager),
-            Arc::clone(&event_bus),
-            Arc::clone(&database),
-        )
-        .await,
+        } => {
+            index::run(
+                workspace_path,
+                threads,
+                stats_output,
+                Arc::clone(&workspace_manager),
+                Arc::clone(&event_bus),
+                Arc::clone(&database),
+            )
+            .await
+        }
         Commands::Server {
             register_mcp,
             enable_reindexing,
             detached,
             port: port_override,
             ..
-        } => server::run(
-            register_mcp,
-            enable_reindexing,
-            detached,
-            port_override,
-            Arc::clone(&database),
-            Arc::clone(&workspace_manager),
-            Arc::clone(&event_bus),
-        )
-        .await,
+        } => {
+            server::run(
+                register_mcp,
+                enable_reindexing,
+                detached,
+                port_override,
+                Arc::clone(&database),
+                Arc::clone(&workspace_manager),
+                Arc::clone(&event_bus),
+            )
+            .await
+        }
     }
 }

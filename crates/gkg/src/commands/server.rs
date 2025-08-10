@@ -3,13 +3,13 @@ use mcp::configuration::add_local_http_server_to_mcp_config;
 use serde_json;
 use std::env;
 use std::io::Write;
-use std::process::{Command, Stdio};
 #[cfg(unix)]
 use std::os::unix::process::CommandExt;
-use std::{fs, process};
+use std::process::{Command, Stdio};
 use std::sync::Arc;
+use std::{fs, process};
 
-use crate::utils::{get_lock_file_path, get_single_instance, is_server_running, ServerInfo};
+use crate::utils::{ServerInfo, get_lock_file_path, get_single_instance, is_server_running};
 use database::kuzu::database::KuzuDatabase;
 use event_bus::EventBus;
 use workspace_manager::WorkspaceManager;

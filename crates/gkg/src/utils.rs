@@ -2,11 +2,11 @@ use anyhow::Result;
 use home::home_dir;
 use serde::{Deserialize, Serialize};
 use single_instance::SingleInstance;
+use std::fs;
 use std::io::Read;
 use std::net::TcpStream;
 use std::path::PathBuf;
 use std::time::Duration;
-use std::{fs};
 
 const GKG_HTTP_SERVER: &str = "gkg-http-server";
 
