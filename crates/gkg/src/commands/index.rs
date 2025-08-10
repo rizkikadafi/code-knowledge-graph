@@ -17,6 +17,7 @@ fn handle_statistics_output(
     stats_output: Option<Option<PathBuf>>,
 ) {
     if let Some(stats_path_option) = stats_output {
+        // Save to file if path provided
         if let Some(stats_path) = stats_path_option {
             match workspace_stats.export_to_file(&stats_path) {
                 Ok(_) => {
@@ -28,6 +29,7 @@ fn handle_statistics_output(
             }
         }
 
+        // Display summary and top breakdowns when user requested stats
         info!("Indexing Summary:");
         info!("  - Total Projects: {}", workspace_stats.total_projects);
         info!(
@@ -83,7 +85,9 @@ pub async fn run(
         process::exit(1);
     }
 
+    // Subscribe to events; CLI frontend consumer is currently disabled.
     let mut rx = event_bus.subscribe();
+    // TODO: implement CLI frontend consumer
     tokio::spawn(async move { while (rx.recv().await).is_ok() {} });
 
     let config = IndexingConfigBuilder::build(threads);

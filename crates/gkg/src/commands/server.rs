@@ -46,12 +46,15 @@ pub async fn run(
             }
         }
 
+        // Preselect a port and create lock file before forking
         let port = port_override.unwrap_or(http_server::find_unused_port()?);
         let lock_file_path = get_lock_file_path()?;
         let mut file = fs::File::create(&lock_file_path)?;
         write!(file, "{port}")?;
+        // Ensure the lock file contents are flushed before we print JSON
         file.flush()?;
         print_server_info(port)?;
+        // Release instance lock before spawning the child
         drop(instance);
 
         #[cfg(unix)]
@@ -75,6 +78,7 @@ pub async fn run(
                 .stderr(Stdio::null());
             unsafe {
                 cmd.pre_exec(|| {
+                    // Create a new session to fully detach from the controlling terminal
                     libc::setsid();
                     Ok(())
                 });
@@ -96,11 +100,15 @@ pub async fn run(
         let port = port_override.unwrap_or(http_server::find_unused_port()?);
         let lock_file_path = get_lock_file_path()?;
         let mut file = fs::File::create(&lock_file_path)?;
+        // write port to lock file for other services to detect the running server
         write!(file, "{port}")?;
+        // Ensure the lock file contents are flushed before we print JSON
         file.flush()?;
+        // print server info to stdout for caller to allow connection
         print_server_info(port)?;
 
         if let Some(mcp_config_path) = register_mcp {
+            // TODO: Add logging when this happens
             add_local_http_server_to_mcp_config(mcp_config_path, port)?;
         }
 
@@ -122,6 +130,7 @@ pub async fn run(
         if let Some(mcp_config_path) = register_mcp {
             add_local_http_server_to_mcp_config(mcp_config_path, port)?;
         }
+        // print server info to stdout for caller to allow connection
         print_server_info(port)?;
         Ok(())
     } else {

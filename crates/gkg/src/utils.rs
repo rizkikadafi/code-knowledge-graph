@@ -21,6 +21,7 @@ pub fn get_lock_file_path() -> Result<PathBuf> {
     Ok(get_gkg_dir()?.join("gkg.lock"))
 }
 
+// On macOS file-based lock is used so we need a different handling.
 #[cfg(target_os = "macos")]
 pub fn get_single_instance() -> Result<SingleInstance> {
     let home_dir = home_dir().ok_or_else(|| anyhow::anyhow!("Could not find home directory"))?;
@@ -46,6 +47,7 @@ pub fn is_server_running() -> Result<Option<u16>> {
     let port: u16 = match contents.trim().parse() {
         Ok(p) => p,
         Err(_) => {
+            // Stale or legacy lock file content: remove and treat as not running.
             let _ = fs::remove_file(lock_file);
             return Ok(None);
         }
@@ -59,6 +61,7 @@ pub fn is_server_running() -> Result<Option<u16>> {
     {
         Ok(Some(port))
     } else {
+        // Server not reachable; remove stale lock file.
         fs::remove_file(lock_file)?;
         Ok(None)
     }
