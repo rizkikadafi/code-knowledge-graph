@@ -14,9 +14,7 @@ use nix::sys::signal::{kill, Signal::SIGTERM};
 use nix::unistd::Pid;
 
 #[cfg(windows)]
-use std::net::{TcpStream, ToSocketAddrs};
-#[cfg(windows)]
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::utils::{
     ServerInfo, ServerLockInfo, get_lock_file_path, get_single_instance, is_server_running,
@@ -172,36 +170,9 @@ pub async fn stop() -> Result<()> {
         #[cfg(windows)]
         {
             if let Some(pid) = info.pid {
+                // Temporary behavior: forceful termination only
                 let _ = Command::new("taskkill")
-                    .args(["/PID", &pid.to_string()])
-                    .status();
-
-                // Wait briefly for the process/port to go away, then force if needed
-                let addr_str = format!("127.0.0.1:{}", info.port);
-                let addr = addr_str
-                    .to_socket_addrs()
-                    .ok()
-                    .and_then(|mut it| it.next());
-                let deadline = Instant::now() + Duration::from_secs(2);
-                while Instant::now() < deadline {
-                    if let Some(sockaddr) = addr {
-                        if TcpStream::connect_timeout(&sockaddr, Duration::from_millis(100))
-                            .is_err()
-                        {
-                            break;
-                        }
-                    }
-                    std::thread::sleep(Duration::from_millis(100));
-                }
-
-                if let Some(sockaddr) = addr {
-                    if TcpStream::connect_timeout(&sockaddr, Duration::from_millis(100)).is_ok()
-                    {
-                        let _ = Command::new("taskkill")
-                            .args(["/PID", &pid.to_string(), "/T", "/F"])
-                            .status();
-                    }
-                }
+                    .args(["/PID", &pid.to_string(), "/T", "/F"]).status();
             }
         }
 
