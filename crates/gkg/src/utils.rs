@@ -75,10 +75,25 @@ pub fn remove_lock_file() -> Result<()> {
 }
 
 pub fn is_server_running() -> Result<Option<u16>> {
-    let Some(lock) = read_lock_info()? else {
-        return Ok(None);
-    };
+    let Some(lock) = read_lock_info()? else { return Ok(None) };
     let port = lock.port;
+
+    // Prefer PID-based liveness when available to reduce race with startup
+    if let Some(pid) = lock.pid {
+        #[cfg(unix)]
+        {
+            if nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid as i32), None).is_ok() {
+                return Ok(Some(port));
+            } else {
+                let _ = remove_lock_file();
+                return Ok(None);
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            return Ok(Some(port));
+        }
+    }
 
     if TcpStream::connect_timeout(
         &format!("127.0.0.1:{port}").parse()?,
@@ -88,8 +103,6 @@ pub fn is_server_running() -> Result<Option<u16>> {
     {
         Ok(Some(port))
     } else {
-        // Server not reachable; remove stale lock file.
-        remove_lock_file()?;
         Ok(None)
     }
 }

@@ -7,6 +7,7 @@ use std::net::{TcpStream, ToSocketAddrs};
 use std::process::{ChildStdout, Command, Stdio};
 use std::time::Duration;
 use tempfile::TempDir;
+use serial_test::serial;
 
 #[derive(Deserialize, Debug)]
 struct ServerInfo {
@@ -70,6 +71,7 @@ fn wait_for_port_closed(port: u16, timeout: Duration) -> bool {
 }
 
 #[test]
+#[serial]
 fn server_starts_and_prints_json_and_creates_lockfile() {
     let temp_home = TempDir::new().expect("temp home");
     let home_path = temp_home.path().to_path_buf();
@@ -100,6 +102,7 @@ fn server_starts_and_prints_json_and_creates_lockfile() {
 }
 
 #[test]
+#[serial]
 fn second_server_prints_same_port_and_exits() {
     let temp_home = TempDir::new().expect("temp home");
     let home_path = temp_home.path().to_path_buf();
@@ -144,6 +147,7 @@ fn second_server_prints_same_port_and_exits() {
 }
 
 #[test]
+#[serial]
 fn server_start_foreground_and_stop() {
     let temp_home = TempDir::new().expect("temp home");
     let home_path = temp_home.path().to_path_buf();
@@ -195,6 +199,7 @@ fn server_start_foreground_and_stop() {
 }
 
 #[test]
+#[serial]
 fn server_start_detached_and_stop() {
     let temp_home = TempDir::new().expect("temp home");
     let home_path = temp_home.path().to_path_buf();

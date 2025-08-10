@@ -8,6 +8,16 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::{fs, process};
 
+#[cfg(unix)]
+use nix::sys::signal::{kill, Signal::SIGTERM};
+#[cfg(unix)]
+use nix::unistd::Pid;
+
+#[cfg(windows)]
+use std::net::{TcpStream, ToSocketAddrs};
+#[cfg(windows)]
+use std::time::{Duration, Instant};
+
 use crate::utils::{
     ServerInfo, ServerLockInfo, get_lock_file_path, get_single_instance, is_server_running,
     read_lock_info, remove_lock_file, write_lock_info,
@@ -149,18 +159,52 @@ pub async fn stop() -> Result<()> {
         // Try graceful stop via SIGTERM on Unix, else remove lock if process gone
         #[cfg(unix)]
         {
-            use nix::sys::signal::{Signal::SIGTERM, kill};
-            use nix::unistd::Pid;
-
             if let Some(pid) = info.pid {
-                // If process exists, send SIGTERM
                 if kill(Pid::from_raw(pid as i32), None).is_ok() {
                     let _ = kill(Pid::from_raw(pid as i32), SIGTERM);
                 }
             }
         }
 
-        // Best-effort: remove lock. If the process is still running, server will recreate lock on next start.
+        // Best effort to stop the server on windows, on windows server cannot run in detached mode
+        // so it is up to the caller to stop the server via ^C or taskkill
+        // TODO: rework windows handling to use windows-service approach
+        #[cfg(windows)]
+        {
+            if let Some(pid) = info.pid {
+                let _ = Command::new("taskkill")
+                    .args(["/PID", &pid.to_string()])
+                    .status();
+
+                // Wait briefly for the process/port to go away, then force if needed
+                let addr_str = format!("127.0.0.1:{}", info.port);
+                let addr = addr_str
+                    .to_socket_addrs()
+                    .ok()
+                    .and_then(|mut it| it.next());
+                let deadline = Instant::now() + Duration::from_secs(2);
+                while Instant::now() < deadline {
+                    if let Some(sockaddr) = addr {
+                        if TcpStream::connect_timeout(&sockaddr, Duration::from_millis(100))
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+
+                if let Some(sockaddr) = addr {
+                    if TcpStream::connect_timeout(&sockaddr, Duration::from_millis(100)).is_ok()
+                    {
+                        let _ = Command::new("taskkill")
+                            .args(["/PID", &pid.to_string(), "/T", "/F"])
+                            .status();
+                    }
+                }
+            }
+        }
+
         let _ = remove_lock_file();
         println!(
             "{}",
