@@ -407,6 +407,43 @@ impl<'a> GraphMapper<'a> {
                 });
         }
 
+        // Process definition call relationships
+        for call_rel in &graph_data.definition_call_relationships {
+            let Some(source_id) = id_generator.get_definition_id(
+                &call_rel.from_file_path,
+                &call_rel.from_definition_location.to_range(),
+            ) else {
+                def_not_found += 1;
+                warn!(
+                    "(CALLS) Source definition ID not found: {} {}",
+                    call_rel.from_definition_fqn, call_rel.from_file_path,
+                );
+                continue;
+            };
+
+            let Some(target_id) = id_generator.get_definition_id(
+                &call_rel.to_file_path,
+                &call_rel.to_definition_location.to_range(),
+            ) else {
+                def_not_found += 1;
+                warn!(
+                    "(CALLS) Target definition ID not found: {} {}",
+                    call_rel.to_definition_fqn, call_rel.to_file_path,
+                );
+                continue;
+            };
+
+            let relationship_type = relationship_mapping.get_type_id(call_rel.relationship_type);
+
+            relationships
+                .definition_call_relationships
+                .push(ConsolidatedRelationship {
+                    source_id: Some(source_id),
+                    target_id: Some(target_id),
+                    relationship_type,
+                });
+        }
+
         info!(
             "Consolidated relationships: dir_not_found: {}, file_not_found: {}, def_not_found: {}, import_not_found: {}",
             dir_not_found, file_not_found, def_not_found, import_not_found
