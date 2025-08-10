@@ -17,7 +17,11 @@ use parser_core::{
         analyzer::PythonAnalyzer,
         types::{PythonDefinitionInfo, PythonImportedSymbolInfo},
     },
-    ruby::{analyzer::RubyAnalyzer, definitions::RubyDefinitionInfo},
+    ruby::{
+        analyzer_v2::RubyAnalyzerV2,
+        definitions::RubyDefinitionInfo,
+        parser_v2::RubyParserV2,
+    },
     rules::{MatchWithNodes, RuleManager, run_rules},
     typescript::{
         analyzer::TypeScriptAnalyzer,
@@ -194,63 +198,124 @@ impl<'a> FileProcessor<'a> {
             });
         }
 
-        // 2. Parse the file
-        let parse_start = Instant::now();
-        let parser = GenericParser::default_for_language(language);
-        let parse_result = match parser.parse(self.content, Some(&self.path)) {
-            Ok(result) => result,
-            Err(e) => {
-                return ProcessingResult::Error(ErroredFile {
-                    file_path: self.path.clone(),
-                    error_message: format!("Failed to parse: {e}"),
-                    error_stage: ProcessingStage::Parsing,
-                });
-            }
-        };
-        let parse_time = parse_start.elapsed();
+        // Ruby: use parser v2 + analyzer v2 (no rule matching)
+        if language == SupportedLanguage::Ruby {
+            // Parse with RubyParserV2
+            let parse_start = Instant::now();
+            let parser_v2 = RubyParserV2::new();
+            let parse_result = match parser_v2.parse(self.content, Some(&self.path)) {
+                Ok(result) => result,
+                Err(e) => {
+                    return ProcessingResult::Error(ErroredFile {
+                        file_path: self.path.clone(),
+                        error_message: format!("Failed to parse: {e}"),
+                        error_stage: ProcessingStage::Parsing,
+                    });
+                }
+            };
+            let parse_time = parse_start.elapsed();
 
-        // 3. Run rules to find matches
-        let rules_start = Instant::now();
-        let rule_manager = RuleManager::new(language);
-        let matches = run_rules(&parse_result.ast, Some(&self.path), &rule_manager);
-        let rules_time = rules_start.elapsed();
+            // Analyze with RubyAnalyzerV2
+            let analysis_start = Instant::now();
+            let analyzer_v2 = RubyAnalyzerV2::new();
+            let analysis_res = match analyzer_v2.analyze_with_prism(&[], &parse_result) {
+                Ok(r) => r,
+                Err(e) => {
+                    return ProcessingResult::Error(ErroredFile {
+                        file_path: self.path.clone(),
+                        error_message: format!("Failed to analyze Ruby file '{}': {}", self.path, e),
+                        error_stage: ProcessingStage::Parsing,
+                    });
+                }
+            };
+            let analysis_time = analysis_start.elapsed();
 
-        // 4. Use language-specific analyzer to extract constructs
-        let analysis_start = Instant::now();
-        let (definitions, imports) = match self.analyze_file(language, &parse_result, &matches) {
-            Ok(result) => result,
-            Err(e) => {
-                return ProcessingResult::Error(ErroredFile {
-                    file_path: self.path.clone(),
-                    error_message: format!("Failed to analyze: {e}"),
-                    error_stage: ProcessingStage::Parsing,
-                });
-            }
-        };
-        let analysis_time = analysis_start.elapsed();
+            let definitions = Definitions::Ruby(analysis_res.definitions);
+            let imports: Option<ImportedSymbols> = None; // Ruby v2 imports not extracted yet
 
-        let matches_count = matches.len();
-        let definitions_count = definitions.count();
-        let imported_symbols_count = imports.as_ref().map_or(0, |i| i.count());
+            let definitions_count = definitions.count();
+            let imported_symbols_count = 0;
 
-        ProcessingResult::Success(FileProcessingResult {
-            file_path: self.path.clone(),
-            extension: self.extension.clone(),
-            file_size: self.size(),
-            language,
-            definitions,
-            imported_symbols: imports,
-            stats: ProcessingStats {
-                total_time: start_time.elapsed(),
-                parse_time,
-                rules_time,
-                analysis_time,
-                rule_matches: matches_count,
-                definitions_count,
-                imported_symbols_count,
-            },
-            is_supported: true,
-        })
+            return ProcessingResult::Success(FileProcessingResult {
+                file_path: self.path.clone(),
+                extension: self.extension.clone(),
+                file_size: self.size(),
+                language,
+                definitions,
+                imported_symbols: imports,
+                stats: ProcessingStats {
+                    total_time: start_time.elapsed(),
+                    parse_time,
+                    rules_time: Duration::from_millis(0),
+                    analysis_time,
+                    rule_matches: 0,
+                    definitions_count,
+                    imported_symbols_count,
+                },
+                is_supported: true,
+            });
+        }
+
+        // Non-Ruby: existing pipeline (GenericParser + rules + analyzer)
+        {
+            // 2. Parse the file
+            let parse_start = Instant::now();
+            let parser = GenericParser::default_for_language(language);
+            let parse_result = match parser.parse(self.content, Some(&self.path)) {
+                Ok(result) => result,
+                Err(e) => {
+                    return ProcessingResult::Error(ErroredFile {
+                        file_path: self.path.clone(),
+                        error_message: format!("Failed to parse: {e}"),
+                        error_stage: ProcessingStage::Parsing,
+                    });
+                }
+            };
+            let parse_time = parse_start.elapsed();
+
+            // 3. Run rules to find matches
+            let rules_start = Instant::now();
+            let rule_manager = RuleManager::new(language);
+            let matches = run_rules(&parse_result.ast, Some(&self.path), &rule_manager);
+            let rules_time = rules_start.elapsed();
+
+            // 4. Use language-specific analyzer to extract constructs
+            let analysis_start = Instant::now();
+            let (definitions, imports) = match self.analyze_file(language, &parse_result, &matches) {
+                Ok(result) => result,
+                Err(e) => {
+                    return ProcessingResult::Error(ErroredFile {
+                        file_path: self.path.clone(),
+                        error_message: format!("Failed to analyze: {e}"),
+                        error_stage: ProcessingStage::Parsing,
+                    });
+                }
+            };
+            let analysis_time = analysis_start.elapsed();
+
+            let matches_count = matches.len();
+            let definitions_count = definitions.count();
+            let imported_symbols_count = imports.as_ref().map_or(0, |i| i.count());
+
+            ProcessingResult::Success(FileProcessingResult {
+                file_path: self.path.clone(),
+                extension: self.extension.clone(),
+                file_size: self.size(),
+                language,
+                definitions,
+                imported_symbols: imports,
+                stats: ProcessingStats {
+                    total_time: start_time.elapsed(),
+                    parse_time,
+                    rules_time,
+                    analysis_time,
+                    rule_matches: matches_count,
+                    definitions_count,
+                    imported_symbols_count,
+                },
+                is_supported: true,
+            })
+        }
     }
 
     fn analyze_file(
@@ -260,19 +325,19 @@ impl<'a> FileProcessor<'a> {
         matches: &[MatchWithNodes],
     ) -> Result<(Definitions, Option<ImportedSymbols>), anyhow::Error> {
         match language {
-            SupportedLanguage::Ruby => {
-                let analyzer = RubyAnalyzer::new();
-                match analyzer.analyze(matches, parse_result) {
-                    Ok(analysis_result) => {
-                        Ok((Definitions::Ruby(analysis_result.definitions), None))
-                    }
-                    Err(e) => Err(anyhow::anyhow!(
-                        "Failed to analyze Ruby file '{}': {}",
-                        self.path,
-                        e
-                    )),
-                }
-            }
+            // SupportedLanguage::Ruby => {
+            //     let analyzer = RubyAnalyzer::new();
+            //     match analyzer.analyze(matches, parse_result) {
+            //         Ok(analysis_result) => {
+            //             Ok((Definitions::Ruby(analysis_result.definitions), None))
+            //         }
+            //         Err(e) => Err(anyhow::anyhow!(
+            //             "Failed to analyze Ruby file '{}': {}",
+            //             self.path,
+            //             e
+            //         )),
+            //     }
+            // }
             SupportedLanguage::Python => {
                 let analyzer = PythonAnalyzer::new();
                 match analyzer.analyze(matches, parse_result) {
