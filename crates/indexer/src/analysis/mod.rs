@@ -3,7 +3,7 @@ pub mod languages;
 pub mod types;
 
 use crate::analysis::types::{
-    DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship, DirectoryNode,
+    DefinitionCallRelationship, DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship, DirectoryNode,
     DirectoryRelationship, FileDefinitionRelationship, FileImportedSymbolRelationship, FileNode,
     FqnType, GraphData, ImportedSymbolNode,
 };
@@ -83,6 +83,7 @@ impl AnalysisService {
         let mut definition_imported_symbol_relationships: Vec<
             DefinitionImportedSymbolRelationship,
         > = Vec::new();
+        let mut definition_call_relationships: Vec<DefinitionCallRelationship> = Vec::new();
 
         // TODO: Deprecate these. Can make directory_nodes and directory_relationships HashMaps.
         let mut created_directories = HashSet::new();
@@ -93,7 +94,8 @@ impl AnalysisService {
             let mut definition_map = HashMap::new(); // (fqn_str, file_path) -> (node, fqn)
             let mut imported_symbol_map = HashMap::new(); // (fqn_str, file_path) -> [node, ...]
 
-            for file_result in results {
+            // First pass: Extract definitions and imports
+            for file_result in &results {
                 self.extract_file_system_entities(
                     file_result,
                     &mut file_nodes,
@@ -108,7 +110,49 @@ impl AnalysisService {
                     &mut imported_symbol_map,
                     &mut file_definition_relationships,
                     &mut file_imported_symbol_relationships,
+                    &mut definition_call_relationships,
                 );
+            }
+
+            // Second pass: Process references now that all definitions are available
+            if language == SupportedLanguage::Ruby {
+                let start_time = std::time::Instant::now();
+                
+                // Only process files that actually have references for performance
+                let files_with_refs: Vec<_> = results.iter()
+                    .filter(|r| r.references.as_ref().map_or(false, |refs| refs.count() > 0))
+                    .collect();
+                
+                let total_refs: usize = files_with_refs.iter()
+                    .filter_map(|r| r.references.as_ref())
+                    .map(|refs| refs.count())
+                    .sum();
+                
+                if total_refs > 0 {
+                    log::info!("Processing {} Ruby references across {} files for cross-file resolution", 
+                              total_refs, files_with_refs.len());
+                    
+                    for file_result in files_with_refs {
+                        let relative_path = self
+                            .filesystem_analyzer
+                            .get_relative_path(&file_result.file_path);
+                        
+                        if let Err(e) = self.ruby_analyzer.process_references(
+                            file_result,
+                            &relative_path,
+                            &definition_map,
+                            &mut definition_call_relationships,
+                        ) {
+                            log::warn!("Failed to process Ruby references in {}: {}", relative_path, e);
+                        }
+                    }
+                    
+                    let duration = start_time.elapsed();
+                    log::info!("Created {} cross-file call relationships for Ruby in {:?}", 
+                              definition_call_relationships.len(), duration);
+                } else {
+                    log::debug!("No Ruby references to process");
+                }
             }
 
             self.add_nodes(
@@ -153,6 +197,7 @@ impl AnalysisService {
             file_definition_relationships,
             definition_relationships,
             definition_imported_symbol_relationships,
+            definition_call_relationships,
         })
     }
 
@@ -216,6 +261,7 @@ impl AnalysisService {
         imported_symbol_map: &mut HashMap<(String, String), Vec<ImportedSymbolNode>>,
         file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
         file_imported_symbol_relationships: &mut Vec<FileImportedSymbolRelationship>,
+        _definition_call_relationships: &mut Vec<DefinitionCallRelationship>,
     ) {
         let relative_path = self
             .filesystem_analyzer

@@ -217,7 +217,7 @@ impl<'a> FileProcessor<'a> {
 
         // 4. Use language-specific analyzer to extract constructs
         let analysis_start = Instant::now();
-        let (definitions, imports) = match self.analyze_file(language, &parse_result, &matches) {
+        let (definitions, imports, references) = match self.analyze_file(language, &parse_result, &matches) {
             Ok(result) => result,
             Err(e) => {
                 return ProcessingResult::Error(ErroredFile {
@@ -232,6 +232,7 @@ impl<'a> FileProcessor<'a> {
         let matches_count = matches.len();
         let definitions_count = definitions.count();
         let imported_symbols_count = imports.as_ref().map_or(0, |i| i.count());
+        let references_count = references.as_ref().map_or(0, |r| r.count());
 
         ProcessingResult::Success(FileProcessingResult {
             file_path: self.path.clone(),
@@ -240,6 +241,7 @@ impl<'a> FileProcessor<'a> {
             language,
             definitions,
             imported_symbols: imports,
+            references,
             stats: ProcessingStats {
                 total_time: start_time.elapsed(),
                 parse_time,
@@ -248,6 +250,7 @@ impl<'a> FileProcessor<'a> {
                 rule_matches: matches_count,
                 definitions_count,
                 imported_symbols_count,
+                references_count,
             },
             is_supported: true,
         })
@@ -258,13 +261,17 @@ impl<'a> FileProcessor<'a> {
         language: SupportedLanguage,
         parse_result: &ParseResult,
         matches: &[MatchWithNodes],
-    ) -> Result<(Definitions, Option<ImportedSymbols>), anyhow::Error> {
+    ) -> Result<(Definitions, Option<ImportedSymbols>, Option<References>), anyhow::Error> {
         match language {
             SupportedLanguage::Ruby => {
                 let analyzer = RubyAnalyzer::new();
                 match analyzer.analyze(matches, parse_result) {
                     Ok(analysis_result) => {
-                        Ok((Definitions::Ruby(analysis_result.definitions), None))
+                        Ok((
+                            Definitions::Ruby(analysis_result.definitions), 
+                            None,
+                            Some(References::Ruby(analysis_result.references))
+                        ))
                     }
                     Err(e) => Err(anyhow::anyhow!(
                         "Failed to analyze Ruby file '{}': {}",
@@ -279,6 +286,7 @@ impl<'a> FileProcessor<'a> {
                     Ok(analysis_result) => Ok((
                         Definitions::Python(analysis_result.definitions),
                         Some(ImportedSymbols::Python(analysis_result.imports)),
+                        None, // No references for Python yet
                     )),
                     Err(e) => Err(anyhow::anyhow!(
                         "Failed to analyze Python file '{}': {}",
@@ -293,6 +301,7 @@ impl<'a> FileProcessor<'a> {
                     Ok(analysis_result) => Ok((
                         Definitions::Kotlin(analysis_result.definitions),
                         Some(ImportedSymbols::Kotlin(analysis_result.imports)),
+                        None, // No references for Kotlin yet
                     )),
                     Err(e) => Err(anyhow::anyhow!(
                         "Failed to analyze Kotlin file '{}': {}",
@@ -307,6 +316,7 @@ impl<'a> FileProcessor<'a> {
                     Ok(analysis_result) => Ok((
                         Definitions::Java(analysis_result.definitions),
                         Some(ImportedSymbols::Java(analysis_result.imports)),
+                        None, // No references for Java yet
                     )),
                     Err(e) => Err(anyhow::anyhow!(
                         "Failed to analyze Java file '{}': {}",
@@ -321,6 +331,7 @@ impl<'a> FileProcessor<'a> {
                     Ok(analysis_result) => Ok((
                         Definitions::TypeScript(analysis_result.definitions),
                         Some(ImportedSymbols::TypeScript(analysis_result.imports)),
+                        None, // No references for TypeScript yet
                     )),
                     Err(e) => Err(anyhow::anyhow!(
                         "Failed to analyze TypeScript file '{}': {}",
@@ -478,6 +489,33 @@ impl ImportedSymbols {
     }
 }
 
+/// Collection of references extracted from a file
+#[derive(Clone, Debug)]
+pub enum References {
+    Ruby(Vec<parser_core::ruby::references::RubyReferenceInfo>),
+}
+
+impl References {
+    /// Count the total number of references
+    pub fn count(&self) -> usize {
+        match self {
+            References::Ruby(refs) => refs.len(),
+        }
+    }
+
+    /// Check if references collection is empty
+    pub fn is_empty(&self) -> bool {
+        self.count() == 0
+    }
+
+    /// Iterate over Ruby references
+    pub fn iter_ruby(&self) -> Option<impl Iterator<Item = &parser_core::ruby::references::RubyReferenceInfo>> {
+        match self {
+            References::Ruby(refs) => Some(refs.iter()),
+        }
+    }
+}
+
 /// Result of processing a single file using Ruby analyzer
 #[derive(Clone, Debug)]
 pub struct FileProcessingResult {
@@ -493,6 +531,8 @@ pub struct FileProcessingResult {
     pub definitions: Definitions,
     /// Extracted imported symbols
     pub imported_symbols: Option<ImportedSymbols>,
+    /// Extracted references
+    pub references: Option<References>,
     /// Processing statistics
     pub stats: ProcessingStats,
     /// Whether this language is supported for analysis
@@ -516,4 +556,6 @@ pub struct ProcessingStats {
     pub definitions_count: usize,
     /// Number of imported symbols extracted
     pub imported_symbols_count: usize,
+    /// Number of references extracted
+    pub references_count: usize,
 }

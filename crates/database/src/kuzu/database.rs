@@ -84,12 +84,22 @@ impl KuzuDatabase {
         config: Option<DatabaseConfig>,
     ) -> Option<Arc<Database>> {
         // optionally remove the database from the map and the file system, called during a fresh indexing job
-        if std::path::Path::new(database_path).exists() {
+        let path = std::path::Path::new(database_path);
+        if path.exists() {
             self.drop_database(database_path);
-            std::fs::remove_file(database_path).unwrap();
-            info!(
-                "KuzuDatabase::force_new_database - Force resetting database at: {database_path}"
-            );
+            
+            // Handle both file and directory removal for backward compatibility
+            if path.is_dir() {
+                std::fs::remove_dir_all(database_path).unwrap();
+                info!(
+                    "KuzuDatabase::force_new_database - Force resetting database directory at: {database_path}"
+                );
+            } else {
+                std::fs::remove_file(database_path).unwrap();
+                info!(
+                    "KuzuDatabase::force_new_database - Force resetting database file at: {database_path}"
+                );
+            }
         } else {
             info!("KuzuDatabase::force_new_database - Database not found at: {database_path}");
         }

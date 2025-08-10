@@ -711,6 +711,28 @@ impl<'a> SchemaManager<'a> {
             }
         }
 
+        // Import definition call relationships
+        let def_call_file = std::path::Path::new(parquet_dir)
+            .join("definition_call_relationships.parquet");
+        if def_call_file.exists() {
+            match transaction_conn.copy_relationships_from_parquet(
+                "DEFINITION_RELATIONSHIPS",
+                def_call_file.to_str().unwrap(),
+                Some("DefinitionNode"),
+                Some("DefinitionNode"),
+            ) {
+                Ok(_) => {
+                    info!(
+                        "Successfully imported DEFINITION_RELATIONSHIPS (DefinitionNode -> DefinitionNode calls)"
+                    )
+                }
+                Err(e) => warn!(
+                    "Failed to import DefinitionNode->DefinitionNode call relationships: {}",
+                    e
+                ),
+            }
+        }
+
         info!("Successfully imported all available consolidated relationship data");
         Ok(())
     }
