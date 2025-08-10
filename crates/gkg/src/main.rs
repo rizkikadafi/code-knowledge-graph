@@ -21,7 +21,16 @@ async fn main() -> anyhow::Result<()> {
 
     let mode = match cli.command {
         Commands::Index { .. } => LogMode::Cli,
-        Commands::Server { .. } => LogMode::Server,
+        Commands::Server { ref action } => match action {
+            ServerCommands::Start(args) => {
+                if args.detached {
+                    LogMode::ServerBackground
+                } else {
+                    LogMode::ServerForeground
+                }
+            }
+            ServerCommands::Stop => LogMode::ServerForeground,
+        },
     };
 
     let _guard = logging::init(mode, verbose)?;
