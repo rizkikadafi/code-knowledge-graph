@@ -995,13 +995,12 @@ mod tests {
         let mut imported_symbol_id: Option<String> = None;
         while let Some(row) = initial_result.next() {
             // In the initial graph query, target_type sits at index 18
-            if let Ok(target_type) = row.get_string_value(18) {
-                if target_type == "ImportedSymbolNode" {
-                    if let Ok(id) = row.get_string_value(17) {
-                        imported_symbol_id = Some(id);
-                        break;
-                    }
-                }
+            if let Ok(target_type) = row.get_string_value(18)
+                && target_type == "ImportedSymbolNode"
+                && let Ok(id) = row.get_string_value(17)
+            {
+                imported_symbol_id = Some(id);
+                break;
             }
         }
 
