@@ -159,11 +159,10 @@ pub async fn stop() -> Result<()> {
         // Try graceful stop via SIGTERM on Unix, else remove lock if process gone
         #[cfg(unix)]
         {
-            if let Some(pid) = info.pid {
-                if kill(Pid::from_raw(pid as i32), None).is_ok() {
+            if let Some(pid) = info.pid
+                && kill(Pid::from_raw(pid as i32), None).is_ok() {
                     let _ = kill(Pid::from_raw(pid as i32), SIGTERM);
                 }
-            }
         }
 
         // Best effort to stop the server on windows, on windows server cannot run in detached mode
