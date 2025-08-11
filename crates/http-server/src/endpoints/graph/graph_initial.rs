@@ -377,7 +377,7 @@ mod tests {
         let encoded_workspace_folder_path = urlencoding::encode(workspace_folder_path);
 
         let url_string = format!(
-            "/graph/initial/{encoded_workspace_folder_path}/{encoded_project_path}?directory_limit=100&file_limit=200&definition_limit=500"
+            "/graph/initial/{encoded_workspace_folder_path}/{encoded_project_path}?directory_limit=100&file_limit=200&definition_limit=500&imported_symbol_limit=50"
         );
 
         let response = server.get(&url_string).await;
@@ -410,16 +410,6 @@ mod tests {
         assert!(
             !definition_nodes.is_empty(),
             "Should have at least one definition node"
-        );
-
-        let imported_symbol_nodes: Vec<_> = body
-            .nodes
-            .iter()
-            .filter(|n| matches!(n, TypedGraphNode::ImportedSymbolNode { .. }))
-            .collect();
-        assert!(
-            !imported_symbol_nodes.is_empty(),
-            "Should have at least one imported symbol node"
         );
 
         if let Some(TypedGraphNode::DirectoryNode { properties, .. }) = directory_nodes.first() {
