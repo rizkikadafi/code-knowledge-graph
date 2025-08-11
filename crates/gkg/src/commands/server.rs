@@ -160,9 +160,10 @@ pub async fn stop() -> Result<()> {
         #[cfg(unix)]
         {
             if let Some(pid) = info.pid
-                && kill(Pid::from_raw(pid as i32), None).is_ok() {
-                    let _ = kill(Pid::from_raw(pid as i32), SIGTERM);
-                }
+                && kill(Pid::from_raw(pid as i32), None).is_ok()
+            {
+                let _ = kill(Pid::from_raw(pid as i32), SIGTERM);
+            }
         }
 
         // Best effort to stop the server on windows, on windows server cannot run in detached mode
