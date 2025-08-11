@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { File, Folder, Code, Import, MapPin, Hash, Type, Calendar, GitBranch } from 'lucide-vue-next';
+import {
+  File,
+  Folder,
+  Code,
+  Import,
+  MapPin,
+  Hash,
+  Type,
+  Calendar,
+  GitBranch,
+} from 'lucide-vue-next';
 import type { TypedGraphNode } from '@gitlab-org/gkg';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -205,7 +215,9 @@ const tooltipPosition = computed(() => {
           <div v-if="node.node_type === 'ImportedSymbolNode'" class="space-y-2">
             <div class="flex items-start gap-2 text-xs sm:text-sm text-muted-foreground">
               <Import class="w-3 h-3 sm:w-4 sm:h-4 mt-0.5 flex-shrink-0" />
-              <span class="break-words whitespace-normal min-w-0">{{ node.properties.import_path }}</span>
+              <span class="break-words whitespace-normal min-w-0">{{
+                node.properties.import_path
+              }}</span>
             </div>
             <div class="flex items-center gap-2 text-xs sm:text-sm">
               <Type class="w-3 h-3 sm:w-4 sm:h-4 flex-shrink-0" />
