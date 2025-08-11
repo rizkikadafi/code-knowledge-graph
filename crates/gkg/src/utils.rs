@@ -75,7 +75,9 @@ pub fn remove_lock_file() -> Result<()> {
 }
 
 pub fn is_server_running() -> Result<Option<u16>> {
-    let Some(lock) = read_lock_info()? else { return Ok(None) };
+    let Some(lock) = read_lock_info()? else {
+        return Ok(None);
+    };
     let port = lock.port;
 
     // Prefer PID-based liveness when available to reduce race with startup

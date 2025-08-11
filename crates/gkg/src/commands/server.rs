@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::{fs, process};
 
 #[cfg(unix)]
-use nix::sys::signal::{kill, Signal::SIGTERM};
+use nix::sys::signal::{Signal::SIGTERM, kill};
 #[cfg(unix)]
 use nix::unistd::Pid;
 
@@ -174,7 +174,8 @@ pub async fn stop() -> Result<()> {
             if let Some(pid) = info.pid {
                 // Temporary behavior: forceful termination only
                 let _ = Command::new("taskkill")
-                    .args(["/PID", &pid.to_string(), "/T", "/F"]).status();
+                    .args(["/PID", &pid.to_string(), "/T", "/F"])
+                    .status();
             }
         }
 

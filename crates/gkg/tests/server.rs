@@ -2,12 +2,12 @@
 
 use assert_cmd::prelude::*;
 use serde::Deserialize;
+use serial_test::serial;
 use std::io::{BufRead, BufReader};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::process::{ChildStdout, Command, Stdio};
 use std::time::Duration;
 use tempfile::TempDir;
-use serial_test::serial;
 
 #[derive(Deserialize, Debug)]
 struct ServerInfo {
