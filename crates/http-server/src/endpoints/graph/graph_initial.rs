@@ -33,6 +33,7 @@ pub struct GraphInitialQueryRequest {
     pub directory_limit: Option<i32>,
     pub file_limit: Option<i32>,
     pub definition_limit: Option<i32>,
+    pub imported_symbol_limit: Option<i32>,
 }
 
 #[derive(Serialize, Deserialize, TS, Default, Debug)]
@@ -114,6 +115,7 @@ pub async fn graph_initial_handler(
     let directory_limit = query_params.directory_limit.unwrap_or(100);
     let file_limit = query_params.file_limit.unwrap_or(200);
     let definition_limit = query_params.definition_limit.unwrap_or(500);
+    let imported_symbol_limit = query_params.imported_symbol_limit.unwrap_or(50);
 
     if input_project_path.trim().is_empty() {
         return (
@@ -162,6 +164,10 @@ pub async fn graph_initial_handler(
     query_params.insert(
         "definition_limit".to_string(),
         serde_json::Value::Number(definition_limit.into()),
+    );
+    query_params.insert(
+        "imported_symbol_limit".to_string(),
+        serde_json::Value::Number(imported_symbol_limit.into()),
     );
 
     let query_service = DatabaseQueryingService::new(Arc::clone(&state.database));
@@ -223,7 +229,7 @@ fn convert_query_result_to_graph(
 
     let mut all_rows = Vec::new();
     while let Some(row) = query_result.next() {
-        let order_priority = row.get_int_value(30)?;
+        let order_priority = row.get_int_value(36)?;
         all_rows.push((row, order_priority));
     }
 
@@ -250,10 +256,10 @@ fn process_graph_row(
     relationship_ids: &mut std::collections::HashSet<String>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let source_data = extract_node_data(&*row, 0)?;
-    let target_data = extract_node_data(&*row, 14)?;
+    let target_data = extract_node_data(&*row, 17)?;
 
-    let relationship_type = row.get_string_value(28)?;
-    let relationship_id = row.get_string_value(29)?;
+    let relationship_type = row.get_string_value(34)?;
+    let relationship_id = row.get_string_value(35)?;
 
     let source_id = source_data.id.clone();
     let target_id = target_data.id.clone();
@@ -404,6 +410,16 @@ mod tests {
         assert!(
             !definition_nodes.is_empty(),
             "Should have at least one definition node"
+        );
+
+        let imported_symbol_nodes: Vec<_> = body
+            .nodes
+            .iter()
+            .filter(|n| matches!(n, TypedGraphNode::ImportedSymbolNode { .. }))
+            .collect();
+        assert!(
+            !imported_symbol_nodes.is_empty(),
+            "Should have at least one imported symbol node"
         );
 
         if let Some(TypedGraphNode::DirectoryNode { properties, .. }) = directory_nodes.first() {
