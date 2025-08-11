@@ -22,9 +22,11 @@ yarn-debug.log
 
 # Compiled libraries
 lib/
+release/
 
 # IDEs
 .idea/
 
 # Kuzu
 db.kuzu
+*.swp

@@ -3,6 +3,7 @@ members = [
   "crates/indexer",
   "crates/gkg",
   "crates/indexer-c-bindings",
+  "crates/deployed-service",
   "crates/xtask",
   "crates/workspace-manager",
   "crates/http-server",

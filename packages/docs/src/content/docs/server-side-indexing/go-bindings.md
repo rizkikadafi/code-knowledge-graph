@@ -51,3 +51,67 @@ go generate ./...
 # build Go app with passing `lib/` directory to CGo:
 CGO_LDFLAGS="-L$(pwd)/libindexer/lib" CGO_CFLAGS="-I$(pwd)/libindexer/include" go build
 ```
+
+## Development
+
+### Updating the c-bindings header file
+
+In case we need to change `indexer-c-bindings` create by modifying the interface, we also need to update
+the headers file `crates/indexer-c-bindings/c_bindings.h`. This can be done by running these commands
+from the root directory of the project.
+
+```bash
+cd crates/indexer-c-bindings
+cbindgen --output c_bindings.h
+```
+
+Or if you have `mise` installed, you can run the mise tool
+
+```
+mise run c-bindings-header-gen
+```
+
+Which regenerates the static library headers `crates/indexer-c-bindings/c_bindings.h` file which is
+also tracked via git.
+
+To build the static library itself, you can run
+
+```
+./scripts/build.sh lib
+```
+
+Which builds and packages the library, ready to
+be linked to from the [Zoekt Indexer](https://gitlab.com/gitlab-org/gitlab-zoekt-indexer/-/blob/main/go.mod?ref_type=heads).
+
+It makes both the static library `.a` and the headers file available in `release/lib` and `release/include`.
+
+## Copy the generated headers and library to Zoekt Indexer
+
+```
+export GDK_ROOT=/home/<USERNAME>/gdk
+mkdir $GDK_ROOT/gitlab-zoekt-indexer/libindexer
+
+cp -r release/include $GDK_ROOT/gitlab-zoekt-indexer/libindexer
+cp -r release/lib $GDK_ROOT/gitlab-zoekt-indexer/libindexer
+```
+
+## Linking from the Zoekt Indexer
+
+By default, the [Zoekt Indexer](https://gitlab.com/gitlab-org/gitlab-zoekt-indexer/-/blob/main/go.mod?ref_type=heads)
+will link to the Knowledge Graph that is available on GitLab.com. But in order to do development locally you will
+need to override this by adding this line at the end of the Zoekt Indexer `go.mod` file
+
+```
+replace gitlab.com/gitlab-org/rust/knowledge-graph/bindings/go => ../../knowledge-graph/bindings/go
+```
+
+Then run `go mod tidy`
+
+Keep this line only during local development, and make sure that you don't push it when you submit merge requests.
+
+Before compiling, using `make build-unified`, you need to make sure to clean up any pre-downloaded library
+otherwise it will skip redownloading the library and headers when running `make build-unified`
+
+```
+rm -r libindexer
+```

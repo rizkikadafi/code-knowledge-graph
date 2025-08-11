@@ -41,6 +41,17 @@ run = "cargo watch -w crates -x 'run --bin dev-server -- --enable-reindexing'"
 [tasks.bindings-gen]
 run = "cargo test export_bindings_"
 
+# regenerates the c bindings headers file
+# packages/indexer-c-bindings/
+[tasks.c-bindings-header-gen]
+run = "cd crates/indexer-c-bindings && cbindgen --output c_bindings.h"
+
+[tasks.deployed-service-build]
+run = "cargo build --release -p deployed-service -v"
+
+[tasks.c-bindings-build]
+run = "cargo build --release -p indexer-c-bindings -v"
+
 # runs the tests with regular cargo test
 [tasks.cargo-test]
 run = "cargo test"
