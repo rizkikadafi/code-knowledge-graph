@@ -2,6 +2,7 @@ use anyhow::{Result, bail};
 use mcp::configuration::add_local_http_server_to_mcp_config;
 use serde_json;
 use std::env;
+use std::io::Write;
 #[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
@@ -27,6 +28,7 @@ use workspace_manager::WorkspaceManager;
 pub fn print_server_info(port: u16) -> Result<()> {
     let server_info = ServerInfo { port };
     println!("{}", serde_json::to_string(&server_info)?);
+    std::io::stdout().flush().ok();
     Ok(())
 }
 
