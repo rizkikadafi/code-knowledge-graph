@@ -25,10 +25,7 @@ pub struct LoggingGuards {
     _guards: Vec<WorkerGuard>,
 }
 
-pub fn init(
-    mode: LogMode,
-    verbose: bool,
-) -> Result<Option<LoggingGuards>> {
+pub fn init(mode: LogMode, verbose: bool) -> Result<Option<LoggingGuards>> {
     let filter = if verbose {
         EnvFilter::new("debug")
     } else {
@@ -99,7 +96,9 @@ pub fn init(
                 .json()
                 .init();
 
-            Ok(Some(LoggingGuards { _guards: vec![guard] }))
+            Ok(Some(LoggingGuards {
+                _guards: vec![guard],
+            }))
         }
     }
 }
