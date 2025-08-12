@@ -1,51 +1,51 @@
 {
   "metadata": {
     "gkg_version": "0.9.0",
-    "timestamp": "2025-08-10T18:53:24.008137Z",
+    "timestamp": "2025-08-12T17:43:50.981198Z",
     "workspace_path": "/Users/angelo.rivera/gitlab/knowledge-graph-workspace/knowledge-graph/output/gdk/gitlab",
-    "indexing_duration_seconds": 4.966134083
+    "indexing_duration_seconds": 10.658897917
   },
   "total_projects": 1,
   "total_files": 43846,
-  "total_definitions": 120304,
+  "total_definitions": 120306,
   "total_languages": {
     "Ruby": {
       "file_count": 34517,
-      "definitions_count": 89874,
+      "definitions_count": 89876,
       "definition_type_counts": {
+        "Method": 70220,
+        "SingletonMethod": 2547,
         "Class": 15149,
-        "SingletonMethod": 2534,
-        "Proc": 96,
-        "Method": 70178,
-        "Lambda": 1917
-      }
-    },
-    "Java": {
-      "file_count": 1,
-      "definitions_count": 4,
-      "definition_type_counts": {
-        "Class": 1,
-        "Method": 3
+        "Lambda": 1943,
+        "Proc": 17
       }
     },
     "TypeScript": {
       "file_count": 9326,
       "definitions_count": 30414,
       "definition_type_counts": {
-        "Class": 303,
-        "Function": 2575,
-        "NamedArrowFunction": 24794,
         "NamedFunctionExpression": 54,
-        "Method": 2688
+        "Method": 2688,
+        "NamedArrowFunction": 24794,
+        "Class": 303,
+        "Function": 2575
       }
     },
     "Python": {
       "file_count": 2,
       "definitions_count": 12,
       "definition_type_counts": {
-        "Method": 4,
         "Class": 1,
-        "Function": 7
+        "Function": 7,
+        "Method": 4
+      }
+    },
+    "Java": {
+      "file_count": 1,
+      "definitions_count": 4,
+      "definition_type_counts": {
+        "Method": 3,
+        "Class": 1
       }
     }
   },
@@ -54,7 +54,7 @@
       "project_name": "/Users/angelo.rivera/gitlab/knowledge-graph-workspace/knowledge-graph/output/gdk/gitlab",
       "project_path": "/Users/angelo.rivera/gitlab/knowledge-graph-workspace/knowledge-graph/output/gdk/gitlab",
       "total_files": 43846,
-      "total_definitions": 120304,
+      "total_definitions": 120306,
       "languages": [
         {
           "language": "Java",
@@ -66,15 +66,15 @@
           }
         },
         {
-          "language": "Ruby",
-          "file_count": 34517,
-          "definitions_count": 89874,
+          "language": "TypeScript",
+          "file_count": 9326,
+          "definitions_count": 30414,
           "definition_type_counts": {
-            "SingletonMethod": 2534,
-            "Class": 15149,
-            "Proc": 96,
-            "Method": 70178,
-            "Lambda": 1917
+            "NamedArrowFunction": 24794,
+            "Method": 2688,
+            "Class": 303,
+            "Function": 2575,
+            "NamedFunctionExpression": 54
           }
         },
         {
@@ -83,24 +83,24 @@
           "definitions_count": 12,
           "definition_type_counts": {
             "Method": 4,
-            "Class": 1,
-            "Function": 7
+            "Function": 7,
+            "Class": 1
           }
         },
         {
-          "language": "TypeScript",
-          "file_count": 9326,
-          "definitions_count": 30414,
+          "language": "Ruby",
+          "file_count": 34517,
+          "definitions_count": 89876,
           "definition_type_counts": {
-            "Method": 2688,
-            "NamedFunctionExpression": 54,
-            "Class": 303,
-            "NamedArrowFunction": 24794,
-            "Function": 2575
+            "Method": 70220,
+            "SingletonMethod": 2547,
+            "Class": 15149,
+            "Lambda": 1943,
+            "Proc": 17
           }
         }
       ],
-      "indexing_duration_seconds": 4.457331541
+      "indexing_duration_seconds": 8.691002833
     }
   ]
 }

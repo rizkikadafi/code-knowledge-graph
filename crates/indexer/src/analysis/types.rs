@@ -5,7 +5,6 @@ use parser_core::{
     java::types::{JavaDefinitionType, JavaFqn, JavaImportType},
     kotlin::types::{KotlinDefinitionType, KotlinFqn, KotlinImportType},
     python::types::{PythonDefinitionType, PythonFqn, PythonImportType},
-    ruby::references::expressions::RubyExpressionInfo,
     ruby::types::{RubyDefinitionType, RubyFqn},
     typescript::types::{TypeScriptDefinitionType, TypeScriptFqn, TypeScriptImportType},
     utils::{Position, Range},
@@ -34,8 +33,6 @@ pub struct GraphData {
     pub definition_relationships: Vec<DefinitionRelationship>,
     /// Definition-to-imported-symbol relationships to be written to definition_imported_symbol_relationships.parquet
     pub definition_imported_symbol_relationships: Vec<DefinitionImportedSymbolRelationship>,
-    /// Ruby expressions to be resolved
-    pub ruby_expressions: Vec<RubyExpressionInfo>,
 }
 
 /// Represents a directory node in the graph

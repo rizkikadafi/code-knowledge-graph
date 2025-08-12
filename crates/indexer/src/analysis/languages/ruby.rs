@@ -4,13 +4,23 @@ use crate::analysis::types::{
 };
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
-use parser_core::ruby::{
-    definitions::RubyDefinitionInfo,
-    fqn::ruby_fqn_to_string,
-    references::expressions::{RubyExpressionInfo, RubySymbolType},
-    types::{RubyDefinitionType, RubyFqn},
+use parser_core::{
+    references::ReferenceInfo,
+    ruby::{
+        definitions::RubyDefinitionInfo,
+        fqn::ruby_fqn_to_string,
+        references::{
+            expressions::{RubyExpressionInfo, RubySymbolType},
+            types::{RubyExpressionMetadata, RubyReferenceType, RubyTargetResolution}
+        },
+        types::{RubyDefinitionType, RubyFqn},
+    },
 };
+use tracing::info;
 use std::collections::HashMap;
+
+/// Type alias for Ruby references  
+pub type RubyReference = ReferenceInfo<RubyTargetResolution, RubyReferenceType, RubyExpressionMetadata, RubyFqn>;
 
 /// Handles Ruby-specific analysis operations
 pub struct RubyAnalyzer;
@@ -72,16 +82,6 @@ impl RubyAnalyzer {
         }
 
         Ok(())
-    }
-
-    pub fn process_expressions(
-        &self,
-        file_result: &FileProcessingResult,
-        ruby_expressions: &mut Vec<RubyExpressionInfo>,
-    ) {
-        if let Some(expressions) = file_result.expressions.as_ref().and_then(|e| e.iter_ruby()) {
-            ruby_expressions.extend(expressions.cloned());
-        }
     }
 
     /// Create a definition location from a definition info
@@ -153,12 +153,12 @@ impl RubyAnalyzer {
                 match first_symbol.symbol_type {
                     RubySymbolType::Constant => {
                         // It's a class or module, e.g., `User` in `User.find`
-                        current_type_context = Some(first_symbol.name.clone());
+                        current_type_context = Some(first_symbol.name.to_string());
                     }
                     RubySymbolType::Identifier => {
                         // It's a local variable, look it up in our type map
                         if let Some(inferred_type) =
-                            type_map.get(&(scope_fqn.clone(), first_symbol.name.clone()))
+                            type_map.get(&(scope_fqn.clone(), first_symbol.name.to_string()))
                         {
                             current_type_context = Some(inferred_type.clone());
                         }
@@ -185,7 +185,7 @@ impl RubyAnalyzer {
                             to_file_path: def_node.location.file_path.clone(),
                             from_definition_fqn: scope_fqn.clone(),
                             to_definition_fqn: def_node.fqn.clone(),
-                            from_location: DefinitionLocation::from(symbol.range),
+                            from_location: DefinitionLocation::from(symbol.range()),
                             to_location: def_node.location.clone(),
                             relationship_type: RelationshipType::MethodToMethod,
                         });
@@ -202,7 +202,7 @@ impl RubyAnalyzer {
             // 3. If it was an assignment, update the TypeMap
             if let Some(ref target) = expression.assignment_target
                 && let Some(inferred_type) = current_type_context {
-                    type_map.insert((scope_fqn.clone(), target.name.clone()), inferred_type);
+                    type_map.insert((scope_fqn.clone(), target.name.to_string()), inferred_type);
                 }
         }
     }

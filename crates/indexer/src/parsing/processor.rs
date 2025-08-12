@@ -19,7 +19,9 @@ use parser_core::{
     ruby::{
         analyzer::RubyAnalyzer, definitions::RubyDefinitionInfo, imports::RubyImportedSymbolInfo,
         references::expressions::RubyExpressionInfo,
+        references::types::{RubyExpressionMetadata, RubyReferenceType, RubyTargetResolution},
     },
+    references::ReferenceInfo,
     rules::{MatchWithNodes, RuleManager, run_rules},
     typescript::{
         analyzer::TypeScriptAnalyzer,
@@ -221,7 +223,7 @@ impl<'a> FileProcessor<'a> {
 
             // 4. Use language-specific analyzer to extract constructs
             let analysis_start = Instant::now();
-            let (definitions, imports, expressions) =
+            let (definitions, imports, references) =
                 match self.analyze_file(language, &parse_result, &matches) {
                     Ok(result) => result,
                     Err(e) => {
@@ -245,7 +247,7 @@ impl<'a> FileProcessor<'a> {
                 language,
                 definitions,
                 imported_symbols: imports,
-                expressions, // Ruby extracts expressions, others return None
+                references, // Ruby extracts expressions, others return None
                 stats: ProcessingStats {
                     total_time: start_time.elapsed(),
                     parse_time,
@@ -265,41 +267,17 @@ impl<'a> FileProcessor<'a> {
         language: SupportedLanguage,
         parse_result: &ParseResult,
         matches: &[MatchWithNodes],
-    ) -> Result<(Definitions, Option<ImportedSymbols>, Option<Expressions>), anyhow::Error> {
+    ) -> Result<(Definitions, Option<ImportedSymbols>, Option<References>), anyhow::Error> {
         match language {
             SupportedLanguage::Ruby => {
                 let analyzer = RubyAnalyzer::new();
                 match analyzer.parse_and_analyze(self.content) {
                     Ok(analysis_result) => {
-                        // Convert references to expressions for compatibility
-                        let expressions = if analysis_result.references.is_empty() {
+                        // Return references directly instead of converting to expressions
+                        let references = if analysis_result.references.is_empty() {
                             None
                         } else {
-                            // Convert references to RubyExpressionInfo format
-                            let expression_infos: Vec<RubyExpressionInfo> = analysis_result
-                                .references
-                                .into_iter()
-                                .filter_map(|reference| {
-                                    // Extract expression metadata if available
-                                    if let (Some(metadata), Some(scope)) =
-                                        (reference.metadata, reference.scope)
-                                    {
-                                        Some(RubyExpressionInfo {
-                                            assignment_target: metadata.assignment_target,
-                                            symbols: metadata.symbols,
-                                            range: reference.range,
-                                            scope,
-                                        })
-                                    } else {
-                                        None
-                                    }
-                                })
-                                .collect();
-                            if expression_infos.is_empty() {
-                                None
-                            } else {
-                                Some(Expressions::Ruby(expression_infos))
-                            }
+                            Some(References::Ruby(analysis_result.references))
                         };
 
                         Ok((
@@ -309,7 +287,7 @@ impl<'a> FileProcessor<'a> {
                             } else {
                                 Some(ImportedSymbols::Ruby(analysis_result.imports))
                             },
-                            expressions,
+                            references,
                         ))
                     }
                     Err(e) => Err(anyhow::anyhow!(
@@ -543,6 +521,34 @@ pub enum Expressions {
     Ruby(Vec<RubyExpressionInfo>),
 }
 
+/// Type alias for Ruby references
+pub type RubyReference = ReferenceInfo<RubyTargetResolution, RubyReferenceType, RubyExpressionMetadata, parser_core::ruby::types::RubyFqn>;
+
+#[derive(Debug, Clone)]
+pub enum References {
+    Ruby(Vec<RubyReference>),
+}
+
+impl References {
+    /// Get the count of references regardless of type
+    pub fn count(&self) -> usize {
+        match self {
+            References::Ruby(references) => references.len(),
+        }
+    }
+
+    /// Check if there are any references
+    pub fn is_empty(&self) -> bool {
+        self.count() == 0
+    }
+
+    pub fn iter_ruby(&self) -> Option<impl Iterator<Item = &RubyReference>> {
+        match self {
+            References::Ruby(references) => Some(references.iter()),
+        }
+    }
+}
+
 impl Expressions {
     /// Get the count of expressions regardless of type
     pub fn count(&self) -> usize {
@@ -578,8 +584,8 @@ pub struct FileProcessingResult {
     pub definitions: Definitions,
     /// Extracted imported symbols
     pub imported_symbols: Option<ImportedSymbols>,
-    /// Extracted expressions for Ruby (used for reference resolution)
-    pub expressions: Option<Expressions>,
+    /// Extracted references for Ruby (used for reference resolution)
+    pub references: Option<References>,
     /// Processing statistics
     pub stats: ProcessingStats,
     /// Whether this language is supported for analysis
