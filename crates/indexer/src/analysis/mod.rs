@@ -83,6 +83,7 @@ impl AnalysisService {
         let mut definition_imported_symbol_relationships: Vec<
             DefinitionImportedSymbolRelationship,
         > = Vec::new();
+        let mut ruby_expressions = Vec::new();
 
         // TODO: Deprecate these. Can make directory_nodes and directory_relationships HashMaps.
         let mut created_directories = HashSet::new();
@@ -108,6 +109,7 @@ impl AnalysisService {
                     &mut imported_symbol_map,
                     &mut file_definition_relationships,
                     &mut file_imported_symbol_relationships,
+                    &mut ruby_expressions,
                 );
             }
 
@@ -123,6 +125,7 @@ impl AnalysisService {
                 imported_symbol_map,
                 &mut definition_relationships,
                 &mut definition_imported_symbol_relationships,
+                &ruby_expressions,
             );
         }
 
@@ -153,6 +156,7 @@ impl AnalysisService {
             file_definition_relationships,
             definition_relationships,
             definition_imported_symbol_relationships,
+            ruby_expressions,
         })
     }
 
@@ -216,6 +220,7 @@ impl AnalysisService {
         imported_symbol_map: &mut HashMap<(String, String), Vec<ImportedSymbolNode>>,
         file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
         file_imported_symbol_relationships: &mut Vec<FileImportedSymbolRelationship>,
+        ruby_expressions: &mut Vec<RubyExpressionInfo>,
     ) {
         let relative_path = self
             .filesystem_analyzer
@@ -228,6 +233,8 @@ impl AnalysisService {
                     definition_map,
                     file_definition_relationships,
                 );
+                self.ruby_analyzer
+                    .process_expressions(file_result, ruby_expressions);
             }
             SupportedLanguage::Python => {
                 self.python_analyzer.process_definitions(
@@ -320,11 +327,17 @@ impl AnalysisService {
         imported_symbol_map: HashMap<(String, String), Vec<ImportedSymbolNode>>,
         definition_relationships: &mut Vec<DefinitionRelationship>,
         definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
+        ruby_expressions: &[RubyExpressionInfo],
     ) {
         match language {
             SupportedLanguage::Ruby => {
                 self.ruby_analyzer
                     .add_definition_relationships(&definition_map, definition_relationships);
+                self.ruby_analyzer.add_reference_relationships(
+                    &definition_map,
+                    ruby_expressions,
+                    definition_relationships,
+                );
             }
             SupportedLanguage::Python => {
                 self.python_analyzer.add_definition_relationships(

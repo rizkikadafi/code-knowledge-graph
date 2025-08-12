@@ -20,7 +20,7 @@ use parser_core::{
     ruby::{
         analyzer_v2::RubyAnalyzerV2,
         definitions::RubyDefinitionInfo,
-        parser_v2::RubyParserV2,
+        v2::parser_v2::RubyParserV2,
     },
     rules::{MatchWithNodes, RuleManager, run_rules},
     typescript::{
