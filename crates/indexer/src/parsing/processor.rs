@@ -18,7 +18,6 @@ use parser_core::{
     },
     ruby::{
         analyzer::RubyAnalyzer, definitions::RubyDefinitionInfo, imports::RubyImportedSymbolInfo,
-        references::expressions::RubyExpressionInfo,
         references::types::{RubyExpressionMetadata, RubyReferenceType, RubyTargetResolution},
     },
     references::ReferenceInfo,
@@ -247,7 +246,7 @@ impl<'a> FileProcessor<'a> {
                 language,
                 definitions,
                 imported_symbols: imports,
-                references, // Ruby extracts expressions, others return None
+                references: references,
                 stats: ProcessingStats {
                     total_time: start_time.elapsed(),
                     parse_time,
@@ -515,12 +514,6 @@ impl ImportedSymbols {
     }
 }
 
-/// Enum to hold expressions based on language (currently only Ruby)
-#[derive(Clone, Debug)]
-pub enum Expressions {
-    Ruby(Vec<RubyExpressionInfo>),
-}
-
 /// Type alias for Ruby references
 pub type RubyReference = ReferenceInfo<RubyTargetResolution, RubyReferenceType, RubyExpressionMetadata, parser_core::ruby::types::RubyFqn>;
 
@@ -545,26 +538,6 @@ impl References {
     pub fn iter_ruby(&self) -> Option<impl Iterator<Item = &RubyReference>> {
         match self {
             References::Ruby(references) => Some(references.iter()),
-        }
-    }
-}
-
-impl Expressions {
-    /// Get the count of expressions regardless of type
-    pub fn count(&self) -> usize {
-        match self {
-            Expressions::Ruby(expressions) => expressions.len(),
-        }
-    }
-
-    /// Check if there are any expressions
-    pub fn is_empty(&self) -> bool {
-        self.count() == 0
-    }
-
-    pub fn iter_ruby(&self) -> Option<impl Iterator<Item = &RubyExpressionInfo>> {
-        match self {
-            Expressions::Ruby(expressions) => Some(expressions.iter()),
         }
     }
 }

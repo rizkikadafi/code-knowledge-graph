@@ -10,7 +10,6 @@ use crate::analysis::types::{
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
 use parser_core::parser::SupportedLanguage;
-use parser_core::ruby::references::expressions::RubyExpressionInfo;
 use std::{
     collections::{HashMap, HashSet},
     time::{Duration, Instant},
