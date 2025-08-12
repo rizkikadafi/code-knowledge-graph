@@ -5,6 +5,7 @@ use std::path::PathBuf;
 #[command(
     name = "gkg",
     author = "GitLab Inc.",
+    // Use the default attributes feature of clap to set the proper version of gkg at compile time
     version,
     about = "GitLab Knowledge Graph CLI",
     long_about = "Creates a structured, queryable representation of code repositories."
