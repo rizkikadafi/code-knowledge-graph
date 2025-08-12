@@ -5,7 +5,7 @@ use std::path::PathBuf;
 #[command(
     name = "gkg",
     author = "GitLab Inc.",
-    version = "0.1.0",
+    version,
     about = "GitLab Knowledge Graph CLI",
     long_about = "Creates a structured, queryable representation of code repositories."
 )]
