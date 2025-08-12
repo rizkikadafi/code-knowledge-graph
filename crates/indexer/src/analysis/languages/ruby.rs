@@ -7,8 +7,8 @@ use database::graph::RelationshipType;
 use parser_core::ruby::{
     definitions::RubyDefinitionInfo,
     fqn::ruby_fqn_to_string,
+    references::expressions::{RubyExpressionInfo, RubySymbolType},
     types::{RubyDefinitionType, RubyFqn},
-    v2::expressions::RubyExpressionInfo,
 };
 use std::collections::HashMap;
 
@@ -79,8 +79,8 @@ impl RubyAnalyzer {
         file_result: &FileProcessingResult,
         ruby_expressions: &mut Vec<RubyExpressionInfo>,
     ) {
-        if let Some(expressions) = file_result.expressions.iter_ruby() {
-            ruby_expressions.extend(expressions.iter().cloned());
+        if let Some(expressions) = file_result.expressions.as_ref().and_then(|e| e.iter_ruby()) {
+            ruby_expressions.extend(expressions.cloned());
         }
     }
 
@@ -111,8 +111,8 @@ impl RubyAnalyzer {
     ) {
         for ((child_fqn_string, child_file_path), (child_def, child_fqn)) in definition_map {
             // Find parent definition by using FQN parts directly
-            if let Some(parent_fqn_string) = self.get_parent_fqn_from_parts(child_fqn) {
-                if let Some((parent_def, _)) =
+            if let Some(parent_fqn_string) = self.get_parent_fqn_from_parts(child_fqn)
+                && let Some((parent_def, _)) =
                     definition_map.get(&(parent_fqn_string.clone(), child_file_path.clone()))
                 {
                     // Determine relationship type based on parent and child types
@@ -131,18 +131,80 @@ impl RubyAnalyzer {
                         });
                     }
                 }
-            }
         }
     }
 
     /// Create reference relationships
     pub fn add_reference_relationships(
         &self,
-        _definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
-        _ruby_expressions: &[RubyExpressionInfo],
-        _definition_relationships: &mut Vec<DefinitionRelationship>,
+        definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
+        ruby_expressions: &[RubyExpressionInfo],
+        definition_relationships: &mut Vec<DefinitionRelationship>,
     ) {
-        // TODO: Implement reference resolution logic here
+        // TypeMap: (Scope FQN, Variable Name) -> Inferred Type FQN
+        let mut type_map: HashMap<(String, String), String> = HashMap::new();
+
+        for expression in ruby_expressions {
+            let scope_fqn = ruby_fqn_to_string(&expression.scope);
+            let mut current_type_context: Option<String> = None;
+
+            // 1. Resolve the receiver of the expression
+            if let Some(first_symbol) = expression.symbols.first() {
+                match first_symbol.symbol_type {
+                    RubySymbolType::Constant => {
+                        // It's a class or module, e.g., `User` in `User.find`
+                        current_type_context = Some(first_symbol.name.clone());
+                    }
+                    RubySymbolType::Identifier => {
+                        // It's a local variable, look it up in our type map
+                        if let Some(inferred_type) =
+                            type_map.get(&(scope_fqn.clone(), first_symbol.name.clone()))
+                        {
+                            current_type_context = Some(inferred_type.clone());
+                        }
+                    }
+                    _ => {} // TODO: Handle self, instance vars, etc.
+                }
+            }
+
+            // 2. Sequentially resolve the rest of the symbols in the chain
+            for i in 1..expression.symbols.len() {
+                let symbol = &expression.symbols[i];
+                if let Some(ref context_fqn) = current_type_context {
+                    // We have a type context, so we can try to find the method
+                    let method_fqn = format!("{}#{}", context_fqn, symbol.name);
+
+                    if let Some((def_node, _)) = definition_map
+                        .values()
+                        .find(|(node, _)| node.fqn == method_fqn)
+                    {
+                        // Found it! Create the relationship.
+                        definition_relationships.push(DefinitionRelationship {
+                            // Approximating from/to locations for now
+                            from_file_path: "".to_string(), // TODO
+                            to_file_path: def_node.location.file_path.clone(),
+                            from_definition_fqn: scope_fqn.clone(),
+                            to_definition_fqn: def_node.fqn.clone(),
+                            from_location: DefinitionLocation::from(symbol.range),
+                            to_location: def_node.location.clone(),
+                            relationship_type: RelationshipType::MethodToMethod,
+                        });
+
+                        // For now, we don't infer return types, so we lose context here.
+                        current_type_context = None;
+                    } else {
+                        // Method not found, resolution stops.
+                        current_type_context = None;
+                    }
+                }
+            }
+
+            // 3. If it was an assignment, update the TypeMap
+            if let Some(ref target) = expression.assignment_target
+                && let Some(inferred_type) = current_type_context {
+                    type_map.insert((scope_fqn.clone(), target.name.clone()), inferred_type);
+                }
+        }
     }
 
     /// Extract parent FQN from a RubyFqn by working with parts directly (more efficient)

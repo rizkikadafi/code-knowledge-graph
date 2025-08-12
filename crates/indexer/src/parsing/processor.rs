@@ -10,17 +10,15 @@ use parser_core::{
         types::{KotlinDefinitionInfo, KotlinImportedSymbolInfo},
     },
     parser::{
-        GenericParser, LanguageParser, ParseResult, SupportedLanguage,
-        detect_language_from_extension,
+        GenericParser, LanguageParser, ParseResult, SupportedLanguage, detect_language_from_extension,
     },
     python::{
         analyzer::PythonAnalyzer,
         types::{PythonDefinitionInfo, PythonImportedSymbolInfo},
     },
     ruby::{
-        analyzer_v2::RubyAnalyzerV2,
-        definitions::RubyDefinitionInfo,
-        v2::parser_v2::RubyParserV2,
+        analyzer::RubyAnalyzer, definitions::RubyDefinitionInfo, imports::RubyImportedSymbolInfo,
+        references::expressions::RubyExpressionInfo,
     },
     rules::{MatchWithNodes, RuleManager, run_rules},
     typescript::{
@@ -198,65 +196,7 @@ impl<'a> FileProcessor<'a> {
             });
         }
 
-        // Ruby: use parser v2 + analyzer v2 (no rule matching)
-        if language == SupportedLanguage::Ruby {
-            // Parse with RubyParserV2
-            let parse_start = Instant::now();
-            let parser_v2 = RubyParserV2::new();
-            let parse_result = match parser_v2.parse(self.content, Some(&self.path)) {
-                Ok(result) => result,
-                Err(e) => {
-                    return ProcessingResult::Error(ErroredFile {
-                        file_path: self.path.clone(),
-                        error_message: format!("Failed to parse: {e}"),
-                        error_stage: ProcessingStage::Parsing,
-                    });
-                }
-            };
-            let parse_time = parse_start.elapsed();
-
-            // Analyze with RubyAnalyzerV2
-            let analysis_start = Instant::now();
-            let analyzer_v2 = RubyAnalyzerV2::new();
-            let analysis_res = match analyzer_v2.analyze_with_prism(&[], &parse_result) {
-                Ok(r) => r,
-                Err(e) => {
-                    return ProcessingResult::Error(ErroredFile {
-                        file_path: self.path.clone(),
-                        error_message: format!("Failed to analyze Ruby file '{}': {}", self.path, e),
-                        error_stage: ProcessingStage::Parsing,
-                    });
-                }
-            };
-            let analysis_time = analysis_start.elapsed();
-
-            let definitions = Definitions::Ruby(analysis_res.definitions);
-            let imports: Option<ImportedSymbols> = None; // Ruby v2 imports not extracted yet
-
-            let definitions_count = definitions.count();
-            let imported_symbols_count = 0;
-
-            return ProcessingResult::Success(FileProcessingResult {
-                file_path: self.path.clone(),
-                extension: self.extension.clone(),
-                file_size: self.size(),
-                language,
-                definitions,
-                imported_symbols: imports,
-                stats: ProcessingStats {
-                    total_time: start_time.elapsed(),
-                    parse_time,
-                    rules_time: Duration::from_millis(0),
-                    analysis_time,
-                    rule_matches: 0,
-                    definitions_count,
-                    imported_symbols_count,
-                },
-                is_supported: true,
-            });
-        }
-
-        // Non-Ruby: existing pipeline (GenericParser + rules + analyzer)
+        // Use unified pipeline for all languages (GenericParser + rules + analyzer)
         {
             // 2. Parse the file
             let parse_start = Instant::now();
@@ -281,16 +221,17 @@ impl<'a> FileProcessor<'a> {
 
             // 4. Use language-specific analyzer to extract constructs
             let analysis_start = Instant::now();
-            let (definitions, imports) = match self.analyze_file(language, &parse_result, &matches) {
-                Ok(result) => result,
-                Err(e) => {
-                    return ProcessingResult::Error(ErroredFile {
-                        file_path: self.path.clone(),
-                        error_message: format!("Failed to analyze: {e}"),
-                        error_stage: ProcessingStage::Parsing,
-                    });
-                }
-            };
+            let (definitions, imports, expressions) =
+                match self.analyze_file(language, &parse_result, &matches) {
+                    Ok(result) => result,
+                    Err(e) => {
+                        return ProcessingResult::Error(ErroredFile {
+                            file_path: self.path.clone(),
+                            error_message: format!("Failed to analyze: {e}"),
+                            error_stage: ProcessingStage::Parsing,
+                        });
+                    }
+                };
             let analysis_time = analysis_start.elapsed();
 
             let matches_count = matches.len();
@@ -304,6 +245,7 @@ impl<'a> FileProcessor<'a> {
                 language,
                 definitions,
                 imported_symbols: imports,
+                expressions, // Ruby extracts expressions, others return None
                 stats: ProcessingStats {
                     total_time: start_time.elapsed(),
                     parse_time,
@@ -323,27 +265,67 @@ impl<'a> FileProcessor<'a> {
         language: SupportedLanguage,
         parse_result: &ParseResult,
         matches: &[MatchWithNodes],
-    ) -> Result<(Definitions, Option<ImportedSymbols>), anyhow::Error> {
+    ) -> Result<(Definitions, Option<ImportedSymbols>, Option<Expressions>), anyhow::Error> {
         match language {
-            // SupportedLanguage::Ruby => {
-            //     let analyzer = RubyAnalyzer::new();
-            //     match analyzer.analyze(matches, parse_result) {
-            //         Ok(analysis_result) => {
-            //             Ok((Definitions::Ruby(analysis_result.definitions), None))
-            //         }
-            //         Err(e) => Err(anyhow::anyhow!(
-            //             "Failed to analyze Ruby file '{}': {}",
-            //             self.path,
-            //             e
-            //         )),
-            //     }
-            // }
+            SupportedLanguage::Ruby => {
+                let analyzer = RubyAnalyzer::new();
+                match analyzer.parse_and_analyze(self.content) {
+                    Ok(analysis_result) => {
+                        // Convert references to expressions for compatibility
+                        let expressions = if analysis_result.references.is_empty() {
+                            None
+                        } else {
+                            // Convert references to RubyExpressionInfo format
+                            let expression_infos: Vec<RubyExpressionInfo> = analysis_result
+                                .references
+                                .into_iter()
+                                .filter_map(|reference| {
+                                    // Extract expression metadata if available
+                                    if let (Some(metadata), Some(scope)) =
+                                        (reference.metadata, reference.scope)
+                                    {
+                                        Some(RubyExpressionInfo {
+                                            assignment_target: metadata.assignment_target,
+                                            symbols: metadata.symbols,
+                                            range: reference.range,
+                                            scope,
+                                        })
+                                    } else {
+                                        None
+                                    }
+                                })
+                                .collect();
+                            if expression_infos.is_empty() {
+                                None
+                            } else {
+                                Some(Expressions::Ruby(expression_infos))
+                            }
+                        };
+
+                        Ok((
+                            Definitions::Ruby(analysis_result.definitions),
+                            if analysis_result.imports.is_empty() {
+                                None
+                            } else {
+                                Some(ImportedSymbols::Ruby(analysis_result.imports))
+                            },
+                            expressions,
+                        ))
+                    }
+                    Err(e) => Err(anyhow::anyhow!(
+                        "Failed to analyze Ruby file '{}': {}",
+                        self.path,
+                        e
+                    )),
+                }
+            }
             SupportedLanguage::Python => {
                 let analyzer = PythonAnalyzer::new();
                 match analyzer.analyze(matches, parse_result) {
                     Ok(analysis_result) => Ok((
                         Definitions::Python(analysis_result.definitions),
                         Some(ImportedSymbols::Python(analysis_result.imports)),
+                        None, // Python doesn't extract expressions currently
                     )),
                     Err(e) => Err(anyhow::anyhow!(
                         "Failed to analyze Python file '{}': {}",
@@ -358,6 +340,7 @@ impl<'a> FileProcessor<'a> {
                     Ok(analysis_result) => Ok((
                         Definitions::Kotlin(analysis_result.definitions),
                         Some(ImportedSymbols::Kotlin(analysis_result.imports)),
+                        None, // Kotlin doesn't extract expressions currently
                     )),
                     Err(e) => Err(anyhow::anyhow!(
                         "Failed to analyze Kotlin file '{}': {}",
@@ -372,6 +355,7 @@ impl<'a> FileProcessor<'a> {
                     Ok(analysis_result) => Ok((
                         Definitions::Java(analysis_result.definitions),
                         Some(ImportedSymbols::Java(analysis_result.imports)),
+                        None, // Java doesn't extract expressions currently
                     )),
                     Err(e) => Err(anyhow::anyhow!(
                         "Failed to analyze Java file '{}': {}",
@@ -386,6 +370,7 @@ impl<'a> FileProcessor<'a> {
                     Ok(analysis_result) => Ok((
                         Definitions::TypeScript(analysis_result.definitions),
                         Some(ImportedSymbols::TypeScript(analysis_result.imports)),
+                        None, // TypeScript doesn't extract expressions currently
                     )),
                     Err(e) => Err(anyhow::anyhow!(
                         "Failed to analyze TypeScript file '{}': {}",
@@ -495,6 +480,7 @@ pub enum ImportedSymbols {
     Java(Vec<JavaImportedSymbolInfo>),
     Kotlin(Vec<KotlinImportedSymbolInfo>),
     Python(Vec<PythonImportedSymbolInfo>),
+    Ruby(Vec<RubyImportedSymbolInfo>),
     TypeScript(Vec<TypeScriptImportedSymbolInfo>),
 }
 
@@ -505,6 +491,7 @@ impl ImportedSymbols {
             ImportedSymbols::Java(imported_symbols) => imported_symbols.len(),
             ImportedSymbols::Kotlin(imported_symbols) => imported_symbols.len(),
             ImportedSymbols::Python(imported_symbols) => imported_symbols.len(),
+            ImportedSymbols::Ruby(imported_symbols) => imported_symbols.len(),
             ImportedSymbols::TypeScript(imported_symbols) => imported_symbols.len(),
         }
     }
@@ -535,10 +522,43 @@ impl ImportedSymbols {
         }
     }
 
+    pub fn iter_ruby(&self) -> Option<impl Iterator<Item = &RubyImportedSymbolInfo>> {
+        match self {
+            ImportedSymbols::Ruby(imported_symbols) => Some(imported_symbols.iter()),
+            _ => None,
+        }
+    }
+
     pub fn iter_typescript(&self) -> Option<impl Iterator<Item = &TypeScriptImportedSymbolInfo>> {
         match self {
             ImportedSymbols::TypeScript(imported_symbols) => Some(imported_symbols.iter()),
             _ => None,
+        }
+    }
+}
+
+/// Enum to hold expressions based on language (currently only Ruby)
+#[derive(Clone, Debug)]
+pub enum Expressions {
+    Ruby(Vec<RubyExpressionInfo>),
+}
+
+impl Expressions {
+    /// Get the count of expressions regardless of type
+    pub fn count(&self) -> usize {
+        match self {
+            Expressions::Ruby(expressions) => expressions.len(),
+        }
+    }
+
+    /// Check if there are any expressions
+    pub fn is_empty(&self) -> bool {
+        self.count() == 0
+    }
+
+    pub fn iter_ruby(&self) -> Option<impl Iterator<Item = &RubyExpressionInfo>> {
+        match self {
+            Expressions::Ruby(expressions) => Some(expressions.iter()),
         }
     }
 }
@@ -558,6 +578,8 @@ pub struct FileProcessingResult {
     pub definitions: Definitions,
     /// Extracted imported symbols
     pub imported_symbols: Option<ImportedSymbols>,
+    /// Extracted expressions for Ruby (used for reference resolution)
+    pub expressions: Option<Expressions>,
     /// Processing statistics
     pub stats: ProcessingStats,
     /// Whether this language is supported for analysis

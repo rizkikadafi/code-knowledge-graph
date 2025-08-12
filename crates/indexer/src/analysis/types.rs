@@ -5,8 +5,8 @@ use parser_core::{
     java::types::{JavaDefinitionType, JavaFqn, JavaImportType},
     kotlin::types::{KotlinDefinitionType, KotlinFqn, KotlinImportType},
     python::types::{PythonDefinitionType, PythonFqn, PythonImportType},
+    ruby::references::expressions::RubyExpressionInfo,
     ruby::types::{RubyDefinitionType, RubyFqn},
-    ruby::v2::expressions::RubyExpressionInfo,
     typescript::types::{TypeScriptDefinitionType, TypeScriptFqn, TypeScriptImportType},
     utils::{Position, Range},
 };
@@ -85,6 +85,20 @@ pub struct DefinitionLocation {
     pub start_col: i32,
     /// End column number
     pub end_col: i32,
+}
+
+impl From<Range> for DefinitionLocation {
+    fn from(range: Range) -> Self {
+        Self {
+            file_path: String::new(), // Will be filled in by caller
+            start_byte: range.byte_offset.0 as i64,
+            end_byte: range.byte_offset.1 as i64,
+            start_line: range.start.line as i32,
+            end_line: range.end.line as i32,
+            start_col: range.start.column as i32,
+            end_col: range.end.column as i32,
+        }
+    }
 }
 
 impl DefinitionLocation {
