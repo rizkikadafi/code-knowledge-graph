@@ -7,8 +7,8 @@ This guide will help you get GitLab Knowledge Graph up and running on your first
 
 ## Prerequisites
 
-- GitLab Knowledge Graph [installed](/getting-started/installation)
-- A workspace folder with Git repository initialized
+- GitLab Knowledge Graph [installed](./install.md)
+- A workspace folder with an initialized Git repository
 
 ## Basic Indexing
 
@@ -76,3 +76,7 @@ Open your web browser and navigate to `http://localhost:27495` to access the Git
 - Monitor indexing progress in real-time
 
 For more information on the server, see the [gkg server](../cli/server.md) command.
+
+## IDE integration
+
+GitLab Knowledge Graph integrates with your IDE. See [IDE Integration](./ide_integration.md) for details.
