@@ -23,6 +23,7 @@ pub struct GraphData {
     pub definition_nodes: Vec<DefinitionNode>,
     /// Imported symbol nodes to be written to imported_symbols.parquet
     pub imported_symbol_nodes: Vec<ImportedSymbolNode>,
+
     /// Directory relationships to be written to directory_relationships.parquet
     pub directory_relationships: Vec<DirectoryRelationship>,
     /// File-to-imported-symbol relationships to be written to file_imported_symbol_relationships.parquet
@@ -33,6 +34,8 @@ pub struct GraphData {
     pub definition_relationships: Vec<DefinitionRelationship>,
     /// Definition-to-imported-symbol relationships to be written to definition_imported_symbol_relationships.parquet
     pub definition_imported_symbol_relationships: Vec<DefinitionImportedSymbolRelationship>,
+    /// Definition call relationships to be written to definition_call_relationships.parquet
+    pub definition_call_relationships: Vec<DefinitionCallRelationship>,
 }
 
 /// Represents a directory node in the graph
@@ -82,20 +85,6 @@ pub struct DefinitionLocation {
     pub start_col: i32,
     /// End column number
     pub end_col: i32,
-}
-
-impl From<Range> for DefinitionLocation {
-    fn from(range: Range) -> Self {
-        Self {
-            file_path: String::new(), // Will be filled in by caller
-            start_byte: range.byte_offset.0 as i64,
-            end_byte: range.byte_offset.1 as i64,
-            start_line: range.start.line as i32,
-            end_line: range.end.line as i32,
-            start_col: range.start.column as i32,
-            end_col: range.end.column as i32,
-        }
-    }
 }
 
 impl DefinitionLocation {
@@ -252,6 +241,8 @@ impl ImportedSymbolNode {
     }
 }
 
+
+
 /// Represents a relationship between directories and files
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DirectoryRelationship {
@@ -321,4 +312,28 @@ pub struct DefinitionImportedSymbolRelationship {
     pub relationship_type: RelationshipType,
     /// Definition location (foreign key to DefinitionNode.location)
     pub definition_location: DefinitionLocation,
+}
+
+/// Represents a call relationship between two definitions
+/// (i.e. when one definition calls/references another definition)
+#[derive(Debug, Clone)]
+pub struct DefinitionCallRelationship {
+    /// File path where the call is made from
+    pub from_file_path: String,
+    /// Definition FQN that makes the call (foreign key to DefinitionNode.fqn)
+    pub from_definition_fqn: String,
+    /// Definition location that makes the call (foreign key to DefinitionNode.location)
+    pub from_definition_location: DefinitionLocation,
+    /// File path where the target definition is located
+    pub to_file_path: String,
+    /// Definition FQN that is being called (foreign key to DefinitionNode.fqn)
+    pub to_definition_fqn: String,
+    /// Definition location that is being called (foreign key to DefinitionNode.location)
+    pub to_definition_location: DefinitionLocation,
+    /// Location of the call site in the source code
+    pub call_location: DefinitionLocation,
+    /// Display name of the call (e.g., "obj.method", "Utils.help")
+    pub call_name: String,
+    /// Type of relationship (e.g., "CALLS", "METHOD_CALL", etc.)
+    pub relationship_type: RelationshipType,
 }
