@@ -12,8 +12,8 @@ pub struct MockQueryingService {
     pub expected_project_path: Option<String>,
     pub expected_query: Option<String>,
     pub expected_params: Option<Map<String, Value>>,
-    pub return_data: RwLock<Vec<Vec<Vec<String>>>>,
-    pub column_names: RwLock<Vec<Vec<String>>>,
+    pub return_data: RwLock<Vec<ReturnData>>,
+    pub column_names: RwLock<Vec<ColumnNames>>,
 }
 
 impl Default for MockQueryingService {
