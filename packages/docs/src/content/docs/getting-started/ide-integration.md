@@ -5,7 +5,7 @@ sidebar:
   order: 4
 ---
 
-GitLab Knowledge Graph seamlessly integrates with GitLab Duo on JetBrains and VSCode editors. For projects
+GitLab Knowledge Graph integrates with GitLab Duo on JetBrains and VSCode editors. For projects
 with Agentic Chat enabled, gkg exposes its tools over MCP.
 
 ### Extension download
