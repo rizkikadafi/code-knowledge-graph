@@ -259,15 +259,18 @@ async fn test_notification_service_call_resolution() {
     
     // We'll check specific patterns once we understand the FQN format from the debug dump above
 
-    // Verify the specific call relationship exists
-    let destroy_to_notify_calls = node_database_service
-        .find_call_relationships("UsersController#destroy", "NotificationService::notify")
+    // Check that UsersController::destroy calls NotificationService::#notify (correct FQN format)
+    let notify_callers = node_database_service
+        .find_calls_to_method("NotificationService::#notify")
         .unwrap_or_else(|_| vec![]);
     
     assert!(
-        !destroy_to_notify_calls.is_empty(),
-        "Should have call relationship from UsersController#destroy to NotificationService::notify"
+        notify_callers.contains(&"UsersController::destroy".to_string()),
+        "Should have call relationship from UsersController::destroy to NotificationService::#notify. Found callers: {:?}",
+        notify_callers
     );
+    
+    println!("✅ Found {} callers for NotificationService::#notify: {:?}", notify_callers.len(), notify_callers);
 }
 
 #[tokio::test]

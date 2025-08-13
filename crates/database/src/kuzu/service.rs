@@ -375,8 +375,8 @@ impl<'a> NodeDatabaseService<'a> {
     pub fn get_all_call_relationships(&self) -> Result<Vec<CallRelationship>, DatabaseError> {
         let query = format!(
             "MATCH (source:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(target:DefinitionNode) 
-             WHERE r.type = {} 
-             RETURN source.fqn, target.fqn, r.type 
+             WHERE r.relationship_type = {} 
+             RETURN source.fqn, target.fqn, r.relationship_type 
              LIMIT 50",
             self.get_calls_relationship_type_id()
         );

@@ -136,7 +136,7 @@ impl DefinitionMap {
             if let Some(methods) = methods_map.get(class) {
                 if methods.iter().any(|m| m.as_ref() == method_name) {
                     let method_fqn = if is_singleton {
-                        format!("{}.{}", class, method_name)
+                        format!("{}::{}", class, method_name)
                     } else {
                         format!("{}#{}", class, method_name)
                     };
@@ -333,6 +333,15 @@ impl ScopeResolver {
     /// Resolve a method call on a specific receiver type
     fn resolve_method_call(&self, method_name: &str, receiver_type: Option<&str>) -> Option<&Arc<DefinitionNode>> {
         if let Some(receiver) = receiver_type {
+            // Debug method lookup for User.send_welcome_email
+            if receiver == "User" && method_name == "send_welcome_email" {
+                println!("DEBUG: Looking for User#send_welcome_email");
+                let instance_result = self.definition_map.find_instance_method(receiver, method_name);
+                let singleton_result = self.definition_map.find_singleton_method(receiver, method_name);
+                println!("  Instance method result: {:?}", instance_result.map(|d| &d.fqn));
+                println!("  Singleton method result: {:?}", singleton_result.map(|d| &d.fqn));
+            }
+            
             // Try instance method first, then singleton method
             self.definition_map.find_instance_method(receiver, method_name)
                 .or_else(|| self.definition_map.find_singleton_method(receiver, method_name))

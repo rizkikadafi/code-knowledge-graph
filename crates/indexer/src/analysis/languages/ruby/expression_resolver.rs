@@ -199,6 +199,15 @@ impl ExpressionResolver {
         for (_i, symbol) in symbols.iter().enumerate() {
             let resolution = self.resolve_single_symbol(symbol, context, current_type.as_deref());
             
+            // Track method call resolution statistics
+            if matches!(symbol.symbol_type, RubySymbolType::MethodCall | RubySymbolType::SafeMethodCall) {
+                if resolution.resolved_definition.is_some() {
+                    self.stats.successful_resolutions += 1;
+                } else {
+                    self.stats.failed_resolutions += 1;
+                }
+            }
+            
             // Create both relationship and call relationship if we found a definition
             if let Some(ref definition) = resolution.resolved_definition {
                 let call_location = DefinitionLocation {
