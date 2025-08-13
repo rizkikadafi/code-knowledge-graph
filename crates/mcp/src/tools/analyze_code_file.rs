@@ -374,12 +374,7 @@ mod tests {
             .text
             .clone();
 
-        let json: Value = serde_json::from_str(&text).unwrap();
-        let arr = json.as_array().expect("result should be an array");
-        assert_eq!(arr.len(), 1);
-        let obj = arr[0]
-            .as_object()
-            .expect("array element should be an object");
+        let obj: Value = serde_json::from_str(&text).unwrap();
 
         // Validate file field
         assert_eq!(obj.get("file").and_then(|v| v.as_str()).unwrap(), file_path);
