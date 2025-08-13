@@ -9,8 +9,7 @@ use workspace_manager::WorkspaceManager;
 
 const SEARCH_CODEBASE_TOOL_NAME: &str = "search_codebase";
 const SEARCH_CODEBASE_TOOL_DESCRIPTION: &str = "Searches for specific text, functions, variables, or code across all files in the codebase. \
-Essential for finding where code is defined, used, or referenced. \
-Use this to locate specific implementations, track dependencies, find usage examples, or identify all occurrences of a particular element before making changes.";
+Use this to locate specific implementations, track dependencies, find usage examples, or identify all occurrences of a particular element.";
 
 pub struct SearchCodebaseTool {
     pub query_service: Arc<dyn database::querying::QueryingService>,
