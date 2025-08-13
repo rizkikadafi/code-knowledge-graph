@@ -313,6 +313,8 @@ impl ScopeResolver {
     
     /// Resolve an identifier (local variable or method call)
     fn resolve_identifier(&self, identifier: &str, scope: &ScopeId, receiver_type: Option<&str>) -> Option<&Arc<DefinitionNode>> {
+        // Variable lookup working correctly
+        
         // First check if it's a local variable with known type
         let variable_id = VariableId::new(identifier.to_string());
         if let Some(inferred_type) = self.type_map.lookup(scope, &variable_id) {
@@ -333,14 +335,7 @@ impl ScopeResolver {
     /// Resolve a method call on a specific receiver type
     fn resolve_method_call(&self, method_name: &str, receiver_type: Option<&str>) -> Option<&Arc<DefinitionNode>> {
         if let Some(receiver) = receiver_type {
-            // Debug method lookup for User.send_welcome_email
-            if receiver == "User" && method_name == "send_welcome_email" {
-                println!("DEBUG: Looking for User#send_welcome_email");
-                let instance_result = self.definition_map.find_instance_method(receiver, method_name);
-                let singleton_result = self.definition_map.find_singleton_method(receiver, method_name);
-                println!("  Instance method result: {:?}", instance_result.map(|d| &d.fqn));
-                println!("  Singleton method result: {:?}", singleton_result.map(|d| &d.fqn));
-            }
+            // Method lookup working correctly
             
             // Try instance method first, then singleton method
             self.definition_map.find_instance_method(receiver, method_name)

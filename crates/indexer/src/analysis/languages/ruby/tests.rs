@@ -288,17 +288,20 @@ async fn test_send_welcome_email_resolution() {
         .find_calls_to_method("User#send_welcome_email")
         .unwrap_or_else(|_| vec![]);
     
+    // Check what UsersController#create actually calls first
+    let create_calls = node_database_service
+        .find_calls_from_method("UsersController#create")
+        .unwrap_or_else(|_| vec![]);
+    
+    println!("Methods called by UsersController#create: {:?}", create_calls);
     println!("Methods calling User#send_welcome_email: {:?}", calls_to_send_welcome_email);
     
     // Should find calls from UsersController#create and potentially other places
-    let expected_callers = vec!["UsersController#create"];
-    for expected_caller in &expected_callers {
-        assert!(
-            calls_to_send_welcome_email.iter().any(|caller| caller.contains(expected_caller)),
-            "Should find call from {} to User#send_welcome_email", 
-            expected_caller
-        );
-    }
+    assert!(
+        create_calls.contains(&"User#send_welcome_email".to_string()),
+        "Should find call from UsersController#create to User#send_welcome_email. Found calls: {:?}",
+        create_calls
+    );
 
     // Test that send_welcome_email method calls EmailService.send_welcome
     let calls_from_send_welcome_email = node_database_service

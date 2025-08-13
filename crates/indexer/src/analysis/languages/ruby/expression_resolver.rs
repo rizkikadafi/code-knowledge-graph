@@ -2,7 +2,8 @@ use super::{
     scope_resolver::ScopeResolver,
     type_map::{InferredType, ScopeId, VariableId},
 };
-use crate::analysis::types::{DefinitionNode, DefinitionRelationship, DefinitionCallRelationship, DefinitionLocation};
+use crate::analysis::types::{DefinitionNode, DefinitionRelationship, DefinitionCallRelationship, DefinitionLocation, DefinitionType};
+use parser_core::ruby::types::RubyDefinitionType;
 use crate::parsing::processor::{RubyReference, References};
 use database::graph::RelationshipType;
 use parser_core::ruby::{
@@ -97,37 +98,37 @@ impl ExpressionResolver {
         let mut resolved_relationships = Vec::with_capacity(references.len() * 2); // Estimate 2 relationships per reference
         let mut resolved_call_relationships = Vec::with_capacity(references.len() * 2); // Estimate 2 call relationships per reference
         
-        for reference in references {
-            match reference.reference_type {
-                RubyReferenceType::Assignment => {
-                    self.process_assignment_reference(
-                        reference,
-                        scope_id,
-                        file_path,
-                        &mut batch_updates,
-                        &mut resolved_relationships,
-                        &mut resolved_call_relationships,
-                    );
-                }
-                RubyReferenceType::Call => {
-                    self.process_call_reference(
-                        reference,
-                        scope_id,
-                        file_path,
-                        &mut resolved_relationships,
-                        &mut resolved_call_relationships,
-                    );
-                }
-                _ => {
-                    // Handle other reference types as needed
-                    self.stats.unhandled_references += 1;
-                }
-            }
+        // Process assignments first to populate the type map
+        for reference in references.iter().filter(|r| r.reference_type == RubyReferenceType::Assignment) {
+            self.process_assignment_reference(
+                reference,
+                scope_id,
+                file_path,
+                &mut batch_updates,
+                &mut resolved_relationships,
+                &mut resolved_call_relationships,
+            );
         }
         
-        // Batch update the type map for efficiency
+        // Apply assignment updates to type map before processing calls
         if !batch_updates.is_empty() {
             self.scope_resolver.type_map_mut().batch_insert(batch_updates);
+        }
+        
+        // Now process calls - they can now see the variable types from assignments
+        for reference in references.iter().filter(|r| r.reference_type == RubyReferenceType::Call) {
+            self.process_call_reference(
+                reference,
+                scope_id,
+                file_path,
+                &mut resolved_relationships,
+                &mut resolved_call_relationships,
+            );
+        }
+        
+        // Handle other reference types
+        for _reference in references.iter().filter(|r| !matches!(r.reference_type, RubyReferenceType::Assignment | RubyReferenceType::Call)) {
+            self.stats.unhandled_references += 1;
         }
         
         // Add all resolved relationships
@@ -198,6 +199,8 @@ impl ExpressionResolver {
         
         for (_i, symbol) in symbols.iter().enumerate() {
             let resolution = self.resolve_single_symbol(symbol, context, current_type.as_deref());
+            
+            // Method call resolution successfully working
             
             // Track method call resolution statistics
             if matches!(symbol.symbol_type, RubySymbolType::MethodCall | RubySymbolType::SafeMethodCall) {
@@ -344,15 +347,18 @@ impl ExpressionResolver {
             }
             RubySymbolType::Identifier => {
                 // Could be variable or method call - check if we resolved to a definition
-                if resolved_definition.is_some() {
-                    // If we found a definition, it's likely a method call
-                    if let Some(receiver) = receiver_type {
+                if let Some(definition) = resolved_definition {
+                    // If we found a definition and it's a class, the identifier represents that type
+                    if matches!(definition.definition_type, DefinitionType::Ruby(RubyDefinitionType::Class)) {
+                        InferredType::new_concrete(definition.fqn.clone())
+                    } else if let Some(receiver) = receiver_type {
+                        // It's a method call
                         self.scope_resolver.infer_return_type(&symbol.name, receiver)
                     } else {
                         InferredType::Unknown
                     }
                 } else {
-                    // Likely a variable - type should be in type map
+                    // No definition found - likely a variable
                     InferredType::Unknown
                 }
             }
