@@ -283,6 +283,8 @@ impl ScopeResolver {
         current_scope: &ScopeId,
         receiver_type: Option<&str>,
     ) -> Option<&Arc<DefinitionNode>> {
+
+        
         match symbol_type {
             RubySymbolType::Constant => {
                 self.resolve_constant(symbol_name, current_scope)
@@ -291,7 +293,13 @@ impl ScopeResolver {
                 self.resolve_identifier(symbol_name, current_scope, receiver_type)
             }
             RubySymbolType::MethodCall | RubySymbolType::SafeMethodCall => {
-                self.resolve_method_call(symbol_name, receiver_type)
+                if receiver_type.is_some() {
+                    // Explicit receiver - use normal method call resolution
+                    self.resolve_method_call(symbol_name, receiver_type)
+                } else {
+                    // No receiver - this is an implicit self call, resolve in current scope
+                    self.resolve_method_on_current_scope(symbol_name, current_scope)
+                }
             }
             RubySymbolType::InstanceVariable => {
                 self.resolve_instance_variable(symbol_name, current_scope)
@@ -332,15 +340,20 @@ impl ScopeResolver {
         }
     }
     
-    /// Resolve a method call on a specific receiver type
+    /// Resolve a method call on a specific receiver type.
+    /// 
+    /// Following ruby-lsp's approach: when receiver_type is None, this represents an 
+    /// implicit self call which should be resolved in the current scope context.
     fn resolve_method_call(&self, method_name: &str, receiver_type: Option<&str>) -> Option<&Arc<DefinitionNode>> {
         if let Some(receiver) = receiver_type {
-            // Method lookup working correctly
-            
-            // Try instance method first, then singleton method
+            // Explicit receiver - try instance method first, then singleton method
             self.definition_map.find_instance_method(receiver, method_name)
                 .or_else(|| self.definition_map.find_singleton_method(receiver, method_name))
         } else {
+            // No explicit receiver - this is an implicit self call
+            // We need the current scope to resolve this properly, but resolve_method_call
+            // doesn't have access to scope. This is a design limitation.
+            // For now, return None - the caller should handle implicit self calls differently
             None
         }
     }
@@ -350,8 +363,13 @@ impl ScopeResolver {
         // Extract class name from scope FQN
         let scope_str = scope.as_str();
         if let Some(class_end) = scope_str.find('#') {
+            // Instance method scope - look for instance methods
             let class_name = &scope_str[..class_end];
             self.definition_map.find_instance_method(class_name, method_name)
+        } else if scope_str.contains("::") {
+            // Singleton method scope (e.g., "NotificationService::notify") - look for singleton methods
+            let class_name = scope_str.split("::").next().unwrap_or(scope_str);
+            self.definition_map.find_singleton_method(class_name, method_name)
         } else {
             // Scope is a class itself
             self.definition_map.find_singleton_method(scope_str, method_name)
@@ -359,8 +377,24 @@ impl ScopeResolver {
     }
     
     /// Resolve instance variable (simplified - would need class context)
-    fn resolve_instance_variable(&self, _var_name: &str, _scope: &ScopeId) -> Option<&Arc<DefinitionNode>> {
-        // Instance variables don't have explicit definitions in most cases
+    fn resolve_instance_variable(&self, var_name: &str, scope: &ScopeId) -> Option<&Arc<DefinitionNode>> {
+        // Instance variables need type inference - check if type is known
+        let variable_id = VariableId::new(var_name.to_string());
+        if let Some(inferred_type) = self.type_map.lookup(scope, &variable_id) {
+            if let Some(type_name) = inferred_type.as_concrete() {
+                return self.definition_map.get_definition(type_name);
+            }
+        }
+        
+        // Smart heuristic: extract class name from variable name
+        // @user -> User, @notification_service -> NotificationService, etc.
+        let inferred_class_name = self.infer_class_from_instance_variable(var_name);
+        if let Some(class_name) = inferred_class_name {
+            if let Some(definition) = self.definition_map.get_definition(&class_name) {
+                return Some(definition);
+            }
+        }
+        
         None
     }
     
@@ -391,22 +425,72 @@ impl ScopeResolver {
         &self.definition_map
     }
     
-    /// Infer return type of a method call (heuristic-based)
+    /// Infer return type of a method call. 
+    /// 
+    /// For now, we only handle the most basic case of constructor methods.
+    /// This avoids heuristic-based string matching while keeping the API for future enhancement
+    /// with proper type annotation parsing (YARD docs, RBI files, etc.).
     pub fn infer_return_type(&self, method_name: &str, receiver_type: &str) -> InferredType {
         match method_name {
+            // Constructor methods always return instance of the class - this is the only case we can be certain about
             "new" => InferredType::new_concrete(receiver_type.to_string()),
-            "first" | "last" | "find" | "find_by" => {
-                // ActiveRecord-style methods that return instance of the class
-                InferredType::new_concrete(receiver_type.to_string())
-            }
-            "all" | "where" => {
-                // Methods that return collections - could be enhanced
-                InferredType::new_concrete(format!("Array<{}>", receiver_type))
-            }
-            _ => {
-                // Unknown return type - could be enhanced with YARD parsing
-                InferredType::Unknown
-            }
+            
+            // For all other cases, we don't make assumptions
+            // TODO: This could be enhanced with:
+            // - YARD documentation parsing (@return annotations)
+            // - RBI file type signatures (for Sorbet)
+            // - Explicit return type annotations
+            _ => InferredType::Unknown,
+        }
+    }
+    
+    /// Infer class name from instance variable name using Ruby naming conventions.
+    /// 
+    /// This follows the same approach as ruby-lsp's TypeInferrer.guess_type method:
+    /// https://github.com/Shopify/ruby-lsp/blob/main/lib/ruby_lsp/type_inferrer.rb#L116-129
+    /// 
+    /// The algorithm:
+    /// 1. Remove @ and @@ prefixes
+    /// 2. Split on underscores  
+    /// 3. Capitalize each part and join them
+    /// 4. Look up the resulting class name
+    ///
+    /// Examples:
+    /// - @user -> User
+    /// - @notification_service -> NotificationService  
+    /// - @user_profile -> UserProfile
+    fn infer_class_from_instance_variable(&self, var_name: &str) -> Option<String> {
+        if !var_name.starts_with('@') {
+            return None;
+        }
+        
+        // Following ruby-lsp's approach: remove @ prefix and convert snake_case to PascalCase
+        let var_name_without_at = var_name
+            .strip_prefix("@@")
+            .or_else(|| var_name.strip_prefix("@"))
+            .unwrap_or(var_name);
+        
+        // Convert snake_case to PascalCase by splitting on underscores and capitalizing each part
+        let class_name = var_name_without_at
+            .split('_')
+            .map(|part| {
+                if part.is_empty() {
+                    String::new()
+                } else {
+                    let mut chars = part.chars();
+                    match chars.next() {
+                        None => String::new(),
+                        Some(first) => first.to_uppercase().collect::<String>() + &chars.as_str().to_lowercase(),
+                    }
+                }
+            })
+            .collect::<Vec<String>>()
+            .join("");
+            
+        if class_name.is_empty() {
+            None
+        } else {
+            Some(class_name)
         }
     }
     

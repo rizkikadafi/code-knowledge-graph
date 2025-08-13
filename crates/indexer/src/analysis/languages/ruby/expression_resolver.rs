@@ -345,12 +345,28 @@ impl ExpressionResolver {
                     InferredType::Unknown
                 }
             }
+            RubySymbolType::InstanceVariable => {
+                // Instance variables: infer type from the variable name following ruby-lsp's approach
+                if let Some(definition) = resolved_definition {
+                    if matches!(definition.definition_type, DefinitionType::Ruby(RubyDefinitionType::Class)) {
+                        let inferred_type = InferredType::new_concrete(definition.fqn.clone());
+
+                        inferred_type
+                    } else {
+                        InferredType::Unknown
+                    }
+                } else {
+                    InferredType::Unknown
+                }
+            }
             RubySymbolType::Identifier => {
                 // Could be variable or method call - check if we resolved to a definition
                 if let Some(definition) = resolved_definition {
                     // If we found a definition and it's a class, the identifier represents that type
                     if matches!(definition.definition_type, DefinitionType::Ruby(RubyDefinitionType::Class)) {
-                        InferredType::new_concrete(definition.fqn.clone())
+                        let inferred_type = InferredType::new_concrete(definition.fqn.clone());
+
+                        inferred_type
                     } else if let Some(receiver) = receiver_type {
                         // It's a method call
                         self.scope_resolver.infer_return_type(&symbol.name, receiver)
