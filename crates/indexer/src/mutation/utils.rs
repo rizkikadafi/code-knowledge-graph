@@ -347,8 +347,12 @@ impl<'a> GraphMapper<'a> {
                 def_not_found += 1;
                 missing_source_fqns.insert((def_rel.from_definition_fqn.clone(), def_rel.from_file_path.clone()));
                 debug!(
-                    "(DEFINITION_RELATIONSHIPS) Source definition ID not found: {} {}",
-                    def_rel.from_definition_fqn, def_rel.from_file_path,
+                    "(DEFINITION_RELATIONSHIPS) Source definition ID not found: {} {} - looking for range {}..{} in file {}",
+                    def_rel.from_definition_fqn, 
+                    def_rel.from_file_path,
+                    def_rel.from_location.start_byte,
+                    def_rel.from_location.end_byte,
+                    def_rel.from_file_path
                 );
                 continue;
             };

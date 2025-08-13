@@ -223,19 +223,22 @@ impl ExpressionResolver {
                     end_col: symbol.range.end.column as i32,
                 };
 
-                // Only create definition relationships if the calling scope is a valid definition  
+                // Only create definition relationships if the calling scope is a valid method definition  
                 // This prevents warnings about "Source definition ID not found"
-                if let Some(_calling_definition) = self.scope_resolver.definition_map().get_definition(context.current_scope.as_str()) {
-                    let relationship = DefinitionRelationship {
-                        from_file_path: context.file_path.clone(),
-                        to_file_path: definition.location.file_path.clone(),
-                        from_definition_fqn: context.current_scope.as_str().to_string(),
-                        to_definition_fqn: definition.fqn.clone(),
-                        from_location: call_location.clone(),
-                        to_location: definition.location.clone(),
-                        relationship_type: self.determine_relationship_type(&symbol.symbol_type),
-                    };
-                    resolved_relationships.push(relationship);
+                if let Some(calling_definition) = self.scope_resolver.definition_map().get_definition(context.current_scope.as_str()) {
+                    // Additional validation: only create relationships for actual method definitions (instance and class methods)
+                    if matches!(calling_definition.definition_type, DefinitionType::Ruby(RubyDefinitionType::Method | RubyDefinitionType::SingletonMethod)) {
+                        let relationship = DefinitionRelationship {
+                            from_file_path: context.file_path.clone(),
+                            to_file_path: definition.location.file_path.clone(),
+                            from_definition_fqn: context.current_scope.as_str().to_string(),
+                            to_definition_fqn: definition.fqn.clone(),
+                            from_location: calling_definition.location.clone(), // Use the calling method's definition location, not the call location
+                            to_location: definition.location.clone(),
+                            relationship_type: self.determine_relationship_type(&symbol.symbol_type),
+                        };
+                        resolved_relationships.push(relationship);
+                    }
                 }
 
                 // Create call relationship - this is what tracks actual method calls
@@ -245,21 +248,25 @@ impl ExpressionResolver {
                     symbol.name.to_string()
                 };
 
-                // Only create call relationship if the calling method definition exists
+                // Only create call relationship if the calling method definition exists and is a real method
                 // This prevents warnings about "Source definition ID not found"
                 if let Some(calling_definition) = self.scope_resolver.definition_map().get_definition(context.current_scope.as_str()) {
-                    let call_relationship = DefinitionCallRelationship {
-                        from_file_path: context.file_path.clone(),
-                        from_definition_fqn: context.current_scope.as_str().to_string(),
-                        from_definition_location: calling_definition.location.clone(),
-                        to_file_path: definition.location.file_path.clone(),
-                        to_definition_fqn: definition.fqn.clone(),
-                        to_definition_location: definition.location.clone(),
-                        call_location,
-                        call_name,
-                        relationship_type: RelationshipType::Calls, // Use Calls for actual method calls
-                    };
-                    resolved_call_relationships.push(call_relationship);
+                    // Additional validation: only create relationships for actual method definitions (instance and class methods)
+                    // Skip if the scope represents a method call or other non-definition construct
+                    if matches!(calling_definition.definition_type, DefinitionType::Ruby(RubyDefinitionType::Method | RubyDefinitionType::SingletonMethod)) {
+                        let call_relationship = DefinitionCallRelationship {
+                            from_file_path: context.file_path.clone(),
+                            from_definition_fqn: context.current_scope.as_str().to_string(),
+                            from_definition_location: calling_definition.location.clone(),
+                            to_file_path: definition.location.file_path.clone(),
+                            to_definition_fqn: definition.fqn.clone(),
+                            to_definition_location: definition.location.clone(),
+                            call_location,
+                            call_name,
+                            relationship_type: RelationshipType::Calls, // Use Calls for actual method calls
+                        };
+                        resolved_call_relationships.push(call_relationship);
+                    }
                 }
                 // If calling method doesn't exist, we skip creating the call relationship
                 // This is normal for calls from unrecognized scopes or framework code
