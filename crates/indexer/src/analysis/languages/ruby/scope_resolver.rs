@@ -1,0 +1,499 @@
+use super::type_map::{InferredType, ScopeId, TypeMap, VariableId};
+use crate::analysis::types::{DefinitionNode, FqnType};
+use parser_core::ruby::{
+    references::expressions::RubySymbolType,
+    types::{RubyDefinitionType, RubyFqn},
+};
+use rayon::prelude::*;
+use rustc_hash::FxHashMap;
+use smallvec::SmallVec;
+use std::sync::Arc;
+
+/// Optimized definition lookup map with inheritance chain support
+#[derive(Debug, Clone)]
+pub struct DefinitionMap {
+    /// Primary lookup: FQN -> Definition
+    definitions: FxHashMap<Arc<str>, Arc<DefinitionNode>>,
+    
+    /// Instance method lookup: Class FQN -> [Method Names]
+    instance_methods: FxHashMap<Arc<str>, SmallVec<[Arc<str>; 8]>>,
+    
+    /// Singleton method lookup: Class FQN -> [Method Names]  
+    singleton_methods: FxHashMap<Arc<str>, SmallVec<[Arc<str>; 8]>>,
+    
+    /// Inheritance chain: Class FQN -> Parent Class FQN
+    inheritance_chain: FxHashMap<Arc<str>, Arc<str>>,
+    
+    /// Module inclusions: Class FQN -> [Included Module FQNs]
+    included_modules: FxHashMap<Arc<str>, SmallVec<[Arc<str>; 4]>>,
+    
+    /// Constant lookup: Parent FQN -> [Constant Names]
+    constants: FxHashMap<Arc<str>, SmallVec<[Arc<str>; 4]>>,
+}
+
+impl DefinitionMap {
+    pub fn new(estimated_definitions: usize) -> Self {
+        // Pre-allocate based on typical Ruby project ratios
+        let classes_estimate = estimated_definitions / 10; // ~10% classes
+        let _methods_estimate = estimated_definitions * 7 / 10; // ~70% methods
+        
+        Self {
+            definitions: FxHashMap::with_capacity_and_hasher(estimated_definitions, Default::default()),
+            instance_methods: FxHashMap::with_capacity_and_hasher(classes_estimate, Default::default()),
+            singleton_methods: FxHashMap::with_capacity_and_hasher(classes_estimate, Default::default()),
+            inheritance_chain: FxHashMap::with_capacity_and_hasher(classes_estimate, Default::default()),
+            included_modules: FxHashMap::with_capacity_and_hasher(classes_estimate, Default::default()),
+            constants: FxHashMap::with_capacity_and_hasher(classes_estimate, Default::default()),
+        }
+    }
+    
+    /// Add a definition with optimized indexing
+    pub fn add_definition(&mut self, fqn: String, node: DefinitionNode, fqn_type: &FqnType) {
+        let fqn_arc: Arc<str> = fqn.into();
+        let node_arc = Arc::new(node);
+        
+        self.definitions.insert(fqn_arc.clone(), node_arc.clone());
+        
+        // Index by type for efficient lookups
+        if let FqnType::Ruby(ruby_fqn) = fqn_type {
+            match node_arc.definition_type {
+                crate::analysis::types::DefinitionType::Ruby(RubyDefinitionType::Method) => {
+                    self.index_method(ruby_fqn, &node_arc.name, false);
+                }
+                crate::analysis::types::DefinitionType::Ruby(RubyDefinitionType::SingletonMethod) => {
+                    self.index_method(ruby_fqn, &node_arc.name, true);
+                }
+                crate::analysis::types::DefinitionType::Ruby(RubyDefinitionType::Class) => {
+                    self.index_class(ruby_fqn);
+                }
+                _ => {} // Handle other types as needed
+            }
+        }
+    }
+    
+    /// Index a method for fast lookup
+    fn index_method(&mut self, ruby_fqn: &RubyFqn, method_name: &str, is_singleton: bool) {
+        if let Some(class_fqn) = self.get_class_fqn_from_method(ruby_fqn) {
+            let class_fqn_arc: Arc<str> = class_fqn.into();
+            let method_name_arc: Arc<str> = method_name.into();
+            
+            let methods_map = if is_singleton {
+                &mut self.singleton_methods
+            } else {
+                &mut self.instance_methods
+            };
+            
+            methods_map
+                .entry(class_fqn_arc)
+                .or_insert_with(SmallVec::new)
+                .push(method_name_arc);
+        }
+    }
+    
+    /// Index a class and its relationships
+    fn index_class(&mut self, ruby_fqn: &RubyFqn) {
+        // Extract parent class for inheritance tracking
+        if let Some(parent_fqn) = self.get_parent_class_fqn(ruby_fqn) {
+            let class_fqn: Arc<str> = self.ruby_fqn_to_string(ruby_fqn).into();
+            let parent_fqn_arc: Arc<str> = parent_fqn.into();
+            self.inheritance_chain.insert(class_fqn, parent_fqn_arc);
+        }
+    }
+    
+    /// Look up a definition by exact FQN
+    pub fn get_definition(&self, fqn: &str) -> Option<&Arc<DefinitionNode>> {
+        self.definitions.get(fqn)
+    }
+    
+    /// Find an instance method on a class following inheritance chain
+    pub fn find_instance_method(&self, class_fqn: &str, method_name: &str) -> Option<&Arc<DefinitionNode>> {
+        self.find_method_in_hierarchy(class_fqn, method_name, false)
+    }
+    
+    /// Find a singleton method on a class
+    pub fn find_singleton_method(&self, class_fqn: &str, method_name: &str) -> Option<&Arc<DefinitionNode>> {
+        self.find_method_in_hierarchy(class_fqn, method_name, true)
+    }
+    
+    /// Find method in inheritance hierarchy with optimized traversal
+    fn find_method_in_hierarchy(&self, class_fqn: &str, method_name: &str, is_singleton: bool) -> Option<&Arc<DefinitionNode>> {
+        let methods_map = if is_singleton {
+            &self.singleton_methods
+        } else {
+            &self.instance_methods
+        };
+        
+        let mut current_class = Some(class_fqn);
+        let mut visited = SmallVec::<[&str; 8]>::new(); // Prevent infinite loops
+        
+        while let Some(class) = current_class {
+            if visited.contains(&class) {
+                break; // Circular inheritance
+            }
+            visited.push(class);
+            
+            // Check current class
+            if let Some(methods) = methods_map.get(class) {
+                if methods.iter().any(|m| m.as_ref() == method_name) {
+                    let method_fqn = if is_singleton {
+                        format!("{}::{}", class, method_name)
+                    } else {
+                        format!("{}#{}", class, method_name)
+                    };
+                    return self.definitions.get(method_fqn.as_str());
+                }
+            }
+            
+            // Check included modules (modules come before parent class in Ruby)
+            if let Some(modules) = self.included_modules.get(class) {
+                for module_fqn in modules {
+                    if let Some(methods) = methods_map.get(module_fqn.as_ref()) {
+                        if methods.iter().any(|m| m.as_ref() == method_name) {
+                            let method_fqn = format!("{}#{}", module_fqn, method_name);
+                            if let Some(def) = self.definitions.get(method_fqn.as_str()) {
+                                return Some(def);
+                            }
+                        }
+                    }
+                }
+            }
+            
+            // Move to parent class
+            current_class = self.inheritance_chain.get(class).map(|s| s.as_ref());
+        }
+        
+        None
+    }
+    
+    /// Get all classes that have a specific method (for global search)
+    pub fn find_classes_with_method(&self, method_name: &str, is_singleton: bool) -> Vec<&str> {
+        let methods_map = if is_singleton {
+            &self.singleton_methods
+        } else {
+            &self.instance_methods
+        };
+        
+        methods_map
+            .par_iter() // Parallel iteration for large codebases
+            .filter_map(|(class_fqn, methods)| {
+                if methods.iter().any(|m| m.as_ref() == method_name) {
+                    Some(class_fqn.as_ref())
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+    
+    /// Batch lookup optimization for processing multiple references
+    pub fn batch_find_methods(&self, requests: &[(String, String, bool)]) -> Vec<Option<Arc<DefinitionNode>>> {
+        requests
+            .par_iter() // Parallel processing
+            .map(|(class_fqn, method_name, is_singleton)| {
+                self.find_method_in_hierarchy(class_fqn, method_name, *is_singleton)
+                    .cloned()
+            })
+            .collect()
+    }
+    
+    /// Get memory usage statistics
+    pub fn memory_stats(&self) -> DefinitionMapMemoryStats {
+        DefinitionMapMemoryStats {
+            definitions_count: self.definitions.len(),
+            instance_methods_count: self.instance_methods.len(),
+            singleton_methods_count: self.singleton_methods.len(),
+            inheritance_count: self.inheritance_chain.len(),
+            estimated_memory_bytes: self.estimate_memory_usage(),
+        }
+    }
+    
+    fn estimate_memory_usage(&self) -> usize {
+        // Rough estimate of memory usage
+        let definitions_size = self.definitions.len() * std::mem::size_of::<(Arc<str>, Arc<DefinitionNode>)>();
+        let methods_size = (self.instance_methods.len() + self.singleton_methods.len()) * 
+            std::mem::size_of::<(Arc<str>, SmallVec<[Arc<str>; 8]>)>();
+        let inheritance_size = self.inheritance_chain.len() * std::mem::size_of::<(Arc<str>, Arc<str>)>();
+        
+        definitions_size + methods_size + inheritance_size
+    }
+    
+    // Helper methods
+    fn get_class_fqn_from_method(&self, ruby_fqn: &RubyFqn) -> Option<String> {
+        if ruby_fqn.parts.len() >= 2 {
+            let class_parts: Vec<String> = ruby_fqn.parts[..ruby_fqn.parts.len() - 1]
+                .iter()
+                .map(|part| part.node_name.to_string())
+                .collect();
+            Some(class_parts.join("::"))
+        } else {
+            None
+        }
+    }
+    
+    fn get_parent_class_fqn(&self, ruby_fqn: &RubyFqn) -> Option<String> {
+        if ruby_fqn.parts.len() > 1 {
+            let parent_parts: Vec<String> = ruby_fqn.parts[..ruby_fqn.parts.len() - 1]
+                .iter()
+                .map(|part| part.node_name.to_string())
+                .collect();
+            Some(parent_parts.join("::"))
+        } else {
+            None
+        }
+    }
+    
+    fn ruby_fqn_to_string(&self, ruby_fqn: &RubyFqn) -> String {
+        ruby_fqn.parts
+            .iter()
+            .map(|part| part.node_name.as_str())
+            .collect::<Vec<_>>()
+            .join("::")
+    }
+}
+
+/// High-performance scope resolver following Ruby's method lookup rules
+pub struct ScopeResolver {
+    definition_map: DefinitionMap,
+    type_map: TypeMap,
+}
+
+impl ScopeResolver {
+    pub fn new(estimated_definitions: usize, estimated_scopes: usize) -> Self {
+        Self {
+            definition_map: DefinitionMap::new(estimated_definitions),
+            type_map: TypeMap::new(estimated_scopes),
+        }
+    }
+    
+    /// Add a definition to the resolver
+    pub fn add_definition(&mut self, fqn: String, node: DefinitionNode, fqn_type: &FqnType) {
+        self.definition_map.add_definition(fqn, node, fqn_type);
+    }
+    
+    /// Set a variable's type in a scope
+    pub fn set_variable_type(&mut self, scope: ScopeId, variable: VariableId, inferred_type: InferredType) {
+        self.type_map.insert(scope, variable, inferred_type);
+    }
+    
+    /// Resolve a symbol in a given context following Ruby's lookup rules
+    pub fn resolve_symbol(
+        &self,
+        symbol_name: &str,
+        symbol_type: &RubySymbolType,
+        current_scope: &ScopeId,
+        receiver_type: Option<&str>,
+    ) -> Option<&Arc<DefinitionNode>> {
+        match symbol_type {
+            RubySymbolType::Constant => {
+                self.resolve_constant(symbol_name, current_scope)
+            }
+            RubySymbolType::Identifier => {
+                self.resolve_identifier(symbol_name, current_scope, receiver_type)
+            }
+            RubySymbolType::MethodCall | RubySymbolType::SafeMethodCall => {
+                self.resolve_method_call(symbol_name, receiver_type)
+            }
+            RubySymbolType::InstanceVariable => {
+                self.resolve_instance_variable(symbol_name, current_scope)
+            }
+            RubySymbolType::ClassVariable => {
+                self.resolve_class_variable(symbol_name, current_scope)
+            }
+            RubySymbolType::GlobalVariable => {
+                self.resolve_global_variable(symbol_name)
+            }
+        }
+    }
+    
+    /// Resolve a constant following Ruby's constant lookup rules
+    fn resolve_constant(&self, constant_name: &str, _current_scope: &ScopeId) -> Option<&Arc<DefinitionNode>> {
+        // Direct lookup for now - can be enhanced with lexical scope traversal
+        self.definition_map.get_definition(constant_name)
+    }
+    
+    /// Resolve an identifier (local variable or method call)
+    fn resolve_identifier(&self, identifier: &str, scope: &ScopeId, receiver_type: Option<&str>) -> Option<&Arc<DefinitionNode>> {
+        // First check if it's a local variable with known type
+        let variable_id = VariableId::new(identifier.to_string());
+        if let Some(inferred_type) = self.type_map.lookup(scope, &variable_id) {
+            if let Some(type_name) = inferred_type.as_concrete() {
+                return self.definition_map.get_definition(type_name);
+            }
+        }
+        
+        // If not a variable, try as method call on implicit receiver
+        if let Some(receiver) = receiver_type {
+            self.resolve_method_call(identifier, Some(receiver))
+        } else {
+            // Try as method on current scope's class
+            self.resolve_method_on_current_scope(identifier, scope)
+        }
+    }
+    
+    /// Resolve a method call on a specific receiver type
+    fn resolve_method_call(&self, method_name: &str, receiver_type: Option<&str>) -> Option<&Arc<DefinitionNode>> {
+        if let Some(receiver) = receiver_type {
+            // Debug method lookup for User.send_welcome_email
+            if receiver == "User" && method_name == "send_welcome_email" {
+                println!("DEBUG: Looking for User#send_welcome_email");
+                let instance_result = self.definition_map.find_instance_method(receiver, method_name);
+                let singleton_result = self.definition_map.find_singleton_method(receiver, method_name);
+                println!("  Instance method result: {:?}", instance_result.map(|d| &d.fqn));
+                println!("  Singleton method result: {:?}", singleton_result.map(|d| &d.fqn));
+            }
+            
+            // Try instance method first, then singleton method
+            self.definition_map.find_instance_method(receiver, method_name)
+                .or_else(|| self.definition_map.find_singleton_method(receiver, method_name))
+        } else {
+            None
+        }
+    }
+    
+    /// Resolve method on current scope (implicit self)
+    fn resolve_method_on_current_scope(&self, method_name: &str, scope: &ScopeId) -> Option<&Arc<DefinitionNode>> {
+        // Extract class name from scope FQN
+        let scope_str = scope.as_str();
+        if let Some(class_end) = scope_str.find('#') {
+            let class_name = &scope_str[..class_end];
+            self.definition_map.find_instance_method(class_name, method_name)
+        } else {
+            // Scope is a class itself
+            self.definition_map.find_singleton_method(scope_str, method_name)
+        }
+    }
+    
+    /// Resolve instance variable (simplified - would need class context)
+    fn resolve_instance_variable(&self, _var_name: &str, _scope: &ScopeId) -> Option<&Arc<DefinitionNode>> {
+        // Instance variables don't have explicit definitions in most cases
+        None
+    }
+    
+    /// Resolve class variable (simplified)
+    fn resolve_class_variable(&self, _var_name: &str, _scope: &ScopeId) -> Option<&Arc<DefinitionNode>> {
+        // Class variables don't have explicit definitions in most cases
+        None
+    }
+    
+    /// Resolve global variable (simplified)
+    fn resolve_global_variable(&self, _var_name: &str) -> Option<&Arc<DefinitionNode>> {
+        // Global variables rarely have explicit definitions
+        None
+    }
+    
+    /// Get the type map for external access
+    pub fn type_map(&self) -> &TypeMap {
+        &self.type_map
+    }
+    
+    /// Get the type map for external mutation
+    pub fn type_map_mut(&mut self) -> &mut TypeMap {
+        &mut self.type_map
+    }
+    
+    /// Get the definition map for external access
+    pub fn definition_map(&self) -> &DefinitionMap {
+        &self.definition_map
+    }
+    
+    /// Infer return type of a method call (heuristic-based)
+    pub fn infer_return_type(&self, method_name: &str, receiver_type: &str) -> InferredType {
+        match method_name {
+            "new" => InferredType::new_concrete(receiver_type.to_string()),
+            "first" | "last" | "find" | "find_by" => {
+                // ActiveRecord-style methods that return instance of the class
+                InferredType::new_concrete(receiver_type.to_string())
+            }
+            "all" | "where" => {
+                // Methods that return collections - could be enhanced
+                InferredType::new_concrete(format!("Array<{}>", receiver_type))
+            }
+            _ => {
+                // Unknown return type - could be enhanced with YARD parsing
+                InferredType::Unknown
+            }
+        }
+    }
+    
+    /// Clear all data to free memory
+    pub fn clear(&mut self) {
+        self.type_map.clear();
+        // Note: DefinitionMap doesn't have clear() - it's meant to be persistent
+    }
+}
+
+/// Memory usage statistics for monitoring
+#[derive(Debug)]
+pub struct DefinitionMapMemoryStats {
+    pub definitions_count: usize,
+    pub instance_methods_count: usize,
+    pub singleton_methods_count: usize,
+    pub inheritance_count: usize,
+    pub estimated_memory_bytes: usize,
+}
+
+impl DefinitionMapMemoryStats {
+    pub fn memory_usage_mb(&self) -> f64 {
+        self.estimated_memory_bytes as f64 / (1024.0 * 1024.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::analysis::types::{DefinitionLocation, DefinitionType};
+
+    #[test]
+    fn test_definition_map_method_lookup() {
+        let mut def_map = DefinitionMap::new(100);
+        
+        // Create a test definition
+        let node = DefinitionNode::new(
+            "User#save".to_string(),
+            "save".to_string(),
+            DefinitionType::Ruby(RubyDefinitionType::Method),
+            DefinitionLocation {
+                file_path: "user.rb".to_string(),
+                start_byte: 0,
+                end_byte: 10,
+                start_line: 1,
+                end_line: 1,
+                start_col: 0,
+                end_col: 10,
+            },
+        );
+        
+        // Create a mock RubyFqn
+        let ruby_fqn = RubyFqn {
+            parts: std::sync::Arc::new(smallvec::SmallVec::from_vec(vec![
+                parser_core::ruby::types::RubyFqnPart {
+                    node_name: "User".to_string(),
+                    node_type: parser_core::ruby::types::RubyFqnPartType::Class,
+                    metadata: Default::default(),
+                    range: parser_core::utils::Range::new(
+                        parser_core::utils::Position { line: 1, column: 0 },
+                        parser_core::utils::Position { line: 1, column: 4 },
+                        (0, 4),
+                    ),
+                },
+                parser_core::ruby::types::RubyFqnPart {
+                    node_name: "save".to_string(),
+                    node_type: parser_core::ruby::types::RubyFqnPartType::Method,
+                    metadata: Default::default(),
+                    range: parser_core::utils::Range::new(
+                        parser_core::utils::Position { line: 2, column: 0 },
+                        parser_core::utils::Position { line: 2, column: 4 },
+                        (20, 24),
+                    ),
+                },
+            ])),
+        };
+        
+        def_map.add_definition("User#save".to_string(), node, &FqnType::Ruby(ruby_fqn));
+        
+        // Test lookup
+        let result = def_map.find_instance_method("User", "save");
+        assert!(result.is_some());
+        assert_eq!(result.unwrap().name, "save");
+    }
+}
