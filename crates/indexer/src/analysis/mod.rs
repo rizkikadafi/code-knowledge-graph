@@ -10,6 +10,7 @@ use crate::analysis::types::{
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
 use parser_core::parser::SupportedLanguage;
+use parser_core::utils::Range;
 use std::{
     collections::{HashMap, HashSet},
     time::{Duration, Instant},
@@ -91,6 +92,7 @@ impl AnalysisService {
         let results_by_language = self.group_results_by_language(file_results);
         for (language, results) in results_by_language {
             let mut definition_map = HashMap::new(); // (fqn_str, file_path) -> (node, fqn)
+            let mut definition_range_map = HashMap::new(); // (range) -> (node, fqn)
             let mut imported_symbol_map = HashMap::new(); // (fqn_str, file_path) -> [node, ...]
 
             for file_result in results {
@@ -105,7 +107,9 @@ impl AnalysisService {
                 self.extract_language_entities(
                     file_result,
                     &mut definition_map,
+                    &mut definition_range_map,
                     &mut imported_symbol_map,
+                    &mut definition_relationships,
                     &mut file_definition_relationships,
                     &mut file_imported_symbol_relationships,
                 );
@@ -213,7 +217,9 @@ impl AnalysisService {
         &self,
         file_result: &FileProcessingResult,
         definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
+        definition_range_map: &mut HashMap<Range, (DefinitionNode, FqnType)>,
         imported_symbol_map: &mut HashMap<(String, String), Vec<ImportedSymbolNode>>,
+        definition_relationships: &mut Vec<DefinitionRelationship>,
         file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
         file_imported_symbol_relationships: &mut Vec<FileImportedSymbolRelationship>,
     ) {
@@ -276,6 +282,7 @@ impl AnalysisService {
                     file_result,
                     &relative_path,
                     definition_map,
+                    definition_range_map,
                     file_definition_relationships,
                 );
                 self.typescript_analyzer.process_imports(
@@ -283,6 +290,11 @@ impl AnalysisService {
                     &relative_path,
                     imported_symbol_map,
                     file_imported_symbol_relationships,
+                );
+                self.typescript_analyzer.process_references(
+                    file_result,
+                    definition_range_map,
+                    definition_relationships,
                 );
             }
             _ => {}
