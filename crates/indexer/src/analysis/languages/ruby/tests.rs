@@ -14,6 +14,7 @@ use gitalisk_core::repository::testing::local::LocalGitRepository;
 
 use std::fs;
 use tempfile::TempDir;
+use tracing_test::traced_test;
 
 /// Initialize a local git repository with Ruby reference test fixtures
 fn init_ruby_references_repository() -> LocalGitRepository {
@@ -123,6 +124,7 @@ async fn setup_ruby_reference_pipeline(database: &Arc<KuzuDatabase>) -> RubyRefe
     }
 }
 
+#[traced_test]
 #[tokio::test]
 async fn test_debug_ruby_parsing() {
     // Initialize basic logging for debugging
@@ -206,6 +208,7 @@ async fn test_debug_ruby_parsing() {
     }
 }
 
+#[traced_test]
 #[tokio::test]
 async fn test_notification_service_call_resolution() {
     let database = Arc::new(KuzuDatabase::new());
@@ -273,6 +276,7 @@ async fn test_notification_service_call_resolution() {
     println!("✅ Found {} callers for NotificationService::notify: {:?}", notify_callers.len(), notify_callers);
 }
 
+#[traced_test]
 #[tokio::test]
 async fn test_send_welcome_email_resolution() {
     let database = Arc::new(KuzuDatabase::new());
@@ -317,6 +321,7 @@ async fn test_send_welcome_email_resolution() {
     );
 }
 
+#[traced_test]
 #[tokio::test]
 async fn test_static_method_call_resolution() {
     let database = Arc::new(KuzuDatabase::new());
@@ -360,6 +365,7 @@ async fn test_static_method_call_resolution() {
     );
 }
 
+#[traced_test]
 #[tokio::test]
 async fn test_chained_method_call_resolution() {
     let database = Arc::new(KuzuDatabase::new());
@@ -422,6 +428,7 @@ async fn test_chained_method_call_resolution() {
     );
 }
 
+#[traced_test]
 #[tokio::test]
 async fn test_cross_file_reference_resolution() {
     let database = Arc::new(KuzuDatabase::new());
@@ -479,6 +486,7 @@ async fn test_cross_file_reference_resolution() {
     );
 }
 
+#[traced_test]
 #[tokio::test]
 async fn test_comprehensive_call_relationships() {
     let database = Arc::new(KuzuDatabase::new());
@@ -560,6 +568,7 @@ async fn test_comprehensive_call_relationships() {
     println!("✅ Comprehensive call relationship verification completed");
 }
 
+#[traced_test]
 #[tokio::test]
 async fn test_service_method_call_patterns() {
     let database = Arc::new(KuzuDatabase::new());
@@ -617,6 +626,7 @@ async fn test_service_method_call_patterns() {
     );
 }
 
+#[traced_test]
 #[tokio::test]
 async fn test_controller_action_call_resolution() {
     let database = Arc::new(KuzuDatabase::new());
@@ -692,6 +702,7 @@ async fn test_controller_action_call_resolution() {
     // TODO: Could be enhanced with better return type inference or explicit type annotations
 }
 
+#[traced_test]
 #[tokio::test]
 async fn test_ruby_reference_resolution_performance() {
     let database = Arc::new(KuzuDatabase::new());

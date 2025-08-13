@@ -223,16 +223,20 @@ impl ExpressionResolver {
                     end_col: symbol.range.end.column as i32,
                 };
 
-                let relationship = DefinitionRelationship {
-                    from_file_path: context.file_path.clone(),
-                    to_file_path: definition.location.file_path.clone(),
-                    from_definition_fqn: context.current_scope.as_str().to_string(),
-                    to_definition_fqn: definition.fqn.clone(),
-                    from_location: call_location.clone(),
-                    to_location: definition.location.clone(),
-                    relationship_type: self.determine_relationship_type(&symbol.symbol_type),
-                };
-                resolved_relationships.push(relationship);
+                // Only create definition relationships if the calling scope is a valid definition  
+                // This prevents warnings about "Source definition ID not found"
+                if let Some(_calling_definition) = self.scope_resolver.definition_map().get_definition(context.current_scope.as_str()) {
+                    let relationship = DefinitionRelationship {
+                        from_file_path: context.file_path.clone(),
+                        to_file_path: definition.location.file_path.clone(),
+                        from_definition_fqn: context.current_scope.as_str().to_string(),
+                        to_definition_fqn: definition.fqn.clone(),
+                        from_location: call_location.clone(),
+                        to_location: definition.location.clone(),
+                        relationship_type: self.determine_relationship_type(&symbol.symbol_type),
+                    };
+                    resolved_relationships.push(relationship);
+                }
 
                 // Create call relationship - this is what tracks actual method calls
                 let call_name = if let Some(ref receiver_type) = current_type {
@@ -241,26 +245,24 @@ impl ExpressionResolver {
                     symbol.name.to_string()
                 };
 
-                // Get the actual definition location for the calling method
-                let from_definition_location = if let Some(calling_definition) = self.scope_resolver.definition_map().get_definition(context.current_scope.as_str()) {
-                    calling_definition.location.clone()
-                } else {
-                    // Fallback: use call location if we can't find the calling method definition
-                    call_location.clone()
-                };
-
-                let call_relationship = DefinitionCallRelationship {
-                    from_file_path: context.file_path.clone(),
-                    from_definition_fqn: context.current_scope.as_str().to_string(),
-                    from_definition_location, // Location of the method that contains this call
-                    to_file_path: definition.location.file_path.clone(),
-                    to_definition_fqn: definition.fqn.clone(),
-                    to_definition_location: definition.location.clone(),
-                    call_location,
-                    call_name,
-                    relationship_type: RelationshipType::Calls, // Use Calls for actual method calls
-                };
-                resolved_call_relationships.push(call_relationship);
+                // Only create call relationship if the calling method definition exists
+                // This prevents warnings about "Source definition ID not found"
+                if let Some(calling_definition) = self.scope_resolver.definition_map().get_definition(context.current_scope.as_str()) {
+                    let call_relationship = DefinitionCallRelationship {
+                        from_file_path: context.file_path.clone(),
+                        from_definition_fqn: context.current_scope.as_str().to_string(),
+                        from_definition_location: calling_definition.location.clone(),
+                        to_file_path: definition.location.file_path.clone(),
+                        to_definition_fqn: definition.fqn.clone(),
+                        to_definition_location: definition.location.clone(),
+                        call_location,
+                        call_name,
+                        relationship_type: RelationshipType::Calls, // Use Calls for actual method calls
+                    };
+                    resolved_call_relationships.push(call_relationship);
+                }
+                // If calling method doesn't exist, we skip creating the call relationship
+                // This is normal for calls from unrecognized scopes or framework code
                 
                 self.stats.successful_resolutions += 1;
             } else {
