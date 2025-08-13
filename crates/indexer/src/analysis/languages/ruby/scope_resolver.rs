@@ -432,10 +432,10 @@ impl ScopeResolver {
     /// with proper type annotation parsing (YARD docs, RBI files, etc.).
     pub fn infer_return_type(&self, method_name: &str, receiver_type: &str) -> InferredType {
         match method_name {
-            // Constructor methods always return instance of the class - this is the only case we can be certain about
+            // Only handle the most basic case where we can be 100% certain
             "new" => InferredType::new_concrete(receiver_type.to_string()),
             
-            // For all other cases, we don't make assumptions
+            // For all other cases, we don't make assumptions and accept the limitation
             // TODO: This could be enhanced with:
             // - YARD documentation parsing (@return annotations)
             // - RBI file type signatures (for Sorbet)

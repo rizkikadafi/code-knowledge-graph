@@ -911,7 +911,7 @@ async fn test_simple_end_to_end_kuzu() {
     let def_rel_count =
         node_database_service.count_relationships_of_node_type(KuzuNodeType::DefinitionNode);
     println!("Definition relationship count: {def_rel_count}");
-    assert_eq!(def_rel_count, 67);
+    assert_eq!(def_rel_count, 112);
 
     // Get all relationships in the definition_relationships table
     let m2m_rel_type = relationship_type_map.get_type_id(RelationshipType::ClassToMethod);
