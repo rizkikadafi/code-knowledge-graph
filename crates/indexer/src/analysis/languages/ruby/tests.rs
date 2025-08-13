@@ -69,7 +69,7 @@ async fn setup_ruby_reference_pipeline(database: &Arc<KuzuDatabase>) -> RubyRefe
     let output_path = output_dir.to_str().unwrap();
     let database_path: String = local_repo
         .workspace_path
-        .join("db.kuzu")
+        .join("database.kz")
         .to_str()
         .unwrap()
         .to_string();
