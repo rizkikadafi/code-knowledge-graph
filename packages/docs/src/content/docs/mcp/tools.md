@@ -10,6 +10,7 @@ sidebar:
 List the imports and definitions for a one or multiple code files.
 
 Input:
+
 - `project_absolute_path` (string): The absolute path to an indexed project.
 - `files` (string[]): One or more file absolute path to search accross the code base.
 
@@ -20,6 +21,7 @@ Output: An array of file entries containing all their definitions and imports.
 Search for specific terms accross the indexed content and get contextual results.
 
 Input:
+
 - `project_absolute_path` (string): The absolute path to an indexed project.
 - `search_terms` (string[]): One or more terms to search accross the code base.
 - `limit` (int, optional) (default: 50): The maximum amount of results to include in the response.
