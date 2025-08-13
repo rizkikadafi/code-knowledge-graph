@@ -6,7 +6,8 @@ sidebar:
 ---
 
 GitLab Knowledge Graph integrates with GitLab Duo on JetBrains and VSCode editors. For projects
-with Agentic Chat enabled, gkg exposes its tools over MCP.
+with [Agentic Chat](https://docs.gitlab.com/user/gitlab_duo_chat/agentic_chat/) enabled,
+gkg exposes its tools over the [MCP](https://modelcontextprotocol.io/).
 
 ### Extension download
 
@@ -27,11 +28,14 @@ If you built gkg from source or downloaded it manually, add its location to your
 
 ### IDE setup
 
-❗ In the GitLab extension settings, enable **"Skip integrity checks"**. This is temporary and will be removed in a future release.
+❗ In the GitLab extension settings, enable **"Skip integrity checks"**. This is temporary and will be removed in future releases.
 
 Restart your IDE.
 
-You should see a new "Knowledge Graph" panel in your IDE.
+You should see a new "Knowledge Graph" panel in your IDE. If you don't:
+
+- In JetBrains go to **View -> Tool Windows -> Knowledge Graph**
+- In VS Code press `Cmd + Shift + P` to open command palette and search for **Show Gitlab Knowledge Graph**
 
 ### Troubleshooting
 

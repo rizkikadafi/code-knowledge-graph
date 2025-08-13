@@ -128,6 +128,10 @@ export default defineConfig({
           autogenerate: { directory: "getting-started" },
         },
         {
+          label: "Languages",
+          autogenerate: { directory: "languages" },
+        },
+        {
           label: "CLI Reference",
           autogenerate: { directory: "cli" },
         },

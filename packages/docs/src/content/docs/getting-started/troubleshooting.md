@@ -17,7 +17,7 @@ Additionally, a server started with `gkg server start` writes all logs to stderr
 
 ### Data reset
 
-A data reset may be required after installing a different version of `gkg`. Remove the `.gkg` folder and let Knowledge Graph rebuild its index.
+A data reset may be required after installing a different version of `gkg`. Remove the `.gkg` folder and let Knowledge Graph rebuild its index. For platform-specific location see [Storage](#storage).
 
 ## Common problems
 
@@ -30,7 +30,7 @@ git -v
 git status
 ```
 
-Verify your workspace contains files in a [supported language](/architecture/language-support).
+Verify your workspace contains files in a [supported language](/languages/overview).
 
 For IDE-specific integrations, see [IDE integration](/getting-started/ide-integration).
 
@@ -65,4 +65,5 @@ rm ~/.gkg/gkg.lock
 
 ## Report issues
 
-Report bugs on the [Knowledge Graph issue tracker](https://gitlab.com/gitlab-org/rust/knowledge-graph/-/issues).
+Report bugs on the [Knowledge Graph issue tracker](https://gitlab.com/gitlab-org/rust/knowledge-graph/-/issues),
+please use our [Bug Report](https://gitlab.com/gitlab-org/rust/knowledge-graph/-/issues/new?description_template=Bug_report) template.

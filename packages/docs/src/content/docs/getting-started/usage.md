@@ -1,5 +1,5 @@
 ---
-title: Start Using
+title: Usage
 description: Get up and running with GitLab Knowledge Graph in minutes
 sidebar:
   order: 3
