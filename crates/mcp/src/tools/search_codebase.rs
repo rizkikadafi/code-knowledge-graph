@@ -3,9 +3,9 @@ use std::{borrow::Cow, sync::Arc};
 use database::querying::QueryLibrary;
 use rmcp::model::{CallToolResult, Content, ErrorCode, JsonObject, Tool};
 use serde_json::{Map, Value};
-use std::path::PathBuf;
 
 use crate::tools::types::KnowledgeGraphTool;
+use workspace_manager::WorkspaceManager;
 
 const SEARCH_CODEBASE_TOOL_NAME: &str = "search_codebase";
 const SEARCH_CODEBASE_TOOL_DESCRIPTION: &str = "Searches for specific text, functions, variables, or code across all files in the codebase. \
@@ -14,11 +14,18 @@ Use this to locate specific implementations, track dependencies, find usage exam
 
 pub struct SearchCodebaseTool {
     pub query_service: Arc<dyn database::querying::QueryingService>,
+    pub workspace_manager: Arc<WorkspaceManager>,
 }
 
 impl SearchCodebaseTool {
-    pub fn new(query_service: Arc<dyn database::querying::QueryingService>) -> Self {
-        Self { query_service }
+    pub fn new(
+        query_service: Arc<dyn database::querying::QueryingService>,
+        workspace_manager: Arc<WorkspaceManager>,
+    ) -> Self {
+        Self {
+            query_service,
+            workspace_manager,
+        }
     }
 }
 
@@ -109,11 +116,24 @@ impl KnowledgeGraphTool for SearchCodebaseTool {
                 None,
             ));
         }
+        let project_absolute_path = project_absolute_path.unwrap();
+
+        let database_path = self
+            .workspace_manager
+            .get_project_for_path(project_absolute_path)
+            .map(|p| p.database_path);
+        if database_path.is_none() {
+            return Err(rmcp::ErrorData::new(
+                ErrorCode::INVALID_REQUEST,
+                "Project not found in workspace manager".to_string(),
+                None,
+            ));
+        }
+        let database_path = database_path.unwrap();
 
         let limit = params.get("limit").and_then(|v| v.as_u64()).unwrap_or(50);
 
         let search_terms = search_terms.unwrap();
-        let project_absolute_path = project_absolute_path.unwrap();
         let mut results = Vec::new();
 
         for search_term in search_terms {
@@ -132,11 +152,7 @@ impl KnowledgeGraphTool for SearchCodebaseTool {
 
             let mut query_result = self
                 .query_service
-                .execute_query(
-                    PathBuf::from(project_absolute_path),
-                    query.query,
-                    query_params,
-                )
+                .execute_query(database_path.clone(), query.query, query_params)
                 .map_err(|e| {
                     rmcp::ErrorData::new(
                         ErrorCode::INVALID_REQUEST,
@@ -170,6 +186,29 @@ mod tests {
     use super::*;
     use database::testing::MockQueryingService;
     use std::sync::Arc;
+    use tempfile::TempDir;
+    use testing::repository::TestRepository;
+
+    fn create_test_workspace_manager() -> (Arc<WorkspaceManager>, String) {
+        let temp_workspace_dir = TempDir::new().unwrap();
+        let workspace_path = temp_workspace_dir.path().join("test_workspace");
+        std::fs::create_dir_all(&workspace_path).unwrap();
+
+        let test_project_path = workspace_path.join("test_project");
+        TestRepository::new(&test_project_path, Some("test-repo"));
+
+        let temp_data_dir = TempDir::new().unwrap();
+        let manager = Arc::new(
+            WorkspaceManager::new_with_directory(temp_data_dir.path().to_path_buf()).unwrap(),
+        );
+
+        manager.register_workspace_folder(&workspace_path).unwrap();
+
+        let projects = manager.list_all_projects();
+        let project_path = projects[0].project_path.clone();
+
+        (manager, project_path)
+    }
 
     #[test]
     fn test_search_codebase_with_multiple_search_terms() {
@@ -237,12 +276,13 @@ mod tests {
             .with_return_data(column_names.clone(), search_results_2)
             .with_return_data(column_names, search_results_1);
 
-        let tool = SearchCodebaseTool::new(Arc::new(mock_query_service));
+        let (workspace_manager, project_path) = create_test_workspace_manager();
+        let tool = SearchCodebaseTool::new(Arc::new(mock_query_service), workspace_manager);
 
         let mut params = JsonObject::new();
         params.insert(
             "project_absolute_path".to_string(),
-            Value::String("/test/project".to_string()),
+            Value::String(project_path),
         );
         params.insert(
             "search_terms".to_string(),
@@ -345,12 +385,13 @@ mod tests {
         let mock_query_service =
             MockQueryingService::new().with_return_data(column_names, search_results);
 
-        let tool = SearchCodebaseTool::new(Arc::new(mock_query_service));
+        let (workspace_manager, project_path) = create_test_workspace_manager();
+        let tool = SearchCodebaseTool::new(Arc::new(mock_query_service), workspace_manager);
 
         let mut params = JsonObject::new();
         params.insert(
             "project_absolute_path".to_string(),
-            Value::String("/test/project".to_string()),
+            Value::String(project_path),
         );
         params.insert(
             "search_terms".to_string(),
@@ -384,12 +425,13 @@ mod tests {
     #[test]
     fn test_search_codebase_with_no_search_terms() {
         let mock_query_service = MockQueryingService::new();
-        let tool = SearchCodebaseTool::new(Arc::new(mock_query_service));
+        let (workspace_manager, project_path) = create_test_workspace_manager();
+        let tool = SearchCodebaseTool::new(Arc::new(mock_query_service), workspace_manager);
 
         let mut params = JsonObject::new();
         params.insert(
             "project_absolute_path".to_string(),
-            Value::String("/test/project".to_string()),
+            Value::String(project_path),
         );
         params.insert("search_terms".to_string(), Value::Array(vec![]));
 
@@ -487,12 +529,13 @@ mod tests {
             .with_return_data(column_names.clone(), search_results_2)
             .with_return_data(column_names, search_results_1);
 
-        let tool = SearchCodebaseTool::new(Arc::new(mock_query_service));
+        let (workspace_manager, project_path) = create_test_workspace_manager();
+        let tool = SearchCodebaseTool::new(Arc::new(mock_query_service), workspace_manager);
 
         let mut params = JsonObject::new();
         params.insert(
             "project_absolute_path".to_string(),
-            Value::String("/test/project".to_string()),
+            Value::String(project_path),
         );
         params.insert(
             "search_terms".to_string(),

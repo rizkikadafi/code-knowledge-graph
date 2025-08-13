@@ -4,6 +4,7 @@ use database::querying::{QueryLibrary, QueryingService};
 use rmcp::model::{CallToolResult, Content, ErrorCode, JsonObject, Tool};
 use serde_json::{Map, Value};
 use std::path::PathBuf;
+use workspace_manager::WorkspaceManager;
 
 use crate::tools::types::KnowledgeGraphTool;
 
@@ -14,16 +15,23 @@ Essential for understanding file organization, dependencies, and codebase archit
 
 pub struct AnalyzeCodeFileTool {
     pub query_service: Arc<dyn QueryingService>,
+    pub workspace_manager: Arc<WorkspaceManager>,
 }
 
 impl AnalyzeCodeFileTool {
-    pub fn new(query_service: Arc<dyn QueryingService>) -> Self {
-        Self { query_service }
+    pub fn new(
+        query_service: Arc<dyn QueryingService>,
+        workspace_manager: Arc<WorkspaceManager>,
+    ) -> Self {
+        Self {
+            query_service,
+            workspace_manager,
+        }
     }
 
     fn get_definitions(
         &self,
-        project_absolute_path: &str,
+        database_path: PathBuf,
         file_path: &str,
         limit: u64,
     ) -> Result<Value, rmcp::ErrorData> {
@@ -37,11 +45,7 @@ impl AnalyzeCodeFileTool {
 
         let mut def_result = self
             .query_service
-            .execute_query(
-                PathBuf::from(project_absolute_path),
-                def_query.query,
-                def_params,
-            )
+            .execute_query(database_path, def_query.query, def_params)
             .map_err(|e| {
                 rmcp::ErrorData::new(
                     ErrorCode::INVALID_REQUEST,
@@ -61,7 +65,7 @@ impl AnalyzeCodeFileTool {
 
     fn get_imports(
         &self,
-        project_absolute_path: &str,
+        database_path: PathBuf,
         file_path: &str,
         limit: u64,
     ) -> Result<Value, rmcp::ErrorData> {
@@ -75,11 +79,7 @@ impl AnalyzeCodeFileTool {
 
         let mut imp_result = self
             .query_service
-            .execute_query(
-                PathBuf::from(project_absolute_path),
-                imp_query.query,
-                imp_params,
-            )
+            .execute_query(database_path, imp_query.query, imp_params)
             .map_err(|e| {
                 rmcp::ErrorData::new(
                     ErrorCode::INVALID_REQUEST,
@@ -97,51 +97,77 @@ impl AnalyzeCodeFileTool {
         })
     }
 
-    fn create_repomap_string(
-        &self,
-        file_path: &str,
-        definitions: &Value,
-        imports: &Value,
-    ) -> String {
-        let mut repomap_string = format!("FILE: {}\n", file_path);
-
-        if let Some(defs) = definitions.as_array()
-            && !defs.is_empty()
-        {
-            repomap_string.push_str("\nDEFINITIONS:\n");
-            for def in defs {
-                let name = def.get("name").and_then(|v| v.as_str()).unwrap_or("");
-                let fqn = def.get("fqn").and_then(|v| v.as_str()).unwrap_or("");
-                let def_type = def
-                    .get("definition_type")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("UNKNOWN");
-
-                repomap_string.push_str(&format!("- {} {}: {}\n", def_type, name, fqn));
-            }
-        }
-
-        if let Some(imps) = imports.as_array()
-            && !imps.is_empty()
-        {
-            repomap_string.push_str("\nIMPORTS:\n");
+    fn create_repomap_json(&self, definitions: &Value, imports: &Value) -> Value {
+        // Map imports to only include the fields used previously plus location
+        let mapped_imports = if let Some(imps) = imports.as_array() {
+            let mut result = Vec::with_capacity(imps.len());
             for imp in imps {
-                let name = imp.get("name").and_then(|v| v.as_str()).unwrap_or("");
-                let path = imp
-                    .get("import_path")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("");
-                let alias = imp.get("alias").and_then(|v| v.as_str()).unwrap_or("");
+                if let Some(obj) = imp.as_object() {
+                    let name = obj.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                    let import_path = obj
+                        .get("import_path")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("");
+                    let alias = obj.get("alias").and_then(|v| v.as_str()).unwrap_or("");
+                    let line = obj.get("line_number").and_then(|v| v.as_u64()).unwrap_or(0);
 
-                if alias.is_empty() {
-                    repomap_string.push_str(&format!("- {} from {}\n", name, path));
-                } else {
-                    repomap_string.push_str(&format!("- {} as {} from {}\n", name, alias, path));
+                    let mut mapped = JsonObject::new();
+                    mapped.insert("name".to_string(), Value::String(name.to_string()));
+                    mapped.insert(
+                        "import_path".to_string(),
+                        Value::String(import_path.to_string()),
+                    );
+                    mapped.insert("alias".to_string(), Value::String(alias.to_string()));
+
+                    let mut location = JsonObject::new();
+                    location.insert("line".to_string(), Value::Number(line.into()));
+                    mapped.insert("location".to_string(), Value::Object(location));
+
+                    result.push(Value::Object(mapped));
                 }
             }
-        }
+            Value::Array(result)
+        } else {
+            Value::Array(vec![])
+        };
 
-        repomap_string
+        // Map definitions to only include the fields used previously plus location
+        let mapped_definitions = if let Some(defs) = definitions.as_array() {
+            let mut result = Vec::with_capacity(defs.len());
+            for def in defs {
+                if let Some(obj) = def.as_object() {
+                    let name = obj.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                    let fqn = obj.get("fqn").and_then(|v| v.as_str()).unwrap_or("");
+                    let definition_type = obj
+                        .get("definition_type")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("UNKNOWN");
+                    let line = obj.get("line_number").and_then(|v| v.as_u64()).unwrap_or(0);
+
+                    let mut mapped = JsonObject::new();
+                    mapped.insert("name".to_string(), Value::String(name.to_string()));
+                    mapped.insert("fqn".to_string(), Value::String(fqn.to_string()));
+                    mapped.insert(
+                        "definition_type".to_string(),
+                        Value::String(definition_type.to_string()),
+                    );
+
+                    let mut location = JsonObject::new();
+                    location.insert("line".to_string(), Value::Number(line.into()));
+                    mapped.insert("location".to_string(), Value::Object(location));
+
+                    result.push(Value::Object(mapped));
+                }
+            }
+            Value::Array(result)
+        } else {
+            Value::Array(vec![])
+        };
+
+        let mut repomap_obj = JsonObject::new();
+        repomap_obj.insert("imports".to_string(), mapped_imports);
+        repomap_obj.insert("definitions".to_string(), mapped_definitions);
+        Value::Object(repomap_obj)
     }
 }
 
@@ -206,6 +232,19 @@ impl KnowledgeGraphTool for AnalyzeCodeFileTool {
         }
         let project_absolute_path = project_absolute_path.unwrap();
 
+        let database_path = self
+            .workspace_manager
+            .get_project_for_path(project_absolute_path)
+            .map(|p| p.database_path);
+        if database_path.is_none() {
+            return Err(rmcp::ErrorData::new(
+                ErrorCode::INVALID_REQUEST,
+                "Project not found in workspace manager".to_string(),
+                None,
+            ));
+        }
+        let database_path = database_path.unwrap();
+
         let files = params.get("files").and_then(|v| v.as_array());
         if files.is_none() {
             return Err(rmcp::ErrorData::new(
@@ -221,21 +260,19 @@ impl KnowledgeGraphTool for AnalyzeCodeFileTool {
 
         for file_path_val in files {
             if let Some(file_path) = file_path_val.as_str() {
-                let definitions = self.get_definitions(project_absolute_path, file_path, limit)?;
-                let imports = self.get_imports(project_absolute_path, file_path, limit)?;
+                let definitions = self.get_definitions(database_path.clone(), file_path, limit)?;
+                let imports = self.get_imports(database_path.clone(), file_path, limit)?;
 
-                let repomap_string = self.create_repomap_string(file_path, &definitions, &imports);
+                let repomap_json = self.create_repomap_json(&definitions, &imports);
 
                 let mut file_result = JsonObject::new();
                 file_result.insert("file".to_string(), Value::String(file_path.to_string()));
-                file_result.insert("repomap".to_string(), Value::String(repomap_string));
-                results.push(Value::Object(file_result));
+                file_result.insert("repomap".to_string(), repomap_json);
+                results.push(Content::json(file_result).unwrap());
             }
         }
 
-        Ok(CallToolResult::success(vec![
-            Content::json(Value::Array(results)).unwrap(),
-        ]))
+        Ok(CallToolResult::success(results))
     }
 }
 
@@ -244,6 +281,29 @@ mod tests {
     use super::*;
     use database::testing::MockQueryingService;
     use std::sync::Arc;
+    use tempfile::TempDir;
+    use testing::repository::TestRepository;
+
+    fn create_test_workspace_manager() -> (Arc<WorkspaceManager>, String) {
+        let temp_workspace_dir = TempDir::new().unwrap();
+        let workspace_path = temp_workspace_dir.path().join("test_workspace");
+        std::fs::create_dir_all(&workspace_path).unwrap();
+
+        let test_project_path = workspace_path.join("test_project");
+        TestRepository::new(&test_project_path, Some("test-repo"));
+
+        let temp_data_dir = TempDir::new().unwrap();
+        let manager = Arc::new(
+            WorkspaceManager::new_with_directory(temp_data_dir.path().to_path_buf()).unwrap(),
+        );
+
+        manager.register_workspace_folder(&workspace_path).unwrap();
+
+        let projects = manager.list_all_projects();
+        let project_path = projects[0].project_path.clone();
+
+        (manager, project_path)
+    }
 
     #[test]
     fn test_analyze_code_file_creates_repomap() {
@@ -293,12 +353,13 @@ mod tests {
                 definitions,
             );
 
-        let tool = AnalyzeCodeFileTool::new(Arc::new(mock_query_service));
+        let (workspace_manager, project_path) = create_test_workspace_manager();
+        let tool = AnalyzeCodeFileTool::new(Arc::new(mock_query_service), workspace_manager);
 
         let mut params = JsonObject::new();
         params.insert(
             "project_absolute_path".to_string(),
-            Value::String("/test/project".to_string()),
+            Value::String(project_path),
         );
         params.insert(
             "files".to_string(),
@@ -313,11 +374,69 @@ mod tests {
             .text
             .clone();
 
-        assert!(text.contains("FILE: app/models/user_model.rb"));
-        assert!(text.contains("DEFINITIONS:"));
-        assert!(text.contains("class UserModel: app.models.user_model.UserModel"));
-        assert!(text.contains("method full_name: app.models.user_model.UserModel.full_name"));
-        assert!(text.contains("IMPORTS:"));
-        assert!(text.contains("BaseModel as BM from base_model"));
+        let json: Value = serde_json::from_str(&text).unwrap();
+        let arr = json.as_array().expect("result should be an array");
+        assert_eq!(arr.len(), 1);
+        let obj = arr[0]
+            .as_object()
+            .expect("array element should be an object");
+
+        // Validate file field
+        assert_eq!(obj.get("file").and_then(|v| v.as_str()).unwrap(), file_path);
+
+        // Validate repomap structure
+        let repomap = obj
+            .get("repomap")
+            .and_then(|v| v.as_object())
+            .expect("repomap should be an object");
+
+        // Validate imports
+        let imports = repomap
+            .get("imports")
+            .and_then(|v| v.as_array())
+            .expect("imports should be an array");
+        assert_eq!(imports.len(), 1);
+        let imp = imports[0].as_object().expect("import should be object");
+        assert_eq!(
+            imp.get("name").and_then(|v| v.as_str()).unwrap(),
+            "BaseModel"
+        );
+        assert_eq!(
+            imp.get("import_path").and_then(|v| v.as_str()).unwrap(),
+            "base_model"
+        );
+        assert_eq!(imp.get("alias").and_then(|v| v.as_str()).unwrap(), "BM");
+        let imp_loc = imp
+            .get("location")
+            .and_then(|v| v.as_object())
+            .expect("import should have location");
+        assert_eq!(imp_loc.get("line").and_then(|v| v.as_u64()).unwrap(), 1);
+
+        // Validate definitions
+        let definitions = repomap
+            .get("definitions")
+            .and_then(|v| v.as_array())
+            .expect("definitions should be an array");
+
+        let has_class = definitions.iter().any(|d| {
+            let o = d.as_object().unwrap();
+            let loc = o.get("location").and_then(|v| v.as_object()).unwrap();
+            o.get("definition_type").and_then(|v| v.as_str()) == Some("class")
+                && o.get("name").and_then(|v| v.as_str()) == Some("UserModel")
+                && o.get("fqn").and_then(|v| v.as_str()) == Some("app.models.user_model.UserModel")
+                && loc.get("line").and_then(|v| v.as_u64()) == Some(4)
+        });
+        assert!(has_class);
+
+        let has_method = definitions.iter().any(|d| {
+            let o = d.as_object().unwrap();
+            let loc = o.get("location").and_then(|v| v.as_object()).unwrap();
+            o.get("definition_type").and_then(|v| v.as_str()) == Some("method")
+                && o.get("name").and_then(|v| v.as_str()) == Some("full_name")
+                && o.get("fqn").and_then(|v| v.as_str())
+                    == Some("app.models.user_model.UserModel.full_name")
+                && loc.get("line").and_then(|v| v.as_u64()) == Some(5)
+        });
+        assert!(has_method);
     }
 }

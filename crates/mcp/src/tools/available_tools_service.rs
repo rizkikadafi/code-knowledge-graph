@@ -31,12 +31,18 @@ impl AvailableToolsService {
 
         tools.insert(
             "search_codebase".to_string(),
-            Box::new(SearchCodebaseTool::new(query_service.clone())),
+            Box::new(SearchCodebaseTool::new(
+                query_service.clone(),
+                workspace_manager.clone(),
+            )),
         );
 
         tools.insert(
             "analyze_code_file".to_string(),
-            Box::new(AnalyzeCodeFileTool::new(query_service.clone())),
+            Box::new(AnalyzeCodeFileTool::new(
+                query_service.clone(),
+                workspace_manager.clone(),
+            )),
         );
 
         Self { tools }
