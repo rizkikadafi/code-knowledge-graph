@@ -1,6 +1,8 @@
 ---
 title: Troubleshooting
 description: Troubleshoot common issues with GitLab Knowledge Graph.
+sidebar:
+  order: 5
 ---
 
 ## Storage
@@ -28,9 +30,9 @@ git -v
 git status
 ```
 
-Verify your workspace contains files in a [supported language](../architecture/language_support.md).
+Verify your workspace contains files in a [supported language](/architecture/language-support).
 
-For IDE-specific integrations, see [IDE integration](./ide_integration.md).
+For IDE-specific integrations, see [IDE integration](/getting-started/ide-integration).
 
 ### GKG is in an inconsistent state
 

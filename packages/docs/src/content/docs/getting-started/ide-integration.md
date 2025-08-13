@@ -1,6 +1,8 @@
 ---
 title: IDE Integration
 description: Access your gkg instance directly from your editor.
+sidebar:
+  order: 4
 ---
 
 GitLab Knowledge Graph seamlessly integrates with GitLab Duo on JetBrains and VSCode editors. For projects
@@ -15,7 +17,7 @@ To get started with your preferred IDE, install the GitLab extension:
 
 ### GKG setup
 
-Ensure your gkg [installation](./install.md) is on your PATH:
+Ensure your gkg [installation](../install) is on your PATH:
 
 ```bash
 gkg -V
@@ -38,4 +40,4 @@ If you encounter issues with gkg in the extension, enable debug logs and check t
 - [Troubleshooting the GitLab Workflow extension for VS Code](https://docs.gitlab.com/editor_extensions/visual_studio_code/troubleshooting/)
 - [Troubleshooting JetBrains](https://docs.gitlab.com/editor_extensions/jetbrains_ide/jetbrains_troubleshooting/)
 
-You can also verify indexing by running the [index command](../cli/index.md) and then [starting](../cli/server.md) a gkg server from your terminal.
+You can also verify indexing by running the [index command](/cli/index-cmd) and then [starting](/cli/server) a gkg server from your terminal.
