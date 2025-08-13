@@ -4,7 +4,7 @@ pub mod types;
 
 
 use crate::analysis::types::{
-    DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship, DirectoryNode,
+    DefinitionCallRelationship, DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship, DirectoryNode,
     DirectoryRelationship, FileDefinitionRelationship, FileImportedSymbolRelationship, FileNode,
     FqnType, GraphData, ImportedSymbolNode,
 };
@@ -81,6 +81,7 @@ impl AnalysisService {
         let mut file_imported_symbol_relationships: Vec<FileImportedSymbolRelationship> =
             Vec::new();
         let mut definition_relationships: Vec<DefinitionRelationship> = Vec::new();
+        let mut definition_call_relationships: Vec<DefinitionCallRelationship> = Vec::new();
         let mut definition_imported_symbol_relationships: Vec<
             DefinitionImportedSymbolRelationship,
         > = Vec::new();
@@ -134,6 +135,7 @@ impl AnalysisService {
                             references,
                             &relative_path,
                             &mut definition_relationships,
+                            &mut definition_call_relationships,
                         );
                     }
                 }
@@ -175,6 +177,7 @@ impl AnalysisService {
             file_definition_relationships,
             definition_relationships,
             definition_imported_symbol_relationships,
+            definition_call_relationships,
         })
     }
 

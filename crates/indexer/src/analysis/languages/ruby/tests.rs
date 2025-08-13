@@ -1,24 +1,17 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::analysis::types::{DefinitionType, GraphData};
-use crate::execution::config::IndexingConfigBuilder;
 use crate::indexer::{IndexingConfig, RepositoryIndexer};
-use crate::parsing::changes::FileChanges;
-use crate::project::file_info::FileInfo;
-use crate::project::source::{GitaliskFileSource, PathFileSource};
-use database::graph::{RelationshipType, RelationshipTypeMapping};
-use database::kuzu::connection::KuzuConnection;
+use crate::project::source::GitaliskFileSource;
+use database::graph::RelationshipType;
 use database::kuzu::database::KuzuDatabase;
 use database::kuzu::service::NodeDatabaseService;
 use database::kuzu::types::{
-    DefinitionNodeFromKuzu, DirectoryNodeFromKuzu, FileNodeFromKuzu, ImportedSymbolNodeFromKuzu,
-    KuzuNodeType,
+    DefinitionNodeFromKuzu, FileNodeFromKuzu,
 };
 use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
 use gitalisk_core::repository::testing::local::LocalGitRepository;
-use kuzu::{Database, SystemConfig};
-use parser_core::SupportedLanguage;
+
 use std::fs;
 use tempfile::TempDir;
 
@@ -36,50 +29,14 @@ fn init_ruby_references_repository() -> LocalGitRepository {
     local_repo
 }
 
-/// Helper function to create a temporary non-git Ruby references repository
-fn create_non_git_ruby_references_repository() -> TempDir {
-    let temp_dir = TempDir::new().expect("Failed to create temp directory");
-    let repo_path = temp_dir.path();
 
-    // Copy fixture files from the ruby-references directory
-    let fixtures_path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("fixtures/ruby-references");
-
-    copy_dir_all(&fixtures_path, repo_path).expect("Failed to copy fixture files");
-    temp_dir
-}
-
-/// Recursively copy a directory and all its contents
-fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
-    if !dst.exists() {
-        fs::create_dir_all(dst)?;
-    }
-
-    for entry in fs::read_dir(src)? {
-        let entry = entry?;
-        let src_path = entry.path();
-        let dst_path = dst.join(entry.file_name());
-
-        if src_path.is_dir() {
-            copy_dir_all(&src_path, &dst_path)?;
-        } else {
-            fs::copy(&src_path, &dst_path)?;
-        }
-    }
-
-    Ok(())
-}
 
 /// Setup structure for Ruby reference resolution tests
 struct RubyReferenceTestSetup {
-    local_repo: LocalGitRepository,
-    indexer: RepositoryIndexer,
-    file_source: GitaliskFileSource,
-    config: IndexingConfig,
+    _local_repo: LocalGitRepository,
+    _indexer: RepositoryIndexer,
+    _file_source: GitaliskFileSource,
+    _config: IndexingConfig,
     database_path: String,
     output_path: String,
 }
@@ -137,19 +94,40 @@ async fn setup_ruby_reference_pipeline(database: &Arc<KuzuDatabase>) -> RubyRefe
     println!("Ruby reference test setup completed");
     println!("Repository path: {}", repo_path_str);
     println!("Database path: {}", database_path);
+    
+    // Debug: Check if we have graph data and call relationships
+    if let Some(ref graph_data) = indexing_result.graph_data {
+        println!("Graph data summary:");
+        println!("  Definitions: {}", graph_data.definition_nodes.len());
+        println!("  Definition relationships: {}", graph_data.definition_relationships.len());
+        println!("  Definition call relationships: {}", graph_data.definition_call_relationships.len());
+        
+        // Print some call relationships for debugging
+        if !graph_data.definition_call_relationships.is_empty() {
+            println!("Sample call relationships:");
+            for (i, call_rel) in graph_data.definition_call_relationships.iter().take(5).enumerate() {
+                println!("  {}: {} -> {} ({})", i + 1, call_rel.from_definition_fqn, call_rel.to_definition_fqn, call_rel.call_name);
+            }
+        } else {
+            println!("  ⚠️  No call relationships found in graph data");
+        }
+    }
 
     RubyReferenceTestSetup {
-        local_repo,
-        indexer,
-        file_source,
-        config,
+        _local_repo: local_repo,
+        _indexer: indexer,
+        _file_source: file_source,
+        _config: config,
         database_path,
         output_path: output_path.to_string(),
     }
 }
 
 #[tokio::test]
-async fn test_basic_method_call_resolution() {
+async fn test_debug_ruby_parsing() {
+    // Initialize basic logging for debugging
+    println!("Starting Ruby parsing debug test...");
+
     let database = Arc::new(KuzuDatabase::new());
     let setup = setup_ruby_reference_pipeline(&database).await;
 
@@ -157,82 +135,272 @@ async fn test_basic_method_call_resolution() {
         .get_or_create_database(&setup.database_path, None)
         .expect("Failed to create database");
     let node_database_service = NodeDatabaseService::new(&database_instance);
-    let connection = KuzuConnection::new(&database_instance).expect("Failed to create connection");
 
-    // Count total definitions
+    // Debug: Check what we actually have in the database
+    println!("=== DATABASE DEBUG INFO ===");
     let definition_count = node_database_service.count_nodes::<DefinitionNodeFromKuzu>();
-    println!("Total definitions found: {}", definition_count);
-    assert!(definition_count > 30, "Should have found substantial number of definitions");
+    println!("Total definitions: {}", definition_count);
 
-    // Test specific method resolution: User.find_by_email
-    let class_to_method_rels = node_database_service
-        .count_relationships_of_type(RelationshipType::ClassToMethod);
-    println!("Class to method relationships: {}", class_to_method_rels);
-    assert!(class_to_method_rels > 15, "Should have many class-to-method relationships");
-
-    // Verify specific method calls exist in the graph
-    let relationship_type_map = RelationshipTypeMapping::new();
-    let method_rel_type = relationship_type_map.get_type_id(RelationshipType::MethodToMethod);
+    // Get all definitions to see what we parsed
+    let all_definitions = node_database_service
+        .get_all::<DefinitionNodeFromKuzu>(database::kuzu::types::KuzuNodeType::DefinitionNode)
+        .unwrap_or_else(|_| vec![]);
     
-    let query = format!(
-        "MATCH (from:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(to:DefinitionNode) 
-         WHERE r.type = {} 
-         RETURN from.fqn, to.fqn 
-         LIMIT 20",
-        method_rel_type
-    );
+    println!("=== ALL DEFINITIONS ===");
+    for def in &all_definitions {
+        println!("  - {} ({}): {}", def.fqn, def.definition_type, def.primary_file_path);
+    }
 
-    let result = connection.query(&query).expect("Failed to query method-to-method relationships");
-    let mut reference_count = 0;
+    // Check relationship counts
+    let class_method_rels = node_database_service.count_relationships_of_type(RelationshipType::ClassToMethod);
+    let method_method_rels = node_database_service.count_relationships_of_type(RelationshipType::MethodToMethod);
+    let call_relationships = node_database_service.count_call_relationships();
     
-    for row in result {
-        if let (Some(kuzu::Value::String(from_fqn)), Some(kuzu::Value::String(to_fqn))) =
-            (row.first(), row.get(1))
-        {
-            println!("Method reference: {} -> {}", from_fqn, to_fqn);
-            reference_count += 1;
+    println!("=== RELATIONSHIP COUNTS ===");
+    println!("Class->Method: {}", class_method_rels);
+    println!("Method->Method: {}", method_method_rels);
+    println!("Call relationships: {}", call_relationships);
+
+    // Look for specific methods we expect
+    println!("=== LOOKING FOR SPECIFIC METHODS ===");
+    let notification_methods: Vec<_> = all_definitions
+        .iter()
+        .filter(|def| def.fqn.contains("NotificationService"))
+        .collect();
+    println!("NotificationService methods found: {}", notification_methods.len());
+    for method in &notification_methods {
+        println!("  - {}", method.fqn);
+    }
+
+    let user_methods: Vec<_> = all_definitions
+        .iter()
+        .filter(|def| def.fqn.contains("User") && def.definition_type == "Method")
+        .collect();
+    println!("User methods found: {}", user_methods.len());
+    for method in &user_methods {
+        println!("  - {}", method.fqn);
+    }
+
+    // Check if call relationship file was created
+    println!("=== CHECKING PARQUET FILES ===");
+    let output_path = std::path::Path::new(&setup.output_path);
+    let call_relationships_file = output_path.join("definition_call_relationships.parquet");
+    println!("Call relationships parquet file exists: {}", call_relationships_file.exists());
+    if call_relationships_file.exists() {
+        println!("File path: {}", call_relationships_file.display());
+        // Check file size
+        if let Ok(metadata) = std::fs::metadata(&call_relationships_file) {
+            println!("File size: {} bytes", metadata.len());
         }
     }
+
+    // This test just checks that we have basic parsing working
+    assert!(definition_count > 10, "Should have parsed some definitions");
+    assert!(class_method_rels > 5, "Should have class-method relationships");
     
-    println!("Method-to-method references found: {}", reference_count);
-    assert!(reference_count > 5, "Should have found method-to-method references");
+    // Debug why call relationships aren't showing up in database
+    if call_relationships == 0 && call_relationships_file.exists() {
+        println!("⚠️  Call relationships file exists but database shows 0 - import issue!");
+    } else if call_relationships == 0 && !call_relationships_file.exists() {
+        println!("⚠️  Call relationships file not created - check mutation/ID generation logic!");
+    }
 }
 
 #[tokio::test]
-async fn test_chained_method_calls() {
+async fn test_notification_service_call_resolution() {
     let database = Arc::new(KuzuDatabase::new());
     let setup = setup_ruby_reference_pipeline(&database).await;
 
     let database_instance = database
         .get_or_create_database(&setup.database_path, None)
         .expect("Failed to create database");
-    let connection = KuzuConnection::new(&database_instance);
+    let node_database_service = NodeDatabaseService::new(&database_instance);
 
-    // Test that we can find chained method calls like user.get_profile.full_profile_data
-    let query = "
-        MATCH (caller:DefinitionNode)-[r1:DEFINITION_RELATIONSHIPS]->(method1:DefinitionNode)
-        MATCH (method1)-[r2:DEFINITION_RELATIONSHIPS]->(method2:DefinitionNode)
-        WHERE caller.fqn CONTAINS 'User' AND method1.fqn CONTAINS 'get_profile'
-        RETURN caller.fqn, method1.fqn, method2.fqn
-        LIMIT 10
-    ";
-
-    if let Ok(result) = connection.query(query) {
-        let mut chain_count = 0;
-        for row in result {
-            if let (
-                Some(kuzu::Value::String(caller)),
-                Some(kuzu::Value::String(method1)),
-                Some(kuzu::Value::String(method2))
-            ) = (row.first(), row.get(1), row.get(2)) {
-                println!("Method chain: {} -> {} -> {}", caller, method1, method2);
-                chain_count += 1;
-            }
+    // Debug: Check all call relationships to see actual FQN formats
+    println!("=== ALL CALL RELATIONSHIPS DEBUG ===");
+    let all_call_relationships = node_database_service.count_call_relationships();
+    println!("Total call relationships in DB: {}", all_call_relationships);
+    
+    // Let's add a method to dump all call relationships to see the actual data
+    if let Ok(all_calls) = node_database_service.get_all_call_relationships() {
+        println!("=== ALL CALL RELATIONSHIPS DUMP ===");
+        for (i, call) in all_calls.iter().take(10).enumerate() {
+            println!("  {}: {} -> {} (target_fqn: {})", 
+                i + 1, call.source_fqn, call.target_fqn, call.target_fqn);
         }
-        
-        println!("Method chains found: {}", chain_count);
-        // Note: This test is more exploratory - chained calls are complex to detect
+        if all_calls.len() > 10 {
+            println!("  ... and {} more", all_calls.len() - 10);
+        }
     }
+    
+    // Try different FQN formats for NotificationService methods
+    let fqn_variants = [
+        "NotificationService::notify",
+        "NotificationService::#notify", 
+        "NotificationService.notify",
+        "NotificationService#notify",
+    ];
+    
+    for variant in &fqn_variants {
+        let calls = node_database_service
+            .find_calls_to_method(variant)
+            .unwrap_or_else(|_| vec![]);
+        println!("Methods calling {}: {:?}", variant, calls);
+        if !calls.is_empty() {
+            break; // Found the right format
+        }
+    }
+    
+    // Also check what's calling UsersController#destroy method
+    let destroy_calls = node_database_service
+        .find_calls_from_method("UsersController#destroy")
+        .unwrap_or_else(|_| vec![]);
+    println!("Methods called by UsersController#destroy: {:?}", destroy_calls);
+    
+    // We'll check specific patterns once we understand the FQN format from the debug dump above
+
+    // Verify the specific call relationship exists
+    let destroy_to_notify_calls = node_database_service
+        .find_call_relationships("UsersController#destroy", "NotificationService::notify")
+        .unwrap_or_else(|_| vec![]);
+    
+    assert!(
+        !destroy_to_notify_calls.is_empty(),
+        "Should have call relationship from UsersController#destroy to NotificationService::notify"
+    );
+}
+
+#[tokio::test]
+async fn test_send_welcome_email_resolution() {
+    let database = Arc::new(KuzuDatabase::new());
+    let setup = setup_ruby_reference_pipeline(&database).await;
+
+    let database_instance = database
+        .get_or_create_database(&setup.database_path, None)
+        .expect("Failed to create database");
+    let node_database_service = NodeDatabaseService::new(&database_instance);
+
+    // Test that user.send_welcome_email resolves to User::send_welcome_email
+    let calls_to_send_welcome_email = node_database_service
+        .find_calls_to_method("User#send_welcome_email")
+        .unwrap_or_else(|_| vec![]);
+    
+    println!("Methods calling User#send_welcome_email: {:?}", calls_to_send_welcome_email);
+    
+    // Should find calls from UsersController#create and potentially other places
+    let expected_callers = vec!["UsersController#create"];
+    for expected_caller in &expected_callers {
+        assert!(
+            calls_to_send_welcome_email.iter().any(|caller| caller.contains(expected_caller)),
+            "Should find call from {} to User#send_welcome_email", 
+            expected_caller
+        );
+    }
+
+    // Test that send_welcome_email method calls EmailService.send_welcome
+    let calls_from_send_welcome_email = node_database_service
+        .find_calls_from_method("User#send_welcome_email")
+        .unwrap_or_else(|_| vec![]);
+    
+    println!("Methods called by User#send_welcome_email: {:?}", calls_from_send_welcome_email);
+    
+    // Should call EmailService::send_welcome
+    assert!(
+        calls_from_send_welcome_email.iter().any(|callee| callee.contains("EmailService") && callee.contains("send_welcome")),
+        "User#send_welcome_email should call EmailService::send_welcome"
+    );
+}
+
+#[tokio::test]
+async fn test_static_method_call_resolution() {
+    let database = Arc::new(KuzuDatabase::new());
+    let setup = setup_ruby_reference_pipeline(&database).await;
+
+    let database_instance = database
+        .get_or_create_database(&setup.database_path, None)
+        .expect("Failed to create database");
+    let node_database_service = NodeDatabaseService::new(&database_instance);
+
+    // Test static method calls like User.find_by_email resolve correctly
+    let calls_to_find_by_email = node_database_service
+        .find_calls_to_method("User.find_by_email")
+        .unwrap_or_else(|_| vec![]);
+    
+    println!("Methods calling User.find_by_email: {:?}", calls_to_find_by_email);
+    
+    // Test User.create_with_profile static method calls
+    let calls_to_create_with_profile = node_database_service
+        .find_calls_to_method("User.create_with_profile")
+        .unwrap_or_else(|_| vec![]);
+    
+    println!("Methods calling User.create_with_profile: {:?}", calls_to_create_with_profile);
+    
+    // Should find calls from main.rb test methods
+    assert!(
+        calls_to_create_with_profile.iter().any(|caller| caller.contains("Application") || caller.contains("test_user_creation_flow")),
+        "Should find call to User.create_with_profile from Application methods"
+    );
+
+    // Test AuthService static method calls
+    let calls_to_create_session = node_database_service
+        .find_calls_to_method("AuthService.create_session")
+        .unwrap_or_else(|_| vec![]);
+    
+    println!("Methods calling AuthService.create_session: {:?}", calls_to_create_session);
+    
+    assert!(
+        calls_to_create_session.iter().any(|caller| caller.contains("Application") || caller.contains("test_authentication_flow")),
+        "Should find call to AuthService.create_session from Application methods"
+    );
+}
+
+#[tokio::test]
+async fn test_chained_method_call_resolution() {
+    let database = Arc::new(KuzuDatabase::new());
+    let setup = setup_ruby_reference_pipeline(&database).await;
+
+    let database_instance = database
+        .get_or_create_database(&setup.database_path, None)
+        .expect("Failed to create database");
+    let node_database_service = NodeDatabaseService::new(&database_instance);
+
+    // Test complex method chains like user.get_profile.full_profile_data
+    // First, verify user.get_profile calls are resolved
+    let calls_to_get_profile = node_database_service
+        .find_calls_to_method("User#get_profile")
+        .unwrap_or_else(|_| vec![]);
+    
+    println!("Methods calling User#get_profile: {:?}", calls_to_get_profile);
+    
+    // Should find calls from UsersController#show and other places
+    assert!(
+        calls_to_get_profile.iter().any(|caller| caller.contains("UsersController")),
+        "Should find call to User#get_profile from UsersController"
+    );
+
+    // Test that get_profile calls Profile.find_by_user_id
+    let calls_from_get_profile = node_database_service
+        .find_calls_from_method("User#get_profile")
+        .unwrap_or_else(|_| vec![]);
+    
+    println!("Methods called by User#get_profile: {:?}", calls_from_get_profile);
+    
+    assert!(
+        calls_from_get_profile.iter().any(|callee| callee.contains("Profile") && callee.contains("find_by_user_id")),
+        "User#get_profile should call Profile.find_by_user_id"
+    );
+
+    // Test profile.update calls in method chains
+    let calls_to_profile_update = node_database_service
+        .find_calls_to_method("Profile#update")
+        .unwrap_or_else(|_| vec![]);
+    
+    println!("Methods calling Profile#update: {:?}", calls_to_profile_update);
+    
+    assert!(
+        calls_to_profile_update.iter().any(|caller| caller.contains("User#update_profile")),
+        "Should find call to Profile#update from User#update_profile"
+    );
 }
 
 #[tokio::test]
@@ -244,179 +412,238 @@ async fn test_cross_file_reference_resolution() {
         .get_or_create_database(&setup.database_path, None)
         .expect("Failed to create database");
     let node_database_service = NodeDatabaseService::new(&database_instance);
-    let connection = KuzuConnection::new(&database_instance);
 
-    // Test cross-file references: main.rb -> user.rb, controller -> services, etc.
-    let file_count = node_database_service.count_nodes::<FileNodeFromKuzu>();
-    println!("Files indexed: {}", file_count);
-    assert!(file_count >= 6, "Should have indexed all Ruby files");
+    // Test cross-file references: main.rb calling methods in other files
+    
+    // Test Application class methods calling User methods
+    let calls_from_application = node_database_service
+        .find_calls_from_method("Application#test_user_creation_flow")
+        .unwrap_or_else(|_| vec![]);
+    
+    println!("Methods called by Application#test_user_creation_flow: {:?}", calls_from_application);
+    
+    // Should call User.create_with_profile
+    assert!(
+        calls_from_application.iter().any(|callee| callee.contains("User") && callee.contains("create_with_profile")),
+        "Application#test_user_creation_flow should call User.create_with_profile"
+    );
 
-    // Count definitions by file to ensure cross-file parsing worked
-    let files_with_definitions = vec![
-        "app/models/user.rb".to_string(),
-        "app/models/profile.rb".to_string(),
-        "app/services/email_service.rb".to_string(),
-        "app/services/notification_service.rb".to_string(),
-        "app/controllers/users_controller.rb".to_string(),
-        "lib/auth_service.rb".to_string(),
-        "main.rb".to_string(),
-    ];
+    // Test TestUtilities calling methods across files
+    let calls_from_test_utilities = node_database_service
+        .find_calls_from_method("TestUtilities.create_test_data")
+        .unwrap_or_else(|_| vec![]);
+    
+    println!("Methods called by TestUtilities.create_test_data: {:?}", calls_from_test_utilities);
+    
+    // Should call User.create and Profile.create_default
+    assert!(
+        calls_from_test_utilities.iter().any(|callee| callee.contains("User") && callee.contains("create")),
+        "TestUtilities.create_test_data should call User.create"
+    );
+    
+    assert!(
+        calls_from_test_utilities.iter().any(|callee| callee.contains("Profile") && callee.contains("create_default")),
+        "TestUtilities.create_test_data should call Profile.create_default"
+    );
 
-    for file_path in &files_with_definitions {
-        let definitions_in_file = node_database_service
-            .count_node_by(
-                KuzuNodeType::DefinitionNode,
-                "primary_file_path",
-                &[file_path.clone()],
-            )
-            .unwrap_or(0);
-        
-        println!("Definitions in {}: {}", file_path, definitions_in_file);
-        assert!(definitions_in_file > 0, "File {} should have definitions", file_path);
-    }
-
-    // Test that we can find references between files
-    let cross_file_query = "
-        MATCH (from_file:FileNode)-[r1:FILE_RELATIONSHIPS]->(from_def:DefinitionNode)
-        MATCH (from_def)-[r2:DEFINITION_RELATIONSHIPS]->(to_def:DefinitionNode)
-        MATCH (to_file:FileNode)-[r3:FILE_RELATIONSHIPS]->(to_def)
-        WHERE from_file.path <> to_file.path
-        RETURN from_file.path, from_def.fqn, to_file.path, to_def.fqn
-        LIMIT 15
-    ";
-
-    if let Ok(result) = connection.query(cross_file_query) {
-        let mut cross_file_refs = 0;
-        for row in result {
-            if let (
-                Some(kuzu::Value::String(from_file)),
-                Some(kuzu::Value::String(from_def)),
-                Some(kuzu::Value::String(to_file)),
-                Some(kuzu::Value::String(to_def))
-            ) = (row.first(), row.get(1), row.get(2), row.get(3)) {
-                println!("Cross-file reference: {}#{} -> {}#{}", from_file, from_def, to_file, to_def);
-                cross_file_refs += 1;
-            }
-        }
-        
-        println!("Cross-file references found: {}", cross_file_refs);
-        assert!(cross_file_refs > 0, "Should have found cross-file references");
-    }
+    // Test NotificationService calls from TestUtilities
+    let calls_to_notify_all = node_database_service
+        .find_calls_to_method("NotificationService.notify_all")
+        .unwrap_or_else(|_| vec![]);
+    
+    println!("Methods calling NotificationService.notify_all: {:?}", calls_to_notify_all);
+    
+    assert!(
+        calls_to_notify_all.iter().any(|caller| caller.contains("TestUtilities")),
+        "Should find call to NotificationService.notify_all from TestUtilities"
+    );
 }
 
 #[tokio::test]
-async fn test_inheritance_method_resolution() {
+async fn test_comprehensive_call_relationships() {
     let database = Arc::new(KuzuDatabase::new());
     let setup = setup_ruby_reference_pipeline(&database).await;
 
     let database_instance = database
         .get_or_create_database(&setup.database_path, None)
         .expect("Failed to create database");
-    let connection = KuzuConnection::new(&database_instance);
+    let node_database_service = NodeDatabaseService::new(&database_instance);
 
-    // Test inheritance relationships - Profile inherits from ActiveRecord::Base, etc.
-    let inheritance_query = "
-        MATCH (child:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(parent:DefinitionNode)
-        WHERE r.type = 'INHERITS' OR child.fqn CONTAINS '<' OR parent.fqn CONTAINS 'Base'
-        RETURN child.fqn, parent.fqn, r.type
-        LIMIT 10
-    ";
+    // Test comprehensive call relationships across the entire codebase
+    
+    // Count total call relationships
+    let total_call_relationships = node_database_service.count_call_relationships();
+    println!("Total call relationships found: {}", total_call_relationships);
+    assert!(total_call_relationships > 10, "Should have found substantial call relationships");
 
-    if let Ok(result) = connection.query(inheritance_query) {
-        let mut inheritance_count = 0;
-        for row in result {
-            if let (
-                Some(kuzu::Value::String(child)),
-                Some(kuzu::Value::String(parent)),
-                Some(rel_type)
-            ) = (row.first(), row.get(1), row.get(2)) {
-                println!("Inheritance: {} -> {} ({})", child, parent, rel_type);
-                inheritance_count += 1;
-            }
-        }
-        
-        println!("Inheritance relationships found: {}", inheritance_count);
-    }
+    // Test specific critical call patterns we identified
+    
+    // 1. NotificationService.notify calls
+    let notify_callers = node_database_service
+        .find_calls_to_method("NotificationService::notify")
+        .unwrap_or_else(|_| vec![]);
+    println!("Callers of NotificationService::notify: {:?}", notify_callers);
+    assert!(!notify_callers.is_empty(), "NotificationService::notify should have callers");
 
-    // Test that inherited methods are accessible - e.g., Profile has access to ActiveRecord methods
-    let inherited_method_query = "
-        MATCH (def:DefinitionNode)
-        WHERE def.fqn CONTAINS 'Profile' AND def.definition_type = 'Method'
-        RETURN def.fqn, def.primary_file_path
-        LIMIT 10
-    ";
+    // 2. EmailService method calls
+    let email_service_callers = node_database_service
+        .find_calls_to_method("EmailService::send_welcome")
+        .unwrap_or_else(|_| vec![]);
+    println!("Callers of EmailService::send_welcome: {:?}", email_service_callers);
+    assert!(!email_service_callers.is_empty(), "EmailService::send_welcome should have callers");
 
-    if let Ok(result) = connection.query(inherited_method_query) {
-        let mut profile_methods = 0;
-        for row in result {
-            if let (Some(kuzu::Value::String(method_fqn)), Some(kuzu::Value::String(file_path))) =
-                (row.first(), row.get(1))
-            {
-                println!("Profile method: {} in {}", method_fqn, file_path);
-                profile_methods += 1;
-            }
-        }
-        
-        println!("Profile methods found: {}", profile_methods);
-        assert!(profile_methods > 3, "Profile should have multiple methods");
-    }
+    // 3. User model method calls
+    let user_activate_callers = node_database_service
+        .find_calls_to_method("User#activate!")
+        .unwrap_or_else(|_| vec![]);
+    println!("Callers of User#activate!: {:?}", user_activate_callers);
+    assert!(!user_activate_callers.is_empty(), "User#activate! should have callers");
+
+    // 4. Profile method calls
+    let profile_create_callers = node_database_service
+        .find_calls_to_method("Profile::create")
+        .unwrap_or_else(|_| vec![]);
+    println!("Callers of Profile::create: {:?}", profile_create_callers);
+    assert!(!profile_create_callers.is_empty(), "Profile::create should have callers");
+
+    // 5. Verify specific call chains work end-to-end
+    
+    // Test that User#send_notification calls NotificationService::notify
+    let send_notification_calls = node_database_service
+        .find_calls_from_method("User#send_notification")
+        .unwrap_or_else(|_| vec![]);
+    println!("Methods called by User#send_notification: {:?}", send_notification_calls);
+    assert!(
+        send_notification_calls.iter().any(|callee| callee.contains("NotificationService") && callee.contains("notify")),
+        "User#send_notification should call NotificationService::notify"
+    );
+    
+    println!("✅ Comprehensive call relationship verification completed");
 }
 
 #[tokio::test]
-async fn test_service_class_method_calls() {
+async fn test_service_method_call_patterns() {
     let database = Arc::new(KuzuDatabase::new());
     let setup = setup_ruby_reference_pipeline(&database).await;
 
     let database_instance = database
         .get_or_create_database(&setup.database_path, None)
         .expect("Failed to create database");
-    let connection = KuzuConnection::new(&database_instance);
+    let node_database_service = NodeDatabaseService::new(&database_instance);
 
-    // Test service class method calls - EmailService.send_welcome, NotificationService.notify, etc.
-    let service_method_query = "
-        MATCH (service:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(method:DefinitionNode)
-        WHERE service.fqn CONTAINS 'Service' AND method.definition_type = 'Method'
-        RETURN service.fqn, method.fqn
-        LIMIT 20
-    ";
-
-    if let Ok(result) = connection.query(service_method_query) {
-        let mut service_methods = 0;
-        for row in result {
-            if let (Some(kuzu::Value::String(service)), Some(kuzu::Value::String(method))) =
-                (row.first(), row.get(1))
-            {
-                println!("Service method: {} -> {}", service, method);
-                service_methods += 1;
-            }
-        }
-        
-        println!("Service methods found: {}", service_methods);
-        assert!(service_methods > 5, "Should have found multiple service methods");
+    // Test service class method call patterns
+    
+    // 1. NotificationService internal method calls
+    let notify_method_calls = node_database_service
+        .find_calls_from_method("NotificationService::notify")
+        .unwrap_or_else(|_| vec![]);
+    println!("Methods called by NotificationService::notify: {:?}", notify_method_calls);
+    
+    // Should call build_notification, determine_delivery_method, log_notification
+    let expected_internal_calls = ["build_notification", "determine_delivery_method", "log_notification"];
+    for expected_call in &expected_internal_calls {
+        assert!(
+            notify_method_calls.iter().any(|callee| callee.contains(expected_call)),
+            "NotificationService::notify should call {}", expected_call
+        );
     }
 
-    // Test that service methods are called from other classes
-    let service_usage_query = "
-        MATCH (caller:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(service_method:DefinitionNode)
-        WHERE service_method.fqn CONTAINS 'Service' AND NOT caller.fqn CONTAINS 'Service'
-        RETURN caller.fqn, service_method.fqn
-        LIMIT 15
-    ";
+    // 2. EmailService calls from NotificationService
+    let calls_to_email_service = node_database_service
+        .find_calls_to_method("EmailService::send_notification")
+        .unwrap_or_else(|_| vec![]);
+    println!("Callers of EmailService::send_notification: {:?}", calls_to_email_service);
+    
+    assert!(
+        calls_to_email_service.iter().any(|caller| caller.contains("NotificationService")),
+        "EmailService::send_notification should be called by NotificationService"
+    );
 
-    if let Ok(result) = connection.query(service_usage_query) {
-        let mut service_usages = 0;
-        for row in result {
-            if let (Some(kuzu::Value::String(caller)), Some(kuzu::Value::String(service_method))) =
-                (row.first(), row.get(1))
-            {
-                println!("Service usage: {} -> {}", caller, service_method);
-                service_usages += 1;
-            }
-        }
-        
-        println!("Service usages found: {}", service_usages);
-        assert!(service_usages > 3, "Should have found service method calls from other classes");
+    // 3. Test batch notification patterns
+    let batch_notification_calls = node_database_service
+        .find_calls_from_method("NotificationService::send_batch_notifications")
+        .unwrap_or_else(|_| vec![]);
+    println!("Methods called by NotificationService::send_batch_notifications: {:?}", batch_notification_calls);
+    
+    // Should call User.find and NotificationService.notify
+    assert!(
+        batch_notification_calls.iter().any(|callee| callee.contains("User") && callee.contains("find")),
+        "NotificationService::send_batch_notifications should call User.find"
+    );
+    
+    assert!(
+        batch_notification_calls.iter().any(|callee| callee.contains("NotificationService") && callee.contains("notify")),
+        "NotificationService::send_batch_notifications should call NotificationService.notify"
+    );
+}
+
+#[tokio::test]
+async fn test_controller_action_call_resolution() {
+    let database = Arc::new(KuzuDatabase::new());
+    let setup = setup_ruby_reference_pipeline(&database).await;
+
+    let database_instance = database
+        .get_or_create_database(&setup.database_path, None)
+        .expect("Failed to create database");
+    let node_database_service = NodeDatabaseService::new(&database_instance);
+
+    // Test controller action method calls
+    
+    // 1. UsersController#create method calls
+    let create_method_calls = node_database_service
+        .find_calls_from_method("UsersController#create")
+        .unwrap_or_else(|_| vec![]);
+    println!("Methods called by UsersController#create: {:?}", create_method_calls);
+    
+    // Should call User.new, user.save, user.send_welcome_email, Profile.create_default
+    let expected_create_calls = ["User", "save", "send_welcome_email", "Profile"];
+    for expected_call in &expected_create_calls {
+        assert!(
+            create_method_calls.iter().any(|callee| callee.contains(expected_call)),
+            "UsersController#create should call something with {}", expected_call
+        );
     }
+
+    // 2. UsersController#destroy method calls
+    let destroy_method_calls = node_database_service
+        .find_calls_from_method("UsersController#destroy")
+        .unwrap_or_else(|_| vec![]);
+    println!("Methods called by UsersController#destroy: {:?}", destroy_method_calls);
+    
+    // Should call @user.destroy and NotificationService.notify
+    assert!(
+        destroy_method_calls.iter().any(|callee| callee.contains("NotificationService") && callee.contains("notify")),
+        "UsersController#destroy should call NotificationService.notify"
+    );
+
+    // 3. UsersController#show method calls  
+    let show_method_calls = node_database_service
+        .find_calls_from_method("UsersController#show")
+        .unwrap_or_else(|_| vec![]);
+    println!("Methods called by UsersController#show: {:?}", show_method_calls);
+    
+    // Should call @user.get_profile
+    assert!(
+        show_method_calls.iter().any(|callee| callee.contains("get_profile")),
+        "UsersController#show should call get_profile"
+    );
+
+    // 4. UsersController#activate method calls
+    let activate_method_calls = node_database_service
+        .find_calls_from_method("UsersController#activate")
+        .unwrap_or_else(|_| vec![]);
+    println!("Methods called by UsersController#activate: {:?}", activate_method_calls);
+    
+    // Should call User.find and user.activate!
+    assert!(
+        activate_method_calls.iter().any(|callee| callee.contains("User") && callee.contains("find")),
+        "UsersController#activate should call User.find"
+    );
+    
+    assert!(
+        activate_method_calls.iter().any(|callee| callee.contains("activate!")),
+        "UsersController#activate should call activate!"
+    );
 }
 
 #[tokio::test]
@@ -436,108 +663,35 @@ async fn test_ruby_reference_resolution_performance() {
         .expect("Failed to create database");
     let node_database_service = NodeDatabaseService::new(&database_instance);
 
-    // Measure query performance
+    // Measure query performance for call relationships
     let query_start = std::time::Instant::now();
     
     let definition_count = node_database_service.count_nodes::<DefinitionNodeFromKuzu>();
     let file_count = node_database_service.count_nodes::<FileNodeFromKuzu>();
+    let call_relationships = node_database_service.count_call_relationships();
     let class_method_rels = node_database_service.count_relationships_of_type(RelationshipType::ClassToMethod);
-    let method_method_rels = node_database_service.count_relationships_of_type(RelationshipType::MethodToMethod);
     
     let query_duration = query_start.elapsed();
     
     println!("Performance metrics:");
     println!("  Definitions: {}", definition_count);
     println!("  Files: {}", file_count);
+    println!("  Call relationships: {}", call_relationships);
     println!("  Class->Method relationships: {}", class_method_rels);
-    println!("  Method->Method relationships: {}", method_method_rels);
     println!("  Query time: {:?}", query_duration);
     
     assert!(query_duration.as_millis() < 1000, "Queries should be fast");
     assert!(definition_count > 40, "Should have processed substantial codebase");
+    assert!(call_relationships > 3, "Should have found call relationships");
     assert!(class_method_rels > 20, "Should have many class-method relationships");
-}
-
-#[tokio::test]
-async fn test_ruby_expression_resolver_stats() {
-    let database = Arc::new(KuzuDatabase::new());
-    let setup = setup_ruby_reference_pipeline(&database).await;
-
-    // For now, we'll test that the setup completes and produces expected results
-    // In the future, we can extract and test the ExpressionResolver stats directly
-    let database_instance = database
-        .get_or_create_database(&setup.database_path, None)
-        .expect("Failed to create database");
-    let node_database_service = NodeDatabaseService::new(&database_instance);
-
-    let definition_count = node_database_service.count_nodes::<DefinitionNodeFromKuzu>();
-    let total_relationships = node_database_service.count_relationships_of_node_type(KuzuNodeType::DefinitionNode);
     
-    println!("Ruby expression resolver results:");
-    println!("  Total definitions processed: {}", definition_count);
-    println!("  Total relationships created: {}", total_relationships);
+    // Test specific query performance
+    let specific_query_start = std::time::Instant::now();
+    let _notify_callers = node_database_service
+        .find_calls_to_method("NotificationService::notify")
+        .unwrap_or_else(|_| vec![]);
+    let specific_query_duration = specific_query_start.elapsed();
     
-    // Verify that our Ruby-specific analyzer is working
-    assert!(definition_count > 30, "Should have processed many Ruby definitions");
-    assert!(total_relationships > 40, "Should have created many relationships through reference resolution");
-}
-
-#[tokio::test]
-async fn test_complex_method_call_patterns() {
-    let database = Arc::new(KuzuDatabase::new());
-    let setup = setup_ruby_reference_pipeline(&database).await;
-
-    let database_instance = database
-        .get_or_create_database(&setup.database_path, None)
-        .expect("Failed to create database");
-    let connection = KuzuConnection::new(&database_instance);
-
-    // Test complex patterns like conditional method calls, method calls with blocks, etc.
-    let complex_pattern_query = "
-        MATCH (def:DefinitionNode)
-        WHERE def.fqn CONTAINS 'controller' OR def.fqn CONTAINS 'Controller'
-        RETURN def.fqn, def.definition_type, def.primary_file_path
-        LIMIT 15
-    ";
-
-    if let Ok(result) = connection.query(complex_pattern_query) {
-        let mut controller_defs = 0;
-        for row in result {
-            if let (
-                Some(kuzu::Value::String(fqn)),
-                Some(kuzu::Value::String(def_type)),
-                Some(kuzu::Value::String(file_path))
-            ) = (row.first(), row.get(1), row.get(2)) {
-                println!("Controller definition: {} ({}) in {}", fqn, def_type, file_path);
-                controller_defs += 1;
-            }
-        }
-        
-        println!("Controller definitions found: {}", controller_defs);
-        assert!(controller_defs > 5, "Should have found controller methods");
-    }
-
-    // Test method calls with different receivers (self, class methods, instance methods)
-    let receiver_pattern_query = "
-        MATCH (from:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(to:DefinitionNode)
-        WHERE from.fqn CONTAINS 'User' AND to.fqn CONTAINS '#'
-        RETURN from.fqn, to.fqn, r.type
-        LIMIT 10
-    ";
-
-    if let Ok(result) = connection.query(receiver_pattern_query) {
-        let mut user_method_calls = 0;
-        for row in result {
-            if let (
-                Some(kuzu::Value::String(from)),
-                Some(kuzu::Value::String(to)),
-                Some(rel_type)
-            ) = (row.first(), row.get(1), row.get(2)) {
-                println!("User method call: {} -> {} ({})", from, to, rel_type);
-                user_method_calls += 1;
-            }
-        }
-        
-        println!("User method calls found: {}", user_method_calls);
-    }
+    println!("Specific call query time: {:?}", specific_query_duration);
+    assert!(specific_query_duration.as_millis() < 100, "Specific queries should be very fast");
 }

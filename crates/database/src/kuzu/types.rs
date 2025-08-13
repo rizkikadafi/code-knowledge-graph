@@ -530,3 +530,11 @@ pub struct RelationshipCounts {
     pub file_relationships: u32,
     pub definition_relationships: u32,
 }
+
+/// Represents a method call relationship between two definitions
+#[derive(Debug, Clone)]
+pub struct CallRelationship {
+    pub source_fqn: String,
+    pub target_fqn: String,
+    pub relationship_type: u8,
+}

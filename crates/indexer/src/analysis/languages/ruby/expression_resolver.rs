@@ -2,7 +2,7 @@ use super::{
     scope_resolver::ScopeResolver,
     type_map::{InferredType, ScopeId, VariableId},
 };
-use crate::analysis::types::{DefinitionNode, DefinitionRelationship, DefinitionLocation};
+use crate::analysis::types::{DefinitionNode, DefinitionRelationship, DefinitionCallRelationship, DefinitionLocation};
 use crate::parsing::processor::{RubyReference, References};
 use database::graph::RelationshipType;
 use parser_core::ruby::{
@@ -58,6 +58,7 @@ impl ExpressionResolver {
         references: &References,
         file_path: &str,
         definition_relationships: &mut Vec<DefinitionRelationship>,
+        definition_call_relationships: &mut Vec<DefinitionCallRelationship>,
     ) {
         if let Some(ruby_refs) = references.iter_ruby() {
             let references_vec: Vec<_> = ruby_refs.collect();
@@ -75,7 +76,7 @@ impl ExpressionResolver {
             // Process each scope's references sequentially to maintain type map consistency
             for (scope_str, scope_refs) in refs_by_scope {
                 let scope_id = ScopeId::new(scope_str);
-                self.process_scope_references(scope_refs, &scope_id, file_path, definition_relationships);
+                self.process_scope_references(scope_refs, &scope_id, file_path, definition_relationships, definition_call_relationships);
             }
             
             self.stats.total_references_processed += references_vec.len();
@@ -89,10 +90,12 @@ impl ExpressionResolver {
         scope_id: &ScopeId,
         file_path: &str,
         definition_relationships: &mut Vec<DefinitionRelationship>,
+        definition_call_relationships: &mut Vec<DefinitionCallRelationship>,
     ) {
         // Pre-allocate collections for this scope
         let mut batch_updates = Vec::with_capacity(references.len());
         let mut resolved_relationships = Vec::with_capacity(references.len() * 2); // Estimate 2 relationships per reference
+        let mut resolved_call_relationships = Vec::with_capacity(references.len() * 2); // Estimate 2 call relationships per reference
         
         for reference in references {
             match reference.reference_type {
@@ -103,6 +106,7 @@ impl ExpressionResolver {
                         file_path,
                         &mut batch_updates,
                         &mut resolved_relationships,
+                        &mut resolved_call_relationships,
                     );
                 }
                 RubyReferenceType::Call => {
@@ -111,6 +115,7 @@ impl ExpressionResolver {
                         scope_id,
                         file_path,
                         &mut resolved_relationships,
+                        &mut resolved_call_relationships,
                     );
                 }
                 _ => {
@@ -127,6 +132,7 @@ impl ExpressionResolver {
         
         // Add all resolved relationships
         definition_relationships.extend(resolved_relationships);
+        definition_call_relationships.extend(resolved_call_relationships);
     }
     
     /// Process an assignment reference (e.g., `user = User.new`)
@@ -137,6 +143,7 @@ impl ExpressionResolver {
         file_path: &str,
         batch_updates: &mut Vec<(ScopeId, VariableId, InferredType)>,
         resolved_relationships: &mut Vec<DefinitionRelationship>,
+        resolved_call_relationships: &mut Vec<DefinitionCallRelationship>,
     ) {
         if let Some(metadata) = &reference.metadata {
             if let Some(assignment_target) = &metadata.assignment_target {
@@ -147,7 +154,7 @@ impl ExpressionResolver {
                     file_path: file_path.to_string(),
                 };
                 
-                let final_type = self.resolve_symbol_chain(&metadata.symbols, &mut context, resolved_relationships);
+                let final_type = self.resolve_symbol_chain(&metadata.symbols, &mut context, resolved_relationships, resolved_call_relationships);
                 
                 // Store the inferred type for the assigned variable
                 let variable_id = VariableId::new(assignment_target.name.to_string());
@@ -165,6 +172,7 @@ impl ExpressionResolver {
         scope_id: &ScopeId,
         file_path: &str,
         resolved_relationships: &mut Vec<DefinitionRelationship>,
+        resolved_call_relationships: &mut Vec<DefinitionCallRelationship>,
     ) {
         if let Some(metadata) = &reference.metadata {
             let mut context = ResolutionContext {
@@ -173,7 +181,7 @@ impl ExpressionResolver {
                 file_path: file_path.to_string(),
             };
             
-            self.resolve_symbol_chain(&metadata.symbols, &mut context, resolved_relationships);
+            self.resolve_symbol_chain(&metadata.symbols, &mut context, resolved_relationships, resolved_call_relationships);
             self.stats.calls_processed += 1;
         }
     }
@@ -184,24 +192,64 @@ impl ExpressionResolver {
         symbols: &SmallVec<[RubyExpressionSymbol; 4]>,
         context: &mut ResolutionContext,
         resolved_relationships: &mut Vec<DefinitionRelationship>,
+        resolved_call_relationships: &mut Vec<DefinitionCallRelationship>,
     ) -> InferredType {
         let mut current_type = None;
         
         for (_i, symbol) in symbols.iter().enumerate() {
             let resolution = self.resolve_single_symbol(symbol, context, current_type.as_deref());
             
-            // Create relationship if we found a definition
+            // Create both relationship and call relationship if we found a definition
             if let Some(ref definition) = resolution.resolved_definition {
+                let call_location = DefinitionLocation {
+                    file_path: context.file_path.clone(),
+                    start_byte: symbol.range.byte_offset.0 as i64,
+                    end_byte: symbol.range.byte_offset.1 as i64,
+                    start_line: symbol.range.start.line as i32,
+                    end_line: symbol.range.end.line as i32,
+                    start_col: symbol.range.start.column as i32,
+                    end_col: symbol.range.end.column as i32,
+                };
+
                 let relationship = DefinitionRelationship {
                     from_file_path: context.file_path.clone(),
                     to_file_path: definition.location.file_path.clone(),
                     from_definition_fqn: context.current_scope.as_str().to_string(),
                     to_definition_fqn: definition.fqn.clone(),
-                    from_location: DefinitionLocation::from(symbol.range),
+                    from_location: call_location.clone(),
                     to_location: definition.location.clone(),
                     relationship_type: self.determine_relationship_type(&symbol.symbol_type),
                 };
                 resolved_relationships.push(relationship);
+
+                // Create call relationship - this is what tracks actual method calls
+                let call_name = if let Some(ref receiver_type) = current_type {
+                    format!("{}.{}", receiver_type, symbol.name)
+                } else {
+                    symbol.name.to_string()
+                };
+
+                // Get the actual definition location for the calling method
+                let from_definition_location = if let Some(calling_definition) = self.scope_resolver.definition_map().get_definition(context.current_scope.as_str()) {
+                    calling_definition.location.clone()
+                } else {
+                    // Fallback: use call location if we can't find the calling method definition
+                    call_location.clone()
+                };
+
+                let call_relationship = DefinitionCallRelationship {
+                    from_file_path: context.file_path.clone(),
+                    from_definition_fqn: context.current_scope.as_str().to_string(),
+                    from_definition_location, // Location of the method that contains this call
+                    to_file_path: definition.location.file_path.clone(),
+                    to_definition_fqn: definition.fqn.clone(),
+                    to_definition_location: definition.location.clone(),
+                    call_location,
+                    call_name,
+                    relationship_type: RelationshipType::Calls, // Use Calls for actual method calls
+                };
+                resolved_call_relationships.push(call_relationship);
+                
                 self.stats.successful_resolutions += 1;
             } else {
                 self.stats.failed_resolutions += 1;
@@ -431,8 +479,10 @@ impl BatchExpressionProcessor {
                 let mut all_relationships = Vec::new();
                 for (references, file_path) in chunk {
                     let mut file_relationships = Vec::new();
-                    resolver.process_references(references, file_path, &mut file_relationships);
+                    let mut file_call_relationships = Vec::new();
+                    resolver.process_references(references, file_path, &mut file_relationships, &mut file_call_relationships);
                     all_relationships.extend(file_relationships);
+                    // TODO: Return call relationships as well
                 }
                 
                 all_relationships
