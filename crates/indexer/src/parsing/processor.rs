@@ -497,7 +497,6 @@ impl References {
     pub fn iter_typescript(&self) -> Option<impl Iterator<Item = &TypeScriptReferenceInfo>> {
         match self {
             References::TypeScript(references) => Some(references.iter()),
-            _ => None,
         }
     }
 }
