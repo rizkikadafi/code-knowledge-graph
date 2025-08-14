@@ -195,6 +195,19 @@ impl<'a> FileProcessor<'a> {
             });
         }
 
+        // Check if file is excluded
+        if language
+            .exclude_extensions()
+            .iter()
+            .any(|suffix| self.path.ends_with(suffix))
+        {
+            return ProcessingResult::Skipped(SkippedFile {
+                file_path: self.path.clone(),
+                reason: format!("File is excluded due to exclude_extensions match: {language:?}"),
+                file_size: Some(self.size()),
+            });
+        }
+
         // 2. Parse the file
         let parse_start = Instant::now();
         let parser = GenericParser::default_for_language(language);

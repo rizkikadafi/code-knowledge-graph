@@ -3299,7 +3299,7 @@ dependencies = [
 
 [[package]]
 name = "parser-core"
-version = "0.13.0"
+version = "0.14.1"
 dependencies = [
  "ast-grep-config",
  "ast-grep-core",
