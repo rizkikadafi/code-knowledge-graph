@@ -161,78 +161,126 @@ impl CSharpAnalyzer {
         let child_type = self.simplify_definition_type(child_type)?;
 
         match (parent_type, child_type) {
-            (DefinitionType::CSharp(CSharpDefinitionType::Class), DefinitionType::CSharp(CSharpDefinitionType::Class)) => {
-                Some(RelationshipType::ClassToClass)
-            }
-            (DefinitionType::CSharp(CSharpDefinitionType::Class), DefinitionType::CSharp(CSharpDefinitionType::Interface)) => {
-                Some(RelationshipType::ClassToInterface)
-            }
-            (DefinitionType::CSharp(CSharpDefinitionType::Class), DefinitionType::CSharp(CSharpDefinitionType::InstanceMethod)) => {
-                Some(RelationshipType::ClassToMethod)
-            }
-            (DefinitionType::CSharp(CSharpDefinitionType::Class), DefinitionType::CSharp(CSharpDefinitionType::StaticMethod)) => {
-                Some(RelationshipType::ClassToMethod)
-            }
-            (DefinitionType::CSharp(CSharpDefinitionType::Class), DefinitionType::CSharp(CSharpDefinitionType::Property)) => {
-                Some(RelationshipType::ClassToProperty)
-            }
-            (DefinitionType::CSharp(CSharpDefinitionType::Class), DefinitionType::CSharp(CSharpDefinitionType::Constructor)) => {
-                Some(RelationshipType::ClassToConstructor)
-            }
-            (DefinitionType::CSharp(CSharpDefinitionType::Class), DefinitionType::CSharp(CSharpDefinitionType::Enum)) => {
-                Some(RelationshipType::ClassToClass)
-            }
-            (DefinitionType::CSharp(CSharpDefinitionType::Class), DefinitionType::CSharp(CSharpDefinitionType::Lambda)) => {
-                Some(RelationshipType::ClassToLambda)
-            }
-            (DefinitionType::CSharp(CSharpDefinitionType::Interface), DefinitionType::CSharp(CSharpDefinitionType::Interface)) => {
-                Some(RelationshipType::InterfaceToInterface)
-            }
-            (DefinitionType::CSharp(CSharpDefinitionType::Interface), DefinitionType::CSharp(CSharpDefinitionType::Class)) => {
-                Some(RelationshipType::InterfaceToClass)
-            }
-            (DefinitionType::CSharp(CSharpDefinitionType::Interface), DefinitionType::CSharp(CSharpDefinitionType::InstanceMethod)) => {
-                Some(RelationshipType::InterfaceToMethod)
-            }
-            (DefinitionType::CSharp(CSharpDefinitionType::Interface), DefinitionType::CSharp(CSharpDefinitionType::Property)) => {
-                Some(RelationshipType::InterfaceToProperty)
-            }
-            (DefinitionType::CSharp(CSharpDefinitionType::InstanceMethod), DefinitionType::CSharp(CSharpDefinitionType::InstanceMethod)) => {
-                Some(RelationshipType::MethodToMethod)
-            }
-            (DefinitionType::CSharp(CSharpDefinitionType::StaticMethod), DefinitionType::CSharp(CSharpDefinitionType::StaticMethod)) => {
-                Some(RelationshipType::MethodToMethod)
-            }
-            (DefinitionType::CSharp(CSharpDefinitionType::InstanceMethod), DefinitionType::CSharp(CSharpDefinitionType::Lambda)) => {
-                Some(RelationshipType::MethodToLambda)
-            }
-            (DefinitionType::CSharp(CSharpDefinitionType::StaticMethod), DefinitionType::CSharp(CSharpDefinitionType::Lambda)) => {
-                Some(RelationshipType::MethodToLambda)
-            }
+            (
+                DefinitionType::CSharp(CSharpDefinitionType::Class),
+                DefinitionType::CSharp(CSharpDefinitionType::Class),
+            ) => Some(RelationshipType::ClassToClass),
+            (
+                DefinitionType::CSharp(CSharpDefinitionType::Class),
+                DefinitionType::CSharp(CSharpDefinitionType::Interface),
+            ) => Some(RelationshipType::ClassToInterface),
+            (
+                DefinitionType::CSharp(CSharpDefinitionType::Class),
+                DefinitionType::CSharp(CSharpDefinitionType::InstanceMethod),
+            ) => Some(RelationshipType::ClassToMethod),
+            (
+                DefinitionType::CSharp(CSharpDefinitionType::Class),
+                DefinitionType::CSharp(CSharpDefinitionType::StaticMethod),
+            ) => Some(RelationshipType::ClassToMethod),
+            (
+                DefinitionType::CSharp(CSharpDefinitionType::Class),
+                DefinitionType::CSharp(CSharpDefinitionType::Property),
+            ) => Some(RelationshipType::ClassToProperty),
+            (
+                DefinitionType::CSharp(CSharpDefinitionType::Class),
+                DefinitionType::CSharp(CSharpDefinitionType::Constructor),
+            ) => Some(RelationshipType::ClassToConstructor),
+            (
+                DefinitionType::CSharp(CSharpDefinitionType::Class),
+                DefinitionType::CSharp(CSharpDefinitionType::Enum),
+            ) => Some(RelationshipType::ClassToClass),
+            (
+                DefinitionType::CSharp(CSharpDefinitionType::Class),
+                DefinitionType::CSharp(CSharpDefinitionType::Lambda),
+            ) => Some(RelationshipType::ClassToLambda),
+            (
+                DefinitionType::CSharp(CSharpDefinitionType::Interface),
+                DefinitionType::CSharp(CSharpDefinitionType::Interface),
+            ) => Some(RelationshipType::InterfaceToInterface),
+            (
+                DefinitionType::CSharp(CSharpDefinitionType::Interface),
+                DefinitionType::CSharp(CSharpDefinitionType::Class),
+            ) => Some(RelationshipType::InterfaceToClass),
+            (
+                DefinitionType::CSharp(CSharpDefinitionType::Interface),
+                DefinitionType::CSharp(CSharpDefinitionType::InstanceMethod),
+            ) => Some(RelationshipType::InterfaceToMethod),
+            (
+                DefinitionType::CSharp(CSharpDefinitionType::Interface),
+                DefinitionType::CSharp(CSharpDefinitionType::Property),
+            ) => Some(RelationshipType::InterfaceToProperty),
+            (
+                DefinitionType::CSharp(CSharpDefinitionType::InstanceMethod),
+                DefinitionType::CSharp(CSharpDefinitionType::InstanceMethod),
+            ) => Some(RelationshipType::MethodToMethod),
+            (
+                DefinitionType::CSharp(CSharpDefinitionType::StaticMethod),
+                DefinitionType::CSharp(CSharpDefinitionType::StaticMethod),
+            ) => Some(RelationshipType::MethodToMethod),
+            (
+                DefinitionType::CSharp(CSharpDefinitionType::InstanceMethod),
+                DefinitionType::CSharp(CSharpDefinitionType::Lambda),
+            ) => Some(RelationshipType::MethodToLambda),
+            (
+                DefinitionType::CSharp(CSharpDefinitionType::StaticMethod),
+                DefinitionType::CSharp(CSharpDefinitionType::Lambda),
+            ) => Some(RelationshipType::MethodToLambda),
             _ => None,
         }
     }
 
     fn simplify_definition_type(&self, definition_type: &DefinitionType) -> Option<DefinitionType> {
         match definition_type {
-            DefinitionType::CSharp(CSharpDefinitionType::Class) => Some(DefinitionType::CSharp(CSharpDefinitionType::Class)),
-            DefinitionType::CSharp(CSharpDefinitionType::Struct) => Some(DefinitionType::CSharp(CSharpDefinitionType::Class)),
-            DefinitionType::CSharp(CSharpDefinitionType::Record) => Some(DefinitionType::CSharp(CSharpDefinitionType::Class)),
-            DefinitionType::CSharp(CSharpDefinitionType::Enum) => Some(DefinitionType::CSharp(CSharpDefinitionType::Class)),
-            DefinitionType::CSharp(CSharpDefinitionType::Interface) => Some(DefinitionType::CSharp(CSharpDefinitionType::Interface)),
-            DefinitionType::CSharp(CSharpDefinitionType::InstanceMethod) => Some(DefinitionType::CSharp(CSharpDefinitionType::InstanceMethod)),
-            DefinitionType::CSharp(CSharpDefinitionType::StaticMethod) => Some(DefinitionType::CSharp(CSharpDefinitionType::StaticMethod)),
-            DefinitionType::CSharp(CSharpDefinitionType::ExtensionMethod) => Some(DefinitionType::CSharp(CSharpDefinitionType::StaticMethod)),
-            DefinitionType::CSharp(CSharpDefinitionType::Property) => Some(DefinitionType::CSharp(CSharpDefinitionType::Property)),
-            DefinitionType::CSharp(CSharpDefinitionType::Constructor) => Some(DefinitionType::CSharp(CSharpDefinitionType::Constructor)),
-            DefinitionType::CSharp(CSharpDefinitionType::Lambda) => Some(DefinitionType::CSharp(CSharpDefinitionType::Lambda)),
+            DefinitionType::CSharp(CSharpDefinitionType::Class) => {
+                Some(DefinitionType::CSharp(CSharpDefinitionType::Class))
+            }
+            DefinitionType::CSharp(CSharpDefinitionType::Struct) => {
+                Some(DefinitionType::CSharp(CSharpDefinitionType::Class))
+            }
+            DefinitionType::CSharp(CSharpDefinitionType::Record) => {
+                Some(DefinitionType::CSharp(CSharpDefinitionType::Class))
+            }
+            DefinitionType::CSharp(CSharpDefinitionType::Enum) => {
+                Some(DefinitionType::CSharp(CSharpDefinitionType::Class))
+            }
+            DefinitionType::CSharp(CSharpDefinitionType::Interface) => {
+                Some(DefinitionType::CSharp(CSharpDefinitionType::Interface))
+            }
+            DefinitionType::CSharp(CSharpDefinitionType::InstanceMethod) => {
+                Some(DefinitionType::CSharp(CSharpDefinitionType::InstanceMethod))
+            }
+            DefinitionType::CSharp(CSharpDefinitionType::StaticMethod) => {
+                Some(DefinitionType::CSharp(CSharpDefinitionType::StaticMethod))
+            }
+            DefinitionType::CSharp(CSharpDefinitionType::ExtensionMethod) => {
+                Some(DefinitionType::CSharp(CSharpDefinitionType::StaticMethod))
+            }
+            DefinitionType::CSharp(CSharpDefinitionType::Property) => {
+                Some(DefinitionType::CSharp(CSharpDefinitionType::Property))
+            }
+            DefinitionType::CSharp(CSharpDefinitionType::Constructor) => {
+                Some(DefinitionType::CSharp(CSharpDefinitionType::Constructor))
+            }
+            DefinitionType::CSharp(CSharpDefinitionType::Lambda) => {
+                Some(DefinitionType::CSharp(CSharpDefinitionType::Lambda))
+            }
             DefinitionType::CSharp(CSharpDefinitionType::Field) => None,
-            DefinitionType::CSharp(CSharpDefinitionType::Delegate) => Some(DefinitionType::CSharp(CSharpDefinitionType::Class)),
-            DefinitionType::CSharp(CSharpDefinitionType::Finalizer) => Some(DefinitionType::CSharp(CSharpDefinitionType::InstanceMethod)),
-            DefinitionType::CSharp(CSharpDefinitionType::Operator) => Some(DefinitionType::CSharp(CSharpDefinitionType::StaticMethod)),
-            DefinitionType::CSharp(CSharpDefinitionType::Indexer) => Some(DefinitionType::CSharp(CSharpDefinitionType::Property)),
+            DefinitionType::CSharp(CSharpDefinitionType::Delegate) => {
+                Some(DefinitionType::CSharp(CSharpDefinitionType::Class))
+            }
+            DefinitionType::CSharp(CSharpDefinitionType::Finalizer) => {
+                Some(DefinitionType::CSharp(CSharpDefinitionType::InstanceMethod))
+            }
+            DefinitionType::CSharp(CSharpDefinitionType::Operator) => {
+                Some(DefinitionType::CSharp(CSharpDefinitionType::StaticMethod))
+            }
+            DefinitionType::CSharp(CSharpDefinitionType::Indexer) => {
+                Some(DefinitionType::CSharp(CSharpDefinitionType::Property))
+            }
             DefinitionType::CSharp(CSharpDefinitionType::Event) => None,
-            DefinitionType::CSharp(CSharpDefinitionType::AnonymousType) => Some(DefinitionType::CSharp(CSharpDefinitionType::Class)),
+            DefinitionType::CSharp(CSharpDefinitionType::AnonymousType) => {
+                Some(DefinitionType::CSharp(CSharpDefinitionType::Class))
+            }
             _ => None,
         }
     }
@@ -290,8 +338,9 @@ impl CSharpAnalyzer {
     }
 
     fn csharp_fqn_to_string(&self, fqn: &CSharpFqn) -> String {
-        fqn.iter().map(|part| part.node_name.as_str()).collect::<Vec<_>>().join(".")
+        fqn.iter()
+            .map(|part| part.node_name.as_str())
+            .collect::<Vec<_>>()
+            .join(".")
     }
 }
-
-

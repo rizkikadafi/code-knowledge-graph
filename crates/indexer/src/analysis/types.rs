@@ -1,10 +1,13 @@
 use database::graph::RelationshipType;
 use parser_core::{
+    csharp::{
+        definitions::CSharpDefinitionType,
+        types::{CSharpFqn, CSharpImportType},
+    },
     definitions::DefinitionTypeInfo,
     imports::ImportTypeInfo,
     java::types::{JavaDefinitionType, JavaFqn, JavaImportType},
     kotlin::types::{KotlinDefinitionType, KotlinFqn, KotlinImportType},
-    csharp::{definitions::CSharpDefinitionType, types::{CSharpFqn, CSharpImportType}},
     python::types::{PythonDefinitionType, PythonFqn, PythonImportType},
     ruby::types::{RubyDefinitionType, RubyFqn},
     typescript::types::{TypeScriptDefinitionType, TypeScriptFqn, TypeScriptImportType},

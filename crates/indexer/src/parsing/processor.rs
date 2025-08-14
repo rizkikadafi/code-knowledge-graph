@@ -1,14 +1,12 @@
 use crate::project::file_info::FileInfo;
 use parser_core::{
+    csharp::{
+        analyzer::CSharpAnalyzer, definitions::CSharpDefinitionInfo, types::CSharpImportedSymbols,
+    },
     definitions::DefinitionTypeInfo,
     java::{
         analyzer::JavaAnalyzer,
         types::{JavaDefinitionInfo, JavaImportedSymbolInfo},
-    },
-    csharp::{
-        analyzer::CSharpAnalyzer,
-        definitions::CSharpDefinitionInfo,
-        types::CSharpImportedSymbols,
     },
     kotlin::{
         analyzer::KotlinAnalyzer,
@@ -403,10 +401,10 @@ impl Definitions {
                 defs.iter()
                     .map(|def| def.definition_type.as_str().to_string()),
             ),
-            Definitions::CSharp(defs) => Box::new(
-                defs.iter()
-                    .map(|def| crate::analysis::types::csharp_definition_type_as_str(&def.definition_type).to_string()),
-            ),
+            Definitions::CSharp(defs) => Box::new(defs.iter().map(|def| {
+                crate::analysis::types::csharp_definition_type_as_str(&def.definition_type)
+                    .to_string()
+            })),
             Definitions::TypeScript(defs) => Box::new(
                 defs.iter()
                     .map(|def| def.definition_type.as_str().to_string()),
@@ -498,7 +496,16 @@ impl ImportedSymbols {
         }
     }
 
-    pub fn iter_csharp(&self) -> Option<impl Iterator<Item = &parser_core::imports::ImportedSymbolInfo<parser_core::csharp::types::CSharpImportType, parser_core::csharp::types::CSharpFqn>>> {
+    pub fn iter_csharp(
+        &self,
+    ) -> Option<
+        impl Iterator<
+            Item = &parser_core::imports::ImportedSymbolInfo<
+                parser_core::csharp::types::CSharpImportType,
+                parser_core::csharp::types::CSharpFqn,
+            >,
+        >,
+    > {
         match self {
             ImportedSymbols::CSharp(imported_symbols) => Some(imported_symbols.iter()),
             _ => None,

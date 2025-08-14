@@ -17,8 +17,8 @@ use std::{
 
 // Re-export the sub-module functionality
 pub use files::FileSystemAnalyzer;
-pub use languages::java::JavaAnalyzer;
 pub use languages::csharp::CSharpAnalyzer;
+pub use languages::java::JavaAnalyzer;
 pub use languages::kotlin::KotlinAnalyzer;
 pub use languages::python::PythonAnalyzer;
 pub use languages::ruby::RubyAnalyzer;
