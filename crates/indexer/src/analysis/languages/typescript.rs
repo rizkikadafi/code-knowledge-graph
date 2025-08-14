@@ -268,13 +268,10 @@ impl TypeScriptAnalyzer {
         reference: &TypeScriptReferenceInfo,
         file_path: &str,
     ) -> Option<DefinitionLocation> {
-
         let Some(scope) = &reference.scope else {
             return None;
         };
-        let Some(scope_range) = scope.last().map(|part| part.range) else {
-            return None;
-        };
+        let scope_range = scope.last().map(|part| part.range)?;
 
         Some(DefinitionLocation {
             file_path: file_path.to_string(),
