@@ -11,7 +11,7 @@ use parser_core::{
     },
     kotlin::{
         analyzer::KotlinAnalyzer,
-        types::{KotlinDefinitionInfo, KotlinImportedSymbolInfo},
+        types::{KotlinDefinitionInfo, KotlinImportedSymbolInfo, KotlinReferenceInfo},
     },
     parser::{
         GenericParser, LanguageParser, ParseResult, SupportedLanguage,
@@ -616,6 +616,7 @@ pub type RubyReference = ReferenceInfo<
 #[derive(Debug, Clone)]
 pub enum References {
     Ruby(Vec<RubyReference>),
+    Kotlin(Vec<KotlinReferenceInfo>),
 }
 
 impl References {
@@ -623,6 +624,7 @@ impl References {
     pub fn count(&self) -> usize {
         match self {
             References::Ruby(references) => references.len(),
+            References::Kotlin(references) => references.len(),
         }
     }
 
@@ -634,6 +636,14 @@ impl References {
     pub fn iter_ruby(&self) -> Option<impl Iterator<Item = &RubyReference>> {
         match self {
             References::Ruby(references) => Some(references.iter()),
+            _ => None,
+        }
+    }
+
+    pub fn iter_kotlin(&self) -> Option<impl Iterator<Item = &KotlinReferenceInfo>> {
+        match self {
+            References::Kotlin(references) => Some(references.iter()),
+            _ => None,
         }
     }
 }
