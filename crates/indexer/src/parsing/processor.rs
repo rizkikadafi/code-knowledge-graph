@@ -221,7 +221,6 @@ impl<'a> FileProcessor<'a> {
             });
         }
 
-
         // Use unified pipeline for all languages (GenericParser + rules + analyzer)
         {
             // 2. Parse the file
@@ -631,6 +630,7 @@ pub type RubyReference = ReferenceInfo<
 #[derive(Debug, Clone)]
 pub enum References {
     Ruby(Vec<RubyReference>),
+    TypeScript(Vec<TypeScriptReferenceInfo>),
 }
 
 impl References {
@@ -638,6 +638,7 @@ impl References {
     pub fn count(&self) -> usize {
         match self {
             References::Ruby(references) => references.len(),
+            References::TypeScript(references) => references.len(),
         }
     }
 
@@ -649,19 +650,14 @@ impl References {
     pub fn iter_ruby(&self) -> Option<impl Iterator<Item = &RubyReference>> {
         match self {
             References::Ruby(references) => Some(references.iter()),
+            _ => None,
         }
     }
-}
 
-#[derive(Clone, Debug)]
-pub enum References {
-    TypeScript(Vec<TypeScriptReferenceInfo>),
-}
-
-impl References {
     pub fn iter_typescript(&self) -> Option<impl Iterator<Item = &TypeScriptReferenceInfo>> {
         match self {
             References::TypeScript(references) => Some(references.iter()),
+            _ => None,
         }
     }
 }
