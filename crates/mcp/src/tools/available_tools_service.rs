@@ -1,10 +1,15 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::tools::query_tools::QueryKnowledgeGraphTool;
+use crate::tools::ANALYZE_CODE_FILES_TOOL_NAME;
+use crate::tools::analyze_code_files::AnalyzeCodeFilesTool;
+use crate::tools::reindex_project::ReindexProjectTool;
+use crate::tools::search_codebase::SearchCodebaseTool;
 use crate::tools::types::KnowledgeGraphTool;
 use crate::tools::workspace_tools::get_list_projects_tool;
-use database::querying::{Query, QueryLibrary, QueryingService};
+use database::kuzu::database::KuzuDatabase;
+use database::querying::QueryingService;
+use event_bus::EventBus;
 use rmcp::model::CallToolResult;
 use rmcp::model::JsonObject;
 use rmcp::model::Tool;
@@ -18,35 +23,41 @@ impl AvailableToolsService {
     pub fn new(
         query_service: Arc<dyn QueryingService>,
         workspace_manager: Arc<WorkspaceManager>,
+        database: Arc<KuzuDatabase>,
+        event_bus: Arc<EventBus>,
     ) -> Self {
         let mut tools: HashMap<String, Box<dyn KnowledgeGraphTool>> = HashMap::new();
-
-        add_query_tool(
-            &mut tools,
-            QueryLibrary::get_definition_relations_query(),
-            query_service.clone(),
-            workspace_manager.clone(),
-        );
-
-        add_query_tool(
-            &mut tools,
-            QueryLibrary::get_file_definitions_query(),
-            query_service.clone(),
-            workspace_manager.clone(),
-        );
-
-        add_query_tool(
-            &mut tools,
-            QueryLibrary::get_list_matches_query(),
-            query_service.clone(),
-            workspace_manager.clone(),
-        );
 
         let list_projects_tool = get_list_projects_tool(workspace_manager.clone());
 
         tools.insert(
             list_projects_tool.name().to_string(),
             Box::new(list_projects_tool),
+        );
+
+        tools.insert(
+            "search_codebase".to_string(),
+            Box::new(SearchCodebaseTool::new(
+                query_service.clone(),
+                workspace_manager.clone(),
+            )),
+        );
+
+        tools.insert(
+            ANALYZE_CODE_FILES_TOOL_NAME.to_string(),
+            Box::new(AnalyzeCodeFilesTool::new(
+                query_service.clone(),
+                workspace_manager.clone(),
+            )),
+        );
+
+        tools.insert(
+            "reindex_project".to_string(),
+            Box::new(ReindexProjectTool::new(
+                database.clone(),
+                workspace_manager.clone(),
+                event_bus.clone(),
+            )),
         );
 
         Self { tools }
@@ -70,20 +81,4 @@ impl AvailableToolsService {
             ))?
             .call(params)
     }
-}
-
-fn add_query_tool(
-    tools: &mut HashMap<String, Box<dyn KnowledgeGraphTool>>,
-    query: Query,
-    query_service: Arc<dyn QueryingService>,
-    workspace_manager: Arc<WorkspaceManager>,
-) {
-    tools.insert(
-        query.name.to_string(),
-        Box::new(QueryKnowledgeGraphTool::new(
-            query_service.clone(),
-            query,
-            workspace_manager,
-        )),
-    );
 }

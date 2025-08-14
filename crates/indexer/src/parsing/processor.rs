@@ -1,5 +1,9 @@
 use crate::project::file_info::FileInfo;
 use parser_core::{
+    csharp::{
+        analyzer::CSharpAnalyzer,
+        types::{CSharpDefinitionInfo, CSharpImportedSymbolInfo},
+    },
     definitions::DefinitionTypeInfo,
     java::{
         analyzer::JavaAnalyzer,
@@ -17,9 +21,15 @@ use parser_core::{
         analyzer::PythonAnalyzer,
         types::{PythonDefinitionInfo, PythonImportedSymbolInfo},
     },
-    // ruby::{analyzer::RubyAnalyzer, definitions::RubyDefinitionInfo},
-    ruby::definitions::RubyDefinitionInfo,
+    references::ReferenceInfo,
+    ruby::{
+        analyzer::RubyAnalyzer,
+        definitions::RubyDefinitionInfo,
+        imports::RubyImportedSymbolInfo,
+        references::types::{RubyExpressionMetadata, RubyReferenceType, RubyTargetResolution},
+    },
     rules::{MatchWithNodes, RuleManager, run_rules},
+    rust::{analyzer::RustAnalyzer, imports::RustImportedSymbolInfo, types::RustDefinitionInfo},
     typescript::{
         analyzer::TypeScriptAnalyzer,
         references::types::TypeScriptReferenceInfo,
@@ -186,7 +196,9 @@ impl<'a> FileProcessor<'a> {
                 | SupportedLanguage::Python
                 | SupportedLanguage::Kotlin
                 | SupportedLanguage::Java
+                | SupportedLanguage::CSharp
                 | SupportedLanguage::TypeScript
+                | SupportedLanguage::Rust
         );
         if !is_supported {
             return ProcessingResult::Skipped(SkippedFile {
@@ -209,65 +221,69 @@ impl<'a> FileProcessor<'a> {
             });
         }
 
-        // 2. Parse the file
-        let parse_start = Instant::now();
-        let parser = GenericParser::default_for_language(language);
-        let parse_result = match parser.parse(self.content, Some(&self.path)) {
-            Ok(result) => result,
-            Err(e) => {
-                return ProcessingResult::Error(ErroredFile {
-                    file_path: self.path.clone(),
-                    error_message: format!("Failed to parse: {e}"),
-                    error_stage: ProcessingStage::Parsing,
-                });
-            }
-        };
-        let parse_time = parse_start.elapsed();
 
-        // 3. Run rules to find matches
-        let rules_start = Instant::now();
-        let rule_manager = RuleManager::new(language);
-        let matches = run_rules(&parse_result.ast, Some(&self.path), &rule_manager);
-        let rules_time = rules_start.elapsed();
-
-        // 4. Use language-specific analyzer to extract constructs
-        let analysis_start = Instant::now();
-        let (definitions, imports, references) =
-            match self.analyze_file(language, &parse_result, &matches) {
+        // Use unified pipeline for all languages (GenericParser + rules + analyzer)
+        {
+            // 2. Parse the file
+            let parse_start = Instant::now();
+            let parser = GenericParser::default_for_language(language);
+            let parse_result = match parser.parse(self.content, Some(&self.path)) {
                 Ok(result) => result,
                 Err(e) => {
                     return ProcessingResult::Error(ErroredFile {
                         file_path: self.path.clone(),
-                        error_message: format!("Failed to analyze: {e}"),
+                        error_message: format!("Failed to parse: {e}"),
                         error_stage: ProcessingStage::Parsing,
                     });
                 }
             };
-        let analysis_time = analysis_start.elapsed();
+            let parse_time = parse_start.elapsed();
 
-        let matches_count = matches.len();
-        let definitions_count = definitions.count();
-        let imported_symbols_count = imports.as_ref().map_or(0, |i| i.count());
+            // 3. Run rules to find matches
+            let rules_start = Instant::now();
+            let rule_manager = RuleManager::new(language);
+            let matches = run_rules(&parse_result.ast, Some(&self.path), &rule_manager);
+            let rules_time = rules_start.elapsed();
 
-        ProcessingResult::Success(FileProcessingResult {
-            file_path: self.path.clone(),
-            extension: self.extension.clone(),
-            file_size: self.size(),
-            language,
-            definitions,
-            imported_symbols: imports,
-            references,
-            stats: ProcessingStats {
-                total_time: start_time.elapsed(),
-                parse_time,
-                rules_time,
-                analysis_time,
-                rule_matches: matches_count,
-                definitions_count,
-                imported_symbols_count,
-            },
-            is_supported: true,
-        })
+            // 4. Use language-specific analyzer to extract constructs
+            let analysis_start = Instant::now();
+            let (definitions, imports, references) =
+                match self.analyze_file(language, &parse_result, &matches) {
+                    Ok(result) => result,
+                    Err(e) => {
+                        return ProcessingResult::Error(ErroredFile {
+                            file_path: self.path.clone(),
+                            error_message: format!("Failed to analyze: {e}"),
+                            error_stage: ProcessingStage::Parsing,
+                        });
+                    }
+                };
+            let analysis_time = analysis_start.elapsed();
+
+            let matches_count = matches.len();
+            let definitions_count = definitions.count();
+            let imported_symbols_count = imports.as_ref().map_or(0, |i| i.count());
+
+            ProcessingResult::Success(FileProcessingResult {
+                file_path: self.path.clone(),
+                extension: self.extension.clone(),
+                file_size: self.size(),
+                language,
+                definitions,
+                imported_symbols: imports,
+                references,
+                stats: ProcessingStats {
+                    total_time: start_time.elapsed(),
+                    parse_time,
+                    rules_time,
+                    analysis_time,
+                    rule_matches: matches_count,
+                    definitions_count,
+                    imported_symbols_count,
+                },
+                is_supported: true,
+            })
+        }
     }
 
     fn analyze_file(
@@ -277,26 +293,41 @@ impl<'a> FileProcessor<'a> {
         matches: &[MatchWithNodes],
     ) -> Result<(Definitions, Option<ImportedSymbols>, Option<References>), anyhow::Error> {
         match language {
-            // SupportedLanguage::Ruby => {
-            //     let analyzer = RubyAnalyzer::new();
-            //     match analyzer.analyze(matches, parse_result) {
-            //         Ok(analysis_result) => {
-            //             Ok((Definitions::Ruby(analysis_result.definitions), None, None))
-            //         }
-            //         Err(e) => Err(anyhow::anyhow!(
-            //             "Failed to analyze Ruby file '{}': {}",
-            //             self.path,
-            //             e
-            //         )),
-            //     }
-            // }
+            SupportedLanguage::Ruby => {
+                let analyzer = RubyAnalyzer::new();
+                match analyzer.parse_and_analyze(self.content) {
+                    Ok(analysis_result) => {
+                        // Return references directly instead of converting to expressions
+                        let references = if analysis_result.references.is_empty() {
+                            None
+                        } else {
+                            Some(References::Ruby(analysis_result.references))
+                        };
+
+                        Ok((
+                            Definitions::Ruby(analysis_result.definitions),
+                            if analysis_result.imports.is_empty() {
+                                None
+                            } else {
+                                Some(ImportedSymbols::Ruby(analysis_result.imports))
+                            },
+                            references,
+                        ))
+                    }
+                    Err(e) => Err(anyhow::anyhow!(
+                        "Failed to analyze Ruby file '{}': {}",
+                        self.path,
+                        e
+                    )),
+                }
+            }
             SupportedLanguage::Python => {
                 let analyzer = PythonAnalyzer::new();
                 match analyzer.analyze(matches, parse_result) {
                     Ok(analysis_result) => Ok((
                         Definitions::Python(analysis_result.definitions),
                         Some(ImportedSymbols::Python(analysis_result.imports)),
-                        None,
+                        None, // Python doesn't extract expressions currently
                     )),
                     Err(e) => Err(anyhow::anyhow!(
                         "Failed to analyze Python file '{}': {}",
@@ -311,7 +342,7 @@ impl<'a> FileProcessor<'a> {
                     Ok(analysis_result) => Ok((
                         Definitions::Kotlin(analysis_result.definitions),
                         Some(ImportedSymbols::Kotlin(analysis_result.imports)),
-                        None,
+                        None, // Kotlin doesn't extract expressions currently
                     )),
                     Err(e) => Err(anyhow::anyhow!(
                         "Failed to analyze Kotlin file '{}': {}",
@@ -326,10 +357,25 @@ impl<'a> FileProcessor<'a> {
                     Ok(analysis_result) => Ok((
                         Definitions::Java(analysis_result.definitions),
                         Some(ImportedSymbols::Java(analysis_result.imports)),
-                        None,
+                        None, // Java doesn't extract expressions currently
                     )),
                     Err(e) => Err(anyhow::anyhow!(
                         "Failed to analyze Java file '{}': {}",
+                        self.path,
+                        e
+                    )),
+                }
+            }
+            SupportedLanguage::CSharp => {
+                let analyzer = CSharpAnalyzer::new();
+                match analyzer.analyze(parse_result) {
+                    Ok(analysis_result) => Ok((
+                        Definitions::CSharp(analysis_result.definitions),
+                        Some(ImportedSymbols::CSharp(analysis_result.imports)),
+                        None, // CSharp doesn't extract references currently
+                    )),
+                    Err(e) => Err(anyhow::anyhow!(
+                        "Failed to analyze CSharp file '{}': {}",
                         self.path,
                         e
                     )),
@@ -350,8 +396,21 @@ impl<'a> FileProcessor<'a> {
                     )),
                 }
             }
-            // This should not happen due to the is_supported check earlier
-            _ => Err(anyhow::anyhow!("Unsupported language: {:?}", language)),
+            SupportedLanguage::Rust => {
+                let analyzer = RustAnalyzer::new();
+                match analyzer.analyze(matches, parse_result) {
+                    Ok(analysis_result) => Ok((
+                        Definitions::Rust(analysis_result.definitions),
+                        Some(ImportedSymbols::Rust(analysis_result.imports)),
+                        None, // Rust doesn't extract references currently
+                    )),
+                    Err(e) => Err(anyhow::anyhow!(
+                        "Failed to analyze Rust file '{}': {}",
+                        self.path,
+                        e
+                    )),
+                }
+            }
         }
     }
 }
@@ -363,7 +422,9 @@ pub enum Definitions {
     Python(Vec<PythonDefinitionInfo>),
     Kotlin(Vec<KotlinDefinitionInfo>),
     Java(Vec<JavaDefinitionInfo>),
+    CSharp(Vec<CSharpDefinitionInfo>),
     TypeScript(Vec<TypeScriptDefinitionInfo>),
+    Rust(Vec<RustDefinitionInfo>),
 }
 
 impl Definitions {
@@ -374,7 +435,9 @@ impl Definitions {
             Definitions::Python(defs) => defs.len(),
             Definitions::Kotlin(defs) => defs.len(),
             Definitions::Java(defs) => defs.len(),
+            Definitions::CSharp(defs) => defs.len(),
             Definitions::TypeScript(defs) => defs.len(),
+            Definitions::Rust(defs) => defs.len(),
         }
     }
 
@@ -402,7 +465,15 @@ impl Definitions {
                 defs.iter()
                     .map(|def| def.definition_type.as_str().to_string()),
             ),
+            Definitions::CSharp(defs) => Box::new(
+                defs.iter()
+                    .map(|def| def.definition_type.as_str().to_string()),
+            ),
             Definitions::TypeScript(defs) => Box::new(
+                defs.iter()
+                    .map(|def| def.definition_type.as_str().to_string()),
+            ),
+            Definitions::Rust(defs) => Box::new(
                 defs.iter()
                     .map(|def| def.definition_type.as_str().to_string()),
             ),
@@ -437,9 +508,23 @@ impl Definitions {
         }
     }
 
+    pub fn iter_csharp(&self) -> Option<impl Iterator<Item = &CSharpDefinitionInfo>> {
+        match self {
+            Definitions::CSharp(defs) => Some(defs.iter()),
+            _ => None,
+        }
+    }
+
     pub fn iter_typescript(&self) -> Option<impl Iterator<Item = &TypeScriptDefinitionInfo>> {
         match self {
             Definitions::TypeScript(defs) => Some(defs.iter()),
+            _ => None,
+        }
+    }
+
+    pub fn iter_rust(&self) -> Option<impl Iterator<Item = &RustDefinitionInfo>> {
+        match self {
+            Definitions::Rust(defs) => Some(defs.iter()),
             _ => None,
         }
     }
@@ -451,7 +536,10 @@ pub enum ImportedSymbols {
     Java(Vec<JavaImportedSymbolInfo>),
     Kotlin(Vec<KotlinImportedSymbolInfo>),
     Python(Vec<PythonImportedSymbolInfo>),
+    CSharp(Vec<CSharpImportedSymbolInfo>),
+    Ruby(Vec<RubyImportedSymbolInfo>),
     TypeScript(Vec<TypeScriptImportedSymbolInfo>),
+    Rust(Vec<RustImportedSymbolInfo>),
 }
 
 impl ImportedSymbols {
@@ -461,7 +549,10 @@ impl ImportedSymbols {
             ImportedSymbols::Java(imported_symbols) => imported_symbols.len(),
             ImportedSymbols::Kotlin(imported_symbols) => imported_symbols.len(),
             ImportedSymbols::Python(imported_symbols) => imported_symbols.len(),
+            ImportedSymbols::CSharp(imported_symbols) => imported_symbols.len(),
+            ImportedSymbols::Ruby(imported_symbols) => imported_symbols.len(),
             ImportedSymbols::TypeScript(imported_symbols) => imported_symbols.len(),
+            ImportedSymbols::Rust(imported_symbols) => imported_symbols.len(),
         }
     }
 
@@ -484,9 +575,32 @@ impl ImportedSymbols {
         }
     }
 
+    pub fn iter_csharp(
+        &self,
+    ) -> Option<
+        impl Iterator<
+            Item = &parser_core::imports::ImportedSymbolInfo<
+                parser_core::csharp::types::CSharpImportType,
+                parser_core::csharp::types::CSharpFqn,
+            >,
+        >,
+    > {
+        match self {
+            ImportedSymbols::CSharp(imported_symbols) => Some(imported_symbols.iter()),
+            _ => None,
+        }
+    }
+
     pub fn iter_python(&self) -> Option<impl Iterator<Item = &PythonImportedSymbolInfo>> {
         match self {
             ImportedSymbols::Python(imported_symbols) => Some(imported_symbols.iter()),
+            _ => None,
+        }
+    }
+
+    pub fn iter_ruby(&self) -> Option<impl Iterator<Item = &RubyImportedSymbolInfo>> {
+        match self {
+            ImportedSymbols::Ruby(imported_symbols) => Some(imported_symbols.iter()),
             _ => None,
         }
     }
@@ -495,6 +609,46 @@ impl ImportedSymbols {
         match self {
             ImportedSymbols::TypeScript(imported_symbols) => Some(imported_symbols.iter()),
             _ => None,
+        }
+    }
+
+    pub fn iter_rust(&self) -> Option<impl Iterator<Item = &RustImportedSymbolInfo>> {
+        match self {
+            ImportedSymbols::Rust(imported_symbols) => Some(imported_symbols.iter()),
+            _ => None,
+        }
+    }
+}
+
+/// Type alias for Ruby references
+pub type RubyReference = ReferenceInfo<
+    RubyTargetResolution,
+    RubyReferenceType,
+    RubyExpressionMetadata,
+    parser_core::ruby::types::RubyFqn,
+>;
+
+#[derive(Debug, Clone)]
+pub enum References {
+    Ruby(Vec<RubyReference>),
+}
+
+impl References {
+    /// Get the count of references regardless of type
+    pub fn count(&self) -> usize {
+        match self {
+            References::Ruby(references) => references.len(),
+        }
+    }
+
+    /// Check if there are any references
+    pub fn is_empty(&self) -> bool {
+        self.count() == 0
+    }
+
+    pub fn iter_ruby(&self) -> Option<impl Iterator<Item = &RubyReference>> {
+        match self {
+            References::Ruby(references) => Some(references.iter()),
         }
     }
 }
@@ -527,7 +681,7 @@ pub struct FileProcessingResult {
     pub definitions: Definitions,
     /// Extracted imported symbols
     pub imported_symbols: Option<ImportedSymbols>,
-    /// Extracted references
+    /// Extracted references for Ruby (used for reference resolution)
     pub references: Option<References>,
     /// Processing statistics
     pub stats: ProcessingStats,

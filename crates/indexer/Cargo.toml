@@ -1,6 +1,6 @@
 [package]
 name = "indexer"
-version = "0.9.0"
+version = "0.10.0"
 edition = "2024"
 
 [lib]
@@ -27,6 +27,7 @@ database = { path = "../database" }
 tempfile = { workspace = true }
 ignore = { workspace = true }
 serde_json = { workspace = true }
+smallvec = { workspace = true }
 
 [dev-dependencies]
 miette = { workspace = true }

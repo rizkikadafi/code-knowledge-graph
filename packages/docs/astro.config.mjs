@@ -99,7 +99,7 @@ export default defineConfig({
       ? `/rust/knowledge-graph/${process.env.PAGES_PREFIX}/`
       : "/rust/knowledge-graph/"
     : "/",
-  trailingSlash: "always",
+  trailingSlash: "ignore",
   build: {
     format: "directory",
   },
@@ -128,8 +128,16 @@ export default defineConfig({
           autogenerate: { directory: "getting-started" },
         },
         {
+          label: "Languages",
+          autogenerate: { directory: "languages" },
+        },
+        {
           label: "CLI Reference",
           autogenerate: { directory: "cli" },
+        },
+        {
+          label: "MCP",
+          autogenerate: { directory: "mcp" },
         },
         {
           label: "Architecture",
