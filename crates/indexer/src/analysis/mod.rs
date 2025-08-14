@@ -314,6 +314,12 @@ impl AnalysisService {
                     imported_symbol_map,
                     file_imported_symbol_relationships,
                 );
+                self.typescript_analyzer.process_references(
+                    file_result,
+                    &relative_path,
+                    definition_relationships,
+                    file_definition_relationships,
+                );
             }
             SupportedLanguage::Rust => {
                 self.rust_analyzer.process_definitions(
