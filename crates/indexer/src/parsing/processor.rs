@@ -327,7 +327,7 @@ impl<'a> FileProcessor<'a> {
                     Ok(analysis_result) => Ok((
                         Definitions::Kotlin(analysis_result.definitions),
                         Some(ImportedSymbols::Kotlin(analysis_result.imports)),
-                        None, // Kotlin doesn't extract expressions currently
+                        Some(References::Kotlin(analysis_result.references)),
                     )),
                     Err(e) => Err(anyhow::anyhow!(
                         "Failed to analyze Kotlin file '{}': {}",
