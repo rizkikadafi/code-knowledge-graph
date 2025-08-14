@@ -158,15 +158,19 @@ impl TypeScriptAnalyzer {
                         end_col: target_defn.range.end.column as i32,
                     };
 
+                    let Some(from_location) = self.create_definition_location_from_reference(
+                        reference,
+                        &file_result.file_path,
+                    ) else {
+                        continue;
+                    };
+
                     definition_relationships.push(DefinitionRelationship {
                         from_file_path: file_result.file_path.clone(),
                         to_file_path: file_result.file_path.clone(),
                         from_definition_fqn,
                         to_definition_fqn: typescript_fqn_to_string(&target_defn.fqn),
-                        from_location: self.create_definition_location_from_reference(
-                            reference,
-                            &file_result.file_path,
-                        ),
+                        from_location,
                         to_location,
                         relationship_type: RelationshipType::Calls,
                     });
@@ -263,16 +267,24 @@ impl TypeScriptAnalyzer {
         &self,
         reference: &TypeScriptReferenceInfo,
         file_path: &str,
-    ) -> DefinitionLocation {
-        DefinitionLocation {
+    ) -> Option<DefinitionLocation> {
+
+        let Some(scope) = &reference.scope else {
+            return None;
+        };
+        let Some(scope_range) = scope.last().map(|part| part.range) else {
+            return None;
+        };
+
+        Some(DefinitionLocation {
             file_path: file_path.to_string(),
-            start_byte: reference.range.byte_offset.0 as i64,
-            end_byte: reference.range.byte_offset.1 as i64,
-            start_line: reference.range.start.line as i32,
-            end_line: reference.range.end.line as i32,
-            start_col: reference.range.start.column as i32,
-            end_col: reference.range.end.column as i32,
-        }
+            start_byte: scope_range.byte_offset.0 as i64,
+            end_byte: scope_range.byte_offset.1 as i64,
+            start_line: scope_range.start.line as i32,
+            end_line: scope_range.end.line as i32,
+            start_col: scope_range.start.column as i32,
+            end_col: scope_range.end.column as i32,
+        })
     }
 
     fn create_imported_symbol_identifier(
