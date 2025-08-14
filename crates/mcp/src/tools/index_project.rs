@@ -41,7 +41,7 @@ impl IndexProjectTool {
 
 impl KnowledgeGraphTool for IndexProjectTool {
     fn name(&self) -> &str {
-        "index_project"
+        INDEX_PROJECT_TOOL_NAME
     }
 
     fn to_mcp_tool(&self) -> Tool {

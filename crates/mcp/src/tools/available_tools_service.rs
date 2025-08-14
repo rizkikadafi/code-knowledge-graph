@@ -2,6 +2,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::tools::ANALYZE_CODE_FILES_TOOL_NAME;
+use crate::tools::INDEX_PROJECT_TOOL_NAME;
+use crate::tools::SEARCH_CODEBASE_TOOL_NAME;
 use crate::tools::analyze_code_files::AnalyzeCodeFilesTool;
 use crate::tools::index_project::IndexProjectTool;
 use crate::tools::search_codebase::SearchCodebaseTool;
@@ -36,7 +38,7 @@ impl AvailableToolsService {
         );
 
         tools.insert(
-            "search_codebase".to_string(),
+            SEARCH_CODEBASE_TOOL_NAME.to_string(),
             Box::new(SearchCodebaseTool::new(
                 query_service.clone(),
                 workspace_manager.clone(),
@@ -52,7 +54,7 @@ impl AvailableToolsService {
         );
 
         tools.insert(
-            "index_project".to_string(),
+            INDEX_PROJECT_TOOL_NAME.to_string(),
             Box::new(IndexProjectTool::new(
                 database.clone(),
                 workspace_manager.clone(),
