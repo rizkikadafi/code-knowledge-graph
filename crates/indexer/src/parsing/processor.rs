@@ -7,7 +7,7 @@ use parser_core::{
     },
     kotlin::{
         analyzer::KotlinAnalyzer,
-        types::{KotlinDefinitionInfo, KotlinImportedSymbolInfo},
+        types::{KotlinDefinitionInfo, KotlinImportedSymbolInfo, KotlinReferenceInfo},
     },
     parser::{
         GenericParser, LanguageParser, ParseResult, SupportedLanguage,
@@ -217,16 +217,17 @@ impl<'a> FileProcessor<'a> {
 
         // 4. Use language-specific analyzer to extract constructs
         let analysis_start = Instant::now();
-        let (definitions, imports) = match self.analyze_file(language, &parse_result, &matches) {
-            Ok(result) => result,
-            Err(e) => {
-                return ProcessingResult::Error(ErroredFile {
-                    file_path: self.path.clone(),
-                    error_message: format!("Failed to analyze: {e}"),
-                    error_stage: ProcessingStage::Parsing,
-                });
-            }
-        };
+        let (definitions, imports, references) =
+            match self.analyze_file(language, &parse_result, &matches) {
+                Ok(result) => result,
+                Err(e) => {
+                    return ProcessingResult::Error(ErroredFile {
+                        file_path: self.path.clone(),
+                        error_message: format!("Failed to analyze: {e}"),
+                        error_stage: ProcessingStage::Parsing,
+                    });
+                }
+            };
         let analysis_time = analysis_start.elapsed();
 
         let matches_count = matches.len();
@@ -240,6 +241,7 @@ impl<'a> FileProcessor<'a> {
             language,
             definitions,
             imported_symbols: imports,
+            references,
             stats: ProcessingStats {
                 total_time: start_time.elapsed(),
                 parse_time,
@@ -258,13 +260,13 @@ impl<'a> FileProcessor<'a> {
         language: SupportedLanguage,
         parse_result: &ParseResult,
         matches: &[MatchWithNodes],
-    ) -> Result<(Definitions, Option<ImportedSymbols>), anyhow::Error> {
+    ) -> Result<(Definitions, Option<ImportedSymbols>, Option<References>), anyhow::Error> {
         match language {
             SupportedLanguage::Ruby => {
                 let analyzer = RubyAnalyzer::new();
                 match analyzer.analyze(matches, parse_result) {
                     Ok(analysis_result) => {
-                        Ok((Definitions::Ruby(analysis_result.definitions), None))
+                        Ok((Definitions::Ruby(analysis_result.definitions), None, None))
                     }
                     Err(e) => Err(anyhow::anyhow!(
                         "Failed to analyze Ruby file '{}': {}",
@@ -279,6 +281,7 @@ impl<'a> FileProcessor<'a> {
                     Ok(analysis_result) => Ok((
                         Definitions::Python(analysis_result.definitions),
                         Some(ImportedSymbols::Python(analysis_result.imports)),
+                        None,
                     )),
                     Err(e) => Err(anyhow::anyhow!(
                         "Failed to analyze Python file '{}': {}",
@@ -293,6 +296,7 @@ impl<'a> FileProcessor<'a> {
                     Ok(analysis_result) => Ok((
                         Definitions::Kotlin(analysis_result.definitions),
                         Some(ImportedSymbols::Kotlin(analysis_result.imports)),
+                        Some(References::Kotlin(analysis_result.references)),
                     )),
                     Err(e) => Err(anyhow::anyhow!(
                         "Failed to analyze Kotlin file '{}': {}",
@@ -307,6 +311,7 @@ impl<'a> FileProcessor<'a> {
                     Ok(analysis_result) => Ok((
                         Definitions::Java(analysis_result.definitions),
                         Some(ImportedSymbols::Java(analysis_result.imports)),
+                        None,
                     )),
                     Err(e) => Err(anyhow::anyhow!(
                         "Failed to analyze Java file '{}': {}",
@@ -321,6 +326,7 @@ impl<'a> FileProcessor<'a> {
                     Ok(analysis_result) => Ok((
                         Definitions::TypeScript(analysis_result.definitions),
                         Some(ImportedSymbols::TypeScript(analysis_result.imports)),
+                        None,
                     )),
                     Err(e) => Err(anyhow::anyhow!(
                         "Failed to analyze TypeScript file '{}': {}",
@@ -478,6 +484,31 @@ impl ImportedSymbols {
     }
 }
 
+#[derive(Debug, Clone)]
+pub enum References {
+    Kotlin(Vec<KotlinReferenceInfo>),
+}
+
+impl References {
+    /// Get the count of references regardless of type
+    pub fn count(&self) -> usize {
+        match self {
+            References::Kotlin(references) => references.len(),
+        }
+    }
+
+    /// Check if there are any references
+    pub fn is_empty(&self) -> bool {
+        self.count() == 0
+    }
+
+    pub fn iter_kotlin(&self) -> Option<impl Iterator<Item = &KotlinReferenceInfo>> {
+        match self {
+            References::Kotlin(references) => Some(references.iter()),
+        }
+    }
+}
+
 /// Result of processing a single file using Ruby analyzer
 #[derive(Clone, Debug)]
 pub struct FileProcessingResult {
@@ -493,6 +524,8 @@ pub struct FileProcessingResult {
     pub definitions: Definitions,
     /// Extracted imported symbols
     pub imported_symbols: Option<ImportedSymbols>,
+    /// Extracted references
+    pub references: Option<References>,
     /// Processing statistics
     pub stats: ProcessingStats,
     /// Whether this language is supported for analysis
