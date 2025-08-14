@@ -650,6 +650,12 @@ impl WorkspaceManager {
             info!("Removed manifest file: {}", manifest_path.display());
         }
 
+        // Clear the workspaces in case the function is called in stateful context (server)
+        {
+            let mut workspaces = self.gitalisk_workspaces.write().unwrap();
+            workspaces.clear();
+        }
+
         Ok(())
     }
 }
