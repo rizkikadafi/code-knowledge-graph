@@ -89,7 +89,7 @@ run = "npm run dev --workspace=docs"
 
 # formats docs to fix lints
 [tasks.docs-fix-all]
-run = npm run lint --workspace=docs -- --write
+run = "npm run lint --workspace=docs -- --write"
 
 # runs gitlab-xtasks to check for newlines
 [tasks.newlines-fix]

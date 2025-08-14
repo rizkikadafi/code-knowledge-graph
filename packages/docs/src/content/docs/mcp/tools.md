@@ -28,13 +28,13 @@ Input:
 
 Output: An array containing the code entries matching any of the search terms.
 
-### reindex_project
+### index_project
 
-Rebuild the Knowledge Graph index for a project to reflect recent changes.
+Creates new or rebuilds the Knowledge Graph index for a project to reflect recent changes.
 
 Input:
 
-- `project_absolute_path` (string): The absolute path to the current project directory to re-index synchronously.
+- `project_absolute_path` (string): The absolute path to the current project directory to index synchronously.
 
 Output: An object containing:
 
