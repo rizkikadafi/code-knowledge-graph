@@ -118,10 +118,7 @@ impl KotlinAnalyzer {
             && let Some(references) = references.iter_kotlin()
         {
             for reference in references {
-                let source_definition_fqn = reference
-                    .scope
-                    .as_ref()
-                    .map(|scope| kotlin_fqn_to_string(scope));
+                let source_definition_fqn = reference.scope.as_ref().map(kotlin_fqn_to_string);
                 if source_definition_fqn.is_none() {
                     continue;
                 }
