@@ -36,6 +36,6 @@ pub fn run(_workspace_manager: Arc<WorkspaceManager>) -> Result<()> {
         info!("Manifest file does not exist: {}", manifest_path.display());
     }
 
-    println!("Clean completed");
+    info!("Clean completed");
     Ok(())
 }
