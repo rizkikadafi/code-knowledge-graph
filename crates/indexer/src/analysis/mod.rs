@@ -266,6 +266,12 @@ impl AnalysisService {
                     imported_symbol_map,
                     file_imported_symbol_relationships,
                 );
+                self.kotlin_analyzer.process_references(
+                    &file_result.references,
+                    &relative_path,
+                    definition_map,
+                    definition_relationships,
+                );
             }
             SupportedLanguage::Java => {
                 self.java_analyzer.process_definitions(
@@ -321,6 +327,12 @@ impl AnalysisService {
                     &relative_path,
                     definition_map,
                     file_definition_relationships,
+                );
+                self.rust_analyzer.process_imports(
+                    file_result,
+                    &relative_path,
+                    imported_symbol_map,
+                    file_imported_symbol_relationships,
                 );
             }
         }
@@ -392,8 +404,12 @@ impl AnalysisService {
                 );
             }
             SupportedLanguage::Rust => {
-                self.rust_analyzer
-                    .add_definition_relationships(&definition_map, definition_relationships);
+                self.rust_analyzer.add_definition_relationships(
+                    &definition_map,
+                    &imported_symbol_map,
+                    definition_relationships,
+                    definition_imported_symbol_relationships,
+                );
             }
         }
     }
