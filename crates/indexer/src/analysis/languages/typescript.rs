@@ -6,14 +6,15 @@ use crate::analysis::types::{
 };
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
-use parser_core::utils::Range;
 use parser_core::typescript::{
     ast::typescript_fqn_to_string,
+    references::types::{
+        TypeScriptReferenceInfo, TypeScriptReferenceTarget, TypeScriptTargetResolution,
+    },
     types::{
         TypeScriptDefinitionInfo, TypeScriptDefinitionType, TypeScriptFqn,
         TypeScriptImportedSymbolInfo,
     },
-    references::types::TypeScriptReferenceInfo,
 };
 use std::collections::HashMap;
 
@@ -38,7 +39,6 @@ impl TypeScriptAnalyzer {
         file_result: &FileProcessingResult,
         relative_file_path: &str,
         definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
-        definition_range_map: &mut HashMap<Range, (DefinitionNode, FqnType)>,
         file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
     ) {
         if let Some(defs) = file_result.definitions.iter_typescript() {
@@ -72,8 +72,6 @@ impl TypeScriptAnalyzer {
                         (fqn_string.clone(), relative_file_path.to_string()),
                         (definition_node.clone(), FqnType::TypeScript(fqn.clone())),
                     );
-
-                    definition_range_map.insert(definition.range.clone(), (definition_node, FqnType::TypeScript(fqn)));
                 }
             }
         }
@@ -129,24 +127,49 @@ impl TypeScriptAnalyzer {
     pub fn process_references(
         &self,
         file_result: &FileProcessingResult,
-        definition_range_map: &mut HashMap<Range, (DefinitionNode, FqnType)>,
         definition_relationships: &mut Vec<DefinitionRelationship>,
     ) {
         if let Some(analyzer_references) = &file_result.references {
             let iter_refs = analyzer_references.iter_typescript();
             if let Some(iter_refs) = iter_refs {
                 for reference in iter_refs {
-                    if let Some((definition_node, _fqn)) = definition_range_map.get(&reference.range) {
-                        definition_relationships.push(DefinitionRelationship {
-                            from_file_path: file_result.file_path.clone(),
-                            to_file_path: file_result.file_path.clone(),
-                            from_definition_fqn: "".to_string(),
-                            to_definition_fqn: definition_node.fqn.clone(),
-                            from_location: self.create_definition_location_from_reference(reference, &file_result.file_path),
-                            to_location: definition_node.location.clone(),
-                            relationship_type: RelationshipType::Calls,
-                        });
-                    }
+                    let target_defn = match &reference.target {
+                        TypeScriptReferenceTarget::Resolved(target) => target,
+                        _ => continue,
+                    };
+                    let target_defn = match &target_defn {
+                        TypeScriptTargetResolution::Definition(definition) => definition,
+                        _ => continue,
+                    };
+
+                    let from_definition_fqn = reference
+                        .scope
+                        .as_ref()
+                        .map(typescript_fqn_to_string)
+                        .unwrap_or_default();
+
+                    let to_location = DefinitionLocation {
+                        file_path: file_result.file_path.clone(),
+                        start_byte: target_defn.range.byte_offset.0 as i64,
+                        end_byte: target_defn.range.byte_offset.1 as i64,
+                        start_line: target_defn.range.start.line as i32,
+                        end_line: target_defn.range.end.line as i32,
+                        start_col: target_defn.range.start.column as i32,
+                        end_col: target_defn.range.end.column as i32,
+                    };
+
+                    definition_relationships.push(DefinitionRelationship {
+                        from_file_path: file_result.file_path.clone(),
+                        to_file_path: file_result.file_path.clone(),
+                        from_definition_fqn,
+                        to_definition_fqn: typescript_fqn_to_string(&target_defn.fqn),
+                        from_location: self.create_definition_location_from_reference(
+                            reference,
+                            &file_result.file_path,
+                        ),
+                        to_location,
+                        relationship_type: RelationshipType::Calls,
+                    });
                 }
             }
         }

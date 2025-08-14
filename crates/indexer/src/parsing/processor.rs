@@ -21,8 +21,8 @@ use parser_core::{
     rules::{MatchWithNodes, RuleManager, run_rules},
     typescript::{
         analyzer::TypeScriptAnalyzer,
-        types::{TypeScriptDefinitionInfo, TypeScriptImportedSymbolInfo},
         references::types::TypeScriptReferenceInfo,
+        types::{TypeScriptDefinitionInfo, TypeScriptImportedSymbolInfo},
     },
 };
 use std::time::{Duration, Instant};
@@ -218,16 +218,17 @@ impl<'a> FileProcessor<'a> {
 
         // 4. Use language-specific analyzer to extract constructs
         let analysis_start = Instant::now();
-        let (definitions, imports, references) = match self.analyze_file(language, &parse_result, &matches) {
-            Ok(result) => result,
-            Err(e) => {
-                return ProcessingResult::Error(ErroredFile {
-                    file_path: self.path.clone(),
-                    error_message: format!("Failed to analyze: {e}"),
-                    error_stage: ProcessingStage::Parsing,
-                });
-            }
-        };
+        let (definitions, imports, references) =
+            match self.analyze_file(language, &parse_result, &matches) {
+                Ok(result) => result,
+                Err(e) => {
+                    return ProcessingResult::Error(ErroredFile {
+                        file_path: self.path.clone(),
+                        error_message: format!("Failed to analyze: {e}"),
+                        error_stage: ProcessingStage::Parsing,
+                    });
+                }
+            };
         let analysis_time = analysis_start.elapsed();
 
         let matches_count = matches.len();
@@ -266,11 +267,7 @@ impl<'a> FileProcessor<'a> {
                 let analyzer = RubyAnalyzer::new();
                 match analyzer.analyze(matches, parse_result) {
                     Ok(analysis_result) => {
-                        Ok((
-                            Definitions::Ruby(analysis_result.definitions),
-                            None,
-                            None,
-                        ))
+                        Ok((Definitions::Ruby(analysis_result.definitions), None, None))
                     }
                     Err(e) => Err(anyhow::anyhow!(
                         "Failed to analyze Ruby file '{}': {}",
