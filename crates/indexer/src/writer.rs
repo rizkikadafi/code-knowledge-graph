@@ -36,7 +36,6 @@ pub struct WriterResult {
     pub total_file_imported_symbol_relationships: usize,
     pub total_definition_relationships: usize,
     pub total_definition_imported_symbol_relationships: usize,
-
     pub writing_duration: Duration,
 }
 
@@ -295,7 +294,6 @@ impl WriterService {
             total_definition_imported_symbol_relationships: relationships
                 .definition_to_imported_symbol
                 .len(),
-
             writing_duration,
         })
     }
