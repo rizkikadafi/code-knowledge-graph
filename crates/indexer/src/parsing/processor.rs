@@ -364,6 +364,8 @@ impl<'a> FileProcessor<'a> {
                     )),
                 }
             }
+            // This should not happen due to the is_supported check earlier
+            _ => Err(anyhow::anyhow!("Unsupported language: {:?}", language)),
         }
     }
 }
