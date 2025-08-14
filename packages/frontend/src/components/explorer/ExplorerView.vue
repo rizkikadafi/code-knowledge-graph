@@ -41,12 +41,13 @@ const availableProjects = computed(() => {
 
 const filteredProjects = computed(() => {
   if (!searchQuery.value.trim()) return availableProjects.value;
-  
+
   const query = searchQuery.value.toLowerCase();
-  
-  return availableProjects.value.filter(project => 
-    project.displayName.toLowerCase().includes(query) ||
-    project.workspacePath.toLowerCase().includes(query)
+
+  return availableProjects.value.filter(
+    (project) =>
+      project.displayName.toLowerCase().includes(query) ||
+      project.workspacePath.toLowerCase().includes(query),
   );
 });
 
@@ -77,7 +78,7 @@ const selectProject = (projectPath: string) => {
 
 const handleKeyDown = (event: KeyboardEvent) => {
   if (!isSearchOpen.value || filteredProjects.value.length === 0) return;
-  
+
   switch (event.key) {
     case 'ArrowDown':
       event.preventDefault();
@@ -137,51 +138,58 @@ watch(
 
       <div class="flex items-center gap-2">
         <div class="relative">
-            <Popover :open="isSearchOpen" @update:open="(v) => (isSearchOpen = v)">
-              <PopoverTrigger as-child>
-                <div>
-                  <Search
-                    class="absolute left-2 top-1/2 transform -translate-y-1/2 h-3 w-3 text-muted-foreground z-10"
-                  />
+          <Popover :open="isSearchOpen" @update:open="(v) => (isSearchOpen = v)">
+            <PopoverTrigger as-child>
+              <div>
+                <Search
+                  class="absolute left-2 top-1/2 transform -translate-y-1/2 h-3 w-3 text-muted-foreground z-10"
+                />
 
-                  <Input
-                    v-model="searchQuery"
-                    placeholder="Search projects..."
-                    class="pl-7 h-8 w-64 text-xs cursor-text"
-                    role="combobox"
-                    :aria-expanded="isSearchOpen"
-                    aria-haspopup="listbox"
-                    @keydown="handleKeyDown"
-                  />
-                </div>
-              </PopoverTrigger>
-              <PopoverContent align="start" class="mt-1 w-64 p-0 max-h-60 overflow-y-auto" role="listbox">
-                <div v-if="filteredProjects.length === 0" class="px-2 py-1.5 text-sm text-muted-foreground">
-                  No projects found
-                </div>
-                <div
-                  v-for="(project, index) in filteredProjects"
-                  :key="project.projectPath"
-                  :class="[
-                    'px-2 py-1.5 cursor-pointer outline-none hover:bg-accent hover:text-accent-foreground',
-                    { 'bg-accent text-accent-foreground': selectedIndex === index }
-                  ]"
-                  role="option"
-                  :aria-selected="selectedIndex === index"
-                  @mousedown.prevent
-                  @click="selectProject(project.projectPath)"
-                >
-                  <div class="flex flex-col items-start w-full">
-                    <div class="font-medium text-sm">
-                      {{ formatProjectName(project.projectPath) }}
-                    </div>
-                    <div class="text-xs text-muted-foreground truncate w-full">
-                      {{ project.projectPath }}
-                    </div>
+                <Input
+                  v-model="searchQuery"
+                  placeholder="Search projects..."
+                  class="pl-7 h-8 w-64 text-xs cursor-text"
+                  role="combobox"
+                  :aria-expanded="isSearchOpen"
+                  aria-haspopup="listbox"
+                  @keydown="handleKeyDown"
+                />
+              </div>
+            </PopoverTrigger>
+            <PopoverContent
+              align="start"
+              class="mt-1 w-64 p-0 max-h-60 overflow-y-auto"
+              role="listbox"
+            >
+              <div
+                v-if="filteredProjects.length === 0"
+                class="px-2 py-1.5 text-sm text-muted-foreground"
+              >
+                No projects found
+              </div>
+              <div
+                v-for="(project, index) in filteredProjects"
+                :key="project.projectPath"
+                :class="[
+                  'px-2 py-1.5 cursor-pointer outline-none hover:bg-accent hover:text-accent-foreground',
+                  { 'bg-accent text-accent-foreground': selectedIndex === index },
+                ]"
+                role="option"
+                :aria-selected="selectedIndex === index"
+                @mousedown.prevent
+                @click="selectProject(project.projectPath)"
+              >
+                <div class="flex flex-col items-start w-full">
+                  <div class="font-medium text-sm">
+                    {{ formatProjectName(project.projectPath) }}
+                  </div>
+                  <div class="text-xs text-muted-foreground truncate w-full">
+                    {{ project.projectPath }}
                   </div>
                 </div>
-              </PopoverContent>
-            </Popover>
+              </div>
+            </PopoverContent>
+          </Popover>
         </div>
       </div>
     </div>
