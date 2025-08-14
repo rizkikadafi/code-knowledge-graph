@@ -102,6 +102,11 @@ pub enum RelationshipType {
     InterfaceToProperty,
     #[strum(serialize = "INTERFACE_TO_LAMBDA")]
     InterfaceToLambda,
+    // Reference relationships
+    #[strum(serialize = "CALL")]
+    Call,
+    #[strum(serialize = "REFERENCE")]
+    Reference,
 }
 
 impl RelationshipType {
