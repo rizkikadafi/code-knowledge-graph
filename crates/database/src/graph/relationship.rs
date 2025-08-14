@@ -105,8 +105,8 @@ pub enum RelationshipType {
     // Reference relationships
     #[strum(serialize = "CALL")]
     Call,
-    #[strum(serialize = "REFERENCE")]
-    Reference,
+    #[strum(serialize = "PROPERTY_REFERENCE")]
+    PropertyReference,
 }
 
 impl RelationshipType {

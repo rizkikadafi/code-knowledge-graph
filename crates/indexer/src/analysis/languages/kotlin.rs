@@ -145,21 +145,16 @@ impl KotlinAnalyzer {
                             continue;
                         }
 
-                        let target_definition = target_definition.unwrap();
-                        let relationship = DefinitionRelationship {
-                            from_file_path: relative_file_path.to_string(),
-                            to_file_path: relative_file_path.to_string(),
-                            from_definition_fqn: source_definition.0.fqn.clone(),
-                            to_definition_fqn: target_definition.0.fqn.clone(),
-                            from_location: source_definition.0.location.clone(),
-                            to_location: target_definition.0.location.clone(),
-                            relationship_type: match reference.reference_type {
+                        let relationship = self.create_definition_relationship(
+                            &source_definition.0,
+                            &target_definition.unwrap().0,
+                            match reference.reference_type {
                                 KotlinReferenceType::MethodCall => RelationshipType::Call,
                                 KotlinReferenceType::PropertyReference => {
-                                    RelationshipType::Reference
+                                    RelationshipType::PropertyReference
                                 }
                             },
-                        };
+                        );
 
                         definition_relationships.push(relationship);
                     }
@@ -179,23 +174,18 @@ impl KotlinAnalyzer {
                                         continue;
                                     }
 
-                                    let target_definition = target_definition.unwrap();
-                                    let relationship = DefinitionRelationship {
-                                        from_file_path: relative_file_path.to_string(),
-                                        to_file_path: relative_file_path.to_string(),
-                                        from_definition_fqn: source_definition.0.fqn.clone(),
-                                        to_definition_fqn: target_definition.0.fqn.clone(),
-                                        from_location: source_definition.0.location.clone(),
-                                        to_location: target_definition.0.location.clone(),
-                                        relationship_type: match reference.reference_type {
+                                    let relationship = self.create_definition_relationship(
+                                        &source_definition.0,
+                                        &target_definition.unwrap().0,
+                                        match reference.reference_type {
                                             KotlinReferenceType::MethodCall => {
                                                 RelationshipType::Call
                                             }
                                             KotlinReferenceType::PropertyReference => {
-                                                RelationshipType::Reference
+                                                RelationshipType::PropertyReference
                                             }
                                         },
-                                    };
+                                    );
 
                                     definition_relationships.push(relationship);
                                 }
@@ -361,6 +351,23 @@ impl KotlinAnalyzer {
             DefinitionType::Kotlin(Property) => Some(DefinitionType::Kotlin(Property)),
             DefinitionType::Kotlin(Lambda) => Some(DefinitionType::Kotlin(Lambda)),
             _ => None,
+        }
+    }
+
+    fn create_definition_relationship(
+        &self,
+        from_definition: &DefinitionNode,
+        to_definition: &DefinitionNode,
+        relationship_type: RelationshipType,
+    ) -> DefinitionRelationship {
+        DefinitionRelationship {
+            from_file_path: from_definition.location.file_path.clone(),
+            to_file_path: to_definition.location.file_path.clone(),
+            from_definition_fqn: from_definition.fqn.clone(),
+            to_definition_fqn: to_definition.fqn.clone(),
+            from_location: from_definition.location.clone(),
+            to_location: to_definition.location.clone(),
+            relationship_type,
         }
     }
 
