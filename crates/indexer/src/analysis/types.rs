@@ -34,8 +34,6 @@ pub struct GraphData {
     pub definition_relationships: Vec<DefinitionRelationship>,
     /// Definition-to-imported-symbol relationships to be written to definition_imported_symbol_relationships.parquet
     pub definition_imported_symbol_relationships: Vec<DefinitionImportedSymbolRelationship>,
-    /// Definition call relationships to be written to definition_call_relationships.parquet
-    pub definition_call_relationships: Vec<DefinitionCallRelationship>,
 }
 
 /// Represents a directory node in the graph
@@ -241,8 +239,6 @@ impl ImportedSymbolNode {
     }
 }
 
-
-
 /// Represents a relationship between directories and files
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DirectoryRelationship {
@@ -312,28 +308,4 @@ pub struct DefinitionImportedSymbolRelationship {
     pub relationship_type: RelationshipType,
     /// Definition location (foreign key to DefinitionNode.location)
     pub definition_location: DefinitionLocation,
-}
-
-/// Represents a call relationship between two definitions
-/// (i.e. when one definition calls/references another definition)
-#[derive(Debug, Clone)]
-pub struct DefinitionCallRelationship {
-    /// File path where the call is made from
-    pub from_file_path: String,
-    /// Definition FQN that makes the call (foreign key to DefinitionNode.fqn)
-    pub from_definition_fqn: String,
-    /// Definition location that makes the call (foreign key to DefinitionNode.location)
-    pub from_definition_location: DefinitionLocation,
-    /// File path where the target definition is located
-    pub to_file_path: String,
-    /// Definition FQN that is being called (foreign key to DefinitionNode.fqn)
-    pub to_definition_fqn: String,
-    /// Definition location that is being called (foreign key to DefinitionNode.location)
-    pub to_definition_location: DefinitionLocation,
-    /// Location of the call site in the source code
-    pub call_location: DefinitionLocation,
-    /// Display name of the call (e.g., "obj.method", "Utils.help")
-    pub call_name: String,
-    /// Type of relationship (e.g., "CALLS", "METHOD_CALL", etc.)
-    pub relationship_type: RelationshipType,
 }

@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use tracing::{info, warn, debug};
+use tracing::{debug, info, warn};
 
 use crate::analysis::types::{GraphData, ImportedSymbolLocation};
 use crate::mutation::types::{ConsolidatedRelationship, ConsolidatedRelationships};
@@ -345,14 +345,13 @@ impl<'a> GraphMapper<'a> {
                 .get_definition_id(&def_rel.from_file_path, &def_rel.from_location.to_range())
             else {
                 def_not_found += 1;
-                missing_source_fqns.insert((def_rel.from_definition_fqn.clone(), def_rel.from_file_path.clone()));
+                missing_source_fqns.insert((
+                    def_rel.from_definition_fqn.clone(),
+                    def_rel.from_file_path.clone(),
+                ));
                 debug!(
-                    "(DEFINITION_RELATIONSHIPS) Source definition ID not found: {} {} - looking for range {}..{} in file {}",
-                    def_rel.from_definition_fqn, 
-                    def_rel.from_file_path,
-                    def_rel.from_location.start_byte,
-                    def_rel.from_location.end_byte,
-                    def_rel.from_file_path
+                    "(DEFINITION_RELATIONSHIPS) Source definition ID not found: {} {}",
+                    def_rel.from_definition_fqn, def_rel.from_file_path,
                 );
                 continue;
             };
@@ -361,7 +360,10 @@ impl<'a> GraphMapper<'a> {
                 .get_definition_id(&def_rel.to_file_path, &def_rel.to_location.to_range())
             else {
                 def_not_found += 1;
-                missing_target_fqns.insert((def_rel.to_definition_fqn.clone(), def_rel.to_file_path.clone()));
+                missing_target_fqns.insert((
+                    def_rel.to_definition_fqn.clone(),
+                    def_rel.to_file_path.clone(),
+                ));
                 debug!(
                     "(DEFINITION_RELATIONSHIPS) Target definition ID not found: {} {}",
                     def_rel.to_definition_fqn, def_rel.to_file_path,
@@ -386,7 +388,8 @@ impl<'a> GraphMapper<'a> {
                 .get_definition_id(&def_rel.file_path, &def_rel.definition_location.to_range())
             else {
                 def_not_found += 1;
-                missing_source_fqns.insert((def_rel.definition_fqn.clone(), def_rel.file_path.clone()));
+                missing_source_fqns
+                    .insert((def_rel.definition_fqn.clone(), def_rel.file_path.clone()));
                 debug!(
                     "(DEFINES_IMPORTED_SYMBOL) Source definition ID not found: {} {}",
                     def_rel.definition_fqn, def_rel.file_path,
@@ -416,53 +419,17 @@ impl<'a> GraphMapper<'a> {
                 });
         }
 
-        // Process definition call relationships
-        for call_rel in &graph_data.definition_call_relationships {
-            let Some(source_id) = id_generator.get_definition_id(
-                &call_rel.from_file_path,
-                &call_rel.from_definition_location.to_range(),
-            ) else {
-                def_not_found += 1;
-                missing_source_fqns.insert((call_rel.from_definition_fqn.clone(), call_rel.from_file_path.clone()));
-                debug!(
-                    "(CALLS) Source definition ID not found: {} {}",
-                    call_rel.from_definition_fqn, call_rel.from_file_path,
-                );
-                continue;
-            };
-
-            let Some(target_id) = id_generator.get_definition_id(
-                &call_rel.to_file_path,
-                &call_rel.to_definition_location.to_range(),
-            ) else {
-                def_not_found += 1;
-                missing_target_fqns.insert((call_rel.to_definition_fqn.clone(), call_rel.to_file_path.clone()));
-                debug!(
-                    "(CALLS) Target definition ID not found: {} {}",
-                    call_rel.to_definition_fqn, call_rel.to_file_path,
-                );
-                continue;
-            };
-
-            let relationship_type = relationship_mapping.get_type_id(call_rel.relationship_type);
-
-            relationships
-                .definition_call_relationships
-                .push(ConsolidatedRelationship {
-                    source_id: Some(source_id),
-                    target_id: Some(target_id),
-                    relationship_type,
-                });
-        }
-
         info!(
             "Consolidated relationships: dir_not_found: {}, file_not_found: {}, def_not_found: {}, import_not_found: {}",
             dir_not_found, file_not_found, def_not_found, import_not_found
         );
-        
+
         // Show summary of missing definitions instead of individual warnings
         if !missing_source_fqns.is_empty() {
-            warn!("Missing source definitions: {} unique FQNs", missing_source_fqns.len());
+            warn!(
+                "Missing source definitions: {} unique FQNs",
+                missing_source_fqns.len()
+            );
             for (fqn, _file) in missing_source_fqns.iter().take(5) {
                 debug!("  Missing source: {}", fqn);
             }
@@ -470,9 +437,12 @@ impl<'a> GraphMapper<'a> {
                 debug!("  ... and {} more", missing_source_fqns.len() - 5);
             }
         }
-        
+
         if !missing_target_fqns.is_empty() {
-            warn!("Missing target definitions: {} unique FQNs", missing_target_fqns.len());
+            warn!(
+                "Missing target definitions: {} unique FQNs",
+                missing_target_fqns.len()
+            );
             for (fqn, _file) in missing_target_fqns.iter().take(5) {
                 debug!("  Missing target: {}", fqn);
             }

@@ -1,5 +1,5 @@
 use crate::analysis::types::{
-    DefinitionLocation, DefinitionNode, DefinitionRelationship, DefinitionCallRelationship, DefinitionType,
+    DefinitionLocation, DefinitionNode, DefinitionRelationship, DefinitionType,
     FileDefinitionRelationship, FqnType,
 };
 use crate::parsing::processor::{FileProcessingResult, References};
@@ -9,9 +9,7 @@ use parser_core::{
     ruby::{
         definitions::RubyDefinitionInfo,
         fqn::ruby_fqn_to_string,
-        references::{
-            types::{RubyExpressionMetadata, RubyReferenceType, RubyTargetResolution}
-        },
+        references::types::{RubyExpressionMetadata, RubyReferenceType, RubyTargetResolution},
         types::{RubyDefinitionType, RubyFqn},
     },
 };
@@ -22,7 +20,8 @@ use std::collections::HashMap;
 use super::ExpressionResolver;
 
 /// Type alias for Ruby references  
-pub type RubyReference = ReferenceInfo<RubyTargetResolution, RubyReferenceType, RubyExpressionMetadata, RubyFqn>;
+pub type RubyReference =
+    ReferenceInfo<RubyTargetResolution, RubyReferenceType, RubyExpressionMetadata, RubyFqn>;
 
 /// Handles Ruby-specific analysis operations with enhanced reference resolution
 pub struct RubyAnalyzer {
@@ -54,17 +53,20 @@ impl RubyAnalyzer {
             stats: AnalyzerStats::default(),
         }
     }
-    
+
     /// Initialize the expression resolver with capacity estimates
     pub fn initialize_resolver(&mut self, estimated_definitions: usize, estimated_scopes: usize) {
-        self.expression_resolver = Some(ExpressionResolver::new(estimated_definitions, estimated_scopes));
+        self.expression_resolver = Some(ExpressionResolver::new(
+            estimated_definitions,
+            estimated_scopes,
+        ));
     }
-    
+
     /// Get analyzer statistics
     pub fn get_stats(&self) -> &AnalyzerStats {
         &self.stats
     }
-    
+
     /// Clear memory-intensive data structures
     pub fn clear_caches(&mut self) {
         if let Some(ref mut resolver) = self.expression_resolver {
@@ -100,7 +102,7 @@ impl RubyAnalyzer {
                         DefinitionType::Ruby(definition.definition_type),
                         location.clone(),
                     );
-                    
+
                     let fqn_type = FqnType::Ruby(ruby_fqn.clone());
                     definition_map.insert(
                         (fqn_string.clone(), relative_file_path.to_string()),
@@ -114,12 +116,12 @@ impl RubyAnalyzer {
                         relationship_type: RelationshipType::FileDefines,
                         definition_location: location.clone(),
                     });
-                    
+
                     // Add definition to expression resolver if available
                     if let Some(ref mut resolver) = self.expression_resolver {
                         resolver.add_definition(fqn_string.clone(), definition_node, &fqn_type);
                     }
-                    
+
                     self.stats.definitions_processed += 1;
                 }
             }
@@ -158,23 +160,23 @@ impl RubyAnalyzer {
             if let Some(parent_fqn_string) = self.get_parent_fqn_from_parts(child_fqn)
                 && let Some((parent_def, _)) =
                     definition_map.get(&(parent_fqn_string.clone(), child_file_path.clone()))
-                {
-                    // Determine relationship type based on parent and child types
-                    if let Some(relationship_type) = self.get_definition_relationship_type(
-                        &parent_def.definition_type,
-                        &child_def.definition_type,
-                    ) {
-                        definition_relationships.push(DefinitionRelationship {
-                            from_file_path: parent_def.location.file_path.clone(),
-                            to_file_path: child_def.location.file_path.clone(),
-                            from_definition_fqn: parent_fqn_string,
-                            to_definition_fqn: child_fqn_string.clone(),
-                            from_location: parent_def.location.clone(),
-                            to_location: child_def.location.clone(),
-                            relationship_type,
-                        });
-                    }
+            {
+                // Determine relationship type based on parent and child types
+                if let Some(relationship_type) = self.get_definition_relationship_type(
+                    &parent_def.definition_type,
+                    &child_def.definition_type,
+                ) {
+                    definition_relationships.push(DefinitionRelationship {
+                        from_file_path: parent_def.location.file_path.clone(),
+                        to_file_path: child_def.location.file_path.clone(),
+                        from_definition_fqn: parent_fqn_string,
+                        to_definition_fqn: child_fqn_string.clone(),
+                        from_location: parent_def.location.clone(),
+                        to_location: child_def.location.clone(),
+                        relationship_type,
+                    });
                 }
+            }
         }
     }
 
@@ -184,23 +186,18 @@ impl RubyAnalyzer {
         references: &References,
         file_path: &str,
         definition_relationships: &mut Vec<DefinitionRelationship>,
-        definition_call_relationships: &mut Vec<DefinitionCallRelationship>,
     ) {
         if let Some(ref mut resolver) = self.expression_resolver {
             let initial_count = definition_relationships.len();
-            let initial_call_count = definition_call_relationships.len();
-            
-            resolver.process_references(references, file_path, definition_relationships, definition_call_relationships);
-            
+
+            resolver.process_references(references, file_path, definition_relationships);
+
             let new_relationships = definition_relationships.len() - initial_count;
-            let new_call_relationships = definition_call_relationships.len() - initial_call_count;
-            
+
             self.stats.references_processed += new_relationships;
-            self.stats.relationships_created += new_relationships + new_call_relationships;
+            self.stats.relationships_created += new_relationships;
         }
     }
-
-
 
     /// Extract parent FQN from a RubyFqn by working with parts directly (more efficient)
     fn get_parent_fqn_from_parts(&self, fqn: &FqnType) -> Option<String> {

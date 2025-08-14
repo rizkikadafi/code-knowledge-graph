@@ -18,11 +18,11 @@ use database::kuzu::types::{
 };
 use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
 use gitalisk_core::repository::testing::local::LocalGitRepository;
-use tracing_test::traced_test;
 use kuzu::{Database, SystemConfig};
 use parser_core::SupportedLanguage;
 use std::fs;
 use tempfile::TempDir;
+use tracing_test::traced_test;
 
 fn init_local_git_repository(language: SupportedLanguage) -> LocalGitRepository {
     let mut local_repo = LocalGitRepository::new(None);

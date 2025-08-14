@@ -712,8 +712,8 @@ impl<'a> SchemaManager<'a> {
         }
 
         // Import definition call relationships - these track actual method calls
-        let def_call_file = std::path::Path::new(parquet_dir)
-            .join("definition_call_relationships.parquet");
+        let def_call_file =
+            std::path::Path::new(parquet_dir).join("definition_call_relationships.parquet");
         if def_call_file.exists() {
             match transaction_conn.copy_relationships_from_parquet(
                 "DEFINITION_RELATIONSHIPS",
@@ -726,10 +726,7 @@ impl<'a> SchemaManager<'a> {
                         "Successfully imported DEFINITION_CALL_RELATIONSHIPS (DefinitionNode -> DefinitionNode)"
                     )
                 }
-                Err(e) => warn!(
-                    "Failed to import DefinitionCallRelationships: {}",
-                    e
-                ),
+                Err(e) => warn!("Failed to import DefinitionCallRelationships: {}", e),
             }
         }
 

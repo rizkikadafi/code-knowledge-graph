@@ -2,9 +2,8 @@ pub mod files;
 pub mod languages;
 pub mod types;
 
-
 use crate::analysis::types::{
-    DefinitionCallRelationship, DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship, DirectoryNode,
+    DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship, DirectoryNode,
     DirectoryRelationship, FileDefinitionRelationship, FileImportedSymbolRelationship, FileNode,
     FqnType, GraphData, ImportedSymbolNode,
 };
@@ -81,7 +80,7 @@ impl AnalysisService {
         let mut file_imported_symbol_relationships: Vec<FileImportedSymbolRelationship> =
             Vec::new();
         let mut definition_relationships: Vec<DefinitionRelationship> = Vec::new();
-        let mut definition_call_relationships: Vec<DefinitionCallRelationship> = Vec::new();
+
         let mut definition_imported_symbol_relationships: Vec<
             DefinitionImportedSymbolRelationship,
         > = Vec::new();
@@ -99,7 +98,8 @@ impl AnalysisService {
             if language == SupportedLanguage::Ruby && !results.is_empty() {
                 let estimated_definitions = results.len() * 5; // Estimate 5 definitions per file
                 let estimated_scopes = results.len() * 10; // Estimate 10 scopes per file
-                self.ruby_analyzer.initialize_resolver(estimated_definitions, estimated_scopes);
+                self.ruby_analyzer
+                    .initialize_resolver(estimated_definitions, estimated_scopes);
             }
 
             for file_result in &results {
@@ -130,12 +130,13 @@ impl AnalysisService {
             if language == SupportedLanguage::Ruby {
                 for file_result in &results {
                     if let Some(references) = &file_result.references {
-                        let relative_path = self.filesystem_analyzer.get_relative_path(&file_result.file_path);
+                        let relative_path = self
+                            .filesystem_analyzer
+                            .get_relative_path(&file_result.file_path);
                         self.ruby_analyzer.process_references(
                             references,
                             &relative_path,
                             &mut definition_relationships,
-                            &mut definition_call_relationships,
                         );
                     }
                 }
@@ -177,7 +178,6 @@ impl AnalysisService {
             file_definition_relationships,
             definition_relationships,
             definition_imported_symbol_relationships,
-            definition_call_relationships,
         })
     }
 

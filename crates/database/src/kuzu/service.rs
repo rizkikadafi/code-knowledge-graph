@@ -288,7 +288,8 @@ impl<'a> NodeDatabaseService<'a> {
         source_fqn: &str,
         target_fqn: &str,
     ) -> Result<Vec<crate::kuzu::types::CallRelationship>, DatabaseError> {
-        let query = format!(
+        let query =
+            format!(
             "MATCH (source:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(target:DefinitionNode) 
              WHERE source.fqn = '{}' AND target.fqn = '{}' AND r.type = {} 
              RETURN source.fqn, target.fqn, r.type",
@@ -297,11 +298,15 @@ impl<'a> NodeDatabaseService<'a> {
 
         let conn = self.get_connection();
         let result = conn.query(&query)?;
-        
+
         let mut relationships = Vec::new();
         for row in result {
-            if let (Some(kuzu::Value::String(source)), Some(kuzu::Value::String(target)), Some(kuzu::Value::UInt8(rel_type))) = 
-                (row.get(0), row.get(1), row.get(2)) {
+            if let (
+                Some(kuzu::Value::String(source)),
+                Some(kuzu::Value::String(target)),
+                Some(kuzu::Value::UInt8(rel_type)),
+            ) = (row.first(), row.get(1), row.get(2))
+            {
                 relationships.push(crate::kuzu::types::CallRelationship {
                     source_fqn: source.to_string(),
                     target_fqn: target.to_string(),
@@ -309,7 +314,7 @@ impl<'a> NodeDatabaseService<'a> {
                 });
             }
         }
-        
+
         Ok(relationships)
     }
 
@@ -319,19 +324,20 @@ impl<'a> NodeDatabaseService<'a> {
             "MATCH (source:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(target:DefinitionNode) 
              WHERE source.fqn = '{}' AND r.type = {} 
              RETURN target.fqn",
-            source_fqn, self.get_calls_relationship_type_id()
+            source_fqn,
+            self.get_calls_relationship_type_id()
         );
 
         let conn = self.get_connection();
         let result = conn.query(&query)?;
-        
+
         let mut target_fqns = Vec::new();
         for row in result {
-            if let Some(kuzu::Value::String(target_fqn)) = row.get(0) {
+            if let Some(kuzu::Value::String(target_fqn)) = row.first() {
                 target_fqns.push(target_fqn.to_string());
             }
         }
-        
+
         Ok(target_fqns)
     }
 
@@ -341,19 +347,20 @@ impl<'a> NodeDatabaseService<'a> {
             "MATCH (source:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(target:DefinitionNode) 
              WHERE target.fqn = '{}' AND r.type = {} 
              RETURN source.fqn",
-            target_fqn, self.get_calls_relationship_type_id()
+            target_fqn,
+            self.get_calls_relationship_type_id()
         );
 
         let conn = self.get_connection();
         let result = conn.query(&query)?;
-        
+
         let mut source_fqns = Vec::new();
         for row in result {
-            if let Some(kuzu::Value::String(source_fqn)) = row.get(0) {
+            if let Some(kuzu::Value::String(source_fqn)) = row.first() {
                 source_fqns.push(source_fqn.to_string());
             }
         }
-        
+
         Ok(source_fqns)
     }
 
@@ -370,7 +377,7 @@ impl<'a> NodeDatabaseService<'a> {
             Err(_) => 0,
         }
     }
-    
+
     /// Get all call relationships for debugging
     pub fn get_all_call_relationships(&self) -> Result<Vec<CallRelationship>, DatabaseError> {
         let query = format!(
@@ -383,11 +390,15 @@ impl<'a> NodeDatabaseService<'a> {
 
         let conn = self.get_connection();
         let result = conn.query(&query)?;
-        
+
         let mut call_relationships = Vec::new();
         for row in result {
-            if let (Some(kuzu::Value::String(source_fqn)), Some(kuzu::Value::String(target_fqn)), Some(kuzu::Value::Int64(rel_type))) = 
-                (row.get(0), row.get(1), row.get(2)) {
+            if let (
+                Some(kuzu::Value::String(source_fqn)),
+                Some(kuzu::Value::String(target_fqn)),
+                Some(kuzu::Value::Int64(rel_type)),
+            ) = (row.first(), row.get(1), row.get(2))
+            {
                 call_relationships.push(CallRelationship {
                     source_fqn: source_fqn.to_string(),
                     target_fqn: target_fqn.to_string(),
@@ -395,14 +406,14 @@ impl<'a> NodeDatabaseService<'a> {
                 });
             }
         }
-        
+
         Ok(call_relationships)
     }
 
     /// Helper method to get the relationship type ID for Calls
     fn get_calls_relationship_type_id(&self) -> u8 {
         use crate::graph::{RelationshipType, RelationshipTypeMapping};
-        
+
         let mapping = RelationshipTypeMapping::new();
         mapping.get_type_id(RelationshipType::Calls)
     }

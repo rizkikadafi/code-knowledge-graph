@@ -36,7 +36,7 @@ pub struct WriterResult {
     pub total_file_imported_symbol_relationships: usize,
     pub total_definition_relationships: usize,
     pub total_definition_imported_symbol_relationships: usize,
-    pub total_definition_call_relationships: usize,
+
     pub writing_duration: Duration,
 }
 
@@ -273,25 +273,6 @@ impl WriterService {
             });
         }
 
-        // Write definition call relationships (CALLS)
-        if !relationships.definition_call_relationships.is_empty() {
-            let file_path = self
-                .output_directory
-                .join("definition_call_relationships.parquet");
-            let record_count = relationships.definition_call_relationships.len();
-            self.write_consolidated_relationships(
-                &file_path,
-                &relationships.definition_call_relationships,
-            )?;
-
-            files_written.push(WrittenFile {
-                file_path: file_path.clone(),
-                file_type: "definition_call_relationships".to_string(),
-                record_count,
-                file_size_bytes: self.get_file_size(&file_path)?,
-            });
-        }
-
         let writing_duration = start_time.elapsed();
 
         log::info!(
@@ -314,7 +295,7 @@ impl WriterService {
             total_definition_imported_symbol_relationships: relationships
                 .definition_to_imported_symbol
                 .len(),
-            total_definition_call_relationships: relationships.definition_call_relationships.len(),
+
             writing_duration,
         })
     }
@@ -859,10 +840,6 @@ impl WriterResult {
         result.push_str(&format!(
             "  • Definition-imported-symbol relationships: {}\n",
             self.total_definition_imported_symbol_relationships
-        ));
-        result.push_str(&format!(
-            "  • Definition call relationships: {}\n",
-            self.total_definition_call_relationships
         ));
 
         if !self.files_written.is_empty() {

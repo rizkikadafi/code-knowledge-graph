@@ -10,17 +10,20 @@ use parser_core::{
         types::{KotlinDefinitionInfo, KotlinImportedSymbolInfo},
     },
     parser::{
-        GenericParser, LanguageParser, ParseResult, SupportedLanguage, detect_language_from_extension,
+        GenericParser, LanguageParser, ParseResult, SupportedLanguage,
+        detect_language_from_extension,
     },
     python::{
         analyzer::PythonAnalyzer,
         types::{PythonDefinitionInfo, PythonImportedSymbolInfo},
     },
+    references::ReferenceInfo,
     ruby::{
-        analyzer::RubyAnalyzer, definitions::RubyDefinitionInfo, imports::RubyImportedSymbolInfo,
+        analyzer::RubyAnalyzer,
+        definitions::RubyDefinitionInfo,
+        imports::RubyImportedSymbolInfo,
         references::types::{RubyExpressionMetadata, RubyReferenceType, RubyTargetResolution},
     },
-    references::ReferenceInfo,
     rules::{MatchWithNodes, RuleManager, run_rules},
     typescript::{
         analyzer::TypeScriptAnalyzer,
@@ -246,7 +249,7 @@ impl<'a> FileProcessor<'a> {
                 language,
                 definitions,
                 imported_symbols: imports,
-                references: references,
+                references,
                 stats: ProcessingStats {
                     total_time: start_time.elapsed(),
                     parse_time,
@@ -515,7 +518,12 @@ impl ImportedSymbols {
 }
 
 /// Type alias for Ruby references
-pub type RubyReference = ReferenceInfo<RubyTargetResolution, RubyReferenceType, RubyExpressionMetadata, parser_core::ruby::types::RubyFqn>;
+pub type RubyReference = ReferenceInfo<
+    RubyTargetResolution,
+    RubyReferenceType,
+    RubyExpressionMetadata,
+    parser_core::ruby::types::RubyFqn,
+>;
 
 #[derive(Debug, Clone)]
 pub enum References {
