@@ -72,7 +72,7 @@ const handleReindexClick = async () => {
         </Tooltip>
       </Button>
     </div>
-    
+
     <div class="flex flex-col space-y-2 p-2">
       <WorkspaceListItemHeader
         :name="formatPath(project?.project_path || 'Unknown project')"
