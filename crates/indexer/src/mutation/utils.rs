@@ -222,6 +222,7 @@ impl<'a> GraphMapper<'a> {
         let mut file_not_found = 0;
         let mut def_not_found = 0;
         let mut import_not_found = 0;
+        let mut calls_count = 0;
 
         // Process directory-to-directory and directory-to-file relationships
         for dir_rel in &graph_data.directory_relationships {
@@ -339,6 +340,10 @@ impl<'a> GraphMapper<'a> {
 
         // Process definition-to-definition relationships
         for def_rel in &graph_data.definition_relationships {
+            if def_rel.relationship_type == RelationshipType::Calls {
+                calls_count += 1;
+            }
+
             let Some(source_id) = id_generator
                 .get_definition_id(&def_rel.from_file_path, &def_rel.from_location.to_range())
             else {
@@ -411,6 +416,7 @@ impl<'a> GraphMapper<'a> {
             "Consolidated relationships: dir_not_found: {}, file_not_found: {}, def_not_found: {}, import_not_found: {}",
             dir_not_found, file_not_found, def_not_found, import_not_found
         );
+        info!("Consolidated calls count: {}", calls_count);
 
         Ok(relationships)
     }

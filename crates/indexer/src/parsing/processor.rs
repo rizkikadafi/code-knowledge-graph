@@ -17,7 +17,8 @@ use parser_core::{
         analyzer::PythonAnalyzer,
         types::{PythonDefinitionInfo, PythonImportedSymbolInfo},
     },
-    ruby::{analyzer::RubyAnalyzer, definitions::RubyDefinitionInfo},
+    // ruby::{analyzer::RubyAnalyzer, definitions::RubyDefinitionInfo},
+    ruby::definitions::RubyDefinitionInfo,
     rules::{MatchWithNodes, RuleManager, run_rules},
     typescript::{
         analyzer::TypeScriptAnalyzer,
@@ -276,19 +277,19 @@ impl<'a> FileProcessor<'a> {
         matches: &[MatchWithNodes],
     ) -> Result<(Definitions, Option<ImportedSymbols>, Option<References>), anyhow::Error> {
         match language {
-            SupportedLanguage::Ruby => {
-                let analyzer = RubyAnalyzer::new();
-                match analyzer.analyze(matches, parse_result) {
-                    Ok(analysis_result) => {
-                        Ok((Definitions::Ruby(analysis_result.definitions), None, None))
-                    }
-                    Err(e) => Err(anyhow::anyhow!(
-                        "Failed to analyze Ruby file '{}': {}",
-                        self.path,
-                        e
-                    )),
-                }
-            }
+            // SupportedLanguage::Ruby => {
+            //     let analyzer = RubyAnalyzer::new();
+            //     match analyzer.analyze(matches, parse_result) {
+            //         Ok(analysis_result) => {
+            //             Ok((Definitions::Ruby(analysis_result.definitions), None, None))
+            //         }
+            //         Err(e) => Err(anyhow::anyhow!(
+            //             "Failed to analyze Ruby file '{}': {}",
+            //             self.path,
+            //             e
+            //         )),
+            //     }
+            // }
             SupportedLanguage::Python => {
                 let analyzer = PythonAnalyzer::new();
                 match analyzer.analyze(matches, parse_result) {

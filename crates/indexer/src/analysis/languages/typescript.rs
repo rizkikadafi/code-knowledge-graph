@@ -127,6 +127,7 @@ impl TypeScriptAnalyzer {
     pub fn process_references(
         &self,
         file_result: &FileProcessingResult,
+        relative_file_path: &str,
         definition_relationships: &mut Vec<DefinitionRelationship>,
     ) {
         if let Some(analyzer_references) = &file_result.references {
@@ -148,8 +149,8 @@ impl TypeScriptAnalyzer {
                         .map(typescript_fqn_to_string)
                         .unwrap_or_default();
 
-                    let to_location = DefinitionLocation {
-                        file_path: file_result.file_path.clone(),
+                    let from_location = DefinitionLocation {
+                        file_path: relative_file_path.to_string(),
                         start_byte: target_defn.range.byte_offset.0 as i64,
                         end_byte: target_defn.range.byte_offset.1 as i64,
                         start_line: target_defn.range.start.line as i32,
@@ -158,22 +159,23 @@ impl TypeScriptAnalyzer {
                         end_col: target_defn.range.end.column as i32,
                     };
 
-                    let Some(from_location) = self.create_definition_location_from_reference(
-                        reference,
-                        &file_result.file_path,
-                    ) else {
+                    let Some(to_location) = self
+                        .create_definition_location_from_reference(reference, relative_file_path)
+                    else {
+                        // println!("Failed to create from_location for reference: {:?}", reference);
                         continue;
                     };
 
-                    definition_relationships.push(DefinitionRelationship {
-                        from_file_path: file_result.file_path.clone(),
-                        to_file_path: file_result.file_path.clone(),
+                    let rel = DefinitionRelationship {
+                        from_file_path: relative_file_path.to_string(),
+                        to_file_path: relative_file_path.to_string(),
                         from_definition_fqn,
                         to_definition_fqn: typescript_fqn_to_string(&target_defn.fqn),
-                        from_location,
-                        to_location,
+                        from_location: from_location.clone(),
+                        to_location: to_location.clone(),
                         relationship_type: RelationshipType::Calls,
-                    });
+                    };
+                    definition_relationships.push(rel);
                 }
             }
         }

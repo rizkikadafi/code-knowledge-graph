@@ -286,8 +286,11 @@ impl AnalysisService {
                     imported_symbol_map,
                     file_imported_symbol_relationships,
                 );
-                self.typescript_analyzer
-                    .process_references(file_result, definition_relationships);
+                self.typescript_analyzer.process_references(
+                    file_result,
+                    &relative_path,
+                    definition_relationships,
+                );
             }
             _ => {}
         }
