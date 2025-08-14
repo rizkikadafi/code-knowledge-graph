@@ -199,7 +199,7 @@ go-tests:
     - mkdir /tmp/libindexer
     - tar xzf lib/linux_amd64/libindexer_c_bindings.tar.gz -C /tmp/libindexer
     - cd bindings/go/
-    - CGO_LDFLAGS="-L/tmp/libindexer/lib -I/tmp/libindexer/include" go test ./...
+    - CGO_LDFLAGS="-L/tmp/libindexer/lib" CGO_CFLAGS="-I/tmp/libindexer/include" go test ./...
   extends: .go-job-template
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
