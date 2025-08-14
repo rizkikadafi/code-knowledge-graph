@@ -146,7 +146,7 @@ impl KotlinAnalyzer {
                             &source_definition.0,
                             &target_definition.unwrap().0,
                             match reference.reference_type {
-                                KotlinReferenceType::MethodCall => RelationshipType::Call,
+                                KotlinReferenceType::MethodCall => RelationshipType::Calls,
                                 KotlinReferenceType::PropertyReference => {
                                     RelationshipType::PropertyReference
                                 }
@@ -176,7 +176,7 @@ impl KotlinAnalyzer {
                                         &target_definition.unwrap().0,
                                         match reference.reference_type {
                                             KotlinReferenceType::MethodCall => {
-                                                RelationshipType::Call
+                                                RelationshipType::Calls
                                             }
                                             KotlinReferenceType::PropertyReference => {
                                                 RelationshipType::PropertyReference
