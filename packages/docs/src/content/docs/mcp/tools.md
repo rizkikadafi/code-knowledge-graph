@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-### analyze_code_file
+### analyze_code_files
 
 List the imports and definitions for a one or multiple code files.
 
