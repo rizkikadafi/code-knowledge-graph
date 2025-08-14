@@ -290,6 +290,7 @@ impl AnalysisService {
                     file_result,
                     &relative_path,
                     definition_relationships,
+                    file_definition_relationships,
                 );
             }
             _ => {}

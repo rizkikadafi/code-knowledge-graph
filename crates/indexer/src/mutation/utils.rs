@@ -276,6 +276,10 @@ impl<'a> GraphMapper<'a> {
 
         // Process file-to-definition relationships
         for file_rel in &graph_data.file_definition_relationships {
+            if file_rel.relationship_type == RelationshipType::Calls {
+                calls_count += 1;
+            }
+
             let Some(source_id) = id_generator.get_file_id(&file_rel.file_path) else {
                 file_not_found += 1;
                 warn!(

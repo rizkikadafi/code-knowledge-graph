@@ -129,6 +129,7 @@ impl TypeScriptAnalyzer {
         file_result: &FileProcessingResult,
         relative_file_path: &str,
         definition_relationships: &mut Vec<DefinitionRelationship>,
+        file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
     ) {
         if let Some(analyzer_references) = &file_result.references {
             let iter_refs = analyzer_references.iter_typescript();
@@ -162,7 +163,12 @@ impl TypeScriptAnalyzer {
                     let Some(to_location) = self
                         .create_definition_location_from_reference(reference, relative_file_path)
                     else {
-                        // println!("Failed to create from_location for reference: {:?}", reference);
+                        file_definition_relationships.push(FileDefinitionRelationship {
+                            file_path: relative_file_path.to_string(),
+                            definition_fqn: from_definition_fqn.clone(),
+                            relationship_type: RelationshipType::Calls,
+                            definition_location: from_location.clone(),
+                        });
                         continue;
                     };
 
