@@ -1,7 +1,8 @@
 use crate::project::file_info::FileInfo;
 use parser_core::{
     csharp::{
-        analyzer::CSharpAnalyzer, definitions::CSharpDefinitionInfo, types::CSharpImportedSymbols,
+        analyzer::CSharpAnalyzer,
+        types::{CSharpDefinitionInfo, CSharpImportedSymbolInfo},
     },
     definitions::DefinitionTypeInfo,
     java::{
@@ -401,10 +402,10 @@ impl Definitions {
                 defs.iter()
                     .map(|def| def.definition_type.as_str().to_string()),
             ),
-            Definitions::CSharp(defs) => Box::new(defs.iter().map(|def| {
-                crate::analysis::types::csharp_definition_type_as_str(&def.definition_type)
-                    .to_string()
-            })),
+            Definitions::CSharp(defs) => Box::new(
+                defs.iter()
+                    .map(|def| def.definition_type.as_str().to_string()),
+            ),
             Definitions::TypeScript(defs) => Box::new(
                 defs.iter()
                     .map(|def| def.definition_type.as_str().to_string()),
@@ -461,7 +462,7 @@ pub enum ImportedSymbols {
     Java(Vec<JavaImportedSymbolInfo>),
     Kotlin(Vec<KotlinImportedSymbolInfo>),
     Python(Vec<PythonImportedSymbolInfo>),
-    CSharp(CSharpImportedSymbols),
+    CSharp(Vec<CSharpImportedSymbolInfo>),
     TypeScript(Vec<TypeScriptImportedSymbolInfo>),
 }
 

@@ -2,9 +2,8 @@ use std::collections::HashMap;
 
 use database::graph::RelationshipType;
 use parser_core::{
-    csharp::{
-        definitions::{CSharpDefinitionInfo, CSharpDefinitionType},
-        types::{CSharpFqn, CSharpFqnPartType, CSharpImportType},
+    csharp::types::{
+        CSharpDefinitionInfo, CSharpDefinitionType, CSharpFqn, CSharpFqnPartType, CSharpImportType,
     },
     imports::ImportedSymbolInfo,
 };
