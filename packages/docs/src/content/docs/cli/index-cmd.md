@@ -13,13 +13,13 @@ The `gkg index` command creates a structured, queryable knowledge graph from sou
 gkg index [WORKSPACE_PATH] [OPTIONS]
 ```
 
-How `gkg index` works is described in the [How Indexing Works](../architecture/overview.md#how-indexing-works) page. An important detail to note is that the `[WORKSPACE_PATH]` can either be a path to a workspace or a path to a single repository. `gkg` will automatically detect if the path is a workspace or a repository and index the appropriate data to `~/.gkg/`.
+How `gkg index` works is described in the [How Indexing Works](/architecture/overview#how-indexing-works) page. An important detail to note is that the `[WORKSPACE_PATH]` can either be a path to a workspace or a path to a single repository. `gkg` will automatically detect if the path is a workspace or a repository and index the appropriate data to `~/.gkg/`.
 
 > **Note:** If you are using the `gkg server` command, you must stop it before running `gkg index`.
 
 ### Languages Indexed
 
-The indexer will index all languages that are supported under the [Languages](../languages/overview.md) section even if they are in the same repository. So if you have a Ruby and Python repository, the indexer will index both languages. We currently do not connect languages together at this time, but intend to enable this in the future. To see which languages are supported, see the [Languages](../languages/overview.md) page.
+The indexer will index all languages that are supported under the [Languages](/languages/overview) section even if they are in the same repository. So if you have a Ruby and Python repository, the indexer will index both languages. We currently do not connect languages together at this time, but intend to enable this in the future. To see which languages are supported, see the [Languages](/languages/overview) page.
 
 ### Basic Usage
 
@@ -35,7 +35,7 @@ gkg index /path/to/my/project --stats
 
 ### `--threads` / `-t`
 
-Specifies the number of worker threads for CPU-bound processing. Defaults to the number of available CPU cores. Higher values can increase CPU utilization but may have diminishing returns. See the [Threading Model](../architecture/overview.md#threading-model) page for more details.
+Specifies the number of worker threads for CPU-bound processing. Defaults to the number of available CPU cores. Higher values can increase CPU utilization but may have diminishing returns. See the [Threading Model](/architecture/overview#threading-model) page for more details.
 
 ### `--verbose` / `-v`
 
