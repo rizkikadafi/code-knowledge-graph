@@ -79,7 +79,7 @@ Ruby reference resolution provides cross-file analysis with type inference:
 | **Constant Resolution**      | Full resolution         | `User::ADMIN_ROLE`                     |
 | **Instance Variable Access** | Heuristic inference     | `@user.profile` (infers User type)     |
 | **Singleton Method Calls**   | Full resolution         | `NotificationService.notify`           |
-| **Block Method Calls**       | Within-block resolution | `users.each { \|u\| u.activate! }`    |
+| **Block Method Calls**       | Within-block resolution | `users.each { \|u\| u.activate! }`     |
 
 ### Limitations
 
