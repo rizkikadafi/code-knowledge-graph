@@ -13,8 +13,8 @@ Currently, the Knowledge Graph indexes the following languages:
 | ----------------- | --------------------- | --------------------- | --------------------- |
 | Ruby              | ✅                    | ✅                    | ✅                    |
 | Python            | ✅                    | ✅                    | 🚧                    |
-| TypeScript        | ✅                    | ✅                    | 🚧                    |
-| JavaScript        | ✅                    | ✅                    | 🚧                    |
+| [TypeScript](./typescript.md)        | ✅                    | ✅                    | 🚧                    |
+| [JavaScript](./typescript.md)        | ✅                    | ✅                    | 🚧                    |
 | Kotlin            | ✅                    | ✅                    | 🚧                    |
 | [Java](./java.md) | ✅                    | 🚧                    | 🚧                    |
 
