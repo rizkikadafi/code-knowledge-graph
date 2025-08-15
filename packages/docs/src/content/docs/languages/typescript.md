@@ -1,5 +1,5 @@
 ---
-title: TypeScript
+title: TypeScript / JavaScript
 description: High-level overview of TypeScript and JavaScript support by the gkg.
 sidebar:
   order: 2
@@ -89,7 +89,7 @@ Broad coverage of common patterns for immediate utility, trading perfect accurac
 | **Enum Access**                 | `Direction.Up`                                               |
 | **Import Usage**                | `import { api } from './api'; api.call()`                    |
 
-### Limitations
+### Limitations (Aiming to resolve most by GitLab 18.4)
 
 - **No scope awareness**: Variables with same names in different scopes treated identically
 - **No variable shadowing**: Local declarations don't override outer scope correctly
@@ -110,7 +110,7 @@ The following TypeScript/JavaScript features are currently **out of scope** for 
 - **Closure Resolution**: Inner functions accessing outer scope variables in complex closure scenarios
 - **Generic Type Resolution**: TypeScript generic function and class usage patterns
 - **Callback Context Resolution**: `array.map(item => item.process())` where method resolution depends on callback context
-- **Cross-file Resolution**: Resolving references across module boundaries and import/export chains
-- **Dead Code Detection**: Identifying unreachable or unused references
 
 If your code relies heavily on one of the limitations or out of scope features, the Knowledge Graph may not provide a complete representation of symbol relationships.
+
+For future releases, starting with GitLab 18.4, we aim to resolve most of the limitations and out of scope features. Progress will be tracked in the [(JS/TS) Parse Intra-file References - Scope Aware Resolution](https://gitlab.com/gitlab-org/rust/gitlab-code-parser/-/issues/97) issue.
