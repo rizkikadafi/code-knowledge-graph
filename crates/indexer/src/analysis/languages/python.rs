@@ -113,6 +113,8 @@ impl PythonAnalyzer {
         }
     }
 
+    pub fn process_references() {}
+
     /// Create definition-to-definition and definition-to-imported-symbol relationships using definitions map
     pub fn add_definition_relationships(
         &self,
