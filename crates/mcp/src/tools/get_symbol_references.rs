@@ -88,7 +88,7 @@ impl GetSymbolReferencesTool {
         }
 
         let mut references = Vec::new();
-        if current_depth <= max_depth {
+        if current_depth < max_depth {
             for caller_fqn in &callers.unwrap() {
                 let caller_ref = self.find_references_recursive(
                     service,
@@ -340,7 +340,7 @@ impl KnowledgeGraphTool for GetSymbolReferencesTool {
             let reference = self.find_references_recursive(
                 &service,
                 starting_symbol.fqn.as_str(),
-                1,
+                0,
                 depth,
                 limit, // Limit is the total number of references to return per symbol
                 &mut visited,
