@@ -9,13 +9,13 @@ sidebar:
 
 Currently, the Knowledge Graph indexes the following languages:
 
-| Language                      | Definitions & imports | Intra-file references | Cross-file references |
-| ----------------------------- | --------------------- | --------------------- | --------------------- |
-| Ruby                          | ✅                    | ✅                    | ✅                    |
-| Python                        | ✅                    | ✅                    | 🚧                    |
+| Language                    | Definitions & imports | Intra-file references | Cross-file references |
+| --------------------------- | --------------------- | --------------------- | --------------------- |
+| Ruby                        | ✅                    | ✅                    | ✅                    |
+| Python                      | ✅                    | ✅                    | 🚧                    |
 | [TypeScript](../typescript) | ✅                    | ✅                    | 🚧                    |
 | [JavaScript](../typescript) | ✅                    | ✅                    | 🚧                    |
-| [Kotlin](../kotlin)           | ✅                    | ✅                    | 🚧                    |
+| [Kotlin](../kotlin)         | ✅                    | ✅                    | 🚧                    |
 | [Java](../java)             | ✅                    | 🚧                    | 🚧                    |
 
 > 🚧 Links to language-specific limitations will be added.
