@@ -45,8 +45,7 @@ npm run build --workspace=docs
 
 ## Speed up your builds
 
-Builds with the `--release` profile can take **10x** more time than debug builds. Unless you want to run benchmarks, prefer debug builds
-to test the functionality of `gkg`.
+Builds with the `--release` profile can take **10x** more time than debug builds. Unless you want to run benchmarks, prefer debug builds to test the functionality of `gkg`.
 
 ### Kuzu dynamic linking
 

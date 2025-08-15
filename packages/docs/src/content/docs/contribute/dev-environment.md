@@ -14,7 +14,7 @@ GitLab Knowledge Graph is a multi-package workspace:
 Key dependencies (see `Cargo.toml` and package manifests):
 
 - Rust toolchain: `stable` (managed by Mise), major crates include `axum`, `kuzu`, `ts-rs`, `tokio`.
-- Node.js: `22` (managed by Mise). Frontend uses Vite, Vue, TypeScript, ESLint, Tailwind CSS. Docs use Astro and Starlight.
+- Node.js: (managed by Mise). Frontend uses Vite, Vue, TypeScript, ESLint, Tailwind CSS. Docs use Astro and Starlight.
 
 ### Prerequisites
 
