@@ -15,7 +15,7 @@ Currently, the Knowledge Graph indexes the following languages:
 | Python                        | ✅                    | ✅                    | 🚧                    |
 | [TypeScript](./typescript.md) | ✅                    | ✅                    | 🚧                    |
 | [JavaScript](./typescript.md) | ✅                    | ✅                    | 🚧                    |
-| Kotlin                        | ✅                    | ✅                    | 🚧                    |
+| [Kotlin](kotlin.md)           | ✅                    | ✅                    | 🚧                    |
 | [Java](./java.md)             | ✅                    | 🚧                    | 🚧                    |
 
 > 🚧 Links to language-specific limitations will be added.
