@@ -11,9 +11,10 @@ GitLab Knowledge Graph is a multi-package workspace:
 - **Frontend (TypeScript + Vue 3 + Vite)**: `@gitlab-org/gkg-frontend` UI, `@gitlab-org/gkg` TypeScript bindings.
 - **Docs (Astro + Starlight)**: `packages/docs`.
 
-Key dependencies (see `Cargo.toml` and package manifests):
+Dependencies (see `Cargo.toml` and package manifests):
 
-- Rust toolchain: `stable` (managed by Mise), major crates include `axum`, `kuzu`, `ts-rs`, `tokio`.
+- Rust toolchain: `stable` (managed by Mise), major crates include `axum`, `kuzu`, `ts-rs`, `tokio`,
+  [gitalisk](https://gitlab.com/gitlab-org/rust/gitalisk), [gitlab-code-parser](https://gitlab.com/gitlab-org/rust/gitlab-code-parser)
 - Node.js: (managed by Mise). Frontend uses Vite, Vue, TypeScript, ESLint, Tailwind CSS. Docs use Astro and Starlight.
 
 ### Prerequisites
@@ -38,5 +39,5 @@ Key dependencies (see `Cargo.toml` and package manifests):
 
 Manual setup (alternative):
 
-- Install the latest [Rust](https://www.rust-lang.org/tools/install) and [Node.js](https://nodejs.org/) 22.
+- Install the latest [Rust](https://www.rust-lang.org/tools/install) and [Node.js](https://nodejs.org/).
   Ensure `cargo` and `npm` are available in the PATH.
