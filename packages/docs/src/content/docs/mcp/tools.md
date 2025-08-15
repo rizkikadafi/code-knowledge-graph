@@ -43,7 +43,7 @@ Output: An object containing:
 
 ### get_symbol_references
 
-Finds all locations where a symbol is referenced throughout the codebase to assess change impact. Use this tool when:
+Finds all locations where a symbol is referenced throughout the codebase to assess change impact. This tool is helpful for:
 
 - Planning to modify, rename, or delete a function, class, variable, or other symbol
 - Need to understand the blast radius of a potential change before implementing it
