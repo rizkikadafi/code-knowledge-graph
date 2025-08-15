@@ -11,57 +11,57 @@ This document provides an overview what TypeScript and JavaScript code is indexe
 
 ## Definitions
 
-| Definition Type            | Example                              |
-| -------------------------- | ------------------------------------ |
-| **Class**                  | `class NotificationProcessor`        |
-| **Named Class Expression** | `const UserClass = class {}`         |
-| **Method**                 | `async processNotification()`        |
-| **Private Method**         | `#validateConfig(config)`            |
-| **Static Field**           | `static InnerStatic = class {}`      |
-| **Function**               | `function generateUniqueId()`        |
-| **Named Arrow Function**   | `const validate = (input) => {}`     |
-| **Named Function Expression** | `const validate = function() {}`  |
-| **Named Generator Function** | `const gen = function* () {}`       |
-| **Enums**                 | `enum Direction { Up, Down }`                   |
-| **Class Factory Functions** | `const ClassFactory = (base) => class {}`     |
-| **Dynamic Method Names**  | `[`dynamic${Date.now()}`]() {}`                 |
-| **Named IIFEs**           | `(function namedIIFE() {})()`                   |
-| **Interface Method Declarations** | `interface Name { methodName(): void }` |
+| Definition Type                   | Example                                   |
+| --------------------------------- | ----------------------------------------- |
+| **Class**                         | `class NotificationProcessor`             |
+| **Named Class Expression**        | `const UserClass = class {}`              |
+| **Method**                        | `async processNotification()`             |
+| **Private Method**                | `#validateConfig(config)`                 |
+| **Static Field**                  | `static InnerStatic = class {}`           |
+| **Function**                      | `function generateUniqueId()`             |
+| **Named Arrow Function**          | `const validate = (input) => {}`          |
+| **Named Function Expression**     | `const validate = function() {}`          |
+| **Named Generator Function**      | `const gen = function* () {}`             |
+| **Enums**                         | `enum Direction { Up, Down }`             |
+| **Class Factory Functions**       | `const ClassFactory = (base) => class {}` |
+| **Dynamic Method Names**          | `[`dynamic${Date.now()}`]() {}`           |
+| **Named IIFEs**                   | `(function namedIIFE() {})()`             |
+| **Interface Method Declarations** | `interface Name { methodName(): void }`   |
 
 ### Limitations
 
-| Definition Type           | Example                                          |
-| ------------------------- | ------------------------------------------------ |
-| **Object Methods**        | `const obj = { method() {} }`                   |
-| **Getters/Setters**       | `get name() {}` or `set name(value) {}`         |
-| **Decorators**            | `@decorator class MyClass`                      |
-| **Complex Class Expressions** | `const classes = { A: class A {} }`        |
-| **Ambient Declarations**  | `declare class ExternalClass {}`                |
+| Definition Type               | Example                                 |
+| ----------------------------- | --------------------------------------- |
+| **Object Methods**            | `const obj = { method() {} }`           |
+| **Getters/Setters**           | `get name() {}` or `set name(value) {}` |
+| **Decorators**                | `@decorator class MyClass`              |
+| **Complex Class Expressions** | `const classes = { A: class A {} }`     |
+| **Ambient Declarations**      | `declare class ExternalClass {}`        |
 
 ## Imports
 
-| Import Type                    | Example                                       |
-| ------------------------------ | --------------------------------------------- |
-| **Default Import**             | `import React from 'react'`                  |
-| **Named Import**               | `import { useState } from 'react'`           |
-| **Aliased Import**             | `import { Component as ReactComponent }`     |
-| **Mixed Imports**              | `import D, { A, B as C } from 'mod'`         |
-| **Namespace Import**           | `import * as React from 'react'`             |
-| **Side-Effect Import**         | `import 'reflect-metadata'`                  |
-| **CommonJS Require**           | `const fs = require('fs')`                   |
-| **Destructured Require**       | `const { readFile } = require('fs')`         |
+| Import Type                      | Example                                      |
+| -------------------------------- | -------------------------------------------- |
+| **Default Import**               | `import React from 'react'`                  |
+| **Named Import**                 | `import { useState } from 'react'`           |
+| **Aliased Import**               | `import { Component as ReactComponent }`     |
+| **Mixed Imports**                | `import D, { A, B as C } from 'mod'`         |
+| **Namespace Import**             | `import * as React from 'react'`             |
+| **Side-Effect Import**           | `import 'reflect-metadata'`                  |
+| **CommonJS Require**             | `const fs = require('fs')`                   |
+| **Destructured Require**         | `const { readFile } = require('fs')`         |
 | **Aliased Destructured Require** | `const { readFile: fsRead } = require('fs')` |
-| **Dynamic Import**             | `const fs = await import('fs')`              |
-| **TypeScript Import Require** | `import express = require('express')`        |
-| **Type-Only Imports**          | `import type { FC } from 'react'`            |
+| **Dynamic Import**               | `const fs = await import('fs')`              |
+| **TypeScript Import Require**    | `import express = require('express')`        |
+| **Type-Only Imports**            | `import type { FC } from 'react'`            |
 
 ### Limitations
 
-| Import Type                     | Example                                       |
-| ------------------------------- | --------------------------------------------- |
-| **Re-exports**                  | `export { Component } from 'react'`          |
-| **Dynamic Import with Expressions** | `const module = await import(moduleName)` |
-| **Import Assertions**           | `import config from './config.json' assert { type: 'json' }` |
+| Import Type                         | Example                                                      |
+| ----------------------------------- | ------------------------------------------------------------ |
+| **Re-exports**                      | `export { Component } from 'react'`                          |
+| **Dynamic Import with Expressions** | `const module = await import(moduleName)`                    |
+| **Import Assertions**               | `import config from './config.json' assert { type: 'json' }` |
 
 ## References
 
@@ -69,30 +69,30 @@ Broad coverage of common patterns for immediate utility, trading perfect accurac
 
 ### Currently Resolved
 
-| Reference Type            | Resolution Level | Example                      |
-| ------------------------- | ---------------- | ---------------------------- |
-| **Simple Function Calls** | Basic name matching | `generateUniqueId('prefix')` |
-| **Method Calls**          | Basic name matching | `processor.queueNotification()` |
-| **Constructor Calls**     | Basic name matching | `new EmailNotificationHandler()` |
-| **This Calls**            | Basic name matching | `this.emailService.sendEmail()` |
-| **Super Calls**           | Basic name matching | `super.postProcess(notification)` |
+| Reference Type            | Resolution Level    | Example                               |
+| ------------------------- | ------------------- | ------------------------------------- |
+| **Simple Function Calls** | Basic name matching | `generateUniqueId('prefix')`          |
+| **Method Calls**          | Basic name matching | `processor.queueNotification()`       |
+| **Constructor Calls**     | Basic name matching | `new EmailNotificationHandler()`      |
+| **This Calls**            | Basic name matching | `this.emailService.sendEmail()`       |
+| **Super Calls**           | Basic name matching | `super.postProcess(notification)`     |
 | **Async/Await Calls**     | Basic name matching | `await this.emailService.sendEmail()` |
-| **Property Access Calls** | Basic name matching | `notification.payload.to()`            |
+| **Property Access Calls** | Basic name matching | `notification.payload.to()`           |
 
 ### Tracked but Not Resolved
 
-| Reference Type            | Example                              |
-| ------------------------- | ------------------------------------ |
-| **Array/Object Indexing Calls** | `this.processingQueue[varName]()`       |
-| **Member Expression Chains** | `this.emailService.sendEmail().then()` |
-| **Assignment Tracking**   | `const handler = factory.createHandler(); handler.process()` |
-| **Enum Access**            | `Direction.Up` |
-| **Import Usage**          | `import { api } from './api'; api.call()` |
+| Reference Type                  | Example                                                      |
+| ------------------------------- | ------------------------------------------------------------ |
+| **Array/Object Indexing Calls** | `this.processingQueue[varName]()`                            |
+| **Member Expression Chains**    | `this.emailService.sendEmail().then()`                       |
+| **Assignment Tracking**         | `const handler = factory.createHandler(); handler.process()` |
+| **Enum Access**                 | `Direction.Up`                                               |
+| **Import Usage**                | `import { api } from './api'; api.call()`                    |
 
 ### Limitations
 
 - **No scope awareness**: Variables with same names in different scopes treated identically
-- **No variable shadowing**: Local declarations don't override outer scope correctly  
+- **No variable shadowing**: Local declarations don't override outer scope correctly
 - **No context awareness**: `this.method()` calls not resolved based on containing class
 - **No assignment tracking**: `x = new Service(); x.method()` doesn't link to Service class
 - **No import resolution**: Imported symbols never connected to their usage
