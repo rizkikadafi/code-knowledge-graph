@@ -125,14 +125,15 @@ impl GetSymbolReferencesTool {
         );
 
         if let Ok(nodes) = nodes
-            && let Some(node) = nodes.first() {
-                return Some(SymbolInfo {
-                    name: node.name.clone(),
-                    fqn: node.fqn.clone(),
-                    file: node.primary_file_path.clone(),
-                    line: node.start_line as u32,
-                });
-            }
+            && let Some(node) = nodes.first()
+        {
+            return Some(SymbolInfo {
+                name: node.name.clone(),
+                fqn: node.fqn.clone(),
+                file: node.primary_file_path.clone(),
+                line: node.start_line as u32,
+            });
+        }
 
         None
     }
@@ -345,8 +346,8 @@ impl KnowledgeGraphTool for GetSymbolReferencesTool {
                 &mut visited,
             );
 
-            if reference.is_some() {
-                references.push(reference.unwrap());
+            if let Some(reference) = reference {
+                references.push(reference);
             }
         }
 
