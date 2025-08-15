@@ -1,6 +1,6 @@
 [package]
 name = "mcp"
-version = "0.10.0"
+version = "0.11.0"
 edition = "2024"
 
 [dependencies]
@@ -16,6 +16,7 @@ indexer = { path = "../indexer" }
 event-bus = { path = "../event-bus" }
 num_cpus = { workspace = true }
 tokio = { workspace = true }
+log = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
