@@ -5,6 +5,17 @@ sidebar:
   order: 2
 ---
 
+## Overview
+
+GitLab Knowledge Graph has two parts: a backend (Rust workspace crates) and a frontend (Node workspace packages).
+
+- **Backend (Rust crates)**: define the data model, API, and services (e.g., `crates/http-server`, `crates/database`, `crates/indexer`).
+- **Frontend (Node workspace packages)**:
+  - `@gitlab-org/gkg` (`packages/gkg/src`): TypeScript bindings generated from Rust via [`ts-rs`](https://crates.io/crates/ts-rs).
+  - `@gitlab-org/gkg-frontend` (`packages/frontend`): Vue + Vite UI that depends on `@gitlab-org/gkg`.
+
+The `http-server` crate [embeds](https://crates.io/crates/rust-embed) the frontend `dist` into the final `gkg` binary. Docs (`packages/docs`) build separately.
+
 ## Build order
 
 1. Generate TypeScript bindings from Rust via `ts-rs`.
@@ -12,8 +23,10 @@ sidebar:
 ```bash
 mise run bindings-gen
 # equivalent
-cargo test export_bindings
+cargo test export_bindings --features no-frontend
 ```
+
+We commit generated bindings to git; rebuild them whenever you change the Rust types that drive the API (primarily in `crates/http-server`).
 
 2. Build the frontend packages.
 
@@ -21,6 +34,8 @@ cargo test export_bindings
 npm ci
 npm run build --workspace=@gitlab-org/gkg-frontend
 ```
+
+The Rust HTTP server (`crates/http-server`) embeds `packages/frontend/dist` into the binary. Without `--features no-frontend`, the binary requires these assets to exist.
 
 3. Build the main binary (`gkg`).
 
@@ -45,11 +60,11 @@ npm run build --workspace=docs
 
 ## Speed up your builds
 
-Builds with the `--release` profile can take **10x** more time than debug builds. Unless you want to run benchmarks, prefer debug builds to test the functionality of `gkg`.
+Builds with the `--release` profile can take significantly more time than debug builds. Unless you want to run benchmarks, prefer debug builds to test the functionality of `gkg`.
 
 ### Kuzu dynamic linking
 
-By default, Kuzu is built and statically linked to `gkg`, which makes the build at least **5x** slower. For quicker
+By default, Kuzu is built and statically linked to `gkg`, which makes the build at least **much** slower. For quicker
 builds and tests, we recommend downloading the Kuzu binaries and using **dynamic linking** instead.
 To do this:
 
