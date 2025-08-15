@@ -37,6 +37,22 @@ pub struct GraphData {
     pub definition_imported_symbol_relationships: Vec<DefinitionImportedSymbolRelationship>,
 }
 
+impl Default for GraphData {
+    fn default() -> Self {
+        Self {
+            directory_nodes: Vec::new(),
+            file_nodes: Vec::new(),
+            definition_nodes: Vec::new(),
+            imported_symbol_nodes: Vec::new(),
+            directory_relationships: Vec::new(),
+            file_imported_symbol_relationships: Vec::new(),
+            file_definition_relationships: Vec::new(),
+            definition_relationships: Vec::new(),
+            definition_imported_symbol_relationships: Vec::new(),
+        }
+    }
+}
+
 /// Represents a directory node in the graph
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DirectoryNode {

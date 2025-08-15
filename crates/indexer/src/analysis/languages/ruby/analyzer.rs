@@ -61,6 +61,18 @@ impl RubyAnalyzer {
         ));
     }
 
+    /// Seed the resolver with pre-collected definitions after initialization
+    pub fn seed_resolver_from_definition_map(
+        &mut self,
+        definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
+    ) {
+        if let Some(ref mut resolver) = self.expression_resolver {
+            for ((_fqn_str, _file_path), (node, fqn_type)) in definition_map {
+                resolver.add_definition(node.fqn.clone(), node.clone(), fqn_type);
+            }
+        }
+    }
+
     pub fn get_stats(&self) -> &AnalyzerStats {
         &self.stats
     }
