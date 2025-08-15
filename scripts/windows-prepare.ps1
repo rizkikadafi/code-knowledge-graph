@@ -27,19 +27,9 @@ Write-Host "Installing Rust toolchain..."
 & C:\install\rustup-init.exe -y --default-toolchain 1.88.0 --default-host x86_64-pc-windows-msvc | Write-Host
 $env:PATH = [System.Environment]::GetEnvironmentVariable("PATH","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("PATH","User")
 
-Write-Host "Installing LLVM for libclang..."
-# Download and install LLVM 20.1.8 directly from GitHub releases
-$llvmVersion = "20.1.8"
-$llvmUrl = "https://github.com/llvm/llvm-project/releases/download/llvmorg-$llvmVersion/LLVM-$llvmVersion-win64.exe"
-$llvmInstaller = "C:\install\LLVM-$llvmVersion-win64.exe"
+Write-Host "Installing LLVM for ruby-prism build..."
 
-Write-Host "Downloading LLVM $llvmVersion from: $llvmUrl"
-curl.exe -L -o $llvmInstaller $llvmUrl
-
-Write-Host "Installing LLVM $llvmVersion..."
-& $llvmInstaller /S /D=C:\LLVM
-$env:PATH = "C:\LLVM\bin;" + $env:PATH
-$env:LIBCLANG_PATH = "C:\LLVM\bin"
+choco install llvm
 
 Write-Host "All installations complete."
 
