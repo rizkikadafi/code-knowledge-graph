@@ -23,7 +23,7 @@ use tokio::sync::Semaphore;
 use tokio::task;
 
 // Simplified imports - file processing is now handled by the File module
-use crate::analysis::{AnalysisService, types::GraphData};
+use crate::analysis::{StreamingAnalysisService, types::GraphData};
 use crate::mutation::changes::KuzuChanges;
 use database::kuzu::config::DatabaseConfig;
 
@@ -172,15 +172,11 @@ impl RepositoryIndexer {
 
         let total_files = files.len();
 
-        let (file_results, skipped_files, errored_files, errors) =
-            self.parse_files(files, config).await?;
+        let (file_results, skipped_files, errored_files, errors, graph_data) =
+            self.parse_files_streaming(files, config).await?;
 
-        let (graph_data, writer_result) = self.analyze_and_write_graph_data(
-            database,
-            &file_results,
-            output_directory,
-            database_path,
-        )?;
+        let (graph_data, writer_result) = self
+            .write_graph_data_and_load(database, graph_data, output_directory, database_path)?;
 
         let file_results_len = file_results.len();
         let skipped_files_len = skipped_files.len();
@@ -372,6 +368,172 @@ impl RepositoryIndexer {
         Ok((file_results, skipped_files, errored_files, errors))
     }
 
+    pub async fn parse_files_streaming(
+        &self,
+        files: Vec<FileInfo>,
+        config: &IndexingConfig,
+    ) -> Result<(
+        Vec<FileProcessingResult>,
+        Vec<SkippedFile>,
+        Vec<ErroredFile>,
+        Vec<(String, String)>,
+        GraphData,
+    ), FatalIndexingError> {
+        if files.is_empty() {
+            return Ok((
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                GraphData::default(),
+            ));
+        }
+
+        let total_files = files.len();
+        info!("Processing {total_files} files (streaming)");
+
+        let num_cores = num_cpus::get();
+        let worker_count = if config.worker_threads == 0 {
+            std::cmp::max(num_cores, 4)
+        } else {
+            config.worker_threads
+        };
+        info!("Using {worker_count} CPU workers (spawn_blocking)");
+        let io_concurrency = std::cmp::max(worker_count * 2, 8);
+        let cpu_sem = Arc::new(Semaphore::new(worker_count));
+
+        let repo_path = self.path.clone();
+        let max_file_size = config.max_file_size;
+        let start_time = Instant::now();
+        let mut last_progress = 0usize;
+
+        let mut analysis = StreamingAnalysisService::new(self.name.clone(), self.path.clone());
+
+        // Collect results for return (lightweight); we will trim heavy fields as we go
+        let mut file_results: Vec<FileProcessingResult> = Vec::with_capacity(total_files);
+        let mut skipped_files = Vec::new();
+        let mut errored_files = Vec::new();
+        let mut errors = Vec::new();
+
+        let pipeline = stream::iter(files.into_iter().map(|file_info| {
+            let file_path_str = file_info.path.to_string_lossy().to_string();
+            let full_path = if file_path_str.starts_with(&repo_path) {
+                file_info.path.to_path_buf()
+            } else {
+                Path::new(&repo_path).join(&file_info.path)
+            };
+            (file_info, full_path)
+        }))
+        .map(move |(file_info, full_path)| async move {
+            let content_res = read_text_file(&full_path, max_file_size).await;
+            (file_info, content_res)
+        })
+        .buffer_unordered(io_concurrency)
+        .map(|(file_info, content_res)| {
+            let cpu_sem = Arc::clone(&cpu_sem);
+            async move {
+                match content_res {
+                    Ok(content) => {
+                        let _permit = cpu_sem.acquire_owned().await.expect("semaphore closed");
+                        let file_path_for_error = file_info.path.to_string_lossy().to_string();
+                        let fi_for_parse = file_info;
+                        let parse_res = task::spawn_blocking(move || {
+                            let processor = FileProcessor::from_file_info(fi_for_parse, &content);
+                            processor.process()
+                        })
+                        .await;
+
+                        match parse_res {
+                            Ok(proc_res) => match proc_res {
+                                crate::parsing::processor::ProcessingResult::Success(
+                                    file_result,
+                                ) => IndexingProcessingResult::Success(file_result),
+                                crate::parsing::processor::ProcessingResult::Skipped(skipped) => {
+                                    IndexingProcessingResult::Skipped(skipped)
+                                }
+                                crate::parsing::processor::ProcessingResult::Error(errored) => {
+                                    IndexingProcessingResult::Error(errored)
+                                }
+                            },
+                            Err(e) => IndexingProcessingResult::Error(ErroredFile {
+                                file_path: file_path_for_error,
+                                error_message: format!("Task execution failed: {e}"),
+                                error_stage: ProcessingStage::Unknown,
+                            }),
+                        }
+                    }
+                    Err(processing_error) => match processing_error {
+                        ProcessingError::Skipped(file_path, reason) => {
+                            IndexingProcessingResult::Skipped(SkippedFile {
+                                file_path,
+                                reason,
+                                file_size: None,
+                            })
+                        }
+                        ProcessingError::Error(file_path, error_msg) => {
+                            IndexingProcessingResult::Error(ErroredFile {
+                                file_path,
+                                error_message: error_msg,
+                                error_stage: ProcessingStage::FileSystem,
+                            })
+                        }
+                    },
+                }
+            }
+        })
+        .buffer_unordered(worker_count);
+
+        tokio::pin!(pipeline);
+        while let Some(result) = pipeline.next().await {
+            match result {
+                IndexingProcessingResult::Success(mut file_result) => {
+                    analysis.on_file_result(&file_result);
+                    // Reduce retained memory in returned results: references are large; drop them here
+                    file_result.references = None;
+                    file_results.push(file_result);
+                }
+                IndexingProcessingResult::Skipped(skipped) => {
+                    skipped_files.push(skipped);
+                }
+                IndexingProcessingResult::Error(errored) => {
+                    errors.push((errored.file_path.clone(), errored.error_message.clone()));
+                    errored_files.push(errored);
+                }
+            }
+
+            let completed = file_results.len() + skipped_files.len() + errored_files.len();
+            let progress = (completed * 100) / total_files;
+            if progress >= last_progress + 10 && progress <= 100 {
+                let elapsed = start_time.elapsed();
+                let files_per_sec = completed as f64 / elapsed.as_secs_f64();
+                info!(
+                    "🔄 Progress: {}% ({}/{} files) - {:.1} files/sec - {} processed, {} skipped, {} errors",
+                    progress,
+                    completed,
+                    total_files,
+                    files_per_sec,
+                    file_results.len(),
+                    skipped_files.len(),
+                    errored_files.len()
+                );
+                last_progress = progress;
+            }
+        }
+
+        let final_completed = file_results.len() + skipped_files.len() + errored_files.len();
+        info!(
+            "✅ Pipelined processing completed: {} processed, {} skipped, {} errors ({} total)",
+            file_results.len(),
+            skipped_files.len(),
+            errored_files.len(),
+            final_completed
+        );
+
+        let graph_data = analysis.finalize();
+
+        Ok((file_results, skipped_files, errored_files, errors, graph_data))
+    }
+
     fn get_files<F: FileSource>(
         &self,
         file_source: F,
@@ -382,42 +544,19 @@ impl RepositoryIndexer {
             .map_err(|e| FatalIndexingError::FailedToGetFiles(e.to_string()))
     }
 
-    /// Analyze processed files, write graph data to Parquet files, and load into Kuzu database
-    /// FIXME: SEPARATE THIS INTO A SEPARATE MODULE/EXECUTOR
-    pub fn analyze_and_write_graph_data(
+    /// Write graph data to Parquet and load into Kuzu database
+    pub fn write_graph_data_and_load(
         &self,
         database: &KuzuDatabase,
-        file_results: &Vec<FileProcessingResult>,
+        graph_data: GraphData,
         output_directory: &str,
         database_path: &str,
     ) -> Result<(GraphData, WriterResult), FatalIndexingError> {
         info!(
-            "Starting analysis and writing phase for repository: {}",
+            "Starting write-and-load phase for repository: {}",
             self.name
         );
         let start_time = Instant::now();
-
-        let mut analysis_service = AnalysisService::new(self.name.clone(), self.path.clone());
-
-        let graph_data = analysis_service
-            .analyze_results(file_results)
-            .map_err(|e| {
-                FatalIndexingError::FailedToAnalyze(AnalyzeAndWriteErrors::FailedToAnalyze(
-                    e.to_string(),
-                ))
-            })?;
-
-        info!(
-            "Analysis completed: {} files, {} definitions, {} imported symbols, {} relationships",
-            graph_data.file_nodes.len(),
-            graph_data.definition_nodes.len(),
-            graph_data.imported_symbol_nodes.len(),
-            graph_data.directory_relationships.len()
-                + graph_data.file_definition_relationships.len()
-                + graph_data.file_imported_symbol_relationships.len()
-                + graph_data.definition_relationships.len()
-                + graph_data.definition_imported_symbol_relationships.len()
-        );
 
         let writer_service = WriterService::new(output_directory).map_err(|e| {
             FatalIndexingError::FailedToWrite(AnalyzeAndWriteErrors::FailedToWrite(e.to_string()))
@@ -435,7 +574,7 @@ impl RepositoryIndexer {
 
         let analysis_duration = start_time.elapsed();
         info!(
-            "✅ Analysis and writing completed in {:?}. Parquet files created: {}",
+            "✅ Writing completed in {:?}. Parquet files created: {}",
             analysis_duration,
             writer_result.files_written.len()
         );
@@ -514,18 +653,8 @@ impl RepositoryIndexer {
         let file_source = ChangesFileSource::new(&file_changes, self.path.clone());
         let files = self.get_files(file_source, config)?;
 
-        let (file_results, skipped_files, errored_files, errors) =
-            self.parse_files(files, config).await?;
-
-        let mut analysis_service = AnalysisService::new(self.name.clone(), self.path.clone());
-
-        let graph_data = analysis_service
-            .analyze_results(&file_results)
-            .map_err(|e| {
-                FatalIndexingError::FailedToAnalyze(AnalyzeAndWriteErrors::FailedToAnalyze(
-                    e.to_string(),
-                ))
-            })?;
+        let (file_results, skipped_files, errored_files, errors, graph_data) =
+            self.parse_files_streaming(files, config).await?;
 
         // Sync diff changes to kuzu
         let mut kuzu_syncer = KuzuChanges::new(

@@ -8,6 +8,7 @@ use crate::analysis::types::{
     FqnType, GraphData, ImportedSymbolNode,
 };
 use crate::parsing::processor::FileProcessingResult;
+use crate::parsing::processor::References;
 use database::graph::RelationshipType;
 use parser_core::parser::SupportedLanguage;
 use std::{
@@ -437,6 +438,479 @@ impl AnalysisService {
                 );
             }
         }
+    }
+}
+
+/// Streaming analysis service that incrementally consumes file results and builds graph data
+pub struct StreamingAnalysisService {
+    repository_name: String,
+    repository_path: String,
+
+    filesystem_analyzer: FileSystemAnalyzer,
+    ruby_analyzer: RubyAnalyzer,
+    python_analyzer: PythonAnalyzer,
+    kotlin_analyzer: KotlinAnalyzer,
+    java_analyzer: JavaAnalyzer,
+    csharp_analyzer: CSharpAnalyzer,
+    typescript_analyzer: TypeScriptAnalyzer,
+    rust_analyzer: RustAnalyzer,
+
+    // Accumulated graph data
+    directory_nodes: Vec<DirectoryNode>,
+    file_nodes: Vec<FileNode>,
+    definition_nodes: Vec<DefinitionNode>,
+    imported_symbol_nodes: Vec<ImportedSymbolNode>,
+    directory_relationships: Vec<DirectoryRelationship>,
+    file_definition_relationships: Vec<FileDefinitionRelationship>,
+    file_imported_symbol_relationships: Vec<FileImportedSymbolRelationship>,
+    definition_relationships: Vec<DefinitionRelationship>,
+    definition_imported_symbol_relationships: Vec<DefinitionImportedSymbolRelationship>,
+
+    // De-dup helpers
+    created_directories: std::collections::HashSet<String>,
+    created_dir_relationships: std::collections::HashSet<(String, String)>,
+
+    // Per-language aggregation state
+    per_language: std::collections::HashMap<SupportedLanguage, LanguageAggregation>,
+}
+
+struct LanguageAggregation {
+    definition_map: HashMap<(String, String), (DefinitionNode, FqnType)>,
+    imported_symbol_map: HashMap<(String, String), Vec<ImportedSymbolNode>>,
+    // For languages that need second-pass reference processing (Ruby)
+    pending_references: Vec<(String, References)>, // (relative_path, references)
+}
+
+impl LanguageAggregation {
+    fn new() -> Self {
+        Self {
+            definition_map: HashMap::new(),
+            imported_symbol_map: HashMap::new(),
+            pending_references: Vec::new(),
+        }
+    }
+}
+
+impl StreamingAnalysisService {
+    pub fn new(repository_name: String, repository_path: String) -> Self {
+        let filesystem_analyzer =
+            FileSystemAnalyzer::new(repository_name.clone(), repository_path.clone());
+        Self {
+            repository_name,
+            repository_path,
+            filesystem_analyzer,
+            ruby_analyzer: RubyAnalyzer::new(),
+            python_analyzer: PythonAnalyzer::new(),
+            kotlin_analyzer: KotlinAnalyzer::new(),
+            java_analyzer: JavaAnalyzer::new(),
+            csharp_analyzer: CSharpAnalyzer::new(),
+            typescript_analyzer: TypeScriptAnalyzer::new(),
+            rust_analyzer: RustAnalyzer::new(),
+            directory_nodes: Vec::new(),
+            file_nodes: Vec::new(),
+            definition_nodes: Vec::new(),
+            imported_symbol_nodes: Vec::new(),
+            directory_relationships: Vec::new(),
+            file_definition_relationships: Vec::new(),
+            file_imported_symbol_relationships: Vec::new(),
+            definition_relationships: Vec::new(),
+            definition_imported_symbol_relationships: Vec::new(),
+            created_directories: std::collections::HashSet::new(),
+            created_dir_relationships: std::collections::HashSet::new(),
+            per_language: std::collections::HashMap::new(),
+        }
+    }
+
+    fn lang_mut(&mut self, language: SupportedLanguage) -> &mut LanguageAggregation {
+        self.per_language
+            .entry(language)
+            .or_insert_with(LanguageAggregation::new)
+    }
+
+    pub fn on_file_result(&mut self, file_result: &FileProcessingResult) {
+        // Filesystem entities and relationships
+        Self::extract_file_system_entities_for(
+            &self.filesystem_analyzer,
+            file_result,
+            &mut self.file_nodes,
+            &mut self.directory_nodes,
+            &mut self.directory_relationships,
+            &mut self.created_directories,
+            &mut self.created_dir_relationships,
+        );
+
+        // Language-specific processing
+        let relative_path = self
+            .filesystem_analyzer
+            .get_relative_path(&file_result.file_path);
+
+        match file_result.language {
+            SupportedLanguage::Ruby => {
+                let mut local_def_map: HashMap<(String, String), (DefinitionNode, FqnType)> =
+                    HashMap::new();
+                let mut tmp_file_def_rels: Vec<FileDefinitionRelationship> = Vec::new();
+                let _ = self.ruby_analyzer.process_definitions(
+                    file_result,
+                    &relative_path,
+                    &mut local_def_map,
+                    &mut tmp_file_def_rels,
+                );
+                // merge
+                {
+                    let lang_state = self.lang_mut(file_result.language);
+                    lang_state.definition_map.extend(local_def_map);
+                    if let Some(refs) = &file_result.references {
+                        lang_state
+                            .pending_references
+                            .push((relative_path.clone(), refs.clone()));
+                    }
+                }
+                self.file_definition_relationships.extend(tmp_file_def_rels);
+            }
+            SupportedLanguage::Python => {
+                let mut local_def_map: HashMap<(String, String), (DefinitionNode, FqnType)> =
+                    HashMap::new();
+                let mut local_import_map: HashMap<(String, String), Vec<ImportedSymbolNode>> =
+                    HashMap::new();
+                let mut tmp_file_def_rels: Vec<FileDefinitionRelationship> = Vec::new();
+                let mut tmp_file_import_rels: Vec<FileImportedSymbolRelationship> = Vec::new();
+                self.python_analyzer.process_definitions(
+                    file_result,
+                    &relative_path,
+                    &mut local_def_map,
+                    &mut tmp_file_def_rels,
+                );
+                self.python_analyzer.process_imports(
+                    file_result,
+                    &relative_path,
+                    &mut local_import_map,
+                    &mut tmp_file_import_rels,
+                );
+                {
+                    let lang_state = self.lang_mut(file_result.language);
+                    lang_state.definition_map.extend(local_def_map);
+                    for (k, v) in local_import_map {
+                        lang_state.imported_symbol_map.entry(k).or_default().extend(v);
+                    }
+                }
+                self.file_definition_relationships.extend(tmp_file_def_rels);
+                self.file_imported_symbol_relationships.extend(tmp_file_import_rels);
+            }
+            SupportedLanguage::Kotlin => {
+                let mut local_def_map: HashMap<(String, String), (DefinitionNode, FqnType)> =
+                    HashMap::new();
+                let mut local_import_map: HashMap<(String, String), Vec<ImportedSymbolNode>> =
+                    HashMap::new();
+                let mut tmp_file_def_rels: Vec<FileDefinitionRelationship> = Vec::new();
+                let mut tmp_file_import_rels: Vec<FileImportedSymbolRelationship> = Vec::new();
+                self.kotlin_analyzer.process_definitions(
+                    file_result,
+                    &relative_path,
+                    &mut local_def_map,
+                    &mut tmp_file_def_rels,
+                );
+                self.kotlin_analyzer.process_imports(
+                    file_result,
+                    &relative_path,
+                    &mut local_import_map,
+                    &mut tmp_file_import_rels,
+                );
+                {
+                    let lang_state = self.lang_mut(file_result.language);
+                    lang_state.definition_map.extend(local_def_map);
+                    for (k, v) in local_import_map {
+                        lang_state.imported_symbol_map.entry(k).or_default().extend(v);
+                    }
+                    if let Some(refs) = &file_result.references {
+                        lang_state
+                            .pending_references
+                            .push((relative_path.clone(), refs.clone()));
+                    }
+                }
+                self.file_definition_relationships.extend(tmp_file_def_rels);
+                self.file_imported_symbol_relationships.extend(tmp_file_import_rels);
+            }
+            SupportedLanguage::Java => {
+                let mut local_def_map: HashMap<(String, String), (DefinitionNode, FqnType)> =
+                    HashMap::new();
+                let mut local_import_map: HashMap<(String, String), Vec<ImportedSymbolNode>> =
+                    HashMap::new();
+                let mut tmp_file_def_rels: Vec<FileDefinitionRelationship> = Vec::new();
+                let mut tmp_file_import_rels: Vec<FileImportedSymbolRelationship> = Vec::new();
+                self.java_analyzer.process_definitions(
+                    file_result,
+                    &relative_path,
+                    &mut local_def_map,
+                    &mut tmp_file_def_rels,
+                );
+                self.java_analyzer.process_imports(
+                    file_result,
+                    &relative_path,
+                    &mut local_import_map,
+                    &mut tmp_file_import_rels,
+                );
+                {
+                    let lang_state = self.lang_mut(file_result.language);
+                    lang_state.definition_map.extend(local_def_map);
+                    for (k, v) in local_import_map {
+                        lang_state.imported_symbol_map.entry(k).or_default().extend(v);
+                    }
+                }
+                self.file_definition_relationships.extend(tmp_file_def_rels);
+                self.file_imported_symbol_relationships.extend(tmp_file_import_rels);
+            }
+            SupportedLanguage::CSharp => {
+                let mut local_def_map: HashMap<(String, String), (DefinitionNode, FqnType)> =
+                    HashMap::new();
+                let mut local_import_map: HashMap<(String, String), Vec<ImportedSymbolNode>> =
+                    HashMap::new();
+                let mut tmp_file_def_rels: Vec<FileDefinitionRelationship> = Vec::new();
+                let mut tmp_file_import_rels: Vec<FileImportedSymbolRelationship> = Vec::new();
+                self.csharp_analyzer.process_definitions(
+                    file_result,
+                    &relative_path,
+                    &mut local_def_map,
+                    &mut tmp_file_def_rels,
+                );
+                self.csharp_analyzer.process_imports(
+                    file_result,
+                    &relative_path,
+                    &mut local_import_map,
+                    &mut tmp_file_import_rels,
+                );
+                {
+                    let lang_state = self.lang_mut(file_result.language);
+                    lang_state.definition_map.extend(local_def_map);
+                    for (k, v) in local_import_map {
+                        lang_state.imported_symbol_map.entry(k).or_default().extend(v);
+                    }
+                }
+                self.file_definition_relationships.extend(tmp_file_def_rels);
+                self.file_imported_symbol_relationships.extend(tmp_file_import_rels);
+            }
+            SupportedLanguage::TypeScript => {
+                let mut local_def_map: HashMap<(String, String), (DefinitionNode, FqnType)> =
+                    HashMap::new();
+                let mut local_import_map: HashMap<(String, String), Vec<ImportedSymbolNode>> =
+                    HashMap::new();
+                let mut tmp_file_def_rels: Vec<FileDefinitionRelationship> = Vec::new();
+                let mut tmp_file_import_rels: Vec<FileImportedSymbolRelationship> = Vec::new();
+                let mut tmp_def_rels: Vec<DefinitionRelationship> = Vec::new();
+                self.typescript_analyzer.process_definitions(
+                    file_result,
+                    &relative_path,
+                    &mut local_def_map,
+                    &mut tmp_file_def_rels,
+                );
+                self.typescript_analyzer.process_imports(
+                    file_result,
+                    &relative_path,
+                    &mut local_import_map,
+                    &mut tmp_file_import_rels,
+                );
+                self.typescript_analyzer.process_references(
+                    file_result,
+                    &relative_path,
+                    &mut tmp_def_rels,
+                    &mut tmp_file_def_rels,
+                );
+                {
+                    let lang_state = self.lang_mut(file_result.language);
+                    lang_state.definition_map.extend(local_def_map);
+                    for (k, v) in local_import_map {
+                        lang_state.imported_symbol_map.entry(k).or_default().extend(v);
+                    }
+                }
+                self.file_definition_relationships.extend(tmp_file_def_rels);
+                self.file_imported_symbol_relationships.extend(tmp_file_import_rels);
+                self.definition_relationships.extend(tmp_def_rels);
+            }
+            SupportedLanguage::Rust => {
+                let mut local_def_map: HashMap<(String, String), (DefinitionNode, FqnType)> =
+                    HashMap::new();
+                let mut local_import_map: HashMap<(String, String), Vec<ImportedSymbolNode>> =
+                    HashMap::new();
+                let mut tmp_file_def_rels: Vec<FileDefinitionRelationship> = Vec::new();
+                let mut tmp_file_import_rels: Vec<FileImportedSymbolRelationship> = Vec::new();
+                self.rust_analyzer.process_definitions(
+                    file_result,
+                    &relative_path,
+                    &mut local_def_map,
+                    &mut tmp_file_def_rels,
+                );
+                self.rust_analyzer.process_imports(
+                    file_result,
+                    &relative_path,
+                    &mut local_import_map,
+                    &mut tmp_file_import_rels,
+                );
+                {
+                    let lang_state = self.lang_mut(file_result.language);
+                    lang_state.definition_map.extend(local_def_map);
+                    for (k, v) in local_import_map {
+                        lang_state.imported_symbol_map.entry(k).or_default().extend(v);
+                    }
+                }
+                self.file_definition_relationships.extend(tmp_file_def_rels);
+                self.file_imported_symbol_relationships.extend(tmp_file_import_rels);
+            }
+        }
+    }
+
+    pub fn finalize(mut self) -> GraphData {
+        // Post-processing for languages with reference passes
+        if let Some(lang_state) = self.per_language.get_mut(&SupportedLanguage::Ruby) {
+            if !lang_state.definition_map.is_empty() {
+                let estimated_definitions = lang_state.definition_map.len();
+                let estimated_scopes = estimated_definitions * 2;
+                self.ruby_analyzer
+                    .initialize_resolver(estimated_definitions, estimated_scopes);
+                self
+                    .ruby_analyzer
+                    .seed_resolver_from_definition_map(&lang_state.definition_map);
+            }
+            for (relative_path, references) in lang_state.pending_references.drain(..) {
+                self.ruby_analyzer.process_references(
+                    &references,
+                    &relative_path,
+                    &mut self.definition_relationships,
+                );
+            }
+        }
+        if let Some(lang_state) = self.per_language.get_mut(&SupportedLanguage::Kotlin) {
+            for (relative_path, references) in lang_state.pending_references.drain(..) {
+                self.kotlin_analyzer.process_references(
+                    &Some(references),
+                    &relative_path,
+                    &lang_state.definition_map,
+                    &mut self.definition_relationships,
+                );
+            }
+        }
+        if let Some(lang_state) = self.per_language.get_mut(&SupportedLanguage::TypeScript) {
+            for (relative_path, references) in lang_state.pending_references.drain(..) {
+                // TypeScript analyzer API operates on FileProcessingResult; we approximate by
+                // creating file-level relationships only when target was resolved; that's handled
+                // inside process_references when called during on_file_result. We skip here.
+                // Pending kept for symmetry; no-op.
+                let _ = (relative_path, references);
+            }
+        }
+
+        // Add nodes and relationships consolidated by language
+        for (language, lang_state) in self.per_language.into_iter() {
+            // Nodes
+            let unrolled_definitions: Vec<DefinitionNode> = lang_state
+                .definition_map
+                .values()
+                .map(|(def_node, _)| def_node.clone())
+                .collect();
+            self.definition_nodes.extend(unrolled_definitions);
+
+            self.imported_symbol_nodes.extend(
+                lang_state
+                    .imported_symbol_map
+                    .values()
+                    .flatten()
+                    .cloned()
+                    .collect::<Vec<_>>(),
+            );
+
+            // Definition relationships
+            match language {
+                SupportedLanguage::Ruby => {
+                    self.ruby_analyzer.add_definition_relationships(
+                        &lang_state.definition_map,
+                        &mut self.definition_relationships,
+                    );
+                }
+                SupportedLanguage::Python => {
+                    self.python_analyzer.add_definition_relationships(
+                        &lang_state.definition_map,
+                        &lang_state.imported_symbol_map,
+                        &mut self.definition_relationships,
+                        &mut self.definition_imported_symbol_relationships,
+                    );
+                }
+                SupportedLanguage::Kotlin => {
+                    self.kotlin_analyzer.add_definition_relationships(
+                        &lang_state.definition_map,
+                        &mut self.definition_relationships,
+                    );
+                }
+                SupportedLanguage::Java => {
+                    self.java_analyzer.add_definition_relationships(
+                        &lang_state.definition_map,
+                        &mut self.definition_relationships,
+                    );
+                }
+                SupportedLanguage::CSharp => {
+                    self.csharp_analyzer.add_definition_relationships(
+                        &lang_state.definition_map,
+                        &mut self.definition_relationships,
+                    );
+                }
+                SupportedLanguage::TypeScript => {
+                    self.typescript_analyzer.add_definition_relationships(
+                        &lang_state.definition_map,
+                        &lang_state.imported_symbol_map,
+                        &mut self.definition_relationships,
+                        &mut self.definition_imported_symbol_relationships,
+                    );
+                }
+                SupportedLanguage::Rust => {
+                    self.rust_analyzer.add_definition_relationships(
+                        &lang_state.definition_map,
+                        &lang_state.imported_symbol_map,
+                        &mut self.definition_relationships,
+                        &mut self.definition_imported_symbol_relationships,
+                    );
+                }
+            }
+        }
+
+        GraphData {
+            directory_nodes: self.directory_nodes,
+            file_nodes: self.file_nodes,
+            definition_nodes: self.definition_nodes,
+            imported_symbol_nodes: self.imported_symbol_nodes,
+            directory_relationships: self.directory_relationships,
+            file_imported_symbol_relationships: self.file_imported_symbol_relationships,
+            file_definition_relationships: self.file_definition_relationships,
+            definition_relationships: self.definition_relationships,
+            definition_imported_symbol_relationships: self
+                .definition_imported_symbol_relationships,
+        }
+    }
+
+    fn extract_file_system_entities_for(
+        fs: &FileSystemAnalyzer,
+        file_result: &FileProcessingResult,
+        file_nodes: &mut Vec<FileNode>,
+        directory_nodes: &mut Vec<DirectoryNode>,
+        directory_relationships: &mut Vec<DirectoryRelationship>,
+        created_directories: &mut std::collections::HashSet<String>,
+        created_dir_relationships: &mut std::collections::HashSet<(String, String)>,
+    ) {
+        fs.create_directory_hierarchy(
+            &file_result.file_path,
+            directory_nodes,
+            directory_relationships,
+            created_directories,
+            created_dir_relationships,
+        );
+
+        let file_node = fs.create_file_node(file_result);
+        let relative_file_path = file_node.path.clone();
+        if let Some(parent_dir) = fs.get_parent_directory(&file_result.file_path)
+        {
+            directory_relationships.push(DirectoryRelationship {
+                from_path: parent_dir,
+                to_path: relative_file_path.clone(),
+                relationship_type: RelationshipType::DirContainsFile,
+            });
+        }
+        file_nodes.push(file_node);
     }
 }
 
