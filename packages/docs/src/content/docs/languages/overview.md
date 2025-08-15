@@ -9,13 +9,17 @@ sidebar:
 
 Currently, the Knowledge Graph indexes the following languages:
 
-| Language                    | Definitions & imports | Intra-file references | Cross-file references |
-| --------------------------- | --------------------- | --------------------- | --------------------- |
-| Ruby                        | ✅                    | ✅                    | ✅                    |
-| Python                      | ✅                    | ✅                    | 🚧                    |
+| Language                      | Definitions & imports | Intra-file references | Cross-file references |
+| ----------------------------- | --------------------- | --------------------- | --------------------- |
+| [Ruby](../ruby)             | ✅                    | ✅                    | ✅                    |
+| Python                        | ✅                    | ✅                    | 🚧                    |
 | [TypeScript](../typescript) | ✅                    | ✅                    | 🚧                    |
 | [JavaScript](../typescript) | ✅                    | ✅                    | 🚧                    |
-| [Kotlin](../kotlin)         | ✅                    | ✅                    | 🚧                    |
+| [Kotlin](../kotlin)           | ✅                    | ✅                    | 🚧                    |
 | [Java](../java)             | ✅                    | 🚧                    | 🚧                    |
 
-> 🚧 Links to language-specific limitations will be added.
+Click on the above language links to see more details about what is supported and what isn't.
+
+> We intend on expanding language support to iterate on the Knowledge Graph.
+
+> If you would like to help us expand language support, please check the [Contribution Opportunities epic](https://gitlab.com/groups/gitlab-org/rust/-/epics/17) or visit the [Contribute](../contribute/build.md) page.
