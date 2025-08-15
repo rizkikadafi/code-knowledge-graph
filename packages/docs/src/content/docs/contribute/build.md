@@ -34,27 +34,27 @@ cargo build --release --bin gkg
 cargo build --release --bin gkg --features no-frontend
 ```
 
-Docs build
+Docs build:
 
 ```bash
 npm ci
 npm run build --workspace=docs
 ```
 
-> ⓘ Please check `mise.toml` configuration file for many useful commands.
+> ⓘ Please check the `mise.toml` configuration file for many useful commands.
 
 ## Speed up your builds
 
-Builds with `--release` profile can take **10x** more time than debug builds. Unless you want to run benchmarks, prefer debug builds
-to test functionality of the `gkg`.
+Builds with the `--release` profile can take **10x** more time than debug builds. Unless you want to run benchmarks, prefer debug builds
+to test the functionality of `gkg`.
 
 ### Kuzu dynamic linking
 
-By default `kuzu` is built and statically linked to the `gkg`, however it makes the build time at least **5x slower**. For very quick
-build times and tests, we recommend downloading Kuzu binaries and do **dynamic linking** instead.
-For that:
+By default, Kuzu is built and statically linked to `gkg`, which makes the build at least **5x** slower. For quicker
+builds and tests, we recommend downloading the Kuzu binaries and using **dynamic linking** instead.
+To do this:
 
-1. [Download](https://github.com/kuzudb/kuzu/releases) and unpack `libkuzu` distributed library files.
+1. [Download](https://github.com/kuzudb/kuzu/releases) and unpack the distributed `libkuzu` library files.
 
 2. Set up your environment variables:
 
@@ -64,7 +64,7 @@ export KUZU_INCLUDE_DIR=/path/to/kuzu/include
 export KUZU_LIBRARY_DIR=/path/to/kuzu/lib
 ```
 
-3. Now cargo build will skip the complex kuzu build step!
+3. Now `cargo build` will skip the complex Kuzu build step!
 
-> ⚠️ Make sure your dynamic libraries match Kuzu version specified in `Cargo.toml` otherwise you may encounter errors during
+> ⚠️ Make sure your dynamic libraries match the Kuzu version specified in `Cargo.toml`, otherwise you may encounter errors during
 > build or runtime!
