@@ -99,8 +99,8 @@ impl GetSymbolReferencesTool {
                     visited,
                 );
 
-                if caller_ref.is_some() {
-                    references.push(caller_ref.unwrap());
+                if let Some(caller_ref) = caller_ref {
+                    references.push(caller_ref);
                 }
             }
         }
