@@ -1,3 +1,7 @@
+//! GitLab Knowledge Graph Indexer
+//!
+//! High-performance indexer for building knowledge graphs from source code.
+
 pub mod analysis;
 pub mod deployed;
 pub mod execution;

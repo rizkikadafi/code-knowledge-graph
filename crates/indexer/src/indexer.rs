@@ -13,14 +13,11 @@
 //  ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝     ╚═╝  ╚═╝
 use database::kuzu::database::KuzuDatabase;
 use database::kuzu::schema::SchemaManager;
-use futures::stream::{self, StreamExt};
 use gitalisk_core::repository::gitalisk_repository::FileInfo;
 use log::{info, warn};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::Semaphore;
-use tokio::task;
 
 // Simplified imports - file processing is now handled by the File module
 use crate::analysis::{AnalysisService, types::GraphData};
@@ -47,13 +44,6 @@ type ParseFilesResult = (
 );
 
 // Removed legacy worker task struct in favor of pipelined processing
-
-#[derive(Debug)]
-enum IndexingProcessingResult {
-    Success(FileProcessingResult),
-    Skipped(SkippedFile),
-    Error(ErroredFile),
-}
 
 #[derive(Debug, Clone, Copy)]
 pub struct IndexingConfig {
@@ -239,9 +229,6 @@ impl RepositoryIndexer {
         };
 
         info!("Using {worker_count} CPU workers (spawn_blocking)");
-        // FIXME: make this configurable in the future
-        let io_concurrency = std::cmp::max(worker_count * 2, 8);
-        let cpu_sem = Arc::new(Semaphore::new(worker_count));
 
         // Collect results
         let mut file_results = Vec::with_capacity(total_files);
@@ -254,109 +241,68 @@ impl RepositoryIndexer {
         let start_time = Instant::now();
         let mut last_progress = 0usize;
 
-        // Stage 1: async read -> Stage 2: CPU parse (bounded)
-        // TODO: investigate splitting the pipeline into multiple modules
-        // and turning the entire execution pipeline into a streaming model.
-        let pipeline = stream::iter(files.into_iter().map(|file_info| {
-            let file_path_str = file_info.path.to_string_lossy().to_string();
-            let full_path = if file_path_str.starts_with(&repo_path) {
-                file_info.path.to_path_buf()
-            } else {
-                Path::new(&repo_path).join(&file_info.path)
-            };
-            (file_info, full_path)
-        }))
-        .map(move |(file_info, full_path)| async move {
-            let content_res = read_text_file(&full_path, max_file_size).await;
-            (file_info, content_res)
-        })
-        .buffer_unordered(io_concurrency)
-        .map(|(file_info, content_res)| {
-            let cpu_sem = Arc::clone(&cpu_sem);
-            async move {
-                match content_res {
-                    Ok(content) => {
-                        // Acquire CPU permit then parse in blocking pool
-                        let _permit = cpu_sem.acquire_owned().await.expect("semaphore closed");
-                        let file_path_for_error = file_info.path.to_string_lossy().to_string();
-                        let fi_for_parse = file_info;
-                        let parse_res = task::spawn_blocking(move || {
-                            let processor = FileProcessor::from_file_info(fi_for_parse, &content);
-                            processor.process()
-                        })
-                        .await;
+        // Use chunk-based processing like GitLab code parser for optimal parser reuse
+        let chunk_size = total_files.div_ceil(worker_count);
+        let file_chunks: Vec<Vec<FileInfo>> = files
+            .chunks(chunk_size)
+            .map(|chunk| chunk.to_vec())
+            .collect();
 
-                        match parse_res {
-                            Ok(proc_res) => match proc_res {
-                                crate::parsing::processor::ProcessingResult::Success(
-                                    file_result,
-                                ) => IndexingProcessingResult::Success(file_result),
-                                crate::parsing::processor::ProcessingResult::Skipped(skipped) => {
-                                    IndexingProcessingResult::Skipped(skipped)
-                                }
-                                crate::parsing::processor::ProcessingResult::Error(errored) => {
-                                    IndexingProcessingResult::Error(errored)
-                                }
-                            },
-                            Err(e) => IndexingProcessingResult::Error(ErroredFile {
-                                file_path: file_path_for_error,
-                                error_message: format!("Task execution failed: {e}"),
-                                error_stage: ProcessingStage::Unknown,
-                            }),
-                        }
+        let mut handles = vec![];
+        for chunk in file_chunks.into_iter() {
+            let repo_path_clone = repo_path.clone();
+            let max_file_size = config.max_file_size;
+            
+            let handle = tokio::spawn(async move {
+                Self::process_file_chunk(chunk, repo_path_clone, max_file_size).await
+            });
+            handles.push(handle);
+        }
+
+        // Wait for all chunks to complete and collect results
+        for handle in handles {
+            match handle.await {
+                Ok(Ok((chunk_file_results, chunk_skipped, chunk_errored))) => {
+                    file_results.extend(chunk_file_results);
+                    skipped_files.extend(chunk_skipped);
+                    errored_files.extend(chunk_errored);
+                    
+                    // Update progress
+                    let completed = file_results.len() + skipped_files.len() + errored_files.len();
+                    let progress = (completed * 100) / total_files;
+                    if progress >= last_progress + 10 && progress <= 100 {
+                        let elapsed = start_time.elapsed();
+                        let files_per_sec = completed as f64 / elapsed.as_secs_f64();
+                        info!(
+                            "🔄 Progress: {}% ({}/{} files) - {:.1} files/sec - {} processed, {} skipped, {} errors",
+                            progress,
+                            completed,
+                            total_files,
+                            files_per_sec,
+                            file_results.len(),
+                            skipped_files.len(),
+                            errored_files.len()
+                        );
+                        last_progress = progress;
                     }
-                    Err(processing_error) => match processing_error {
-                        ProcessingError::Skipped(file_path, reason) => {
-                            IndexingProcessingResult::Skipped(SkippedFile {
-                                file_path,
-                                reason,
-                                file_size: None,
-                            })
-                        }
-                        ProcessingError::Error(file_path, error_msg) => {
-                            IndexingProcessingResult::Error(ErroredFile {
-                                file_path,
-                                error_message: error_msg,
-                                error_stage: ProcessingStage::FileSystem,
-                            })
-                        }
-                    },
+                }
+                Ok(Err(e)) => {
+                    errors.push(("chunk_processing".to_string(), e));
+                }
+                Err(e) => {
+                    errors.push(("chunk_task_failed".to_string(), format!("Task join failed: {e}")));
                 }
             }
-        })
-        .buffer_unordered(worker_count);
-
-        tokio::pin!(pipeline);
-        while let Some(result) = pipeline.next().await {
-            match result {
-                IndexingProcessingResult::Success(file_result) => {
-                    file_results.push(file_result);
-                }
-                IndexingProcessingResult::Skipped(skipped) => {
-                    skipped_files.push(skipped);
-                }
-                IndexingProcessingResult::Error(errored) => {
-                    errors.push((errored.file_path.clone(), errored.error_message.clone()));
-                    errored_files.push(errored);
-                }
-            }
-
-            let completed = file_results.len() + skipped_files.len() + errored_files.len();
-            let progress = (completed * 100) / total_files;
-            if progress >= last_progress + 10 && progress <= 100 {
-                let elapsed = start_time.elapsed();
-                let files_per_sec = completed as f64 / elapsed.as_secs_f64();
-                info!(
-                    "🔄 Progress: {}% ({}/{} files) - {:.1} files/sec - {} processed, {} skipped, {} errors",
-                    progress,
-                    completed,
-                    total_files,
-                    files_per_sec,
-                    file_results.len(),
-                    skipped_files.len(),
-                    errored_files.len()
-                );
-                last_progress = progress;
+        }
+        
+        // Add any chunk errors to errored_files
+        for (file_path, error_msg) in &errors {
+            if file_path != "chunk_processing" && file_path != "chunk_task_failed" {
+                errored_files.push(ErroredFile {
+                    file_path: file_path.clone(),
+                    error_message: error_msg.clone(),
+                    error_stage: ProcessingStage::Unknown,
+                });
             }
         }
 
@@ -370,6 +316,103 @@ impl RepositoryIndexer {
         );
 
         Ok((file_results, skipped_files, errored_files, errors))
+    }
+
+    /// Process a chunk of files with parser reuse (similar to GitLab code parser)
+    async fn process_file_chunk(
+        files: Vec<FileInfo>, 
+        repo_path: String, 
+        max_file_size: usize
+    ) -> Result<(Vec<FileProcessingResult>, Vec<SkippedFile>, Vec<ErroredFile>), String> {
+        use rustc_hash::FxHashMap;
+        use parser_core::parser::{ParserType, SupportedLanguage, detect_language_from_extension};
+        
+        // Read all files in this chunk first (async) with pre-sized collection
+        let chunk_size = files.len();
+        let mut file_contents = Vec::with_capacity(chunk_size);
+        for file_info in files {
+            let file_path_str = file_info.path.to_string_lossy().to_string();
+            let full_path = if file_path_str.starts_with(&repo_path) {
+                file_info.path.to_path_buf()
+            } else {
+                Path::new(&repo_path).join(&file_info.path)
+            };
+            
+            let content_res = read_text_file(&full_path, max_file_size).await;
+            file_contents.push((file_info, content_res));
+        }
+        
+        // Process all files in this chunk synchronously with parser reuse
+        tokio::task::spawn_blocking(move || {
+            // Create parser cache for this chunk (like GitLab code parser) with estimated capacity
+            let mut parsers: FxHashMap<SupportedLanguage, ParserType> = FxHashMap::with_capacity_and_hasher(4, Default::default());
+            
+            // Pre-size result vectors based on chunk size for better memory allocation
+            let estimated_successful = chunk_size * 3 / 4; // Assume ~75% success rate
+            let estimated_skipped = chunk_size / 8;        // Assume ~12.5% skip rate  
+            let estimated_errors = chunk_size / 8;         // Assume ~12.5% error rate
+            
+            let mut file_results = Vec::with_capacity(estimated_successful);
+            let mut skipped_files = Vec::with_capacity(estimated_skipped);
+            let mut errored_files = Vec::with_capacity(estimated_errors);
+            
+            for (file_info, content_res) in file_contents {
+                match content_res {
+                    Ok(content) => {
+                        let processor = FileProcessor::from_file_info(file_info, &content);
+                        
+                        // Get or create parser for this file's language (reuse within chunk)
+                        let proc_result = if let Ok(language) = detect_language_from_extension(processor.extension()) {
+                            let parser = parsers
+                                .entry(language)
+                                .or_insert_with(|| ParserType::for_language(language));
+                            processor.process_with_parser(parser)
+                        } else {
+                            // Skip unsupported files immediately without creating a parser
+                            crate::parsing::processor::ProcessingResult::Skipped(SkippedFile {
+                                file_path: processor.path().to_string(),
+                                reason: "Unsupported file extension".to_string(),
+                                file_size: Some(processor.size()),
+                            })
+                        };
+                        
+                        match proc_result {
+                            crate::parsing::processor::ProcessingResult::Success(file_result) => {
+                                file_results.push(file_result);
+                            }
+                            crate::parsing::processor::ProcessingResult::Skipped(skipped) => {
+                                skipped_files.push(skipped);
+                            }
+                            crate::parsing::processor::ProcessingResult::Error(errored) => {
+                                errored_files.push(errored);
+                            }
+                        }
+                    }
+                    Err(processing_error) => {
+                        match processing_error {
+                            ProcessingError::Skipped(file_path, reason) => {
+                                skipped_files.push(SkippedFile {
+                                    file_path,
+                                    reason,
+                                    file_size: None,
+                                });
+                            }
+                            ProcessingError::Error(file_path, error_msg) => {
+                                errored_files.push(ErroredFile {
+                                    file_path,
+                                    error_message: error_msg,
+                                    error_stage: ProcessingStage::FileSystem,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            
+            Ok((file_results, skipped_files, errored_files))
+        })
+        .await
+        .map_err(|e| format!("Chunk processing task failed: {e}"))?
     }
 
     fn get_files<F: FileSource>(

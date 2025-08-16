@@ -182,21 +182,26 @@ impl ExpressionResolver {
         if let Some(ruby_refs) = references.iter_ruby() {
             let references_vec: Vec<_> = ruby_refs.collect();
 
-            // Group references by scope for better cache locality
-            let mut refs_by_scope: FxHashMap<String, Vec<&RubyReference>> = FxHashMap::default();
+            // Group references by scope FQN for better cache locality and reduced string allocations
+            let mut refs_by_scope: FxHashMap<parser_core::ruby::types::RubyFqn, SmallVec<[&RubyReference; 16]>> = 
+                FxHashMap::with_capacity_and_hasher(
+                    (references_vec.len() / 4).max(8), // Estimate ~4 refs per scope on average
+                    Default::default(),
+                );
 
             for reference in &references_vec {
                 if let Some(scope) = &reference.scope {
-                    let scope_str = ruby_fqn_to_string(scope);
-                    refs_by_scope.entry(scope_str).or_default().push(reference);
+                    refs_by_scope.entry(scope.clone()).or_default().push(reference);
                 }
             }
 
             // Process each scope's references sequentially to maintain type map consistency
-            for (scope_str, scope_refs) in refs_by_scope {
+            for (scope_fqn, scope_refs) in refs_by_scope {
+                // Compute scope string once per group instead of per reference
+                let scope_str = ruby_fqn_to_string(&scope_fqn);
                 let scope_id = ScopeId::new(scope_str);
                 self.process_scope_references(
-                    scope_refs,
+                    scope_refs.into_vec(),
                     &scope_id,
                     file_path,
                     definition_relationships,
