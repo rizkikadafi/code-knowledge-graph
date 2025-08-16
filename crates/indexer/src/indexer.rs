@@ -16,12 +16,10 @@ use database::kuzu::schema::SchemaManager;
 use futures::stream::{self, StreamExt};
 use gitalisk_core::repository::gitalisk_repository::FileInfo;
 use log::{info, warn};
-use core::error;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::Semaphore;
-use tokio::task;
 
 // Simplified imports - file processing is now handled by the File module
 use crate::analysis::{AnalysisService, types::GraphData};
@@ -281,7 +279,7 @@ impl RepositoryIndexer {
                         let _permit = cpu_sem.acquire_owned().await.expect("semaphore closed");
                         let file_path_for_error = file_info.path.to_string_lossy().to_string();
                         let fi_for_parse = file_info;
-                        
+
                         let parse_res = tokio_rayon::spawn(move || {
                             let processor = FileProcessor::from_file_info(fi_for_parse, &content);
                             processor.process()
@@ -298,12 +296,14 @@ impl RepositoryIndexer {
                             crate::parsing::processor::ProcessingResult::Error(errored) => {
                                 IndexingProcessingResult::Error(ErroredFile {
                                     file_path: file_path_for_error,
-                                    error_message: format!("Task execution failed: {:?}", errored.error_message),
+                                    error_message: format!(
+                                        "Task execution failed: {:?}",
+                                        errored.error_message
+                                    ),
                                     error_stage: ProcessingStage::Unknown,
                                 })
                             }
                         }
-                        
                     }
                     Err(processing_error) => match processing_error {
                         ProcessingError::Skipped(file_path, reason) => {
