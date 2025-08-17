@@ -1,6 +1,6 @@
 [package]
 name = "indexer"
-version = "0.11.0"
+version = "0.11.1"
 edition = "2024"
 
 [lib]
@@ -20,6 +20,7 @@ kuzu = { workspace = true }
 tracing = { workspace = true }
 tokio = { workspace = true }
 tokio-util = { workspace = true }
+tokio-rayon = { workspace = true }
 futures = { workspace = true }
 event-bus = { path = "../event-bus" }
 chrono = { workspace = true }

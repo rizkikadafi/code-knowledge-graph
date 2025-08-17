@@ -15,7 +15,7 @@ members = [
 resolver = "2"
 
 [workspace.package]
-version = "0.11.0"
+version = "0.11.1"
 license = "MIT"
 authors = ["GitLab Inc."]
 description = "A framework to create a structured, queryable graph database from code repositories to power AI features and enhance developer productivity."
@@ -83,6 +83,7 @@ mimalloc = "0.1.47"
 rayon = "1.11.0"  
 rustc-hash = "2.1.1"
 smallvec = "1.15.1"
+tokio-rayon = "2.1.0"
 
 # Test dependencies
 axum-test = "17.3.0"
