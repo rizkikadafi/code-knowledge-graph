@@ -278,7 +278,9 @@ impl<'a> GraphMapper<'a> {
 
         // Process file-to-definition relationships
         for file_rel in &graph_data.file_definition_relationships {
-            if file_rel.relationship_type == RelationshipType::Calls || file_rel.relationship_type == RelationshipType::AmbiguouslyCalls {
+            if file_rel.relationship_type == RelationshipType::Calls
+                || file_rel.relationship_type == RelationshipType::AmbiguouslyCalls
+            {
                 calls_count += 1;
             }
 
@@ -315,7 +317,9 @@ impl<'a> GraphMapper<'a> {
 
         // Process file-to-imported-symbol relationships
         for file_rel in &graph_data.file_imported_symbol_relationships {
-            if file_rel.relationship_type == RelationshipType::Calls || file_rel.relationship_type == RelationshipType::AmbiguouslyCalls {
+            if file_rel.relationship_type == RelationshipType::Calls
+                || file_rel.relationship_type == RelationshipType::AmbiguouslyCalls
+            {
                 calls_count += 1;
             }
 
@@ -350,7 +354,9 @@ impl<'a> GraphMapper<'a> {
 
         // Process definition-to-definition relationships
         for def_rel in &graph_data.definition_relationships {
-            if def_rel.relationship_type == RelationshipType::Calls || def_rel.relationship_type == RelationshipType::AmbiguouslyCalls {
+            if def_rel.relationship_type == RelationshipType::Calls
+                || def_rel.relationship_type == RelationshipType::AmbiguouslyCalls
+            {
                 calls_count += 1;
             }
 
@@ -397,7 +403,9 @@ impl<'a> GraphMapper<'a> {
 
         // Process definition-to-imported-symbol relationships
         for def_rel in &graph_data.definition_imported_symbol_relationships {
-            if def_rel.relationship_type == RelationshipType::Calls || def_rel.relationship_type == RelationshipType::AmbiguouslyCalls {
+            if def_rel.relationship_type == RelationshipType::Calls
+                || def_rel.relationship_type == RelationshipType::AmbiguouslyCalls
+            {
                 calls_count += 1;
             }
 

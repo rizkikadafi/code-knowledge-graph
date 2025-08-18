@@ -287,7 +287,7 @@ impl AnalysisService {
                     definition_relationships,
                     definition_imported_symbol_relationships,
                     file_definition_relationships,
-                    file_imported_symbol_relationships
+                    file_imported_symbol_relationships,
                 );
             }
             SupportedLanguage::Kotlin => {

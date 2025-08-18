@@ -14,7 +14,8 @@ use parser_core::{
         types::{KotlinDefinitionInfo, KotlinImportedSymbolInfo, KotlinReferenceInfo},
     },
     parser::{
-        detect_language_from_extension, GenericParser, LanguageParser, ParseResult, SupportedLanguage
+        GenericParser, LanguageParser, ParseResult, SupportedLanguage,
+        detect_language_from_extension,
     },
     python::{
         analyzer::PythonAnalyzer,
@@ -27,7 +28,7 @@ use parser_core::{
         imports::RubyImportedSymbolInfo,
         references::types::{RubyExpressionMetadata, RubyReferenceType, RubyTargetResolution},
     },
-    rules::{run_rules, MatchWithNodes, RuleManager},
+    rules::{MatchWithNodes, RuleManager, run_rules},
     rust::{analyzer::RustAnalyzer, imports::RustImportedSymbolInfo, types::RustDefinitionInfo},
     typescript::{
         analyzer::TypeScriptAnalyzer,
@@ -325,7 +326,7 @@ impl<'a> FileProcessor<'a> {
                     Ok(analysis_result) => Ok((
                         Definitions::Python(analysis_result.definitions),
                         Some(ImportedSymbols::Python(analysis_result.imports)),
-                        Some(References::Python(analysis_result.references))
+                        Some(References::Python(analysis_result.references)),
                     )),
                     Err(e) => Err(anyhow::anyhow!(
                         "Failed to analyze Python file '{}': {}",
@@ -631,7 +632,7 @@ pub enum References {
     Ruby(Vec<RubyReference>),
     Kotlin(Vec<KotlinReferenceInfo>),
     TypeScript(Vec<TypeScriptReferenceInfo>),
-    Python(Vec<PythonReferenceInfo>)
+    Python(Vec<PythonReferenceInfo>),
 }
 
 impl References {
@@ -641,7 +642,7 @@ impl References {
             References::Ruby(references) => references.len(),
             References::Kotlin(references) => references.len(),
             References::TypeScript(references) => references.len(),
-            References::Python(references) => references.len()
+            References::Python(references) => references.len(),
         }
     }
 

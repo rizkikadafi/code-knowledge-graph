@@ -8,7 +8,10 @@ use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
 use parser_core::python::{
     fqn::python_fqn_to_string,
-    types::{PythonDefinitionInfo, PythonDefinitionType, PythonFqn, PythonImportedSymbolInfo, PythonTargetResolution},
+    types::{
+        PythonDefinitionInfo, PythonDefinitionType, PythonFqn, PythonImportedSymbolInfo,
+        PythonTargetResolution,
+    },
 };
 use parser_core::references::ReferenceTarget;
 use std::collections::HashMap;
@@ -114,7 +117,17 @@ impl PythonAnalyzer {
         }
     }
 
-    pub fn process_references(&self, file_references: &Option<References>, relative_file_path: &str, definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>, imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>, definition_relationships: &mut Vec<DefinitionRelationship>, definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>, file_definition_relationships: &mut Vec<FileDefinitionRelationship>, file_import_relationships: &mut Vec<FileImportedSymbolRelationship>) {
+    pub fn process_references(
+        &self,
+        file_references: &Option<References>,
+        relative_file_path: &str,
+        definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
+        imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
+        definition_relationships: &mut Vec<DefinitionRelationship>,
+        definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
+        file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
+        file_import_relationships: &mut Vec<FileImportedSymbolRelationship>,
+    ) {
         let file_path = relative_file_path.to_string();
         if let Some(references) = file_references
             && let Some(references) = references.iter_python()
@@ -134,10 +147,26 @@ impl PythonAnalyzer {
                     ReferenceTarget::Resolved(resolved_target) => {
                         match resolved_target {
                             PythonTargetResolution::Definition(target_def_info) => {
-                                self.add_definition_reference_relationship(&file_path, source_definition, target_def_info, definition_map, definition_relationships, file_definition_relationships, false);
+                                self.add_definition_reference_relationship(
+                                    &file_path,
+                                    source_definition,
+                                    target_def_info,
+                                    definition_map,
+                                    definition_relationships,
+                                    file_definition_relationships,
+                                    false,
+                                );
                             }
                             PythonTargetResolution::ImportedSymbol(target_import_info) => {
-                                self.add_imported_symbol_reference_relationship(&file_path, source_definition, target_import_info, imported_symbol_map, definition_imported_symbol_relationships, file_import_relationships, false);
+                                self.add_imported_symbol_reference_relationship(
+                                    &file_path,
+                                    source_definition,
+                                    target_import_info,
+                                    imported_symbol_map,
+                                    definition_imported_symbol_relationships,
+                                    file_import_relationships,
+                                    false,
+                                );
                             }
                             PythonTargetResolution::PartialResolution(symbol_chain) => {
                                 // Ignoring until we do phase 3
@@ -149,10 +178,26 @@ impl PythonAnalyzer {
                         for possible_target in possible_targets {
                             match possible_target {
                                 PythonTargetResolution::Definition(target_def_info) => {
-                                    self.add_definition_reference_relationship(&file_path, source_definition, target_def_info, definition_map, definition_relationships, file_definition_relationships, true);
+                                    self.add_definition_reference_relationship(
+                                        &file_path,
+                                        source_definition,
+                                        target_def_info,
+                                        definition_map,
+                                        definition_relationships,
+                                        file_definition_relationships,
+                                        true,
+                                    );
                                 }
                                 PythonTargetResolution::ImportedSymbol(target_import_info) => {
-                                    self.add_imported_symbol_reference_relationship(&file_path, source_definition, target_import_info, imported_symbol_map, definition_imported_symbol_relationships, file_import_relationships, true);
+                                    self.add_imported_symbol_reference_relationship(
+                                        &file_path,
+                                        source_definition,
+                                        target_import_info,
+                                        imported_symbol_map,
+                                        definition_imported_symbol_relationships,
+                                        file_import_relationships,
+                                        true,
+                                    );
                                 }
                                 PythonTargetResolution::PartialResolution(symbol_chain) => {
                                     // Ignoring until we do phase 3
@@ -219,18 +264,18 @@ impl PythonAnalyzer {
     }
 
     fn add_definition_reference_relationship(
-        &self, 
-        file_path: &str, 
-        source_definition: Option<DefinitionNode>, 
+        &self,
+        file_path: &str,
+        source_definition: Option<DefinitionNode>,
         target_definition_info: &PythonDefinitionInfo,
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
         definition_relationships: &mut Vec<DefinitionRelationship>,
         file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
-        is_ambiguous: bool
+        is_ambiguous: bool,
     ) {
         let target_definition = definition_map.get(&(
             python_fqn_to_string(&target_definition_info.fqn),
-            file_path.to_string()
+            file_path.to_string(),
         ));
 
         if target_definition.is_none() {
@@ -242,8 +287,12 @@ impl PythonAnalyzer {
             let relationship = FileDefinitionRelationship {
                 file_path: file_path.to_string(),
                 definition_fqn: target_definition.0.fqn.clone(),
-                relationship_type: if is_ambiguous { RelationshipType::AmbiguouslyCalls } else { RelationshipType::Calls },
-                definition_location: target_definition.0.location.clone()
+                relationship_type: if is_ambiguous {
+                    RelationshipType::AmbiguouslyCalls
+                } else {
+                    RelationshipType::Calls
+                },
+                definition_location: target_definition.0.location.clone(),
             };
             file_definition_relationships.push(relationship);
         } else {
@@ -255,7 +304,11 @@ impl PythonAnalyzer {
                 to_definition_fqn: target_definition.0.fqn.clone(),
                 from_location: source_definition.location.clone(),
                 to_location: target_definition.0.location.clone(),
-                relationship_type: if is_ambiguous { RelationshipType::AmbiguouslyCalls } else { RelationshipType::Calls }
+                relationship_type: if is_ambiguous {
+                    RelationshipType::AmbiguouslyCalls
+                } else {
+                    RelationshipType::Calls
+                },
             };
             definition_relationships.push(relationship);
         }
@@ -269,22 +322,24 @@ impl PythonAnalyzer {
         imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
         definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
         file_import_relationships: &mut Vec<FileImportedSymbolRelationship>,
-        is_ambiguous: bool
+        is_ambiguous: bool,
     ) {
         let scope_fqn_string = if let Some(ref scope) = target_imported_symbol_info.scope {
             python_fqn_to_string(scope)
         } else {
             "".to_string()
         };
-        let imported_symbols = imported_symbol_map.get(&(
-            scope_fqn_string, file_path.to_string()
-        ));
+        let imported_symbols = imported_symbol_map.get(&(scope_fqn_string, file_path.to_string()));
         if imported_symbols.is_none() {
             return;
         }
 
-        let target_location = self.create_imported_symbol_location(target_imported_symbol_info, file_path);
-        let target_imported_symbol = imported_symbols.unwrap().iter().find(|i| i.location == target_location);
+        let target_location =
+            self.create_imported_symbol_location(target_imported_symbol_info, file_path);
+        let target_imported_symbol = imported_symbols
+            .unwrap()
+            .iter()
+            .find(|i| i.location == target_location);
         if target_imported_symbol.is_none() {
             return;
         }
@@ -294,7 +349,11 @@ impl PythonAnalyzer {
             let relationship = FileImportedSymbolRelationship {
                 file_path: file_path.to_string(),
                 import_location: target_imported_symbol.location.clone(),
-                relationship_type: if is_ambiguous { RelationshipType::FileAmbiguouslyCalls } else { RelationshipType::FileCalls }
+                relationship_type: if is_ambiguous {
+                    RelationshipType::AmbiguouslyCalls
+                } else {
+                    RelationshipType::Calls
+                },
             };
             file_import_relationships.push(relationship);
         } else {
@@ -303,8 +362,12 @@ impl PythonAnalyzer {
                 file_path: file_path.to_string(),
                 definition_fqn: source_definition.fqn.clone(),
                 imported_symbol_location: target_imported_symbol.location.clone(),
-                relationship_type: if is_ambiguous { RelationshipType::AmbiguouslyCalls } else { RelationshipType::Calls },
-                definition_location: source_definition.location.clone()
+                relationship_type: if is_ambiguous {
+                    RelationshipType::AmbiguouslyCalls
+                } else {
+                    RelationshipType::Calls
+                },
+                definition_location: source_definition.location.clone(),
             };
             definition_imported_symbol_relationships.push(relationship);
         }
