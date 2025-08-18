@@ -242,7 +242,7 @@ impl PythonAnalyzer {
             let relationship = FileDefinitionRelationship {
                 file_path: file_path.to_string(),
                 definition_fqn: target_definition.0.fqn.clone(),
-                relationship_type: if is_ambiguous { RelationshipType::FileAmbiguouslyCalls } else { RelationshipType::FileCalls },
+                relationship_type: if is_ambiguous { RelationshipType::AmbiguouslyCalls } else { RelationshipType::Calls },
                 definition_location: target_definition.0.location.clone()
             };
             file_definition_relationships.push(relationship);

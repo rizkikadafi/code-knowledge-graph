@@ -25,10 +25,6 @@ pub enum RelationshipType {
     FileDefines,
     #[strum(serialize = "FILE_IMPORTS")]
     FileImports,
-    #[strum(serialize = "FILE_CALLS")]
-    FileCalls,
-    #[strum(serialize = "FILE_AMBIGUOUSLY_CALLS")]
-    FileAmbiguouslyCalls,
     // Definition-imported-symbol relationships
     #[strum(serialize = "DEFINES_IMPORTED_SYMBOL")]
     DefinesImportedSymbol,
