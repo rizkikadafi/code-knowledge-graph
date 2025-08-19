@@ -183,8 +183,8 @@ impl GetSymbolReferencesTool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use database::testing::MockQueryingService;
     use database::kuzu::database::KuzuDatabase;
+    use database::testing::MockQueryingService;
     use std::sync::Arc;
     use tempfile::TempDir;
     use testing::repository::TestRepository;
@@ -214,11 +214,7 @@ mod tests {
         let mock_query_service = MockQueryingService::new();
         let database = Arc::new(KuzuDatabase::new());
 
-        let tool = GetSymbolReferencesTool::new(
-            database,
-            Arc::new(mock_query_service),
-            manager,
-        );
+        let tool = GetSymbolReferencesTool::new(database, Arc::new(mock_query_service), manager);
 
         (tool, project_path)
     }
@@ -226,13 +222,19 @@ mod tests {
     #[test]
     fn test_call_with_missing_project_absolute_path() {
         let (tool, _) = create_test_tool();
-        
+
         let mut params = JsonObject::new();
-        params.insert("file_path".to_string(), Value::String("src/main.rb".to_string()));
-        params.insert("symbol_name".to_string(), Value::String("TestFunction".to_string()));
+        params.insert(
+            "file_path".to_string(),
+            Value::String("src/main.rb".to_string()),
+        );
+        params.insert(
+            "symbol_name".to_string(),
+            Value::String("TestFunction".to_string()),
+        );
 
         let result = tool.call(params);
-        
+
         assert!(result.is_err());
         let error = result.unwrap_err();
         assert_eq!(error.code, ErrorCode::INVALID_REQUEST);
@@ -242,13 +244,19 @@ mod tests {
     #[test]
     fn test_call_with_missing_file_path() {
         let (tool, project_path) = create_test_tool();
-        
+
         let mut params = JsonObject::new();
-        params.insert("project_absolute_path".to_string(), Value::String(project_path));
-        params.insert("symbol_name".to_string(), Value::String("TestFunction".to_string()));
+        params.insert(
+            "project_absolute_path".to_string(),
+            Value::String(project_path),
+        );
+        params.insert(
+            "symbol_name".to_string(),
+            Value::String("TestFunction".to_string()),
+        );
 
         let result = tool.call(params);
-        
+
         assert!(result.is_err());
         let error = result.unwrap_err();
         assert_eq!(error.code, ErrorCode::INVALID_REQUEST);
@@ -258,13 +266,19 @@ mod tests {
     #[test]
     fn test_call_with_missing_symbol_name() {
         let (tool, project_path) = create_test_tool();
-        
+
         let mut params = JsonObject::new();
-        params.insert("project_absolute_path".to_string(), Value::String(project_path));
-        params.insert("file_path".to_string(), Value::String("src/main.rb".to_string()));
+        params.insert(
+            "project_absolute_path".to_string(),
+            Value::String(project_path),
+        );
+        params.insert(
+            "file_path".to_string(),
+            Value::String("src/main.rb".to_string()),
+        );
 
         let result = tool.call(params);
-        
+
         assert!(result.is_err());
         let error = result.unwrap_err();
         assert_eq!(error.code, ErrorCode::INVALID_REQUEST);
@@ -274,15 +288,23 @@ mod tests {
     #[test]
     fn test_call_with_invalid_project_path() {
         let (tool, _) = create_test_tool();
-        
+
         let mut params = JsonObject::new();
-        params.insert("project_absolute_path".to_string(), 
-                     Value::String("/non/existent/project".to_string()));
-        params.insert("file_path".to_string(), Value::String("src/main.rb".to_string()));
-        params.insert("symbol_name".to_string(), Value::String("TestFunction".to_string()));
+        params.insert(
+            "project_absolute_path".to_string(),
+            Value::String("/non/existent/project".to_string()),
+        );
+        params.insert(
+            "file_path".to_string(),
+            Value::String("src/main.rb".to_string()),
+        );
+        params.insert(
+            "symbol_name".to_string(),
+            Value::String("TestFunction".to_string()),
+        );
 
         let result = tool.call(params);
-        
+
         assert!(result.is_err());
         let error = result.unwrap_err();
         assert_eq!(error.code, ErrorCode::INVALID_REQUEST);
@@ -292,13 +314,13 @@ mod tests {
     #[test]
     fn test_accepts_correct_parameter_format() {
         let (tool, _) = create_test_tool();
-        
+
         assert_eq!(tool.name(), "get_symbol_references");
-        
+
         let mcp_tool = tool.to_mcp_tool();
         let input_schema = mcp_tool.input_schema.as_ref();
         let properties = input_schema.get("properties").unwrap().as_object().unwrap();
-        
+
         assert!(properties.contains_key("project_absolute_path"));
         assert!(properties.contains_key("file_path"));
         assert!(properties.contains_key("symbol_name"));
@@ -336,12 +358,12 @@ impl KnowledgeGraphTool for GetSymbolReferencesTool {
         file_path_property.insert("type".to_string(), Value::String("string".to_string()));
         file_path_property.insert(
             "description".to_string(),
-            Value::String("The relative path to the file containing the symbol (relative to project root)".to_string()),
+            Value::String(
+                "The relative path to the file containing the symbol (relative to project root)"
+                    .to_string(),
+            ),
         );
-        properties.insert(
-            "file_path".to_string(),
-            Value::Object(file_path_property),
-        );
+        properties.insert("file_path".to_string(), Value::Object(file_path_property));
 
         // symbol parameter
         let mut symbol_property = JsonObject::new();
@@ -453,7 +475,7 @@ impl KnowledgeGraphTool for GetSymbolReferencesTool {
             .ok_or_else(|| {
                 rmcp::ErrorData::new(
                     ErrorCode::INVALID_REQUEST,
-                    format!("Project not found: {}", project_absolute_path),
+                    format!("Project not found: {project_absolute_path}"),
                     None,
                 )
             })?;
