@@ -136,7 +136,7 @@ impl PythonAnalyzer {
                 let source_definition = if let Some(scope) = reference.scope.as_ref() {
                     let fqn_string = python_fqn_to_string(scope);
                     if let Some(map_value) = definition_map.get(&(fqn_string, file_path.clone())) {
-                        Some(map_value.0)
+                        Some(map_value.0.clone())
                     } else {
                         None
                     }
@@ -149,7 +149,7 @@ impl PythonAnalyzer {
                             PythonTargetResolution::Definition(target_def_info) => {
                                 self.add_definition_reference_relationship(
                                     &file_path,
-                                    source_definition,
+                                    &source_definition,
                                     target_def_info,
                                     definition_map,
                                     definition_relationships,
@@ -160,7 +160,7 @@ impl PythonAnalyzer {
                             PythonTargetResolution::ImportedSymbol(target_import_info) => {
                                 self.add_imported_symbol_reference_relationship(
                                     &file_path,
-                                    source_definition,
+                                    &source_definition,
                                     target_import_info,
                                     imported_symbol_map,
                                     definition_imported_symbol_relationships,
@@ -180,7 +180,7 @@ impl PythonAnalyzer {
                                 PythonTargetResolution::Definition(target_def_info) => {
                                     self.add_definition_reference_relationship(
                                         &file_path,
-                                        source_definition,
+                                        &source_definition,
                                         target_def_info,
                                         definition_map,
                                         definition_relationships,
@@ -191,7 +191,7 @@ impl PythonAnalyzer {
                                 PythonTargetResolution::ImportedSymbol(target_import_info) => {
                                     self.add_imported_symbol_reference_relationship(
                                         &file_path,
-                                        source_definition,
+                                        &source_definition,
                                         target_import_info,
                                         imported_symbol_map,
                                         definition_imported_symbol_relationships,
@@ -266,7 +266,7 @@ impl PythonAnalyzer {
     fn add_definition_reference_relationship(
         &self,
         file_path: &str,
-        source_definition: Option<DefinitionNode>,
+        source_definition: &Option<DefinitionNode>,
         target_definition_info: &PythonDefinitionInfo,
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
         definition_relationships: &mut Vec<DefinitionRelationship>,
@@ -296,7 +296,7 @@ impl PythonAnalyzer {
             };
             file_definition_relationships.push(relationship);
         } else {
-            let source_definition = source_definition.unwrap();
+            let source_definition = source_definition.as_ref().unwrap();
             let relationship = DefinitionRelationship {
                 from_file_path: source_definition.location.file_path.clone(),
                 to_file_path: target_definition.0.location.file_path.clone(),
@@ -317,7 +317,7 @@ impl PythonAnalyzer {
     fn add_imported_symbol_reference_relationship(
         &self,
         file_path: &str,
-        source_definition: Option<DefinitionNode>,
+        source_definition: &Option<DefinitionNode>,
         target_imported_symbol_info: &PythonImportedSymbolInfo,
         imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
         definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
@@ -357,7 +357,7 @@ impl PythonAnalyzer {
             };
             file_import_relationships.push(relationship);
         } else {
-            let source_definition = source_definition.unwrap();
+            let source_definition = source_definition.as_ref().unwrap();
             let relationship = DefinitionImportedSymbolRelationship {
                 file_path: file_path.to_string(),
                 definition_fqn: source_definition.fqn.clone(),
