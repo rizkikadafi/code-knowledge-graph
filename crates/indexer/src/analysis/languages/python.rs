@@ -117,6 +117,7 @@ impl PythonAnalyzer {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn process_references(
         &self,
         file_references: &Option<References>,
@@ -135,11 +136,9 @@ impl PythonAnalyzer {
             for reference in references {
                 let source_definition = if let Some(scope) = reference.scope.as_ref() {
                     let fqn_string = python_fqn_to_string(scope);
-                    if let Some(map_value) = definition_map.get(&(fqn_string, file_path.clone())) {
-                        Some(map_value.0.clone())
-                    } else {
-                        None
-                    }
+                    definition_map
+                        .get(&(fqn_string, file_path.clone()))
+                        .map(|map_value| map_value.0.clone())
                 } else {
                     None
                 };
@@ -168,7 +167,7 @@ impl PythonAnalyzer {
                                     false,
                                 );
                             }
-                            PythonTargetResolution::PartialResolution(symbol_chain) => {
+                            PythonTargetResolution::PartialResolution(_symbol_chain) => {
                                 // Ignoring until we do phase 3
                                 continue;
                             }
@@ -199,7 +198,7 @@ impl PythonAnalyzer {
                                         true,
                                     );
                                 }
-                                PythonTargetResolution::PartialResolution(symbol_chain) => {
+                                PythonTargetResolution::PartialResolution(_symbol_chain) => {
                                     // Ignoring until we do phase 3
                                     continue;
                                 }
@@ -263,6 +262,7 @@ impl PythonAnalyzer {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn add_definition_reference_relationship(
         &self,
         file_path: &str,
@@ -314,6 +314,7 @@ impl PythonAnalyzer {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn add_imported_symbol_reference_relationship(
         &self,
         file_path: &str,
