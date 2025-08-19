@@ -244,6 +244,7 @@ impl AnalysisService {
         file_nodes.push(file_node);
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn extract_language_entities(
         &mut self,
         file_result: &FileProcessingResult,
@@ -283,7 +284,7 @@ impl AnalysisService {
                     &file_result.references,
                     &relative_path,
                     definition_map,
-                    &imported_symbol_map,
+                    imported_symbol_map,
                     definition_relationships,
                     definition_imported_symbol_relationships,
                     file_definition_relationships,
