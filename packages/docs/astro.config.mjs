@@ -107,8 +107,8 @@ export default defineConfig({
     starlight({
       title: "GitLab Knowledge Graph",
       logo: {
-        light: "./src/assets/gkg-logo.png",
-        dark: "./src/assets/gkg-logo.png",
+        light: "./src/assets/gkg-icon.svg",
+        dark: "./src/assets/gkg-icon.svg",
       },
       favicon: "favicon.ico",
       components: {
