@@ -13,37 +13,37 @@ This document provides an overview of what is and isn't indexed by gkg for Pytho
 
 gkg indexes only callable definitions in Python—–definitions that can be invoked via function calls. Supported definitions include:
 
-| Definition Type        | Example                              |
-| :--------------------- | :----------------------------------- |
-| **Class**              | `class MyClass: ...`                     |
-| **Function**              | `def foo(x): ...`                     |
-| **Named lambda**           | `foo = lambda x: ...`                |
+| Definition Type  | Example               |
+| :--------------- | :-------------------- |
+| **Class**        | `class MyClass: ...`  |
+| **Function**     | `def foo(x): ...`     |
+| **Named lambda** | `foo = lambda x: ...` |
 
 ### Limitations
 
 The following callable definitions are not currently supported due to their infrequent use:
 
-| Definition Type                           | Example                                            |
-| :---------------------------------------- | :------------------------------------------------- |
-| **Dynamic classes**                    | `MyClass = type("MyClass", (object,), {})`         |
-| **Lambdas within data structures**               | `foo = {"bar": lambda x: ...}` |
-| **Module dictionary modifications**               | `sys.modules[__name__].__dict__["new_function"] = lambda x: ...` |
-| **Exec/Eval** | `exec("def foo(x): ...")`                         |
+| Definition Type                     | Example                                                          |
+| :---------------------------------- | :--------------------------------------------------------------- |
+| **Dynamic classes**                 | `MyClass = type("MyClass", (object,), {})`                       |
+| **Lambdas within data structures**  | `foo = {"bar": lambda x: ...}`                                   |
+| **Module dictionary modifications** | `sys.modules[__name__].__dict__["new_function"] = lambda x: ...` |
+| **Exec/Eval**                       | `exec("def foo(x): ...")`                                        |
 
 ## Imports
 
 gkg indexes imported symbols as graph nodes. Supported import types:
 
-| Import Type         | Example                          |
-| :------------------ | :------------------------------- |
-| **Import**          | `import module` |
-| **Aliased import** | `import module as alias`    |
-| **From import** | `from module import symbol`    |
-| **Aliased from import** | `from module import symbol as alias`    |
-| **Wildcard import** | `from module import *`    |
-| **Relative import** | `from .. import symbol`    |
-| **Aliased relative import** | `from .. import symbol as alias`    |
-| **Relative wildcard import** | `from .. import *`    |
+| Import Type                  | Example                              |
+| :--------------------------- | :----------------------------------- |
+| **Import**                   | `import module`                      |
+| **Aliased import**           | `import module as alias`             |
+| **From import**              | `from module import symbol`          |
+| **Aliased from import**      | `from module import symbol as alias` |
+| **Wildcard import**          | `from module import *`               |
+| **Relative import**          | `from .. import symbol`              |
+| **Aliased relative import**  | `from .. import symbol as alias`     |
+| **Relative wildcard import** | `from .. import *`                   |
 
 ## References
 
