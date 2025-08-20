@@ -56,8 +56,7 @@ Perfect call graph generation is impossible for dynamic languages like Python. S
 - **Inheritance:** Calls to inherited methods (e.g., `self.inherited_method()`) and `super()` calls are ignored.
 - **Side-effects:** Function calls that modify parent scope values are ignored. For example, if `bar()` reassigns `foo` to `fizz`, subsequent `foo()` calls won't reference `fizz`. The same is true for calls to instance methods that modify the state of an object.
 - **Dunder methods:** Magic method calls are ignored (e.g., `obj + other_obj` is interpreted by Python as `obj.__add__(other_obj)`, but this call is ignored).
-- **Subscript calls:** Calls via subscripts are ignored (e.g., `x[0]()` where `x[0] = foo`).
-- **Destructured assignments:** References after destructuring are ignored (e.g., `x()` where `(x, y) = (foo, bar)`). More generally, functions that are called via access to iterable data structures like lists, tuples, and dicts are ignored.
+- **Destructured assignments:** References after destructuring are ignored (e.g., `x()` where `(x, y) = (foo, bar)`). More generally, functions that are called via access to iterable data structures like lists, tuples, and dicts are ignored (e.g., `x[0]()` where `x[0] = foo`).
 - **Function parameter calls:** Calls to functions passed as parameters are ignored. And calls to methods on objects that are passed as parameters.
 - **Function output calls:** Calls to returned functions are ignored (e.g., `my_fn = foo(); my_fn()`).
 - **Execution order:** References always point to the first definition encountered, regardless of redefinition timing. E.g. suppose `foo` is defined after `bar`, and it calls `bar`. If `bar` is redefined after `foo`, then the reference in `foo` will still resolve to the first `bar` instead of the second.
