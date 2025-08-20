@@ -78,7 +78,7 @@
 
   /* Knowledge and Graph text with orange gradient */
   .graph-text {
-    background: linear-gradient(135deg, #FCA326 50%, #f59e0b 100%) !important;
+    background: linear-gradient(135deg, #fca326 50%, #f59e0b 100%) !important;
     background-clip: text !important;
     -webkit-background-clip: text !important;
     -webkit-text-fill-color: transparent !important;
@@ -119,11 +119,7 @@
 
   [data-theme="dark"] .knowledge-text,
   [data-theme="dark"] .graph-text {
-    background: linear-gradient(
-      135deg,
-      #FCA326 50%,
-      #f59e0b 100%
-    ) !important;
+    background: linear-gradient(135deg, #fca326 50%, #f59e0b 100%) !important;
     background-clip: text !important;
     -webkit-background-clip: text !important;
   }
@@ -136,11 +132,7 @@
 
     .knowledge-text,
     .graph-text {
-      background: linear-gradient(
-        135deg,
-        #FCA326 50%,
-        #f59e0b 100%
-      ) !important;
+      background: linear-gradient(135deg, #fca326 50%, #f59e0b 100%) !important;
       background-clip: text !important;
       -webkit-background-clip: text !important;
     }
