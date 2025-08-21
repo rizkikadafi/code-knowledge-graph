@@ -7,7 +7,7 @@ sidebar:
 
 The GitLab Knowledge Graph is a powerful system designed to create a queryable map of your code repositories and tie them to the GitLab SDLC. This structured data provides deep insights into your codebase, paving the way for advanced code analysis and AI-driven features.
 
-![UI screenshot](../../../assets/ui-screenshot.png)
+![UI screenshot](/assets/ui-screenshot.png)
 
 ## What is it?
 

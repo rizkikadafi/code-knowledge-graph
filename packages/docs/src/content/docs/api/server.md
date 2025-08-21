@@ -3,8 +3,6 @@ title: HTTP Server API
 description: REST API endpoints and Server-Sent Events for GitLab Knowledge Graph server
 ---
 
-# HTTP Server API
-
 The GitLab Knowledge Graph server provides an HTTP API for programmatic access to the Knowledge Graph, along with real-time SSE events for monitoring progress.
 
 ## Base URL
