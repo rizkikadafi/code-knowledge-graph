@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 
-
 use crate::analysis::languages::java::java_file::JavaBinding;
 
 pub(crate) struct DefinitionMap {

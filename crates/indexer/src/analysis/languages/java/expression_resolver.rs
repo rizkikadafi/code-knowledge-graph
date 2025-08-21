@@ -1,9 +1,13 @@
 use std::collections::HashMap;
 
 use database::graph::RelationshipType;
+use log::error;
 use parser_core::java::{
     ast::java_fqn_to_string,
-    types::{JavaDefinitionInfo, JavaExpression, JavaImportType, JavaImportedSymbolInfo},
+    types::{
+        JavaDefinitionInfo, JavaDefinitionType, JavaExpression, JavaImportType,
+        JavaImportedSymbolInfo,
+    },
 };
 
 use crate::{
@@ -25,13 +29,13 @@ pub(crate) struct Resolution {
 }
 
 pub(crate) struct ExpressionResolver {
-    // Relative file path -> file
+    /// Relative file path -> file
     files: HashMap<String, JavaFile>,
-    // Package name -> Files
+    /// Package name -> Files
     package_files: HashMap<String, Vec<String>>,
-    // FQN -> relative file path
+    /// FQN -> relative file path
     declaration_files: HashMap<String, String>,
-    // FQN -> definition_node
+    /// FQN -> definition_node
     definition_nodes: HashMap<String, DefinitionNode>,
 }
 
@@ -83,6 +87,12 @@ impl ExpressionResolver {
                     self.resolve_expression(file_path, range, &expression, &mut resolved_calls);
 
                     for resolved_call in resolved_calls {
+                        if from_definition.name == "sendNotification" {
+                            error!(
+                                "Resolved call from {:?} to {:?} in file: {:?}",
+                                from_definition.fqn, resolved_call.fqn, file_path
+                            );
+                        }
                         let to_definition = self.definition_nodes.get(&resolved_call.fqn);
 
                         if let Some(to_definition) = to_definition {
@@ -133,7 +143,7 @@ impl ExpressionResolver {
                 None
             }
             JavaExpression::MethodCall { name } => {
-                self.resolve_static_method_call(file_path, range, name, resolved_calls)
+                self.resolve_class_method_call(file_path, range, name, resolved_calls)
             }
             JavaExpression::MethodReference { target, member } => {
                 let target = self.resolve_expression(file_path, range, target, resolved_calls)?;
@@ -143,16 +153,24 @@ impl ExpressionResolver {
                 self.resolve_expression(file_path, range, target, resolved_calls)
             }
             JavaExpression::ObjectCreation { target } => {
-                if let Some(java_type) = self.resolve_type(file_path, &target.name) {
-                    resolved_calls.push(java_type.clone());
+                if let Some(java_type) = self.resolve_constructor_call(file_path, &target.name) {
+                    // Create a link to the constructor
+                    resolved_calls.push(Resolution {
+                        name: java_type.name.clone(),
+                        fqn: format!("{}.{}", java_type.fqn, java_type.name),
+                    });
                     return Some(java_type);
                 }
 
                 None
             }
             JavaExpression::ArrayCreation { target } => {
-                if let Some(java_type) = self.resolve_type(file_path, &target.name) {
-                    resolved_calls.push(java_type.clone());
+                if let Some(java_type) = self.resolve_constructor_call(file_path, &target.name) {
+                    // Create a link to the constructor
+                    resolved_calls.push(Resolution {
+                        name: java_type.name.clone(),
+                        fqn: format!("{}.{}", java_type.fqn, java_type.name),
+                    });
                     return Some(java_type);
                 }
 
@@ -206,62 +224,40 @@ impl ExpressionResolver {
 
         // Then check all super types recursively
         for super_type in class.super_types.iter() {
-            // First check if super type is in the same file
-            if let Some(super_class) = file.classes.get(super_type) {
+            if let Some(super_class) = self.resolve_type(file_path, super_type) {
+                let super_class_definition_file_path = self.declaration_files.get(&super_class.fqn);
+
+                if super_class_definition_file_path.is_none() {
+                    continue;
+                }
+
+                let super_class_definition_file_path = super_class_definition_file_path.unwrap();
+                let super_class_definition_file =
+                    self.files.get(super_class_definition_file_path).unwrap();
+                let super_class_definition_class =
+                    super_class_definition_file.classes.get(&super_class.name);
+                if super_class_definition_class.is_none() {
+                    continue;
+                }
+
+                let super_class_definition_class = super_class_definition_class.unwrap();
                 if let Some(result) = self.resolve_method_in_class_hierarchy(
-                    super_class,
+                    super_class_definition_class,
                     member,
-                    file,
-                    file_path,
+                    super_class_definition_file,
+                    super_class_definition_file_path,
                     resolved_calls,
                 ) {
                     return Some(result);
                 }
                 continue;
             }
-
-            // Check if super type is in imported symbols
-            if let Some(import_path) = file.imported_symbols.get(super_type) {
-                if let Some(super_file_path) = self.declaration_files.get(import_path) {
-                    let super_file = self.files.get(super_file_path)?;
-                    if let Some(super_class) = super_file.classes.get(super_type)
-                        && let Some(result) = self.resolve_method_in_class_hierarchy(
-                            super_class,
-                            member,
-                            super_file,
-                            super_file_path,
-                            resolved_calls,
-                        ) {
-                            return Some(result);
-                        }
-                }
-                continue;
-            }
-
-            // Check wildcard imports for the super type
-            for import_path in file.wildward_imports.iter() {
-                if let Some(file_paths) = self.package_files.get(import_path) {
-                    for imported_path in file_paths {
-                        let imported_file = self.files.get(imported_path)?;
-                        if let Some(super_class) = imported_file.classes.get(super_type)
-                            && let Some(result) = self.resolve_method_in_class_hierarchy(
-                                super_class,
-                                member,
-                                imported_file,
-                                imported_path,
-                                resolved_calls,
-                            ) {
-                                return Some(result);
-                            }
-                    }
-                }
-            }
         }
 
         None
     }
 
-    fn resolve_static_method_call(
+    fn resolve_class_method_call(
         &self,
         file_path: &str,
         range: (u64, u64),
@@ -328,48 +324,32 @@ impl ExpressionResolver {
         // Then check all super types recursively
         for super_type in class.super_types.iter() {
             // First check if super type is in the same file
-            if let Some(super_class) = file.classes.get(super_type) {
-                if let Some(result) =
-                    self.resolve_field_in_class_hierarchy(super_class, member, file, file_path)
-                {
+            if let Some(super_class) = self.resolve_type(file_path, super_type) {
+                let super_class_definition_file_path = self.declaration_files.get(&super_class.fqn);
+
+                if super_class_definition_file_path.is_none() {
+                    continue;
+                }
+
+                let super_class_definition_file_path = super_class_definition_file_path.unwrap();
+                let super_class_definition_file =
+                    self.files.get(super_class_definition_file_path).unwrap();
+                let super_class_definition_class =
+                    super_class_definition_file.classes.get(&super_class.name);
+                if super_class_definition_class.is_none() {
+                    continue;
+                }
+
+                let super_class_definition_class = super_class_definition_class.unwrap();
+                if let Some(result) = self.resolve_field_in_class_hierarchy(
+                    super_class_definition_class,
+                    member,
+                    super_class_definition_file,
+                    super_class_definition_file_path,
+                ) {
                     return Some(result);
                 }
                 continue;
-            }
-
-            // Check if super type is in imported symbols
-            if let Some(import_path) = file.imported_symbols.get(super_type) {
-                if let Some(super_file_path) = self.declaration_files.get(import_path) {
-                    let super_file = self.files.get(super_file_path)?;
-                    if let Some(super_class) = super_file.classes.get(super_type)
-                        && let Some(result) = self.resolve_field_in_class_hierarchy(
-                            super_class,
-                            member,
-                            super_file,
-                            super_file_path,
-                        ) {
-                            return Some(result);
-                        }
-                }
-                continue;
-            }
-
-            // Check wildcard imports for the super type
-            for import_path in file.wildward_imports.iter() {
-                if let Some(file_paths) = self.package_files.get(import_path) {
-                    for imported_path in file_paths {
-                        let imported_file = self.files.get(imported_path)?;
-                        if let Some(super_class) = imported_file.classes.get(super_type)
-                            && let Some(result) = self.resolve_field_in_class_hierarchy(
-                                super_class,
-                                member,
-                                imported_file,
-                                imported_path,
-                            ) {
-                                return Some(result);
-                            }
-                    }
-                }
             }
         }
 
@@ -427,53 +407,93 @@ impl ExpressionResolver {
         None
     }
 
-    pub fn resolve_type(&self, file_path: &str, type_name: &str) -> Option<Resolution> {
-        // TODO: Not efficient, we should have already split the name by then.
-        let type_name = type_name.split('.').next_back()?;
-        let file = self.files.get(file_path).unwrap();
-
-        // Try to resolve type in the same file
-        if let Some(class) = file.classes.get(type_name) {
+    pub fn resolve_constructor_call(&self, file_path: &str, type_name: &str) -> Option<Resolution> {
+        if let Some(java_type) = self.resolve_type(file_path, type_name) {
             return Some(Resolution {
-                name: class.name.clone(),
-                fqn: java_fqn_to_string(&class.fqn),
+                name: java_type.name,
+                fqn: java_type.fqn,
             });
         }
 
-        // Look at the imported symbols
-        if let Some(import_path) = file.imported_symbols.get(type_name)
-            && let Some(definition_node) = self.definition_nodes.get(import_path) {
-                return Some(Resolution {
-                    name: definition_node.name.clone(),
-                    fqn: definition_node.fqn.clone(),
-                });
+        None
+    }
+
+    pub fn resolve_type(&self, file_path: &str, type_name: &str) -> Option<Resolution> {
+        // if type name first letter is a lowercase, it's a FQN.
+        if let Some(first_letter) = type_name.chars().next()
+            && first_letter.is_lowercase() {
+                return self.resolve_fully_qualified_name(type_name);
             }
 
-        // Look at the wildward imports
-        for import_path in file.wildward_imports.iter() {
-            if let Some(file_paths) = self.package_files.get(import_path) {
+        // if type name first letter is a uppercase, it's a class name
+        self.resolve_class_name(file_path, type_name)
+    }
+
+    // ex: java.util.List
+    fn resolve_fully_qualified_name(&self, type_name: &str) -> Option<Resolution> {
+        if let Some(definition) = self.definition_nodes.get(type_name) {
+            return Some(Resolution {
+                name: definition.name.clone(),
+                fqn: definition.fqn.clone(),
+            });
+        }
+
+        None
+    }
+
+    // ex: Map, Map.Entry, Map.Entry.Key
+    fn resolve_class_name(&self, file_path: &str, type_name: &str) -> Option<Resolution> {
+        // All sub classes are declared in the same file. We need to find the imported symbol that contains any part of the class name, than lookup the class in the file.
+        let parts = type_name.split('.').collect::<Vec<&str>>();
+        let file = self.files.get(file_path)?;
+
+        // Let's find the file in which the class is declared
+        let mut parent_symbol_file = None;
+        if let Some(parent_symbol) = parts.clone().first() {
+            if file.classes.contains_key(*parent_symbol) {
+                parent_symbol_file = Some(file);
+            }
+
+            // Look at the imported symbols
+            if let Some(import_path) = file.imported_symbols.get(*parent_symbol)
+                && let Some(file_path) = self.declaration_files.get(import_path) {
+                    parent_symbol_file = Some(self.files.get(file_path).unwrap());
+                }
+
+            // Look at the wildward imports
+            for import_path in file.wildward_imports.iter() {
+                if let Some(file_paths) = self.package_files.get(import_path) {
+                    for file_path in file_paths {
+                        let file = self.files.get(file_path).unwrap();
+                        if file.classes.contains_key(*parent_symbol) {
+                            parent_symbol_file = Some(file);
+                        }
+                    }
+                }
+            }
+
+            // Look at all the files in the same package
+            if let Some(file_paths) = self.package_files.get(&file.package_name) {
                 for file_path in file_paths {
-                    if let Some(class) = self.files.get(file_path).unwrap().classes.get(type_name) {
-                        return Some(Resolution {
-                            name: class.name.clone(),
-                            fqn: java_fqn_to_string(&class.fqn),
-                        });
+                    let file = self.files.get(file_path).unwrap();
+                    if file.classes.contains_key(*parent_symbol) {
+                        parent_symbol_file = Some(file);
+                        break;
                     }
                 }
             }
         }
 
-        // Look at all the files in the same package
-        if let Some(file_paths) = self.package_files.get(&file.package_name) {
-            for file_path in file_paths {
-                if let Some(class) = self.files.get(file_path).unwrap().classes.get(type_name) {
-                    return Some(Resolution {
-                        name: class.name.clone(),
-                        fqn: java_fqn_to_string(&class.fqn),
-                    });
-                }
+        if let Some(parent_symbol_file) = parent_symbol_file
+            && let Some(class) = parent_symbol_file
+                .classes
+                .get(parts.last()?.to_string().as_str())
+            {
+                return Some(Resolution {
+                    name: class.name.clone(),
+                    fqn: java_fqn_to_string(&class.fqn),
+                });
             }
-        }
 
         None
     }
@@ -507,7 +527,21 @@ impl ExpressionResolver {
 
         self.declaration_files
             .insert(fqn.clone(), file_path.clone());
-        self.definition_nodes.insert(fqn, definition_node);
+
+        match definition.definition_type {
+            JavaDefinitionType::Class
+            | JavaDefinitionType::Interface
+            | JavaDefinitionType::Enum
+            | JavaDefinitionType::Record
+            | JavaDefinitionType::EnumConstant
+            | JavaDefinitionType::Annotation
+            | JavaDefinitionType::AnnotationDeclaration
+            | JavaDefinitionType::Method
+            | JavaDefinitionType::Constructor => {
+                self.definition_nodes.insert(fqn, definition_node);
+            }
+            _ => {}
+        }
 
         self.files
             .get_mut(&file_path)
@@ -527,8 +561,8 @@ impl ExpressionResolver {
             file.wildward_imports
                 .insert(imported_symbol.import_path.clone());
         } else {
-            file.imported_symbols
-                .insert(full_import_path(imported_symbol), file_path.clone());
+            let (name, import_path) = full_import_path(imported_symbol);
+            file.imported_symbols.insert(name, import_path);
         }
     }
 }

@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
+use log::error;
 use parser_core::java::{
     ast::java_fqn_to_string,
     types::{
@@ -9,6 +10,7 @@ use parser_core::java::{
 
 use crate::analysis::languages::java::types::ScopeTree;
 
+#[derive(Debug, Clone)]
 pub(crate) struct JavaBinding {
     pub name: String,
     pub fqn: JavaFqn,
@@ -17,11 +19,14 @@ pub(crate) struct JavaBinding {
     pub init: Option<JavaExpression>,
 }
 
+#[derive(Debug, Clone)]
 pub(crate) struct JavaMethod {
     pub name: String,
     pub fqn: JavaFqn,
     pub return_type: String,
 }
+
+#[derive(Debug, Clone)]
 
 pub(crate) struct JavaClass {
     pub name: String,
@@ -36,13 +41,13 @@ pub(crate) struct JavaFile {
     pub imported_symbols: HashMap<String, String>,
     // Imported packages
     pub wildward_imports: HashSet<String>,
-    // Class name -> Class
+    /// Class name -> Class
     pub classes: HashMap<String, Box<JavaClass>>,
-    // Method FQN -> Method
+    /// Method FQN -> Method
     pub methods: HashMap<String, Box<JavaMethod>>,
-    // FQN -> Scope
+    /// FQN -> Scope
     pub scopes: HashMap<String, ScopeTree>,
-    // Scope name -> parent_scope
+    /// Scope name -> parent_scope
     pub scope_hierarchy: HashMap<String, String>,
 }
 
@@ -85,11 +90,15 @@ impl JavaFile {
             JavaDefinitionType::Field
             | JavaDefinitionType::LocalVariable
             | JavaDefinitionType::Parameter => self.index_binding(definition),
-            JavaDefinitionType::Package => {}
+            JavaDefinitionType::Package | JavaDefinitionType::Constructor => {}
         }
     }
 
     pub fn index_class(&mut self, definition: JavaDefinitionInfo) {
+        if definition.name == "McpClientTransport" {
+            error!("Indexing class: {:#?}", definition);
+        }
+
         let super_types = match definition.metadata {
             Some(JavaDefinitionMetadata::Class { super_types }) => {
                 super_types.into_iter().map(|s| s.name).collect()
@@ -200,16 +209,21 @@ impl JavaFile {
 
     pub fn get_enclosing_scope_mut(&mut self, fqn: JavaFqn) -> Option<&mut ScopeTree> {
         let mut scope_name = String::new();
-        for i in (0..fqn.len()).rev() {
-            let part = &fqn[i];
-            scope_name.push_str(&part.node_name);
-            if self.scopes.contains_key(&scope_name) {
-                return self.scopes.get_mut(&scope_name);
+        let mut last_known_scope = None;
+        for i in 0..fqn.len() {
+            if i != 0 {
+                scope_name.push('.');
             }
-            scope_name.push('.');
+
+            scope_name.push_str(&fqn[i].node_name);
+            if !self.scopes.contains_key(&scope_name) {
+                break;
+            }
+
+            last_known_scope = Some(scope_name.clone());
         }
 
-        None
+        self.scopes.get_mut(last_known_scope.as_ref().unwrap())
     }
 
     pub fn index_scope(&mut self, fqn: JavaFqn) {

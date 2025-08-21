@@ -247,10 +247,10 @@ export class ApiClient extends HttpClient {
     projectPath: string,
   ): Promise<GraphInitialSuccessResponse> {
     const queryParams: GraphInitialQueryRequest = {
-      directory_limit: 20,
-      file_limit: 100,
-      definition_limit: 500,
-      imported_symbol_limit: 50,
+      directory_limit: 50,
+      file_limit: 300,
+      definition_limit: 4000,
+      imported_symbol_limit: 100,
     };
 
     return this.get<GraphInitialSuccessResponse>(
