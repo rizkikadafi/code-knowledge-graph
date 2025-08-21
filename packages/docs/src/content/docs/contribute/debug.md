@@ -17,7 +17,7 @@ Indexing the specified project will start with the debugger attached.
 
 ### Server debugging
 
-You can also debug MCP or HTTP calls made from external clients, e.g., [IDE Integration](/getting-started/ide-integration).
+You can also debug MCP or HTTP calls made from external clients, e.g., [IDE Integration](../getting-started/ide-integration).
 To do this:
 
 1. Make sure no `gkg` servers are already running.

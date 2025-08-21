@@ -44,4 +44,4 @@ If you encounter issues with gkg in the extension, enable debug logs and check t
 - [Troubleshooting the GitLab Workflow extension for VS Code](https://docs.gitlab.com/editor_extensions/visual_studio_code/troubleshooting/)
 - [Troubleshooting JetBrains](https://docs.gitlab.com/editor_extensions/jetbrains_ide/jetbrains_troubleshooting/)
 
-You can also verify indexing by running the [index command](/cli/index-cmd) and then [starting](/cli/server) a gkg server from your terminal.
+You can also verify indexing by running the [index command](../cli/index-cmd) and then [starting](../cli/server) a gkg server from your terminal.

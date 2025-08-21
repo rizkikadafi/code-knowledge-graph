@@ -21,7 +21,7 @@ Dependencies (see `Cargo.toml` and package manifests):
 
 - **VS Code** with `rust-analyzer` and `CodeLLDB` (recommended for debugging) extensions.
 - **Kuzu** build prerequisites for your platform. See the Kuzu [developer guide](https://docs.kuzudb.com/developer-guide/).
-  Note: you can skip this step if you enable [dynamic linking](/contribute/build#speed-up-your-builds) to the Kuzu prebuilt libraries.
+  Note: you can skip this step if you enable [dynamic linking](build#speed-up-your-builds) to the Kuzu prebuilt libraries.
 - **Mise** (recommended) or install Rust and Node manually.
 
 ### Quick setup

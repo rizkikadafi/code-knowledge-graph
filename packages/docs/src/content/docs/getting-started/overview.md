@@ -31,4 +31,4 @@ You can follow our progress and contribute to the discussion in the [Knowledge G
 
 ## Next Steps
 
-Ready to dive in? Check out the [Installation](/getting-started/install) guide to get the GitLab Knowledge Graph up and running on your local machine.
+Ready to dive in? Check out the [Installation](install) guide to get the GitLab Knowledge Graph up and running on your local machine.

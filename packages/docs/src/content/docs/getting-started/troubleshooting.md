@@ -18,7 +18,7 @@ Additionally, a server started with `gkg server start` writes all logs to stderr
 ### Data reset
 
 A data reset may be required after installing a different version of `gkg`. You can remove indexed data using
-[gkg clean](/cli/clean) command.
+[gkg clean](../cli/clean) command.
 
 ## Common problems
 
@@ -31,9 +31,9 @@ git -v
 git status
 ```
 
-Verify your workspace contains files in a [supported language](/languages/overview).
+Verify your workspace contains files in a [supported language](../languages/overview).
 
-For IDE-specific integrations, see [IDE integration](/getting-started/ide-integration).
+For IDE-specific integrations, see [IDE integration](ide-integration).
 
 ### GKG is in an inconsistent state
 
