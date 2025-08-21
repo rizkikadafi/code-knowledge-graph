@@ -3,8 +3,6 @@ title: HTTP Server API
 description: REST API endpoints and Server-Sent Events for GitLab Knowledge Graph server
 ---
 
-# HTTP Server API
-
 The GitLab Knowledge Graph server provides an HTTP API for programmatic access to the Knowledge Graph, along with real-time SSE events for monitoring progress.
 
 ## Base URL
@@ -229,4 +227,4 @@ eventSource.onerror = (error) => {
 
 ### MCP Integration
 
-The server also provides [Model Context Protocol endpoints](/mcp/endpoints) at `/mcp` and `/mcp/sse` for AI tool integration.
+The server also provides [Model Context Protocol endpoints](../mcp/endpoints) at `/mcp` and `/mcp/sse` for AI tool integration.

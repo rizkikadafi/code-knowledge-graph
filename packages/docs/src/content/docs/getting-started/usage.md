@@ -77,7 +77,7 @@ Open your web browser and navigate to `http://localhost:27495` to access the Git
 - Search for code entities and relationships
 - Monitor indexing progress in real-time
 
-For more information on the server, see the [gkg server](/cli/server) command.
+For more information on the server, see the [gkg server](../cli/server) command.
 
 ## IDE integration
 
