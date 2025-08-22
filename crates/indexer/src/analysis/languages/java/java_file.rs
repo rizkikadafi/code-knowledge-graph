@@ -46,7 +46,7 @@ pub(crate) struct JavaFile {
     pub methods: HashMap<String, Box<JavaMethod>>,
     /// FQN -> Scope
     pub scopes: HashMap<String, ScopeTree>,
-    /// Scope name -> parent_scope
+    /// Scope FQN -> parent_scope
     pub scope_hierarchy: HashMap<String, String>,
 }
 
@@ -243,13 +243,13 @@ impl JavaFile {
                 self.scopes.insert(scope_name.clone(), scope);
             }
 
-            scope_name.push('.');
             if let Some(parent_scope) = parent_scope {
                 self.scope_hierarchy
-                    .insert(part.node_name.clone(), parent_scope.clone());
+                    .insert(scope_name.clone(), parent_scope.clone());
             }
 
-            parent_scope = Some(part.node_name.clone());
+            parent_scope = Some(scope_name.clone());
+            scope_name.push('.');
         }
     }
 }

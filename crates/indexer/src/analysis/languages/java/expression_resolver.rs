@@ -257,15 +257,18 @@ impl ExpressionResolver {
         name: &str,
         resolved_calls: &mut Vec<Resolution>,
     ) -> Option<Resolution> {
-        let file = self.files.get(file_path)?;
-        let scope = file.get_scope_at_offset(range.0)?;
-
         // Find the enclosing class to look for the method
-        let class_name = scope.name.split('.').next_back()?;
-        let class = file.classes.get(class_name)?;
+        let file = self.files.get(file_path)?;
+        let class = file.get_class_at_offset(range.0)?;
 
         // Look for method in current class and its hierarchy
-        self.resolve_method_in_class_hierarchy(class, name, file, file_path, resolved_calls)
+        self.resolve_method_in_class_hierarchy(
+            &Box::new(class.clone()),
+            name,
+            file,
+            file_path,
+            resolved_calls,
+        )
     }
 
     fn resolve_this_reference(&self, file_path: &str, range: (u64, u64)) -> Option<Resolution> {
@@ -390,7 +393,7 @@ impl ExpressionResolver {
             }
 
             // Move up to parent scope
-            if let Some(parent_scope_name) = file.scope_hierarchy.get(&scope.name) {
+            if let Some(parent_scope_name) = file.scope_hierarchy.get(&scope.fqn) {
                 current_scope = file.scopes.get(parent_scope_name);
             } else {
                 current_scope = None;
