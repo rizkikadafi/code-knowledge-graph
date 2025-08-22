@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 
 use database::graph::RelationshipType;
-use log::error;
 use parser_core::java::{
     ast::java_fqn_to_string,
     types::{
@@ -87,12 +86,6 @@ impl ExpressionResolver {
                     self.resolve_expression(file_path, range, &expression, &mut resolved_calls);
 
                     for resolved_call in resolved_calls {
-                        if from_definition.name == "sendNotification" {
-                            error!(
-                                "Resolved call from {:?} to {:?} in file: {:?}",
-                                from_definition.fqn, resolved_call.fqn, file_path
-                            );
-                        }
                         let to_definition = self.definition_nodes.get(&resolved_call.fqn);
 
                         if let Some(to_definition) = to_definition {
@@ -421,9 +414,10 @@ impl ExpressionResolver {
     pub fn resolve_type(&self, file_path: &str, type_name: &str) -> Option<Resolution> {
         // if type name first letter is a lowercase, it's a FQN.
         if let Some(first_letter) = type_name.chars().next()
-            && first_letter.is_lowercase() {
-                return self.resolve_fully_qualified_name(type_name);
-            }
+            && first_letter.is_lowercase()
+        {
+            return self.resolve_fully_qualified_name(type_name);
+        }
 
         // if type name first letter is a uppercase, it's a class name
         self.resolve_class_name(file_path, type_name)
@@ -456,9 +450,10 @@ impl ExpressionResolver {
 
             // Look at the imported symbols
             if let Some(import_path) = file.imported_symbols.get(*parent_symbol)
-                && let Some(file_path) = self.declaration_files.get(import_path) {
-                    parent_symbol_file = Some(self.files.get(file_path).unwrap());
-                }
+                && let Some(file_path) = self.declaration_files.get(import_path)
+            {
+                parent_symbol_file = Some(self.files.get(file_path).unwrap());
+            }
 
             // Look at the wildward imports
             for import_path in file.wildward_imports.iter() {
@@ -488,12 +483,12 @@ impl ExpressionResolver {
             && let Some(class) = parent_symbol_file
                 .classes
                 .get(parts.last()?.to_string().as_str())
-            {
-                return Some(Resolution {
-                    name: class.name.clone(),
-                    fqn: java_fqn_to_string(&class.fqn),
-                });
-            }
+        {
+            return Some(Resolution {
+                name: class.name.clone(),
+                fqn: java_fqn_to_string(&class.fqn),
+            });
+        }
 
         None
     }

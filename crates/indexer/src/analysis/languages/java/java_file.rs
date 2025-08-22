@@ -1,6 +1,5 @@
 use std::collections::{HashMap, HashSet};
 
-use log::error;
 use parser_core::java::{
     ast::java_fqn_to_string,
     types::{
@@ -86,19 +85,16 @@ impl JavaFile {
             | JavaDefinitionType::EnumConstant => self.index_class(definition),
             JavaDefinitionType::Method
             | JavaDefinitionType::Lambda
-            | JavaDefinitionType::AnnotationDeclaration => self.index_method(definition),
+            | JavaDefinitionType::AnnotationDeclaration
+            | JavaDefinitionType::Constructor => self.index_method(definition),
             JavaDefinitionType::Field
             | JavaDefinitionType::LocalVariable
             | JavaDefinitionType::Parameter => self.index_binding(definition),
-            JavaDefinitionType::Package | JavaDefinitionType::Constructor => {}
+            JavaDefinitionType::Package => {}
         }
     }
 
     pub fn index_class(&mut self, definition: JavaDefinitionInfo) {
-        if definition.name == "McpClientTransport" {
-            error!("Indexing class: {:#?}", definition);
-        }
-
         let super_types = match definition.metadata {
             Some(JavaDefinitionMetadata::Class { super_types }) => {
                 super_types.into_iter().map(|s| s.name).collect()

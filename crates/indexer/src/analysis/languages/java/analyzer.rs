@@ -279,6 +279,7 @@ impl JavaAnalyzer {
             DefinitionType::Java(Interface) => Some(DefinitionType::Java(Interface)),
             DefinitionType::Java(EnumConstant) => Some(DefinitionType::Java(EnumConstant)),
             DefinitionType::Java(Method) => Some(DefinitionType::Java(Method)),
+            DefinitionType::Java(Constructor) => Some(DefinitionType::Java(Method)),
             DefinitionType::Java(Lambda) => Some(DefinitionType::Java(Lambda)),
             _ => None,
         }
