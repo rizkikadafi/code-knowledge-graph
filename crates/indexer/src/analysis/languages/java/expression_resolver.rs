@@ -177,6 +177,17 @@ impl ExpressionResolver {
             JavaExpression::ArrayAccess { target } => {
                 self.resolve_expression(file_path, range, target, resolved_calls)
             }
+            JavaExpression::Annotation { name } => {
+                if let Some(resolution) = self.resolve_type(file_path, name) {
+                    resolved_calls.push(Resolution {
+                        name: resolution.name.clone(),
+                        fqn: resolution.fqn.clone(),
+                    });
+                    return Some(resolution);
+                }
+
+                None
+            }
             JavaExpression::Literal => None,
         }
     }
