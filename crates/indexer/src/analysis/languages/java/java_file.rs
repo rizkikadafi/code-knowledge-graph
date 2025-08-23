@@ -1,11 +1,12 @@
-use std::collections::{HashMap, HashSet};
-
 use parser_core::java::{
     ast::java_fqn_to_string,
     types::{
         JavaDefinitionInfo, JavaDefinitionMetadata, JavaDefinitionType, JavaExpression, JavaFqn,
     },
 };
+
+use rustc_hash::FxHashMap;
+use rustc_hash::FxHashSet;
 
 use crate::analysis::languages::java::types::ScopeTree;
 
@@ -30,48 +31,48 @@ pub(crate) struct JavaMethod {
 pub(crate) struct JavaClass {
     pub name: String,
     pub fqn: JavaFqn,
-    pub super_types: HashSet<String>,
+    pub super_types: FxHashSet<String>,
 }
 
 pub(crate) struct JavaFile {
     // Package name
     pub package_name: String,
     // Imported symbol -> Import path
-    pub imported_symbols: HashMap<String, String>,
+    pub imported_symbols: FxHashMap<String, String>,
     // Imported packages
-    pub wildward_imports: HashSet<String>,
+    pub wildward_imports: FxHashSet<String>,
     /// Class name -> Class
-    pub classes: HashMap<String, Box<JavaClass>>,
+    pub classes: FxHashMap<String, Box<JavaClass>>,
     /// Method FQN -> Method
-    pub methods: HashMap<String, Box<JavaMethod>>,
+    pub methods: FxHashMap<String, Box<JavaMethod>>,
     /// FQN -> Scope
-    pub scopes: HashMap<String, ScopeTree>,
+    pub scopes: FxHashMap<String, ScopeTree>,
     /// Scope FQN -> parent_scope
-    pub scope_hierarchy: HashMap<String, String>,
+    pub scope_hierarchy: FxHashMap<String, String>,
 }
 
 impl JavaFile {
     pub fn new(package_name: String) -> Self {
         Self {
             package_name,
-            imported_symbols: HashMap::new(),
-            wildward_imports: HashSet::new(),
-            classes: HashMap::new(),
-            methods: HashMap::new(),
-            scopes: HashMap::new(),
-            scope_hierarchy: HashMap::new(),
+            imported_symbols: FxHashMap::default(),
+            wildward_imports: FxHashSet::default(),
+            classes: FxHashMap::default(),
+            methods: FxHashMap::default(),
+            scopes: FxHashMap::default(),
+            scope_hierarchy: FxHashMap::default(),
         }
     }
 
     pub fn new_in_unknown_package() -> Self {
         Self {
             package_name: String::new(),
-            imported_symbols: HashMap::new(),
-            wildward_imports: HashSet::new(),
-            classes: HashMap::new(),
-            methods: HashMap::new(),
-            scopes: HashMap::new(),
-            scope_hierarchy: HashMap::new(),
+            imported_symbols: FxHashMap::default(),
+            wildward_imports: FxHashSet::default(),
+            classes: FxHashMap::default(),
+            methods: FxHashMap::default(),
+            scopes: FxHashMap::default(),
+            scope_hierarchy: FxHashMap::default(),
         }
     }
 
@@ -99,7 +100,7 @@ impl JavaFile {
             Some(JavaDefinitionMetadata::Class { super_types }) => {
                 super_types.into_iter().map(|s| s.name).collect()
             }
-            _ => HashSet::new(),
+            _ => FxHashSet::default(),
         };
 
         let class = JavaClass {

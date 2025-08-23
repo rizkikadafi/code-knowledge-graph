@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-
 use database::graph::RelationshipType;
 use parser_core::java::{
     ast::java_fqn_to_string,
@@ -20,6 +18,8 @@ use crate::{
     parsing::processor::References,
 };
 
+use rustc_hash::FxHashMap;
+
 // Resolved expression to a FQN. Can be a type, a method or a class.
 #[derive(Debug, Clone)]
 pub(crate) struct Resolution {
@@ -29,13 +29,13 @@ pub(crate) struct Resolution {
 
 pub(crate) struct ExpressionResolver {
     /// Relative file path -> file
-    files: HashMap<String, JavaFile>,
+    files: FxHashMap<String, JavaFile>,
     /// Package name -> Files
-    package_files: HashMap<String, Vec<String>>,
+    package_files: FxHashMap<String, Vec<String>>,
     /// FQN -> relative file path
-    declaration_files: HashMap<String, String>,
+    declaration_files: FxHashMap<String, String>,
     /// FQN -> definition_node
-    definition_nodes: HashMap<String, DefinitionNode>,
+    definition_nodes: FxHashMap<String, DefinitionNode>,
 }
 
 impl Default for ExpressionResolver {
@@ -47,10 +47,10 @@ impl Default for ExpressionResolver {
 impl ExpressionResolver {
     pub fn new() -> Self {
         Self {
-            files: HashMap::new(),
-            package_files: HashMap::new(),
-            declaration_files: HashMap::new(),
-            definition_nodes: HashMap::new(),
+            files: FxHashMap::default(),
+            package_files: FxHashMap::default(),
+            declaration_files: FxHashMap::default(),
+            definition_nodes: FxHashMap::default(),
         }
     }
 
