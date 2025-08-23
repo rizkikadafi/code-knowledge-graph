@@ -1,9 +1,9 @@
 use crate::kuzu::connection::KuzuConnection;
 use crate::kuzu::types::DatabaseError;
+use crate::schema::init::{NODE_TABLES, RELATIONSHIP_TABLES};
+use crate::schema::types::{NodeTable, RelationshipTable, SchemaStats};
 use kuzu::Database;
 use tracing::{info, warn};
-use crate::schema::types::{SchemaStats, NodeTable, RelationshipTable};
-use crate::schema::init::{NODE_TABLES, RELATIONSHIP_TABLES};
 
 /// Manages database schema creation and operations
 pub struct SchemaManager<'a> {
@@ -37,7 +37,7 @@ impl<'a> SchemaManager<'a> {
         }
         Ok(true)
     }
-    
+
     /// Initialize the complete schema for the knowledge graph, including creating node and relationship tables
     pub fn initialize_schema(&self) -> Result<(), DatabaseError> {
         info!("Initializing knowledge graph schema...");
@@ -369,4 +369,3 @@ impl<'a> SchemaManager<'a> {
         })
     }
 }
-
