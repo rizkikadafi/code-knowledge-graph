@@ -30,12 +30,12 @@ pub(crate) struct Resolution {
 pub(crate) struct ExpressionResolver {
     /// Relative file path -> file
     files: FxHashMap<String, JavaFile>,
-    /// Package name -> Files
-    package_files: FxHashMap<String, Vec<String>>,
     /// FQN -> relative file path
     declaration_files: FxHashMap<String, String>,
     /// FQN -> definition_node
     definition_nodes: FxHashMap<String, DefinitionNode>,
+    /// Package name -> (class name -> file_path). This index works because all top-level classes are declared in the same file.
+    package_class_index: FxHashMap<String, FxHashMap<String, String>>,
 }
 
 impl Default for ExpressionResolver {
@@ -48,9 +48,9 @@ impl ExpressionResolver {
     pub fn new() -> Self {
         Self {
             files: FxHashMap::default(),
-            package_files: FxHashMap::default(),
             declaration_files: FxHashMap::default(),
             definition_nodes: FxHashMap::default(),
+            package_class_index: FxHashMap::default(),
         }
     }
 
@@ -460,25 +460,23 @@ impl ExpressionResolver {
 
             // Look at the wildward imports
             for import_path in file.wildward_imports.iter() {
-                if let Some(file_paths) = self.package_files.get(import_path) {
-                    for file_path in file_paths {
-                        let file = self.files.get(file_path).unwrap();
-                        if file.classes.contains_key(*parent_symbol) {
-                            parent_symbol_file = Some(file);
-                        }
-                    }
+                if let Some(file_path) = self
+                    .package_class_index
+                    .get(import_path)
+                    .and_then(|map| map.get(parent_symbol.to_string().as_str()))
+                {
+                    parent_symbol_file = Some(self.files.get(file_path).unwrap());
+                    break;
                 }
             }
 
             // Look at all the files in the same package
-            if let Some(file_paths) = self.package_files.get(&file.package_name) {
-                for file_path in file_paths {
-                    let file = self.files.get(file_path).unwrap();
-                    if file.classes.contains_key(*parent_symbol) {
-                        parent_symbol_file = Some(file);
-                        break;
-                    }
-                }
+            if let Some(file_path) = self
+                .package_class_index
+                .get(&file.package_name)
+                .and_then(|map| map.get(parent_symbol.to_string().as_str()))
+            {
+                parent_symbol_file = Some(self.files.get(file_path).unwrap());
             }
         }
 
@@ -500,14 +498,23 @@ impl ExpressionResolver {
         if !self.files.contains_key(&file_path) {
             self.files
                 .insert(file_path.clone(), JavaFile::new(package_name.clone()));
+
+            if !self.package_class_index.contains_key(&package_name) {
+                self.package_class_index
+                    .insert(package_name.clone(), FxHashMap::default());
+            }
         } else {
             self.files.get_mut(&file_path).unwrap().package_name = package_name.clone();
-        }
 
-        self.package_files
-            .entry(package_name)
-            .or_default()
-            .push(file_path.clone());
+            // Backfill the package class index.
+            let file = self.files.get_mut(&file_path).unwrap();
+            for class in file.classes.values() {
+                self.package_class_index
+                    .entry(package_name.clone())
+                    .or_default()
+                    .insert(class.name.clone(), file_path.clone());
+            }
+        }
     }
 
     pub fn add_definition(
@@ -522,17 +529,25 @@ impl ExpressionResolver {
         }
 
         let fqn = java_fqn_to_string(&definition.fqn);
-
         self.declaration_files
             .insert(fqn.clone(), file_path.clone());
-
         match definition.definition_type {
             JavaDefinitionType::Class
             | JavaDefinitionType::Interface
             | JavaDefinitionType::Enum
             | JavaDefinitionType::Record
-            | JavaDefinitionType::EnumConstant
-            | JavaDefinitionType::Annotation
+            | JavaDefinitionType::Annotation => {
+                self.definition_nodes.insert(fqn.clone(), definition_node);
+
+                let file = self.files.get(&file_path).unwrap();
+                if !file.package_name.is_empty() {
+                    self.package_class_index
+                        .entry(file.package_name.clone())
+                        .or_default()
+                        .insert(definition.name.clone(), file_path.clone());
+                }
+            }
+            JavaDefinitionType::EnumConstant
             | JavaDefinitionType::AnnotationDeclaration
             | JavaDefinitionType::Method
             | JavaDefinitionType::Constructor => {
@@ -544,7 +559,7 @@ impl ExpressionResolver {
         self.files
             .get_mut(&file_path)
             .unwrap()
-            .index_definition(definition);
+            .index_definition(&definition);
     }
 
     pub fn add_import(&mut self, file_path: String, imported_symbol: &JavaImportedSymbolInfo) {

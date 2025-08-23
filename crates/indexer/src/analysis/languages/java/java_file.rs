@@ -76,7 +76,7 @@ impl JavaFile {
         }
     }
 
-    pub fn index_definition(&mut self, definition: JavaDefinitionInfo) {
+    pub fn index_definition(&mut self, definition: &JavaDefinitionInfo) {
         match definition.definition_type {
             JavaDefinitionType::Class
             | JavaDefinitionType::Record
@@ -95,10 +95,10 @@ impl JavaFile {
         }
     }
 
-    pub fn index_class(&mut self, definition: JavaDefinitionInfo) {
-        let super_types = match definition.metadata {
+    pub fn index_class(&mut self, definition: &JavaDefinitionInfo) {
+        let super_types = match &definition.metadata {
             Some(JavaDefinitionMetadata::Class { super_types }) => {
-                super_types.into_iter().map(|s| s.name).collect()
+                super_types.iter().map(|s| s.name.clone()).collect()
             }
             _ => FxHashSet::default(),
         };
@@ -114,9 +114,9 @@ impl JavaFile {
             .insert(definition.name.clone(), Box::new(class));
     }
 
-    pub fn index_method(&mut self, definition: JavaDefinitionInfo) {
-        let return_type = match definition.metadata {
-            Some(JavaDefinitionMetadata::Method { return_type }) => return_type,
+    pub fn index_method(&mut self, definition: &JavaDefinitionInfo) {
+        let return_type = match &definition.metadata {
+            Some(JavaDefinitionMetadata::Method { return_type }) => return_type.clone(),
             _ => return,
         };
 
@@ -131,7 +131,7 @@ impl JavaFile {
             .insert(java_fqn_to_string(&definition.fqn), Box::new(method));
     }
 
-    pub fn index_binding(&mut self, definition: JavaDefinitionInfo) {
+    pub fn index_binding(&mut self, definition: &JavaDefinitionInfo) {
         let (java_type, init) = match &definition.metadata {
             Some(JavaDefinitionMetadata::Field { field_type }) => (Some(field_type.clone()), None),
             Some(JavaDefinitionMetadata::LocalVariable {
