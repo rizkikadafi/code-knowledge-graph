@@ -108,7 +108,7 @@ impl JavaFile {
             super_types,
         };
 
-        self.index_scope(definition.fqn.clone());
+        self.index_scope(definition.fqn.clone(), true);
         self.classes
             .insert(definition.name.clone(), Box::new(class));
     }
@@ -125,7 +125,7 @@ impl JavaFile {
             return_type: return_type.name.clone(),
         };
 
-        self.index_scope(definition.fqn.clone());
+        self.index_scope(definition.fqn.clone(), true);
         self.methods
             .insert(java_fqn_to_string(&definition.fqn), Box::new(method));
     }
@@ -154,6 +154,8 @@ impl JavaFile {
             init,
         };
 
+        // Ensure the parent scope is indexed.
+        self.index_scope(definition.fqn.clone(), false);
         if let Some(scope) = self.get_enclosing_scope_mut(definition.fqn.clone()) {
             scope.add_binding(definition.name.clone(), Box::new(binding));
         }
@@ -222,11 +224,15 @@ impl JavaFile {
         self.scopes.get_mut(last_known_scope.as_ref().unwrap())
     }
 
-    pub fn index_scope(&mut self, fqn: JavaFqn) {
+    pub fn index_scope(&mut self, fqn: JavaFqn, include_self: bool) {
         let mut parent_scope: Option<String> = None;
         let mut scope_name = String::new();
 
-        for i in 0..fqn.len() {
+        for i in 0..(if include_self {
+            fqn.len()
+        } else {
+            fqn.len() - 1
+        }) {
             let part = &fqn[i];
             scope_name.push_str(&part.node_name);
 
