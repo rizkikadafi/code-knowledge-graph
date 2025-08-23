@@ -2,17 +2,20 @@ use crate::kuzu::connection::KuzuConnection;
 use crate::kuzu::types::DatabaseError;
 use crate::schema::init::{NODE_TABLES, RELATIONSHIP_TABLES};
 use crate::schema::types::{NodeTable, RelationshipTable, SchemaStats};
+use crate::querying::query_builder::QueryBuilder;
+use crate::kuzu::types::QueryNoop;
 use kuzu::Database;
 use tracing::{info, warn};
 
 /// Manages database schema creation and operations
 pub struct SchemaManager<'a> {
     database: &'a Database,
+    query_builder: QueryBuilder,
 }
 
 impl<'a> SchemaManager<'a> {
     pub fn new(database: &'a Database) -> Self {
-        Self { database }
+        Self { database, query_builder: QueryBuilder::new() }
     }
 
     fn get_connection(&self) -> KuzuConnection<'_> {
@@ -47,6 +50,7 @@ impl<'a> SchemaManager<'a> {
             return Ok(());
         }
 
+        // Setup node tables and relationship tables in a single transaction
         self.get_connection().transaction(|conn| {
             for table in NODE_TABLES.iter() {
                 self.create_node_table(conn, table)?;
@@ -67,28 +71,10 @@ impl<'a> SchemaManager<'a> {
         transaction_conn: &KuzuConnection,
         table: &NodeTable,
     ) -> Result<(), DatabaseError> {
-        let columns_str = table
-            .columns
-            .iter()
-            .map(|col| {
-                let mut col_def = format!("{} {}", col.name, col.data_type);
-                if col.is_primary_key {
-                    col_def.push_str(" PRIMARY KEY");
-                }
-                col_def
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
-
-        let query = format!(
-            "CREATE NODE TABLE IF NOT EXISTS {} ({})",
-            table.name, columns_str
-        );
-
+        let (_, query) = self.query_builder.create_node_table(table);
         info!("Creating node table: {}", table.name);
         transaction_conn.execute_ddl(&query)?;
         info!("Successfully created node table: {}", table.name);
-
         Ok(())
     }
 
@@ -98,37 +84,16 @@ impl<'a> SchemaManager<'a> {
         transaction_conn: &KuzuConnection,
         table: &RelationshipTable,
     ) -> Result<(), DatabaseError> {
-        let mut query = format!("CREATE REL TABLE IF NOT EXISTS {} (", table.name);
-
-        // Handle multiple FROM-TO pairs if specified
-        if let Some(pairs) = &table.from_to_pairs {
-            let from_to_clauses = pairs
-                .iter()
-                .map(|(from, to)| format!("FROM {from} TO {to}"))
-                .collect::<Vec<_>>()
-                .join(", ");
-            query.push_str(&from_to_clauses);
-        } else if let (Some(from), Some(to)) = (&table.from_table, &table.to_table) {
-            // Use single FROM-TO for backward compatibility
-            query.push_str(&format!("FROM {from} TO {to}"));
-        } else {
+        if table.from_to_pairs.is_none() && table.from_table.is_none() && table.to_table.is_none() {
             return Err(DatabaseError::InitializationFailed(format!(
                 "RelationshipTable {} must have either from_to_pairs or both from_table and to_table specified",
                 table.name
             )));
         }
-
-        if !table.columns.is_empty() {
-            let columns_str = table
-                .columns
-                .iter()
-                .map(|col| format!("{} {}", col.name, col.data_type))
-                .collect::<Vec<_>>()
-                .join(", ");
-            query.push_str(&format!(", {columns_str}"));
+        let (noop, query) = self.query_builder.create_relationship_table(table);
+        if noop == QueryNoop::Yes {
+            return Ok(());
         }
-
-        query.push(')');
 
         info!("Creating relationship table: {}", table.name);
         transaction_conn.execute_ddl(&query)?;

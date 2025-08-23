@@ -1,4 +1,4 @@
-use crate::schema::types::{ColumnDefinition, KuzuDataType, NodeTable, RelationshipTable};
+use crate::schema::types::{ColumnDefinition, NodeTable, RelationshipTable};
 use std::sync::LazyLock;
 
 // Directory nodes
@@ -13,6 +13,8 @@ pub static DIRECTORY_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTable {
         ColumnDefinition::new("name"),
     ],
     primary_key: "id".to_string(),
+    import_success_message: "Successfully imported DirectoryNode".to_string(),
+    import_error_message: "Failed to import DirectoryNode".to_string(),
 });
 
 // File nodes
@@ -29,6 +31,8 @@ pub static FILE_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTable {
         ColumnDefinition::new("name"),
     ],
     primary_key: "id".to_string(),
+    import_success_message: "Successfully imported FileNode".to_string(),
+    import_error_message: "Failed to import FileNode".to_string(),
 });
 
 // Definition nodes
@@ -50,6 +54,8 @@ pub static DEFINITION_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTable {
         ColumnDefinition::new("total_locations").int32(),
     ],
     primary_key: "id".to_string(),
+    import_success_message: "Successfully imported DefinitionNode".to_string(),
+    import_error_message: "Failed to import DefinitionNode".to_string(),
 });
 
 // Imported symbol nodes
@@ -71,6 +77,8 @@ pub static IMPORTED_SYMBOL_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTab
         ColumnDefinition::new("end_col").int32(),
     ],
     primary_key: "id".to_string(),
+    import_success_message: "Successfully imported ImportedSymbolNode".to_string(),
+    import_error_message: "Failed to import ImportedSymbolNode".to_string(),
 });
 
 // Node tables
@@ -96,6 +104,8 @@ pub static DIRECTORY_RELATIONSHIPS: LazyLock<RelationshipTable> =
             ("DirectoryNode".to_string(), "DirectoryNode".to_string()),
             ("DirectoryNode".to_string(), "FileNode".to_string()),
         ]),
+        import_success_message: "Successfully imported directory-to-directory relationships".to_string(),
+        import_error_message: "Failed to import directory-to-directory relationships".to_string(),
     });
 
 // File relationships (FILE_DEFINES + FILE_IMPORTS)
@@ -110,6 +120,8 @@ pub static FILE_RELATIONSHIPS: LazyLock<RelationshipTable> = LazyLock::new(|| Re
         ("FileNode".to_string(), "DefinitionNode".to_string()),
         ("FileNode".to_string(), "ImportedSymbolNode".to_string()),
     ]),
+    import_success_message: "Successfully imported file-to-file relationships".to_string(),
+    import_error_message: "Failed to import file-to-file relationships".to_string(),
 });
 
 // Definition relationships (DEFINES_IMPORTED_SYMBOL, all MODULE_TO_*, CLASS_TO_*, METHOD_*)
@@ -128,6 +140,8 @@ pub static DEFINITION_RELATIONSHIPS: LazyLock<RelationshipTable> =
                 "ImportedSymbolNode".to_string(),
             ),
         ]),
+        import_success_message: "Successfully imported definition relationships".to_string(),
+        import_error_message: "Failed to import definition relationships".to_string(),
     });
 
 // TODO: Automatically derive this from the RelationshipTable struct, e.g enumerate the from_to_pairs

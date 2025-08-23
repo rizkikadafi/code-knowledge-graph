@@ -5,6 +5,8 @@ pub struct NodeTable {
     pub parquet_filename: String,
     pub columns: Vec<ColumnDefinition>,
     pub primary_key: String,
+    pub import_success_message: String,
+    pub import_error_message: String,
 }
 
 // TODO: We're gonna use macros to generate code for querying nodes
@@ -21,6 +23,8 @@ pub struct RelationshipTable {
     pub to_table: Option<String>,
     pub columns: Vec<ColumnDefinition>,
     pub from_to_pairs: Option<Vec<(String, String)>>,
+    pub import_success_message: String,
+    pub import_error_message: String,
 }
 
 // TODO: Same thing for the relationship table
@@ -53,6 +57,7 @@ impl ColumnDefinition {
         }
     }
 
+    // generates methods for each data type e.g string(), int32(), etc.
     generate_data_type_methods! {
         string => String,
         int32 => Int32,
