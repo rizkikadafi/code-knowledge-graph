@@ -146,28 +146,10 @@ impl ExpressionResolver {
                 self.resolve_expression(file_path, range, target, resolved_calls)
             }
             JavaExpression::ObjectCreation { target } => {
-                if let Some(java_type) = self.resolve_constructor_call(file_path, &target.name) {
-                    // Create a link to the constructor
-                    resolved_calls.push(Resolution {
-                        name: java_type.name.clone(),
-                        fqn: format!("{}.{}", java_type.fqn, java_type.name),
-                    });
-                    return Some(java_type);
-                }
-
-                None
+                self.resolve_constructor_call(file_path, &target.name, resolved_calls)
             }
             JavaExpression::ArrayCreation { target } => {
-                if let Some(java_type) = self.resolve_constructor_call(file_path, &target.name) {
-                    // Create a link to the constructor
-                    resolved_calls.push(Resolution {
-                        name: java_type.name.clone(),
-                        fqn: format!("{}.{}", java_type.fqn, java_type.name),
-                    });
-                    return Some(java_type);
-                }
-
-                None
+                self.resolve_constructor_call(file_path, &target.name, resolved_calls)
             }
             JavaExpression::ArrayItem { target } => {
                 self.resolve_expression(file_path, range, target, resolved_calls)
@@ -414,12 +396,32 @@ impl ExpressionResolver {
         None
     }
 
-    pub fn resolve_constructor_call(&self, file_path: &str, type_name: &str) -> Option<Resolution> {
+    pub fn resolve_constructor_call(
+        &self,
+        file_path: &str,
+        type_name: &str,
+        resolved_calls: &mut Vec<Resolution>,
+    ) -> Option<Resolution> {
         if let Some(java_type) = self.resolve_type(file_path, type_name) {
-            return Some(Resolution {
+            let file = self.files.get(file_path)?;
+
+            let constructor_resolution = Resolution {
+                name: java_type.name.clone(),
+                fqn: format!("{}.{}", java_type.fqn, java_type.name),
+            };
+
+            let class_resolution = Resolution {
                 name: java_type.name,
                 fqn: java_type.fqn,
-            });
+            };
+
+            if file.methods.contains_key(&constructor_resolution.fqn) {
+                resolved_calls.push(constructor_resolution.clone());
+            } else {
+                resolved_calls.push(class_resolution.clone());
+            }
+
+            return Some(class_resolution);
         }
 
         None
