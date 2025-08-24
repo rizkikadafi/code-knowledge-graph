@@ -4,9 +4,9 @@ use crate::analysis::languages::java::java_file::JavaBinding;
 
 pub(crate) struct DefinitionMap {
     // FQN -> Definition
-    pub unique_definitions: HashMap<String, Box<JavaBinding>>,
+    pub unique_definitions: HashMap<String, JavaBinding>,
     // FQN -> Duplicated Definitions
-    pub duplicated_definitions: HashMap<String, Vec<Box<JavaBinding>>>,
+    pub duplicated_definitions: HashMap<String, Vec<JavaBinding>>,
 }
 
 impl DefinitionMap {
@@ -35,7 +35,8 @@ impl ScopeTree {
         }
     }
 
-    pub fn add_binding(&mut self, name: String, binding: Box<JavaBinding>) {
+    #[allow(clippy::map_entry)]
+    pub fn add_binding(&mut self, name: String, binding: JavaBinding) {
         if self.definition_map.unique_definitions.contains_key(&name) {
             self.definition_map.unique_definitions.remove(&name);
             self.definition_map

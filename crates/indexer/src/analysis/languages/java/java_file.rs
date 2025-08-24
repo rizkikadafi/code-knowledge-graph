@@ -12,8 +12,6 @@ use crate::analysis::languages::java::types::ScopeTree;
 
 #[derive(Debug, Clone)]
 pub(crate) struct JavaBinding {
-    pub name: String,
-    pub fqn: JavaFqn,
     pub range: (u64, u64),
     pub java_type: Option<String>,
     pub init: Option<JavaExpression>,
@@ -22,7 +20,6 @@ pub(crate) struct JavaBinding {
 #[derive(Debug, Clone)]
 pub(crate) struct JavaMethod {
     pub name: String,
-    pub fqn: JavaFqn,
     pub return_type: String,
 }
 
@@ -122,7 +119,6 @@ impl JavaFile {
 
         let method = JavaMethod {
             name: definition.name.clone(),
-            fqn: definition.fqn.clone(),
             return_type: return_type.name.clone(),
         };
 
@@ -145,8 +141,6 @@ impl JavaFile {
         };
 
         let binding = JavaBinding {
-            name: definition.name.clone(),
-            fqn: definition.fqn.clone(),
             range: (
                 definition.range.byte_offset.0 as u64,
                 definition.range.byte_offset.1 as u64,
@@ -158,7 +152,7 @@ impl JavaFile {
         // Ensure the parent scope is indexed.
         self.index_scope(definition.fqn.clone(), false);
         if let Some(scope) = self.get_enclosing_scope_mut(definition.fqn.clone()) {
-            scope.add_binding(definition.name.clone(), Box::new(binding));
+            scope.add_binding(definition.name.clone(), binding);
         }
     }
 

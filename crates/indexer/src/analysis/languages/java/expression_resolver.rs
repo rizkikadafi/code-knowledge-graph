@@ -207,7 +207,7 @@ impl ExpressionResolver {
 
     fn resolve_method_in_class_hierarchy(
         &self,
-        class: &Box<JavaClass>,
+        class: &JavaClass,
         member: &str,
         file: &JavaFile,
         file_path: &str,
@@ -314,7 +314,7 @@ impl ExpressionResolver {
 
     fn resolve_field_in_class_hierarchy(
         &self,
-        class: &Box<JavaClass>,
+        class: &JavaClass,
         member: &str,
         file: &JavaFile,
         file_path: &str,
