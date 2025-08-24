@@ -12,9 +12,7 @@ pub static DIRECTORY_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTable {
         ColumnDefinition::new("repository_name"),
         ColumnDefinition::new("name"),
     ],
-    primary_key: "id".to_string(),
-    import_success_message: "Successfully imported DirectoryNode".to_string(),
-    import_error_message: "Failed to import DirectoryNode".to_string(),
+    primary_key: "id",
 });
 
 // File nodes
@@ -30,9 +28,7 @@ pub static FILE_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTable {
         ColumnDefinition::new("extension"),
         ColumnDefinition::new("name"),
     ],
-    primary_key: "id".to_string(),
-    import_success_message: "Successfully imported FileNode".to_string(),
-    import_error_message: "Failed to import FileNode".to_string(),
+    primary_key: "id",
 });
 
 // Definition nodes
@@ -53,9 +49,7 @@ pub static DEFINITION_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTable {
         ColumnDefinition::new("end_col").int32(),
         ColumnDefinition::new("total_locations").int32(),
     ],
-    primary_key: "id".to_string(),
-    import_success_message: "Successfully imported DefinitionNode".to_string(),
-    import_error_message: "Failed to import DefinitionNode".to_string(),
+    primary_key: "id",
 });
 
 // Imported symbol nodes
@@ -76,9 +70,7 @@ pub static IMPORTED_SYMBOL_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTab
         ColumnDefinition::new("start_col").int32(),
         ColumnDefinition::new("end_col").int32(),
     ],
-    primary_key: "id".to_string(),
-    import_success_message: "Successfully imported ImportedSymbolNode".to_string(),
-    import_error_message: "Failed to import ImportedSymbolNode".to_string(),
+    primary_key: "id",
 });
 
 // Node tables
@@ -99,12 +91,9 @@ pub static DIRECTORY_RELATIONSHIPS: LazyLock<RelationshipTable> =
         parquet_filename: "directory_to_directory_relationships.parquet",
         columns: vec![ColumnDefinition::new("type").uint8()],
         from_to_pairs: Some(vec![
-            ("DirectoryNode", "DirectoryNode"),
-            ("DirectoryNode", "FileNode"),
+            (DIRECTORY_TABLE.name, DIRECTORY_TABLE.name),
+            (DIRECTORY_TABLE.name, FILE_TABLE.name),
         ]),
-        import_success_message: "Successfully imported directory-to-directory relationships"
-            .to_string(),
-        import_error_message: "Failed to import directory-to-directory relationships".to_string(),
     });
 
 // File relationships (FILE_DEFINES + FILE_IMPORTS)
@@ -114,11 +103,9 @@ pub static FILE_RELATIONSHIPS: LazyLock<RelationshipTable> = LazyLock::new(|| Re
     parquet_filename: "directory_to_file_relationships.parquet",
     columns: vec![ColumnDefinition::new("type").uint8()],
     from_to_pairs: Some(vec![
-        ("FileNode", "DefinitionNode"),
-        ("FileNode", "ImportedSymbolNode"),
+        (FILE_TABLE.name, DEFINITION_TABLE.name),
+        (FILE_TABLE.name, IMPORTED_SYMBOL_TABLE.name),
     ]),
-    import_success_message: "Successfully imported file relationships".to_string(),
-    import_error_message: "Failed to import file relationships".to_string(),
 });
 
 // Definition relationships (DEFINES_IMPORTED_SYMBOL, all MODULE_TO_*, CLASS_TO_*, METHOD_*)
@@ -129,11 +116,9 @@ pub static DEFINITION_RELATIONSHIPS: LazyLock<RelationshipTable> =
         parquet_filename: "definition_relationships.parquet",
         columns: vec![ColumnDefinition::new("type").uint8()],
         from_to_pairs: Some(vec![
-            ("DefinitionNode", "DefinitionNode"),
-            ("DefinitionNode", "ImportedSymbolNode"),
+            (DEFINITION_TABLE.name, DEFINITION_TABLE.name),
+            (DEFINITION_TABLE.name, IMPORTED_SYMBOL_TABLE.name),
         ]),
-        import_success_message: "Successfully imported definition relationships".to_string(),
-        import_error_message: "Failed to import definition relationships".to_string(),
     });
 
 // TODO: Automatically derive this from the RelationshipTable struct, e.g enumerate the from_to_pairs

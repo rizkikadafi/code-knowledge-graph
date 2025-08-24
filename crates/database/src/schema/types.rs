@@ -4,9 +4,7 @@ pub struct NodeTable {
     pub name: &'static str,
     pub parquet_filename: &'static str,
     pub columns: Vec<ColumnDefinition>,
-    pub primary_key: String,
-    pub import_success_message: String,
-    pub import_error_message: String,
+    pub primary_key: &'static str,
 }
 
 // TODO: We're gonna use macros to generate code for querying nodes
@@ -21,8 +19,6 @@ pub struct RelationshipTable {
     pub parquet_filename: &'static str,
     pub columns: Vec<ColumnDefinition>,
     pub from_to_pairs: Option<Vec<(&'static str, &'static str)>>,
-    pub import_success_message: String,
-    pub import_error_message: String,
 }
 
 // TODO: Same thing for the relationship table
