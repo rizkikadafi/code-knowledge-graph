@@ -18,6 +18,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+use database::schema::init::NODE_TABLES;
+
 /// Writer service for creating Parquet files from graph data
 pub struct WriterService {
     output_directory: PathBuf,
@@ -312,13 +314,8 @@ impl WriterService {
         );
 
         // Define Arrow schema for DirectoryNode with ID
-        let schema = Arc::new(Schema::new(vec![
-            Field::new("id", DataType::UInt32, false),
-            Field::new("path", DataType::Utf8, false),
-            Field::new("absolute_path", DataType::Utf8, false),
-            Field::new("repository_name", DataType::Utf8, false),
-            Field::new("name", DataType::Utf8, false),
-        ]));
+        let directory_node_table = &NODE_TABLES[0];
+        let schema = directory_node_table.to_arrow_schema();
 
         // Convert data to Arrow arrays
         let id_array = UInt32Array::from(
@@ -397,15 +394,8 @@ impl WriterService {
         );
 
         // Define Arrow schema for FileNode with ID
-        let schema = Arc::new(Schema::new(vec![
-            Field::new("id", DataType::UInt32, false),
-            Field::new("path", DataType::Utf8, false),
-            Field::new("absolute_path", DataType::Utf8, false),
-            Field::new("language", DataType::Utf8, false),
-            Field::new("repository_name", DataType::Utf8, false),
-            Field::new("extension", DataType::Utf8, false),
-            Field::new("name", DataType::Utf8, false),
-        ]));
+        let file_node_table = &NODE_TABLES[1];
+        let schema = file_node_table.to_arrow_schema();
 
         // Convert data to Arrow arrays
         let id_array = UInt32Array::from(
@@ -535,20 +525,8 @@ impl WriterService {
         log::info!("Created {total_records} definition records (one per unique FQN)");
 
         // Define Arrow schema matching the database schema with ID
-        let schema = Arc::new(Schema::new(vec![
-            Field::new("id", DataType::UInt32, false),
-            Field::new("fqn", DataType::Utf8, false),
-            Field::new("name", DataType::Utf8, false),
-            Field::new("definition_type", DataType::Utf8, false),
-            Field::new("primary_file_path", DataType::Utf8, false),
-            Field::new("primary_start_byte", DataType::Int64, false),
-            Field::new("primary_end_byte", DataType::Int64, false),
-            Field::new("start_line", DataType::Int32, false),
-            Field::new("end_line", DataType::Int32, false),
-            Field::new("start_col", DataType::Int32, false),
-            Field::new("end_col", DataType::Int32, false),
-            Field::new("total_locations", DataType::Int32, false),
-        ]));
+        let definition_node_table = &NODE_TABLES[2];
+        let schema = definition_node_table.to_arrow_schema();
 
         // Convert data to Arrow arrays
         let id_array = UInt32Array::from(id_values);
@@ -654,20 +632,8 @@ impl WriterService {
         log::info!("Created {total_records} imported symbol records");
 
         // Define Arrow schema matching the database schema with ID
-        let schema = Arc::new(Schema::new(vec![
-            Field::new("id", DataType::UInt32, false),
-            Field::new("import_type", DataType::Utf8, false),
-            Field::new("import_path", DataType::Utf8, false),
-            Field::new("name", DataType::Utf8, true),
-            Field::new("alias", DataType::Utf8, true),
-            Field::new("file_path", DataType::Utf8, false),
-            Field::new("start_byte", DataType::Int64, false),
-            Field::new("end_byte", DataType::Int64, false),
-            Field::new("start_line", DataType::Int32, false),
-            Field::new("end_line", DataType::Int32, false),
-            Field::new("start_col", DataType::Int32, false),
-            Field::new("end_col", DataType::Int32, false),
-        ]));
+        let imported_symbol_node_table = &NODE_TABLES[3];
+        let schema = imported_symbol_node_table.to_arrow_schema();
 
         // Convert data to Arrow arrays
         let id_array = UInt32Array::from(id_values);
@@ -730,6 +696,7 @@ impl WriterService {
             file_path.display()
         );
 
+        // TODO: For now, this schema will be hardcoded
         // Define Arrow schema for consolidated relationships
         let schema = Arc::new(Schema::new(vec![
             Field::new("source_id", DataType::UInt32, false),
