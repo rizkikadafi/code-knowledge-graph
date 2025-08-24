@@ -3,8 +3,8 @@ use std::sync::LazyLock;
 
 // Directory nodes
 pub static DIRECTORY_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTable {
-    name: "DirectoryNode".to_string(),
-    parquet_filename: "directories.parquet".to_string(),
+    name: "DirectoryNode",
+    parquet_filename: "directories.parquet",
     columns: vec![
         ColumnDefinition::new("id").uint32().primary_key(),
         ColumnDefinition::new("path"),
@@ -19,8 +19,8 @@ pub static DIRECTORY_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTable {
 
 // File nodes
 pub static FILE_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTable {
-    name: "FileNode".to_string(),
-    parquet_filename: "files.parquet".to_string(),
+    name: "FileNode",
+    parquet_filename: "files.parquet",
     columns: vec![
         ColumnDefinition::new("id").uint32().primary_key(),
         ColumnDefinition::new("path"),
@@ -37,8 +37,8 @@ pub static FILE_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTable {
 
 // Definition nodes
 pub static DEFINITION_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTable {
-    name: "DefinitionNode".to_string(),
-    parquet_filename: "definitions.parquet".to_string(),
+    name: "DefinitionNode",
+    parquet_filename: "definitions.parquet",
     columns: vec![
         ColumnDefinition::new("id").uint32().primary_key(),
         ColumnDefinition::new("fqn"),
@@ -60,8 +60,8 @@ pub static DEFINITION_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTable {
 
 // Imported symbol nodes
 pub static IMPORTED_SYMBOL_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTable {
-    name: "ImportedSymbolNode".to_string(),
-    parquet_filename: "imported_symbols.parquet".to_string(),
+    name: "ImportedSymbolNode",
+    parquet_filename: "imported_symbols.parquet",
     columns: vec![
         ColumnDefinition::new("id").uint32().primary_key(),
         ColumnDefinition::new("import_type").uint8(),
@@ -95,50 +95,42 @@ pub static NODE_TABLES: LazyLock<Vec<NodeTable>> = LazyLock::new(|| {
 // Note: Kuzu automatically handles FROM-TO connections, we only need custom properties
 pub static DIRECTORY_RELATIONSHIPS: LazyLock<RelationshipTable> =
     LazyLock::new(|| RelationshipTable {
-        name: "DIRECTORY_RELATIONSHIPS".to_string(),
-        parquet_filename: "directory_to_directory_relationships.parquet".to_string(),
-        from_table: None,
-        to_table: None, // Polymorphic: can be DirectoryNode or FileNode
+        name: "DIRECTORY_RELATIONSHIPS",
+        parquet_filename: "directory_to_directory_relationships.parquet",
         columns: vec![ColumnDefinition::new("type").uint8()],
         from_to_pairs: Some(vec![
-            ("DirectoryNode".to_string(), "DirectoryNode".to_string()),
-            ("DirectoryNode".to_string(), "FileNode".to_string()),
+            ("DirectoryNode", "DirectoryNode"),
+            ("DirectoryNode", "FileNode"),
         ]),
-        import_success_message: "Successfully imported directory-to-directory relationships".to_string(),
+        import_success_message: "Successfully imported directory-to-directory relationships"
+            .to_string(),
         import_error_message: "Failed to import directory-to-directory relationships".to_string(),
     });
 
 // File relationships (FILE_DEFINES + FILE_IMPORTS)
 // Note: Kuzu automatically handles FROM-TO connections, we only need custom properties
 pub static FILE_RELATIONSHIPS: LazyLock<RelationshipTable> = LazyLock::new(|| RelationshipTable {
-    name: "FILE_RELATIONSHIPS".to_string(),
-    parquet_filename: "directory_to_file_relationships.parquet".to_string(),
-    from_table: None,
-    to_table: None, // Polymorphic: can be a DefinitionNode or ImportedSymbolNode
+    name: "FILE_RELATIONSHIPS",
+    parquet_filename: "directory_to_file_relationships.parquet",
     columns: vec![ColumnDefinition::new("type").uint8()],
     from_to_pairs: Some(vec![
-        ("FileNode".to_string(), "DefinitionNode".to_string()),
-        ("FileNode".to_string(), "ImportedSymbolNode".to_string()),
+        ("FileNode", "DefinitionNode"),
+        ("FileNode", "ImportedSymbolNode"),
     ]),
-    import_success_message: "Successfully imported file-to-file relationships".to_string(),
-    import_error_message: "Failed to import file-to-file relationships".to_string(),
+    import_success_message: "Successfully imported file relationships".to_string(),
+    import_error_message: "Failed to import file relationships".to_string(),
 });
 
 // Definition relationships (DEFINES_IMPORTED_SYMBOL, all MODULE_TO_*, CLASS_TO_*, METHOD_*)
 // Note: Kuzu automatically handles FROM-TO connections, we only need custom properties
 pub static DEFINITION_RELATIONSHIPS: LazyLock<RelationshipTable> =
     LazyLock::new(|| RelationshipTable {
-        name: "DEFINITION_RELATIONSHIPS".to_string(),
-        parquet_filename: "definition_relationships.parquet".to_string(),
-        from_table: None,
-        to_table: None, // Polymorphic: can be a DefinitionNode or ImportedSymbolNode
+        name: "DEFINITION_RELATIONSHIPS",
+        parquet_filename: "definition_relationships.parquet",
         columns: vec![ColumnDefinition::new("type").uint8()],
         from_to_pairs: Some(vec![
-            ("DefinitionNode".to_string(), "DefinitionNode".to_string()),
-            (
-                "DefinitionNode".to_string(),
-                "ImportedSymbolNode".to_string(),
-            ),
+            ("DefinitionNode", "DefinitionNode"),
+            ("DefinitionNode", "ImportedSymbolNode"),
         ]),
         import_success_message: "Successfully imported definition relationships".to_string(),
         import_error_message: "Failed to import definition relationships".to_string(),

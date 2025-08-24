@@ -39,17 +39,17 @@ impl QueryBuilder {
     // DATA INGESTION
     pub fn create_node_table(&self, table: &NodeTable) -> QueryGeneratorResult {
         let columns_str = table
-        .columns
-        .iter()
-        .map(|col| {
-            let mut col_def = format!("{} {}", col.name, col.data_type);
-            if col.is_primary_key {
-                col_def.push_str(" PRIMARY KEY");
-            }
-            col_def
-        })
-        .collect::<Vec<_>>()
-        .join(", ");
+            .columns
+            .iter()
+            .map(|col| {
+                let mut col_def = format!("{} {}", col.name, col.data_type);
+                if col.is_primary_key {
+                    col_def.push_str(" PRIMARY KEY");
+                }
+                col_def
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
 
         let query = format!(
             "CREATE NODE TABLE IF NOT EXISTS {} ({})",
@@ -70,9 +70,6 @@ impl QueryBuilder {
                 .collect::<Vec<_>>()
                 .join(", ");
             query.push_str(&from_to_clauses);
-        } else if let (Some(from), Some(to)) = (&table.from_table, &table.to_table) {
-            // Use single FROM-TO for backward compatibility
-            query.push_str(&format!("FROM {from} TO {to}"));
         } else {
             return (QueryNoop::Yes, String::new());
         }

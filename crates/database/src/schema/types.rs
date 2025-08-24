@@ -1,8 +1,8 @@
 /// Represents a Kuzu node table definition
 #[derive(Debug, Clone)]
 pub struct NodeTable {
-    pub name: String,
-    pub parquet_filename: String,
+    pub name: &'static str,
+    pub parquet_filename: &'static str,
     pub columns: Vec<ColumnDefinition>,
     pub primary_key: String,
     pub import_success_message: String,
@@ -17,12 +17,10 @@ pub struct NodeTable {
 /// Represents a Kuzu relationship table definition
 #[derive(Debug, Clone)]
 pub struct RelationshipTable {
-    pub name: String,
-    pub parquet_filename: String,
-    pub from_table: Option<String>,
-    pub to_table: Option<String>,
+    pub name: &'static str,
+    pub parquet_filename: &'static str,
     pub columns: Vec<ColumnDefinition>,
-    pub from_to_pairs: Option<Vec<(String, String)>>,
+    pub from_to_pairs: Option<Vec<(&'static str, &'static str)>>,
     pub import_success_message: String,
     pub import_error_message: String,
 }
@@ -96,28 +94,22 @@ pub enum KuzuDataType {
     Int64Array,
 }
 
-impl KuzuDataType {
-    pub fn to_string(&self) -> String {
-        match self {
-            KuzuDataType::String => "STRING".to_string(),
-            KuzuDataType::Int32 => "INT32".to_string(),
-            KuzuDataType::Int64 => "INT64".to_string(),
-            KuzuDataType::UInt32 => "UINT32".to_string(),
-            KuzuDataType::UInt8 => "UINT8".to_string(),
-            KuzuDataType::Float => "FLOAT".to_string(),
-            KuzuDataType::Double => "DOUBLE".to_string(),
-            KuzuDataType::Boolean => "BOOLEAN".to_string(),
-            KuzuDataType::Date => "DATE".to_string(),
-            KuzuDataType::Timestamp => "TIMESTAMP".to_string(),
-            KuzuDataType::StringArray => "STRING[]".to_string(),
-            KuzuDataType::Int64Array => "INT64[]".to_string(),
-        }
-    }
-}
-
 impl std::fmt::Display for KuzuDataType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.to_string())
+        match self {
+            KuzuDataType::String => write!(f, "STRING"),
+            KuzuDataType::Int32 => write!(f, "INT32"),
+            KuzuDataType::Int64 => write!(f, "INT64"),
+            KuzuDataType::UInt32 => write!(f, "UINT32"),
+            KuzuDataType::UInt8 => write!(f, "UINT8"),
+            KuzuDataType::Float => write!(f, "FLOAT"),
+            KuzuDataType::Double => write!(f, "DOUBLE"),
+            KuzuDataType::Boolean => write!(f, "BOOLEAN"),
+            KuzuDataType::Date => write!(f, "DATE"),
+            KuzuDataType::Timestamp => write!(f, "TIMESTAMP"),
+            KuzuDataType::StringArray => write!(f, "STRING[]"),
+            KuzuDataType::Int64Array => write!(f, "INT64[]"),
+        }
     }
 }
 

@@ -1,9 +1,9 @@
 use crate::kuzu::connection::KuzuConnection;
 use crate::kuzu::types::DatabaseError;
+use crate::kuzu::types::QueryNoop;
+use crate::querying::query_builder::QueryBuilder;
 use crate::schema::init::{NODE_TABLES, RELATIONSHIP_TABLES};
 use crate::schema::types::{NodeTable, RelationshipTable, SchemaStats};
-use crate::querying::query_builder::QueryBuilder;
-use crate::kuzu::types::QueryNoop;
 use kuzu::Database;
 use tracing::{info, warn};
 
@@ -15,7 +15,10 @@ pub struct SchemaManager<'a> {
 
 impl<'a> SchemaManager<'a> {
     pub fn new(database: &'a Database) -> Self {
-        Self { database, query_builder: QueryBuilder::new() }
+        Self {
+            database,
+            query_builder: QueryBuilder::new(),
+        }
     }
 
     fn get_connection(&self) -> KuzuConnection<'_> {
@@ -29,12 +32,12 @@ impl<'a> SchemaManager<'a> {
     fn schema_exists(&self) -> Result<bool, DatabaseError> {
         let connection = self.get_connection();
         for table in NODE_TABLES.iter() {
-            if !connection.table_exists(&table.name)? {
+            if !connection.table_exists(table.name)? {
                 return Ok(false);
             }
         }
         for table in RELATIONSHIP_TABLES.iter() {
-            if !connection.table_exists(&table.name)? {
+            if !connection.table_exists(table.name)? {
                 return Ok(false);
             }
         }
@@ -84,9 +87,9 @@ impl<'a> SchemaManager<'a> {
         transaction_conn: &KuzuConnection,
         table: &RelationshipTable,
     ) -> Result<(), DatabaseError> {
-        if table.from_to_pairs.is_none() && table.from_table.is_none() && table.to_table.is_none() {
+        if table.from_to_pairs.is_none() || table.from_to_pairs.as_ref().unwrap().is_empty() {
             return Err(DatabaseError::InitializationFailed(format!(
-                "RelationshipTable {} must have either from_to_pairs or both from_table and to_table specified",
+                "RelationshipTable {} must have from_to_pairs specified",
                 table.name
             )));
         }
@@ -168,11 +171,11 @@ impl<'a> SchemaManager<'a> {
         parquet_dir: &str,
     ) -> Result<(), DatabaseError> {
         for table in NODE_TABLES.iter() {
-            let file_path = std::path::Path::new(parquet_dir).join(&table.parquet_filename);
+            let file_path = std::path::Path::new(parquet_dir).join(table.parquet_filename);
             if file_path.exists() {
                 info!("Importing {} from {}", table.name, file_path.display());
                 transaction_conn
-                    .copy_nodes_from_parquet(&table.name, file_path.to_str().unwrap())?;
+                    .copy_nodes_from_parquet(table.name, file_path.to_str().unwrap())?;
             } else {
                 warn!(
                     "Parquet file not found: {}, skipping import",
