@@ -175,17 +175,16 @@ async fn test_java_reference_resolution_main() {
         "Main.main should call Application.run through super"
     );
 
-    // TODO: FIX static method resolution
     // Main.main -> Outer.make
-    // let callers_to_outer_make = node_database_service
-    //     .find_calls_to_method("com.example.util.Outer.make")
-    //     .unwrap_or_default();
-    // assert!(
-    //     callers_to_outer_make
-    //         .iter()
-    //         .any(|c| c.ends_with("com.example.app.Main.main")),
-    //     "Main.main should call Outer.make via direct import resolution"
-    // );
+    let callers_to_outer_make = node_database_service
+        .find_calls_to_method("com.example.util.Outer.make")
+        .unwrap_or_default();
+    assert!(
+        callers_to_outer_make
+            .iter()
+            .any(|c| c.ends_with("com.example.app.Main.main")),
+        "Main.main should call Outer.make via direct import resolution"
+    );
 
     // Main.main -> Outer.outerMethod
     let callers_to_outer_outer_method = node_database_service
@@ -220,15 +219,14 @@ async fn test_java_reference_resolution_main() {
         "Main.main should call Outer.Inner.innerMethod"
     );
 
-    // TODO: FIX static method resolution
     // Main.main -> Outer.Inner.innerStatic
-    // let callers_to_inner_inner_static = node_database_service
-    //     .find_calls_to_method("com.example.util.Outer.Inner.innerStatic")
-    //     .unwrap_or_default();
-    // assert!(
-    //     callers_to_inner_inner_static
-    //         .iter()
-    //         .any(|c| c.ends_with("com.example.app.Main.main")),
-    //     "Main.main should call Outer.Inner.innerStatic"
-    // );
+    let callers_to_inner_inner_static = node_database_service
+        .find_calls_to_method("com.example.util.Outer.Inner.innerStatic")
+        .unwrap_or_default();
+    assert!(
+        callers_to_inner_inner_static
+            .iter()
+            .any(|c| c.ends_with("com.example.app.Main.main")),
+        "Main.main should call Outer.Inner.innerStatic"
+    );
 }

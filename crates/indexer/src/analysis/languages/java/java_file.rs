@@ -32,11 +32,10 @@ pub(crate) struct JavaClass {
 }
 
 pub(crate) struct JavaFile {
-    // Package name
     pub package_name: String,
-    // Imported symbol -> Import path
+    /// Imported symbol -> Import path (e.g. "Outer" -> "com.example.util.Outer")
     pub imported_symbols: FxHashMap<String, String>,
-    // Imported packages
+    /// Imported packages (e.g. "com.example.util.*")
     pub wildward_imports: FxHashSet<String>,
     /// Class name -> Class
     pub classes: FxHashMap<String, Box<JavaClass>>,

@@ -115,7 +115,7 @@ impl ExpressionResolver {
     ) -> Option<Resolution> {
         match expression {
             JavaExpression::Identifier { name } => {
-                self.resolve_identifier_type(file_path, range, name)
+                self.resolve_identifier_expression(file_path, range, name)
             }
             JavaExpression::FieldAccess { target, member } => {
                 let target = self.resolve_expression(file_path, range, target, resolved_calls);
@@ -290,6 +290,13 @@ impl ExpressionResolver {
         let relative_path = self.declaration_files.get(target.fqn.as_str())?;
         let file = self.files.get(relative_path)?;
 
+        if let Some(class) = file.classes.get(member) {
+            return Some(Resolution {
+                name: class.name.clone(),
+                fqn: java_fqn_to_string(&class.fqn),
+            });
+        }
+
         let class = file.classes.get(target.name.as_str())?;
         self.resolve_field_in_class_hierarchy(class, member, file, relative_path)
     }
@@ -343,6 +350,61 @@ impl ExpressionResolver {
         }
 
         None
+    }
+
+    pub fn resolve_identifier_expression(
+        &self,
+        file_path: &str,
+        range: (u64, u64),
+        name: &str,
+    ) -> Option<Resolution> {
+        let file = self.files.get(file_path).unwrap();
+
+        // Quickly look up if the identifier is a class name the imported symbols
+        if let Some(import_path) = file.imported_symbols.get(name) {
+            let imported_file_path = self.declaration_files.get(import_path).unwrap();
+            let imported_file = self.files.get(imported_file_path).unwrap();
+            if let Some(class) = imported_file.classes.get(name) {
+                return Some(Resolution {
+                    name: class.name.clone(),
+                    fqn: java_fqn_to_string(&class.fqn),
+                });
+            }
+        }
+
+        // Quickly look up the file wildward imports
+        for import_path in file.wildward_imports.iter() {
+            if let Some(imported_file) = self
+                .package_class_index
+                .get(import_path)
+                .and_then(|map| map.get(name))
+            {
+                let imported_file = self.files.get(imported_file).unwrap();
+                if let Some(class) = imported_file.classes.get(name) {
+                    return Some(Resolution {
+                        name: class.name.clone(),
+                        fqn: java_fqn_to_string(&class.fqn),
+                    });
+                }
+            }
+        }
+
+        // Quickly check the class index to validate if the identifier is a class name
+        if let Some(class_file_path) = self
+            .package_class_index
+            .get(&file.package_name)
+            .and_then(|map| map.get(name))
+        {
+            let class_file = self.files.get(class_file_path).unwrap();
+            if let Some(class) = class_file.classes.get(name) {
+                return Some(Resolution {
+                    name: class.name.clone(),
+                    fqn: java_fqn_to_string(&class.fqn),
+                });
+            }
+        }
+
+        self.resolve_identifier_type(file_path, range, name)
     }
 
     pub fn resolve_identifier_type(
