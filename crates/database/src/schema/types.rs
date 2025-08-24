@@ -1,3 +1,10 @@
+use arrow::{
+    array::{Int32Array, Int64Array, StringArray, UInt8Array, UInt32Array},
+    datatypes::{DataType, Field, Schema},
+    record_batch::RecordBatch,
+};
+use std::sync::Arc;
+
 /// Represents a Kuzu node table definition
 #[derive(Debug, Clone)]
 pub struct NodeTable {
@@ -5,6 +12,19 @@ pub struct NodeTable {
     pub parquet_filename: &'static str,
     pub columns: Vec<ColumnDefinition>,
     pub primary_key: &'static str,
+}
+
+impl NodeTable {
+    pub fn to_arrow_schema(&self) -> Arc<Schema> {
+        let nullable = false;
+        let fields: Vec<Field> = self
+            .columns
+            .iter()
+            .map(|col| Field::new(&col.name, col.data_type.clone().into(), nullable))
+            .collect();
+        let schema = Schema::new(fields);
+        Arc::new(schema)
+    }
 }
 
 // TODO: We're gonna use macros to generate code for querying nodes
@@ -16,7 +36,6 @@ pub struct NodeTable {
 #[derive(Debug, Clone)]
 pub struct RelationshipTable {
     pub name: &'static str,
-    pub parquet_filename: &'static str,
     pub columns: Vec<ColumnDefinition>,
     pub from_to_pairs: Option<Vec<(&'static str, &'static str)>>,
 }
@@ -88,6 +107,23 @@ pub enum KuzuDataType {
     Timestamp,
     StringArray,
     Int64Array,
+}
+
+impl From<KuzuDataType> for DataType {
+    fn from(data_type: KuzuDataType) -> Self {
+        match data_type {
+            KuzuDataType::String => DataType::Utf8,
+            KuzuDataType::Int32 => DataType::Int32,
+            KuzuDataType::Int64 => DataType::Int64,
+            KuzuDataType::UInt32 => DataType::UInt32,
+            KuzuDataType::UInt8 => DataType::UInt8,
+            KuzuDataType::Float => DataType::Float32,
+            KuzuDataType::Double => DataType::Float64,
+            KuzuDataType::Boolean => DataType::Boolean,
+            KuzuDataType::Date => DataType::Date32,
+            _ => panic!("Unsupported data type: {}", data_type),
+        }
+    }
 }
 
 impl std::fmt::Display for KuzuDataType {

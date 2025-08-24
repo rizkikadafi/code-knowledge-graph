@@ -88,7 +88,6 @@ pub static NODE_TABLES: LazyLock<Vec<NodeTable>> = LazyLock::new(|| {
 pub static DIRECTORY_RELATIONSHIPS: LazyLock<RelationshipTable> =
     LazyLock::new(|| RelationshipTable {
         name: "DIRECTORY_RELATIONSHIPS",
-        parquet_filename: "directory_to_directory_relationships.parquet",
         columns: vec![ColumnDefinition::new("type").uint8()],
         from_to_pairs: Some(vec![
             (DIRECTORY_TABLE.name, DIRECTORY_TABLE.name),
@@ -100,7 +99,6 @@ pub static DIRECTORY_RELATIONSHIPS: LazyLock<RelationshipTable> =
 // Note: Kuzu automatically handles FROM-TO connections, we only need custom properties
 pub static FILE_RELATIONSHIPS: LazyLock<RelationshipTable> = LazyLock::new(|| RelationshipTable {
     name: "FILE_RELATIONSHIPS",
-    parquet_filename: "directory_to_file_relationships.parquet",
     columns: vec![ColumnDefinition::new("type").uint8()],
     from_to_pairs: Some(vec![
         (FILE_TABLE.name, DEFINITION_TABLE.name),
@@ -113,7 +111,6 @@ pub static FILE_RELATIONSHIPS: LazyLock<RelationshipTable> = LazyLock::new(|| Re
 pub static DEFINITION_RELATIONSHIPS: LazyLock<RelationshipTable> =
     LazyLock::new(|| RelationshipTable {
         name: "DEFINITION_RELATIONSHIPS",
-        parquet_filename: "definition_relationships.parquet",
         columns: vec![ColumnDefinition::new("type").uint8()],
         from_to_pairs: Some(vec![
             (DEFINITION_TABLE.name, DEFINITION_TABLE.name),

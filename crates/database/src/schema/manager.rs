@@ -193,6 +193,12 @@ impl<'a> SchemaManager<'a> {
         transaction_conn: &KuzuConnection,
         parquet_dir: &str,
     ) -> Result<(), DatabaseError> {
+        //         Ok(_) => info!(
+        //             "Successfully imported FILE_RELATIONSHIPS (FileNode -> ImportedSymbolNode)"
+        //         ),
+
+        // for table in RELATIONSHIP_TABLES.iter() {
+
         // Import directory-to-directory relationships
         let dir_to_dir_file =
             std::path::Path::new(parquet_dir).join("directory_to_directory_relationships.parquet");
