@@ -16,7 +16,7 @@ fn init_java_references_repository() -> LocalGitRepository {
         .unwrap()
         .parent()
         .unwrap()
-        .join("fixtures/java-references");
+        .join("fixtures/java");
     local_repo.copy_dir(&fixtures_path);
     local_repo
         .add_all()
@@ -96,6 +96,17 @@ async fn test_java_reference_resolution_main() {
         .get_or_create_database(&setup.database_path, None)
         .expect("Failed to create database");
     let node_database_service = NodeDatabaseService::new(&database_instance);
+
+    // Main.main -> Traceable
+    let callers_to_traceable = node_database_service
+        .find_calls_to_method("com.example.app.Traceable")
+        .unwrap_or_default();
+    assert!(
+        callers_to_traceable
+            .iter()
+            .any(|c| c.ends_with("com.example.app.Main.main")),
+        "Main.main should have a Traceable annotation"
+    );
 
     // Main.main -> new Foo()
     let callers_to_foo = node_database_service
