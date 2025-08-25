@@ -118,27 +118,6 @@ pub static DEFINITION_RELATIONSHIPS: LazyLock<RelationshipTable> =
         ]),
     });
 
-// TODO: Automatically derive this from the RelationshipTable struct, e.g enumerate the from_to_pairs
-// // Import file-to-imported-symbol relationships
-// let file_to_imported_symbol_file =
-//     std::path::Path::new(parquet_dir).join("file_to_imported_symbol_relationships.parquet");
-// if file_to_imported_symbol_file.exists() {
-//     match transaction_conn.copy_relationships_from_parquet(
-//         "FILE_RELATIONSHIPS",
-//         file_to_imported_symbol_file.to_str().unwrap(),
-//         Some("FileNode"),
-//         Some("ImportedSymbolNode"),
-//     ) {
-//         Ok(_) => info!(
-//             "Successfully imported FILE_RELATIONSHIPS (FileNode -> ImportedSymbolNode)"
-//         ),
-//         Err(e) => warn!(
-//             "Failed to import FileNode->ImportedSymbolNode relationships: {}",
-//             e
-//         ),
-//     }
-// }
-
 pub static RELATIONSHIP_TABLES: LazyLock<Vec<RelationshipTable>> = LazyLock::new(|| {
     vec![
         DIRECTORY_RELATIONSHIPS.clone(),
@@ -146,3 +125,24 @@ pub static RELATIONSHIP_TABLES: LazyLock<Vec<RelationshipTable>> = LazyLock::new
         DEFINITION_RELATIONSHIPS.clone(),
     ]
 });
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_schema_stats() {
+        println!(
+            "{:?}",
+            DIRECTORY_RELATIONSHIPS.get_parquet_filenames_from_pairs()
+        );
+        println!(
+            "{:?}",
+            FILE_RELATIONSHIPS.get_parquet_filenames_from_pairs()
+        );
+        println!(
+            "{:?}",
+            DEFINITION_RELATIONSHIPS.get_parquet_filenames_from_pairs()
+        );
+    }
+}

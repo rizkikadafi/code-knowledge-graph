@@ -13,6 +13,8 @@ use parser_core::{
     utils::{Position, Range},
 };
 
+use database::schema::init::{NODE_TABLES, RELATIONSHIP_TABLES};
+use database::schema::types::NodeTable;
 use serde::{Deserialize, Serialize};
 
 /// Structured graph data ready for writing to Parquet files
@@ -49,6 +51,12 @@ pub struct DirectoryNode {
     pub repository_name: String,
     /// Directory name (last component of path)
     pub name: String,
+}
+
+impl DirectoryNode {
+    pub fn get_table(&self) -> &NodeTable {
+        &NODE_TABLES[0]
+    }
 }
 
 /// Implementation of NodeFieldAccess for DirectoryNode
@@ -89,6 +97,12 @@ pub struct FileNode {
     pub extension: String,
     /// File name (last component of path)
     pub name: String,
+}
+
+impl FileNode {
+    pub fn get_table(&self) -> &NodeTable {
+        &NODE_TABLES[1]
+    }
 }
 
 /// Implementation of NodeFieldAccess for FileNode
@@ -196,6 +210,12 @@ pub struct DefinitionNode {
     pub definition_type: DefinitionType,
     /// File location of the definition
     pub location: DefinitionLocation,
+}
+
+impl DefinitionNode {
+    pub fn get_table(&self) -> &NodeTable {
+        &NODE_TABLES[2]
+    }
 }
 
 impl DefinitionNode {
@@ -309,6 +329,12 @@ pub struct ImportedSymbolNode {
     pub identifier: Option<ImportIdentifier>,
     /// Location of the enclosing import statement
     pub location: ImportedSymbolLocation,
+}
+
+impl ImportedSymbolNode {
+    pub fn get_table(&self) -> &NodeTable {
+        &NODE_TABLES[3]
+    }
 }
 
 impl ImportedSymbolNode {

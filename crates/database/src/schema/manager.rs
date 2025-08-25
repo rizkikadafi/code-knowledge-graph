@@ -193,133 +193,30 @@ impl<'a> SchemaManager<'a> {
         transaction_conn: &KuzuConnection,
         parquet_dir: &str,
     ) -> Result<(), DatabaseError> {
-        //         Ok(_) => info!(
-        //             "Successfully imported FILE_RELATIONSHIPS (FileNode -> ImportedSymbolNode)"
-        //         ),
-
-        // for table in RELATIONSHIP_TABLES.iter() {
-
-        // Import directory-to-directory relationships
-        let dir_to_dir_file =
-            std::path::Path::new(parquet_dir).join("directory_to_directory_relationships.parquet");
-        if dir_to_dir_file.exists() {
-            match transaction_conn.copy_relationships_from_parquet(
-                "DIRECTORY_RELATIONSHIPS",
-                dir_to_dir_file.to_str().unwrap(),
-                Some("DirectoryNode"),
-                Some("DirectoryNode"),
-            ) {
-                Ok(_) => info!(
-                    "Successfully imported DIRECTORY_RELATIONSHIPS (DirectoryNode -> DirectoryNode)"
-                ),
-                Err(e) => warn!(
-                    "Failed to import DirectoryNode->DirectoryNode relationships: {}",
-                    e
-                ),
-            }
-        }
-
-        // Import directory-to-file relationships
-        let dir_to_file_file =
-            std::path::Path::new(parquet_dir).join("directory_to_file_relationships.parquet");
-        if dir_to_file_file.exists() {
-            match transaction_conn.copy_relationships_from_parquet(
-                "DIRECTORY_RELATIONSHIPS",
-                dir_to_file_file.to_str().unwrap(),
-                Some("DirectoryNode"),
-                Some("FileNode"),
-            ) {
-                Ok(_) => info!(
-                    "Successfully imported DIRECTORY_RELATIONSHIPS (DirectoryNode -> FileNode)"
-                ),
-                Err(e) => warn!(
-                    "Failed to import DirectoryNode->FileNode relationships: {}",
-                    e
-                ),
-            }
-        }
-
-        // Import file-to-definition relationships
-        let file_to_def_file =
-            std::path::Path::new(parquet_dir).join("file_to_definition_relationships.parquet");
-        if file_to_def_file.exists() {
-            match transaction_conn.copy_relationships_from_parquet(
-                "FILE_RELATIONSHIPS",
-                file_to_def_file.to_str().unwrap(),
-                Some("FileNode"),
-                Some("DefinitionNode"),
-            ) {
-                Ok(_) => {
-                    info!("Successfully imported FILE_RELATIONSHIPS (FileNode -> DefinitionNode)")
+        for table in RELATIONSHIP_TABLES.iter() {
+            for (from_to_pair, filename) in table.get_parquet_filenames_from_pairs() {
+                let (from, to) = from_to_pair;
+                let file_path = std::path::Path::new(parquet_dir).join(filename);
+                if file_path.exists() {
+                    match transaction_conn.copy_relationships_from_parquet(
+                        table.name,
+                        file_path.to_str().unwrap(),
+                        Some(from),
+                        Some(to),
+                    ) {
+                        Ok(_) => info!("Successfully imported {} ({} -> {})", table.name, from, to),
+                        Err(e) => warn!(
+                            "Failed to import {} ({} -> {}): {}",
+                            table.name, from, to, e
+                        ),
+                    }
+                } else {
+                    warn!(
+                        "Parquet file not found for relationship table: {}(path: {}), skipping import",
+                        table.name,
+                        file_path.display()
+                    );
                 }
-                Err(e) => warn!(
-                    "Failed to import FileNode->DefinitionNode relationships: {}",
-                    e
-                ),
-            }
-        }
-
-        // Import file-to-imported-symbol relationships
-        let file_to_imported_symbol_file =
-            std::path::Path::new(parquet_dir).join("file_to_imported_symbol_relationships.parquet");
-        if file_to_imported_symbol_file.exists() {
-            match transaction_conn.copy_relationships_from_parquet(
-                "FILE_RELATIONSHIPS",
-                file_to_imported_symbol_file.to_str().unwrap(),
-                Some("FileNode"),
-                Some("ImportedSymbolNode"),
-            ) {
-                Ok(_) => info!(
-                    "Successfully imported FILE_RELATIONSHIPS (FileNode -> ImportedSymbolNode)"
-                ),
-                Err(e) => warn!(
-                    "Failed to import FileNode->ImportedSymbolNode relationships: {}",
-                    e
-                ),
-            }
-        }
-
-        // Import definition-to-definition relationships
-        let def_to_def_file = std::path::Path::new(parquet_dir)
-            .join("definition_to_definition_relationships.parquet");
-        if def_to_def_file.exists() {
-            match transaction_conn.copy_relationships_from_parquet(
-                "DEFINITION_RELATIONSHIPS",
-                def_to_def_file.to_str().unwrap(),
-                Some("DefinitionNode"),
-                Some("DefinitionNode"),
-            ) {
-                Ok(_) => {
-                    info!(
-                        "Successfully imported DEFINITION_RELATIONSHIPS (DefinitionNode -> DefinitionNode)"
-                    )
-                }
-                Err(e) => warn!(
-                    "Failed to import DefinitionNode->DefinitionNode relationships: {}",
-                    e
-                ),
-            }
-        }
-
-        // Import definition-to-imported-symbol relationships
-        let def_to_import_file = std::path::Path::new(parquet_dir)
-            .join("definition_to_imported_symbol_relationships.parquet");
-        if def_to_import_file.exists() {
-            match transaction_conn.copy_relationships_from_parquet(
-                "DEFINITION_RELATIONSHIPS",
-                def_to_import_file.to_str().unwrap(),
-                Some("DefinitionNode"),
-                Some("ImportedSymbolNode"),
-            ) {
-                Ok(_) => {
-                    info!(
-                        "Successfully imported DEFINITION_RELATIONSHIPS (DefinitionNode -> ImportedSymbolNode)"
-                    )
-                }
-                Err(e) => warn!(
-                    "Failed to import DefinitionNode->ImportedSymbolNode relationships: {}",
-                    e
-                ),
             }
         }
 

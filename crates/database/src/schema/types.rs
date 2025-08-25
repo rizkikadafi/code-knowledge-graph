@@ -24,7 +24,7 @@ where
     /// Convert a slice of nodes to a RecordBatch using the provided schema and ID callback
     fn to_record_batch<F>(
         nodes: &[T],
-        schema: &NodeTable,
+        table: &NodeTable,
         id_callback: F,
     ) -> Result<RecordBatch, Box<dyn std::error::Error>>
     where
@@ -46,11 +46,11 @@ where
             }};
         }
 
-        for column in &schema.columns {
+        for column in &table.columns {
             let array: Arc<dyn Array> = match column.data_type {
                 KuzuDataType::UInt32 => {
                     // Check if this is the primary key field - use ID callback, otherwise treat as regular field
-                    if column.name == schema.primary_key {
+                    if column.name == table.primary_key {
                         let callback = id_callback.clone();
                         let values: Vec<u32> = nodes
                             .iter()
@@ -75,7 +75,7 @@ where
             arrays.push(array);
         }
 
-        let record_batch = RecordBatch::try_new(schema.to_arrow_schema(), arrays)?;
+        let record_batch = RecordBatch::try_new(table.to_arrow_schema(), arrays)?;
         Ok(record_batch)
     }
 }
@@ -129,11 +129,20 @@ pub struct RelationshipTable {
 }
 
 impl RelationshipTable {
-    pub fn get_parquet_filenames(&self) -> Vec<String> {
+    pub fn get_parquet_filenames_from_pairs(&self) -> Vec<((&'static str, &'static str), String)> {
         match &self.from_to_pairs {
             Some(pairs) => pairs
                 .iter()
-                .map(|(from, to)| format!("{}_{}_relationships.parquet", from, to))
+                .map(|(from, to)| {
+                    (
+                        (*from, *to),
+                        format!(
+                            "{}_to_{}_relationships.parquet",
+                            from.to_lowercase(),
+                            to.to_lowercase()
+                        ),
+                    )
+                })
                 .collect(),
             None => vec![],
         }

@@ -123,67 +123,89 @@ impl WriterService {
             GraphMapper::new(graph_data, node_id_generator, &mut relationship_mapping);
         let relationships = graph_mapper.map_graph_data()?;
 
-        // Write node tables with integer IDs
-        if !graph_data.directory_nodes.is_empty() {
-            let file_path = self.output_directory.join("directories.parquet");
-            let record_count = graph_data.directory_nodes.len();
-            self.write_directory_nodes_with_ids(
-                &file_path,
-                &graph_data.directory_nodes,
-                node_id_generator,
-            )?;
+        let batches = [
+            (
+                &NODE_TABLES[0],
+                ArrowBatchConverter::to_record_batch(
+                    &graph_data.directory_nodes,
+                    &*database::schema::init::DIRECTORY_TABLE,
+                    |n: &DirectoryNode| node_id_generator.get_directory_id(&n.path).unwrap_or(0),
+                ),
+                "directories",
+            ),
+            (
+                &NODE_TABLES[1],
+                ArrowBatchConverter::to_record_batch(
+                    &graph_data.file_nodes,
+                    &*database::schema::init::FILE_TABLE,
+                    |n: &FileNode| node_id_generator.get_file_id(&n.path).unwrap_or(0),
+                ),
+                "files",
+            ),
+            (
+                &NODE_TABLES[2],
+                ArrowBatchConverter::to_record_batch(
+                    &graph_data.definition_nodes,
+                    &*database::schema::init::DEFINITION_TABLE,
+                    |n: &DefinitionNode| {
+                        let range = n.location.to_range();
+                        node_id_generator
+                            .get_definition_id(&n.location.file_path, &range)
+                            .unwrap_or(0)
+                    },
+                ),
+                "definitions",
+            ),
+            (
+                &NODE_TABLES[3],
+                ArrowBatchConverter::to_record_batch(
+                    &graph_data.imported_symbol_nodes,
+                    &*database::schema::init::IMPORTED_SYMBOL_TABLE,
+                    |n: &ImportedSymbolNode| {
+                        node_id_generator
+                            .get_imported_symbol_id(&n.location)
+                            .unwrap_or(0)
+                    },
+                ),
+                "imported_symbols",
+            ),
+        ];
 
-            files_written.push(WrittenFile {
-                file_path: file_path.clone(),
-                file_type: "directories".to_string(),
-                record_count,
-                file_size_bytes: self.get_file_size(&file_path)?,
-            });
-        }
-
-        if !graph_data.file_nodes.is_empty() {
-            let file_path = self.output_directory.join("files.parquet");
-            let record_count = graph_data.file_nodes.len();
-            self.write_file_nodes_with_ids(&file_path, &graph_data.file_nodes, node_id_generator)?;
-
-            files_written.push(WrittenFile {
-                file_path: file_path.clone(),
-                file_type: "files".to_string(),
-                record_count,
-                file_size_bytes: self.get_file_size(&file_path)?,
-            });
-        }
-
-        if !graph_data.definition_nodes.is_empty() {
-            let file_path = self.output_directory.join("definitions.parquet");
-            let record_count = self.write_definition_nodes_with_ids(
-                &file_path,
-                &graph_data.definition_nodes,
-                node_id_generator,
-            )?;
-
-            files_written.push(WrittenFile {
-                file_path: file_path.clone(),
-                file_type: "definitions".to_string(),
-                record_count,
-                file_size_bytes: self.get_file_size(&file_path)?,
-            });
-        }
-
-        if !graph_data.imported_symbol_nodes.is_empty() {
-            let file_path = self.output_directory.join("imported_symbols.parquet");
-            let record_count = self.write_imported_symbol_nodes_with_ids(
-                &file_path,
-                &graph_data.imported_symbol_nodes,
-                node_id_generator,
-            )?;
-
-            files_written.push(WrittenFile {
-                file_path: file_path.clone(),
-                file_type: "imported_symbols".to_string(),
-                record_count,
-                file_size_bytes: self.get_file_size(&file_path)?,
-            });
+        for (table, batch, file_type) in batches {
+            let file_path = self
+                .output_directory
+                .join(format!("{}.parquet", table.parquet_filename));
+            log::info!(
+                "Writing {} nodes to Parquet: {}",
+                file_type,
+                file_path.display()
+            );
+            match batch {
+                Ok(batch) => {
+                    if batch.num_rows() == 0 {
+                        continue;
+                    }
+                    self.write_batch_to_parquet(&file_path, table.to_arrow_schema(), &batch)?;
+                    log::info!(
+                        "✅ Successfully wrote {} {} nodes to Parquet",
+                        batch.num_rows(),
+                        table.name
+                    );
+                    files_written.push(WrittenFile {
+                        file_path: file_path.clone(),
+                        file_type: file_type.to_string(),
+                        record_count: batch.num_rows(),
+                        file_size_bytes: self.get_file_size(&file_path)?,
+                    });
+                }
+                Err(e) => {
+                    log::error!(
+                        "Error converting {} nodes to Arrow batch: {}",
+                        table.name,
+                        e
+                    );
+                }
+            }
         }
 
         // Write directory-to-directory relationships
@@ -318,174 +340,6 @@ impl WriterService {
                 .len(),
             writing_duration,
         })
-    }
-
-    /// Write directory nodes with integer IDs
-    fn write_directory_nodes_with_ids(
-        &self,
-        file_path: &Path,
-        directory_nodes: &[DirectoryNode],
-        id_generator: &NodeIdGenerator,
-    ) -> Result<()> {
-        log::info!(
-            "Writing {} directory nodes with IDs to Parquet: {}",
-            directory_nodes.len(),
-            file_path.display()
-        );
-
-        // Define Arrow schema for DirectoryNode with ID
-        let directory_node_table = &NODE_TABLES[0];
-        let schema = directory_node_table.to_arrow_schema();
-
-        // Convert data to Arrow batch
-        match ArrowBatchConverter::to_record_batch(directory_nodes, directory_node_table, |n| {
-            id_generator.get_directory_id(&n.path).unwrap()
-        }) {
-            Ok(batch) => {
-                self.write_batch_to_parquet(file_path, schema, &batch)?;
-                log::info!(
-                    "✅ Successfully wrote {} directory nodes with IDs to Parquet",
-                    directory_nodes.len()
-                );
-            }
-            Err(e) => {
-                log::error!("Error converting directory nodes to Arrow batch: {}", e);
-                return Err(anyhow::anyhow!(
-                    "Error converting directory nodes to Arrow batch: {}",
-                    e
-                ));
-            }
-        };
-
-        Ok(())
-    }
-
-    /// Write file nodes with integer IDs
-    fn write_file_nodes_with_ids(
-        &self,
-        file_path: &Path,
-        file_nodes: &[FileNode],
-        id_generator: &NodeIdGenerator,
-    ) -> Result<()> {
-        log::info!(
-            "Writing {} file nodes with IDs to Parquet: {}",
-            file_nodes.len(),
-            file_path.display()
-        );
-
-        // Define Arrow schema for FileNode with ID
-        let file_node_table = &NODE_TABLES[1];
-        let schema = file_node_table.to_arrow_schema();
-
-        match ArrowBatchConverter::to_record_batch(file_nodes, file_node_table, |n| {
-            id_generator.get_file_id(&n.path).unwrap()
-        }) {
-            Ok(batch) => {
-                self.write_batch_to_parquet(file_path, schema, &batch)?;
-                log::info!(
-                    "✅ Successfully wrote {} file nodes with IDs to Parquet",
-                    file_nodes.len(),
-                );
-            }
-            Err(e) => {
-                log::error!("Error converting file nodes to Arrow batch: {}", e);
-                return Err(anyhow::anyhow!(
-                    "Error converting file nodes to Arrow batch: {}",
-                    e
-                ));
-            }
-        };
-
-        Ok(())
-    }
-
-    /// Write definition nodes with integer IDs
-    fn write_definition_nodes_with_ids(
-        &self,
-        file_path: &Path,
-        definition_nodes: &[DefinitionNode],
-        id_generator: &NodeIdGenerator,
-    ) -> Result<usize> {
-        log::info!(
-            "Writing {} definition nodes with IDs to Parquet: {}",
-            definition_nodes.len(),
-            file_path.display()
-        );
-
-        // Define Arrow schema for DefinitionNode with ID
-        let definition_node_table = &NODE_TABLES[2];
-        let schema = definition_node_table.to_arrow_schema();
-
-        match ArrowBatchConverter::to_record_batch(definition_nodes, definition_node_table, |n| {
-            id_generator
-                .get_definition_id(&n.location.file_path, &n.location.to_range())
-                .unwrap()
-        }) {
-            Ok(batch) => {
-                self.write_batch_to_parquet(file_path, schema, &batch)?;
-                log::info!(
-                    "✅ Successfully wrote {} definition nodes with IDs to Parquet",
-                    definition_nodes.len()
-                );
-            }
-            Err(e) => {
-                log::error!("Error converting definition nodes to Arrow batch: {}", e);
-                return Err(anyhow::anyhow!(
-                    "Error converting definition nodes to Arrow batch: {}",
-                    e
-                ));
-            }
-        };
-
-        log::info!(
-            "✅ Successfully wrote {} definition records to Parquet",
-            definition_nodes.len()
-        );
-        Ok(definition_nodes.len())
-    }
-
-    /// Write imported symbol nodes with integer IDs
-    fn write_imported_symbol_nodes_with_ids(
-        &self,
-        file_path: &Path,
-        imported_symbol_nodes: &[ImportedSymbolNode],
-        id_generator: &NodeIdGenerator,
-    ) -> Result<usize> {
-        log::info!(
-            "Writing {} imported symbol nodes with IDs to Parquet: {}",
-            imported_symbol_nodes.len(),
-            file_path.display()
-        );
-
-        // Define Arrow schema for ImportedSymbolNode with ID
-        let imported_symbol_node_table = &NODE_TABLES[3];
-        let schema = imported_symbol_node_table.to_arrow_schema();
-
-        match ArrowBatchConverter::to_record_batch(
-            imported_symbol_nodes,
-            imported_symbol_node_table,
-            |n| id_generator.get_imported_symbol_id(&n.location).unwrap(),
-        ) {
-            Ok(batch) => {
-                self.write_batch_to_parquet(file_path, schema, &batch)?;
-                log::info!(
-                    "✅ Successfully wrote {} imported symbol nodes with IDs to Parquet",
-                    imported_symbol_nodes.len()
-                );
-            }
-            Err(e) => {
-                log::error!(
-                    "Error converting imported symbol nodes to Arrow batch: {}",
-                    e
-                );
-                return Err(anyhow::anyhow!(
-                    "Error converting imported symbol nodes to Arrow batch: {}",
-                    e
-                ));
-            }
-        };
-
-        Ok(imported_symbol_nodes.len())
     }
 
     /// Write consolidated relationships to a Parquet file
