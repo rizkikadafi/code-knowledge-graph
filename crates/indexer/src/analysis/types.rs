@@ -1,4 +1,5 @@
 use database::graph::RelationshipType;
+use database::schema::types::NodeFieldAccess;
 use parser_core::{
     csharp::types::{CSharpDefinitionType, CSharpFqn, CSharpImportType},
     definitions::DefinitionTypeInfo,
@@ -11,7 +12,6 @@ use parser_core::{
     typescript::types::{TypeScriptDefinitionType, TypeScriptFqn, TypeScriptImportType},
     utils::{Position, Range},
 };
-use database::schema::types::NodeFieldAccess;
 
 use serde::{Deserialize, Serialize};
 
@@ -62,7 +62,7 @@ impl NodeFieldAccess for DirectoryNode {
             _ => None,
         }
     }
-    
+
     fn get_id_field<F>(&self, field_name: &str, id_callback: F) -> Option<u32>
     where
         F: FnOnce(&Self) -> u32,
@@ -104,7 +104,7 @@ impl NodeFieldAccess for FileNode {
             _ => None,
         }
     }
-    
+
     fn get_id_field<F>(&self, field_name: &str, id_callback: F) -> Option<u32>
     where
         F: FnOnce(&Self) -> u32,
@@ -232,7 +232,7 @@ impl NodeFieldAccess for DefinitionNode {
             _ => None,
         }
     }
-    
+
     fn get_id_field<F>(&self, field_name: &str, id_callback: F) -> Option<u32>
     where
         F: FnOnce(&Self) -> u32,
@@ -346,7 +346,7 @@ impl NodeFieldAccess for ImportedSymbolNode {
             _ => None,
         }
     }
-    
+
     fn get_id_field<F>(&self, field_name: &str, id_callback: F) -> Option<u32>
     where
         F: FnOnce(&Self) -> u32,

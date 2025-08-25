@@ -5,11 +5,13 @@ use crate::mutation::types::ConsolidatedRelationship;
 use crate::mutation::utils::{GraphMapper, NodeIdGenerator};
 use anyhow::{Context, Error, Result};
 use arrow::{
-    array::{Int32Array, Int64Array, StringArray, UInt8Array, UInt32Array},
+    array::{UInt8Array, UInt32Array},
     datatypes::{DataType, Field, Schema},
     record_batch::RecordBatch,
 };
 use database::graph::RelationshipTypeMapping;
+use database::schema::init::NODE_TABLES;
+use database::schema::types::{ArrowBatchConverter, ToArrowBatch};
 use parquet::{arrow::ArrowWriter, basic::Compression, file::properties::WriterProperties};
 use std::{
     fs::File,
@@ -17,8 +19,6 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-use database::schema::types::{ArrowBatchConverter, ToArrowBatch};
-use database::schema::init::NODE_TABLES;
 
 /// Writer service for creating Parquet files from graph data
 pub struct WriterService {
@@ -92,14 +92,14 @@ impl WriterService {
     ) -> Result<()> {
         // Write to parquet file
         let file = File::create(file_path)
-        .with_context(|| format!("Failed to create file: {}", file_path.display()))?;
+            .with_context(|| format!("Failed to create file: {}", file_path.display()))?;
 
         let props = WriterProperties::builder()
             .set_compression(Compression::SNAPPY)
             .build();
 
         let mut writer = ArrowWriter::try_new(file, schema, Some(props))?;
-        writer.write(&batch)?;
+        writer.write(batch)?;
         writer.close()?;
         Ok(())
     }
@@ -338,21 +338,22 @@ impl WriterService {
         let schema = directory_node_table.to_arrow_schema();
 
         // Convert data to Arrow batch
-        match ArrowBatchConverter::to_record_batch(
-            directory_nodes,
-            directory_node_table,
-            |n| id_generator.get_directory_id(&n.path).unwrap(),
-        ) {
+        match ArrowBatchConverter::to_record_batch(directory_nodes, directory_node_table, |n| {
+            id_generator.get_directory_id(&n.path).unwrap()
+        }) {
             Ok(batch) => {
                 self.write_batch_to_parquet(file_path, schema, &batch)?;
                 log::info!(
                     "✅ Successfully wrote {} directory nodes with IDs to Parquet",
                     directory_nodes.len()
                 );
-            },
+            }
             Err(e) => {
                 log::error!("Error converting directory nodes to Arrow batch: {}", e);
-                return Err(anyhow::anyhow!("Error converting directory nodes to Arrow batch: {}", e));
+                return Err(anyhow::anyhow!(
+                    "Error converting directory nodes to Arrow batch: {}",
+                    e
+                ));
             }
         };
 
@@ -376,21 +377,22 @@ impl WriterService {
         let file_node_table = &NODE_TABLES[1];
         let schema = file_node_table.to_arrow_schema();
 
-        match ArrowBatchConverter::to_record_batch(
-            file_nodes,
-            file_node_table,
-            |n| id_generator.get_file_id(&n.path).unwrap(),
-        ) {
+        match ArrowBatchConverter::to_record_batch(file_nodes, file_node_table, |n| {
+            id_generator.get_file_id(&n.path).unwrap()
+        }) {
             Ok(batch) => {
                 self.write_batch_to_parquet(file_path, schema, &batch)?;
                 log::info!(
                     "✅ Successfully wrote {} file nodes with IDs to Parquet",
                     file_nodes.len(),
                 );
-            },
+            }
             Err(e) => {
                 log::error!("Error converting file nodes to Arrow batch: {}", e);
-                return Err(anyhow::anyhow!("Error converting file nodes to Arrow batch: {}", e));
+                return Err(anyhow::anyhow!(
+                    "Error converting file nodes to Arrow batch: {}",
+                    e
+                ));
             }
         };
 
@@ -414,25 +416,31 @@ impl WriterService {
         let definition_node_table = &NODE_TABLES[2];
         let schema = definition_node_table.to_arrow_schema();
 
-        match ArrowBatchConverter::to_record_batch(
-            definition_nodes,
-            definition_node_table,
-            |n| id_generator.get_definition_id(&n.location.file_path, &n.location.to_range()).unwrap(),
-        ) {
+        match ArrowBatchConverter::to_record_batch(definition_nodes, definition_node_table, |n| {
+            id_generator
+                .get_definition_id(&n.location.file_path, &n.location.to_range())
+                .unwrap()
+        }) {
             Ok(batch) => {
                 self.write_batch_to_parquet(file_path, schema, &batch)?;
                 log::info!(
                     "✅ Successfully wrote {} definition nodes with IDs to Parquet",
                     definition_nodes.len()
                 );
-            },
+            }
             Err(e) => {
                 log::error!("Error converting definition nodes to Arrow batch: {}", e);
-                return Err(anyhow::anyhow!("Error converting definition nodes to Arrow batch: {}", e));
+                return Err(anyhow::anyhow!(
+                    "Error converting definition nodes to Arrow batch: {}",
+                    e
+                ));
             }
         };
 
-        log::info!("✅ Successfully wrote {} definition records to Parquet", definition_nodes.len());
+        log::info!(
+            "✅ Successfully wrote {} definition records to Parquet",
+            definition_nodes.len()
+        );
         Ok(definition_nodes.len())
     }
 
@@ -464,10 +472,16 @@ impl WriterService {
                     "✅ Successfully wrote {} imported symbol nodes with IDs to Parquet",
                     imported_symbol_nodes.len()
                 );
-            },
+            }
             Err(e) => {
-                log::error!("Error converting imported symbol nodes to Arrow batch: {}", e);
-                return Err(anyhow::anyhow!("Error converting imported symbol nodes to Arrow batch: {}", e));
+                log::error!(
+                    "Error converting imported symbol nodes to Arrow batch: {}",
+                    e
+                );
+                return Err(anyhow::anyhow!(
+                    "Error converting imported symbol nodes to Arrow batch: {}",
+                    e
+                ));
             }
         };
 

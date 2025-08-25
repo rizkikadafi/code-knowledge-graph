@@ -1,5 +1,5 @@
 use arrow::{
-    array::{Int32Array, Int64Array, StringArray, UInt32Array, UInt8Array, Array},
+    array::{Array, Int32Array, Int64Array, StringArray, UInt8Array, UInt32Array},
     datatypes::{DataType, Field, Schema},
     record_batch::RecordBatch,
 };
@@ -9,7 +9,7 @@ use std::sync::Arc;
 pub trait NodeFieldAccess {
     /// Extract a field value as a string
     fn get_field(&self, field_name: &str) -> Option<String>;
-    
+
     /// Extract an ID field value as u32 using a callback
     fn get_id_field<F>(&self, field_name: &str, id_callback: F) -> Option<u32>
     where
@@ -31,7 +31,7 @@ where
         F: Fn(&T) -> u32 + Clone,
     {
         let mut arrays: Vec<Arc<dyn Array>> = Vec::new();
-        
+
         macro_rules! create_typed_array {
             ($nodes:expr, $column:expr, $array_type:ty, $rust_type:ty, $default:expr) => {{
                 let values: Vec<$rust_type> = $nodes
@@ -64,7 +64,9 @@ where
                         create_typed_array!(nodes, column, UInt32Array, u32, 0)
                     }
                 }
-                KuzuDataType::String => create_typed_array!(nodes, column, StringArray, String, "".to_string()),
+                KuzuDataType::String => {
+                    create_typed_array!(nodes, column, StringArray, String, "".to_string())
+                }
                 KuzuDataType::Int32 => create_typed_array!(nodes, column, Int32Array, i32, 0),
                 KuzuDataType::Int64 => create_typed_array!(nodes, column, Int64Array, i64, 0),
                 KuzuDataType::UInt8 => create_typed_array!(nodes, column, UInt8Array, u8, 0),
@@ -72,7 +74,7 @@ where
             };
             arrays.push(array);
         }
-        
+
         let record_batch = RecordBatch::try_new(schema.to_arrow_schema(), arrays)?;
         Ok(record_batch)
     }
@@ -87,47 +89,6 @@ where
 {
     // Uses the default implementation
 }
-
-/// Example usage and implementation:
-/// 
-/// ```rust,ignore
-/// use crate::schema::types::{ArrowBatchConverter, ToArrowBatch, NodeFieldAccess};
-/// 
-/// // 1. Implement NodeFieldAccess for your struct
-/// impl NodeFieldAccess for DirectoryNode {
-///     fn get_field(&self, field_name: &str) -> Option<String> {
-///         match field_name {
-///             "path" => Some(self.path.clone()),
-///             "absolute_path" => Some(self.absolute_path.clone()),
-///             "repository_name" => Some(self.repository_name.clone()),
-///             "name" => Some(self.name.clone()),
-///             _ => None,
-///         }
-///     }
-///     
-///     fn get_id_field<F>(&self, field_name: &str, id_callback: F) -> Option<u32>
-///     where
-///         F: FnOnce(&Self) -> u32,
-///     {
-///         match field_name {
-///             "id" => Some(id_callback(self)),
-///             _ => None,
-///         }
-///     }
-/// }
-/// 
-/// // 2. Use the trait to convert nodes to RecordBatch
-/// let record_batch = ArrowBatchConverter::to_record_batch(
-///     &directory_nodes,
-///     &directory_schema,
-///     |node: &DirectoryNode| id_generator.get_directory_id(&node.path).unwrap_or(0),
-/// )?;
-/// 
-/// // 3. Write directly to Parquet or use as needed
-/// let mut writer = ArrowWriter::try_new(file, record_batch.schema(), Some(props))?;
-/// writer.write(&record_batch)?;
-/// writer.close()?;
-/// ```
 
 /// Represents a Kuzu node table definition
 #[derive(Debug, Clone)]
@@ -170,7 +131,10 @@ pub struct RelationshipTable {
 impl RelationshipTable {
     pub fn get_parquet_filenames(&self) -> Vec<String> {
         match &self.from_to_pairs {
-            Some(pairs) => pairs.iter().map(|(from, to)| format!("{}_{}_relationships.parquet", from, to)).collect(),
+            Some(pairs) => pairs
+                .iter()
+                .map(|(from, to)| format!("{}_{}_relationships.parquet", from, to))
+                .collect(),
             None => vec![],
         }
     }
