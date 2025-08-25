@@ -119,11 +119,13 @@ docs-build:
     - npm run build --workspace=docs
     - |
       # Determine the correct pages URL based on branch
+      # CI_PAGES_URL already includes the full path for branch deployments
       if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
         DOCS_URL="${CI_PAGES_URL}"
         echo "Main branch deployment - Pages accessible through ${DOCS_URL}"
       else
-        DOCS_URL="${CI_PAGES_URL}/${CI_COMMIT_REF_SLUG}"
+        # For branch deployments, CI_PAGES_URL already includes the branch slug
+        DOCS_URL="${CI_PAGES_URL}"
         echo "Branch deployment - Pages accessible through ${DOCS_URL}"
       fi
     - sleep 2  # Brief pause to allow any previous deployments to settle
@@ -194,30 +196,31 @@ docs-link-check:
   script:
     - npm ci
     - |
+      # Wait for Pages deployment to be available
+      echo "Waiting for Pages deployment to be available..."
+      sleep 30
+      
+      # Determine the URL to check based on branch
+      if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
+        CHECK_URL="${CI_PAGES_URL}"
+      else
+        CHECK_URL="${CI_PAGES_URL}"
+      fi
+      
+      echo "Checking for broken links at: ${CHECK_URL}"
+      
       # Install link checker
       npm install -g broken-link-checker
       
-      # Start a local server with the built docs
-      cd packages/docs
-      npm run preview &
-      SERVER_PID=$!
-      
-      # Wait for server to start
-      sleep 10
-      
-      # Check for broken links
-      echo "Checking for broken internal links..."
-      blc http://localhost:4321 \
+      # Check for broken links on the actual deployment
+      blc "${CHECK_URL}" \
         --recursive \
         --ordered \
         --filter-level 2 \
         --exclude-external \
-        --requests 10 \
-        --max-sockets 10 \
+        --requests 5 \
+        --max-sockets 5 \
         || echo "Link check completed with warnings"
-      
-      # Clean up
-      kill $SERVER_PID || true
   allow_failure: true  # Don't fail the pipeline for link issues, just warn
 
 rust-unit-test-report:
