@@ -206,7 +206,7 @@ docs-link-check:
       sleep 10
       
       # Check for broken links
-      echo "🔍 Checking for broken internal links..."
+      echo "Checking for broken internal links..."
       blc http://localhost:4321 \
         --recursive \
         --ordered \

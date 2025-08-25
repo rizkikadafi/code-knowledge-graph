@@ -9,8 +9,8 @@ sidebar:
 
 Currently, the Knowledge Graph indexes the following languages:
 
-| Language                    | Definitions & imports | Intra-file references | Cross-file references |
-| --------------------------- | --------------------- | --------------------- | --------------------- |
+| Language                            | Definitions & imports | Intra-file references | Cross-file references |
+| ----------------------------------- | --------------------- | --------------------- | --------------------- |
 | [Ruby](/languages/ruby)             | ✅                    | ✅                    | ✅                    |
 | [Python](/languages/python)         | ✅                    | ✅                    | 🚧                    |
 | [TypeScript](/languages/typescript) | ✅                    | ✅                    | 🚧                    |
