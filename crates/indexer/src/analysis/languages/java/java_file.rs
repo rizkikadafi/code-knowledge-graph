@@ -39,6 +39,8 @@ pub(crate) struct JavaFile {
     pub wildward_imports: FxHashSet<String>,
     /// Class name -> Class
     pub classes: FxHashMap<String, Box<JavaClass>>,
+    /// Enum name -> set of enum constant names declared in that enum (in this file)
+    pub enum_constants_by_enum: FxHashMap<String, FxHashSet<String>>,
     /// Method FQN -> Method
     pub methods: FxHashMap<String, Box<JavaMethod>>,
     /// FQN -> Scope
@@ -54,6 +56,7 @@ impl JavaFile {
             imported_symbols: FxHashMap::default(),
             wildward_imports: FxHashSet::default(),
             classes: FxHashMap::default(),
+            enum_constants_by_enum: FxHashMap::default(),
             methods: FxHashMap::default(),
             scopes: FxHashMap::default(),
             scope_hierarchy: FxHashMap::default(),
@@ -66,6 +69,7 @@ impl JavaFile {
             imported_symbols: FxHashMap::default(),
             wildward_imports: FxHashSet::default(),
             classes: FxHashMap::default(),
+            enum_constants_by_enum: FxHashMap::default(),
             methods: FxHashMap::default(),
             scopes: FxHashMap::default(),
             scope_hierarchy: FxHashMap::default(),
@@ -78,8 +82,8 @@ impl JavaFile {
             | JavaDefinitionType::Record
             | JavaDefinitionType::Interface
             | JavaDefinitionType::Annotation
-            | JavaDefinitionType::Enum
-            | JavaDefinitionType::EnumConstant => self.index_class(definition),
+            | JavaDefinitionType::Enum => self.index_class(definition),
+            JavaDefinitionType::EnumConstant => self.index_enum_constant(definition),
             JavaDefinitionType::Method
             | JavaDefinitionType::Lambda
             | JavaDefinitionType::AnnotationDeclaration
@@ -124,6 +128,22 @@ impl JavaFile {
         self.index_scope(definition.fqn.clone(), true);
         self.methods
             .insert(java_fqn_to_string(&definition.fqn), Box::new(method));
+    }
+
+    pub fn index_enum_constant(&mut self, definition: &JavaDefinitionInfo) {
+        // Ensure the parent enum entry exists and record the constant name
+        if definition.fqn.len() >= 2 {
+            let parent_enum_name = definition.fqn[definition.fqn.len() - 2]
+                .node_name
+                .clone();
+
+            self.enum_constants_by_enum
+                .entry(parent_enum_name)
+                .or_default()
+                .insert(definition.name.clone());
+        }
+
+        self.index_scope(definition.fqn.clone(), false);
     }
 
     pub fn index_binding(&mut self, definition: &JavaDefinitionInfo) {

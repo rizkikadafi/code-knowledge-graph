@@ -30,6 +30,12 @@ public class Main extends Application {
 
         // Another class in util package
         Helpers.doHelp();
+
+        // Enum class usage
+        EnumClass.ENUM_VALUE_1.enumMethod1();
+        
+        var enumValue = EnumClass.ENUM_VALUE_2;
+        enumValue.enumMethod2();
     }
 
     public void await(Runnable fn) {

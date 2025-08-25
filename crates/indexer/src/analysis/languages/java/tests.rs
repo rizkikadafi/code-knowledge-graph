@@ -229,4 +229,26 @@ async fn test_java_reference_resolution_main() {
             .any(|c| c.ends_with("com.example.app.Main.main")),
         "Main.main should call Outer.Inner.innerStatic"
     );
+
+    // Main.main -> EnumClass.ENUM_VALUE_1.enumMethod1
+    let callers_to_enum_value_1_enum_method_1 = node_database_service
+        .find_calls_to_method("com.example.app.EnumClass.enumMethod1")
+        .unwrap_or_default();
+    assert!(
+        callers_to_enum_value_1_enum_method_1
+            .iter()
+            .any(|c| c.ends_with("com.example.app.Main.main")),
+        "Main.main should call EnumClass.enumMethod1"
+    );
+
+    // Main.main -> EnumClass.ENUM_VALUE_2.enumMethod2
+    let callers_to_enum_value_2_enum_method_2 = node_database_service
+        .find_calls_to_method("com.example.app.EnumClass.enumMethod2")
+        .unwrap_or_default();
+    assert!(
+        callers_to_enum_value_2_enum_method_2
+            .iter()
+            .any(|c| c.ends_with("com.example.app.Main.main")),
+        "Main.main should call EnumClass.enumMethod2"
+    );
 }

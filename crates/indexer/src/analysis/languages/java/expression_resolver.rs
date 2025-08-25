@@ -13,7 +13,7 @@ use crate::{
             java_file::{JavaClass, JavaFile},
             utils::full_import_path,
         },
-        types::{DefinitionNode, DefinitionRelationship},
+        types::{DefinitionNode, DefinitionRelationship, DefinitionType},
     },
     parsing::processor::References,
 };
@@ -296,6 +296,15 @@ impl ExpressionResolver {
             });
         }
 
+        if let Some(constants) = file.enum_constants_by_enum.get(target.name.as_str()) {
+            if constants.contains(member) {
+                return Some(Resolution {
+                    name: target.name.clone(),
+                    fqn: target.fqn.clone(),
+                });
+            }
+        }
+
         let class = file.classes.get(target.name.as_str())?;
         self.resolve_field_in_class_hierarchy(class, member, file, relative_path)
     }
@@ -362,12 +371,33 @@ impl ExpressionResolver {
         // Quickly look up if the identifier is a class name the imported symbols
         if let Some(import_path) = file.imported_symbols.get(name) {
             if let Some(imported_file_path) = self.declaration_files.get(import_path) {
+                // If the imported symbol is a class, resolve to the class.
                 let imported_file = self.files.get(imported_file_path).unwrap();
                 if let Some(class) = imported_file.classes.get(name) {
                     return Some(Resolution {
                         name: class.name.clone(),
                         fqn: java_fqn_to_string(&class.fqn),
                     });
+                }
+
+                // If the imported symbol is an enum constant, resolve to its parent enum type.
+                if let Some(def_node) = self.definition_nodes.get(import_path) {
+                    if matches!(def_node.definition_type, DefinitionType::Java(JavaDefinitionType::EnumConstant)) {
+                        let parent_fqn = import_path
+                            .rsplit_once('.')
+                            .map(|(left, _)| left)
+                            .unwrap_or(import_path);
+                        
+                        let parent_name = parent_fqn
+                            .rsplit('.')
+                            .next()
+                            .unwrap_or(parent_fqn);
+
+                        return Some(Resolution {
+                            name: parent_name.to_string(),
+                            fqn: parent_fqn.to_string(),
+                        });
+                    }
                 }
             } else {
                 return None; // This means the import is not in the indexed code. We can't resolve it.
