@@ -398,8 +398,9 @@ impl ExpressionResolver {
             .get(&file.package_name)
             .and_then(|map| map.get(name))
         {
-            if let Some(class_file) = self.files.get(class_file_path) 
-                && let Some(class) = class_file.classes.get(name) {
+            if let Some(class_file) = self.files.get(class_file_path)
+                && let Some(class) = class_file.classes.get(name)
+            {
                 return Some(Resolution {
                     name: class.name.clone(),
                     fqn: java_fqn_to_string(&class.fqn),
@@ -613,7 +614,8 @@ impl ExpressionResolver {
         }
 
         let fqn = java_fqn_to_string(&definition.fqn);
-        self.declaration_files.insert(fqn.clone(), file_path.clone());
+        self.declaration_files
+            .insert(fqn.clone(), file_path.clone());
         match definition.definition_type {
             JavaDefinitionType::Class
             | JavaDefinitionType::Interface
