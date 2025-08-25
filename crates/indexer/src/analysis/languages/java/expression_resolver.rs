@@ -73,14 +73,14 @@ impl ExpressionResolver {
                     continue;
                 }
 
-                let from_definition = self
+                let from_definition = match self
                     .definition_nodes
-                    .get(&java_fqn_to_string(&scope.unwrap()));
-                if from_definition.is_none() {
-                    continue;
-                }
+                    .get(&java_fqn_to_string(&scope.unwrap()))
+                {
+                    Some(definition) => definition,
+                    None => continue,
+                };
 
-                let from_definition = from_definition.unwrap();
                 if let Some(expression) = expression {
                     let mut resolved_calls = Vec::new();
                     self.resolve_expression(file_path, range, &expression, &mut resolved_calls);
@@ -184,7 +184,7 @@ impl ExpressionResolver {
         let file = self.files.get(relative_path)?;
 
         let class = file.classes.get(target.name.as_str())?;
-        self.resolve_method_in_class_hierarchy(class, member, file, relative_path, resolved_calls)
+        self.resolve_method_in_class_hierarchy(class, member, file, resolved_calls)
     }
 
     fn resolve_method_in_class_hierarchy(
@@ -192,7 +192,6 @@ impl ExpressionResolver {
         class: &JavaClass,
         member: &str,
         file: &JavaFile,
-        file_path: &str,
         resolved_calls: &mut Vec<Resolution>,
     ) -> Option<Resolution> {
         // Look for method in current class
@@ -203,35 +202,32 @@ impl ExpressionResolver {
                 fqn: method_fqn,
             });
 
-            if let Some(resolution) = self.resolve_type(file_path, &method.return_type) {
+            if let Some(resolution) =
+                self.resolve_type(file.file_path.as_str(), &method.return_type)
+            {
                 return Some(resolution);
             }
         }
 
         // Then check all super types recursively
         for super_type in class.super_types.iter() {
-            if let Some(super_class) = self.resolve_type(file_path, super_type) {
-                let super_class_definition_file_path = self.declaration_files.get(&super_class.fqn);
+            if let Some(super_class) = self.resolve_type(file.file_path.as_str(), super_type) {
+                let super_class_definition_file = match self.declaration_files.get(&super_class.fqn)
+                {
+                    Some(file_path) => self.files.get(file_path).unwrap(),
+                    None => continue,
+                };
 
-                if super_class_definition_file_path.is_none() {
-                    continue;
-                }
-
-                let super_class_definition_file_path = super_class_definition_file_path.unwrap();
-                let super_class_definition_file =
-                    self.files.get(super_class_definition_file_path).unwrap();
                 let super_class_definition_class =
-                    super_class_definition_file.classes.get(&super_class.name);
-                if super_class_definition_class.is_none() {
-                    continue;
-                }
+                    match super_class_definition_file.classes.get(&super_class.name) {
+                        Some(class) => class,
+                        None => continue,
+                    };
 
-                let super_class_definition_class = super_class_definition_class.unwrap();
                 if let Some(result) = self.resolve_method_in_class_hierarchy(
                     super_class_definition_class,
                     member,
                     super_class_definition_file,
-                    super_class_definition_file_path,
                     resolved_calls,
                 ) {
                     return Some(result);
@@ -255,13 +251,7 @@ impl ExpressionResolver {
         let class = file.get_class_at_offset(range.0)?;
 
         // Look for method in current class and its hierarchy
-        self.resolve_method_in_class_hierarchy(
-            &Box::new(class.clone()),
-            name,
-            file,
-            file_path,
-            resolved_calls,
-        )
+        self.resolve_method_in_class_hierarchy(&Box::new(class.clone()), name, file, resolved_calls)
     }
 
     fn resolve_this_reference(&self, file_path: &str, range: (u64, u64)) -> Option<Resolution> {
@@ -306,7 +296,7 @@ impl ExpressionResolver {
         }
 
         let class = file.classes.get(target.name.as_str())?;
-        self.resolve_field_in_class_hierarchy(class, member, file, relative_path)
+        self.resolve_field_in_class_hierarchy(class, member, file)
     }
 
     fn resolve_field_in_class_hierarchy(
@@ -314,42 +304,36 @@ impl ExpressionResolver {
         class: &JavaClass,
         member: &str,
         file: &JavaFile,
-        file_path: &str,
     ) -> Option<Resolution> {
         // Check in current class first
         let scope = file.get_scope_by_fqn(&class.fqn)?;
         if let Some(binding) = scope.definition_map.unique_definitions.get(member) {
             // A field is always typed in Java
             if let Some(binding_type) = &binding.java_type {
-                return self.resolve_type(file_path, binding_type);
+                return self.resolve_type(file.file_path.as_str(), binding_type);
             }
         }
 
         // Then check all super types recursively
         for super_type in class.super_types.iter() {
             // First check if super type is in the same file
-            if let Some(super_class) = self.resolve_type(file_path, super_type) {
-                let super_class_definition_file_path = self.declaration_files.get(&super_class.fqn);
+            if let Some(super_class) = self.resolve_type(file.file_path.as_str(), super_type) {
+                let super_class_definition_file = match self.declaration_files.get(&super_class.fqn)
+                {
+                    Some(file_path) => self.files.get(file_path).unwrap(),
+                    None => continue,
+                };
 
-                if super_class_definition_file_path.is_none() {
-                    continue;
-                }
-
-                let super_class_definition_file_path = super_class_definition_file_path.unwrap();
-                let super_class_definition_file =
-                    self.files.get(super_class_definition_file_path).unwrap();
                 let super_class_definition_class =
-                    super_class_definition_file.classes.get(&super_class.name);
-                if super_class_definition_class.is_none() {
-                    continue;
-                }
+                    match super_class_definition_file.classes.get(&super_class.name) {
+                        Some(class) => class,
+                        None => continue,
+                    };
 
-                let super_class_definition_class = super_class_definition_class.unwrap();
                 if let Some(result) = self.resolve_field_in_class_hierarchy(
                     super_class_definition_class,
                     member,
                     super_class_definition_file,
-                    super_class_definition_file_path,
                 ) {
                     return Some(result);
                 }
@@ -405,7 +389,7 @@ impl ExpressionResolver {
         }
 
         // Quickly look up the file wildward imports
-        for import_path in file.wildward_imports.iter() {
+        for import_path in file.wildcard_imports.iter() {
             if let Some(imported_file_path) = self
                 .package_class_index
                 .get(import_path)
@@ -565,7 +549,7 @@ impl ExpressionResolver {
             }
 
             // Look at the wildward imports
-            for import_path in file.wildward_imports.iter() {
+            for import_path in file.wildcard_imports.iter() {
                 if let Some(file_path) = self
                     .package_class_index
                     .get(import_path)
@@ -605,8 +589,10 @@ impl ExpressionResolver {
 
     pub fn add_file(&mut self, package_name: String, file_path: String) {
         if !self.files.contains_key(&file_path) {
-            self.files
-                .insert(file_path.clone(), JavaFile::new(package_name.clone()));
+            self.files.insert(
+                file_path.clone(),
+                JavaFile::new(package_name.clone(), file_path.clone()),
+            );
 
             if !self.package_class_index.contains_key(&package_name) {
                 self.package_class_index
@@ -633,8 +619,10 @@ impl ExpressionResolver {
         definition_node: DefinitionNode,
     ) {
         if !self.files.contains_key(&file_path) {
-            self.files
-                .insert(file_path.clone(), JavaFile::new_in_unknown_package());
+            self.files.insert(
+                file_path.clone(),
+                JavaFile::new_in_unknown_package(file_path.clone()),
+            );
         }
 
         let fqn = java_fqn_to_string(&definition.fqn);
@@ -673,14 +661,16 @@ impl ExpressionResolver {
 
     pub fn add_import(&mut self, file_path: String, imported_symbol: &JavaImportedSymbolInfo) {
         if !self.files.contains_key(&file_path) {
-            self.files
-                .insert(file_path.clone(), JavaFile::new_in_unknown_package());
+            self.files.insert(
+                file_path.clone(),
+                JavaFile::new_in_unknown_package(file_path.clone()),
+            );
         }
 
         let file = self.files.get_mut(&file_path).unwrap();
 
         if matches!(imported_symbol.import_type, JavaImportType::WildcardImport) {
-            file.wildward_imports
+            file.wildcard_imports
                 .insert(imported_symbol.import_path.clone());
         } else {
             let (name, import_path) = full_import_path(imported_symbol);

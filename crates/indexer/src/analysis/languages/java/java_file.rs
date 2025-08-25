@@ -33,10 +33,11 @@ pub(crate) struct JavaClass {
 
 pub(crate) struct JavaFile {
     pub package_name: String,
+    pub file_path: String,
     /// Imported symbol -> Import path (e.g. "Outer" -> "com.example.util.Outer")
     pub imported_symbols: FxHashMap<String, String>,
     /// Imported packages (e.g. "com.example.util.*")
-    pub wildward_imports: FxHashSet<String>,
+    pub wildcard_imports: FxHashSet<String>,
     /// Class name -> Class
     pub classes: FxHashMap<String, JavaClass>,
     /// Enum name -> set of enum constant names declared in that enum (in this file)
@@ -50,11 +51,12 @@ pub(crate) struct JavaFile {
 }
 
 impl JavaFile {
-    pub fn new(package_name: String) -> Self {
+    pub fn new(package_name: String, file_path: String) -> Self {
         Self {
             package_name,
+            file_path,
             imported_symbols: FxHashMap::default(),
-            wildward_imports: FxHashSet::default(),
+            wildcard_imports: FxHashSet::default(),
             classes: FxHashMap::default(),
             enum_constants_by_enum: FxHashMap::default(),
             methods: FxHashMap::default(),
@@ -63,11 +65,12 @@ impl JavaFile {
         }
     }
 
-    pub fn new_in_unknown_package() -> Self {
+    pub fn new_in_unknown_package(file_path: String) -> Self {
         Self {
+            file_path,
             package_name: String::new(),
             imported_symbols: FxHashMap::default(),
-            wildward_imports: FxHashSet::default(),
+            wildcard_imports: FxHashSet::default(),
             classes: FxHashMap::default(),
             enum_constants_by_enum: FxHashMap::default(),
             methods: FxHashMap::default(),
