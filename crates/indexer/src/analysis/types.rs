@@ -11,6 +11,7 @@ use parser_core::{
     typescript::types::{TypeScriptDefinitionType, TypeScriptFqn, TypeScriptImportType},
     utils::{Position, Range},
 };
+use database::schema::types::NodeFieldAccess;
 
 use serde::{Deserialize, Serialize};
 
@@ -50,6 +51,29 @@ pub struct DirectoryNode {
     pub name: String,
 }
 
+/// Implementation of NodeFieldAccess for DirectoryNode
+impl NodeFieldAccess for DirectoryNode {
+    fn get_field(&self, field_name: &str) -> Option<String> {
+        match field_name {
+            "path" => Some(self.path.clone()),
+            "absolute_path" => Some(self.absolute_path.clone()),
+            "repository_name" => Some(self.repository_name.clone()),
+            "name" => Some(self.name.clone()),
+            _ => None,
+        }
+    }
+    
+    fn get_id_field<F>(&self, field_name: &str, id_callback: F) -> Option<u32>
+    where
+        F: FnOnce(&Self) -> u32,
+    {
+        match field_name {
+            "id" => Some(id_callback(self)),
+            _ => None,
+        }
+    }
+}
+
 /// Represents a file node in the graph
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileNode {
@@ -65,6 +89,31 @@ pub struct FileNode {
     pub extension: String,
     /// File name (last component of path)
     pub name: String,
+}
+
+/// Implementation of NodeFieldAccess for FileNode
+impl NodeFieldAccess for FileNode {
+    fn get_field(&self, field_name: &str) -> Option<String> {
+        match field_name {
+            "path" => Some(self.path.clone()),
+            "absolute_path" => Some(self.absolute_path.clone()),
+            "language" => Some(self.language.clone()),
+            "repository_name" => Some(self.repository_name.clone()),
+            "extension" => Some(self.extension.clone()),
+            "name" => Some(self.name.clone()),
+            _ => None,
+        }
+    }
+    
+    fn get_id_field<F>(&self, field_name: &str, id_callback: F) -> Option<u32>
+    where
+        F: FnOnce(&Self) -> u32,
+    {
+        match field_name {
+            "id" => Some(id_callback(self)),
+            _ => None,
+        }
+    }
 }
 
 /// Represents a single location where a definition is found
@@ -166,6 +215,35 @@ impl DefinitionNode {
     }
 }
 
+/// Implementation of NodeFieldAccess for DefinitionNode
+impl NodeFieldAccess for DefinitionNode {
+    fn get_field(&self, field_name: &str) -> Option<String> {
+        match field_name {
+            "fqn" => Some(self.fqn.clone()),
+            "name" => Some(self.name.clone()),
+            "definition_type" => Some(self.definition_type.as_str().to_string()),
+            "file_path" => Some(self.location.file_path.clone()),
+            "start_byte" => Some(self.location.start_byte.to_string()),
+            "end_byte" => Some(self.location.end_byte.to_string()),
+            "start_line" => Some(self.location.start_line.to_string()),
+            "end_line" => Some(self.location.end_line.to_string()),
+            "start_col" => Some(self.location.start_col.to_string()),
+            "end_col" => Some(self.location.end_col.to_string()),
+            _ => None,
+        }
+    }
+    
+    fn get_id_field<F>(&self, field_name: &str, id_callback: F) -> Option<u32>
+    where
+        F: FnOnce(&Self) -> u32,
+    {
+        match field_name {
+            "id" => Some(id_callback(self)),
+            _ => None,
+        }
+    }
+}
+
 /// Represents a single location where an imported symbol is found
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ImportedSymbolLocation {
@@ -246,6 +324,36 @@ impl ImportedSymbolNode {
             import_path,
             identifier,
             location,
+        }
+    }
+}
+
+/// Implementation of NodeFieldAccess for ImportedSymbolNode
+impl NodeFieldAccess for ImportedSymbolNode {
+    fn get_field(&self, field_name: &str) -> Option<String> {
+        match field_name {
+            "import_type" => Some(self.import_type.as_str().to_string()),
+            "import_path" => Some(self.import_path.clone()),
+            "identifier_name" => self.identifier.as_ref().map(|id| id.name.clone()),
+            "identifier_alias" => self.identifier.as_ref().and_then(|id| id.alias.clone()),
+            "file_path" => Some(self.location.file_path.clone()),
+            "start_byte" => Some(self.location.start_byte.to_string()),
+            "end_byte" => Some(self.location.end_byte.to_string()),
+            "start_line" => Some(self.location.start_line.to_string()),
+            "end_line" => Some(self.location.end_line.to_string()),
+            "start_col" => Some(self.location.start_col.to_string()),
+            "end_col" => Some(self.location.end_col.to_string()),
+            _ => None,
+        }
+    }
+    
+    fn get_id_field<F>(&self, field_name: &str, id_callback: F) -> Option<u32>
+    where
+        F: FnOnce(&Self) -> u32,
+    {
+        match field_name {
+            "id" => Some(id_callback(self)),
+            _ => None,
         }
     }
 }

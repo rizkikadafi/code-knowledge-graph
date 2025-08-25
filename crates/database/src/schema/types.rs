@@ -1,9 +1,133 @@
 use arrow::{
-    array::{Int32Array, Int64Array, StringArray, UInt8Array, UInt32Array},
+    array::{Int32Array, Int64Array, StringArray, UInt32Array, UInt8Array, Array},
     datatypes::{DataType, Field, Schema},
     record_batch::RecordBatch,
 };
 use std::sync::Arc;
+
+/// Trait for extracting field values from a node using string-based field access
+pub trait NodeFieldAccess {
+    /// Extract a field value as a string
+    fn get_field(&self, field_name: &str) -> Option<String>;
+    
+    /// Extract an ID field value as u32 using a callback
+    fn get_id_field<F>(&self, field_name: &str, id_callback: F) -> Option<u32>
+    where
+        F: FnOnce(&Self) -> u32;
+}
+
+/// Trait for converting a slice of nodes to an Arrow RecordBatch
+pub trait ToArrowBatch<T>
+where
+    T: NodeFieldAccess,
+{
+    /// Convert a slice of nodes to a RecordBatch using the provided schema and ID callback
+    fn to_record_batch<F>(
+        nodes: &[T],
+        schema: &NodeTable,
+        id_callback: F,
+    ) -> Result<RecordBatch, Box<dyn std::error::Error>>
+    where
+        F: Fn(&T) -> u32 + Clone,
+    {
+        let mut arrays: Vec<Arc<dyn Array>> = Vec::new();
+        
+        macro_rules! create_typed_array {
+            ($nodes:expr, $column:expr, $array_type:ty, $rust_type:ty, $default:expr) => {{
+                let values: Vec<$rust_type> = $nodes
+                    .iter()
+                    .map(|node| {
+                        node.get_field(&$column.name)
+                            .and_then(|s| s.parse().ok())
+                            .unwrap_or($default)
+                    })
+                    .collect();
+                Arc::new(<$array_type>::from(values))
+            }};
+        }
+
+        for column in &schema.columns {
+            let array: Arc<dyn Array> = match column.data_type {
+                KuzuDataType::UInt32 => {
+                    // Check if this is the primary key field - use ID callback, otherwise treat as regular field
+                    if column.name == schema.primary_key {
+                        let callback = id_callback.clone();
+                        let values: Vec<u32> = nodes
+                            .iter()
+                            .map(|node| {
+                                node.get_id_field(&column.name, |n| callback(n))
+                                    .unwrap_or(0)
+                            })
+                            .collect();
+                        Arc::new(UInt32Array::from(values))
+                    } else {
+                        create_typed_array!(nodes, column, UInt32Array, u32, 0)
+                    }
+                }
+                KuzuDataType::String => create_typed_array!(nodes, column, StringArray, String, "".to_string()),
+                KuzuDataType::Int32 => create_typed_array!(nodes, column, Int32Array, i32, 0),
+                KuzuDataType::Int64 => create_typed_array!(nodes, column, Int64Array, i64, 0),
+                KuzuDataType::UInt8 => create_typed_array!(nodes, column, UInt8Array, u8, 0),
+                _ => return Err(format!("Unsupported data type: {:?}", column.data_type).into()),
+            };
+            arrays.push(array);
+        }
+        
+        let record_batch = RecordBatch::try_new(schema.to_arrow_schema(), arrays)?;
+        Ok(record_batch)
+    }
+}
+
+/// Generic converter that implements ToArrowBatch for any node type
+pub struct ArrowBatchConverter;
+
+impl<T> ToArrowBatch<T> for ArrowBatchConverter
+where
+    T: NodeFieldAccess,
+{
+    // Uses the default implementation
+}
+
+/// Example usage and implementation:
+/// 
+/// ```rust,ignore
+/// use crate::schema::types::{ArrowBatchConverter, ToArrowBatch, NodeFieldAccess};
+/// 
+/// // 1. Implement NodeFieldAccess for your struct
+/// impl NodeFieldAccess for DirectoryNode {
+///     fn get_field(&self, field_name: &str) -> Option<String> {
+///         match field_name {
+///             "path" => Some(self.path.clone()),
+///             "absolute_path" => Some(self.absolute_path.clone()),
+///             "repository_name" => Some(self.repository_name.clone()),
+///             "name" => Some(self.name.clone()),
+///             _ => None,
+///         }
+///     }
+///     
+///     fn get_id_field<F>(&self, field_name: &str, id_callback: F) -> Option<u32>
+///     where
+///         F: FnOnce(&Self) -> u32,
+///     {
+///         match field_name {
+///             "id" => Some(id_callback(self)),
+///             _ => None,
+///         }
+///     }
+/// }
+/// 
+/// // 2. Use the trait to convert nodes to RecordBatch
+/// let record_batch = ArrowBatchConverter::to_record_batch(
+///     &directory_nodes,
+///     &directory_schema,
+///     |node: &DirectoryNode| id_generator.get_directory_id(&node.path).unwrap_or(0),
+/// )?;
+/// 
+/// // 3. Write directly to Parquet or use as needed
+/// let mut writer = ArrowWriter::try_new(file, record_batch.schema(), Some(props))?;
+/// writer.write(&record_batch)?;
+/// writer.close()?;
+/// ```
 
 /// Represents a Kuzu node table definition
 #[derive(Debug, Clone)]
@@ -15,12 +139,15 @@ pub struct NodeTable {
 }
 
 impl NodeTable {
+    pub fn get_parquet_filename(&self) -> String {
+        format!("{}_table.parquet", self.name.to_lowercase())
+    }
+
     pub fn to_arrow_schema(&self) -> Arc<Schema> {
-        let nullable = false;
         let fields: Vec<Field> = self
             .columns
             .iter()
-            .map(|col| Field::new(&col.name, col.data_type.clone().into(), nullable))
+            .map(|col| Field::new(&col.name, col.data_type.clone().into(), col.nullable))
             .collect();
         let schema = Schema::new(fields);
         Arc::new(schema)
@@ -40,6 +167,15 @@ pub struct RelationshipTable {
     pub from_to_pairs: Option<Vec<(&'static str, &'static str)>>,
 }
 
+impl RelationshipTable {
+    pub fn get_parquet_filenames(&self) -> Vec<String> {
+        match &self.from_to_pairs {
+            Some(pairs) => pairs.iter().map(|(from, to)| format!("{}_{}_relationships.parquet", from, to)).collect(),
+            None => vec![],
+        }
+    }
+}
+
 // TODO: Same thing for the relationship table
 
 /// Represents a column definition in a table
@@ -48,6 +184,7 @@ pub struct ColumnDefinition {
     pub name: String,
     pub data_type: KuzuDataType,
     pub is_primary_key: bool,
+    pub nullable: bool,
 }
 
 macro_rules! generate_data_type_methods {
@@ -67,6 +204,7 @@ impl ColumnDefinition {
             name: name.to_string(),
             data_type: KuzuDataType::String,
             is_primary_key: false,
+            nullable: false,
         }
     }
 
@@ -90,6 +228,11 @@ impl ColumnDefinition {
         self.is_primary_key = true;
         self
     }
+
+    pub fn nullable(mut self) -> Self {
+        self.nullable = true;
+        self
+    }
 }
 
 /// Kuzu data types
@@ -109,6 +252,7 @@ pub enum KuzuDataType {
     Int64Array,
 }
 
+/// Convert Kuzu data type to Arrow data type
 impl From<KuzuDataType> for DataType {
     fn from(data_type: KuzuDataType) -> Self {
         match data_type {

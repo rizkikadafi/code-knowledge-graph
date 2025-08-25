@@ -17,7 +17,7 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-
+use database::schema::types::{ArrowBatchConverter, ToArrowBatch};
 use database::schema::init::NODE_TABLES;
 
 /// Writer service for creating Parquet files from graph data
@@ -82,6 +82,26 @@ impl WriterService {
             return Ok(true);
         }
         Ok(false)
+    }
+
+    pub fn write_batch_to_parquet(
+        &self,
+        file_path: &Path,
+        schema: Arc<Schema>,
+        batch: &RecordBatch,
+    ) -> Result<()> {
+        // Write to parquet file
+        let file = File::create(file_path)
+        .with_context(|| format!("Failed to create file: {}", file_path.display()))?;
+
+        let props = WriterProperties::builder()
+            .set_compression(Compression::SNAPPY)
+            .build();
+
+        let mut writer = ArrowWriter::try_new(file, schema, Some(props))?;
+        writer.write(&batch)?;
+        writer.close()?;
+        Ok(())
     }
 
     /// Write graph data to Parquet files with consolidated relationship schema
@@ -317,66 +337,25 @@ impl WriterService {
         let directory_node_table = &NODE_TABLES[0];
         let schema = directory_node_table.to_arrow_schema();
 
-        // Convert data to Arrow arrays
-        let id_array = UInt32Array::from(
-            directory_nodes
-                .iter()
-                .map(|n| id_generator.get_directory_id(&n.path).unwrap())
-                .collect::<Vec<_>>(),
-        );
-        let path_array = StringArray::from(
-            directory_nodes
-                .iter()
-                .map(|n| n.path.as_str())
-                .collect::<Vec<_>>(),
-        );
-        let absolute_path_array = StringArray::from(
-            directory_nodes
-                .iter()
-                .map(|n| n.absolute_path.as_str())
-                .collect::<Vec<_>>(),
-        );
-        let repository_name_array = StringArray::from(
-            directory_nodes
-                .iter()
-                .map(|n| n.repository_name.as_str())
-                .collect::<Vec<_>>(),
-        );
-        let name_array = StringArray::from(
-            directory_nodes
-                .iter()
-                .map(|n| n.name.as_str())
-                .collect::<Vec<_>>(),
-        );
+        // Convert data to Arrow batch
+        match ArrowBatchConverter::to_record_batch(
+            directory_nodes,
+            directory_node_table,
+            |n| id_generator.get_directory_id(&n.path).unwrap(),
+        ) {
+            Ok(batch) => {
+                self.write_batch_to_parquet(file_path, schema, &batch)?;
+                log::info!(
+                    "✅ Successfully wrote {} directory nodes with IDs to Parquet",
+                    directory_nodes.len()
+                );
+            },
+            Err(e) => {
+                log::error!("Error converting directory nodes to Arrow batch: {}", e);
+                return Err(anyhow::anyhow!("Error converting directory nodes to Arrow batch: {}", e));
+            }
+        };
 
-        // Create record batch
-        let batch = RecordBatch::try_new(
-            schema.clone(),
-            vec![
-                Arc::new(id_array),
-                Arc::new(path_array),
-                Arc::new(absolute_path_array),
-                Arc::new(repository_name_array),
-                Arc::new(name_array),
-            ],
-        )?;
-
-        // Write to parquet file
-        let file = File::create(file_path)
-            .with_context(|| format!("Failed to create file: {}", file_path.display()))?;
-
-        let props = WriterProperties::builder()
-            .set_compression(Compression::SNAPPY)
-            .build();
-
-        let mut writer = ArrowWriter::try_new(file, schema, Some(props))?;
-        writer.write(&batch)?;
-        writer.close()?;
-
-        log::info!(
-            "✅ Successfully wrote {} directory nodes with IDs to Parquet",
-            directory_nodes.len()
-        );
         Ok(())
     }
 
@@ -397,80 +376,24 @@ impl WriterService {
         let file_node_table = &NODE_TABLES[1];
         let schema = file_node_table.to_arrow_schema();
 
-        // Convert data to Arrow arrays
-        let id_array = UInt32Array::from(
-            file_nodes
-                .iter()
-                .map(|n| id_generator.get_file_id(&n.path).unwrap())
-                .collect::<Vec<_>>(),
-        );
-        let path_array = StringArray::from(
-            file_nodes
-                .iter()
-                .map(|n| n.path.as_str())
-                .collect::<Vec<_>>(),
-        );
-        let absolute_path_array = StringArray::from(
-            file_nodes
-                .iter()
-                .map(|n| n.absolute_path.as_str())
-                .collect::<Vec<_>>(),
-        );
-        let language_array = StringArray::from(
-            file_nodes
-                .iter()
-                .map(|n| n.language.as_str())
-                .collect::<Vec<_>>(),
-        );
-        let repository_name_array = StringArray::from(
-            file_nodes
-                .iter()
-                .map(|n| n.repository_name.as_str())
-                .collect::<Vec<_>>(),
-        );
-        let extension_array = StringArray::from(
-            file_nodes
-                .iter()
-                .map(|n| n.extension.as_str())
-                .collect::<Vec<_>>(),
-        );
-        let name_array = StringArray::from(
-            file_nodes
-                .iter()
-                .map(|n| n.name.as_str())
-                .collect::<Vec<_>>(),
-        );
+        match ArrowBatchConverter::to_record_batch(
+            file_nodes,
+            file_node_table,
+            |n| id_generator.get_file_id(&n.path).unwrap(),
+        ) {
+            Ok(batch) => {
+                self.write_batch_to_parquet(file_path, schema, &batch)?;
+                log::info!(
+                    "✅ Successfully wrote {} file nodes with IDs to Parquet",
+                    file_nodes.len(),
+                );
+            },
+            Err(e) => {
+                log::error!("Error converting file nodes to Arrow batch: {}", e);
+                return Err(anyhow::anyhow!("Error converting file nodes to Arrow batch: {}", e));
+            }
+        };
 
-        // Create record batch
-        let batch = RecordBatch::try_new(
-            schema.clone(),
-            vec![
-                Arc::new(id_array),
-                Arc::new(path_array),
-                Arc::new(absolute_path_array),
-                Arc::new(language_array),
-                Arc::new(repository_name_array),
-                Arc::new(extension_array),
-                Arc::new(name_array),
-            ],
-        )?;
-
-        // Write to parquet file
-        let file = File::create(file_path)
-            .with_context(|| format!("Failed to create file: {}", file_path.display()))?;
-
-        let props = WriterProperties::builder()
-            .set_compression(Compression::SNAPPY)
-            .build();
-
-        let mut writer = ArrowWriter::try_new(file, schema, Some(props))?;
-        writer.write(&batch)?;
-        writer.close()?;
-
-        log::info!(
-            "✅ Successfully wrote {} file nodes with IDs to Parquet",
-            file_nodes.len()
-        );
         Ok(())
     }
 
@@ -487,94 +410,30 @@ impl WriterService {
             file_path.display()
         );
 
-        // Create one record per definition using primary location
-        let mut id_values = Vec::new();
-        let mut fqn_values = Vec::new();
-        let mut name_values = Vec::new();
-        let mut definition_type_values = Vec::new();
-        let mut primary_file_path_values = Vec::new();
-        let mut primary_start_byte_values = Vec::new();
-        let mut primary_end_byte_values = Vec::new();
-        let mut start_line_values = Vec::new();
-        let mut end_line_values = Vec::new();
-        let mut start_col_values = Vec::new();
-        let mut end_col_values = Vec::new();
-        let mut total_locations_values = Vec::new();
-
-        for definition_node in definition_nodes {
-            let location = definition_node.location.clone();
-            id_values.push(
-                id_generator
-                    .get_definition_id(&location.file_path, &location.to_range())
-                    .unwrap(),
-            );
-            fqn_values.push(definition_node.fqn.as_str());
-            name_values.push(definition_node.name.as_str());
-            definition_type_values.push(definition_node.definition_type.as_str());
-            primary_file_path_values.push(location.file_path.clone());
-            primary_start_byte_values.push(location.start_byte);
-            primary_end_byte_values.push(location.end_byte);
-            start_line_values.push(location.start_line);
-            end_line_values.push(location.end_line);
-            start_col_values.push(location.start_col);
-            end_col_values.push(location.end_col);
-            total_locations_values.push(1);
-        }
-
-        let total_records = fqn_values.len();
-        log::info!("Created {total_records} definition records (one per unique FQN)");
-
-        // Define Arrow schema matching the database schema with ID
+        // Define Arrow schema for DefinitionNode with ID
         let definition_node_table = &NODE_TABLES[2];
         let schema = definition_node_table.to_arrow_schema();
 
-        // Convert data to Arrow arrays
-        let id_array = UInt32Array::from(id_values);
-        let fqn_array = StringArray::from(fqn_values);
-        let name_array = StringArray::from(name_values);
-        let definition_type_array = StringArray::from(definition_type_values);
-        let primary_file_path_array = StringArray::from(primary_file_path_values);
-        let primary_start_byte_array = Int64Array::from(primary_start_byte_values);
-        let primary_end_byte_array = Int64Array::from(primary_end_byte_values);
-        let start_line_array = Int32Array::from(start_line_values);
-        let end_line_array = Int32Array::from(end_line_values);
-        let start_col_array = Int32Array::from(start_col_values);
-        let end_col_array = Int32Array::from(end_col_values);
-        let total_locations_array = Int32Array::from(total_locations_values);
+        match ArrowBatchConverter::to_record_batch(
+            definition_nodes,
+            definition_node_table,
+            |n| id_generator.get_definition_id(&n.location.file_path, &n.location.to_range()).unwrap(),
+        ) {
+            Ok(batch) => {
+                self.write_batch_to_parquet(file_path, schema, &batch)?;
+                log::info!(
+                    "✅ Successfully wrote {} definition nodes with IDs to Parquet",
+                    definition_nodes.len()
+                );
+            },
+            Err(e) => {
+                log::error!("Error converting definition nodes to Arrow batch: {}", e);
+                return Err(anyhow::anyhow!("Error converting definition nodes to Arrow batch: {}", e));
+            }
+        };
 
-        // Create record batch
-        let batch = RecordBatch::try_new(
-            schema.clone(),
-            vec![
-                Arc::new(id_array),
-                Arc::new(fqn_array),
-                Arc::new(name_array),
-                Arc::new(definition_type_array),
-                Arc::new(primary_file_path_array),
-                Arc::new(primary_start_byte_array),
-                Arc::new(primary_end_byte_array),
-                Arc::new(start_line_array),
-                Arc::new(end_line_array),
-                Arc::new(start_col_array),
-                Arc::new(end_col_array),
-                Arc::new(total_locations_array),
-            ],
-        )?;
-
-        // Write to parquet file
-        let file = File::create(file_path)
-            .with_context(|| format!("Failed to create file: {}", file_path.display()))?;
-
-        let props = WriterProperties::builder()
-            .set_compression(Compression::SNAPPY)
-            .build();
-
-        let mut writer = ArrowWriter::try_new(file, schema, Some(props))?;
-        writer.write(&batch)?;
-        writer.close()?;
-
-        log::info!("✅ Successfully wrote {total_records} definition records to Parquet");
-        Ok(total_records)
+        log::info!("✅ Successfully wrote {} definition records to Parquet", definition_nodes.len());
+        Ok(definition_nodes.len())
     }
 
     /// Write imported symbol nodes with integer IDs
@@ -590,98 +449,29 @@ impl WriterService {
             file_path.display()
         );
 
-        // Create one record per imported symbol
-        let mut id_values = Vec::new();
-        let mut import_type_values = Vec::new();
-        let mut import_path_values = Vec::new();
-        let mut name_values = Vec::new();
-        let mut alias_values = Vec::new();
-        let mut file_path_values = Vec::new();
-        let mut start_byte_values = Vec::new();
-        let mut end_byte_values = Vec::new();
-        let mut start_line_values = Vec::new();
-        let mut end_line_values = Vec::new();
-        let mut start_col_values = Vec::new();
-        let mut end_col_values = Vec::new();
-
-        for imported_symbol_node in imported_symbol_nodes {
-            let location = imported_symbol_node.location.clone();
-            let identifier = &imported_symbol_node.identifier;
-
-            id_values.push(id_generator.get_imported_symbol_id(&location).unwrap());
-            import_type_values.push(imported_symbol_node.import_type.as_str());
-            import_path_values.push(imported_symbol_node.import_path.clone());
-            file_path_values.push(location.file_path.clone());
-            start_byte_values.push(location.start_byte);
-            end_byte_values.push(location.end_byte);
-            start_line_values.push(location.start_line);
-            end_line_values.push(location.end_line);
-            start_col_values.push(location.start_col);
-            end_col_values.push(location.end_col);
-
-            if !identifier.is_some() {
-                name_values.push(None);
-                alias_values.push(None);
-            } else {
-                name_values.push(Some(identifier.as_ref().unwrap().name.clone()));
-                alias_values.push(identifier.as_ref().unwrap().alias.clone());
-            }
-        }
-
-        let total_records = id_values.len();
-        log::info!("Created {total_records} imported symbol records");
-
-        // Define Arrow schema matching the database schema with ID
+        // Define Arrow schema for ImportedSymbolNode with ID
         let imported_symbol_node_table = &NODE_TABLES[3];
         let schema = imported_symbol_node_table.to_arrow_schema();
 
-        // Convert data to Arrow arrays
-        let id_array = UInt32Array::from(id_values);
-        let import_type_array = StringArray::from(import_type_values);
-        let import_path_array = StringArray::from(import_path_values);
-        let name_array = StringArray::from(name_values);
-        let alias_array = StringArray::from(alias_values);
-        let file_path_array = StringArray::from(file_path_values);
-        let start_byte_array = Int64Array::from(start_byte_values);
-        let end_byte_array = Int64Array::from(end_byte_values);
-        let start_line_array = Int32Array::from(start_line_values);
-        let end_line_array = Int32Array::from(end_line_values);
-        let start_col_array = Int32Array::from(start_col_values);
-        let end_col_array = Int32Array::from(end_col_values);
+        match ArrowBatchConverter::to_record_batch(
+            imported_symbol_nodes,
+            imported_symbol_node_table,
+            |n| id_generator.get_imported_symbol_id(&n.location).unwrap(),
+        ) {
+            Ok(batch) => {
+                self.write_batch_to_parquet(file_path, schema, &batch)?;
+                log::info!(
+                    "✅ Successfully wrote {} imported symbol nodes with IDs to Parquet",
+                    imported_symbol_nodes.len()
+                );
+            },
+            Err(e) => {
+                log::error!("Error converting imported symbol nodes to Arrow batch: {}", e);
+                return Err(anyhow::anyhow!("Error converting imported symbol nodes to Arrow batch: {}", e));
+            }
+        };
 
-        // Create record batch
-        let batch = RecordBatch::try_new(
-            schema.clone(),
-            vec![
-                Arc::new(id_array),
-                Arc::new(import_type_array),
-                Arc::new(import_path_array),
-                Arc::new(name_array),
-                Arc::new(alias_array),
-                Arc::new(file_path_array),
-                Arc::new(start_byte_array),
-                Arc::new(end_byte_array),
-                Arc::new(start_line_array),
-                Arc::new(end_line_array),
-                Arc::new(start_col_array),
-                Arc::new(end_col_array),
-            ],
-        )?;
-
-        // Write to parquet file
-        let file = File::create(file_path)
-            .with_context(|| format!("Failed to create file: {}", file_path.display()))?;
-
-        let props = WriterProperties::builder()
-            .set_compression(Compression::SNAPPY)
-            .build();
-
-        let mut writer = ArrowWriter::try_new(file, schema, Some(props))?;
-        writer.write(&batch)?;
-        writer.close()?;
-
-        log::info!("✅ Successfully wrote {total_records} imported symbol records to Parquet");
-        Ok(total_records)
+        Ok(imported_symbol_nodes.len())
     }
 
     /// Write consolidated relationships to a Parquet file
@@ -734,17 +524,7 @@ impl WriterService {
             ],
         )?;
 
-        // Write to parquet file
-        let file = File::create(file_path)
-            .with_context(|| format!("Failed to create file: {}", file_path.display()))?;
-
-        let props = WriterProperties::builder()
-            .set_compression(Compression::SNAPPY)
-            .build();
-
-        let mut writer = ArrowWriter::try_new(file, schema, Some(props))?;
-        writer.write(&batch)?;
-        writer.close()?;
+        self.write_batch_to_parquet(file_path, schema, &batch)?;
 
         log::info!(
             "✅ Successfully wrote {} consolidated relationships to Parquet",
