@@ -260,6 +260,12 @@ impl<'a> KuzuConnection<'a> {
     }
 }
 
+impl<'a> Drop for KuzuConnection<'a> {
+    fn drop(&mut self) {
+        let _ = self.connection.interrupt();
+    }
+}
+
 fn extract_kuzu_params(
     json_params: &serde_json::Map<String, serde_json::Value>,
 ) -> Vec<(&str, kuzu::Value)> {
