@@ -132,7 +132,6 @@ impl WriterService {
                     &database::schema::init::DIRECTORY_TABLE,
                     |n: &DirectoryNode| node_id_generator.get_directory_id(&n.path).unwrap_or(0),
                 ),
-                "directories",
             ),
             (
                 &database::schema::init::FILE_TABLE,
@@ -141,7 +140,6 @@ impl WriterService {
                     &database::schema::init::FILE_TABLE,
                     |n: &FileNode| node_id_generator.get_file_id(&n.path).unwrap_or(0),
                 ),
-                "files",
             ),
             (
                 &database::schema::init::DEFINITION_TABLE,
@@ -155,7 +153,6 @@ impl WriterService {
                             .unwrap_or(0)
                     },
                 ),
-                "definitions",
             ),
             (
                 &database::schema::init::IMPORTED_SYMBOL_TABLE,
@@ -168,17 +165,16 @@ impl WriterService {
                             .unwrap_or(0)
                     },
                 ),
-                "imported_symbols",
             ),
         ];
 
-        for (table, batch, file_type) in batches {
+        for (table, batch) in batches {
             let file_path = self
                 .output_directory
                 .join(format!("{}.parquet", table.parquet_filename));
             log::info!(
                 "Writing {} nodes to Parquet: {}",
-                file_type,
+                table.name,
                 file_path.display()
             );
             match batch {
@@ -194,7 +190,7 @@ impl WriterService {
                     );
                     files_written.push(WrittenFile {
                         file_path: file_path.clone(),
-                        file_type: file_type.to_string(),
+                        file_type: table.name.to_string(),
                         record_count: batch.num_rows(),
                         file_size_bytes: self.get_file_size(&file_path)?,
                     });
