@@ -251,21 +251,28 @@ mod tests {
 
     #[test]
     fn test_schema_stats() -> Result<(), DatabaseError> {
+        tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::INFO)
+            .init();
+
         let kuzu_database = KuzuDatabase::new();
         let temp_dir = tempfile::tempdir()?;
         let temp_dir_path = temp_dir.path().to_str().unwrap();
-        println!("tempdir: {}", temp_dir_path);
-        let dbpath = format!("{}/test.db", temp_dir_path);
+        let dbpath = format!("{}/database.kz", temp_dir_path);
+        println!("dbpath: {}", dbpath);
+
         let database = match kuzu_database.get_or_create_database(&dbpath, None) {
             Some(db) => db,
             None => {
                 panic!("Failed to get or create database");
             }
         };
+
         let schema_manager = SchemaManager::new(&database);
         schema_manager.initialize_schema()?;
         let stats = schema_manager.get_schema_stats().unwrap();
         println!("{}", stats);
+
         Ok(())
     }
 }

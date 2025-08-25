@@ -44,7 +44,7 @@ impl KuzuDatabase {
         let mut databases_guard = self.databases.lock().unwrap();
 
         if databases_guard.contains_key(database_path) {
-            info!(
+            tracing::info!(
                 "KuzuDatabase::get_or_create_database -Found existing arc(database): {:?}",
                 databases_guard.get(database_path).unwrap()
             );
@@ -52,7 +52,7 @@ impl KuzuDatabase {
         }
 
         let already_exists = std::path::Path::new(database_path).exists();
-        info!(
+        tracing::info!(
             "KuzuDatabase::get_or_create_database - Database already exists in filesystem: {already_exists}"
         );
 
@@ -64,13 +64,15 @@ impl KuzuDatabase {
         };
 
         if database.is_err() {
-            println!(
+            tracing::error!(
                 "KuzuDatabase::get_or_create_database - Failed to create database error: {:?}",
                 database.err()
             );
             return None;
         } else {
-            info!("KuzuDatabase::get_or_create_database - Database created at: {database_path}");
+            tracing::info!(
+                "KuzuDatabase::get_or_create_database - Database created at: {database_path}"
+            );
         }
 
         let database_arc = Arc::new(database.unwrap());
