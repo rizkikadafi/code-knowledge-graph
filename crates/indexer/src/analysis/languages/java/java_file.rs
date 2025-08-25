@@ -133,9 +133,7 @@ impl JavaFile {
     pub fn index_enum_constant(&mut self, definition: &JavaDefinitionInfo) {
         // Ensure the parent enum entry exists and record the constant name
         if definition.fqn.len() >= 2 {
-            let parent_enum_name = definition.fqn[definition.fqn.len() - 2]
-                .node_name
-                .clone();
+            let parent_enum_name = definition.fqn[definition.fqn.len() - 2].node_name.clone();
 
             self.enum_constants_by_enum
                 .entry(parent_enum_name)
