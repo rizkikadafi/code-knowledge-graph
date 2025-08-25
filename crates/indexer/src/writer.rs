@@ -10,7 +10,7 @@ use arrow::{
     record_batch::RecordBatch,
 };
 use database::graph::RelationshipTypeMapping;
-use database::schema::init::NODE_TABLES;
+use database::schema::init::RELATIONSHIP_TABLES;
 use database::schema::types::{ArrowBatchConverter, ToArrowBatch};
 use parquet::{arrow::ArrowWriter, basic::Compression, file::properties::WriterProperties};
 use std::{
@@ -123,30 +123,31 @@ impl WriterService {
             GraphMapper::new(graph_data, node_id_generator, &mut relationship_mapping);
         let relationships = graph_mapper.map_graph_data()?;
 
+        // WRITE ALL NODES to PARQUET
         let batches = [
             (
-                &NODE_TABLES[0],
+                &database::schema::init::DIRECTORY_TABLE,
                 ArrowBatchConverter::to_record_batch(
                     &graph_data.directory_nodes,
-                    &*database::schema::init::DIRECTORY_TABLE,
+                    &database::schema::init::DIRECTORY_TABLE,
                     |n: &DirectoryNode| node_id_generator.get_directory_id(&n.path).unwrap_or(0),
                 ),
                 "directories",
             ),
             (
-                &NODE_TABLES[1],
+                &database::schema::init::FILE_TABLE,
                 ArrowBatchConverter::to_record_batch(
                     &graph_data.file_nodes,
-                    &*database::schema::init::FILE_TABLE,
+                    &database::schema::init::FILE_TABLE,
                     |n: &FileNode| node_id_generator.get_file_id(&n.path).unwrap_or(0),
                 ),
                 "files",
             ),
             (
-                &NODE_TABLES[2],
+                &database::schema::init::DEFINITION_TABLE,
                 ArrowBatchConverter::to_record_batch(
                     &graph_data.definition_nodes,
-                    &*database::schema::init::DEFINITION_TABLE,
+                    &database::schema::init::DEFINITION_TABLE,
                     |n: &DefinitionNode| {
                         let range = n.location.to_range();
                         node_id_generator
@@ -157,10 +158,10 @@ impl WriterService {
                 "definitions",
             ),
             (
-                &NODE_TABLES[3],
+                &database::schema::init::IMPORTED_SYMBOL_TABLE,
                 ArrowBatchConverter::to_record_batch(
                     &graph_data.imported_symbol_nodes,
-                    &*database::schema::init::IMPORTED_SYMBOL_TABLE,
+                    &database::schema::init::IMPORTED_SYMBOL_TABLE,
                     |n: &ImportedSymbolNode| {
                         node_id_generator
                             .get_imported_symbol_id(&n.location)
@@ -208,112 +209,47 @@ impl WriterService {
             }
         }
 
-        // Write directory-to-directory relationships
-        if !relationships.directory_to_directory.is_empty() {
-            let file_path = self
-                .output_directory
-                .join("directory_to_directory_relationships.parquet");
-            let record_count = relationships.directory_to_directory.len();
-            self.write_consolidated_relationships(
-                &file_path,
-                &relationships.directory_to_directory,
-            )?;
+        // WRITE ALL RELATIONSHIPS to PARQUET
+        for table in RELATIONSHIP_TABLES.iter() {
+            for (from_to, filename) in table.get_parquet_filenames_from_pairs() {
+                let (from, to) = from_to;
+                let relationships = match (from.name, to.name) {
+                    // Write directory-to-directory relationships
+                    ("DirectoryNode", "DirectoryNode") => {
+                        (&relationships.directory_to_directory, &filename)
+                    }
+                    // Write directory-to-file relationships
+                    ("DirectoryNode", "FileNode") => (&relationships.directory_to_file, &filename),
+                    // Write file-to-definition relationships (FILE_DEFINES)
+                    ("FileNode", "DefinitionNode") => {
+                        (&relationships.file_to_definition, &filename)
+                    }
+                    // Write file-to-imported-symbol relationships (FILE_IMPORTS)
+                    ("FileNode", "ImportedSymbolNode") => {
+                        (&relationships.file_to_imported_symbol, &filename)
+                    }
+                    // Write definition-to-definition relationships (all MODULE_TO_*, CLASS_TO_*, METHOD_*)
+                    ("DefinitionNode", "DefinitionNode") => {
+                        (&relationships.definition_to_definition, &filename)
+                    }
+                    // Write definition-to-imported-symbol relationships (all DEFINES_IMPORTED_SYMBOL)
+                    ("DefinitionNode", "ImportedSymbolNode") => {
+                        (&relationships.definition_to_imported_symbol, &filename)
+                    }
+                    _ => (&Vec::new(), &filename),
+                };
 
-            files_written.push(WrittenFile {
-                file_path: file_path.clone(),
-                file_type: "directory_to_directory_relationships".to_string(),
-                record_count,
-                file_size_bytes: self.get_file_size(&file_path)?,
-            });
-        }
-
-        // Write directory-to-file relationships
-        if !relationships.directory_to_file.is_empty() {
-            let file_path = self
-                .output_directory
-                .join("directory_to_file_relationships.parquet");
-            let record_count = relationships.directory_to_file.len();
-            self.write_consolidated_relationships(&file_path, &relationships.directory_to_file)?;
-
-            files_written.push(WrittenFile {
-                file_path: file_path.clone(),
-                file_type: "directory_to_file_relationships".to_string(),
-                record_count,
-                file_size_bytes: self.get_file_size(&file_path)?,
-            });
-        }
-
-        // Write file-to-definition relationships (FILE_DEFINES)
-        if !relationships.file_to_definition.is_empty() {
-            let file_path = self
-                .output_directory
-                .join("file_to_definition_relationships.parquet");
-            let record_count = relationships.file_to_definition.len();
-            self.write_consolidated_relationships(&file_path, &relationships.file_to_definition)?;
-
-            files_written.push(WrittenFile {
-                file_path: file_path.clone(),
-                file_type: "file_to_definition_relationships".to_string(),
-                record_count,
-                file_size_bytes: self.get_file_size(&file_path)?,
-            });
-        }
-
-        // Write file-to-imported-symbol relationships (FILE_IMPORTS)
-        if !relationships.file_to_imported_symbol.is_empty() {
-            let file_path = self
-                .output_directory
-                .join("file_to_imported_symbol_relationships.parquet");
-            let record_count = relationships.file_to_imported_symbol.len();
-            self.write_consolidated_relationships(
-                &file_path,
-                &relationships.file_to_imported_symbol,
-            )?;
-
-            files_written.push(WrittenFile {
-                file_path: file_path.clone(),
-                file_type: "file_to_imported_symbol_relationships".to_string(),
-                record_count,
-                file_size_bytes: self.get_file_size(&file_path)?,
-            });
-        }
-
-        // Write definition relationships (all MODULE_TO_*, CLASS_TO_*, METHOD_*)
-        if !relationships.definition_to_definition.is_empty() {
-            let file_path = self
-                .output_directory
-                .join("definition_to_definition_relationships.parquet");
-            let record_count = relationships.definition_to_definition.len();
-            self.write_consolidated_relationships(
-                &file_path,
-                &relationships.definition_to_definition,
-            )?;
-
-            files_written.push(WrittenFile {
-                file_path: file_path.clone(),
-                file_type: "definition_to_definition_relationships".to_string(),
-                record_count,
-                file_size_bytes: self.get_file_size(&file_path)?,
-            });
-        }
-
-        // Write definition-to-imported-symbol relationships (all DEFINES_IMPORTED_SYMBOL)
-        if !relationships.definition_to_imported_symbol.is_empty() {
-            let file_path = self
-                .output_directory
-                .join("definition_to_imported_symbol_relationships.parquet");
-            let record_count = relationships.definition_to_imported_symbol.len();
-            self.write_consolidated_relationships(
-                &file_path,
-                &relationships.definition_to_imported_symbol,
-            )?;
-
-            files_written.push(WrittenFile {
-                file_path: file_path.clone(),
-                file_type: "definition_to_imported_symbol_relationships".to_string(),
-                record_count,
-                file_size_bytes: self.get_file_size(&file_path)?,
-            });
+                if !relationships.0.is_empty() {
+                    let file_path = self.output_directory.join(filename.clone());
+                    self.write_consolidated_relationships(&file_path, relationships.0)?;
+                    files_written.push(WrittenFile {
+                        file_path: file_path.clone(),
+                        file_type: filename.clone(),
+                        record_count: relationships.0.len(),
+                        file_size_bytes: self.get_file_size(&file_path)?,
+                    });
+                }
+            }
         }
 
         let writing_duration = start_time.elapsed();

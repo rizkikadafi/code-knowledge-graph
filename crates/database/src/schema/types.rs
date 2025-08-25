@@ -91,7 +91,7 @@ where
 }
 
 /// Represents a Kuzu node table definition
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NodeTable {
     pub name: &'static str,
     pub parquet_filename: &'static str,
@@ -121,38 +121,35 @@ impl NodeTable {
 // TODO: We'll also just want a node definition... to derive the table from
 
 /// Represents a Kuzu relationship table definition
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RelationshipTable {
     pub name: &'static str,
     pub columns: Vec<ColumnDefinition>,
-    pub from_to_pairs: Option<Vec<(&'static str, &'static str)>>,
+    pub from_to_pairs: Vec<(&'static NodeTable, &'static NodeTable)>,
 }
 
 impl RelationshipTable {
-    pub fn get_parquet_filenames_from_pairs(&self) -> Vec<((&'static str, &'static str), String)> {
-        match &self.from_to_pairs {
-            Some(pairs) => pairs
-                .iter()
-                .map(|(from, to)| {
-                    (
-                        (*from, *to),
-                        format!(
-                            "{}_to_{}_relationships.parquet",
-                            from.to_lowercase(),
-                            to.to_lowercase()
-                        ),
-                    )
-                })
-                .collect(),
-            None => vec![],
-        }
+    pub fn get_parquet_filenames_from_pairs(&self) -> Vec<((&NodeTable, &NodeTable), String)> {
+        self.from_to_pairs
+            .iter()
+            .map(|(from, to)| {
+                (
+                    (*from, *to),
+                    format!(
+                        "{}_to_{}_relationships.parquet",
+                        from.name.to_lowercase(),
+                        to.name.to_lowercase()
+                    ),
+                )
+            })
+            .collect()
     }
 }
 
 // TODO: Same thing for the relationship table
 
 /// Represents a column definition in a table
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ColumnDefinition {
     pub name: String,
     pub data_type: KuzuDataType,
@@ -209,7 +206,7 @@ impl ColumnDefinition {
 }
 
 /// Kuzu data types
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KuzuDataType {
     String,
     Int32,

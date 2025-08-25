@@ -87,7 +87,7 @@ impl<'a> SchemaManager<'a> {
         transaction_conn: &KuzuConnection,
         table: &RelationshipTable,
     ) -> Result<(), DatabaseError> {
-        if table.from_to_pairs.is_none() || table.from_to_pairs.as_ref().unwrap().is_empty() {
+        if table.from_to_pairs.is_empty() {
             return Err(DatabaseError::InitializationFailed(format!(
                 "RelationshipTable {} must have from_to_pairs specified",
                 table.name
@@ -201,13 +201,16 @@ impl<'a> SchemaManager<'a> {
                     match transaction_conn.copy_relationships_from_parquet(
                         table.name,
                         file_path.to_str().unwrap(),
-                        Some(from),
-                        Some(to),
+                        from.name,
+                        to.name,
                     ) {
-                        Ok(_) => info!("Successfully imported {} ({} -> {})", table.name, from, to),
+                        Ok(_) => info!(
+                            "Successfully imported {} ({} -> {})",
+                            table.name, from.name, to.name
+                        ),
                         Err(e) => warn!(
                             "Failed to import {} ({} -> {}): {}",
-                            table.name, from, to, e
+                            table.name, from.name, to.name, e
                         ),
                     }
                 } else {

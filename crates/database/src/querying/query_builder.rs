@@ -63,10 +63,11 @@ impl QueryBuilder {
         let mut query = format!("CREATE REL TABLE IF NOT EXISTS {} (", table.name);
 
         // Handle multiple FROM-TO pairs if specified
-        if let Some(pairs) = &table.from_to_pairs {
-            let from_to_clauses = pairs
+        if !table.from_to_pairs.is_empty() {
+            let from_to_clauses = table
+                .from_to_pairs
                 .iter()
-                .map(|(from, to)| format!("FROM {from} TO {to}"))
+                .map(|(from, to)| format!("FROM {} TO {}", from.name, to.name))
                 .collect::<Vec<_>>()
                 .join(", ");
             query.push_str(&from_to_clauses);

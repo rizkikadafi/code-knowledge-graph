@@ -13,7 +13,7 @@ use parser_core::{
     utils::{Position, Range},
 };
 
-use database::schema::init::{NODE_TABLES, RELATIONSHIP_TABLES};
+use database::schema::init::NODE_TABLES;
 use database::schema::types::NodeTable;
 use serde::{Deserialize, Serialize};
 

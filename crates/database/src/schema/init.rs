@@ -89,10 +89,10 @@ pub static DIRECTORY_RELATIONSHIPS: LazyLock<RelationshipTable> =
     LazyLock::new(|| RelationshipTable {
         name: "DIRECTORY_RELATIONSHIPS",
         columns: vec![ColumnDefinition::new("type").uint8()],
-        from_to_pairs: Some(vec![
-            (DIRECTORY_TABLE.name, DIRECTORY_TABLE.name),
-            (DIRECTORY_TABLE.name, FILE_TABLE.name),
-        ]),
+        from_to_pairs: vec![
+            (&DIRECTORY_TABLE, &DIRECTORY_TABLE),
+            (&DIRECTORY_TABLE, &FILE_TABLE),
+        ],
     });
 
 // File relationships (FILE_DEFINES + FILE_IMPORTS)
@@ -100,10 +100,10 @@ pub static DIRECTORY_RELATIONSHIPS: LazyLock<RelationshipTable> =
 pub static FILE_RELATIONSHIPS: LazyLock<RelationshipTable> = LazyLock::new(|| RelationshipTable {
     name: "FILE_RELATIONSHIPS",
     columns: vec![ColumnDefinition::new("type").uint8()],
-    from_to_pairs: Some(vec![
-        (FILE_TABLE.name, DEFINITION_TABLE.name),
-        (FILE_TABLE.name, IMPORTED_SYMBOL_TABLE.name),
-    ]),
+    from_to_pairs: vec![
+        (&FILE_TABLE, &DEFINITION_TABLE),
+        (&FILE_TABLE, &IMPORTED_SYMBOL_TABLE),
+    ],
 });
 
 // Definition relationships (DEFINES_IMPORTED_SYMBOL, all MODULE_TO_*, CLASS_TO_*, METHOD_*)
@@ -112,10 +112,10 @@ pub static DEFINITION_RELATIONSHIPS: LazyLock<RelationshipTable> =
     LazyLock::new(|| RelationshipTable {
         name: "DEFINITION_RELATIONSHIPS",
         columns: vec![ColumnDefinition::new("type").uint8()],
-        from_to_pairs: Some(vec![
-            (DEFINITION_TABLE.name, DEFINITION_TABLE.name),
-            (DEFINITION_TABLE.name, IMPORTED_SYMBOL_TABLE.name),
-        ]),
+        from_to_pairs: vec![
+            (&DEFINITION_TABLE, &DEFINITION_TABLE),
+            (&DEFINITION_TABLE, &IMPORTED_SYMBOL_TABLE),
+        ],
     });
 
 pub static RELATIONSHIP_TABLES: LazyLock<Vec<RelationshipTable>> = LazyLock::new(|| {
@@ -132,17 +132,12 @@ mod tests {
 
     #[test]
     fn test_schema_stats() {
-        println!(
-            "{:?}",
-            DIRECTORY_RELATIONSHIPS.get_parquet_filenames_from_pairs()
-        );
-        println!(
-            "{:?}",
-            FILE_RELATIONSHIPS.get_parquet_filenames_from_pairs()
-        );
-        println!(
-            "{:?}",
-            DEFINITION_RELATIONSHIPS.get_parquet_filenames_from_pairs()
-        );
+        for table in RELATIONSHIP_TABLES.iter() {
+            println!("{}", table.name);
+            for (from_to, filename) in table.get_parquet_filenames_from_pairs() {
+                println!("  {} -> {}", from_to.0.name, from_to.1.name);
+                println!("    {}", filename);
+            }
+        }
     }
 }

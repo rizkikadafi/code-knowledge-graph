@@ -594,8 +594,8 @@ impl<'a> SchemaManager<'a> {
             match transaction_conn.copy_relationships_from_parquet(
                 "DIRECTORY_RELATIONSHIPS",
                 dir_to_dir_file.to_str().unwrap(),
-                Some("DirectoryNode"),
-                Some("DirectoryNode"),
+                "DirectoryNode",
+                "DirectoryNode",
             ) {
                 Ok(_) => info!(
                     "Successfully imported DIRECTORY_RELATIONSHIPS (DirectoryNode -> DirectoryNode)"
@@ -614,8 +614,8 @@ impl<'a> SchemaManager<'a> {
             match transaction_conn.copy_relationships_from_parquet(
                 "DIRECTORY_RELATIONSHIPS",
                 dir_to_file_file.to_str().unwrap(),
-                Some("DirectoryNode"),
-                Some("FileNode"),
+                "DirectoryNode",
+                "FileNode",
             ) {
                 Ok(_) => info!(
                     "Successfully imported DIRECTORY_RELATIONSHIPS (DirectoryNode -> FileNode)"
@@ -634,8 +634,8 @@ impl<'a> SchemaManager<'a> {
             match transaction_conn.copy_relationships_from_parquet(
                 "FILE_RELATIONSHIPS",
                 file_to_def_file.to_str().unwrap(),
-                Some("FileNode"),
-                Some("DefinitionNode"),
+                "FileNode",
+                "DefinitionNode",
             ) {
                 Ok(_) => {
                     info!("Successfully imported FILE_RELATIONSHIPS (FileNode -> DefinitionNode)")
@@ -654,8 +654,8 @@ impl<'a> SchemaManager<'a> {
             match transaction_conn.copy_relationships_from_parquet(
                 "FILE_RELATIONSHIPS",
                 file_to_imported_symbol_file.to_str().unwrap(),
-                Some("FileNode"),
-                Some("ImportedSymbolNode"),
+                "FileNode",
+                "ImportedSymbolNode",
             ) {
                 Ok(_) => info!(
                     "Successfully imported FILE_RELATIONSHIPS (FileNode -> ImportedSymbolNode)"
@@ -674,8 +674,8 @@ impl<'a> SchemaManager<'a> {
             match transaction_conn.copy_relationships_from_parquet(
                 "DEFINITION_RELATIONSHIPS",
                 def_to_def_file.to_str().unwrap(),
-                Some("DefinitionNode"),
-                Some("DefinitionNode"),
+                "DefinitionNode",
+                "DefinitionNode",
             ) {
                 Ok(_) => {
                     info!(
@@ -696,8 +696,8 @@ impl<'a> SchemaManager<'a> {
             match transaction_conn.copy_relationships_from_parquet(
                 "DEFINITION_RELATIONSHIPS",
                 def_to_import_file.to_str().unwrap(),
-                Some("DefinitionNode"),
-                Some("ImportedSymbolNode"),
+                "DefinitionNode",
+                "ImportedSymbolNode",
             ) {
                 Ok(_) => {
                     info!(
