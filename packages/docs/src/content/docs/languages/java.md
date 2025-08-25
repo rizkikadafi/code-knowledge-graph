@@ -98,13 +98,13 @@ This is where the semantic analysis happens. The `ExpressionResolver` iterates t
 
 1.  **Type Resolution:** To resolve a type name (e.g., `List`), the resolver checks in this order:
     1.  Classes defined in the same file (e.g., inner classes).
-    1.  Explicitly imported classes (`import java.util.List;`).
-    1.  Wildcard imports (`import java.util.*;`).
-    1.  Classes in the same package.
-1.  **Method & Field Lookup:** When resolving a method or field on a type, a resolver implements Java's inheritance rules:
+    2.  Explicitly imported classes (`import java.util.List;`).
+    3.  Wildcard imports (`import java.util.*;`).
+    4.  Classes in the same package.
+2.  **Method & Field Lookup:** When resolving a method or field on a type, a resolver implements Java's inheritance rules:
     1.  It first checks the class itself for the member.
-    1.  If not found, it recursively searches the superclass.
-    1.  Then, it recursively searches all implemented interfaces.
+    2.  If not found, it recursively searches the superclass.
+    3.  Then, it recursively searches all implemented interfaces.
 
 ## Out of scope
 
