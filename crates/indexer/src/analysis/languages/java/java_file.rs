@@ -38,11 +38,11 @@ pub(crate) struct JavaFile {
     /// Imported packages (e.g. "com.example.util.*")
     pub wildward_imports: FxHashSet<String>,
     /// Class name -> Class
-    pub classes: FxHashMap<String, Box<JavaClass>>,
+    pub classes: FxHashMap<String, JavaClass>,
     /// Enum name -> set of enum constant names declared in that enum (in this file)
     pub enum_constants_by_enum: FxHashMap<String, FxHashSet<String>>,
     /// Method FQN -> Method
-    pub methods: FxHashMap<String, Box<JavaMethod>>,
+    pub methods: FxHashMap<String, JavaMethod>,
     /// FQN -> Scope
     pub scopes: FxHashMap<String, ScopeTree>,
     /// Scope FQN -> parent_scope
@@ -110,8 +110,7 @@ impl JavaFile {
         };
 
         self.index_scope(definition.fqn.clone(), true);
-        self.classes
-            .insert(definition.name.clone(), Box::new(class));
+        self.classes.insert(definition.name.clone(), class);
     }
 
     pub fn index_method(&mut self, definition: &JavaDefinitionInfo) {
@@ -127,7 +126,7 @@ impl JavaFile {
 
         self.index_scope(definition.fqn.clone(), true);
         self.methods
-            .insert(java_fqn_to_string(&definition.fqn), Box::new(method));
+            .insert(java_fqn_to_string(&definition.fqn), method);
     }
 
     pub fn index_enum_constant(&mut self, definition: &JavaDefinitionInfo) {
