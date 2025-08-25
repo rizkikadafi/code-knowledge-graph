@@ -90,15 +90,29 @@ ${fontFaces.join("\n\n")}
   };
 }
 
-// https://astro.build/config
+// Determine base path based on deployment context
+function getBasePath() {
+  if (!process.env.CI) {
+    // Local development
+    return "/";
+  }
+
+  const baseProject = "/rust/knowledge-graph";
+
+  if (process.env.CI_COMMIT_BRANCH === process.env.CI_DEFAULT_BRANCH) {
+    // Main branch deployment
+    return `${baseProject}/`;
+  } else {
+    // Branch/MR deployments - use CI_COMMIT_REF_SLUG for consistency
+    const prefix = process.env.CI_COMMIT_REF_SLUG || process.env.PAGES_PREFIX;
+    return prefix ? `${baseProject}/${prefix}/` : `${baseProject}/`;
+  }
+}
+
 // https://astro.build/config
 export default defineConfig({
   site: process.env.CI ? "https://gitlab-org.gitlab.io/" : undefined,
-  base: process.env.CI
-    ? process.env.PAGES_PREFIX
-      ? `/rust/knowledge-graph/${process.env.PAGES_PREFIX}/`
-      : "/rust/knowledge-graph/"
-    : "/",
+  base: getBasePath(),
   trailingSlash: "ignore",
   build: {
     format: "directory",
