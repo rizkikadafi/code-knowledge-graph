@@ -297,12 +297,13 @@ impl ExpressionResolver {
         }
 
         if let Some(constants) = file.enum_constants_by_enum.get(target.name.as_str())
-            && constants.contains(member) {
-                return Some(Resolution {
-                    name: target.name.clone(),
-                    fqn: target.fqn.clone(),
-                });
-            }
+            && constants.contains(member)
+        {
+            return Some(Resolution {
+                name: target.name.clone(),
+                fqn: target.fqn.clone(),
+            });
+        }
 
         let class = file.classes.get(target.name.as_str())?;
         self.resolve_field_in_class_hierarchy(class, member, file, relative_path)
@@ -384,19 +385,20 @@ impl ExpressionResolver {
                     && matches!(
                         def_node.definition_type,
                         DefinitionType::Java(JavaDefinitionType::EnumConstant)
-                    ) {
-                        let parent_fqn = import_path
-                            .rsplit_once('.')
-                            .map(|(left, _)| left)
-                            .unwrap_or(import_path);
+                    )
+                {
+                    let parent_fqn = import_path
+                        .rsplit_once('.')
+                        .map(|(left, _)| left)
+                        .unwrap_or(import_path);
 
-                        let parent_name = parent_fqn.rsplit('.').next().unwrap_or(parent_fqn);
+                    let parent_name = parent_fqn.rsplit('.').next().unwrap_or(parent_fqn);
 
-                        return Some(Resolution {
-                            name: parent_name.to_string(),
-                            fqn: parent_fqn.to_string(),
-                        });
-                    }
+                    return Some(Resolution {
+                        name: parent_name.to_string(),
+                        fqn: parent_fqn.to_string(),
+                    });
+                }
             } else {
                 return None; // This means the import is not in the indexed code. We can't resolve it.
             }
@@ -409,12 +411,13 @@ impl ExpressionResolver {
                 .get(import_path)
                 .and_then(|map| map.get(name))
                 && let Some(imported_file) = self.files.get(imported_file_path)
-                    && let Some(class) = imported_file.classes.get(name) {
-                        return Some(Resolution {
-                            name: class.name.clone(),
-                            fqn: java_fqn_to_string(&class.fqn),
-                        });
-                    }
+                && let Some(class) = imported_file.classes.get(name)
+            {
+                return Some(Resolution {
+                    name: class.name.clone(),
+                    fqn: java_fqn_to_string(&class.fqn),
+                });
+            }
         }
 
         // Quickly check the class index to validate if the identifier is a class name
@@ -423,13 +426,13 @@ impl ExpressionResolver {
             .get(&file.package_name)
             .and_then(|map| map.get(name))
             && let Some(class_file) = self.files.get(class_file_path)
-                && let Some(class) = class_file.classes.get(name)
-            {
-                return Some(Resolution {
-                    name: class.name.clone(),
-                    fqn: java_fqn_to_string(&class.fqn),
-                });
-            }
+            && let Some(class) = class_file.classes.get(name)
+        {
+            return Some(Resolution {
+                name: class.name.clone(),
+                fqn: java_fqn_to_string(&class.fqn),
+            });
+        }
 
         self.resolve_identifier_type(file_path, range, name)
     }
@@ -556,9 +559,10 @@ impl ExpressionResolver {
             // Look at the imported symbols
             if let Some(import_path) = file.imported_symbols.get(*parent_symbol)
                 && let Some(file_path) = self.declaration_files.get(import_path)
-                && let Some(file) = self.files.get(file_path) {
-                    parent_symbol_file = Some(file);
-                }
+                && let Some(file) = self.files.get(file_path)
+            {
+                parent_symbol_file = Some(file);
+            }
 
             // Look at the wildward imports
             for import_path in file.wildward_imports.iter() {
@@ -579,9 +583,10 @@ impl ExpressionResolver {
                 .package_class_index
                 .get(&file.package_name)
                 .and_then(|map| map.get(parent_symbol.to_string().as_str()))
-                && let Some(file) = self.files.get(file_path) {
-                    parent_symbol_file = Some(file);
-                }
+                && let Some(file) = self.files.get(file_path)
+            {
+                parent_symbol_file = Some(file);
+            }
         }
 
         if let Some(parent_symbol_file) = parent_symbol_file

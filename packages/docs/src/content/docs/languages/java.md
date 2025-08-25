@@ -11,19 +11,19 @@ This document provides an overview what Java code is indexed and what is not yet
 
 ## Definitions
 
-| Definition Type            | Example                              |
-| -------------------------- | ------------------------------------ |
-| **Class**                  | `public class MyClass`               |
-| **Interface**              | `public interface Repository<T>`     |
-| **Enum**                   | `public enum Status`                 |
-| **Enum Constant**          | `ACTIVE("active")`                   |
-| **Record**                 | `public record Person(String name)`  |
-| **Annotation**             | `public @interface MyAnnotation`     |
-| **Annotation Declaration** | `String value() default "";`         |
-| **Method**                 | `public void myMethod()`             |
-| **Constructor**            | `public MyClass()`                   |
-| **Record Constructor**     | `public Person()`                    |
-| **Record access methods**  | `personRecord.name()`                |
+| Definition Type            | Example                             |
+| -------------------------- | ----------------------------------- |
+| **Class**                  | `public class MyClass`              |
+| **Interface**              | `public interface Repository<T>`    |
+| **Enum**                   | `public enum Status`                |
+| **Enum Constant**          | `ACTIVE("active")`                  |
+| **Record**                 | `public record Person(String name)` |
+| **Annotation**             | `public @interface MyAnnotation`    |
+| **Annotation Declaration** | `String value() default "";`        |
+| **Method**                 | `public void myMethod()`            |
+| **Constructor**            | `public MyClass()`                  |
+| **Record Constructor**     | `public Person()`                   |
+| **Record access methods**  | `personRecord.name()`               |
 
 ### Limitations
 
@@ -42,18 +42,18 @@ This document provides an overview what Java code is indexed and what is not yet
 
 ## References
 
-| Reference Type                  | Example                                              |
-| :------------------------------ | :--------------------------------------------------- |
-| **Function Call**               | `myFunction()`                                       |
-| **Static Function Call**        | `MyClass.staticMethod()`                             |
-| **Class/Object Instantiation**  | `new MyClass()`                                      |
-| **Object Array Creation**       | `new MyClass[1]`                                     |
-| **Chain of Calls/Properties**   | `foo.bar().baz.property`                             |
-| **Method/Callable Reference**   | `::myFunction`, `MyClass::myProperty`                |
-| **Annotations**                 | `@Annotation`, `@Annotation(...)`                    |
-| **this Reference**              | `this.method()`                                      |
-| **super Reference**             | `super.method()`                                     |
-| **Pattern Variable Calls**      | `obj instanceof MyClass myClass`, `myClass.method()` |
+| Reference Type                 | Example                                              |
+| :----------------------------- | :--------------------------------------------------- |
+| **Function Call**              | `myFunction()`                                       |
+| **Static Function Call**       | `MyClass.staticMethod()`                             |
+| **Class/Object Instantiation** | `new MyClass()`                                      |
+| **Object Array Creation**      | `new MyClass[1]`                                     |
+| **Chain of Calls/Properties**  | `foo.bar().baz.property`                             |
+| **Method/Callable Reference**  | `::myFunction`, `MyClass::myProperty`                |
+| **Annotations**                | `@Annotation`, `@Annotation(...)`                    |
+| **this Reference**             | `this.method()`                                      |
+| **super Reference**            | `super.method()`                                     |
+| **Pattern Variable Calls**     | `obj instanceof MyClass myClass`, `myClass.method()` |
 
 ### Limitations
 
@@ -78,9 +78,9 @@ The logic is divided into two phases:
 Before resolving any references, the indexer builds several key indexes to enable fast and accurate lookups during the resolution phase.
 
 1.  **Initial Population:** The `JavaAnalyzer` iterates through every Java file. For each definition, it creates a `DefinitionNode` and stores it in several maps within the `ExpressionResolver`:
-    -   `definition_nodes`: An `FxHashMap<String, DefinitionNode>` for direct FQN lookups.
-    -   `declaration_files`: An `FxHashMap<String, String>` mapping an FQN to the file path where it's declared.
-    -   `package_class_index`: A `FxHashMap<String, FxHashMap<String, String>>` to quickly find a class file within a given package.
+    - `definition_nodes`: An `FxHashMap<String, DefinitionNode>` for direct FQN lookups.
+    - `declaration_files`: An `FxHashMap<String, String>` mapping an FQN to the file path where it's declared.
+    - `package_class_index`: A `FxHashMap<String, FxHashMap<String, String>>` to quickly find a class file within a given package.
 2.  **File-Level Scopes:** For each file, a `JavaFile` struct is created, which builds a tree of scopes (from package down to methods and blocks). Each scope tracks the local variables, parameters, and fields available within it. This is crucial for resolving identifiers later.
 
 #### Phase 2: Expression Resolution
@@ -89,9 +89,9 @@ This is where the semantic analysis happens. The `ExpressionResolver` iterates t
 
 1.  **Get Context:** The reference's location within a file is used to determine its starting scope.
 2.  **Recursive Resolution:** The resolver traverses the expression tree. For a chained call like `service.repository.findUser()`, it works left-to-right:
-    -   **Resolve `service`:** It looks up the identifier `service` by walking up the scope tree from the reference's location. This search checks local variables, method parameters, and class fields until a definition is found. The type of `service` is then determined (e.g., `com.example.UserService`).
-    -   **Resolve `.repository`:** Now with the context of `com.example.UserService`, it resolves the `repository` field access. The resolver looks for a `repository` field within the `UserService` class. If not found, it walks up the class's inheritance hierarchy (superclasses and interfaces). The return type of this field becomes the new context (e.g., `com.example.UserRepository`).
-    -   **Resolve `.findUser()`:** With the context of `com.example.UserRepository`, it performs a method lookup for `findUser()`. This lookup also traverses the class hierarchy.
+    - **Resolve `service`:** It looks up the identifier `service` by walking up the scope tree from the reference's location. This search checks local variables, method parameters, and class fields until a definition is found. The type of `service` is then determined (e.g., `com.example.UserService`).
+    - **Resolve `.repository`:** Now with the context of `com.example.UserService`, it resolves the `repository` field access. The resolver looks for a `repository` field within the `UserService` class. If not found, it walks up the class's inheritance hierarchy (superclasses and interfaces). The return type of this field becomes the new context (e.g., `com.example.UserRepository`).
+    - **Resolve `.findUser()`:** With the context of `com.example.UserRepository`, it performs a method lookup for `findUser()`. This lookup also traverses the class hierarchy.
 3.  **Create Graph Edge:** If the entire expression is resolved successfully, a `Calls` edge is created in the graph from the containing method to the final resolved method (`findUser`).
 
 #### Java Type and Method Resolution
