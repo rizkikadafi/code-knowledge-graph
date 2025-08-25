@@ -125,19 +125,3 @@ pub static RELATIONSHIP_TABLES: LazyLock<Vec<RelationshipTable>> = LazyLock::new
         DEFINITION_RELATIONSHIPS.clone(),
     ]
 });
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_schema_stats() {
-        for table in RELATIONSHIP_TABLES.iter() {
-            println!("{}", table.name);
-            for (from_to, filename) in table.get_parquet_filenames_from_pairs() {
-                println!("  {} -> {}", from_to.0.name, from_to.1.name);
-                println!("    {}", filename);
-            }
-        }
-    }
-}
