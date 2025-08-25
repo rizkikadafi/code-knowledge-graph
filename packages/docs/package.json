@@ -8,7 +8,11 @@
     "start": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "astro": "astro"
+    "astro": "astro",
+    "test:build": "../../scripts/test-docs-build.sh",
+    "build:local": "npm run build",
+    "build:main": "CI=true CI_COMMIT_BRANCH=main CI_DEFAULT_BRANCH=main npm run build",
+    "build:branch": "CI=true CI_COMMIT_BRANCH=test-branch CI_DEFAULT_BRANCH=main CI_COMMIT_REF_SLUG=test-branch npm run build"
   },
   "dependencies": {
     "@astrojs/starlight": "^0.35.2",
