@@ -64,7 +64,7 @@ impl KuzuDatabase {
         };
 
         if database.is_err() {
-            info!(
+            println!(
                 "KuzuDatabase::get_or_create_database - Failed to create database error: {:?}",
                 database.err()
             );
