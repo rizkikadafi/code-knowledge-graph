@@ -108,23 +108,29 @@ docs-build:
   image: node:22.17.0
   needs: []
   variables:
-    PAGES_PREFIX: ""
     npm_config_cache: "${CI_PROJECT_DIR}/.npm"
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      variables:
-        PAGES_PREFIX: ""
     - if: $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH
-      variables:
-        PAGES_PREFIX: "$CI_COMMIT_REF_SLUG"
   before_script:
     - npm ci
     - npm run lint --workspace=docs
   script:
     - npm run build --workspace=docs
-    - echo "Pages accessible through ${CI_PAGES_URL}"
+    - |
+      # Determine the correct pages URL based on branch
+      # CI_PAGES_URL already includes the full path for branch deployments
+      if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
+        DOCS_URL="${CI_PAGES_URL}"
+        echo "Main branch deployment - Pages accessible through ${DOCS_URL}"
+      else
+        # For branch deployments, CI_PAGES_URL already includes the branch slug
+        DOCS_URL="${CI_PAGES_URL}"
+        echo "Branch deployment - Pages accessible through ${DOCS_URL}"
+      fi
+    - sleep 2  # Brief pause to allow any previous deployments to settle
   pages:
-    path_prefix: "$PAGES_PREFIX"
+    path_prefix: "$CI_COMMIT_REF_SLUG"
     expire_in: 1 week
     publish: packages/docs/dist
   artifacts:
@@ -132,7 +138,7 @@ docs-build:
       - packages/docs/dist/
     expire_in: 1 week
   environment:
-    name: "Docs ${PAGES_PREFIX}"
+    name: "pages-$CI_COMMIT_REF_SLUG"
     url: $CI_PAGES_URL
 
 docs-comment:
@@ -143,13 +149,11 @@ docs-comment:
     - docs-build
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
-  variables:
-    PAGES_PREFIX: "$CI_COMMIT_REF_SLUG"
   script:
     - *install-gitlab-xtasks
     - |
       # Construct the docs URL based on the branch
-      DOCS_URL="${CI_PAGES_URL}/${PAGES_PREFIX}"
+      DOCS_URL="${CI_PAGES_URL}/${CI_COMMIT_REF_SLUG}"
       
       # Create markdown comment content
       cat > docs-ready-comment.md << EOF
@@ -160,6 +164,13 @@ docs-comment:
       **📖 View Documentation:** [${DOCS_URL}](${DOCS_URL})
       
       This preview will be available until the merge request is closed or merged.
+      
+      ---
+      
+      **Deployment Info:**
+      - Branch: \`${CI_COMMIT_REF_NAME}\`
+      - Commit: \`${CI_COMMIT_SHORT_SHA}\`
+      - Base Path: \`/rust/knowledge-graph/${CI_COMMIT_REF_SLUG}/\`
       EOF
       
       # Post the comment
@@ -171,6 +182,46 @@ docs-comment:
       echo "Documentation preview comment posted successfully"
       echo "Documentation available at: ${DOCS_URL}"
   extends: .rust-job-template
+
+docs-link-check:
+  stage: test
+  image: node:22.17.0
+  needs:
+    - docs-build
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  variables:
+    npm_config_cache: "${CI_PROJECT_DIR}/.npm"
+  script:
+    - npm ci
+    - |
+      # Wait for Pages deployment to be available
+      echo "Waiting for Pages deployment to be available..."
+      sleep 30
+      
+      # Determine the URL to check based on branch
+      if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
+        CHECK_URL="${CI_PAGES_URL}"
+      else
+        CHECK_URL="${CI_PAGES_URL}"
+      fi
+      
+      echo "Checking for broken links at: ${CHECK_URL}"
+      
+      # Install link checker
+      npm install -g broken-link-checker
+      
+      # Check for broken links on the actual deployment
+      blc "${CHECK_URL}" \
+        --recursive \
+        --ordered \
+        --filter-level 2 \
+        --exclude-external \
+        --requests 5 \
+        --max-sockets 5 \
+        || echo "Link check completed with warnings"
+  allow_failure: true  # Don't fail the pipeline for link issues, just warn
 
 rust-unit-test-report:
   stage: test

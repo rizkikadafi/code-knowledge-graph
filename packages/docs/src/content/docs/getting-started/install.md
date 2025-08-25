@@ -31,7 +31,7 @@ curl -fsSL https://gitlab.com/gitlab-org/rust/knowledge-graph/-/raw/main/install
 
 **Force re-installation:**
 
-> **Note**: A forced installation does not handle database schema upgrades. For that, you may need to [reset your data](/getting-started/troubleshooting#data-reset).
+> **Note**: A forced installation does not handle database schema upgrades. For that, you may need to [reset your data](./troubleshooting#data-reset).
 
 ```bash
 curl -fsSL https://gitlab.com/gitlab-org/rust/knowledge-graph/-/raw/main/install.sh | bash -s -- --force
@@ -65,4 +65,4 @@ If pre-built binaries are not available for your platform, you can [build from t
 
 ## Next Steps
 
-Once installed, continue to the [Usage](/getting-started/usage) guide to learn how to use GitLab Knowledge Graph.
+Once installed, continue to the [Usage](./usage) guide to learn how to use GitLab Knowledge Graph.
