@@ -4,7 +4,7 @@
 
 set -e
 
-echo "🧪 Testing documentation builds in different environments..."
+echo "Testing documentation builds in different environments..."
 
 # Colors for output
 RED='\033[0;31m'
@@ -14,24 +14,24 @@ NC='\033[0m' # No Color
 
 # Function to print colored output
 print_status() {
-    echo -e "${GREEN}✓${NC} $1"
+    echo -e "${GREEN}[OK]${NC} $1"
 }
 
 print_warning() {
-    echo -e "${YELLOW}⚠${NC} $1"
+    echo -e "${YELLOW}[WARN]${NC} $1"
 }
 
 print_error() {
-    echo -e "${RED}✗${NC} $1"
+    echo -e "${RED}[FAIL]${NC} $1"
 }
 
 # Clean previous builds
-echo "🧹 Cleaning previous builds..."
+echo "Cleaning previous builds..."
 rm -rf packages/docs/dist/
 
 # Test 1: Local development build
 echo ""
-echo "📍 Test 1: Local development build (base: /)"
+echo "Test 1: Local development build (base: /)"
 unset CI
 unset CI_COMMIT_BRANCH
 unset CI_DEFAULT_BRANCH
@@ -59,7 +59,7 @@ rm -rf packages/docs/dist/
 
 # Test 2: Main branch deployment build
 echo ""
-echo "📍 Test 2: Main branch deployment build (base: /rust/knowledge-graph/)"
+echo "Test 2: Main branch deployment build (base: /rust/knowledge-graph/)"
 export CI=true
 export CI_COMMIT_BRANCH=main
 export CI_DEFAULT_BRANCH=main
@@ -87,7 +87,7 @@ rm -rf packages/docs/dist/
 
 # Test 3: Feature branch deployment build
 echo ""
-echo "📍 Test 3: Feature branch deployment build (base: /rust/knowledge-graph/feature-branch/)"
+echo "Test 3: Feature branch deployment build (base: /rust/knowledge-graph/feature-branch/)"
 export CI=true
 export CI_COMMIT_BRANCH=feature-branch
 export CI_DEFAULT_BRANCH=main
@@ -120,7 +120,7 @@ unset PAGES_PREFIX
 echo ""
 print_status "All documentation build tests completed successfully!"
 echo ""
-echo "🎉 The documentation should now work correctly in all environments:"
+echo "The documentation should now work correctly in all environments:"
 echo "   • Local development: npm run dev --workspace=docs"
 echo "   • Main branch deployment: https://gitlab-org.gitlab.io/rust/knowledge-graph/"
 echo "   • Feature branch deployment: https://gitlab-org.gitlab.io/rust/knowledge-graph/{branch-slug}/"

@@ -96,9 +96,9 @@ function getBasePath() {
     // Local development
     return "/";
   }
-  
+
   const baseProject = "/rust/knowledge-graph";
-  
+
   if (process.env.CI_COMMIT_BRANCH === process.env.CI_DEFAULT_BRANCH) {
     // Main branch deployment
     return `${baseProject}/`;
