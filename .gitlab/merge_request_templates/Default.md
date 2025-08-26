@@ -25,11 +25,10 @@ How have you tested the change?
 ### Performance Analysis
 
 <!--
-    Please inspect the benchmarking and flamegraph results. Have you noticed any regressions? 
-    What is the Big(O) complexity of your change? 
+Please inspect the benchmarking and flamegraph results. Have you noticed any regressions?
 -->
 
-- [ ] This merge request does not introduce any performance regression.
+- [ ] This merge request does not introduce any performance regression. If is does, explain why.
 
 /label ~"devops::ai-powered" ~"section::dev" ~"knowledge graph" ~"section::data-science"
 
