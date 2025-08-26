@@ -12,9 +12,6 @@ use parser_core::{
     typescript::types::{TypeScriptDefinitionType, TypeScriptFqn, TypeScriptImportType},
     utils::{Position, Range},
 };
-
-use database::schema::init::NODE_TABLES;
-use database::schema::types::NodeTable;
 use serde::{Deserialize, Serialize};
 
 /// Structured graph data ready for writing to Parquet files
@@ -53,12 +50,6 @@ pub struct DirectoryNode {
     pub name: String,
 }
 
-impl DirectoryNode {
-    pub fn get_table(&self) -> &NodeTable {
-        &NODE_TABLES[0]
-    }
-}
-
 /// Implementation of NodeFieldAccess for DirectoryNode
 impl NodeFieldAccess for DirectoryNode {
     fn get_string_field(&self, field_name: &str) -> Option<String> {
@@ -70,21 +61,9 @@ impl NodeFieldAccess for DirectoryNode {
             _ => None,
         }
     }
-    
+
     fn get_i32_field(&self, _field_name: &str) -> Option<i32> {
         None // DirectoryNode has no i32 fields
-    }
-    
-    fn get_i64_field(&self, _field_name: &str) -> Option<i64> {
-        None // DirectoryNode has no i64 fields
-    }
-    
-    fn get_u32_field(&self, _field_name: &str) -> Option<u32> {
-        None // DirectoryNode has no u32 fields (other than ID)
-    }
-    
-    fn get_u8_field(&self, _field_name: &str) -> Option<u8> {
-        None // DirectoryNode has no u8 fields
     }
 
     fn get_id_field<F>(&self, field_name: &str, id_callback: F) -> Option<u32>
@@ -115,12 +94,6 @@ pub struct FileNode {
     pub name: String,
 }
 
-impl FileNode {
-    pub fn get_table(&self) -> &NodeTable {
-        &NODE_TABLES[1]
-    }
-}
-
 /// Implementation of NodeFieldAccess for FileNode
 impl NodeFieldAccess for FileNode {
     fn get_string_field(&self, field_name: &str) -> Option<String> {
@@ -133,22 +106,6 @@ impl NodeFieldAccess for FileNode {
             "name" => Some(self.name.clone()),
             _ => None,
         }
-    }
-    
-    fn get_i32_field(&self, _field_name: &str) -> Option<i32> {
-        None // FileNode has no i32 fields
-    }
-    
-    fn get_i64_field(&self, _field_name: &str) -> Option<i64> {
-        None // FileNode has no i64 fields
-    }
-    
-    fn get_u32_field(&self, _field_name: &str) -> Option<u32> {
-        None // FileNode has no u32 fields (other than ID)
-    }
-    
-    fn get_u8_field(&self, _field_name: &str) -> Option<u8> {
-        None // FileNode has no u8 fields
     }
 
     fn get_id_field<F>(&self, field_name: &str, id_callback: F) -> Option<u32>
@@ -245,12 +202,6 @@ pub struct DefinitionNode {
 }
 
 impl DefinitionNode {
-    pub fn get_table(&self) -> &NodeTable {
-        &NODE_TABLES[2]
-    }
-}
-
-impl DefinitionNode {
     /// Create a new DefinitionNode
     pub fn new(
         fqn: String,
@@ -278,7 +229,7 @@ impl NodeFieldAccess for DefinitionNode {
             _ => None,
         }
     }
-    
+
     fn get_i32_field(&self, field_name: &str) -> Option<i32> {
         match field_name {
             "start_line" => Some(self.location.start_line),
@@ -289,21 +240,13 @@ impl NodeFieldAccess for DefinitionNode {
             _ => None,
         }
     }
-    
+
     fn get_i64_field(&self, field_name: &str) -> Option<i64> {
         match field_name {
             "primary_start_byte" => Some(self.location.start_byte),
             "primary_end_byte" => Some(self.location.end_byte),
             _ => None,
         }
-    }
-    
-    fn get_u32_field(&self, _field_name: &str) -> Option<u32> {
-        None // DefinitionNode has no u32 fields (other than ID)
-    }
-    
-    fn get_u8_field(&self, _field_name: &str) -> Option<u8> {
-        None // DefinitionNode has no u8 fields
     }
 
     fn get_id_field<F>(&self, field_name: &str, id_callback: F) -> Option<u32>
@@ -385,12 +328,6 @@ pub struct ImportedSymbolNode {
 }
 
 impl ImportedSymbolNode {
-    pub fn get_table(&self) -> &NodeTable {
-        &NODE_TABLES[3]
-    }
-}
-
-impl ImportedSymbolNode {
     /// Create a new ImportedSymbolNode
     pub fn new(
         import_type: ImportType,
@@ -419,7 +356,7 @@ impl NodeFieldAccess for ImportedSymbolNode {
             _ => None,
         }
     }
-    
+
     fn get_i32_field(&self, field_name: &str) -> Option<i32> {
         match field_name {
             "start_line" => Some(self.location.start_line),
@@ -429,21 +366,13 @@ impl NodeFieldAccess for ImportedSymbolNode {
             _ => None,
         }
     }
-    
+
     fn get_i64_field(&self, field_name: &str) -> Option<i64> {
         match field_name {
             "start_byte" => Some(self.location.start_byte),
             "end_byte" => Some(self.location.end_byte),
             _ => None,
         }
-    }
-    
-    fn get_u32_field(&self, _field_name: &str) -> Option<u32> {
-        None // ImportedSymbolNode has no u32 fields (other than ID)
-    }
-    
-    fn get_u8_field(&self, _field_name: &str) -> Option<u8> {
-        None // ImportedSymbolNode has no u8 fields
     }
 
     fn get_id_field<F>(&self, field_name: &str, id_callback: F) -> Option<u32>

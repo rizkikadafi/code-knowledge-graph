@@ -8,24 +8,43 @@ use std::sync::Arc;
 /// Trait for extracting field values from a node with proper type handling
 pub trait NodeFieldAccess {
     /// Extract a string field value
-    fn get_string_field(&self, field_name: &str) -> Option<String>;
-    
+    fn get_string_field(&self, field_name: &str) -> Option<String> {
+        let _ = field_name;
+        None
+    }
+
     /// Extract an i32 field value
-    fn get_i32_field(&self, field_name: &str) -> Option<i32>;
-    
+    fn get_i32_field(&self, field_name: &str) -> Option<i32> {
+        let _ = field_name;
+        None
+    }
+
     /// Extract an i64 field value
-    fn get_i64_field(&self, field_name: &str) -> Option<i64>;
-    
+    fn get_i64_field(&self, field_name: &str) -> Option<i64> {
+        let _ = field_name;
+        None
+    }
+
     /// Extract a u32 field value
-    fn get_u32_field(&self, field_name: &str) -> Option<u32>;
-    
+    fn get_u32_field(&self, field_name: &str) -> Option<u32> {
+        let _ = field_name;
+        None
+    }
+
     /// Extract a u8 field value
-    fn get_u8_field(&self, field_name: &str) -> Option<u8>;
+    fn get_u8_field(&self, field_name: &str) -> Option<u8> {
+        let _ = field_name;
+        None
+    }
 
     /// Extract an ID field value as u32 using a callback
     fn get_id_field<F>(&self, field_name: &str, id_callback: F) -> Option<u32>
     where
-        F: FnOnce(&Self) -> u32;
+        F: FnOnce(&Self) -> u32,
+    {
+        let _ = field_name;
+        Some(id_callback(self))
+    }
 }
 
 /// Trait for converting a slice of nodes to an Arrow RecordBatch
