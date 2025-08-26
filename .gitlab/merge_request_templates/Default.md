@@ -28,7 +28,7 @@ How have you tested the change?
 Please inspect the benchmarking and flamegraph results. Have you noticed any regressions?
 -->
 
-- [ ] This merge request does not introduce any performance regression. If is does, explain why.
+- [ ] This merge request does not introduce any performance regression. If a regression is introduced, explain why.
 
 /label ~"devops::ai-powered" ~"section::dev" ~"knowledge graph" ~"section::data-science"
 
