@@ -171,7 +171,7 @@ impl WriterService {
         for (table, batch) in batches {
             let file_path = self
                 .output_directory
-                .join(format!("{}.parquet", table.parquet_filename));
+                .join(format!("{}", table.parquet_filename));
             log::info!(
                 "Writing {} nodes to Parquet: {}",
                 table.name,
@@ -180,6 +180,7 @@ impl WriterService {
             match batch {
                 Ok(batch) => {
                     if batch.num_rows() == 0 {
+                        log::warn!("No nodes to write for {}", table.name);
                         continue;
                     }
                     self.write_batch_to_parquet(&file_path, table.to_arrow_schema(), &batch)?;
@@ -188,9 +189,13 @@ impl WriterService {
                         batch.num_rows(),
                         table.name
                     );
+                    let file_type = match table.parquet_filename.to_string().strip_suffix(".parquet") {
+                        Some(s) => s.to_string(),
+                        None => table.parquet_filename.to_string(),
+                    };
                     files_written.push(WrittenFile {
                         file_path: file_path.clone(),
-                        file_type: table.name.to_string(),
+                        file_type,
                         record_count: batch.num_rows(),
                         file_size_bytes: self.get_file_size(&file_path)?,
                     });
