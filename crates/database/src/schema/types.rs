@@ -5,10 +5,22 @@ use arrow::{
 };
 use std::sync::Arc;
 
-/// Trait for extracting field values from a node using string-based field access
+/// Trait for extracting field values from a node with proper type handling
 pub trait NodeFieldAccess {
-    /// Extract a field value as a string
-    fn get_field(&self, field_name: &str) -> Option<String>;
+    /// Extract a string field value
+    fn get_string_field(&self, field_name: &str) -> Option<String>;
+    
+    /// Extract an i32 field value
+    fn get_i32_field(&self, field_name: &str) -> Option<i32>;
+    
+    /// Extract an i64 field value
+    fn get_i64_field(&self, field_name: &str) -> Option<i64>;
+    
+    /// Extract a u32 field value
+    fn get_u32_field(&self, field_name: &str) -> Option<u32>;
+    
+    /// Extract a u8 field value
+    fn get_u8_field(&self, field_name: &str) -> Option<u8>;
 
     /// Extract an ID field value as u32 using a callback
     fn get_id_field<F>(&self, field_name: &str, id_callback: F) -> Option<u32>
@@ -32,20 +44,6 @@ where
     {
         let mut arrays: Vec<Arc<dyn Array>> = Vec::new();
 
-        macro_rules! create_typed_array {
-            ($nodes:expr, $column:expr, $array_type:ty, $rust_type:ty, $default:expr) => {{
-                let values: Vec<$rust_type> = $nodes
-                    .iter()
-                    .map(|node| {
-                        node.get_field(&$column.name)
-                            .and_then(|s| s.parse().ok())
-                            .unwrap_or($default)
-                    })
-                    .collect();
-                Arc::new(<$array_type>::from(values))
-            }};
-        }
-
         for column in &table.columns {
             let array: Arc<dyn Array> = match column.data_type {
                 KuzuDataType::UInt32 => {
@@ -61,15 +59,41 @@ where
                             .collect();
                         Arc::new(UInt32Array::from(values))
                     } else {
-                        create_typed_array!(nodes, column, UInt32Array, u32, 0)
+                        let values: Vec<u32> = nodes
+                            .iter()
+                            .map(|node| node.get_u32_field(&column.name).unwrap_or(0))
+                            .collect();
+                        Arc::new(UInt32Array::from(values))
                     }
                 }
                 KuzuDataType::String => {
-                    create_typed_array!(nodes, column, StringArray, String, "".to_string())
+                    let values: Vec<String> = nodes
+                        .iter()
+                        .map(|node| node.get_string_field(&column.name).unwrap_or_default())
+                        .collect();
+                    Arc::new(StringArray::from(values))
                 }
-                KuzuDataType::Int32 => create_typed_array!(nodes, column, Int32Array, i32, 0),
-                KuzuDataType::Int64 => create_typed_array!(nodes, column, Int64Array, i64, 0),
-                KuzuDataType::UInt8 => create_typed_array!(nodes, column, UInt8Array, u8, 0),
+                KuzuDataType::Int32 => {
+                    let values: Vec<i32> = nodes
+                        .iter()
+                        .map(|node| node.get_i32_field(&column.name).unwrap_or(0))
+                        .collect();
+                    Arc::new(Int32Array::from(values))
+                }
+                KuzuDataType::Int64 => {
+                    let values: Vec<i64> = nodes
+                        .iter()
+                        .map(|node| node.get_i64_field(&column.name).unwrap_or(0))
+                        .collect();
+                    Arc::new(Int64Array::from(values))
+                }
+                KuzuDataType::UInt8 => {
+                    let values: Vec<u8> = nodes
+                        .iter()
+                        .map(|node| node.get_u8_field(&column.name).unwrap_or(0))
+                        .collect();
+                    Arc::new(UInt8Array::from(values))
+                }
                 _ => return Err(format!("Unsupported data type: {:?}", column.data_type).into()),
             };
             arrays.push(array);

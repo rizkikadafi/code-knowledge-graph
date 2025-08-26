@@ -39,7 +39,7 @@ pub static DEFINITION_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTable {
         ColumnDefinition::new("id").uint32().primary_key(),
         ColumnDefinition::new("fqn"),
         ColumnDefinition::new("name"),
-        ColumnDefinition::new("definition_type").uint8(),
+        ColumnDefinition::new("definition_type"),
         ColumnDefinition::new("primary_file_path"),
         ColumnDefinition::new("primary_start_byte").int64(),
         ColumnDefinition::new("primary_end_byte").int64(),
@@ -58,7 +58,7 @@ pub static IMPORTED_SYMBOL_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTab
     parquet_filename: "imported_symbols.parquet",
     columns: vec![
         ColumnDefinition::new("id").uint32().primary_key(),
-        ColumnDefinition::new("import_type").uint8(),
+        ColumnDefinition::new("import_type"),
         ColumnDefinition::new("import_path"),
         ColumnDefinition::new("name"),
         ColumnDefinition::new("alias"),

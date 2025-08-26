@@ -175,7 +175,11 @@ impl<'a> SchemaManager<'a> {
             if file_path.exists() {
                 info!("Importing {} from {}", table.name, file_path.display());
                 transaction_conn
-                    .copy_nodes_from_parquet(table.name, file_path.to_str().unwrap())?;
+                    .copy_nodes_from_parquet(table.name, file_path.to_str().unwrap())
+                    .map_err(|e| {
+                        warn!("Failed to import {}: {}", table.name, e);
+                        e
+                    })?;
             } else {
                 warn!(
                     "Parquet file not found: {}, skipping import",
