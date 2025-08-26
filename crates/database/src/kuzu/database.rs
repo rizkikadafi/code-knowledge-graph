@@ -2,7 +2,7 @@ use crate::kuzu::config::DatabaseConfig;
 use kuzu::{Database, SystemConfig};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use tracing::info;
+use tracing::{error, info};
 
 pub struct KuzuQueryResult {
     pub column_names: Vec<String>,
@@ -44,7 +44,7 @@ impl KuzuDatabase {
         let mut databases_guard = self.databases.lock().unwrap();
 
         if databases_guard.contains_key(database_path) {
-            tracing::info!(
+            info!(
                 "KuzuDatabase::get_or_create_database -Found existing arc(database): {:?}",
                 databases_guard.get(database_path).unwrap()
             );
@@ -52,7 +52,7 @@ impl KuzuDatabase {
         }
 
         let already_exists = std::path::Path::new(database_path).exists();
-        tracing::info!(
+        info!(
             "KuzuDatabase::get_or_create_database - Database already exists in filesystem: {already_exists}"
         );
 
@@ -64,15 +64,13 @@ impl KuzuDatabase {
         };
 
         if database.is_err() {
-            tracing::error!(
+            error!(
                 "KuzuDatabase::get_or_create_database - Failed to create database error: {:?}",
                 database.err()
             );
             return None;
         } else {
-            tracing::info!(
-                "KuzuDatabase::get_or_create_database - Database created at: {database_path}"
-            );
+            info!("KuzuDatabase::get_or_create_database - Database created at: {database_path}");
         }
 
         let database_arc = Arc::new(database.unwrap());
@@ -97,10 +95,9 @@ impl KuzuDatabase {
                     };
 
                     if let Err(e) = removal_result {
-                        tracing::error!(
+                        error!(
                             "KuzuDatabase::force_new_database - Failed to remove existing database path '{}': {}",
-                            database_path,
-                            e
+                            database_path, e
                         );
                         return None;
                     }
@@ -110,10 +107,9 @@ impl KuzuDatabase {
                     );
                 }
                 Err(e) => {
-                    tracing::error!(
+                    error!(
                         "KuzuDatabase::force_new_database - Failed to stat existing database path '{}': {}",
-                        database_path,
-                        e
+                        database_path, e
                     );
                     return None;
                 }
