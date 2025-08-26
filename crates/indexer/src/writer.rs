@@ -169,9 +169,7 @@ impl WriterService {
         ];
 
         for (table, batch) in batches {
-            let file_path = self
-                .output_directory
-                .join(format!("{}", table.parquet_filename));
+            let file_path = self.output_directory.join(table.parquet_filename);
             log::info!(
                 "Writing {} nodes to Parquet: {}",
                 table.name,
@@ -189,10 +187,11 @@ impl WriterService {
                         batch.num_rows(),
                         table.name
                     );
-                    let file_type = match table.parquet_filename.to_string().strip_suffix(".parquet") {
-                        Some(s) => s.to_string(),
-                        None => table.parquet_filename.to_string(),
-                    };
+                    let file_type =
+                        match table.parquet_filename.to_string().strip_suffix(".parquet") {
+                            Some(s) => s.to_string(),
+                            None => table.parquet_filename.to_string(),
+                        };
                     files_written.push(WrittenFile {
                         file_path: file_path.clone(),
                         file_type,
