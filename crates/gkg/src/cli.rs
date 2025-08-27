@@ -50,7 +50,11 @@ pub enum Commands {
     Clean,
     /// Query the knowledge graph
     Query {
+        /// Project path for query to be executed against
+        #[arg(long)]
+        project_path: Option<String>,
         /// Query to execute
+        #[arg(long)]
         query: String,
     },
     /// List all indexed repositories

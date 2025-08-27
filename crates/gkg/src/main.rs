@@ -5,7 +5,7 @@ mod cli;
 mod commands;
 mod utils;
 
-use crate::commands::{clean, index, query, list, server};
+use crate::commands::{clean, index, list, query, server};
 use cli::{Commands, GkgCli, ServerCommands, ServerStartArgs};
 use database::kuzu::database::KuzuDatabase;
 use event_bus::EventBus;
@@ -102,16 +102,39 @@ async fn main() -> anyhow::Result<()> {
             }
         },
         Commands::Clean => clean::run(Arc::clone(&workspace_manager)),
-        Commands::Query { query } => {
+        Commands::Query {
+            project_path,
+            query,
+        } => {
             #[cfg(not(debug_assertions))]
             {
                 anyhow::bail!("Query command is only available in development builds");
             }
-            query::run(Arc::clone(&workspace_manager), Arc::clone(&database), query)
+            use crate::commands::query::QueryArgs;
+            query::run(
+                Arc::clone(&workspace_manager),
+                Arc::clone(&database),
+                QueryArgs {
+                    project_path,
+                    query,
+                    help: false,
+                },
+            )
         }
-        Commands::List { projects, workspace_folders, header } => {
+        Commands::List {
+            projects,
+            workspace_folders,
+            header,
+        } => {
             use crate::commands::list::ListArgs;
-            list::run(Arc::clone(&workspace_manager), ListArgs { projects, workspace_folders, header })
+            list::run(
+                Arc::clone(&workspace_manager),
+                ListArgs {
+                    projects,
+                    workspace_folders,
+                    header,
+                },
+            )
         }
     }
 }

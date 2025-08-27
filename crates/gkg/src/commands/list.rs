@@ -1,6 +1,6 @@
 use anyhow::Result;
-use workspace_manager::WorkspaceManager;
 use std::sync::Arc;
+use workspace_manager::WorkspaceManager;
 
 pub struct ListArgs {
     pub projects: bool,
