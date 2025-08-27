@@ -1,0 +1,32 @@
+use anyhow::Result;
+use workspace_manager::WorkspaceManager;
+use std::sync::Arc;
+
+pub struct ListArgs {
+    pub projects: bool,
+    pub workspace_folders: bool,
+    pub header: bool,
+}
+
+pub fn run(workspace_manager: Arc<WorkspaceManager>, args: ListArgs) -> Result<()> {
+    if args.workspace_folders {
+        let workspace_folders = workspace_manager.list_workspace_folders();
+        if args.header {
+            println!("Workspace folders:");
+        }
+        for workspace_folder in workspace_folders {
+            // We're printing to stdout, so we don't need to use tracing
+            println!("{}", workspace_folder.workspace_folder_path);
+        }
+    }
+    if args.projects {
+        let projects = workspace_manager.list_all_projects();
+        if args.header {
+            println!("Projects:");
+        }
+        for project in projects {
+            println!("{}", project.project_path);
+        }
+    }
+    Ok(())
+}

@@ -48,6 +48,23 @@ pub enum Commands {
     },
     /// Remove all indexed data
     Clean,
+    /// Query the knowledge graph
+    Query {
+        /// Query to execute
+        query: String,
+    },
+    /// List all indexed repositories
+    List {
+        /// List projects in a workspace folder
+        #[arg(long, default_value_t = true)]
+        projects: bool,
+        /// List workspace folders
+        #[arg(long, default_value_t = false)]
+        workspace_folders: bool,
+        /// Don't print headers
+        #[arg(long, default_value_t = false)]
+        header: bool,
+    },
 }
 
 #[derive(Subcommand, Debug)]
