@@ -42,6 +42,53 @@ pub extern "C" fn execute_repository_full_indexing(
     result.map_or(1, |_| 0)
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn execute_repository_incremental_indexing(
+    repository_path: *const c_char,
+    database_path: *const c_char,
+    parquet_path: *const c_char,
+    updated_files: *const c_char,
+    deleted_files: *const c_char,
+    threads: c_ushort,
+) -> c_ushort {
+    let repository_path = safe_c_char_to_pathbuf(repository_path).expect("Invalid repository path");
+    let database_path = safe_c_char_to_pathbuf(database_path).expect("Invalid database path");
+    let parquet_path = safe_c_char_to_pathbuf(parquet_path).expect("Invalid parquet path");
+
+    let updated_files = safe_c_char_to_pathbuf(updated_files).expect("Invalid paths");
+    let deleted_files = safe_c_char_to_pathbuf(deleted_files).expect("Invalid paths");
+
+    // Write code to split updated_files into a vector of strings with the separate ";"
+    let updated_files: Vec<String> = updated_files
+        .to_str()
+        .expect("Invalid UTF-8 in updated_files path")
+        .split(';')
+        .map(|s| s.to_string())
+        .collect();
+
+    let deleted_files: Vec<String> = deleted_files
+        .to_str()
+        .expect("Invalid UTF-8 in deleted_files path")
+        .split(';')
+        .map(|s| s.to_string())
+        .collect();
+
+    let threads: usize = usize::from(threads);
+    let config = IndexingConfigBuilder::build(threads); // Number of CPU Cores will be used instead
+
+    let server_indexer =
+        DeployedIndexingExecutor::new(repository_path, database_path, parquet_path, config);
+
+    // Create tokio runtime for async execution
+    let rt = match tokio::runtime::Runtime::new() {
+        Ok(rt) => rt,
+        Err(_) => return 1, // Return error code if runtime creation fails
+    };
+
+    let result = rt.block_on(server_indexer.execute_reindexing(updated_files, deleted_files));
+    result.map_or(1, |_| 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
