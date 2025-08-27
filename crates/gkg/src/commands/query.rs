@@ -2,11 +2,11 @@ use anyhow::Result;
 use database::kuzu::{connection::KuzuConnection, database::KuzuDatabase, config::DatabaseConfig};
 use std::sync::Arc;
 use workspace_manager::WorkspaceManager;
+use tracing::info;
 
 pub struct QueryArgs {
     pub project_path: Option<String>,
     pub query: String,
-    pub help: bool,
 }
 
 pub fn run(
@@ -33,12 +33,16 @@ pub fn run(
     let database = database
         .get_or_create_database(db_path, Some(config))
         .ok_or_else(|| anyhow::anyhow!("Failed to create database"))?;
+
+    // Create a connection to the database and execute the query
     match KuzuConnection::new(&database) {
         Ok(connection) => {
-            println!("Connection created successfully");
+            info!("Connection created successfully");
             match connection.query(&args.query) {
                 Ok(query_result) => {
-                    println!("Query result: {}", query_result);
+                    for row in query_result.into_iter() {
+                        info!("Row: {:?}", row);
+                    }
                 }
                 Err(e) => anyhow::bail!("Failed to execute query: {:?}", e),
             }

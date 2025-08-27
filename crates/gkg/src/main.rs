@@ -117,7 +117,6 @@ async fn main() -> anyhow::Result<()> {
                 QueryArgs {
                     project_path,
                     query,
-                    help: false,
                 },
             )
         }
