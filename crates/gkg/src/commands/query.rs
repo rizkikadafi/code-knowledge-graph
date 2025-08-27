@@ -1,8 +1,8 @@
 use anyhow::Result;
-use database::kuzu::{connection::KuzuConnection, database::KuzuDatabase, config::DatabaseConfig};
+use database::kuzu::{config::DatabaseConfig, connection::KuzuConnection, database::KuzuDatabase};
 use std::sync::Arc;
-use workspace_manager::WorkspaceManager;
 use tracing::info;
+use workspace_manager::WorkspaceManager;
 
 pub struct QueryArgs {
     pub project_path: Option<String>,

@@ -1,7 +1,6 @@
 use crate::kuzu::config::DatabaseConfig;
 use kuzu::{Database, SystemConfig};
 use std::collections::HashMap;
-use std::fmt::Display;
 use std::sync::{Arc, Mutex};
 use tracing::{error, info};
 
