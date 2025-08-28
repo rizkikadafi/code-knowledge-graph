@@ -9,6 +9,7 @@ use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 
 use crate::analysis::languages::java::types::ScopeTree;
+use crate::analysis::types::ImportedSymbolLocation;
 
 #[derive(Debug, Clone)]
 pub(crate) struct JavaBinding {
@@ -38,6 +39,8 @@ pub(crate) struct JavaFile {
     pub imported_symbols: FxHashMap<String, String>,
     /// Imported packages (e.g. "com.example.util.*")
     pub wildcard_imports: FxHashSet<String>,
+    /// Imported symbol -> Imported Symbol Location
+    pub imported_symbol_locations: FxHashMap<String, ImportedSymbolLocation>,
     /// Class name -> Class
     pub classes: FxHashMap<String, JavaClass>,
     /// Enum name -> set of enum constant names declared in that enum (in this file)
@@ -57,6 +60,7 @@ impl JavaFile {
             file_path,
             imported_symbols: FxHashMap::default(),
             wildcard_imports: FxHashSet::default(),
+            imported_symbol_locations: FxHashMap::default(),
             classes: FxHashMap::default(),
             enum_constants_by_enum: FxHashMap::default(),
             methods: FxHashMap::default(),
@@ -71,6 +75,7 @@ impl JavaFile {
             package_name: String::new(),
             imported_symbols: FxHashMap::default(),
             wildcard_imports: FxHashSet::default(),
+            imported_symbol_locations: FxHashMap::default(),
             classes: FxHashMap::default(),
             enum_constants_by_enum: FxHashMap::default(),
             methods: FxHashMap::default(),
