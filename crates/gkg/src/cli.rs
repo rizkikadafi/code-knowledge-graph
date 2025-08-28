@@ -48,16 +48,16 @@ pub enum Commands {
     },
     /// Remove all indexed data
     Clean,
-    /// Query the knowledge graph
+    /// Query the knowledge graph with a query string or a query file
     Query {
         /// Project path for query to be executed against
         #[arg(long)]
         project_path: String,
         /// Query to execute
-        #[arg(long)]
-        query: String,
+        #[arg(long, default_value = None)]
+        query: Option<String>,
         /// Query file path
-        #[arg(long)]
+        #[arg(long, default_value = None)]
         query_file_path: Option<String>,
     },
     /// List all indexed repositories

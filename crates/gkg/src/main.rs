@@ -107,10 +107,6 @@ async fn main() -> anyhow::Result<()> {
             query,
             query_file_path,
         } => {
-            #[cfg(not(debug_assertions))]
-            {
-                anyhow::bail!("Query command is only available in development builds");
-            }
             use crate::commands::query::QueryArgs;
             query::run(
                 Arc::clone(&workspace_manager),

@@ -6,10 +6,11 @@ use workspace_manager::WorkspaceManager;
 
 pub struct QueryArgs {
     pub project_path: String,
-    pub query: String,
+    pub query: Option<String>,
     pub query_file_path: Option<String>,
 }
 
+#[cfg(any(debug_assertions, feature = "dev-tools"))]
 pub fn run(
     workspace_manager: Arc<WorkspaceManager>,
     database: Arc<KuzuDatabase>,
@@ -36,8 +37,10 @@ pub fn run(
     let query = if let Some(query_file_path) = args.query_file_path {
         std::fs::read_to_string(query_file_path)
             .map_err(|e| anyhow::anyhow!("Failed to read query file: {}", e))?
+    } else if let Some(query) = args.query {
+        query
     } else {
-        args.query.clone()
+        anyhow::bail!("No query string or query file path provided")
     };
 
     // Create a connection to the database and execute the query
@@ -57,4 +60,13 @@ pub fn run(
     }
 
     Ok(())
+}
+
+#[cfg(not(any(debug_assertions, feature = "dev-tools")))]
+pub fn run(
+    _workspace_manager: Arc<WorkspaceManager>,
+    _database: Arc<KuzuDatabase>,
+    _args: QueryArgs,
+) -> Result<()> {
+    anyhow::bail!("Query command is not available. Use --features dev-tools to enable.")
 }
