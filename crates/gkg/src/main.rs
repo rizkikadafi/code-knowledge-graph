@@ -5,7 +5,7 @@ mod cli;
 mod commands;
 mod utils;
 
-use crate::commands::{clean, index, server};
+use crate::commands::{clean, index, list, query, server};
 use cli::{Commands, GkgCli, ServerCommands, ServerStartArgs};
 use database::kuzu::database::KuzuDatabase;
 use event_bus::EventBus;
@@ -21,6 +21,8 @@ async fn main() -> anyhow::Result<()> {
         Commands::Index { verbose, .. } => verbose,
         Commands::Server { .. } => false,
         Commands::Clean => false,
+        Commands::Query { .. } => false,
+        Commands::List { .. } => false,
     };
 
     let mode = match cli.command {
@@ -37,6 +39,8 @@ async fn main() -> anyhow::Result<()> {
             None => LogMode::ServerForeground, // Default to start command
         },
         Commands::Clean => LogMode::Cli,
+        Commands::Query { .. } => LogMode::Cli,
+        Commands::List { .. } => LogMode::DataStdout,
     };
 
     let _guard = logging::init(mode, verbose)?;
@@ -98,5 +102,40 @@ async fn main() -> anyhow::Result<()> {
             }
         },
         Commands::Clean => clean::run(Arc::clone(&workspace_manager)),
+        Commands::Query {
+            project_path,
+            query,
+            query_file_path,
+        } => {
+            #[cfg(not(debug_assertions))]
+            {
+                anyhow::bail!("Query command is only available in development builds");
+            }
+            use crate::commands::query::QueryArgs;
+            query::run(
+                Arc::clone(&workspace_manager),
+                Arc::clone(&database),
+                QueryArgs {
+                    project_path,
+                    query,
+                    query_file_path,
+                },
+            )
+        }
+        Commands::List {
+            projects,
+            workspace_folders,
+            header,
+        } => {
+            use crate::commands::list::ListArgs;
+            list::run(
+                Arc::clone(&workspace_manager),
+                ListArgs {
+                    projects,
+                    workspace_folders,
+                    header,
+                },
+            )
+        }
     }
 }
