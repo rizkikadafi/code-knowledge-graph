@@ -5,9 +5,8 @@ use tracing::info;
 use workspace_manager::WorkspaceManager;
 
 pub struct QueryArgs {
-    pub project_path: String,
-    pub query: Option<String>,
-    pub query_file_path: Option<String>,
+    pub project: String,
+    pub query_or_file: String,
 }
 
 #[cfg(any(debug_assertions, feature = "dev-tools"))]
@@ -20,7 +19,7 @@ pub fn run(
     let all_projects = workspace_manager.list_all_projects();
     let project_info = all_projects
         .iter()
-        .find(|p| p.project_path == args.project_path)
+        .find(|p| p.project_path == args.project)
         .ok_or_else(|| anyhow::anyhow!("Project not found"))?;
     let db_path = project_info
         .database_path
@@ -34,14 +33,18 @@ pub fn run(
         .ok_or_else(|| anyhow::anyhow!("Failed to create database"))?;
 
     // Read the query from the file if provided
-    let query = if let Some(query_file_path) = args.query_file_path {
-        std::fs::read_to_string(query_file_path)
+    let query = if std::path::Path::new(&args.query_or_file).exists() {
+        // It's a file path
+        std::fs::read_to_string(&args.query_or_file)
             .map_err(|e| anyhow::anyhow!("Failed to read query file: {}", e))?
-    } else if let Some(query) = args.query {
-        query
     } else {
-        anyhow::bail!("No query string or query file path provided")
+        // It's a query string
+        args.query_or_file
     };
+
+    if query.is_empty() {
+        anyhow::bail!("Empty query provided");
+    }
 
     // Create a connection to the database and execute the query
     match KuzuConnection::new(&database) {

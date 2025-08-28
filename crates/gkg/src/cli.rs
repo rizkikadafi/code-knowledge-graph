@@ -52,13 +52,10 @@ pub enum Commands {
     Query {
         /// Project path for query to be executed against
         #[arg(long)]
-        project_path: String,
-        /// Query to execute
-        #[arg(long, default_value = None)]
-        query: Option<String>,
-        /// Query file path
-        #[arg(long, default_value = None)]
-        query_file_path: Option<String>,
+        project: String,
+        /// Query string or file path containing the query
+        #[arg(value_name = "QUERY_OR_FILE")]
+        query_or_file: String,
     },
     /// List all indexed repositories
     List {

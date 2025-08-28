@@ -103,18 +103,16 @@ async fn main() -> anyhow::Result<()> {
         },
         Commands::Clean => clean::run(Arc::clone(&workspace_manager)),
         Commands::Query {
-            project_path,
-            query,
-            query_file_path,
+            project,
+            query_or_file,
         } => {
             use crate::commands::query::QueryArgs;
             query::run(
                 Arc::clone(&workspace_manager),
                 Arc::clone(&database),
                 QueryArgs {
-                    project_path,
-                    query,
-                    query_file_path,
+                    project,
+                    query_or_file,
                 },
             )
         }
