@@ -105,6 +105,7 @@ async fn main() -> anyhow::Result<()> {
         Commands::Query {
             project_path,
             query,
+            query_file_path,
         } => {
             #[cfg(not(debug_assertions))]
             {
@@ -117,6 +118,7 @@ async fn main() -> anyhow::Result<()> {
                 QueryArgs {
                     project_path,
                     query,
+                    query_file_path,
                 },
             )
         }

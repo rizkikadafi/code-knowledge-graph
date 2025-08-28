@@ -5,8 +5,9 @@ use tracing::info;
 use workspace_manager::WorkspaceManager;
 
 pub struct QueryArgs {
-    pub project_path: Option<String>,
+    pub project_path: String,
     pub query: String,
+    pub query_file_path: Option<String>,
 }
 
 pub fn run(
@@ -16,12 +17,9 @@ pub fn run(
 ) -> Result<()> {
     // Get the database path from the project path
     let all_projects = workspace_manager.list_all_projects();
-    let project_path = args
-        .project_path
-        .unwrap_or_else(|| "No project path provided".to_string());
     let project_info = all_projects
         .iter()
-        .find(|p| p.project_path == project_path)
+        .find(|p| p.project_path == args.project_path)
         .ok_or_else(|| anyhow::anyhow!("Project not found"))?;
     let db_path = project_info
         .database_path
@@ -34,11 +32,19 @@ pub fn run(
         .get_or_create_database(db_path, Some(config))
         .ok_or_else(|| anyhow::anyhow!("Failed to create database"))?;
 
+    // Read the query from the file if provided
+    let query = if let Some(query_file_path) = args.query_file_path {
+        std::fs::read_to_string(query_file_path)
+            .map_err(|e| anyhow::anyhow!("Failed to read query file: {}", e))?
+    } else {
+        args.query.clone()
+    };
+
     // Create a connection to the database and execute the query
     match KuzuConnection::new(&database) {
         Ok(connection) => {
             info!("Connection created successfully");
-            match connection.query(&args.query) {
+            match connection.query(&query) {
                 Ok(query_result) => {
                     for row in query_result.into_iter() {
                         info!("Row: {:?}", row);
