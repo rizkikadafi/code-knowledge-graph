@@ -8,6 +8,7 @@ pub struct ListArgs {
     pub header: bool,
 }
 
+#[cfg(any(debug_assertions, feature = "dev-tools"))]
 pub fn run(workspace_manager: Arc<WorkspaceManager>, args: ListArgs) -> Result<()> {
     if args.workspace_folders {
         let workspace_folders = workspace_manager.list_workspace_folders();
@@ -29,4 +30,12 @@ pub fn run(workspace_manager: Arc<WorkspaceManager>, args: ListArgs) -> Result<(
         }
     }
     Ok(())
+}
+
+#[cfg(not(any(debug_assertions, feature = "dev-tools")))]
+pub fn run(
+    _workspace_manager: Arc<WorkspaceManager>,
+    _args: ListArgs,
+) -> Result<()> {
+    anyhow::bail!("List command is not available. Use --features dev-tools to enable.")
 }

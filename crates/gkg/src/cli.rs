@@ -21,6 +21,12 @@ impl GkgCli {
     }
 }
 
+#[cfg(not(any(debug_assertions, feature = "dev-tools")))]
+const DEV_TOOLS_ENABLED: bool = false;
+
+#[cfg(any(debug_assertions, feature = "dev-tools"))]
+const DEV_TOOLS_ENABLED: bool = true;
+
 #[derive(Subcommand, Debug)]
 pub enum Commands {
     /// Index repositories in a workspace
@@ -48,6 +54,17 @@ pub enum Commands {
     },
     /// Remove all indexed data
     Clean,
+    /// Developer tools (enabled for debug builds or with --features dev-tools in release builds)
+    #[command(hide = !DEV_TOOLS_ENABLED, name="devtools")]
+    DevTools {
+        #[command(subcommand)]
+        command: DevToolsCommands,
+    },
+}
+
+
+#[derive(Subcommand, Debug)]
+pub enum DevToolsCommands {
     /// Query the knowledge graph with a query string or a query file
     Query {
         /// Project path for query to be executed against
@@ -69,7 +86,7 @@ pub enum Commands {
         #[arg(long, default_value_t = false)]
         header: bool,
     },
-}
+} 
 
 #[derive(Subcommand, Debug)]
 pub enum ServerCommands {
