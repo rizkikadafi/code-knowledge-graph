@@ -62,7 +62,6 @@ pub enum Commands {
     },
 }
 
-
 #[derive(Subcommand, Debug)]
 pub enum DevToolsCommands {
     /// Query the knowledge graph with a query string or a query file
@@ -86,7 +85,7 @@ pub enum DevToolsCommands {
         #[arg(long, default_value_t = false)]
         header: bool,
     },
-} 
+}
 
 #[derive(Subcommand, Debug)]
 pub enum ServerCommands {

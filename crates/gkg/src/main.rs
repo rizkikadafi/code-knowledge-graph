@@ -101,24 +101,35 @@ async fn main() -> anyhow::Result<()> {
         },
         Commands::Clean => clean::run(Arc::clone(&workspace_manager)),
         Commands::DevTools { command } => match command {
-            DevToolsCommands::Query { project, query_or_file } => {
-            use crate::commands::query::QueryArgs;
-            query::run(
-                Arc::clone(&workspace_manager),
-                Arc::clone(&database),
-                QueryArgs {
-                    project,
-                    query_or_file,
-                },
-            )
+            DevToolsCommands::Query {
+                project,
+                query_or_file,
+            } => {
+                use crate::commands::query::QueryArgs;
+                query::run(
+                    Arc::clone(&workspace_manager),
+                    Arc::clone(&database),
+                    QueryArgs {
+                        project,
+                        query_or_file,
+                    },
+                )
             }
-            DevToolsCommands::List { projects, workspace_folders, header } => {
+            DevToolsCommands::List {
+                projects,
+                workspace_folders,
+                header,
+            } => {
                 use crate::commands::list::ListArgs;
                 list::run(
                     Arc::clone(&workspace_manager),
-                    ListArgs { projects, workspace_folders, header },
+                    ListArgs {
+                        projects,
+                        workspace_folders,
+                        header,
+                    },
                 )
             }
-        }
+        },
     }
 }

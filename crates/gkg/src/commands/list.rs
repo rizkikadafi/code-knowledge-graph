@@ -33,9 +33,6 @@ pub fn run(workspace_manager: Arc<WorkspaceManager>, args: ListArgs) -> Result<(
 }
 
 #[cfg(not(any(debug_assertions, feature = "dev-tools")))]
-pub fn run(
-    _workspace_manager: Arc<WorkspaceManager>,
-    _args: ListArgs,
-) -> Result<()> {
+pub fn run(_workspace_manager: Arc<WorkspaceManager>, _args: ListArgs) -> Result<()> {
     anyhow::bail!("List command is not available. Use --features dev-tools to enable.")
 }
