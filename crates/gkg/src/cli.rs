@@ -48,6 +48,27 @@ pub enum Commands {
     },
     /// Remove all indexed data
     Clean,
+    /// Query the knowledge graph with a query string or a query file
+    Query {
+        /// Project path for query to be executed against
+        #[arg(long)]
+        project: String,
+        /// Query string or file path containing the query
+        #[arg(value_name = "QUERY_OR_FILE")]
+        query_or_file: String,
+    },
+    /// List all indexed repositories
+    List {
+        /// List projects in a workspace folder
+        #[arg(long, default_value_t = true)]
+        projects: bool,
+        /// List workspace folders
+        #[arg(long, default_value_t = false)]
+        workspace_folders: bool,
+        /// Don't print headers
+        #[arg(long, default_value_t = false)]
+        header: bool,
+    },
 }
 
 #[derive(Subcommand, Debug)]
