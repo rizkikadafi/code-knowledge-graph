@@ -275,7 +275,7 @@ impl AnalysisService {
         &mut self,
         file_result: &FileProcessingResult,
         definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
-        imported_symbol_map: &mut HashMap<String, Vec<ImportedSymbolNode>>,
+        imported_symbol_map: &mut HashMap<(String, String), Vec<ImportedSymbolNode>>,
         definition_relationships: &mut Vec<DefinitionRelationship>,
         definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
         file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
@@ -405,7 +405,7 @@ impl AnalysisService {
     fn add_nodes(
         &self,
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
-        imported_symbol_map: &HashMap<String, Vec<ImportedSymbolNode>>,
+        imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
         definition_nodes: &mut Vec<DefinitionNode>,
         imported_symbol_nodes: &mut Vec<ImportedSymbolNode>,
     ) {
@@ -430,7 +430,7 @@ impl AnalysisService {
         &self,
         language: SupportedLanguage,
         definition_map: HashMap<(String, String), (DefinitionNode, FqnType)>,
-        imported_symbol_map: HashMap<String, Vec<ImportedSymbolNode>>,
+        imported_symbol_map: HashMap<(String, String), Vec<ImportedSymbolNode>>,
         definition_relationships: &mut Vec<DefinitionRelationship>,
         definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
     ) {

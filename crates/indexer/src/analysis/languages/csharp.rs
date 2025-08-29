@@ -67,7 +67,7 @@ impl CSharpAnalyzer {
         &self,
         file_result: &FileProcessingResult,
         relative_file_path: &str,
-        imported_symbol_map: &mut HashMap<String, Vec<ImportedSymbolNode>>,
+        imported_symbol_map: &mut HashMap<(String, String), Vec<ImportedSymbolNode>>,
         file_import_relationships: &mut Vec<FileImportedSymbolRelationship>,
     ) {
         if let Some(imported_symbols) = &file_result.imported_symbols
@@ -83,7 +83,10 @@ impl CSharpAnalyzer {
                 );
 
                 imported_symbol_map.insert(
-                    imported_symbol.import_path.clone(),
+                    (
+                        imported_symbol.import_path.clone(),
+                        relative_file_path.to_string(),
+                    ),
                     vec![imported_symbol_node.clone()],
                 );
 

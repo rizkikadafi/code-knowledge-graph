@@ -82,7 +82,7 @@ impl TypeScriptAnalyzer {
         &self,
         file_result: &FileProcessingResult,
         relative_file_path: &str,
-        imported_symbol_map: &mut HashMap<String, Vec<ImportedSymbolNode>>,
+        imported_symbol_map: &mut HashMap<(String, String), Vec<ImportedSymbolNode>>,
         file_import_relationships: &mut Vec<FileImportedSymbolRelationship>,
     ) {
         if let Some(imported_symbols) = &file_result.imported_symbols
@@ -101,13 +101,15 @@ impl TypeScriptAnalyzer {
                     identifier,
                 );
 
-                if let Some(imported_symbol_nodes) =
-                    imported_symbol_map.get_mut(&scope_fqn_string.clone())
+                if let Some(imported_symbol_nodes) = imported_symbol_map
+                    .get_mut(&(scope_fqn_string.clone(), relative_file_path.to_string()))
                 {
                     imported_symbol_nodes.push(imported_symbol_node.clone());
                 } else {
-                    imported_symbol_map
-                        .insert(scope_fqn_string.clone(), vec![imported_symbol_node.clone()]);
+                    imported_symbol_map.insert(
+                        (scope_fqn_string.clone(), relative_file_path.to_string()),
+                        vec![imported_symbol_node.clone()],
+                    );
                 }
 
                 file_import_relationships.push(FileImportedSymbolRelationship {
@@ -186,13 +188,14 @@ impl TypeScriptAnalyzer {
     pub fn add_definition_relationships(
         &self,
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
-        imported_symbol_map: &HashMap<String, Vec<ImportedSymbolNode>>,
+        imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
         definition_relationships: &mut Vec<DefinitionRelationship>,
         definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
     ) {
         for ((child_fqn_string, child_file_path), (child_def, child_fqn)) in definition_map {
             // Handle definition-to-imported-symbol relationships
-            if let Some(imported_symbol_nodes) = imported_symbol_map.get(&child_fqn_string.clone())
+            if let Some(imported_symbol_nodes) =
+                imported_symbol_map.get(&(child_fqn_string.clone(), child_file_path.clone()))
             {
                 for imported_symbol in imported_symbol_nodes {
                     definition_imported_symbol_relationships.push(
