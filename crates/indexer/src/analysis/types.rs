@@ -352,14 +352,6 @@ impl NodeFieldAccess for ImportedSymbolNode {
         }
     }
 
-    fn get_i32_field(&self, field_name: &str) -> Option<i32> {
-        None
-    }
-
-    fn get_i64_field(&self, field_name: &str) -> Option<i64> {
-        None
-    }
-
     fn get_id_field<F>(&self, field_name: &str, id_callback: F) -> Option<u32>
     where
         F: FnOnce(&Self) -> u32,
