@@ -476,18 +476,14 @@ async fn test_full_reindexing_pipeline_git_status_typescript() {
         "Should have 32 definitions after reindexing (user_model.ts and base_model.ts, with mandatory FQN)"
     );
 
-    let mut imported_symbols = node_database_service
-        .get_by::<String, ImportedSymbolNodeFromKuzu>(
-            KuzuNodeType::ImportedSymbolNode,
-            "file_path",
-            &["main.ts".to_string()],
-        )
+    let imported_symbols = node_database_service
+        .get_all::<ImportedSymbolNodeFromKuzu>(KuzuNodeType::ImportedSymbolNode)
         .unwrap();
 
-    imported_symbols.sort_by_key(|symbol| symbol.start_line);
     for symbol in &imported_symbols {
         println!("symbol: {symbol:?}");
     }
+
     assert_eq!(imported_symbols.len(), 5);
 }
 

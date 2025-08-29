@@ -310,7 +310,6 @@ impl AnalysisService {
                     &file_result.references,
                     &relative_path,
                     definition_map,
-                    imported_symbol_map,
                     definition_relationships,
                     definition_imported_symbol_relationships,
                     file_definition_relationships,
