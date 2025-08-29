@@ -81,19 +81,13 @@ impl PythonAnalyzer {
             && let Some(imports) = imported_symbols.iter_python()
         {
             for imported_symbol in imports {
-                let identifier = self.create_imported_symbol_identifier(imported_symbol);
                 let scope_fqn_string = if let Some(ref scope) = imported_symbol.scope {
                     python_fqn_to_string(scope)
                 } else {
                     "".to_string()
                 };
 
-                let imported_symbol_node = ImportedSymbolNode::new(
-                    ImportType::Python(imported_symbol.import_type),
-                    imported_symbol.import_path.clone(),
-                    identifier,
-                );
-
+                let imported_symbol_node = self.create_imported_symbol_node(imported_symbol);
                 if let Some(imported_symbol_nodes) = imported_symbol_map
                     .get_mut(&(scope_fqn_string.clone(), relative_file_path.to_string()))
                 {
@@ -120,7 +114,6 @@ impl PythonAnalyzer {
         file_references: &Option<References>,
         relative_file_path: &str,
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
-        imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
         definition_relationships: &mut Vec<DefinitionRelationship>,
         definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
         file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
@@ -158,7 +151,6 @@ impl PythonAnalyzer {
                                     &file_path,
                                     &source_definition,
                                     target_import_info,
-                                    imported_symbol_map,
                                     definition_imported_symbol_relationships,
                                     file_import_relationships,
                                     false,
@@ -189,7 +181,6 @@ impl PythonAnalyzer {
                                         &file_path,
                                         &source_definition,
                                         target_import_info,
-                                        imported_symbol_map,
                                         definition_imported_symbol_relationships,
                                         file_import_relationships,
                                         true,
@@ -317,28 +308,11 @@ impl PythonAnalyzer {
         file_path: &str,
         source_definition: &Option<DefinitionNode>,
         target_imported_symbol_info: &PythonImportedSymbolInfo,
-        imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
         definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
         file_import_relationships: &mut Vec<FileImportedSymbolRelationship>,
         is_ambiguous: bool,
     ) {
-        let scope_fqn_string = if let Some(ref scope) = target_imported_symbol_info.scope {
-            python_fqn_to_string(scope)
-        } else {
-            "".to_string()
-        };
-        let imported_symbols =
-            imported_symbol_map.get(&(scope_fqn_string.clone(), file_path.to_string()));
-        if imported_symbols.is_none() {
-            return;
-        }
-
-        let target_imported_symbol = imported_symbols.unwrap().first();
-
-        if target_imported_symbol.is_none() {
-            return;
-        }
-        let target_imported_symbol = target_imported_symbol.unwrap();
+        let target_imported_symbol = self.create_imported_symbol_node(target_imported_symbol_info);
 
         if source_definition.is_none() {
             let relationship = FileImportedSymbolRelationship {
@@ -385,6 +359,17 @@ impl PythonAnalyzer {
         };
 
         Ok(Some((location, definition.fqn.clone())))
+    }
+
+    fn create_imported_symbol_node(
+        &self,
+        imported_symbol: &PythonImportedSymbolInfo,
+    ) -> ImportedSymbolNode {
+        ImportedSymbolNode::new(
+            ImportType::Python(imported_symbol.import_type),
+            imported_symbol.import_path.clone(),
+            self.create_imported_symbol_identifier(imported_symbol),
+        )
     }
 
     fn create_imported_symbol_identifier(

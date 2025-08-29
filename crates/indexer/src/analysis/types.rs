@@ -304,7 +304,7 @@ impl ImportType {
 }
 
 /// Represents an identifier associated with an imported symbol
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq)]
 pub struct ImportIdentifier {
     /// Original name, e.g. "foo" in `from module import foo as bar`
     pub name: String,
@@ -313,7 +313,7 @@ pub struct ImportIdentifier {
 }
 
 /// Represents an imported symbol node in the graph
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Eq, PartialEq)]
 pub struct ImportedSymbolNode {
     /// Language-specific type of import (regular, from, aliased, wildcard, etc.)
     pub import_type: ImportType,
