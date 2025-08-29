@@ -326,6 +326,7 @@ impl AnalysisService {
                 self.kotlin_analyzer.process_imports(
                     file_result,
                     &relative_path,
+                    imported_symbol_map,
                     file_imported_symbol_relationships,
                 );
                 self.kotlin_analyzer.process_references(
@@ -345,6 +346,7 @@ impl AnalysisService {
                 self.java_analyzer.process_imports(
                     file_result,
                     &relative_path,
+                    imported_symbol_map,
                     file_imported_symbol_relationships,
                 );
             }
@@ -358,6 +360,7 @@ impl AnalysisService {
                 self.csharp_analyzer.process_imports(
                     file_result,
                     &relative_path,
+                    imported_symbol_map,
                     file_imported_symbol_relationships,
                 );
             }
