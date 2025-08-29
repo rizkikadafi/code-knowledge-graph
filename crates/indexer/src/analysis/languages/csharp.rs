@@ -74,15 +74,12 @@ impl CSharpAnalyzer {
             && let Some(imports) = imported_symbols.iter_csharp()
         {
             for imported_symbol in imports {
-                let location =
-                    self.create_imported_symbol_location(imported_symbol, relative_file_path);
                 let identifier = self.create_imported_symbol_identifier(imported_symbol);
 
                 let imported_symbol_node = ImportedSymbolNode::new(
                     ImportType::CSharp(imported_symbol.import_type),
                     imported_symbol.import_path.clone(),
                     identifier,
-                    location.clone(),
                 );
 
                 imported_symbol_map.insert(
@@ -90,12 +87,12 @@ impl CSharpAnalyzer {
                         imported_symbol.import_path.clone(),
                         relative_file_path.to_string(),
                     ),
-                    vec![imported_symbol_node],
+                    vec![imported_symbol_node.clone()],
                 );
 
                 file_import_relationships.push(FileImportedSymbolRelationship {
                     file_path: relative_file_path.to_string(),
-                    import_location: location.clone(),
+                    imported_symbol: imported_symbol_node,
                     relationship_type: RelationshipType::FileImports,
                 });
             }
