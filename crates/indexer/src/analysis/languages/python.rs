@@ -75,7 +75,7 @@ impl PythonAnalyzer {
         &self,
         file_result: &FileProcessingResult,
         relative_file_path: &str,
-        imported_symbol_map: &mut HashMap<(String, String), Vec<ImportedSymbolNode>>,
+        imported_symbol_map: &mut HashMap<String, Vec<ImportedSymbolNode>>,
         file_import_relationships: &mut Vec<FileImportedSymbolRelationship>,
     ) {
         if let Some(imported_symbols) = &file_result.imported_symbols
@@ -94,23 +94,19 @@ impl PythonAnalyzer {
                     ImportType::Python(imported_symbol.import_type),
                     imported_symbol.import_path.clone(),
                     identifier,
-                    location.clone(),
                 );
 
-                if let Some(imported_symbol_nodes) = imported_symbol_map
-                    .get_mut(&(scope_fqn_string.clone(), relative_file_path.to_string()))
+                if let Some(imported_symbol_nodes) = imported_symbol_map.get_mut(&scope_fqn_string)
                 {
-                    imported_symbol_nodes.push(imported_symbol_node);
+                    imported_symbol_nodes.push(imported_symbol_node.clone());
                 } else {
-                    imported_symbol_map.insert(
-                        (scope_fqn_string.clone(), relative_file_path.to_string()),
-                        vec![imported_symbol_node],
-                    );
+                    imported_symbol_map
+                        .insert(scope_fqn_string, vec![imported_symbol_node.clone()]);
                 }
 
                 file_import_relationships.push(FileImportedSymbolRelationship {
                     file_path: relative_file_path.to_string(),
-                    import_location: location.clone(),
+                    imported_symbol: imported_symbol_node,
                     relationship_type: RelationshipType::FileImports,
                 });
             }
@@ -123,7 +119,7 @@ impl PythonAnalyzer {
         file_references: &Option<References>,
         relative_file_path: &str,
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
-        imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
+        imported_symbol_map: &HashMap<String, Vec<ImportedSymbolNode>>,
         definition_relationships: &mut Vec<DefinitionRelationship>,
         definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
         file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
@@ -218,21 +214,19 @@ impl PythonAnalyzer {
     pub fn add_definition_relationships(
         &self,
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
-        imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
+        imported_symbol_map: &HashMap<String, Vec<ImportedSymbolNode>>,
         definition_relationships: &mut Vec<DefinitionRelationship>,
         definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
     ) {
         for ((child_fqn_string, child_file_path), (child_def, child_fqn)) in definition_map {
             // Handle definition-to-imported-symbol relationships
-            if let Some(imported_symbol_nodes) =
-                imported_symbol_map.get(&(child_fqn_string.clone(), child_file_path.to_string()))
-            {
+            if let Some(imported_symbol_nodes) = imported_symbol_map.get(child_fqn_string) {
                 for imported_symbol in imported_symbol_nodes {
                     definition_imported_symbol_relationships.push(
                         DefinitionImportedSymbolRelationship {
                             file_path: child_file_path.clone(),
                             definition_fqn: child_fqn_string.clone(),
-                            imported_symbol_location: imported_symbol.location.clone(),
+                            imported_symbol: imported_symbol.clone(),
                             relationship_type: RelationshipType::DefinesImportedSymbol,
                             definition_location: child_def.location.clone(),
                         },
@@ -320,7 +314,7 @@ impl PythonAnalyzer {
         file_path: &str,
         source_definition: &Option<DefinitionNode>,
         target_imported_symbol_info: &PythonImportedSymbolInfo,
-        imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
+        imported_symbol_map: &HashMap<String, Vec<ImportedSymbolNode>>,
         definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
         file_import_relationships: &mut Vec<FileImportedSymbolRelationship>,
         is_ambiguous: bool,
@@ -330,17 +324,13 @@ impl PythonAnalyzer {
         } else {
             "".to_string()
         };
-        let imported_symbols = imported_symbol_map.get(&(scope_fqn_string, file_path.to_string()));
+        let imported_symbols = imported_symbol_map.get(&scope_fqn_string);
         if imported_symbols.is_none() {
             return;
         }
 
-        let target_location =
-            self.create_imported_symbol_location(target_imported_symbol_info, file_path);
-        let target_imported_symbol = imported_symbols
-            .unwrap()
-            .iter()
-            .find(|i| i.location == target_location);
+        let target_imported_symbol = imported_symbols.unwrap().first();
+
         if target_imported_symbol.is_none() {
             return;
         }
@@ -349,7 +339,7 @@ impl PythonAnalyzer {
         if source_definition.is_none() {
             let relationship = FileImportedSymbolRelationship {
                 file_path: file_path.to_string(),
-                import_location: target_imported_symbol.location.clone(),
+                imported_symbol: target_imported_symbol.clone(),
                 relationship_type: if is_ambiguous {
                     RelationshipType::AmbiguouslyCalls
                 } else {
@@ -362,7 +352,7 @@ impl PythonAnalyzer {
             let relationship = DefinitionImportedSymbolRelationship {
                 file_path: file_path.to_string(),
                 definition_fqn: source_definition.fqn.clone(),
-                imported_symbol_location: target_imported_symbol.location.clone(),
+                imported_symbol: target_imported_symbol.clone(),
                 relationship_type: if is_ambiguous {
                     RelationshipType::AmbiguouslyCalls
                 } else {
