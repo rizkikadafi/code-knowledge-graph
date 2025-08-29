@@ -83,10 +83,7 @@ impl CSharpAnalyzer {
                 );
 
                 imported_symbol_map.insert(
-                    (
-                        imported_symbol.import_path.clone(),
-                        relative_file_path.to_string(),
-                    ),
+                    (imported_symbol.import_path.clone(), "".to_string()),
                     vec![imported_symbol_node.clone()],
                 );
 
