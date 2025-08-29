@@ -310,7 +310,6 @@ impl AnalysisService {
                     &file_result.references,
                     &relative_path,
                     definition_map,
-                    imported_symbol_map,
                     definition_relationships,
                     definition_imported_symbol_relationships,
                     file_definition_relationships,
@@ -327,7 +326,6 @@ impl AnalysisService {
                 self.kotlin_analyzer.process_imports(
                     file_result,
                     &relative_path,
-                    imported_symbol_map,
                     file_imported_symbol_relationships,
                 );
                 self.kotlin_analyzer.process_references(
@@ -347,7 +345,6 @@ impl AnalysisService {
                 self.java_analyzer.process_imports(
                     file_result,
                     &relative_path,
-                    imported_symbol_map,
                     file_imported_symbol_relationships,
                 );
             }
@@ -361,7 +358,6 @@ impl AnalysisService {
                 self.csharp_analyzer.process_imports(
                     file_result,
                     &relative_path,
-                    imported_symbol_map,
                     file_imported_symbol_relationships,
                 );
             }
