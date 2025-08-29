@@ -79,14 +79,14 @@ impl RustAnalyzer {
         &self,
         file_result: &FileProcessingResult,
         relative_file_path: &str,
-        imported_symbol_map: &mut HashMap<(String, String), Vec<ImportedSymbolNode>>,
+        imported_symbol_map: &mut HashMap<String, Vec<ImportedSymbolNode>>,
         file_imported_symbol_relationships: &mut Vec<FileImportedSymbolRelationship>,
     ) {
         if let Some(imports) = file_result.imported_symbols.as_ref()
             && let Some(rust_imports) = imports.iter_rust()
         {
             for import in rust_imports {
-                if let Ok(Some((location, import_fqn))) =
+                if let Ok(Some((_, import_fqn))) =
                     self.create_import_location(import, relative_file_path)
                 {
                     let import_fqn_string = rust_fqn_to_string(&import_fqn);
@@ -94,18 +94,16 @@ impl RustAnalyzer {
                         ImportType::Rust(import.import_type),
                         import.import_path.clone(),
                         Some(self.create_import_identifier(import)),
-                        location.clone(),
                     );
 
-                    let key = (import_fqn_string, relative_file_path.to_string());
                     imported_symbol_map
-                        .entry(key)
+                        .entry(import_fqn_string)
                         .or_default()
                         .push(imported_symbol_node.clone());
 
                     file_imported_symbol_relationships.push(FileImportedSymbolRelationship {
                         file_path: relative_file_path.to_string(),
-                        import_location: location.clone(),
+                        imported_symbol: imported_symbol_node,
                         relationship_type: RelationshipType::FileImports,
                     });
                 }
@@ -117,7 +115,7 @@ impl RustAnalyzer {
     pub fn add_definition_relationships(
         &self,
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
-        imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
+        imported_symbol_map: &HashMap<String, Vec<ImportedSymbolNode>>,
         definition_relationships: &mut Vec<DefinitionRelationship>,
         definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
     ) {
@@ -197,21 +195,21 @@ impl RustAnalyzer {
     fn add_rust_definition_import_relationships(
         &self,
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
-        imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
+        imported_symbol_map: &HashMap<String, Vec<ImportedSymbolNode>>,
         definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
     ) {
         // Iterate through all definitions to find imports scoped within them
         for ((definition_fqn_string, file_path), (definition_node, _)) in definition_map {
             // Look for imports that have this definition's FQN as their scope
             if let Some(imported_symbol_nodes) =
-                imported_symbol_map.get(&(definition_fqn_string.clone(), file_path.clone()))
+                imported_symbol_map.get(&definition_fqn_string.clone())
             {
                 for imported_symbol in imported_symbol_nodes {
                     definition_imported_symbol_relationships.push(
                         DefinitionImportedSymbolRelationship {
                             file_path: file_path.clone(),
                             definition_fqn: definition_fqn_string.clone(),
-                            imported_symbol_location: imported_symbol.location.clone(),
+                            imported_symbol: imported_symbol.clone(),
                             relationship_type: RelationshipType::DefinesImportedSymbol,
                             definition_location: definition_node.location.clone(),
                         },

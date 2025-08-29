@@ -96,35 +96,29 @@ impl JavaAnalyzer {
         &mut self,
         file_result: &FileProcessingResult,
         relative_file_path: &str,
-        imported_symbol_map: &mut HashMap<(String, String), Vec<ImportedSymbolNode>>,
+        imported_symbol_map: &mut HashMap<String, Vec<ImportedSymbolNode>>,
         file_import_relationships: &mut Vec<FileImportedSymbolRelationship>,
     ) {
         if let Some(imported_symbols) = &file_result.imported_symbols
             && let Some(imports) = imported_symbols.iter_java()
         {
             for imported_symbol in imports {
-                let location =
-                    self.create_imported_symbol_location(imported_symbol, relative_file_path);
                 let identifier = self.create_imported_symbol_identifier(imported_symbol);
 
                 let imported_symbol_node = ImportedSymbolNode::new(
                     ImportType::Java(imported_symbol.import_type),
                     imported_symbol.import_path.clone(),
                     identifier,
-                    location.clone(),
                 );
 
                 imported_symbol_map.insert(
-                    (
-                        imported_symbol.import_path.clone(),
-                        relative_file_path.to_string(),
-                    ),
-                    vec![imported_symbol_node],
+                    imported_symbol.import_path.clone(),
+                    vec![imported_symbol_node.clone()],
                 );
 
                 file_import_relationships.push(FileImportedSymbolRelationship {
                     file_path: relative_file_path.to_string(),
-                    import_location: location.clone(),
+                    imported_symbol: imported_symbol_node,
                     relationship_type: RelationshipType::FileImports,
                 });
 
