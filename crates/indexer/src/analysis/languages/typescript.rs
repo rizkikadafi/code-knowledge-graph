@@ -1,7 +1,7 @@
 use crate::analysis::types::{
     DefinitionImportedSymbolRelationship, DefinitionLocation, DefinitionNode,
     DefinitionRelationship, DefinitionType, FileDefinitionRelationship,
-    FileImportedSymbolRelationship, FqnType, ImportIdentifier, ImportType, ImportedSymbolLocation,
+    FileImportedSymbolRelationship, FqnType, ImportIdentifier, ImportType,
     ImportedSymbolNode,
 };
 use crate::parsing::processor::FileProcessingResult;
@@ -249,23 +249,6 @@ impl TypeScriptAnalyzer {
         };
 
         Ok(Some((location, definition.fqn.clone())))
-    }
-
-    /// Create an imported symbol location from an imported symbol info
-    fn create_imported_symbol_location(
-        &self,
-        imported_symbol: &TypeScriptImportedSymbolInfo,
-        file_path: &str,
-    ) -> ImportedSymbolLocation {
-        ImportedSymbolLocation {
-            file_path: file_path.to_string(),
-            start_byte: imported_symbol.range.byte_offset.0 as i64,
-            end_byte: imported_symbol.range.byte_offset.1 as i64,
-            start_line: imported_symbol.range.start.line as i32,
-            end_line: imported_symbol.range.end.line as i32,
-            start_col: imported_symbol.range.start.column as i32,
-            end_col: imported_symbol.range.end.column as i32,
-        }
     }
 
     fn create_definition_location_from_reference(

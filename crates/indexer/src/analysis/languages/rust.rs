@@ -1,8 +1,7 @@
 use crate::analysis::types::{
     DefinitionImportedSymbolRelationship, DefinitionLocation, DefinitionNode,
     DefinitionRelationship, DefinitionType, FileDefinitionRelationship,
-    FileImportedSymbolRelationship, FqnType, ImportIdentifier, ImportType,
-    ImportedSymbolNode,
+    FileImportedSymbolRelationship, FqnType, ImportIdentifier, ImportType, ImportedSymbolNode,
 };
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
