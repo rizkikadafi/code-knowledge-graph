@@ -16,8 +16,8 @@ pub struct NodeIdGenerator {
     file_ids: HashMap<String, u32>,
     /// Definition byte range to ID mapping
     definition_ids: HashMap<(String, usize, usize), u32>,
-    /// Imported symbol byte range to ID mapping
-    imported_symbol_ids: HashMap<(String, String, String), u32>,
+    /// Imported symbol node to ID mapping
+    imported_symbol_ids: HashMap<ImportedSymbolNode, u32>,
     /// Next available IDs for each type
     pub next_directory_id: u32,
     pub next_file_id: u32,
@@ -98,27 +98,12 @@ impl NodeIdGenerator {
     }
 
     pub fn get_or_assign_imported_symbol_id(&mut self, node: &ImportedSymbolNode) -> u32 {
-        let import_path = node.import_path.clone();
-        let identifier = node.identifier.clone();
-        let name = identifier
-            .as_ref()
-            .map(|i| i.name.clone())
-            .unwrap_or_default();
-        let alias = identifier
-            .as_ref()
-            .map(|i| i.alias.clone().unwrap_or_default())
-            .unwrap_or_default();
-
-        if let Some(&id) =
-            self.imported_symbol_ids
-                .get(&(import_path.clone(), name.clone(), alias.clone()))
-        {
+        if let Some(&id) = self.imported_symbol_ids.get(node) {
             return id;
         }
 
         let id = self.next_imported_symbol_id;
-        self.imported_symbol_ids
-            .insert((import_path, name, alias), id);
+        self.imported_symbol_ids.insert(node.clone(), id);
         self.next_imported_symbol_id += 1;
 
         id
@@ -143,19 +128,7 @@ impl NodeIdGenerator {
     }
 
     pub fn get_imported_symbol_id(&self, node: &ImportedSymbolNode) -> Option<u32> {
-        self.imported_symbol_ids
-            .get(&(
-                node.import_path.clone(),
-                node.identifier
-                    .as_ref()
-                    .map(|i| i.name.clone())
-                    .unwrap_or_default(),
-                node.identifier
-                    .as_ref()
-                    .map(|i| i.alias.clone().unwrap_or_default())
-                    .unwrap_or_default(),
-            ))
-            .copied()
+        self.imported_symbol_ids.get(node).copied()
     }
 }
 
