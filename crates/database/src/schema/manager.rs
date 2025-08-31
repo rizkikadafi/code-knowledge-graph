@@ -3,6 +3,7 @@ use crate::kuzu::types::DatabaseError;
 use crate::kuzu::types::QueryNoop;
 use crate::querying::query_builder::QueryBuilder;
 use crate::schema::init::{NODE_TABLES, RELATIONSHIP_TABLES};
+use crate::schema::temporal::{get_temporal_tables, get_temporal_relationship_tables};
 use crate::schema::types::{NodeTable, RelationshipTable, SchemaStats};
 use kuzu::Database;
 use tracing::{info, warn};
@@ -65,6 +66,119 @@ impl<'a> SchemaManager<'a> {
         })?;
 
         info!("Knowledge graph schema initialized successfully");
+        Ok(())
+    }
+
+    /// Initialize temporal schema with validity interval columns
+    pub fn initialize_temporal_schema(&self) -> Result<(), DatabaseError> {
+        info!("Initializing temporal schema extensions...");
+
+        // Setup temporal node tables and relationship tables
+        self.get_connection().transaction(|conn| {
+            for table in get_temporal_tables().iter() {
+                self.create_node_table(conn, table)?;
+            }
+            for table in get_temporal_relationship_tables().iter() {
+                self.create_relationship_table(conn, table)?;
+            }
+            Ok(())
+        })?;
+
+        info!("Temporal schema initialized successfully");
+        Ok(())
+    }
+
+    /// Initialize both main and temporal schemas
+    pub fn initialize_complete_schema(&self) -> Result<(), DatabaseError> {
+        info!("Initializing complete knowledge graph schema with temporal support...");
+
+        // Initialize main schema first
+        self.initialize_schema()?;
+
+        // Then initialize temporal extensions
+        self.initialize_temporal_schema()?;
+
+        info!("Complete schema (main + temporal) initialized successfully");
+        Ok(())
+    }
+
+    /// Import temporal data from Parquet files using bulk operations
+    pub fn import_temporal_data_from_parquet(
+        &self,
+        parquet_dir: &str,
+        transaction_conn: &mut KuzuConnection,
+    ) -> Result<(), DatabaseError> {
+        info!("Starting bulk import of temporal data from Parquet files");
+
+        // Import temporal node tables
+        for table in get_temporal_tables().iter() {
+            let file_path = std::path::Path::new(parquet_dir).join(table.parquet_filename);
+            if file_path.exists() {
+                info!("Bulk importing temporal {} from {}", table.name, file_path.display());
+                transaction_conn
+                    .copy_nodes_from_parquet(table.name, file_path.to_str().unwrap())
+                    .map_err(|e| {
+                        warn!("Failed to bulk import temporal {}: {}", table.name, e);
+                        e
+                    })?;
+            } else {
+                warn!(
+                    "Temporal Parquet file not found: {}, skipping bulk import",
+                    file_path.display()
+                );
+            }
+        }
+
+        // Import temporal relationship tables
+        for table in get_temporal_relationship_tables().iter() {
+            for (from_to_pair, filename) in table.get_parquet_filenames_from_pairs() {
+                let (from, to) = from_to_pair;
+                let file_path = std::path::Path::new(parquet_dir).join(filename);
+                if file_path.exists() {
+                    match transaction_conn.copy_relationships_from_parquet(
+                        table.name,
+                        file_path.to_str().unwrap(),
+                        from.name,
+                        to.name,
+                    ) {
+                        Ok(_) => info!(
+                            "Successfully bulk imported temporal {} ({} -> {})",
+                            table.name, from.name, to.name
+                        ),
+                        Err(e) => warn!(
+                            "Failed to bulk import temporal {} ({} -> {}): {}",
+                            table.name, from.name, to.name, e
+                        ),
+                    }
+                } else {
+                    warn!(
+                        "Temporal relationship Parquet file not found: {}, skipping bulk import",
+                        file_path.display()
+                    );
+                }
+            }
+        }
+
+        info!("Completed bulk import of temporal data from Parquet files");
+        Ok(())
+    }
+
+    /// Import complete graph data (main + temporal) from Parquet files using bulk operations
+    pub fn import_complete_graph_data_from_parquet(
+        &self,
+        parquet_dir: &str,
+        transaction_conn: &mut KuzuConnection,
+    ) -> Result<(), DatabaseError> {
+        info!("Starting bulk import of complete graph data (main + temporal) from Parquet files");
+
+        // Import main graph data first (original tables from original Parquet files)
+        self.import_graph_data_with_existing_connection(parquet_dir, transaction_conn)?;
+
+        // Then import ONLY temporal-specific data (commits and interval tables)
+        // Skip importing temporal versions of original tables to avoid column mismatch
+        self.import_temporal_data_from_parquet(parquet_dir, transaction_conn)?;
+
+        info!("Completed bulk import of complete graph data");
         Ok(())
     }
 

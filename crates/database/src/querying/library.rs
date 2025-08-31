@@ -79,6 +79,118 @@ impl QueryLibrary {
         }
     }
 
+    // Temporal queries (operate on temporal tables created by @schema/temporal)
+    pub fn get_temporal_function_introduction_by_fqn_query() -> Query {
+        Query {
+            query: r#"
+                MATCH (d:DefinitionNode_temporal)
+                WHERE d.fqn = $fqn
+                WITH d.repository_name AS repo, min(d.valid_from_commit_index) AS idx
+                MATCH (c:Commits {repository_name: repo, commit_index: idx})
+                RETURN repo as repository_name, c.sha as introduced_sha, c.committed_at as committed_at, c.author as author
+                ORDER BY repo
+            "#.to_string(),
+            parameters: HashMap::from([
+                (
+                    "fqn",
+                    QueryParameter {
+                        name: "fqn",
+                        description: "Fully qualified name of the function",
+                        required: true,
+                        definition: QueryParameterDefinition::String(None),
+                    },
+                ),
+            ]),
+            result: HashMap::from([
+                ("repository_name", STRING_MAPPER),
+                ("introduced_sha", STRING_MAPPER),
+                ("committed_at", STRING_MAPPER),
+                ("author", STRING_MAPPER),
+            ]),
+        }
+    }
+
+    pub fn get_temporal_function_exists_at_sha_query() -> Query {
+        Query {
+            query: r#"
+                MATCH (c:Commits {sha: $sha, repository_name: $repository_name})
+                MATCH (d:DefinitionNode_temporal {fqn: $fqn, repository_name: $repository_name})
+                WHERE d.valid_from_commit_index <= c.commit_index
+                  AND (d.valid_to_commit_index IS NULL OR d.valid_to_commit_index >= c.commit_index)
+                RETURN COUNT(d) as exists
+            "#.to_string(),
+            parameters: HashMap::from([
+                (
+                    "repository_name",
+                    QueryParameter {
+                        name: "repository_name",
+                        description: "Repository name",
+                        required: true,
+                        definition: QueryParameterDefinition::String(None),
+                    },
+                ),
+                (
+                    "sha",
+                    QueryParameter {
+                        name: "sha",
+                        description: "Commit SHA",
+                        required: true,
+                        definition: QueryParameterDefinition::String(None),
+                    },
+                ),
+                (
+                    "fqn",
+                    QueryParameter {
+                        name: "fqn",
+                        description: "Fully qualified name",
+                        required: true,
+                        definition: QueryParameterDefinition::String(None),
+                    },
+                ),
+            ]),
+            result: HashMap::from([
+                ("exists", INT_MAPPER),
+            ]),
+        }
+    }
+
+    pub fn get_temporal_functions_introduced_at_sha_query() -> Query {
+        Query {
+            query: r#"
+                MATCH (c:Commits {sha: $sha, repository_name: $repository_name})
+                MATCH (d:DefinitionNode_temporal {repository_name: $repository_name})
+                WHERE d.valid_from_commit_index = c.commit_index
+                RETURN d.fqn as fqn, d.primary_file_path as file_path, d.definition_type as definition_type
+                ORDER BY d.fqn
+            "#.to_string(),
+            parameters: HashMap::from([
+                (
+                    "repository_name",
+                    QueryParameter {
+                        name: "repository_name",
+                        description: "Repository name",
+                        required: true,
+                        definition: QueryParameterDefinition::String(None),
+                    },
+                ),
+                (
+                    "sha",
+                    QueryParameter {
+                        name: "sha",
+                        description: "Commit SHA",
+                        required: true,
+                        definition: QueryParameterDefinition::String(None),
+                    },
+                ),
+            ]),
+            result: HashMap::from([
+                ("fqn", STRING_MAPPER),
+                ("file_path", STRING_MAPPER),
+                ("definition_type", STRING_MAPPER),
+            ]),
+        }
+    }
+
     pub fn get_file_definitions_query() -> Query {
         Query {
             query: r#"

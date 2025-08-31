@@ -47,6 +47,28 @@ pub enum Commands {
         #[arg(long, value_name = "FILE", num_args = 0..=1, require_equals = true)]
         stats: Option<Option<PathBuf>>,
     },
+    /// Analyze temporal evolution of code repositories
+    Temporal {
+        /// Path to the repository to analyze
+        #[arg(default_value = ".")]
+        repository_path: PathBuf,
+
+        /// Name of the repository (used for identification)
+        #[arg(short, long)]
+        repository_name: Option<String>,
+
+        /// Output directory for temporal data
+        #[arg(short, long, default_value = "./temporal_output")]
+        output_directory: PathBuf,
+
+        /// Maximum number of commits to analyze (0 = unlimited)
+        #[arg(short, long, default_value_t = 100)]
+        max_commits: usize,
+
+        /// Enable verbose logging
+        #[arg(short, long)]
+        verbose: bool,
+    },
     /// Manage the gkg server
     Server {
         #[command(subcommand)]

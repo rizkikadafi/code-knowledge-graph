@@ -15,6 +15,7 @@ http-server = { path = "../http-server" }
 mcp = { path = "../mcp" }
 logging = { path = "../logging" }
 event-bus = { path = "../event-bus" }
+gitalisk-core = { workspace = true }
 clap = { workspace = true, features = ["derive"] }
 anyhow = { workspace = true }
 single-instance = { workspace = true }

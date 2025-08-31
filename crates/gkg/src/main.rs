@@ -7,6 +7,7 @@ mod utils;
 
 use crate::commands::{clean, index, list, query, server};
 use cli::{Commands, DevToolsCommands, GkgCli, ServerCommands, ServerStartArgs};
+use crate::commands::temporal;
 use database::kuzu::database::KuzuDatabase;
 use event_bus::EventBus;
 use logging::LogMode;
@@ -17,16 +18,18 @@ use workspace_manager::WorkspaceManager;
 async fn main() -> anyhow::Result<()> {
     let cli = GkgCli::parse_args();
 
-    let verbose = match cli.command {
-        Commands::Index { verbose, .. } => verbose,
+    let verbose = match &cli.command {
+        Commands::Index { verbose, .. } => *verbose,
+        Commands::Temporal { verbose, .. } => *verbose,
         Commands::Server { .. } => false,
         Commands::Clean => false,
         Commands::DevTools { .. } => false,
     };
 
-    let mode = match cli.command {
+    let mode = match &cli.command {
         Commands::Index { .. } => LogMode::Cli,
-        Commands::Server { ref action } => match action {
+        Commands::Temporal { .. } => LogMode::Cli,
+        Commands::Server { action } => match action {
             Some(ServerCommands::Start(args)) => {
                 if args.detached {
                     LogMode::ServerBackground
@@ -63,6 +66,22 @@ async fn main() -> anyhow::Result<()> {
                 Arc::clone(&database),
             )
             .await
+        }
+        Commands::Temporal {
+            repository_path,
+            repository_name,
+            output_directory,
+            max_commits,
+            verbose: _,
+        } => {
+            let args = temporal::TemporalArgs {
+                repository_path,
+                repository_name,
+                output_directory,
+                max_commits,
+                verbose,
+            };
+            temporal::run_temporal_analysis(args).await
         }
         Commands::Server { action } => match action {
             Some(ServerCommands::Start(args)) => {

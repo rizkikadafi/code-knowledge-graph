@@ -456,3 +456,21 @@ pub struct DefinitionImportedSymbolRelationship {
     /// Definition location (foreign key to DefinitionNode.location)
     pub definition_location: DefinitionLocation,
 }
+
+
+
+impl Default for GraphData {
+    fn default() -> Self {
+        Self {
+            directory_nodes: Vec::new(),
+            file_nodes: Vec::new(),
+            definition_nodes: Vec::new(),
+            imported_symbol_nodes: Vec::new(),
+            directory_relationships: Vec::new(),
+            file_imported_symbol_relationships: Vec::new(),
+            file_definition_relationships: Vec::new(),
+            definition_relationships: Vec::new(),
+            definition_imported_symbol_relationships: Vec::new(),
+        }
+    }
+}

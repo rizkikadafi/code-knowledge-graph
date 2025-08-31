@@ -38,12 +38,14 @@ impl QueryBuilder {
 
     // DATA INGESTION
     pub fn create_node_table(&self, table: &NodeTable) -> QueryGeneratorResult {
+        let mut any_inline_pk = false;
         let columns_str = table
             .columns
             .iter()
             .map(|col| {
                 let mut col_def = format!("{} {}", col.name, col.data_type);
                 if col.is_primary_key {
+                    any_inline_pk = true;
                     col_def.push_str(" PRIMARY KEY");
                 }
                 col_def
@@ -51,10 +53,23 @@ impl QueryBuilder {
             .collect::<Vec<_>>()
             .join(", ");
 
-        let query = format!(
-            "CREATE NODE TABLE IF NOT EXISTS {} ({})",
-            table.name, columns_str
-        );
+        // If no column declared PRIMARY KEY inline, add an explicit table-level primary key
+        let query = if any_inline_pk {
+            format!(
+                "CREATE NODE TABLE IF NOT EXISTS {} ({})",
+                table.name, columns_str
+            )
+        } else {
+            let pk_clause = if !table.primary_key.is_empty() {
+                format!(", PRIMARY KEY({})", table.primary_key)
+            } else {
+                String::new()
+            };
+            format!(
+                "CREATE NODE TABLE IF NOT EXISTS {} ({}{})",
+                table.name, columns_str, pk_clause
+            )
+        };
 
         (QueryNoop::No, query)
     }
