@@ -95,6 +95,15 @@ pub enum DevToolsCommands {
         #[arg(value_name = "QUERY_OR_FILE")]
         query_or_file: String,
     },
+    /// Query a Kuzu database directly by path (dev only)
+    QueryDbPath {
+        /// Kuzu database path (folder ending with .kz)
+        #[arg(long)]
+        db_path: String,
+        /// Query string or file path containing the query
+        #[arg(value_name = "QUERY_OR_FILE")]
+        query_or_file: String,
+    },
     /// List all indexed repositories
     List {
         /// List projects in a workspace folder

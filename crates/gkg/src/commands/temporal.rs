@@ -58,13 +58,13 @@ pub async fn run_temporal_analysis(args: TemporalArgs) -> anyhow::Result<()> {
 
     // Set up logging
     if args.verbose {
-        tracing_subscriber::fmt()
+        let _ = tracing_subscriber::fmt()
             .with_max_level(tracing::Level::DEBUG)
-            .init();
+            .try_init();
     } else {
-        tracing_subscriber::fmt()
+        let _ = tracing_subscriber::fmt()
             .with_max_level(tracing::Level::INFO)
-            .init();
+            .try_init();
     }
 
     println!("Starting temporal analysis for repository: {}", repository_name);

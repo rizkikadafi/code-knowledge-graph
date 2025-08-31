@@ -65,6 +65,48 @@ pub fn run(
     Ok(())
 }
 
+#[cfg(any(debug_assertions, feature = "dev-tools"))]
+pub fn run_db_path(
+    database: Arc<KuzuDatabase>,
+    db_path: String,
+    query_or_file: String,
+) -> Result<()> {
+    // Open database in read-only mode
+    let db = database
+        .get_or_create_database(&db_path, None)
+        .ok_or_else(|| anyhow::anyhow!("Failed to create database"))?;
+
+    // Read query
+    let query = if std::path::Path::new(&query_or_file).exists() {
+        std::fs::read_to_string(&query_or_file)?
+    } else {
+        query_or_file
+    };
+    if query.trim().is_empty() {
+        anyhow::bail!("Empty query provided");
+    }
+
+    // Execute
+    let conn = KuzuConnection::new(&db)?;
+    let mut result = conn.query(&query)?;
+    let mut row_count = 0;
+    while let Some(row) = result.next() {
+        println!("{:?}", row);
+        row_count += 1;
+    }
+    println!("Rows: {}", row_count);
+    Ok(())
+}
+
+#[cfg(not(any(debug_assertions, feature = "dev-tools")))]
+pub fn run_db_path(
+    _database: Arc<KuzuDatabase>,
+    _db_path: String,
+    _query_or_file: String,
+) -> Result<()> {
+    anyhow::bail!("QueryDbPath command is not available. Use --features dev-tools to enable.")
+}
+
 #[cfg(not(any(debug_assertions, feature = "dev-tools")))]
 pub fn run(
     _workspace_manager: Arc<WorkspaceManager>,

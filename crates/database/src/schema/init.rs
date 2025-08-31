@@ -11,6 +11,9 @@ pub static DIRECTORY_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTable {
         ColumnDefinition::new("absolute_path"),
         ColumnDefinition::new("repository_name"),
         ColumnDefinition::new("name"),
+        // Temporal columns (additive)
+        ColumnDefinition::new("valid_from_commit_index").int32().nullable(),
+        ColumnDefinition::new("valid_to_commit_index").int32().nullable(),
     ],
     primary_key: "id",
 });
@@ -27,6 +30,9 @@ pub static FILE_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTable {
         ColumnDefinition::new("repository_name"),
         ColumnDefinition::new("extension"),
         ColumnDefinition::new("name"),
+        // Temporal columns (additive)
+        ColumnDefinition::new("valid_from_commit_index").int32().nullable(),
+        ColumnDefinition::new("valid_to_commit_index").int32().nullable(),
     ],
     primary_key: "id",
 });
@@ -48,6 +54,9 @@ pub static DEFINITION_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTable {
         ColumnDefinition::new("start_col").int32(),
         ColumnDefinition::new("end_col").int32(),
         ColumnDefinition::new("total_locations").int32(),
+        // Temporal columns (additive)
+        ColumnDefinition::new("valid_from_commit_index").int32().nullable(),
+        ColumnDefinition::new("valid_to_commit_index").int32().nullable(),
     ],
     primary_key: "id",
 });
@@ -69,6 +78,9 @@ pub static IMPORTED_SYMBOL_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTab
         ColumnDefinition::new("end_line").int32(),
         ColumnDefinition::new("start_col").int32(),
         ColumnDefinition::new("end_col").int32(),
+        // Temporal columns (additive)
+        ColumnDefinition::new("valid_from_commit_index").int32().nullable(),
+        ColumnDefinition::new("valid_to_commit_index").int32().nullable(),
     ],
     primary_key: "id",
 });
@@ -88,7 +100,12 @@ pub static NODE_TABLES: LazyLock<Vec<NodeTable>> = LazyLock::new(|| {
 pub static DIRECTORY_RELATIONSHIPS: LazyLock<RelationshipTable> =
     LazyLock::new(|| RelationshipTable {
         name: "DIRECTORY_RELATIONSHIPS",
-        columns: vec![ColumnDefinition::new("type").uint8()],
+        columns: vec![
+            ColumnDefinition::new("type").uint8(),
+            // Temporal columns (additive)
+            ColumnDefinition::new("valid_from_commit_index").int32().nullable(),
+            ColumnDefinition::new("valid_to_commit_index").int32().nullable(),
+        ],
         from_to_pairs: vec![
             (&DIRECTORY_TABLE, &DIRECTORY_TABLE),
             (&DIRECTORY_TABLE, &FILE_TABLE),
@@ -99,7 +116,12 @@ pub static DIRECTORY_RELATIONSHIPS: LazyLock<RelationshipTable> =
 // Note: Kuzu automatically handles FROM-TO connections, we only need custom properties
 pub static FILE_RELATIONSHIPS: LazyLock<RelationshipTable> = LazyLock::new(|| RelationshipTable {
     name: "FILE_RELATIONSHIPS",
-    columns: vec![ColumnDefinition::new("type").uint8()],
+    columns: vec![
+        ColumnDefinition::new("type").uint8(),
+        // Temporal columns (additive)
+        ColumnDefinition::new("valid_from_commit_index").int32().nullable(),
+        ColumnDefinition::new("valid_to_commit_index").int32().nullable(),
+    ],
     from_to_pairs: vec![
         (&FILE_TABLE, &DEFINITION_TABLE),
         (&FILE_TABLE, &IMPORTED_SYMBOL_TABLE),
@@ -111,7 +133,12 @@ pub static FILE_RELATIONSHIPS: LazyLock<RelationshipTable> = LazyLock::new(|| Re
 pub static DEFINITION_RELATIONSHIPS: LazyLock<RelationshipTable> =
     LazyLock::new(|| RelationshipTable {
         name: "DEFINITION_RELATIONSHIPS",
-        columns: vec![ColumnDefinition::new("type").uint8()],
+        columns: vec![
+            ColumnDefinition::new("type").uint8(),
+            // Temporal columns (additive)
+            ColumnDefinition::new("valid_from_commit_index").int32().nullable(),
+            ColumnDefinition::new("valid_to_commit_index").int32().nullable(),
+        ],
         from_to_pairs: vec![
             (&DEFINITION_TABLE, &DEFINITION_TABLE),
             (&DEFINITION_TABLE, &IMPORTED_SYMBOL_TABLE),

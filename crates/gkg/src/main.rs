@@ -134,6 +134,13 @@ async fn main() -> anyhow::Result<()> {
                     },
                 )
             }
+            DevToolsCommands::QueryDbPath { db_path, query_or_file } => {
+                query::run_db_path(
+                    Arc::clone(&database),
+                    db_path,
+                    query_or_file,
+                )
+            }
             DevToolsCommands::List {
                 projects,
                 workspace_folders,

@@ -79,11 +79,11 @@ impl QueryLibrary {
         }
     }
 
-    // Temporal queries (operate on temporal tables created by @schema/temporal)
+    // Temporal queries (operate on base tables extended with temporal columns)
     pub fn get_temporal_function_introduction_by_fqn_query() -> Query {
         Query {
             query: r#"
-                MATCH (d:DefinitionNode_temporal)
+                MATCH (d:DefinitionNode)
                 WHERE d.fqn = $fqn
                 WITH d.repository_name AS repo, min(d.valid_from_commit_index) AS idx
                 MATCH (c:Commits {repository_name: repo, commit_index: idx})
@@ -114,7 +114,7 @@ impl QueryLibrary {
         Query {
             query: r#"
                 MATCH (c:Commits {sha: $sha, repository_name: $repository_name})
-                MATCH (d:DefinitionNode_temporal {fqn: $fqn, repository_name: $repository_name})
+                MATCH (d:DefinitionNode {fqn: $fqn, repository_name: $repository_name})
                 WHERE d.valid_from_commit_index <= c.commit_index
                   AND (d.valid_to_commit_index IS NULL OR d.valid_to_commit_index >= c.commit_index)
                 RETURN COUNT(d) as exists
@@ -158,7 +158,7 @@ impl QueryLibrary {
         Query {
             query: r#"
                 MATCH (c:Commits {sha: $sha, repository_name: $repository_name})
-                MATCH (d:DefinitionNode_temporal {repository_name: $repository_name})
+                MATCH (d:DefinitionNode {repository_name: $repository_name})
                 WHERE d.valid_from_commit_index = c.commit_index
                 RETURN d.fqn as fqn, d.primary_file_path as file_path, d.definition_type as definition_type
                 ORDER BY d.fqn

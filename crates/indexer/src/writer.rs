@@ -241,7 +241,7 @@ impl WriterService {
 
                 if !relationships.0.is_empty() {
                     let file_path = self.output_directory.join(filename.clone());
-                    self.write_consolidated_relationships(&file_path, relationships.0)?;
+                    self.write_consolidated_relationships(&file_path, table, relationships.0)?;
                     files_written.push(WrittenFile {
                         file_path: file_path.clone(),
                         file_type: filename.clone(),
@@ -282,6 +282,7 @@ impl WriterService {
     fn write_consolidated_relationships(
         &self,
         file_path: &Path,
+        table: &database::schema::types::RelationshipTable,
         relationships: &[ConsolidatedRelationship],
     ) -> Result<()> {
         log::info!(
@@ -290,13 +291,15 @@ impl WriterService {
             file_path.display()
         );
 
-        // TODO: For now, this schema will be hardcoded
-        // Define Arrow schema for consolidated relationships
-        let schema = Arc::new(Schema::new(vec![
+        // Build Arrow schema dynamically: source_id, target_id, followed by table-defined columns
+        let mut fields = vec![
             Field::new("source_id", DataType::UInt32, false),
             Field::new("target_id", DataType::UInt32, false),
-            Field::new("type", DataType::UInt8, false),
-        ]));
+        ];
+        for col in &table.columns {
+            fields.push(Field::new(&col.name, col.data_type.clone().into(), col.nullable));
+        }
+        let schema = Arc::new(Schema::new(fields));
 
         // Convert data to Arrow arrays
         let source_id_array = UInt32Array::from(
@@ -311,22 +314,48 @@ impl WriterService {
                 .map(|r| r.target_id)
                 .collect::<Vec<_>>(),
         );
-        let type_array = UInt8Array::from(
-            relationships
-                .iter()
-                .map(|r| r.relationship_type)
-                .collect::<Vec<_>>(),
-        );
+        // For table-defined columns, construct arrays. Known column 'type' maps from relationship_type, others default to 0/empty
+        let mut arrays: Vec<Arc<dyn arrow::array::Array>> = Vec::new();
+        arrays.push(Arc::new(source_id_array));
+        arrays.push(Arc::new(target_id_array));
+        for col in &table.columns {
+            match col.name.as_str() {
+                "type" => {
+                    let type_array = UInt8Array::from(
+                        relationships
+                            .iter()
+                            .map(|r| r.relationship_type)
+                            .collect::<Vec<_>>(),
+                    );
+                    arrays.push(Arc::new(type_array));
+                }
+                // temporal columns default to 0 (or null not supported in this path)
+                _ => match col.data_type {
+                    database::schema::types::KuzuDataType::Int32 => {
+                        arrays.push(Arc::new(arrow::array::Int32Array::from(vec![0i32; relationships.len()])));
+                    }
+                    database::schema::types::KuzuDataType::Int64 => {
+                        arrays.push(Arc::new(arrow::array::Int64Array::from(vec![0i64; relationships.len()])));
+                    }
+                    database::schema::types::KuzuDataType::UInt32 => {
+                        arrays.push(Arc::new(UInt32Array::from(vec![0u32; relationships.len()])));
+                    }
+                    database::schema::types::KuzuDataType::UInt8 => {
+                        arrays.push(Arc::new(UInt8Array::from(vec![0u8; relationships.len()])));
+                    }
+                    database::schema::types::KuzuDataType::String => {
+                        arrays.push(Arc::new(arrow::array::StringArray::from(vec![""; relationships.len()])));
+                    }
+                    _ => {
+                        // Fallback: use empty string for unsupported
+                        arrays.push(Arc::new(arrow::array::StringArray::from(vec![""; relationships.len()])));
+                    }
+                },
+            }
+        }
 
         // Create record batch
-        let batch = RecordBatch::try_new(
-            schema.clone(),
-            vec![
-                Arc::new(source_id_array),
-                Arc::new(target_id_array),
-                Arc::new(type_array),
-            ],
-        )?;
+        let batch = RecordBatch::try_new(schema.clone(), arrays)?;
 
         self.write_batch_to_parquet(file_path, schema, &batch)?;
 

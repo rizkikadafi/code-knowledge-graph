@@ -174,9 +174,49 @@ impl<'a> SchemaManager<'a> {
         // Import main graph data first (original tables from original Parquet files)
         self.import_graph_data_with_existing_connection(parquet_dir, transaction_conn)?;
 
-        // Then import ONLY temporal-specific data (commits and interval tables)
-        // Skip importing temporal versions of original tables to avoid column mismatch
+        // Then import ONLY temporal-specific data (commits)
         self.import_temporal_data_from_parquet(parquet_dir, transaction_conn)?;
+
+        // Materialize intervals into base tables if materialized Parquet files exist
+        let base = std::path::Path::new(parquet_dir);
+
+        // Materialized definition nodes
+        let defs_mat_path = base.join("definitions_temporal.parquet");
+        if defs_mat_path.exists() {
+            info!("Importing materialized DefinitionNode intervals: {}", defs_mat_path.display());
+            transaction_conn
+                .copy_nodes_from_parquet("DefinitionNode", defs_mat_path.to_str().unwrap())
+                .map_err(|e| {
+                    warn!(
+                        "Failed to import materialized definitions: {}",
+                        e
+                    );
+                    e
+                })?;
+        }
+
+        // Materialized definition-to-definition relationships
+        let defdef_mat_path = base.join("definitionnode_to_definitionnode_relationships_temporal.parquet");
+        if defdef_mat_path.exists() {
+            info!(
+                "Importing materialized DEFINITION_RELATIONSHIPS intervals: {}",
+                defdef_mat_path.display()
+            );
+            transaction_conn
+                .copy_relationships_from_parquet(
+                    "DEFINITION_RELATIONSHIPS",
+                    defdef_mat_path.to_str().unwrap(),
+                    "DefinitionNode",
+                    "DefinitionNode",
+                )
+                .map_err(|e| {
+                    warn!(
+                        "Failed to import materialized definition relationships: {}",
+                        e
+                    );
+                    e
+                })?;
+        }
 
         info!("Completed bulk import of complete graph data");
         Ok(())

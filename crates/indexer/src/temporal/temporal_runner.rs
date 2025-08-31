@@ -156,12 +156,12 @@ impl TemporalRunner {
             }
             if let Ok(mut conn) = database::kuzu::connection::KuzuConnection::new(&db) {
                 // Import complete graph data (main + temporal) in a single transaction
-                conn.transaction(|transaction_conn| {
+                let _ = conn.transaction(|transaction_conn| {
                     schema_manager.import_complete_graph_data_from_parquet(&self.config.output_directory, transaction_conn)
                 }).map_err(|e| {
                     warn!("Bulk import of complete graph data encountered an error: {}", e);
                     e
-                }).ok();
+                });
             } else {
                 warn!("Failed to connect to database for temporal import");
             }

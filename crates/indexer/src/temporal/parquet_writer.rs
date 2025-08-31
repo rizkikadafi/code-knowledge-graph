@@ -120,6 +120,38 @@ impl TemporalParquetWriter {
 
         }
 
+        // Materialize intervals into base tables for Kuzu querying
+        if !intervals.definition_intervals.is_empty() {
+            // Build a deterministic ID map for (fqn, valid_from, valid_to) to u32 IDs
+            let id_map = Self::build_materialized_id_map(&intervals.definition_intervals);
+
+            let file_path = self.output_directory.join("definitions_temporal.parquet");
+            self.write_materialized_definitions(&intervals.definition_intervals, &id_map, &file_path)?;
+            files_written.push(WrittenFile {
+                file_path: file_path.clone(),
+                file_type: "definitions_temporal".to_string(),
+                record_count: intervals.definition_intervals.len(),
+                file_size_bytes: self.get_file_size(&file_path)?,
+            });
+            if !intervals.definition_relationship_intervals.is_empty() {
+                let file_path = self
+                    .output_directory
+                    .join("definitionnode_to_definitionnode_relationships_temporal.parquet");
+                self.write_materialized_definition_relationships(
+                    &intervals.definition_relationship_intervals,
+                    &intervals.definition_intervals,
+                    &id_map,
+                    &file_path,
+                )?;
+                files_written.push(WrittenFile {
+                    file_path: file_path.clone(),
+                    file_type: "definitionnode_to_definitionnode_relationships_temporal".to_string(),
+                    record_count: intervals.definition_relationship_intervals.len(),
+                    file_size_bytes: self.get_file_size(&file_path)?,
+                });
+            }
+        }
+
         let writing_duration = start_time.elapsed();
         let total_records: usize = files_written.iter().map(|f| f.record_count).sum();
 
@@ -285,6 +317,231 @@ impl TemporalParquetWriter {
                 Arc::new(StringArray::from(relationship_types)),
                 Arc::new(Int32Array::from(valid_froms)),
                 Arc::new(Int32Array::from(valid_tos)),
+            ],
+        )?;
+
+        self.write_batch_to_parquet(file_path, schema, &batch)
+    }
+
+    /// Build a deterministic mapping from (fqn, vfrom, vto) -> unique u32 id
+    fn build_materialized_id_map(
+        def_intervals: &[DefinitionInterval],
+    ) -> std::collections::HashMap<(String, i32, i32), u32> {
+        // Collect unique keys
+        let mut keys: Vec<(String, i32, i32)> = def_intervals
+            .iter()
+            .map(|i| {
+                (
+                    i.fqn.clone(),
+                    i.interval.valid_from_commit_index,
+                    i.interval.valid_to_commit_index.unwrap_or(-1),
+                )
+            })
+            .collect();
+        keys.sort_unstable();
+        keys.dedup();
+
+        // Assign IDs starting from a high range to avoid colliding with snapshot PKs
+        let base: u32 = 0x8000_0000;
+        let mut map = std::collections::HashMap::with_capacity(keys.len());
+        for (idx, key) in keys.into_iter().enumerate() {
+            let id = base.saturating_add(idx as u32);
+            map.insert(key, id);
+        }
+        map
+    }
+
+    /// Materialize definition intervals as DefinitionNode rows
+    fn write_materialized_definitions(
+        &self,
+        intervals: &[DefinitionInterval],
+        id_map: &std::collections::HashMap<(String, i32, i32), u32>,
+        file_path: &Path,
+    ) -> Result<()> {
+        // Schema matches DefinitionNode (base table) including temporal columns appended
+        let schema = Arc::new(Schema::new(vec![
+            Field::new("id", DataType::UInt32, false),
+            Field::new("fqn", DataType::Utf8, false),
+            Field::new("name", DataType::Utf8, false),
+            Field::new("definition_type", DataType::Utf8, false),
+            Field::new("primary_file_path", DataType::Utf8, false),
+            Field::new("primary_start_byte", DataType::Int64, false),
+            Field::new("primary_end_byte", DataType::Int64, false),
+            Field::new("start_line", DataType::Int32, false),
+            Field::new("end_line", DataType::Int32, false),
+            Field::new("start_col", DataType::Int32, false),
+            Field::new("end_col", DataType::Int32, false),
+            Field::new("total_locations", DataType::Int32, false),
+            Field::new("valid_from_commit_index", DataType::Int32, true),
+            Field::new("valid_to_commit_index", DataType::Int32, true),
+        ]));
+
+        // Deduplicate by (fqn, vfrom, vto)
+        use std::collections::HashMap;
+        let mut uniq: HashMap<(String, i32, i32), &DefinitionInterval> = HashMap::new();
+        for i in intervals {
+            let key = (
+                i.fqn.clone(),
+                i.interval.valid_from_commit_index,
+                i.interval.valid_to_commit_index.unwrap_or(-1),
+            );
+            uniq.entry(key).or_insert(i);
+        }
+
+        let len = uniq.len();
+        let mut ids = Vec::with_capacity(len);
+        let mut fqns = Vec::with_capacity(len);
+        let mut names = Vec::with_capacity(len);
+        let mut def_types = Vec::with_capacity(len);
+        let mut file_paths = Vec::with_capacity(len);
+        let mut pstart = Vec::with_capacity(len);
+        let mut pend = Vec::with_capacity(len);
+        let mut sl = Vec::with_capacity(len);
+        let mut el = Vec::with_capacity(len);
+        let mut sc = Vec::with_capacity(len);
+        let mut ec = Vec::with_capacity(len);
+        let mut total = Vec::with_capacity(len);
+        let mut vfrom = Vec::with_capacity(len);
+        let mut vto: Vec<Option<i32>> = Vec::with_capacity(len);
+
+        for (key, i) in uniq.into_iter() {
+            let id = *id_map.get(&key).expect("id_map missing definition interval key");
+            ids.push(id);
+            fqns.push(i.fqn.clone());
+            let name = i
+                .fqn
+                .rsplit(|c| c == ':' || c == '#')
+                .next()
+                .unwrap_or("")
+                .to_string();
+            names.push(name);
+            def_types.push(i.definition_type.clone());
+            file_paths.push(i.primary_file_path_first_seen.clone());
+            pstart.push(0i64);
+            pend.push(0i64);
+            sl.push(0i32);
+            el.push(0i32);
+            sc.push(0i32);
+            ec.push(0i32);
+            total.push(1i32);
+            vfrom.push(i.interval.valid_from_commit_index);
+            vto.push(i.interval.valid_to_commit_index);
+        }
+
+        let batch = RecordBatch::try_new(
+            schema.clone(),
+            vec![
+                Arc::new(arrow::array::UInt32Array::from(ids)),
+                Arc::new(StringArray::from(fqns)),
+                Arc::new(StringArray::from(names)),
+                Arc::new(StringArray::from(def_types)),
+                Arc::new(StringArray::from(file_paths)),
+                Arc::new(arrow::array::Int64Array::from(pstart)),
+                Arc::new(arrow::array::Int64Array::from(pend)),
+                Arc::new(Int32Array::from(sl)),
+                Arc::new(Int32Array::from(el)),
+                Arc::new(Int32Array::from(sc)),
+                Arc::new(Int32Array::from(ec)),
+                Arc::new(Int32Array::from(total)),
+                Arc::new(Int32Array::from(vfrom)),
+                Arc::new(Int32Array::from(vto)),
+            ],
+        )?;
+
+        self.write_batch_to_parquet(file_path, schema, &batch)
+    }
+
+    /// Materialize relationship intervals as DEFINITION_RELATIONSHIPS rows referencing materialized definition ids
+    fn write_materialized_definition_relationships(
+        &self,
+        rel_intervals: &[DefinitionRelationshipInterval],
+        def_intervals: &[DefinitionInterval],
+        id_map: &std::collections::HashMap<(String, i32, i32), u32>,
+        file_path: &Path,
+    ) -> Result<()> {
+        // Build index: fqn -> sorted vec of (from, to, id)
+        let mut def_index: std::collections::HashMap<String, Vec<(i32, i32, u32)>> = std::collections::HashMap::new();
+        for d in def_intervals {
+            let key = (
+                d.fqn.clone(),
+                d.interval.valid_from_commit_index,
+                d.interval.valid_to_commit_index.unwrap_or(-1),
+            );
+            if let Some(id) = id_map.get(&key) {
+                def_index
+                    .entry(d.fqn.clone())
+                    .or_default()
+                    .push((key.1, key.2, *id));
+            }
+        }
+        for v in def_index.values_mut() {
+            v.sort_unstable_by_key(|(from, _to, _id)| *from);
+        }
+
+        let find_id = |fqn: &str, commit_idx: i32| -> Option<u32> {
+            if let Some(list) = def_index.get(fqn) {
+                // Prefer interval covering commit_idx
+                for (from, to, id) in list.iter() {
+                    let to_cmp = if *to < 0 { i32::MAX } else { *to };
+                    if *from <= commit_idx && commit_idx <= to_cmp {
+                        return Some(*id);
+                    }
+                }
+                // Fallback: latest interval with from <= commit_idx
+                let mut candidate: Option<u32> = None;
+                for (from, _to, id) in list.iter() {
+                    if *from <= commit_idx {
+                        candidate = Some(*id);
+                    } else {
+                        break;
+                    }
+                }
+                if candidate.is_some() {
+                    return candidate;
+                }
+                // Fallback: earliest interval
+                if let Some((_, _, id)) = list.first() {
+                    return Some(*id);
+                }
+            }
+            None
+        };
+        let schema = Arc::new(Schema::new(vec![
+            Field::new("source_id", DataType::UInt32, false),
+            Field::new("target_id", DataType::UInt32, false),
+            Field::new("type", DataType::UInt8, false),
+            Field::new("valid_from_commit_index", DataType::Int32, true),
+            Field::new("valid_to_commit_index", DataType::Int32, true),
+        ]));
+
+        let mut src_ids = Vec::with_capacity(rel_intervals.len());
+        let mut dst_ids = Vec::with_capacity(rel_intervals.len());
+        let mut types: Vec<u8> = Vec::with_capacity(rel_intervals.len());
+        let mut vfrom = Vec::with_capacity(rel_intervals.len());
+        let mut vto: Vec<Option<i32>> = Vec::with_capacity(rel_intervals.len());
+
+        for r in rel_intervals {
+            let rf = r.interval.valid_from_commit_index;
+            let sid = find_id(&r.from_fqn, rf)
+                .unwrap_or_else(|| panic!("Missing source id for (\"{}\", {})", r.from_fqn, rf));
+            let tid = find_id(&r.to_fqn, rf)
+                .unwrap_or_else(|| panic!("Missing target id for (\"{}\", {})", r.to_fqn, rf));
+            src_ids.push(sid);
+            dst_ids.push(tid);
+            // Relationship type mapping unknown here; default to 0
+            types.push(0u8);
+            vfrom.push(r.interval.valid_from_commit_index);
+            vto.push(r.interval.valid_to_commit_index);
+        }
+
+        let batch = RecordBatch::try_new(
+            schema.clone(),
+            vec![
+                Arc::new(arrow::array::UInt32Array::from(src_ids)),
+                Arc::new(arrow::array::UInt32Array::from(dst_ids)),
+                Arc::new(arrow::array::UInt8Array::from(types)),
+                Arc::new(Int32Array::from(vfrom)),
+                Arc::new(Int32Array::from(vto)),
             ],
         )?;
 
