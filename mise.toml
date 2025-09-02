@@ -94,3 +94,7 @@ run = "npm run lint --workspace=docs -- --write"
 # runs gitlab-xtasks to check for newlines
 [tasks.newlines-fix]
 run = "gitlab-xtasks lint verify-newlines --file-extensions rs,md,yml,yaml,toml,astro,js,ts,json,mdx,vue,rb,css,mjs --directory . --fix"
+
+# runs basic evaluation script
+[tasks.eval]
+run = "npm list"
