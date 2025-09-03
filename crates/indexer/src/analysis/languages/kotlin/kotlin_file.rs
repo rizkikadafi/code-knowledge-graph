@@ -82,4 +82,16 @@ impl KotlinFile {
     pub fn index_definition(&mut self, definition: &KotlinDefinitionInfo) {
         todo!()
     }
+
+    fn index_class(&mut self, definition: &KotlinDefinitionInfo) {
+        todo!()
+    }
+
+    fn index_function(&mut self, definition: &KotlinDefinitionInfo) {
+        todo!()
+    }
+
+    fn index_binding(&mut self, definition: &KotlinDefinitionInfo) {
+        todo!()
+    }
 }

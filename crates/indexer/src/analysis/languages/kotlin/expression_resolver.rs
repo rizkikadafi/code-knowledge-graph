@@ -1,6 +1,6 @@
 use parser_core::kotlin::{
     ast::kotlin_fqn_to_string,
-    types::{KotlinDefinitionInfo, KotlinImportType},
+    types::{KotlinDefinitionInfo, KotlinDefinitionType, KotlinImportType},
 };
 use rustc_hash::FxHashMap;
 
@@ -65,8 +65,24 @@ impl KotlinExpressionResolver {
         }
 
         let fqn = kotlin_fqn_to_string(&definition.fqn);
-        self.definition_nodes.insert(fqn.clone(), definition_node);
-        todo!();
+        match definition.definition_type {
+            KotlinDefinitionType::Class
+            | KotlinDefinitionType::ValueClass
+            | KotlinDefinitionType::AnnotationClass
+            | KotlinDefinitionType::DataClass
+            | KotlinDefinitionType::Enum
+            | KotlinDefinitionType::EnumEntry
+            | KotlinDefinitionType::Interface
+            | KotlinDefinitionType::Object
+            | KotlinDefinitionType::CompanionObject
+            | KotlinDefinitionType::Constructor
+            | KotlinDefinitionType::Function
+            | KotlinDefinitionType::Property
+            | KotlinDefinitionType::Lambda => {
+                self.definition_nodes.insert(fqn.clone(), definition_node);
+            }
+            _ => {}
+        }
 
         self.files
             .get_mut(&file_path)

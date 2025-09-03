@@ -34,7 +34,7 @@ impl KotlinAnalyzer {
     }
 
     pub fn process_definitions(
-        &self,
+        &mut self,
         file_result: &FileProcessingResult,
         relative_file_path: &str,
         definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
@@ -52,6 +52,18 @@ impl KotlinAnalyzer {
                         DefinitionType::Kotlin(definition.definition_type),
                         location.clone(),
                     );
+
+                    self.expression_resolver.add_definition(
+                        relative_file_path.to_string(),
+                        definition.clone(),
+                        definition_node.clone(),
+                    );
+
+                    if definition.definition_type == KotlinDefinitionType::Parameter
+                        || definition.definition_type == KotlinDefinitionType::LocalVariable
+                    {
+                        continue;
+                    }
 
                     // Only add file definition relationship for top-level definitions
                     if self.is_top_level_definition(&fqn) {
@@ -74,7 +86,7 @@ impl KotlinAnalyzer {
 
     /// Process imported symbols from a file result and update the import map
     pub fn process_imports(
-        &self,
+        &mut self,
         file_result: &FileProcessingResult,
         relative_file_path: &str,
         imported_symbol_map: &mut HashMap<(String, String), Vec<ImportedSymbolNode>>,
@@ -100,9 +112,12 @@ impl KotlinAnalyzer {
 
                 file_import_relationships.push(FileImportedSymbolRelationship {
                     file_path: relative_file_path.to_string(),
-                    imported_symbol: imported_symbol_node,
+                    imported_symbol: imported_symbol_node.clone(),
                     relationship_type: RelationshipType::FileImports,
                 });
+
+                self.expression_resolver
+                    .add_import(relative_file_path.to_string(), &imported_symbol_node);
             }
         }
     }
