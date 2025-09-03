@@ -42,6 +42,12 @@ impl KotlinAnalyzer {
     ) {
         if let Some(defs) = file_result.definitions.iter_kotlin() {
             for definition in defs {
+                if matches!(definition.definition_type, KotlinDefinitionType::Package) {
+                    self.expression_resolver
+                        .add_file(definition.name.clone(), relative_file_path.to_string());
+                    continue;
+                }
+
                 if let Ok(Some((location, fqn))) =
                     self.create_definition_location(definition, relative_file_path)
                 {
