@@ -4,27 +4,33 @@ use parser_core::kotlin::{
     ast::kotlin_fqn_to_string,
     types::{
         KotlinDefinitionInfo, KotlinDefinitionType, KotlinFqn, KotlinFqnPartType,
-        KotlinImportedSymbolInfo, KotlinReferenceTarget, KotlinReferenceType,
-        KotlinTargetResolution,
+        KotlinImportedSymbolInfo,
     },
 };
 
 use crate::{
+    analysis::languages::kotlin::{
+        expression_resolver::KotlinExpressionResolver, utils::full_import_path,
+    },
     analysis::types::{
-        DefinitionLocation, DefinitionNode, DefinitionRelationship, DefinitionType,
-        FileDefinitionRelationship, FileImportedSymbolRelationship, FqnType, ImportIdentifier,
-        ImportType, ImportedSymbolNode,
+        DefinitionImportedSymbolRelationship, DefinitionLocation, DefinitionNode,
+        DefinitionRelationship, DefinitionType, FileDefinitionRelationship,
+        FileImportedSymbolRelationship, FqnType, ImportIdentifier, ImportType, ImportedSymbolNode,
     },
     parsing::processor::{FileProcessingResult, References},
 };
 use database::graph::RelationshipType;
 
 #[derive(Default)]
-pub struct KotlinAnalyzer;
+pub struct KotlinAnalyzer {
+    expression_resolver: KotlinExpressionResolver,
+}
 
 impl KotlinAnalyzer {
     pub fn new() -> Self {
-        Self
+        Self {
+            expression_resolver: KotlinExpressionResolver::default(),
+        }
     }
 
     pub fn process_definitions(
@@ -86,8 +92,9 @@ impl KotlinAnalyzer {
                     identifier,
                 );
 
+                let (_, full_import_path) = full_import_path(&imported_symbol_node);
                 imported_symbol_map.insert(
-                    (imported_symbol.import_path.clone(), "".to_string()),
+                    (full_import_path, relative_file_path.to_string()),
                     vec![imported_symbol_node.clone()],
                 );
 
@@ -104,89 +111,16 @@ impl KotlinAnalyzer {
         &self,
         file_references: &Option<References>,
         relative_file_path: &str,
-        definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
         definition_relationships: &mut Vec<DefinitionRelationship>,
+        definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
     ) {
-        let file_path = relative_file_path.to_string();
-        if let Some(references) = file_references
-            && let Some(references) = references.iter_kotlin()
-        {
-            for reference in references {
-                let source_definition_fqn = reference.scope.as_ref().map(kotlin_fqn_to_string);
-                if source_definition_fqn.is_none() {
-                    continue;
-                }
-
-                let source_definition =
-                    definition_map.get(&(source_definition_fqn.unwrap(), file_path.clone()));
-                if source_definition.is_none() {
-                    continue;
-                }
-
-                let source_definition = source_definition.unwrap();
-                match &reference.target {
-                    KotlinReferenceTarget::Resolved(KotlinTargetResolution::Definition(
-                        target_definition_info,
-                    )) => {
-                        let target_definition = definition_map.get(&(
-                            kotlin_fqn_to_string(&target_definition_info.fqn),
-                            relative_file_path.to_string(),
-                        ));
-                        if target_definition.is_none() {
-                            continue;
-                        }
-
-                        let relationship = self.create_definition_relationship(
-                            &source_definition.0,
-                            &target_definition.unwrap().0,
-                            match reference.reference_type {
-                                KotlinReferenceType::MethodCall => RelationshipType::Calls,
-                                KotlinReferenceType::PropertyReference => {
-                                    RelationshipType::PropertyReference
-                                }
-                            },
-                        );
-
-                        definition_relationships.push(relationship);
-                    }
-                    KotlinReferenceTarget::Resolved(KotlinTargetResolution::PartialResolution(
-                        expression,
-                    )) => {
-                        for part in &expression.parts {
-                            match &part.target {
-                                Some(KotlinReferenceTarget::Resolved(
-                                    KotlinTargetResolution::Definition(target_definition_info),
-                                )) => {
-                                    let target_definition = definition_map.get(&(
-                                        kotlin_fqn_to_string(&target_definition_info.fqn),
-                                        relative_file_path.to_string(),
-                                    ));
-                                    if target_definition.is_none() {
-                                        continue;
-                                    }
-
-                                    let relationship = self.create_definition_relationship(
-                                        &source_definition.0,
-                                        &target_definition.unwrap().0,
-                                        match reference.reference_type {
-                                            KotlinReferenceType::MethodCall => {
-                                                RelationshipType::Calls
-                                            }
-                                            KotlinReferenceType::PropertyReference => {
-                                                RelationshipType::PropertyReference
-                                            }
-                                        },
-                                    );
-
-                                    definition_relationships.push(relationship);
-                                }
-                                _ => break,
-                            }
-                        }
-                    }
-                    _ => continue,
-                }
-            }
+        if let Some(references) = file_references {
+            self.expression_resolver.resolve_expressions(
+                relative_file_path,
+                references,
+                definition_relationships,
+                definition_imported_symbol_relationships,
+            );
         }
     }
 
