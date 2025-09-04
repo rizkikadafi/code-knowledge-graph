@@ -8,6 +8,10 @@ output
 database.kz
 kuzu_db
 
+# Kuzu (old)
+db.kuzu
+
+
 # TypeScript test files
 test-bindings/
 
@@ -26,5 +30,10 @@ lib/
 # IDEs
 .idea/
 
-# Kuzu
-db.kuzu
+
+# Python
+__pycache__/
+.venv/
+
+# Environment variables
+.env
