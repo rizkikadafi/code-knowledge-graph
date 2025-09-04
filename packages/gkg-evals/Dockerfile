@@ -16,11 +16,14 @@ COPY ["mise.toml", "package.json", "/app/"]
 # Config mise and mise environment
 RUN mise trust && mise install && echo 'eval "$(mise activate bash)"' >> ~/.bashrc
 
-# Configure opencode
+# Configure opencode and downstream dependencies
 RUN source ~/.bashrc && pnpm install
 
 # Copy rest of files relevant to evals
 COPY . .
 
+# Install dependencies for the pipeline
+RUN cd pipeline && source ~/.bashrc && uv sync && cd ..
+
 # Execute the eval pipeline
-CMD ["bash", "-c", "source ~/.bashrc && uv run python pipeline/main.py"]
+CMD ["bash", "-c", "source ~/.bashrc && uv run --project pipeline python pipeline/download.py"]
