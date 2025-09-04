@@ -63,9 +63,10 @@ def clone_repository(repo_key: str, base_path: Path = BASE_DIR) -> tuple[bool, P
         print(f"Error cloning {repo_key}: {str(e)}")
         return False, None
 
-def create_worktree(repo_key: str, fixture: FixtureMetadata, base_path: Path) -> bool:
-    org, repo = repo_key.split('/')
-    repo_path = base_path / org / repo
+def create_worktree(fixture: FixtureMetadata) -> tuple[bool, Path]:
+    org, repo = fixture.org, fixture.repo
+    repo_path = BASE_DIR / org / repo
+    repo_key = f"{fixture.org}/{fixture.repo}"
     
     # Create a unique worktree name
     worktree_name = f"{fixture.ref}_{fixture.sha[:8]}"
@@ -73,7 +74,7 @@ def create_worktree(repo_key: str, fixture: FixtureMetadata, base_path: Path) ->
     
     if worktree_path.exists():
         print(f"Worktree already exists: {repo_key}/{worktree_name}")
-        return True
+        return True, worktree_path
     
     print(f"Creating worktree: {repo_key}/{worktree_name}")
     
@@ -99,14 +100,14 @@ def create_worktree(repo_key: str, fixture: FixtureMetadata, base_path: Path) ->
             ], check=True, capture_output=True, text=True)
         
         print(f"Successfully created worktree: {repo_key}/{worktree_name}")
-        return True
+        return True, worktree_path
         
     except subprocess.CalledProcessError as e:
         print(f"Failed to create worktree {repo_key}/{worktree_name}: {e.stderr}")
-        return False
+        return False, None
     except Exception as e:
         print(f"Error processing {repo_key}/{worktree_name}: {str(e)}")
-        return False
+        return False, None
 
 def checkout_repositories(file_to_fixtures: dict[str, list[FixtureMetadata]]):
     """
@@ -118,7 +119,7 @@ def checkout_repositories(file_to_fixtures: dict[str, list[FixtureMetadata]]):
     """
     BASE_DIR.mkdir(exist_ok=True)
 
-    # Collect all unique repositories
+    # Collect and clone all unique repositories
     all_repos = set()
     for fixtures in file_to_fixtures.values():
         for fixture in fixtures:
@@ -134,31 +135,15 @@ def checkout_repositories(file_to_fixtures: dict[str, list[FixtureMetadata]]):
                 print(f"Cloned repository: {repo_path}")
             else:
                 print(f"Failed to clone repository: {repo_key}")
-    
-    # # Step 2: Create worktrees in parallel (with per-repo locking)
-    # print("Step 2: Creating worktrees...")
-    # repo_locks = {repo_key: threading.Lock() for repo_key in all_repos}
-    
-    # with ThreadPoolExecutor(max_workers=max_workers) as executor:
-    #     worktree_futures = {
-    #         executor.submit(
-    #             create_worktree, 
-    #             repo_key, 
-    #             fixture, 
-    #             base_path, 
-    #             repo_locks[repo_key]
-    #         ): (repo_key, fixture) 
-    #         for repo_key, fixture in all_fixtures
-    #     }
-        
-    #     for future in as_completed(worktree_futures):
-    #         repo_key, fixture = worktree_futures[future]
-    #         try:
-    #             success = future.result()
-    #             if not success:
-    #                 print(f"Failed to create worktree for {repo_key}:{fixture.sha[:8]}")
-    #         except Exception as e:
-    #             print(f"Exception creating worktree for {repo_key}:{fixture.sha[:8]}: {str(e)}")
+
+
+    all_fixtures = [fixture for fixtures in file_to_fixtures.values() for fixture in fixtures]
+    for fixture in all_fixtures:
+        success, worktree_path = create_worktree(fixture)
+        if success:
+            print(f"Created worktree: {worktree_path}")
+        else:
+            print(f"Failed to create worktree: {fixture.org}/{fixture.repo}/{fixture.sha[:8]}")
     
     print("Checkout process completed!")
 
