@@ -147,10 +147,6 @@ def checkout_repositories(file_to_fixtures: dict[str, list[FixtureMetadata]]):
     
     print("Checkout process completed!")
 
-def test_opencode():
-    opencode_output = subprocess.run(["npx", "opencode-ai", "--help"], capture_output=True)
-    print(opencode_output.stdout)
-
 def main():
     # Get fixtures metadata
     fixtures_metadata = get_fixtures_metadata()
@@ -162,8 +158,5 @@ def main():
     # Check out repositories using git worktrees
     checkout_repositories(fixtures_metadata)
 
-    # test_opencode()
-
 if __name__ == "__main__":
-    print("Starting evals")
     main()
