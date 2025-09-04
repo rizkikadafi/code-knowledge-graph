@@ -24,4 +24,17 @@ impl KotlinScopeTree {
             definition_map: KotlinDefinitionMap::default(),
         }
     }
+
+    pub fn add_binding(&mut self, name: String, binding: KotlinBinding) {
+        if self.definition_map.unique_definitions.contains_key(&name) {
+            self.definition_map.unique_definitions.remove(&name);
+            self.definition_map
+                .duplicated_definitions
+                .entry(name)
+                .or_default()
+                .push(binding);
+        } else {
+            self.definition_map.unique_definitions.insert(name, binding);
+        }
+    }
 }

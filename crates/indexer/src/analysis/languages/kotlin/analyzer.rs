@@ -300,23 +300,6 @@ impl KotlinAnalyzer {
         }
     }
 
-    fn create_definition_relationship(
-        &self,
-        from_definition: &DefinitionNode,
-        to_definition: &DefinitionNode,
-        relationship_type: RelationshipType,
-    ) -> DefinitionRelationship {
-        DefinitionRelationship {
-            from_file_path: from_definition.location.file_path.clone(),
-            to_file_path: to_definition.location.file_path.clone(),
-            from_definition_fqn: from_definition.fqn.clone(),
-            to_definition_fqn: to_definition.fqn.clone(),
-            from_location: from_definition.location.clone(),
-            to_location: to_definition.location.clone(),
-            relationship_type,
-        }
-    }
-
     fn create_definition_location(
         &self,
         definition: &KotlinDefinitionInfo,
