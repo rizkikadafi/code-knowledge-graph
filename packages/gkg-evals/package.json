@@ -9,6 +9,6 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
-    "opencode-ai": "^0.6.3"
+    "opencode-linux-arm64": "^0.6.4"
   }
 }
