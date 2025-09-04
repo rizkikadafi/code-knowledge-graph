@@ -1,0 +1,40 @@
+use rustc_hash::FxHashMap;
+
+use crate::analysis::languages::kotlin::kotlin_file::KotlinBinding;
+
+#[derive(Default)]
+pub(crate) struct KotlinDefinitionMap {
+    pub unique_definitions: FxHashMap<String, KotlinBinding>,
+    pub duplicated_definitions: FxHashMap<String, Vec<KotlinBinding>>,
+}
+
+pub(crate) struct KotlinScopeTree {
+    pub name: String,
+    pub fqn: String,
+    pub range: (u64, u64),
+    pub definition_map: KotlinDefinitionMap,
+}
+
+impl KotlinScopeTree {
+    pub fn new(name: String, fqn: String, range: (u64, u64)) -> Self {
+        Self {
+            name,
+            fqn,
+            range,
+            definition_map: KotlinDefinitionMap::default(),
+        }
+    }
+
+    pub fn add_binding(&mut self, name: String, binding: KotlinBinding) {
+        if self.definition_map.unique_definitions.contains_key(&name) {
+            self.definition_map.unique_definitions.remove(&name);
+            self.definition_map
+                .duplicated_definitions
+                .entry(name)
+                .or_default()
+                .push(binding);
+        } else {
+            self.definition_map.unique_definitions.insert(name, binding);
+        }
+    }
+}
