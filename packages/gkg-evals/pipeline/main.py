@@ -34,15 +34,6 @@ def get_fixtures_metadata() -> dict[str, list[FixtureMetadata]]:
                 )
     return fixtures_metadata
 
-    
-def check_git_availability():
-    """Check if git is available in the system."""
-    try:
-        subprocess.run(["git", "--version"], capture_output=True, check=True)
-        return True
-    except (subprocess.CalledProcessError, FileNotFoundError):
-        return False
-
 def checkout_repositories(fixtures_metadata: dict[str, list[FixtureMetadata]], base_dir="repos"):
     """
     Check out repositories using git worktrees based on fixtures metadata.
@@ -51,10 +42,6 @@ def checkout_repositories(fixtures_metadata: dict[str, list[FixtureMetadata]], b
         fixtures_metadata: Dictionary with fixture names as keys and lists of FixtureMetadata as values
         base_dir: Base directory to store the repositories
     """
-    # Check if git is available
-    if not check_git_availability():
-        print("Error: git is not available in the system. Please install git.")
-        return
     
     base_path = Path(base_dir)
     base_path.mkdir(exist_ok=True)
@@ -185,7 +172,7 @@ def cleanup_worktrees(base_dir="repos"):
             except Exception as e:
                 print(f"Error processing {repo_path.name}: {str(e)}")
 
-def test_opencode(fixture):
+def test_opencode():
     opencode_output = subprocess.run(["npx", "opencode-ai", "--help"], capture_output=True)
     print(opencode_output.stdout)
 
@@ -197,8 +184,10 @@ def main():
     for fixture in fixtures_metadata.items():
         print(fixture)
     
-    # Check out repositories using git worktrees
-    checkout_repositories(fixtures_metadata)
+    # # Check out repositories using git worktrees
+    # checkout_repositories(fixtures_metadata)
+
+    test_opencode()
 
 if __name__ == "__main__":
     print("Starting evals")

@@ -1,4 +1,4 @@
 [tools]
 node = "22"
 python = "3.12"
-pnpm = "latest"
+pnpm = "10.15.1"
