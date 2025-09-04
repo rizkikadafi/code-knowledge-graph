@@ -38,3 +38,11 @@ impl KotlinScopeTree {
         }
     }
 }
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum ScopeContext {
+    ExtensionFunction(String), // receiver type
+    Function,
+    Class,
+    Other,
+}

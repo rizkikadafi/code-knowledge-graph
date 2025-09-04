@@ -8,9 +8,11 @@ use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 
 use crate::analysis::languages::kotlin::types::KotlinScopeTree;
+use crate::analysis::languages::kotlin::types::ScopeContext;
 
 #[derive(Debug, Clone)]
 pub(crate) struct KotlinBinding {
+    pub name: String,
     pub range: (u64, u64),
     pub receiver_type: Option<String>,
     pub binding_type: Option<String>,
@@ -87,12 +89,12 @@ impl KotlinFile {
             KotlinDefinitionType::Class
             | KotlinDefinitionType::DataClass
             | KotlinDefinitionType::Enum
-            | KotlinDefinitionType::CompanionObject
             | KotlinDefinitionType::Object
             | KotlinDefinitionType::Interface
             | KotlinDefinitionType::AnnotationClass
             | KotlinDefinitionType::ValueClass
             | KotlinDefinitionType::EnumEntry => self.index_class(definition),
+            KotlinDefinitionType::CompanionObject => self.index_companion_object(definition),
             KotlinDefinitionType::Function
             | KotlinDefinitionType::Constructor
             | KotlinDefinitionType::Lambda => self.index_function(definition),
@@ -101,6 +103,20 @@ impl KotlinFile {
             | KotlinDefinitionType::Parameter => self.index_binding(definition),
             _ => (),
         }
+    }
+
+    fn index_companion_object(&mut self, definition: &KotlinDefinitionInfo) {
+        let mut parent_class_fqn = "".to_string();
+        for i in 0..definition.fqn.len() - 2 {
+            parent_class_fqn.push_str(&definition.fqn[i].node_name);
+            parent_class_fqn.push('.');
+        }
+
+        if let Some(parent_class) = self.classes.get_mut(&parent_class_fqn) {
+            parent_class.companion = Some(definition.name.clone());
+        }
+
+        self.index_class(definition);
     }
 
     fn index_class(&mut self, definition: &KotlinDefinitionInfo) {
@@ -161,6 +177,7 @@ impl KotlinFile {
         };
 
         let binding = KotlinBinding {
+            name: definition.name.clone(),
             range: (
                 definition.range.byte_offset.0 as u64,
                 definition.range.byte_offset.1 as u64,
@@ -181,25 +198,6 @@ impl KotlinFile {
         if let Some(scope) = self.get_enclosing_scope_mut(definition.fqn.clone()) {
             scope.add_binding(definition.name.clone(), binding);
         }
-    }
-
-    fn get_enclosing_scope_mut(&mut self, fqn: KotlinFqn) -> Option<&mut KotlinScopeTree> {
-        let mut scope_name = String::new();
-        let mut last_known_scope = None;
-        for i in 0..fqn.len() {
-            if i != 0 {
-                scope_name.push('.');
-            }
-
-            scope_name.push_str(&fqn[i].node_name);
-            if !self.scopes.contains_key(&scope_name) {
-                break;
-            }
-
-            last_known_scope = Some(scope_name.clone());
-        }
-
-        self.scopes.get_mut(last_known_scope.as_ref().unwrap())
     }
 
     fn index_scope(&mut self, fqn: KotlinFqn, include_self: bool) {
@@ -234,6 +232,69 @@ impl KotlinFile {
 
             parent_scope = Some(scope_name.clone());
             scope_name.push('.');
+        }
+    }
+
+    fn get_enclosing_scope_mut(&mut self, fqn: KotlinFqn) -> Option<&mut KotlinScopeTree> {
+        let mut scope_name = String::new();
+        let mut last_known_scope = None;
+        for i in 0..fqn.len() {
+            if i != 0 {
+                scope_name.push('.');
+            }
+
+            scope_name.push_str(&fqn[i].node_name);
+            if !self.scopes.contains_key(&scope_name) {
+                break;
+            }
+
+            last_known_scope = Some(scope_name.clone());
+        }
+
+        self.scopes.get_mut(last_known_scope.as_ref().unwrap())
+    }
+
+    pub fn get_scope_at_offset(&self, offset: u64) -> Option<&KotlinScopeTree> {
+        let mut result: Option<&KotlinScopeTree> = None;
+        let mut current_range_distance = u64::MAX;
+
+        for scope in self.scopes.values() {
+            if scope.range.0 <= offset && scope.range.1 >= offset {
+                let range_distance = offset - scope.range.0;
+                if range_distance < current_range_distance {
+                    current_range_distance = range_distance;
+                    result = Some(scope);
+                }
+            }
+        }
+
+        result
+    }
+
+    // FIXME: Fold in scope creation
+    pub fn get_scope_context(&self, scope: &KotlinScopeTree) -> ScopeContext {
+        // Check if this scope corresponds to a function with receiver type
+        if let Some(function) = self.functions.get(&scope.fqn) {
+            if let Some(receiver_type) = &function.receiver_type {
+                return ScopeContext::ExtensionFunction(receiver_type.clone());
+            } else {
+                return ScopeContext::Function;
+            }
+        }
+
+        // Check if this scope corresponds to a class
+        if self.classes.contains_key(&scope.fqn) {
+            return ScopeContext::Class;
+        }
+
+        ScopeContext::Other
+    }
+
+    pub fn get_parent_scope(&self, scope: &KotlinScopeTree) -> Option<&KotlinScopeTree> {
+        if let Some(parent_scope_name) = self.scope_hierarchy.get(&scope.fqn) {
+            self.scopes.get(parent_scope_name)
+        } else {
+            None
         }
     }
 }
