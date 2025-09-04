@@ -25,5 +25,8 @@ COPY . .
 # Install dependencies for the pipeline
 RUN cd pipeline && source ~/.bashrc && uv sync && cd ..
 
+# Execute the download pipeline as a layer
+RUN source ~/.bashrc && PYTHONPATH=/app uv run --project pipeline python pipeline/src/download.py
+
 # Execute the eval pipeline
-CMD ["bash", "-c", "source ~/.bashrc && uv run --project pipeline python pipeline/download.py"]
+CMD ["bash", "-c", "source ~/.bashrc && PYTHONPATH=/app uv run --project pipeline python pipeline/src/evals.py"]
