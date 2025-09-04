@@ -5,5 +5,4 @@ yarn-error.log*
 .git
 .gitignore
 README.md
-.env
 .DS_Store

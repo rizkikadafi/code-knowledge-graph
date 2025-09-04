@@ -4,7 +4,7 @@ WORKDIR /app
 
 # System deps
 RUN apt-get update && apt-get install -y curl
-RUN curl https://mise.run | sh
+RUN curl https://mise.run | sh && curl -LsSf https://astral.sh/uv/install.sh | sh
 ENV PATH="/root/.local/bin:$PATH"
 
 # Config mise
@@ -23,4 +23,6 @@ RUN source ~/.bashrc && pnpm install
 COPY . .
 
 # Test opencode
-CMD ["bash", "-c", "source ~/.bashrc && npx opencode-ai --help"]
+# CMD ["bash", "-c", "source ~/.bashrc && npx opencode-ai --help"]
+
+CMD ["bash", "-c", "source ~/.bashrc && ./eval.sh"]
