@@ -3,8 +3,8 @@ FROM debian:bookworm-slim
 WORKDIR /app
 
 # System deps
-RUN apt-get update && apt-get install -y curl git-all
-RUN curl https://mise.run | sh && curl -LsSf https://astral.sh/uv/install.sh | sh
+RUN apt-get update && apt-get install -y curl git-all &&  curl https://mise.run | sh 
+# RUN curl https://mise.run | sh && curl -LsSf https://astral.sh/uv/install.sh | sh
 ENV PATH="/root/.local/bin:$PATH"
 
 # Change shell to bash
