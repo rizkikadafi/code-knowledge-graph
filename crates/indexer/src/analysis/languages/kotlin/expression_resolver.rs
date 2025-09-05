@@ -10,7 +10,7 @@ use crate::{
         languages::kotlin::{
             kotlin_file::{KotlinBinding, KotlinFile},
             types::{KotlinScopeTree, ScopeContext},
-            utils::full_import_path,
+            utils::{full_import_path, get_binary_operator_function, get_unary_operator_function},
         },
         types::{
             DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship,
@@ -21,7 +21,6 @@ use crate::{
 };
 
 #[derive(Default)]
-
 pub(crate) struct Resolutions {
     definition_resolutions: Vec<DefinitionResolution>,
     import_resolutions: Vec<ImportResolution>,
@@ -189,7 +188,17 @@ impl KotlinExpressionResolver {
 
                 None
             }
-            KotlinExpression::Index { target: _ } => todo!(),
+            KotlinExpression::Index { target } => {
+                let target = self.resolve_expression(file_path, range, target, resolutions);
+
+                if let Some(ResolvedType::Definition(target)) = target {
+                    return self.resolve_function_type_in_class(&target.fqn, "get", resolutions);
+                } else if let Some(ResolvedType::Import(import)) = target {
+                    resolutions.import_resolutions.push(import);
+                }
+
+                None
+            }
             KotlinExpression::This { label } => {
                 self.resolve_this_expression(file_path, range, label.clone())
             }
@@ -207,15 +216,36 @@ impl KotlinExpressionResolver {
             KotlinExpression::Parenthesized { expression } => {
                 self.resolve_expression(file_path, range, expression, resolutions)
             }
-            KotlinExpression::Unary {
-                operator: _,
-                target: _,
-            } => todo!(),
+            KotlinExpression::Unary { operator, target } => {
+                let target = self.resolve_expression(file_path, range, target, resolutions);
+
+                if let Some(ResolvedType::Definition(target)) = target
+                    && let Some(member) = get_unary_operator_function(operator) {
+                        return self.resolve_function_type_in_class(
+                            &target.fqn,
+                            &member,
+                            resolutions,
+                        );
+                    }
+
+                None
+            }
             KotlinExpression::Binary {
-                left: _,
-                operator: _,
-                right: _,
-            } => todo!(),
+                left,
+                operator,
+                right,
+            } => {
+                let left = self.resolve_expression(file_path, range, left, resolutions);
+                self.resolve_expression(file_path, range, right, resolutions);
+
+                if let Some(member) = get_binary_operator_function(operator)
+                    && let Some(ResolvedType::Definition(target)) = left
+                {
+                    return self.resolve_function_type_in_class(&target.fqn, &member, resolutions);
+                }
+
+                None
+            }
             KotlinExpression::Literal => None,
         }
     }
@@ -263,9 +293,10 @@ impl KotlinExpressionResolver {
         let mut current_scope = file.get_scope_at_offset(range.0);
         while let Some(scope) = current_scope {
             if let Some(class) = file.classes.get(&scope.fqn)
-                && let Some(super_class) = &class.super_class {
-                    return self.resolve_type_reference(super_class, file_path);
-                }
+                && let Some(super_class) = &class.super_class
+            {
+                return self.resolve_type_reference(super_class, file_path);
+            }
 
             current_scope = file.get_parent_scope(scope);
         }
@@ -381,12 +412,7 @@ impl KotlinExpressionResolver {
         name: &str,
         resolutions: &mut Resolutions,
     ) -> Option<ResolvedType> {
-        let file_path = self
-            .definition_nodes
-            .get(class_fqn)?
-            .location
-            .file_path
-            .clone();
+        let file_path = self.definition_nodes.get(class_fqn)?.file_path().clone();
         let file = self.files.get(&file_path)?;
         let class = file.classes.get(class_fqn)?;
 
@@ -562,12 +588,7 @@ impl KotlinExpressionResolver {
 
     fn resolve_member_type_in_class(&self, type_fqn: &str, name: &str) -> Option<ResolvedType> {
         // Find the file containing this type
-        let target_file_path = self
-            .definition_nodes
-            .get(type_fqn)?
-            .location
-            .file_path
-            .clone();
+        let target_file_path = self.definition_nodes.get(type_fqn)?.file_path().clone();
         let target_file = self.files.get(&target_file_path)?;
 
         // Look for the member in the type's scope

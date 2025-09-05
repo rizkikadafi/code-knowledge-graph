@@ -2,6 +2,16 @@ use parser_core::kotlin::types::KotlinImportType;
 
 use crate::analysis::types::{DefinitionNode, ImportType, ImportedSymbolNode};
 
+// Definitions
+
+impl DefinitionNode {
+    pub fn file_path(&self) -> String {
+        self.location.file_path.clone()
+    }
+}
+
+// Imports
+
 /// Returns the name of the imported symbol and the full import path.
 pub(crate) fn full_import_path(import: &ImportedSymbolNode) -> (String, String) {
     let name = match import.import_type {
@@ -21,8 +31,41 @@ pub(crate) fn full_import_path(import: &ImportedSymbolNode) -> (String, String) 
     (name.clone(), format!("{}.{}", import.import_path, name))
 }
 
-impl DefinitionNode {
-    pub fn file_path(&self) -> String {
-        self.location.file_path.clone()
-    }
+// Expressions
+
+pub(crate) fn get_unary_operator_function(operator: &str) -> Option<String> {
+    let result = match operator {
+        "+" => "unaryPlus",
+        "++" => "inc",
+        "-" => "unaryMinus",
+        "--" => "dec",
+        "!" => "not",
+        "[]" => "get",
+        _ => return None,
+    };
+
+    Some(result.to_string())
+}
+
+pub(crate) fn get_binary_operator_function(operator: &str) -> Option<String> {
+    let result = match operator {
+        "+" => "plus",
+        "-" => "minus",
+        "*" => "times",
+        "/" => "div",
+        "%" => "rem",
+        ".." => "rangeTo",
+        "..<" => "rangeUntil",
+        "in" | "!in" => "contains",
+        "+=" => "plusAssign",
+        "-=" => "minusAssign",
+        "*=" => "timesAssign",
+        "/=" => "divAssign",
+        "%=" => "remAssign",
+        "==" | "!=" => "equals",
+        ">" | "<" | ">=" | "<=" => "compareTo",
+        _ => return None,
+    };
+
+    Some(result.to_string())
 }
