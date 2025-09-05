@@ -132,9 +132,11 @@ impl KotlinExpressionResolver {
     ) -> Option<ResolvedType> {
         match expression {
             KotlinExpression::Identifier { name } => {
-                self.resolve_identifier_expression(file_path, range, name)
+                self.resolve_identifier_expression(file_path, range, name, resolutions)
             }
-            KotlinExpression::Call { name: _ } => todo!(),
+            KotlinExpression::Call { name } => {
+                self.resolve_call_expression(file_path, range, name, resolutions)
+            }
             KotlinExpression::FieldAccess {
                 target: _,
                 member: _,
@@ -175,11 +177,165 @@ impl KotlinExpressionResolver {
         }
     }
 
-    pub fn resolve_identifier_expression(
+    fn resolve_call_expression(
         &self,
         file_path: &str,
         range: (u64, u64),
         name: &str,
+        resolutions: &mut Resolutions,
+    ) -> Option<ResolvedType> {
+        let file = self.files.get(file_path)?;
+
+        let mut current_scope = file.get_scope_at_offset(range.0);
+        while let Some(scope) = current_scope {
+            let potential_fqn = format!("{}.{}", scope.fqn, name);
+            if let Some(function) = file.functions.get(&potential_fqn) {
+                resolutions
+                    .definition_resolutions
+                    .push(DefinitionResolution {
+                        name: function.name.clone(),
+                        fqn: potential_fqn,
+                    });
+
+                if let Some(return_type) = &function.return_type {
+                    return self.resolve_type_reference(return_type, file_path);
+                } else if let Some(init) = &function.init {
+                    return self.resolve_expression(file_path, function.range, init, resolutions);
+                }
+            }
+
+            let resolved_type_in_scope_context = match file.get_scope_context(scope) {
+                ScopeContext::ExtensionFunction(receiver_type) => self
+                    .resolve_function_type_in_super_type(
+                        receiver_type.as_str(),
+                        name,
+                        file,
+                        resolutions,
+                    ),
+                ScopeContext::Class => {
+                    self.resolve_function_type_in_class_hierarchy(scope, name, file, resolutions)
+                }
+                _ => None,
+            };
+
+            if resolved_type_in_scope_context.is_some() {
+                return resolved_type_in_scope_context;
+            }
+
+            current_scope = file.get_parent_scope(scope);
+        }
+
+        self.resolve_type_from_imports(file_path, name, resolutions)
+    }
+
+    fn resolve_function_type_in_class_hierarchy(
+        &self,
+        scope: &KotlinScopeTree,
+        name: &str,
+        file: &KotlinFile,
+        resolutions: &mut Resolutions,
+    ) -> Option<ResolvedType> {
+        let class = file.classes.get(&scope.fqn)?;
+        if let Some(companion_name) = &class.companion {
+            let companion_fqn = format!("{}.{}", scope.fqn, companion_name);
+            if file.classes.contains_key(&companion_fqn) {
+                return self.resolve_function_type_in_class(&companion_fqn, name, resolutions);
+            }
+
+            if let Some(super_class) = &class.super_class {
+                return self.resolve_function_type_in_super_type(
+                    super_class,
+                    name,
+                    file,
+                    resolutions,
+                );
+            }
+
+            for interface in &class.super_interfaces {
+                if let Some(resolved) =
+                    self.resolve_function_type_in_super_type(interface, name, file, resolutions)
+                {
+                    return Some(resolved);
+                }
+            }
+        }
+
+        None
+    }
+
+    fn resolve_function_type_in_super_type(
+        &self,
+        super_type: &str,
+        name: &str,
+        file: &KotlinFile,
+        resolutions: &mut Resolutions,
+    ) -> Option<ResolvedType> {
+        if let Some(resolved_type) = self.resolve_type_reference(super_type, &file.file_path)
+            && let ResolvedType::Definition(definition) = resolved_type
+        {
+            return self.resolve_function_type_in_class(&definition.fqn, name, resolutions);
+        }
+
+        None
+    }
+
+    fn resolve_function_type_in_class(
+        &self,
+        class_fqn: &str,
+        name: &str,
+        resolutions: &mut Resolutions,
+    ) -> Option<ResolvedType> {
+        let file_path = self
+            .definition_nodes
+            .get(class_fqn)?
+            .location
+            .file_path
+            .clone();
+        let file = self.files.get(&file_path)?;
+        let class = file.classes.get(class_fqn)?;
+
+        let potential_function_fqn = format!("{}.{}", class_fqn, name);
+        if let Some(function) = file.functions.get(&potential_function_fqn) {
+            resolutions
+                .definition_resolutions
+                .push(DefinitionResolution {
+                    name: function.name.clone(),
+                    fqn: potential_function_fqn,
+                });
+
+            if let Some(return_type) = &function.return_type {
+                return self.resolve_type_reference(return_type, &file_path);
+            } else if let Some(init) = &function.init {
+                return self.resolve_expression(
+                    &file_path,
+                    function.range,
+                    init,
+                    &mut Resolutions::default(),
+                );
+            }
+        }
+
+        if let Some(super_class) = &class.super_class {
+            return self.resolve_function_type_in_super_type(super_class, name, file, resolutions);
+        }
+
+        for interface in &class.super_interfaces {
+            if let Some(resolved) =
+                self.resolve_function_type_in_super_type(interface, name, file, resolutions)
+            {
+                return Some(resolved);
+            }
+        }
+
+        None
+    }
+
+    fn resolve_identifier_expression(
+        &self,
+        file_path: &str,
+        range: (u64, u64),
+        name: &str,
+        resolutions: &mut Resolutions,
     ) -> Option<ResolvedType> {
         if let Some(resolved) =
             self.resolve_binding_type_from_scope_hierarchy(file_path, range, name)
@@ -187,7 +343,7 @@ impl KotlinExpressionResolver {
             return Some(resolved);
         }
 
-        self.resolve_type_from_imports(file_path, name)
+        self.resolve_type_from_imports(file_path, name, resolutions)
     }
 
     fn resolve_binding_type_from_scope_hierarchy(
@@ -197,8 +353,8 @@ impl KotlinExpressionResolver {
         name: &str,
     ) -> Option<ResolvedType> {
         let file = self.files.get(file_path)?;
-        let mut current_scope = file.get_scope_at_offset(range.0);
 
+        let mut current_scope = file.get_scope_at_offset(range.0);
         while let Some(scope) = current_scope {
             // Check local bindings first
             if let Some(binding) = scope.definition_map.unique_definitions.get(name) {
@@ -219,7 +375,9 @@ impl KotlinExpressionResolver {
                 ScopeContext::ExtensionFunction(receiver_type) => {
                     self.resolve_member_type_in_super_type(receiver_type.as_str(), name, file)
                 }
-                ScopeContext::Class => self.resolve_in_class_hierarchy(scope, name, file),
+                ScopeContext::Class => {
+                    self.resolve_member_type_in_class_hierarchy(scope, name, file)
+                }
                 _ => None,
             };
 
@@ -235,7 +393,7 @@ impl KotlinExpressionResolver {
         None
     }
 
-    fn resolve_in_class_hierarchy(
+    fn resolve_member_type_in_class_hierarchy(
         &self,
         scope: &KotlinScopeTree,
         name: &str,
@@ -247,7 +405,8 @@ impl KotlinExpressionResolver {
                 let companion_fqn = format!("{}.{}", scope.fqn, companion_name);
                 if let Some(companion) = file.classes.get(&companion_fqn) {
                     // Check containing class members
-                    if let Some(resolved) = self.resolve_member_type_in_type(&companion_fqn, name) {
+                    if let Some(resolved) = self.resolve_member_type_in_class(&companion_fqn, name)
+                    {
                         return Some(resolved);
                     }
 
@@ -299,13 +458,13 @@ impl KotlinExpressionResolver {
         if let Some(resolved_type) = self.resolve_type_reference(super_type, &file.file_path)
             && let ResolvedType::Definition(definition) = resolved_type
         {
-            return self.resolve_member_type_in_type(&definition.fqn, name);
+            return self.resolve_member_type_in_class(&definition.fqn, name);
         }
 
         None
     }
 
-    fn resolve_member_type_in_type(&self, type_fqn: &str, name: &str) -> Option<ResolvedType> {
+    fn resolve_member_type_in_class(&self, type_fqn: &str, name: &str) -> Option<ResolvedType> {
         // Find the file containing this type
         let target_file_path = self
             .definition_nodes
@@ -327,9 +486,9 @@ impl KotlinExpressionResolver {
                 if let Some(super_class) = &class.super_class
                     && let Some(resolved) =
                         self.resolve_member_type_in_super_type(super_class, name, target_file)
-                    {
-                        return Some(resolved);
-                    }
+                {
+                    return Some(resolved);
+                }
 
                 for interface in &class.super_interfaces {
                     if let Some(resolved) =
@@ -423,7 +582,12 @@ impl KotlinExpressionResolver {
         None
     }
 
-    fn resolve_type_from_imports(&self, file_path: &str, name: &str) -> Option<ResolvedType> {
+    fn resolve_type_from_imports(
+        &self,
+        file_path: &str,
+        name: &str,
+        resolutions: &mut Resolutions,
+    ) -> Option<ResolvedType> {
         let file = self.files.get(file_path)?;
 
         // First look at the imported symbols
@@ -437,6 +601,31 @@ impl KotlinExpressionResolver {
                     if let Some(binding) = file.constants.get(import_path) {
                         return self.resolve_binding_type(binding, file);
                     }
+                } else if matches!(
+                    definition.definition_type,
+                    DefinitionType::Kotlin(KotlinDefinitionType::Function)
+                ) {
+                    if let Some(function) = file.functions.get(import_path) {
+                        resolutions
+                            .definition_resolutions
+                            .push(DefinitionResolution {
+                                name: function.name.clone(),
+                                fqn: function.fqn.clone(),
+                            });
+
+                        if let Some(return_type) = &function.return_type {
+                            return self.resolve_type_reference(return_type, file_path);
+                        } else if let Some(init) = &function.init {
+                            return self.resolve_expression(
+                                file_path,
+                                function.range,
+                                init,
+                                &mut Resolutions::default(),
+                            );
+                        }
+
+                        return None;
+                    }
                 } else {
                     // Otherwise, resolve the definition directly.
                     return Some(ResolvedType::Definition(DefinitionResolution {
@@ -445,6 +634,10 @@ impl KotlinExpressionResolver {
                     }));
                 }
             } else if self.import_nodes.contains_key(import_path) {
+                resolutions.import_resolutions.push(ImportResolution {
+                    full_import_path: import_path.clone(),
+                });
+
                 return Some(ResolvedType::Import(ImportResolution {
                     full_import_path: import_path.clone(),
                 }));
@@ -462,6 +655,31 @@ impl KotlinExpressionResolver {
                 ) {
                     if let Some(binding) = file.constants.get(&full_import_path) {
                         return self.resolve_binding_type(binding, file);
+                    }
+                } else if matches!(
+                    definition.definition_type,
+                    DefinitionType::Kotlin(KotlinDefinitionType::Function)
+                ) {
+                    if let Some(function) = file.functions.get(&full_import_path) {
+                        resolutions
+                            .definition_resolutions
+                            .push(DefinitionResolution {
+                                name: function.name.clone(),
+                                fqn: function.fqn.clone(),
+                            });
+
+                        if let Some(return_type) = &function.return_type {
+                            return self.resolve_type_reference(return_type, file_path);
+                        } else if let Some(init) = &function.init {
+                            return self.resolve_expression(
+                                file_path,
+                                function.range,
+                                init,
+                                &mut Resolutions::default(),
+                            );
+                        }
+
+                        return None;
                     }
                 } else {
                     // Otherwise, resolve the definition directly.

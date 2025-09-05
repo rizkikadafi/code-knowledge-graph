@@ -22,6 +22,8 @@ pub(crate) struct KotlinBinding {
 #[derive(Debug, Clone)]
 pub(crate) struct KotlinFunction {
     pub name: String,
+    pub fqn: String,
+    pub range: (u64, u64),
     pub receiver_type: Option<String>,
     pub return_type: Option<String>,
     pub init: Option<KotlinExpression>,
@@ -30,7 +32,7 @@ pub(crate) struct KotlinFunction {
 #[derive(Debug, Clone)]
 pub(crate) struct KotlinClass {
     pub name: String,
-    pub fqn: KotlinFqn,
+    pub fqn: String,
     pub companion: Option<String>,
     pub super_class: Option<String>,
     pub super_interfaces: FxHashSet<String>,
@@ -130,7 +132,7 @@ impl KotlinFile {
 
         let class = KotlinClass {
             name: definition.name.clone(),
-            fqn: definition.fqn.clone(),
+            fqn: kotlin_fqn_to_string(&definition.fqn.clone()),
             companion: None,
             super_class: super_class.clone(),
             super_interfaces: super_interfaces.iter().cloned().collect(),
@@ -153,6 +155,11 @@ impl KotlinFile {
 
         let function = KotlinFunction {
             name: definition.name.clone(),
+            fqn: kotlin_fqn_to_string(&definition.fqn),
+            range: (
+                definition.range.byte_offset.0 as u64,
+                definition.range.byte_offset.1 as u64,
+            ),
             receiver_type: receiver_type.clone(),
             return_type: return_type.clone(),
             init: init.clone(),
