@@ -137,22 +137,63 @@ impl KotlinExpressionResolver {
             KotlinExpression::Call { name } => {
                 self.resolve_call_expression(file_path, range, name, resolutions)
             }
-            KotlinExpression::FieldAccess {
-                target: _,
-                member: _,
-            } => todo!(),
-            KotlinExpression::MemberFunctionCall {
-                target: _,
-                member: _,
-            } => todo!(),
-            KotlinExpression::MethodReference {
-                target: _,
-                member: _,
-            } => todo!(),
-            KotlinExpression::Annotation { name: _ } => todo!(),
+            KotlinExpression::FieldAccess { target, member } => {
+                let target = self.resolve_expression(file_path, range, target, resolutions);
+
+                if let Some(ResolvedType::Definition(target)) = target {
+                    return self.resolve_member_type_in_class(&target.fqn, member);
+                } else if let Some(ResolvedType::Import(import)) = target {
+                    resolutions.import_resolutions.push(import);
+                }
+
+                None
+            }
+            KotlinExpression::MemberFunctionCall { target, member } => {
+                let target = self.resolve_expression(file_path, range, target, resolutions);
+
+                if let Some(ResolvedType::Definition(target)) = target {
+                    return self.resolve_function_type_in_class(&target.fqn, member, resolutions);
+                } else if let Some(ResolvedType::Import(import)) = target {
+                    resolutions.import_resolutions.push(import);
+                }
+
+                None
+            }
+            KotlinExpression::MethodReference { target, member } => {
+                let target = match target {
+                    Some(target) => self.resolve_expression(file_path, range, target, resolutions),
+                    None => self.resolve_this_expression(file_path, range, None),
+                };
+
+                if let Some(ResolvedType::Definition(target)) = target {
+                    return self.resolve_function_type_in_class(&target.fqn, member, resolutions);
+                } else if let Some(ResolvedType::Import(import)) = target {
+                    resolutions.import_resolutions.push(import);
+                }
+
+                None
+            }
+            KotlinExpression::Annotation { name } => {
+                if let Some(resolution) = self.resolve_type_reference(name, file_path) {
+                    match resolution {
+                        ResolvedType::Definition(definition) => {
+                            resolutions.definition_resolutions.push(definition.clone());
+                            return Some(ResolvedType::Definition(definition));
+                        }
+                        ResolvedType::Import(import) => {
+                            resolutions.import_resolutions.push(import);
+                            return None;
+                        }
+                    }
+                }
+
+                None
+            }
             KotlinExpression::Index { target: _ } => todo!(),
-            KotlinExpression::This => todo!(),
-            KotlinExpression::Super => todo!(),
+            KotlinExpression::This { label } => {
+                self.resolve_this_expression(file_path, range, label.clone())
+            }
+            KotlinExpression::Super => self.resolve_super_expression(file_path, range),
             KotlinExpression::If { bodies: _ } => todo!(),
             KotlinExpression::Elvis { left: _, right: _ } => todo!(),
             KotlinExpression::When { entries: _ } => todo!(),
@@ -160,7 +201,9 @@ impl KotlinExpressionResolver {
                 body: _,
                 catch_clauses: _,
             } => todo!(),
-            KotlinExpression::Lambda { expression: _ } => todo!(),
+            KotlinExpression::Lambda { expression } => {
+                self.resolve_expression(file_path, range, expression, resolutions)
+            }
             KotlinExpression::Parenthesized { expression } => {
                 self.resolve_expression(file_path, range, expression, resolutions)
             }
@@ -175,6 +218,59 @@ impl KotlinExpressionResolver {
             } => todo!(),
             KotlinExpression::Literal => None,
         }
+    }
+
+    fn resolve_this_expression(
+        &self,
+        file_path: &str,
+        range: (u64, u64),
+        label: Option<String>,
+    ) -> Option<ResolvedType> {
+        let file = self.files.get(file_path)?;
+        let label = label.unwrap_or("".to_string());
+
+        let mut current_scope = file.get_scope_at_offset(range.0);
+        while let Some(scope) = current_scope {
+            if let Some(function) = file.functions.get(&scope.fqn) {
+                // We found an extension function but "this" refers to something else
+                if label != function.name {
+                    continue;
+                }
+
+                if let Some(receiver_type) = &function.receiver_type {
+                    return self.resolve_type_reference(receiver_type, file_path);
+                }
+            } else if let Some(class) = file.classes.get(&scope.fqn) {
+                if label != class.name {
+                    continue;
+                }
+
+                return Some(ResolvedType::Definition(DefinitionResolution {
+                    name: class.name.clone(),
+                    fqn: class.fqn.clone(),
+                }));
+            }
+
+            current_scope = file.get_parent_scope(scope);
+        }
+
+        None
+    }
+
+    fn resolve_super_expression(&self, file_path: &str, range: (u64, u64)) -> Option<ResolvedType> {
+        let file = self.files.get(file_path)?;
+
+        let mut current_scope = file.get_scope_at_offset(range.0);
+        while let Some(scope) = current_scope {
+            if let Some(class) = file.classes.get(&scope.fqn)
+                && let Some(super_class) = &class.super_class {
+                    return self.resolve_type_reference(super_class, file_path);
+                }
+
+            current_scope = file.get_parent_scope(scope);
+        }
+
+        None
     }
 
     fn resolve_call_expression(
