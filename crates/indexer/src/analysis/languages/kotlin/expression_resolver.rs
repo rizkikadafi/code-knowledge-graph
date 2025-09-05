@@ -9,7 +9,8 @@ use parser_core::{
         },
     },
 };
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
+use std::collections::VecDeque;
 
 use crate::{
     analysis::{
@@ -208,13 +209,66 @@ impl KotlinExpressionResolver {
                 self.resolve_this_expression(file_path, expression.range, label.clone())
             }
             KotlinExpression::Super => self.resolve_super_expression(file_path, expression.range),
-            KotlinExpression::If { bodies: _ } => todo!(),
-            KotlinExpression::Elvis { left: _, right: _ } => todo!(),
-            KotlinExpression::When { entries: _ } => todo!(),
+            KotlinExpression::If { bodies } => {
+                let mut resolved_types = Vec::new();
+                for body in bodies {
+                    let body_type = self.resolve_expression(file_path, body, resolutions);
+                    if let Some(ResolvedType::Definition(body_type)) = body_type {
+                        resolved_types.push(body_type);
+                    }
+                }
+
+                self.resolve_common_type(resolved_types)
+            }
+            KotlinExpression::Elvis { left, right } => {
+                let mut resolved_types = Vec::new();
+                if let Some(ResolvedType::Definition(left_type)) =
+                    self.resolve_expression(file_path, left, resolutions)
+                {
+                    resolved_types.push(left_type);
+                }
+                if let Some(right) = right
+                    && let Some(ResolvedType::Definition(right_type)) =
+                        self.resolve_expression(file_path, right, resolutions)
+                {
+                    resolved_types.push(right_type);
+                }
+
+                self.resolve_common_type(resolved_types)
+            }
+            KotlinExpression::When { entries } => {
+                let mut resolved_types = Vec::new();
+                for entry in entries {
+                    let entry_type = self.resolve_expression(file_path, entry, resolutions);
+                    if let Some(ResolvedType::Definition(entry_type)) = entry_type {
+                        resolved_types.push(entry_type);
+                    }
+                }
+
+                self.resolve_common_type(resolved_types)
+            }
             KotlinExpression::Try {
-                body: _,
-                catch_clauses: _,
-            } => todo!(),
+                body,
+                catch_clauses,
+            } => {
+                let mut resolved_types = Vec::new();
+                if let Some(body) = body
+                    && let Some(ResolvedType::Definition(body_type)) =
+                        self.resolve_expression(file_path, body, resolutions)
+                    {
+                        resolved_types.push(body_type);
+                    }
+
+                for catch_clause in catch_clauses {
+                    if let Some(ResolvedType::Definition(catch_clause_type)) =
+                        self.resolve_expression(file_path, catch_clause, resolutions)
+                    {
+                        resolved_types.push(catch_clause_type);
+                    }
+                }
+
+                self.resolve_common_type(resolved_types)
+            }
             KotlinExpression::Lambda { expression } => {
                 self.resolve_expression(file_path, expression, resolutions)
             }
@@ -801,6 +855,92 @@ impl KotlinExpressionResolver {
         }
 
         None
+    }
+
+    fn resolve_common_type(&self, types: Vec<DefinitionResolution>) -> Option<ResolvedType> {
+        if types.is_empty() {
+            return None;
+        }
+
+        if types.len() == 1 {
+            let only = types.first().unwrap().clone();
+            return Some(ResolvedType::Definition(only));
+        }
+
+        let first = &types[0];
+        let first_chain = self.collect_ancestors_in_order(&first.fqn);
+
+        // Build ancestor sets for the remaining types for quick membership tests
+        let mut other_sets: Vec<FxHashSet<String>> = Vec::new();
+        for t in types.iter().skip(1) {
+            let set: FxHashSet<String> = self
+                .collect_ancestors_in_order(&t.fqn)
+                .into_iter()
+                .collect();
+            other_sets.push(set);
+        }
+
+        for candidate_fqn in first_chain {
+            if other_sets.iter().all(|set| set.contains(&candidate_fqn))
+                && let Some(def_node) = self.definition_nodes.get(&candidate_fqn) {
+                    return Some(ResolvedType::Definition(DefinitionResolution {
+                        name: def_node.name.clone(),
+                        fqn: def_node.fqn.clone(),
+                    }));
+                }
+        }
+
+        None
+    }
+
+    fn collect_ancestors_in_order(&self, start_fqn: &str) -> Vec<String> {
+        let mut order: Vec<String> = Vec::new();
+        let mut visited: FxHashSet<String> = FxHashSet::default();
+        let mut queue: VecDeque<String> = VecDeque::new();
+        queue.push_back(start_fqn.to_string());
+
+        while let Some(current_fqn) = queue.pop_front() {
+            if !visited.insert(current_fqn.clone()) {
+                continue;
+            }
+
+            order.push(current_fqn.clone());
+
+            // Lookup class info to traverse its super types
+            let def_node = match self.definition_nodes.get(&current_fqn) {
+                Some(node) => node,
+                None => continue,
+            };
+
+            let file_path = def_node.file_path();
+            let file = match self.files.get(&file_path) {
+                Some(f) => f,
+                None => continue,
+            };
+
+            let class = match file.classes.get(&current_fqn) {
+                Some(c) => c,
+                None => continue,
+            };
+
+            // Enqueue superclass first (if any), then interfaces
+            if let Some(super_class_name) = &class.super_class
+                && let Some(ResolvedType::Definition(res)) =
+                    self.resolve_type_reference(super_class_name, &file_path)
+                    && !visited.contains(&res.fqn) {
+                        queue.push_back(res.fqn.clone());
+                    }
+
+            for interface_name in &class.super_interfaces {
+                if let Some(ResolvedType::Definition(res)) =
+                    self.resolve_type_reference(interface_name, &file_path)
+                    && !visited.contains(&res.fqn) {
+                        queue.push_back(res.fqn.clone());
+                    }
+            }
+        }
+
+        order
     }
 
     pub fn add_file(&mut self, package_name: String, file_path: String) {
