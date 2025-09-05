@@ -2,7 +2,7 @@ use parser_core::kotlin::ast::kotlin_fqn_to_string;
 use parser_core::kotlin::types::KotlinDefinitionInfo;
 use parser_core::kotlin::types::KotlinDefinitionMetadata;
 use parser_core::kotlin::types::KotlinDefinitionType;
-use parser_core::kotlin::types::KotlinExpression;
+use parser_core::kotlin::types::KotlinExpressionInfo;
 use parser_core::kotlin::types::KotlinFqn;
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
@@ -13,20 +13,20 @@ use crate::analysis::languages::kotlin::types::ScopeContext;
 #[derive(Debug, Clone)]
 pub(crate) struct KotlinBinding {
     pub name: String,
-    pub range: (u64, u64),
+    pub range: (usize, usize),
     pub receiver_type: Option<String>,
     pub binding_type: Option<String>,
-    pub init: Option<KotlinExpression>,
+    pub init: Option<KotlinExpressionInfo>,
 }
 
 #[derive(Debug, Clone)]
 pub(crate) struct KotlinFunction {
     pub name: String,
     pub fqn: String,
-    pub range: (u64, u64),
+    pub range: (usize, usize),
     pub receiver_type: Option<String>,
     pub return_type: Option<String>,
-    pub init: Option<KotlinExpression>,
+    pub init: Option<KotlinExpressionInfo>,
 }
 
 #[derive(Debug, Clone)]
@@ -157,8 +157,8 @@ impl KotlinFile {
             name: definition.name.clone(),
             fqn: kotlin_fqn_to_string(&definition.fqn),
             range: (
-                definition.range.byte_offset.0 as u64,
-                definition.range.byte_offset.1 as u64,
+                definition.range.byte_offset.0,
+                definition.range.byte_offset.1,
             ),
             receiver_type: receiver_type.clone(),
             return_type: return_type.clone(),
@@ -186,8 +186,8 @@ impl KotlinFile {
         let binding = KotlinBinding {
             name: definition.name.clone(),
             range: (
-                definition.range.byte_offset.0 as u64,
-                definition.range.byte_offset.1 as u64,
+                definition.range.byte_offset.0,
+                definition.range.byte_offset.1,
             ),
             receiver_type: receiver_type.clone(),
             binding_type: binding_type.clone(),
@@ -223,10 +223,7 @@ impl KotlinFile {
                 let scope = KotlinScopeTree::new(
                     part.node_name.clone(),
                     scope_name.clone(),
-                    (
-                        part.range.byte_offset.0 as u64,
-                        part.range.byte_offset.1 as u64,
-                    ),
+                    (part.range.byte_offset.0, part.range.byte_offset.1),
                 );
 
                 self.scopes.insert(scope_name.clone(), scope);
@@ -261,9 +258,9 @@ impl KotlinFile {
         self.scopes.get_mut(last_known_scope.as_ref().unwrap())
     }
 
-    pub fn get_scope_at_offset(&self, offset: u64) -> Option<&KotlinScopeTree> {
+    pub fn get_scope_at_offset(&self, offset: usize) -> Option<&KotlinScopeTree> {
         let mut result: Option<&KotlinScopeTree> = None;
-        let mut current_range_distance = u64::MAX;
+        let mut current_range_distance = usize::MAX;
 
         for scope in self.scopes.values() {
             if scope.range.0 <= offset && scope.range.1 >= offset {

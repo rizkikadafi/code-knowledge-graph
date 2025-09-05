@@ -11,12 +11,12 @@ pub(crate) struct KotlinDefinitionMap {
 pub(crate) struct KotlinScopeTree {
     pub name: String,
     pub fqn: String,
-    pub range: (u64, u64),
+    pub range: (usize, usize),
     pub definition_map: KotlinDefinitionMap,
 }
 
 impl KotlinScopeTree {
-    pub fn new(name: String, fqn: String, range: (u64, u64)) -> Self {
+    pub fn new(name: String, fqn: String, range: (usize, usize)) -> Self {
         Self {
             name,
             fqn,

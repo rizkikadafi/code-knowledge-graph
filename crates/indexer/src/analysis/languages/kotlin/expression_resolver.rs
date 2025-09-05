@@ -1,7 +1,13 @@
 use database::graph::RelationshipType;
-use parser_core::kotlin::{
-    ast::kotlin_fqn_to_string,
-    types::{KotlinDefinitionInfo, KotlinDefinitionType, KotlinExpression, KotlinImportType},
+use parser_core::{
+    Range,
+    kotlin::{
+        ast::kotlin_fqn_to_string,
+        types::{
+            KotlinDefinitionInfo, KotlinDefinitionType, KotlinExpression, KotlinExpressionInfo,
+            KotlinImportType,
+        },
+    },
 };
 use rustc_hash::FxHashMap;
 
@@ -84,7 +90,7 @@ impl KotlinExpressionResolver {
 
                 if let Some(expression) = expression {
                     let mut resolutions = Resolutions::default();
-                    self.resolve_expression(file_path, range, &expression, &mut resolutions);
+                    self.resolve_expression(file_path, &expression, &mut resolutions);
 
                     for resolved_definition in resolutions.definition_resolutions {
                         let to_definition = self.definition_nodes.get(&resolved_definition.fqn);
@@ -125,19 +131,18 @@ impl KotlinExpressionResolver {
     pub fn resolve_expression(
         &self,
         file_path: &str,
-        range: (u64, u64),
-        expression: &KotlinExpression,
+        expression: &KotlinExpressionInfo,
         resolutions: &mut Resolutions,
     ) -> Option<ResolvedType> {
-        match expression {
+        match &expression.expression {
             KotlinExpression::Identifier { name } => {
-                self.resolve_identifier_expression(file_path, range, name, resolutions)
+                self.resolve_identifier_expression(file_path, expression.range, name, resolutions)
             }
             KotlinExpression::Call { name } => {
-                self.resolve_call_expression(file_path, range, name, resolutions)
+                self.resolve_call_expression(file_path, expression.range, name, resolutions)
             }
             KotlinExpression::FieldAccess { target, member } => {
-                let target = self.resolve_expression(file_path, range, target, resolutions);
+                let target = self.resolve_expression(file_path, target, resolutions);
 
                 if let Some(ResolvedType::Definition(target)) = target {
                     return self.resolve_member_type_in_class(&target.fqn, member);
@@ -148,7 +153,7 @@ impl KotlinExpressionResolver {
                 None
             }
             KotlinExpression::MemberFunctionCall { target, member } => {
-                let target = self.resolve_expression(file_path, range, target, resolutions);
+                let target = self.resolve_expression(file_path, target, resolutions);
 
                 if let Some(ResolvedType::Definition(target)) = target {
                     return self.resolve_function_type_in_class(&target.fqn, member, resolutions);
@@ -160,8 +165,8 @@ impl KotlinExpressionResolver {
             }
             KotlinExpression::MethodReference { target, member } => {
                 let target = match target {
-                    Some(target) => self.resolve_expression(file_path, range, target, resolutions),
-                    None => self.resolve_this_expression(file_path, range, None),
+                    Some(target) => self.resolve_expression(file_path, target, resolutions),
+                    None => self.resolve_this_expression(file_path, expression.range, None),
                 };
 
                 if let Some(ResolvedType::Definition(target)) = target {
@@ -189,7 +194,7 @@ impl KotlinExpressionResolver {
                 None
             }
             KotlinExpression::Index { target } => {
-                let target = self.resolve_expression(file_path, range, target, resolutions);
+                let target = self.resolve_expression(file_path, target, resolutions);
 
                 if let Some(ResolvedType::Definition(target)) = target {
                     return self.resolve_function_type_in_class(&target.fqn, "get", resolutions);
@@ -200,9 +205,9 @@ impl KotlinExpressionResolver {
                 None
             }
             KotlinExpression::This { label } => {
-                self.resolve_this_expression(file_path, range, label.clone())
+                self.resolve_this_expression(file_path, expression.range, label.clone())
             }
-            KotlinExpression::Super => self.resolve_super_expression(file_path, range),
+            KotlinExpression::Super => self.resolve_super_expression(file_path, expression.range),
             KotlinExpression::If { bodies: _ } => todo!(),
             KotlinExpression::Elvis { left: _, right: _ } => todo!(),
             KotlinExpression::When { entries: _ } => todo!(),
@@ -211,22 +216,19 @@ impl KotlinExpressionResolver {
                 catch_clauses: _,
             } => todo!(),
             KotlinExpression::Lambda { expression } => {
-                self.resolve_expression(file_path, range, expression, resolutions)
+                self.resolve_expression(file_path, expression, resolutions)
             }
             KotlinExpression::Parenthesized { expression } => {
-                self.resolve_expression(file_path, range, expression, resolutions)
+                self.resolve_expression(file_path, expression, resolutions)
             }
             KotlinExpression::Unary { operator, target } => {
-                let target = self.resolve_expression(file_path, range, target, resolutions);
+                let target = self.resolve_expression(file_path, target, resolutions);
 
                 if let Some(ResolvedType::Definition(target)) = target
-                    && let Some(member) = get_unary_operator_function(operator) {
-                        return self.resolve_function_type_in_class(
-                            &target.fqn,
-                            &member,
-                            resolutions,
-                        );
-                    }
+                    && let Some(member) = get_unary_operator_function(operator)
+                {
+                    return self.resolve_function_type_in_class(&target.fqn, &member, resolutions);
+                }
 
                 None
             }
@@ -235,8 +237,8 @@ impl KotlinExpressionResolver {
                 operator,
                 right,
             } => {
-                let left = self.resolve_expression(file_path, range, left, resolutions);
-                self.resolve_expression(file_path, range, right, resolutions);
+                let left = self.resolve_expression(file_path, left, resolutions);
+                self.resolve_expression(file_path, right, resolutions);
 
                 if let Some(member) = get_binary_operator_function(operator)
                     && let Some(ResolvedType::Definition(target)) = left
@@ -253,13 +255,13 @@ impl KotlinExpressionResolver {
     fn resolve_this_expression(
         &self,
         file_path: &str,
-        range: (u64, u64),
+        range: Range,
         label: Option<String>,
     ) -> Option<ResolvedType> {
         let file = self.files.get(file_path)?;
         let label = label.unwrap_or("".to_string());
 
-        let mut current_scope = file.get_scope_at_offset(range.0);
+        let mut current_scope = file.get_scope_at_offset(range.byte_offset.0);
         while let Some(scope) = current_scope {
             if let Some(function) = file.functions.get(&scope.fqn) {
                 // We found an extension function but "this" refers to something else
@@ -287,10 +289,10 @@ impl KotlinExpressionResolver {
         None
     }
 
-    fn resolve_super_expression(&self, file_path: &str, range: (u64, u64)) -> Option<ResolvedType> {
+    fn resolve_super_expression(&self, file_path: &str, range: Range) -> Option<ResolvedType> {
         let file = self.files.get(file_path)?;
 
-        let mut current_scope = file.get_scope_at_offset(range.0);
+        let mut current_scope = file.get_scope_at_offset(range.byte_offset.0);
         while let Some(scope) = current_scope {
             if let Some(class) = file.classes.get(&scope.fqn)
                 && let Some(super_class) = &class.super_class
@@ -307,13 +309,13 @@ impl KotlinExpressionResolver {
     fn resolve_call_expression(
         &self,
         file_path: &str,
-        range: (u64, u64),
+        range: Range,
         name: &str,
         resolutions: &mut Resolutions,
     ) -> Option<ResolvedType> {
         let file = self.files.get(file_path)?;
 
-        let mut current_scope = file.get_scope_at_offset(range.0);
+        let mut current_scope = file.get_scope_at_offset(range.byte_offset.0);
         while let Some(scope) = current_scope {
             let potential_fqn = format!("{}.{}", scope.fqn, name);
             if let Some(function) = file.functions.get(&potential_fqn) {
@@ -327,7 +329,7 @@ impl KotlinExpressionResolver {
                 if let Some(return_type) = &function.return_type {
                     return self.resolve_type_reference(return_type, file_path);
                 } else if let Some(init) = &function.init {
-                    return self.resolve_expression(file_path, function.range, init, resolutions);
+                    return self.resolve_expression(file_path, init, resolutions);
                 }
             }
 
@@ -428,12 +430,7 @@ impl KotlinExpressionResolver {
             if let Some(return_type) = &function.return_type {
                 return self.resolve_type_reference(return_type, &file_path);
             } else if let Some(init) = &function.init {
-                return self.resolve_expression(
-                    &file_path,
-                    function.range,
-                    init,
-                    &mut Resolutions::default(),
-                );
+                return self.resolve_expression(&file_path, init, &mut Resolutions::default());
             }
         }
 
@@ -455,7 +452,7 @@ impl KotlinExpressionResolver {
     fn resolve_identifier_expression(
         &self,
         file_path: &str,
-        range: (u64, u64),
+        range: Range,
         name: &str,
         resolutions: &mut Resolutions,
     ) -> Option<ResolvedType> {
@@ -471,12 +468,12 @@ impl KotlinExpressionResolver {
     fn resolve_binding_type_from_scope_hierarchy(
         &self,
         file_path: &str,
-        range: (u64, u64),
+        range: Range,
         name: &str,
     ) -> Option<ResolvedType> {
         let file = self.files.get(file_path)?;
 
-        let mut current_scope = file.get_scope_at_offset(range.0);
+        let mut current_scope = file.get_scope_at_offset(range.byte_offset.0);
         while let Some(scope) = current_scope {
             // Check local bindings first
             if let Some(binding) = scope.definition_map.unique_definitions.get(name) {
@@ -486,7 +483,9 @@ impl KotlinExpressionResolver {
             // Then check duplicated definitions with range matching
             if let Some(bindings) = scope.definition_map.duplicated_definitions.get(name) {
                 for binding in bindings {
-                    if binding.range.0 <= range.0 && binding.range.1 >= range.1 {
+                    if binding.range.0 <= range.byte_offset.0
+                        && binding.range.1 >= range.byte_offset.1
+                    {
                         return self.resolve_binding_type(binding, file);
                     }
                 }
@@ -688,12 +687,7 @@ impl KotlinExpressionResolver {
                 }
             }
         } else if let Some(init) = &binding.init {
-            return self.resolve_expression(
-                &file.file_path,
-                binding.range,
-                init,
-                &mut Resolutions::default(),
-            );
+            return self.resolve_expression(&file.file_path, init, &mut Resolutions::default());
         }
 
         None
@@ -735,7 +729,6 @@ impl KotlinExpressionResolver {
                         } else if let Some(init) = &function.init {
                             return self.resolve_expression(
                                 file_path,
-                                function.range,
                                 init,
                                 &mut Resolutions::default(),
                             );
@@ -790,7 +783,6 @@ impl KotlinExpressionResolver {
                         } else if let Some(init) = &function.init {
                             return self.resolve_expression(
                                 file_path,
-                                function.range,
                                 init,
                                 &mut Resolutions::default(),
                             );
