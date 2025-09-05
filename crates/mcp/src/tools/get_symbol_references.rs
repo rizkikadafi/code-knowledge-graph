@@ -180,6 +180,153 @@ impl GetSymbolReferencesTool {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use database::kuzu::database::KuzuDatabase;
+    use database::testing::MockQueryingService;
+    use std::sync::Arc;
+    use tempfile::TempDir;
+    use testing::repository::TestRepository;
+
+    fn create_test_tool() -> (GetSymbolReferencesTool, String) {
+        let temp_workspace_dir = TempDir::new().unwrap();
+        let workspace_path = temp_workspace_dir.path().join("test_workspace");
+        std::fs::create_dir_all(&workspace_path).unwrap();
+
+        let test_project_path = workspace_path.join("test_project");
+        TestRepository::new(&test_project_path, Some("test-repo"));
+
+        let temp_data_dir = TempDir::new().unwrap();
+        let manager = Arc::new(
+            WorkspaceManager::new_with_directory(temp_data_dir.path().to_path_buf()).unwrap(),
+        );
+
+        manager.register_workspace_folder(&workspace_path).unwrap();
+
+        let projects = manager.list_all_projects();
+        let project_path = if !projects.is_empty() {
+            projects[0].project_path.clone()
+        } else {
+            test_project_path.to_string_lossy().to_string()
+        };
+
+        let mock_query_service = MockQueryingService::new();
+        let database = Arc::new(KuzuDatabase::new());
+
+        let tool = GetSymbolReferencesTool::new(database, Arc::new(mock_query_service), manager);
+
+        (tool, project_path)
+    }
+
+    #[test]
+    fn test_call_with_missing_project_absolute_path() {
+        let (tool, _) = create_test_tool();
+
+        let mut params = JsonObject::new();
+        params.insert(
+            "file_path".to_string(),
+            Value::String("src/main.rb".to_string()),
+        );
+        params.insert(
+            "symbol_name".to_string(),
+            Value::String("TestFunction".to_string()),
+        );
+
+        let result = tool.call(params);
+
+        assert!(result.is_err());
+        let error = result.unwrap_err();
+        assert_eq!(error.code, ErrorCode::INVALID_REQUEST);
+        assert!(error.message.contains("Missing project_absolute_path"));
+    }
+
+    #[test]
+    fn test_call_with_missing_file_path() {
+        let (tool, project_path) = create_test_tool();
+
+        let mut params = JsonObject::new();
+        params.insert(
+            "project_absolute_path".to_string(),
+            Value::String(project_path),
+        );
+        params.insert(
+            "symbol_name".to_string(),
+            Value::String("TestFunction".to_string()),
+        );
+
+        let result = tool.call(params);
+
+        assert!(result.is_err());
+        let error = result.unwrap_err();
+        assert_eq!(error.code, ErrorCode::INVALID_REQUEST);
+        assert!(error.message.contains("Missing file_path"));
+    }
+
+    #[test]
+    fn test_call_with_missing_symbol_name() {
+        let (tool, project_path) = create_test_tool();
+
+        let mut params = JsonObject::new();
+        params.insert(
+            "project_absolute_path".to_string(),
+            Value::String(project_path),
+        );
+        params.insert(
+            "file_path".to_string(),
+            Value::String("src/main.rb".to_string()),
+        );
+
+        let result = tool.call(params);
+
+        assert!(result.is_err());
+        let error = result.unwrap_err();
+        assert_eq!(error.code, ErrorCode::INVALID_REQUEST);
+        assert!(error.message.contains("Missing symbol_name"));
+    }
+
+    #[test]
+    fn test_call_with_invalid_project_path() {
+        let (tool, _) = create_test_tool();
+
+        let mut params = JsonObject::new();
+        params.insert(
+            "project_absolute_path".to_string(),
+            Value::String("/non/existent/project".to_string()),
+        );
+        params.insert(
+            "file_path".to_string(),
+            Value::String("src/main.rb".to_string()),
+        );
+        params.insert(
+            "symbol_name".to_string(),
+            Value::String("TestFunction".to_string()),
+        );
+
+        let result = tool.call(params);
+
+        assert!(result.is_err());
+        let error = result.unwrap_err();
+        assert_eq!(error.code, ErrorCode::INVALID_REQUEST);
+        assert!(error.message.contains("Project not found"));
+    }
+
+    #[test]
+    fn test_accepts_correct_parameter_format() {
+        let (tool, _) = create_test_tool();
+
+        assert_eq!(tool.name(), "get_symbol_references");
+
+        let mcp_tool = tool.to_mcp_tool();
+        let input_schema = mcp_tool.input_schema.as_ref();
+        let properties = input_schema.get("properties").unwrap().as_object().unwrap();
+
+        assert!(properties.contains_key("project_absolute_path"));
+        assert!(properties.contains_key("file_path"));
+        assert!(properties.contains_key("symbol_name"));
+    }
+}
+
 #[derive(Debug)]
 struct SymbolInfo {
     name: String,
@@ -196,17 +343,27 @@ impl KnowledgeGraphTool for GetSymbolReferencesTool {
     fn to_mcp_tool(&self) -> Tool {
         let mut properties = JsonObject::new();
 
-        // absolute_file_path parameter
+        let mut project_property = JsonObject::new();
+        project_property.insert("type".to_string(), Value::String("string".to_string()));
+        project_property.insert(
+            "description".to_string(),
+            Value::String("The absolute path to the project directory".to_string()),
+        );
+        properties.insert(
+            "project_absolute_path".to_string(),
+            Value::Object(project_property),
+        );
+
         let mut file_path_property = JsonObject::new();
         file_path_property.insert("type".to_string(), Value::String("string".to_string()));
         file_path_property.insert(
             "description".to_string(),
-            Value::String("The absolute path to the file containing the symbol".to_string()),
+            Value::String(
+                "The relative path to the file containing the symbol (relative to project root)"
+                    .to_string(),
+            ),
         );
-        properties.insert(
-            "absolute_file_path".to_string(),
-            Value::Object(file_path_property),
-        );
+        properties.insert("file_path".to_string(), Value::Object(file_path_property));
 
         // symbol parameter
         let mut symbol_property = JsonObject::new();
@@ -251,8 +408,9 @@ impl KnowledgeGraphTool for GetSymbolReferencesTool {
         input_schema.insert(
             "required".to_string(),
             Value::Array(vec![
-                Value::String("absolute_file_path".to_string()),
-                Value::String("symbol".to_string()),
+                Value::String("project_absolute_path".to_string()),
+                Value::String("file_path".to_string()),
+                Value::String("symbol_name".to_string()),
             ]),
         );
 
@@ -266,13 +424,24 @@ impl KnowledgeGraphTool for GetSymbolReferencesTool {
     }
 
     fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
-        let absolute_file_path = params
-            .get("absolute_file_path")
+        let project_absolute_path = params
+            .get("project_absolute_path")
             .and_then(|v| v.as_str())
             .ok_or_else(|| {
                 rmcp::ErrorData::new(
                     ErrorCode::INVALID_REQUEST,
-                    "Missing absolute_file_path".to_string(),
+                    "Missing project_absolute_path".to_string(),
+                    None,
+                )
+            })?;
+
+        let file_path = params
+            .get("file_path")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| {
+                rmcp::ErrorData::new(
+                    ErrorCode::INVALID_REQUEST,
+                    "Missing file_path".to_string(),
                     None,
                 )
             })?;
@@ -283,7 +452,7 @@ impl KnowledgeGraphTool for GetSymbolReferencesTool {
             .ok_or_else(|| {
                 rmcp::ErrorData::new(
                     ErrorCode::INVALID_REQUEST,
-                    "Missing symbol".to_string(),
+                    "Missing symbol_name".to_string(),
                     None,
                 )
             })?;
@@ -300,14 +469,13 @@ impl KnowledgeGraphTool for GetSymbolReferencesTool {
             .unwrap_or(50)
             .clamp(1, 100) as u32;
 
-        // Resolve workspace for the project
         let project_info = self
             .workspace_manager
-            .get_project_for_file(absolute_file_path)
+            .get_project_for_path(project_absolute_path)
             .ok_or_else(|| {
                 rmcp::ErrorData::new(
                     ErrorCode::INVALID_REQUEST,
-                    "File not found in workspace manager".to_string(),
+                    format!("Project not found: {project_absolute_path}"),
                     None,
                 )
             })?;
@@ -325,9 +493,8 @@ impl KnowledgeGraphTool for GetSymbolReferencesTool {
             })?;
 
         let service = NodeDatabaseService::new(&database);
-        let relative_file_path = Path::new(absolute_file_path)
-            .strip_prefix(&project_info.project_path)
-            .unwrap();
+
+        let relative_file_path = Path::new(file_path);
 
         let mut references = Vec::new();
         for starting_symbol in self.search_initial_symbols(

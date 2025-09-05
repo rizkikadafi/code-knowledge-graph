@@ -12,7 +12,7 @@ List the imports and definitions for a one or multiple code files.
 Input:
 
 - `project_absolute_path` (string): The absolute path to an indexed project.
-- `files` (string[]): One or more file absolute path to search accross the code base.
+- `files` (string[]): One or more file paths (relative to project root) to analyze.
 
 Output: An array of file entries containing all their definitions and imports.
 
@@ -53,7 +53,8 @@ Finds all locations where a symbol is referenced throughout the codebase to asse
 
 Input:
 
-- `absolute_file_path` (string): The absolute path to the file containing the symbol
+- `project_absolute_path` (string): The absolute path to the indexed project directory
+- `file_path` (string): The relative path to the file containing the symbol (relative to project root)
 - `symbol_name` (string): The name of the symbol to find references for
 - `depth` (integer, optional) (default: 1, maximum: 3): Maximum depth to traverse for finding references
 - `limit` (integer, optional) (default: 50, maximum: 100): The maximum number of results to return
