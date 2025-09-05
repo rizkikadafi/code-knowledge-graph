@@ -181,14 +181,16 @@ impl KotlinExpressionResolver {
         range: (u64, u64),
         name: &str,
     ) -> Option<ResolvedType> {
-        if let Some(resolved) = self.resolve_from_scope_hierarchy(file_path, range, name) {
+        if let Some(resolved) =
+            self.resolve_binding_type_from_scope_hierarchy(file_path, range, name)
+        {
             return Some(resolved);
         }
 
-        self.resolve_from_imports(file_path, name)
+        self.resolve_type_from_imports(file_path, name)
     }
 
-    fn resolve_from_scope_hierarchy(
+    fn resolve_binding_type_from_scope_hierarchy(
         &self,
         file_path: &str,
         range: (u64, u64),
@@ -212,9 +214,10 @@ impl KotlinExpressionResolver {
                 }
             }
 
+            // Lookup the type in the scope context
             let resolved_type_in_scope_context = match file.get_scope_context(scope) {
                 ScopeContext::ExtensionFunction(receiver_type) => {
-                    self.resolve_in_receiver_type(&receiver_type, name, file)
+                    self.resolve_member_type_in_super_type(receiver_type.as_str(), name, file)
                 }
                 ScopeContext::Class => self.resolve_in_class_hierarchy(scope, name, file),
                 _ => None,
@@ -232,22 +235,6 @@ impl KotlinExpressionResolver {
         None
     }
 
-    // FIXME: This is deeper than just that
-    fn resolve_in_receiver_type(
-        &self,
-        receiver_type: &str,
-        name: &str,
-        file: &KotlinFile,
-    ) -> Option<ResolvedType> {
-        // First, try to resolve the receiver type as a direct class
-        if let Some(resolved_type) = self.resolve_type_reference(receiver_type, &file.file_path)
-            && let ResolvedType::Definition(definition) = resolved_type {
-                return self.resolve_member_in_type(&definition.fqn, name);
-            }
-
-        None
-    }
-
     fn resolve_in_class_hierarchy(
         &self,
         scope: &KotlinScopeTree,
@@ -260,21 +247,21 @@ impl KotlinExpressionResolver {
                 let companion_fqn = format!("{}.{}", scope.fqn, companion_name);
                 if let Some(companion) = file.classes.get(&companion_fqn) {
                     // Check containing class members
-                    if let Some(resolved) = self.resolve_member_in_type(&companion_fqn, name) {
+                    if let Some(resolved) = self.resolve_member_type_in_type(&companion_fqn, name) {
                         return Some(resolved);
                     }
 
                     // Check containing class inheritance
                     if let Some(super_class) = &companion.super_class
                         && let Some(resolved) =
-                            self.resolve_member_in_super_type(super_class, name, file)
-                        {
-                            return Some(resolved);
-                        }
+                            self.resolve_member_type_in_super_type(super_class, name, file)
+                    {
+                        return Some(resolved);
+                    }
 
                     for interface in &companion.super_interfaces {
                         if let Some(resolved) =
-                            self.resolve_member_in_super_type(interface, name, file)
+                            self.resolve_member_type_in_super_type(interface, name, file)
                         {
                             return Some(resolved);
                         }
@@ -284,13 +271,17 @@ impl KotlinExpressionResolver {
 
             // Check super class first
             if let Some(super_class) = &class.super_class
-                && let Some(resolved) = self.resolve_member_in_super_type(super_class, name, file) {
-                    return Some(resolved);
-                }
+                && let Some(resolved) =
+                    self.resolve_member_type_in_super_type(super_class, name, file)
+            {
+                return Some(resolved);
+            }
 
             // Then check super interfaces
             for interface in &class.super_interfaces {
-                if let Some(resolved) = self.resolve_member_in_super_type(interface, name, file) {
+                if let Some(resolved) =
+                    self.resolve_member_type_in_super_type(interface, name, file)
+                {
                     return Some(resolved);
                 }
             }
@@ -299,22 +290,22 @@ impl KotlinExpressionResolver {
         None
     }
 
-    fn resolve_member_in_super_type(
+    fn resolve_member_type_in_super_type(
         &self,
         super_type: &str,
         name: &str,
         file: &KotlinFile,
     ) -> Option<ResolvedType> {
-        // Resolve the super type to get its FQN and file
         if let Some(resolved_type) = self.resolve_type_reference(super_type, &file.file_path)
-            && let ResolvedType::Definition(definition) = resolved_type {
-                return self.resolve_member_in_type(&definition.fqn, name);
-            }
+            && let ResolvedType::Definition(definition) = resolved_type
+        {
+            return self.resolve_member_type_in_type(&definition.fqn, name);
+        }
 
         None
     }
 
-    fn resolve_member_in_type(&self, type_fqn: &str, name: &str) -> Option<ResolvedType> {
+    fn resolve_member_type_in_type(&self, type_fqn: &str, name: &str) -> Option<ResolvedType> {
         // Find the file containing this type
         let target_file_path = self
             .definition_nodes
@@ -329,6 +320,24 @@ impl KotlinExpressionResolver {
             // Check unique definitions
             if let Some(binding) = scope.definition_map.unique_definitions.get(name) {
                 return self.resolve_binding_type(binding, target_file);
+            }
+
+            // Not there, let's check the super types
+            if let Some(class) = target_file.classes.get(type_fqn) {
+                if let Some(super_class) = &class.super_class
+                    && let Some(resolved) =
+                        self.resolve_member_type_in_super_type(super_class, name, target_file)
+                    {
+                        return Some(resolved);
+                    }
+
+                for interface in &class.super_interfaces {
+                    if let Some(resolved) =
+                        self.resolve_member_type_in_super_type(interface, name, target_file)
+                    {
+                        return Some(resolved);
+                    }
+                }
             }
         }
 
@@ -349,12 +358,13 @@ impl KotlinExpressionResolver {
 
         // Check imported symbols
         if let Some(import_path) = file.imported_symbols.get(type_name)
-            && let Some(definition) = self.definition_nodes.get(import_path) {
-                return Some(ResolvedType::Definition(DefinitionResolution {
-                    name: definition.name.clone(),
-                    fqn: definition.fqn.clone(),
-                }));
-            }
+            && let Some(definition) = self.definition_nodes.get(import_path)
+        {
+            return Some(ResolvedType::Definition(DefinitionResolution {
+                name: definition.name.clone(),
+                fqn: definition.fqn.clone(),
+            }));
+        }
 
         // Check wildcard imports
         for wildcard_import in &file.wildcard_imports {
@@ -413,9 +423,10 @@ impl KotlinExpressionResolver {
         None
     }
 
-    fn resolve_from_imports(&self, file_path: &str, name: &str) -> Option<ResolvedType> {
+    fn resolve_type_from_imports(&self, file_path: &str, name: &str) -> Option<ResolvedType> {
         let file = self.files.get(file_path)?;
 
+        // First look at the imported symbols
         if let Some(import_path) = file.imported_symbols.get(name) {
             if let Some(definition) = self.definition_nodes.get(import_path) {
                 // If the definition is a property, resolve the type of the property.
@@ -440,12 +451,7 @@ impl KotlinExpressionResolver {
             }
         }
 
-        self.resolve_from_wildcard_imports(file_path, name)
-    }
-
-    fn resolve_from_wildcard_imports(&self, file_path: &str, name: &str) -> Option<ResolvedType> {
-        let file = self.files.get(file_path)?;
-
+        // Then look at the wildcard imports
         for wildcard_import in file.wildcard_imports.iter() {
             let full_import_path = format!("{}.{}", wildcard_import, name);
             if let Some(definition) = self.definition_nodes.get(&full_import_path) {
