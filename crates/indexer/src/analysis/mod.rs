@@ -158,6 +158,13 @@ impl AnalysisService {
                                 &mut definition_relationships,
                                 &mut definition_imported_symbol_relationships,
                             );
+                        } else if language == SupportedLanguage::Kotlin {
+                            self.kotlin_analyzer.process_references(
+                                &file_result.references,
+                                &relative_path,
+                                &mut definition_relationships,
+                                &mut definition_imported_symbol_relationships,
+                            );
                         }
                     }
                 }
@@ -313,12 +320,6 @@ impl AnalysisService {
                     &relative_path,
                     imported_symbol_map,
                     file_imported_symbol_relationships,
-                );
-                self.kotlin_analyzer.process_references(
-                    &file_result.references,
-                    &relative_path,
-                    definition_map,
-                    definition_relationships,
                 );
             }
             SupportedLanguage::Java => {
