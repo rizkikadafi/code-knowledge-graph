@@ -130,6 +130,8 @@ impl AnalysisService {
                 );
             }
 
+            self.extract_cross_file_entities(&results, &mut definition_map, &mut imported_symbol_map);
+
             self.add_nodes(
                 &definition_map,
                 &imported_symbol_map,
@@ -374,6 +376,28 @@ impl AnalysisService {
                 );
             }
         }
+    }
+
+    fn extract_cross_file_entities(
+        &mut self,
+        file_results: &Vec<&FileProcessingResult>,
+        definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
+        imported_symbol_map: &mut HashMap<(String, String), Vec<ImportedSymbolNode>>,
+    ) {
+        let file_paths = file_results.iter().map(|file_result| file_result.file_path.clone().to_lowercase()).collect::<Vec<String>>();
+        for file_result in file_results {
+            match file_result.language {
+                SupportedLanguage::Python => {
+                    // Maps each imported symbol to its definition, if its local
+                    self.python_analyzer.resolve_imported_symbols(imported_symbol_map, definition_map, &file_paths);
+
+                    // TODO: Go through each reference, handle references to imported symbols
+                }
+                _ => {}
+            }
+
+        }
+
     }
 
     fn add_nodes(

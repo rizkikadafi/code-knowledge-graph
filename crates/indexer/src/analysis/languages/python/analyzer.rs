@@ -1,3 +1,4 @@
+use crate::analysis::languages::python::interfile::{get_possible_symbol_locations};
 use crate::analysis::types::{
     DefinitionImportedSymbolRelationship, DefinitionLocation, DefinitionNode,
     DefinitionRelationship, DefinitionType, FileDefinitionRelationship,
@@ -6,6 +7,7 @@ use crate::analysis::types::{
 };
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
+use parser_core::python::types::PythonImportType;
 use parser_core::python::{
     fqn::python_fqn_to_string,
     types::{
@@ -209,6 +211,42 @@ impl PythonAnalyzer {
                         // Ignoring until we do phase 3
                         continue;
                     }
+                }
+            }
+        }
+    }
+
+    pub fn resolve_imported_symbols(
+        &self,
+        imported_symbol_map: &mut HashMap<(String, String), Vec<ImportedSymbolNode>>,
+        definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
+        file_tree: &Vec<String>,
+    ) {
+        for ((imported_symbol_fqn_string, imported_symbol_file_path), imported_symbol_nodes) in imported_symbol_map {
+            for imported_symbol_node in imported_symbol_nodes {
+                if imported_symbol_node.import_type == ImportType::Python(PythonImportType::FutureImport) || imported_symbol_node.import_type == ImportType::Python(PythonImportType::AliasedFutureImport) {
+                    continue;
+                }
+
+                let name = match imported_symbol_node.import_type {
+                    ImportType::Python(import_type) => {
+                        match import_type {
+                            PythonImportType::WildcardImport | PythonImportType::RelativeWildcardImport => {
+                                Some('*'.to_string())
+                            }
+                            _ => {
+                                imported_symbol_node.identifier.as_ref().map(|identifier| identifier.name.clone())
+                            }
+                        }
+                    }
+                    _ => {None}
+                };
+                let possible_files = get_possible_symbol_locations(imported_symbol_node, file_tree, definition_map);
+
+                for possible_file in possible_files {
+                    // TODO: Check if the file contains the symbol (either as a definition or imported symbol)
+                    // - If it does, then break the loop and create a releationship
+                    // - Else, continue the loop
                 }
             }
         }
