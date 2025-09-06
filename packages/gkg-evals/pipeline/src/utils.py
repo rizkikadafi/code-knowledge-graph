@@ -11,6 +11,7 @@ class FixtureMetadata:
     ref: str
     sha: str
 
+
 def get_fixtures_metadata() -> dict[str, list[FixtureMetadata]]:
     fixtures_metadata = defaultdict(list)
     for file in Path("").glob("**/*.jsonl"):

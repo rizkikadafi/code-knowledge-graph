@@ -16,9 +16,6 @@ if __name__ == "__main__":
     # 1. Actually generate the opencode.json file and store it at ~/.config/opencode/opencode.json
     # 1.1 Also populate the envs with the global .env file
 
-    # 2. Trigger opencode run on the particular worktree + issue (if applicable)
+    # 2. Trigger opencode run on the particular worktree + issue description (if applicable)
 
-    # Command for capturing logs
-    # 3 opencode run "Explain how the worktree logic functions in the eval pipeline" --print-logs --log-level DEBUG 2>&1 | tee opencode_logs.txt
-
-    # 4. Parse logs to exract metrics
+    

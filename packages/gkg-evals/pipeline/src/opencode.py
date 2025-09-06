@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 from typing import Optional
 
@@ -9,6 +9,42 @@ OPENCODE_DEFAULT_BUILD_AGENT_DESCRIPTION = "Builds the code"
 OPENCODE_MUTATING_TOOLS = {
     "write",
     "edit"
+}
+
+OPENCODE_DEFAULT_LSP_SETTINGS = {
+    "typescript": {
+        "disabled": True
+    },
+    "eslint": {
+        "disabled": True
+    },
+    "gopls": {
+        "disabled": True
+    },
+    "ruby-lsp": {
+        "disabled": True
+    },
+    "pyright": {
+        "disabled": True
+    },
+    "elixir-ls": {
+        "disabled": True
+    },
+    "zls": {
+        "disabled": True
+    },
+    "csharp": {
+        "disabled": True
+    },
+    "vue" : {
+        "disabled": True
+    },
+    "rust" : {
+        "disabled": True
+    },
+    "clangd": {
+        "disabled": True
+    },
 }
 
 # https://opencode.ai/docs/agents/#available-tools
@@ -38,8 +74,8 @@ class OpenCodeConfig:
     model: str = OPENCODE_DEFAULT_MODEL
     description: str = OPENCODE_DEFAULT_BUILD_AGENT_DESCRIPTION
     prompt: str = OPENCODE_DEFAULT_PROMPT
-    tools: list[str] = OPENCODE_DEFAULT_TOOLS
-    mcp: Optional[dict] = OPENCODE_DEFAULT_MCP
+    tools: list[str] = field(default_factory=lambda: OPENCODE_DEFAULT_TOOLS.copy())
+    mcp: Optional[dict] = field(default_factory=lambda: OPENCODE_DEFAULT_MCP.copy())
 
     def to_json(self, use_gkg: bool = False):
         mcp_tools = { "gkg-mcp*": True } if use_gkg else {}
@@ -55,7 +91,8 @@ class OpenCodeConfig:
                 }
             },
             "permission": { tool : "allow" for tool in set(self.tools) if tool in OPENCODE_MUTATING_TOOLS },
-            "mcp": self.mcp
+            "mcp": self.mcp,
+            "lsp": OPENCODE_DEFAULT_LSP_SETTINGS
         }, indent=4)
 
 # if __name__ == "__main__":
