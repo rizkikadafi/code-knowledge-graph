@@ -122,10 +122,6 @@ def main():
     # Get fixtures metadata
     fixtures_metadata = get_fixtures_metadata()
     
-    # # Print fixtures info (for debugging)
-    # for fixture in fixtures_metadata.items():
-    #     print(fixture)
-    
     # Check out repositories using git worktrees
     fixtures = checkout_repositories(fixtures_metadata)
 
@@ -135,3 +131,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

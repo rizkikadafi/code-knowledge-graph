@@ -36,7 +36,7 @@ class FixtureMetadata:
             "label": self.label,
             "ref": self.ref,
             "sha": self.sha,
-            "worktree_path": str(self.worktree_path) if self.worktree_path else None,
+            "worktree_path": str(self.worktree_path.absolute()) if self.worktree_path else None,
             "resolved_issues": [issue.to_dict() for issue in self.resolved_issues]
         }
 
