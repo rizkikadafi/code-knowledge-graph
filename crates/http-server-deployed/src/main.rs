@@ -1,0 +1,138 @@
+use std::{net::SocketAddr, path::PathBuf, sync::Arc};
+
+use anyhow::Result;
+use axum::{extract::State, http::StatusCode, response::IntoResponse, routing::{get, post}, Json, Router};
+use serde::Deserialize;
+use tokio::fs;
+use tracing::{error, info};
+
+use gitaly::GitalyConfig;
+mod index;
+use index::{DataRoot, fetch_and_index_full};
+use database::kuzu::database::KuzuDatabase;
+use serde::Serialize;
+mod querying;
+use querying::dependencies::{get_dependency_analysis};
+
+#[derive(Clone)]
+struct AppState {
+    data_root: DataRoot,
+    database: Arc<KuzuDatabase>,
+}
+
+#[derive(Debug, Deserialize)]
+struct TaskEnvelope {
+    tasks: Vec<Task>,
+    #[serde(default)]
+    pull_frequency: Option<String>,
+    #[serde(default)]
+    truncate: bool,
+    #[serde(default)]
+    stop_indexing: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct Task {
+    name: String,
+    payload: serde_json::Value,
+}
+
+#[derive(Debug, Deserialize)]
+struct FetchRepoPayload {
+    RepoID: u64,
+    CommitSHA: Option<String>,
+    GitalyConnectionInfo: GitalyConnectionInfo,
+}
+
+#[derive(Debug, Deserialize)]
+struct GitalyConnectionInfo {
+    Address: String,
+    Token: Option<String>,
+    Storage: String,
+    Path: String,
+}
+
+const DATABASE_PATH: &str = "database.kz";
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    init_tracing();
+
+    let bind_addr: SocketAddr = std::env::var("DEPLOYED_HTTP_BIND")
+        .unwrap_or_else(|_| "0.0.0.0:8088".to_string())
+        .parse()
+        .expect("invalid DEPLOYED_HTTP_BIND");
+
+    let data_root = if let Ok(dir) = std::env::var("DEPLOYED_DATA_DIR") {
+        let root = DataRoot { root: PathBuf::from(dir) };
+        root.ensure_exists().await?;
+        root
+    } else {
+        let root = DataRoot::system_default();
+        root.ensure_exists().await?;
+        root
+    };
+
+    let database = Arc::new(KuzuDatabase::new());
+    let state = AppState { data_root, database };
+
+    let app = Router::new()
+        .route("/api/v1/tasks", post(handle_tasks))
+        .route("/api/v1/dependency", post(get_dependency_analysis))
+        .with_state(state);
+
+    info!(%bind_addr, "listening");
+    axum::serve(tokio::net::TcpListener::bind(bind_addr).await?, app).await?;
+    Ok(())
+}
+
+fn init_tracing() {
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+        .try_init();
+}
+
+
+async fn handle_tasks(
+    State(state): State<AppState>,
+    Json(envelope): Json<TaskEnvelope>,
+) -> impl IntoResponse {
+    for task in envelope.tasks.into_iter() {
+        match task.name.as_str() {
+            "index_graph" => {
+                if let Err(err) = handle_index_graph(&state, task.payload).await {
+                    error!(?err, "index_graph failed");
+                    return (StatusCode::BAD_REQUEST, Json(serde_json::json!({"error": err.to_string()})));
+                }
+            }
+            _ => {}
+        }
+    }
+    (StatusCode::OK, Json(serde_json::json!({"ok": true})))
+}
+
+#[derive(Debug, Deserialize)]
+struct GraphIndexPayload {
+    Timeout: Option<String>,
+    RepoId: u64,
+    NamespaceId: u64,
+    GitalyConnectionInfo: GitalyConnectionInfo,
+    Parallelism: Option<u16>,
+    Callback: Option<serde_json::Value>,
+}
+
+async fn handle_index_graph(state: &AppState, payload: serde_json::Value) -> Result<()> {
+    let p: GraphIndexPayload = serde_json::from_value(payload)?;
+
+    let cfg = GitalyConfig {
+        address: p.GitalyConnectionInfo.Address,
+        storage_name: p.GitalyConnectionInfo.Storage,
+        relative_path: p.GitalyConnectionInfo.Path,
+        token: p.GitalyConnectionInfo.Token,
+    };
+    info!(?cfg, "connecting to gitaly");
+    fetch_and_index_full(&cfg, p.RepoId, None, &state.data_root).await?;
+    info!("indexing completed and temporary checkout cleaned");
+
+    Ok(())
+}
