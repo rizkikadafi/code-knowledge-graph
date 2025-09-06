@@ -69,10 +69,40 @@ run_local() {
         echo "Fixture metadata saved to ./fixtures_metadata.json"
     fi
 
+    # Start the gkg http server in background
+    echo "Starting gkg server in debug mode..."
+    cd ../../
+    cargo build -p gkg
+    
+    # Start server in background and capture PID
+    echo "Starting gkg server on port 27495..."
+    cargo run --bin gkg server start &
+    GKG_PID=$!
+    
+    # Wait a moment for server to start
+    echo "Waiting for server to start..."
+    sleep 3
+    
+    # Verify server is running
+    if ! kill -0 $GKG_PID 2>/dev/null; then
+        echo "Error: gkg server failed to start"
+        exit 1
+    fi
+    
+    echo "gkg server started successfully (PID: $GKG_PID)"
+    
+    # Return to gkg-evals directory
+    cd packages/gkg-evals
+    
     # Run the evals phase
     echo "Running evals phase..."
     LOCAL=1 PYTHONPATH="$PWD" uv run --project pipeline python pipeline/src/evals.py
     
+    echo "Evals completed successfully!"
+    echo "Stopping gkg server (PID: $GKG_PID)..."
+    kill $GKG_PID 2>/dev/null || true
+    wait $GKG_PID 2>/dev/null || true
+    echo "gkg server stopped"
     exit 0
 }
 

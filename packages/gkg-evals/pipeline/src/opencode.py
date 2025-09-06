@@ -26,11 +26,10 @@ OPENCODE_DEFAULT_LSP_SETTINGS = {
 OPENCODE_DEFAULT_TOOLS = ["write", "edit", "read", "grep", "glob", "list", "patch"]
 
 OPENCODE_DEFAULT_MCP = {
-    "gkg-mcp": {
-        "type": "local",
-        "command": ["bun", "x", "my-mcp-command"],
-        "enabled": True,
-        "environment": {"MY_ENV_VAR": "my_env_var_value"},
+    "knowledge-graph": {
+        "type": "remote",
+        "url": "http://localhost:27495/mcp",
+        "enabled": True
     }
 }
 
@@ -44,7 +43,7 @@ class OpenCodeConfig:
     mcp: Optional[dict] = field(default_factory=lambda: OPENCODE_DEFAULT_MCP.copy())
 
     def to_json(self, use_gkg: bool = False):
-        mcp_tools = {"gkg-mcp*": True} if use_gkg else {}
+        mcp_tools = {"knowledge-graph*": True} if use_gkg else {}
         return json.dumps(
             {
                 "$schema": "https://opencode.ai/config.json",
