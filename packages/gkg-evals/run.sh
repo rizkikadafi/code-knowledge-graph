@@ -62,12 +62,16 @@ run_local() {
     else
         # Run the download phase
         echo "Running download phase..."
-        PYTHONPATH="$PWD" uv run --project pipeline python pipeline/src/download.py
+        LOCAL=1 PYTHONPATH="$PWD" uv run --project pipeline python pipeline/src/download.py
         
         echo "✓ Download phase completed successfully!"
         echo "Repositories have been cloned to ./repos/ directory"
         echo "Fixture metadata saved to ./fixtures_metadata.json"
     fi
+
+    # Run the evals phase
+    echo "Running evals phase..."
+    LOCAL=1 PYTHONPATH="$PWD" uv run --project pipeline python pipeline/src/evals.py
     
     exit 0
 }

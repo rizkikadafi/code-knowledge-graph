@@ -3,6 +3,7 @@ from collections import defaultdict
 from pathlib import Path
 import orjson
 
+
 @dataclass
 class FixtureIssue:
     number: int
@@ -10,11 +11,8 @@ class FixtureIssue:
     body: str
 
     def to_dict(self):
-        return {
-            "number": self.number,
-            "title": self.title,
-            "body": self.body
-        }
+        return {"number": self.number, "title": self.title, "body": self.body}
+
 
 @dataclass
 class FixtureMetadata:
@@ -36,9 +34,12 @@ class FixtureMetadata:
             "label": self.label,
             "ref": self.ref,
             "sha": self.sha,
-            "worktree_path": str(self.worktree_path.absolute()) if self.worktree_path else None,
-            "resolved_issues": [issue.to_dict() for issue in self.resolved_issues]
+            "worktree_path": str(self.worktree_path.absolute())
+            if self.worktree_path
+            else None,
+            "resolved_issues": [issue.to_dict() for issue in self.resolved_issues],
         }
+
 
 def get_fixtures_metadata() -> dict[str, list[FixtureMetadata]]:
     fixtures_metadata = defaultdict(list)
@@ -52,12 +53,14 @@ def get_fixtures_metadata() -> dict[str, list[FixtureMetadata]]:
                 resolved_issues_raw = data.get("resolved_issues", [])
                 resolved_issues = []
                 for resolved_issue_raw in resolved_issues_raw:
-                    resolved_issues.append(FixtureIssue(
-                        number=resolved_issue_raw.get("number"),
-                        title=resolved_issue_raw.get("title"),
-                        body=resolved_issue_raw.get("body")
-                    ))
-                
+                    resolved_issues.append(
+                        FixtureIssue(
+                            number=resolved_issue_raw.get("number"),
+                            title=resolved_issue_raw.get("title"),
+                            body=resolved_issue_raw.get("body"),
+                        )
+                    )
+
                 fixtures_metadata[file.name].append(
                     FixtureMetadata(
                         org=data.get("org"),
@@ -65,7 +68,7 @@ def get_fixtures_metadata() -> dict[str, list[FixtureMetadata]]:
                         label=base.get("label"),
                         ref=base.get("ref"),
                         sha=base.get("sha"),
-                        resolved_issues=resolved_issues
+                        resolved_issues=resolved_issues,
                     )
                 )
     return fixtures_metadata
