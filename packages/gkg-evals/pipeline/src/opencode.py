@@ -94,7 +94,3 @@ class OpenCodeConfig:
             "mcp": self.mcp,
             "lsp": OPENCODE_DEFAULT_LSP_SETTINGS
         }, indent=4)
-
-# if __name__ == "__main__":
-#     config = OpenCodeConfig(tools=["write", "edit"])
-#     print(config.to_json())

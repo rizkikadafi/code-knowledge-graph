@@ -1,7 +1,20 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from collections import defaultdict
 from pathlib import Path
 import orjson
+
+@dataclass
+class FixtureIssue:
+    number: int
+    title: str
+    body: str
+
+    def to_dict(self):
+        return {
+            "number": self.number,
+            "title": self.title,
+            "body": self.body
+        }
 
 @dataclass
 class FixtureMetadata:
@@ -10,7 +23,22 @@ class FixtureMetadata:
     label: str
     ref: str
     sha: str
+    worktree_path: Path = field(default_factory=lambda: None)
+    resolved_issues: list[FixtureIssue] = field(default_factory=lambda: [])
 
+    def add_worktree_path(self, worktree_path: Path):
+        self.worktree_path = worktree_path
+
+    def to_dict(self):
+        return {
+            "org": self.org,
+            "repo": self.repo,
+            "label": self.label,
+            "ref": self.ref,
+            "sha": self.sha,
+            "worktree_path": str(self.worktree_path) if self.worktree_path else None,
+            "resolved_issues": [issue.to_dict() for issue in self.resolved_issues]
+        }
 
 def get_fixtures_metadata() -> dict[str, list[FixtureMetadata]]:
     fixtures_metadata = defaultdict(list)
@@ -21,13 +49,23 @@ def get_fixtures_metadata() -> dict[str, list[FixtureMetadata]]:
             for line in lines:
                 data = orjson.loads(line)
                 base = data.get("base")
+                resolved_issues_raw = data.get("resolved_issues", [])
+                resolved_issues = []
+                for resolved_issue_raw in resolved_issues_raw:
+                    resolved_issues.append(FixtureIssue(
+                        number=resolved_issue_raw.get("number"),
+                        title=resolved_issue_raw.get("title"),
+                        body=resolved_issue_raw.get("body")
+                    ))
+                
                 fixtures_metadata[file.name].append(
                     FixtureMetadata(
                         org=data.get("org"),
                         repo=data.get("repo"),
                         label=base.get("label"),
                         ref=base.get("ref"),
-                        sha=base.get("sha")
+                        sha=base.get("sha"),
+                        resolved_issues=resolved_issues
                     )
                 )
     return fixtures_metadata

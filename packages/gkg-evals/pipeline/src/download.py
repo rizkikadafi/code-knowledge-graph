@@ -1,6 +1,7 @@
 import subprocess
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import json
 
 from pipeline.src.constants import BASE_DIR
 from pipeline.src.utils import FixtureMetadata, get_fixtures_metadata
@@ -78,7 +79,7 @@ def create_worktree(fixture: FixtureMetadata) -> tuple[bool, Path]:
         print(f"Error processing {repo_key}/{worktree_name}: {str(e)}")
         return False, None
 
-def checkout_repositories(file_to_fixtures: dict[str, list[FixtureMetadata]]):
+def checkout_repositories(file_to_fixtures: dict[str, list[FixtureMetadata]]) -> list[FixtureMetadata]:
     """
     Check out repositories using git worktrees with parallel processing.
     
@@ -111,21 +112,26 @@ def checkout_repositories(file_to_fixtures: dict[str, list[FixtureMetadata]]):
         success, worktree_path = create_worktree(fixture)
         if success:
             print(f"Created worktree: {worktree_path}")
+            fixture.add_worktree_path(worktree_path)
         else:
             print(f"Failed to create worktree: {fixture.org}/{fixture.repo}/{fixture.sha[:8]}")
-    
-    print("Checkout process completed!")
 
+    return all_fixtures
+    
 def main():
     # Get fixtures metadata
     fixtures_metadata = get_fixtures_metadata()
     
-    # Print fixtures info (for debugging)
-    for fixture in fixtures_metadata.items():
-        print(fixture)
+    # # Print fixtures info (for debugging)
+    # for fixture in fixtures_metadata.items():
+    #     print(fixture)
     
     # Check out repositories using git worktrees
-    checkout_repositories(fixtures_metadata)
+    fixtures = checkout_repositories(fixtures_metadata)
+
+    # Dump to file
+    with open("fixtures_metadata.json", "w") as f:
+        json.dump([fx.to_dict() for fx in fixtures], f, indent=4)
 
 if __name__ == "__main__":
     main()
