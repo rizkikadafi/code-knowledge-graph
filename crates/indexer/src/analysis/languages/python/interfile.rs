@@ -223,3 +223,257 @@ fn get_possible_paths(base_path: &Path, module_parts: &[&str]) -> Vec<String> {
     
     possible_files
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::analysis::types::{ImportedSymbolNode, ImportedSymbolLocation, ImportType, ImportIdentifier};
+    use parser_core::python::types::PythonImportType;
+    use std::collections::HashMap;
+
+    /// Helper function to create a test ImportedSymbolNode
+    fn create_imported_symbol_node(
+        import_path: &str,
+        file_path: &str,
+        import_type: PythonImportType,
+    ) -> ImportedSymbolNode {
+        ImportedSymbolNode::new(
+            ImportType::Python(import_type),
+            import_path.to_string(),
+            Some(ImportIdentifier {
+                name: "test_symbol".to_string(),
+                alias: None,
+            }),
+            ImportedSymbolLocation {
+                file_path: file_path.to_string(),
+                start_byte: 0,
+                end_byte: 10,
+                start_line: 1,
+                end_line: 1,
+                start_col: 0,
+                end_col: 10,
+            },
+        )
+    }
+
+    /// Helper function to create a test file tree
+    fn create_file_tree() -> Vec<String> {
+        vec![
+            "src/main.py".to_string(),
+            "src/utils.py".to_string(),
+            "src/package/__init__.py".to_string(),
+            "src/package/module.py".to_string(),
+            "src/package/subpackage/__init__.py".to_string(),
+            "src/package/subpackage/utils.py".to_string(),
+            "src/package/subpackage/helpers.py".to_string(),
+            "tests/test_main.py".to_string(),
+            "tests/test_utils.py".to_string(),
+            "tests/package/__init__.py".to_string(),
+            "tests/package/test_module.py".to_string(),
+            "root_module.py".to_string(),
+            "root_package/__init__.py".to_string(),
+            "root_package/module.py".to_string(),
+        ]
+    }
+
+    #[test]
+    fn test_absolute_import_simple_module() {
+        let file_tree = create_file_tree();
+        let definition_map = HashMap::new();
+        
+        let imported_symbol = create_imported_symbol_node(
+            "utils",
+            "src/main.py",
+            PythonImportType::FromImport,
+        );
+
+        let result = get_possible_symbol_locations(&imported_symbol, &file_tree, &definition_map);
+        
+        // Should find utils.py in the same directory as main.py
+        assert!(result.contains(&"src/utils.py".to_string()));
+        // The function should return at least one result
+        assert!(!result.is_empty());
+    }
+
+    #[test]
+    fn test_absolute_import_package_module() {
+        let file_tree = create_file_tree();
+        let definition_map = HashMap::new();
+        
+        let imported_symbol = create_imported_symbol_node(
+            "package.module",
+            "src/main.py",
+            PythonImportType::FromImport,
+        );
+
+        let result = get_possible_symbol_locations(&imported_symbol, &file_tree, &definition_map);
+        
+        println!("Result for package.module: {:?}", result);
+        
+        // Should find package/module.py
+        assert!(result.contains(&"src/package/module.py".to_string()));
+        // The function should return at least one result
+        assert!(!result.is_empty());
+    }
+
+    #[test]
+    fn test_relative_import_same_directory() {
+        let file_tree = create_file_tree();
+        let definition_map = HashMap::new();
+        
+        let imported_symbol = create_imported_symbol_node(
+            ".utils",
+            "src/main.py",
+            PythonImportType::RelativeImport,
+        );
+
+        let result = get_possible_symbol_locations(&imported_symbol, &file_tree, &definition_map);
+        
+        // Should find utils.py in the same directory
+        assert!(result.contains(&"src/utils.py".to_string()));
+    }
+
+    #[test]
+    fn test_relative_import_parent_directory() {
+        let file_tree = create_file_tree();
+        let definition_map = HashMap::new();
+        
+        let imported_symbol = create_imported_symbol_node(
+            "..module",
+            "src/package/subpackage/helpers.py",
+            PythonImportType::RelativeImport,
+        );
+
+        let result = get_possible_symbol_locations(&imported_symbol, &file_tree, &definition_map);
+        
+        // Should find package/module.py (going up one level from subpackage)
+        assert!(result.contains(&"src/package/module.py".to_string()));
+    }
+
+    #[test]
+    fn test_relative_import_from_init_py() {
+        let file_tree = create_file_tree();
+        let definition_map = HashMap::new();
+        
+        let imported_symbol = create_imported_symbol_node(
+            ".module",
+            "src/package/__init__.py",
+            PythonImportType::RelativeImport,
+        );
+
+        let result = get_possible_symbol_locations(&imported_symbol, &file_tree, &definition_map);
+        
+        // Should find module.py in the same package
+        assert!(result.contains(&"src/package/module.py".to_string()));
+    }
+
+    #[test]
+    fn test_relative_import_just_dots() {
+        let file_tree = create_file_tree();
+        let definition_map = HashMap::new();
+        
+        let imported_symbol = create_imported_symbol_node(
+            "..",
+            "src/package/subpackage/helpers.py",
+            PythonImportType::RelativeImport,
+        );
+
+        let result = get_possible_symbol_locations(&imported_symbol, &file_tree, &definition_map);
+        
+        // Should find __init__.py in parent package
+        assert!(result.contains(&"src/package/__init__.py".to_string()));
+    }
+
+    #[test]
+    fn test_import_nonexistent_module() {
+        let file_tree = create_file_tree();
+        let definition_map = HashMap::new();
+        
+        let imported_symbol = create_imported_symbol_node(
+            "nonexistent.module",
+            "src/main.py",
+            PythonImportType::FromImport,
+        );
+
+        let result = get_possible_symbol_locations(&imported_symbol, &file_tree, &definition_map);
+        
+        // Should return empty vector since the module doesn't exist
+        assert!(result.is_empty());
+    }
+
+    #[test]
+    fn test_relative_import_nonexistent_module() {
+        let file_tree = create_file_tree();
+        let definition_map = HashMap::new();
+        
+        let imported_symbol = create_imported_symbol_node(
+            ".nonexistent",
+            "src/main.py",
+            PythonImportType::RelativeImport,
+        );
+
+        let result = get_possible_symbol_locations(&imported_symbol, &file_tree, &definition_map);
+        
+        // Should return empty vector since the module doesn't exist
+        assert!(result.is_empty());
+    }
+
+    #[test]
+    fn test_case_insensitive_matching() {
+        let file_tree = vec![
+            "src/Utils.py".to_string(),
+            "src/Package/Module.py".to_string(),
+        ];
+        let definition_map = HashMap::new();
+        
+        // Test with lowercase import path
+        let imported_symbol = create_imported_symbol_node(
+            "utils",
+            "src/main.py",
+            PythonImportType::FromImport,
+        );
+
+        let result = get_possible_symbol_locations(&imported_symbol, &file_tree, &definition_map);
+        
+        // Should find Utils.py due to case-insensitive matching
+        assert!(result.contains(&"src/Utils.py".to_string()));
+    }
+
+    #[test]
+    fn test_duplicate_removal() {
+        let file_tree = vec![
+            "src/utils.py".to_string(),
+            "src/utils.py".to_string(), // Duplicate
+        ];
+        let definition_map = HashMap::new();
+        
+        let imported_symbol = create_imported_symbol_node(
+            "utils",
+            "src/main.py",
+            PythonImportType::FromImport,
+        );
+
+        let result = get_possible_symbol_locations(&imported_symbol, &file_tree, &definition_map);
+        
+        // Should only have one entry despite duplicate in file_tree
+        assert_eq!(result.len(), 1);
+        assert!(result.contains(&"src/utils.py".to_string()));
+    }
+
+    #[test]
+    fn test_empty_file_tree() {
+        let file_tree = vec![];
+        let definition_map = HashMap::new();
+        
+        let imported_symbol = create_imported_symbol_node(
+            "utils",
+            "src/main.py",
+            PythonImportType::FromImport,
+        );
+
+        let result = get_possible_symbol_locations(&imported_symbol, &file_tree, &definition_map);
+        
+        // Should return empty vector
+        assert!(result.is_empty());
+    }
+}
