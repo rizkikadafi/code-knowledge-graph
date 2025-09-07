@@ -49,10 +49,10 @@ class OpenCodeConfig:
                 "$schema": "https://opencode.ai/config.json",
                 "agent": {
                     "build": {
-                        "description": self.description,
+                        # "description": self.description,
                         "mode": "primary",
                         "model": self.model,
-                        "prompt": self.prompt,
+                        # "prompt": self.prompt,
                         "tools": {tool: True for tool in set(self.tools)} | mcp_tools,
                     }
                 },

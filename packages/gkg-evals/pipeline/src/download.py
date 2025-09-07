@@ -54,18 +54,22 @@ def create_worktree(fixture: FixtureMetadata) -> tuple[bool, Path]:
     print(f"Creating worktree: {repo_key}/{worktree_name}")
 
     try:
-        # Create worktree directory
+        # Create worktree directory parent
         worktree_path.parent.mkdir(parents=True, exist_ok=True)
+
+        # Use absolute paths to avoid any relative path issues
+        abs_repo_path = str(repo_path.resolve())
+        abs_worktree_path = str(worktree_path.resolve())
 
         # Try to create the worktree directly with the SHA
         result = subprocess.run(
             [
                 "git",
                 "-C",
-                str(repo_path),
+                abs_repo_path,
                 "worktree",
                 "add",
-                str(worktree_path),
+                abs_worktree_path,
                 fixture.sha,
             ],
             capture_output=True,
@@ -76,7 +80,7 @@ def create_worktree(fixture: FixtureMetadata) -> tuple[bool, Path]:
             # If direct SHA doesn't work, try fetching it first
             print(f"Fetching specific commit for {worktree_name}")
             subprocess.run(
-                ["git", "-C", str(repo_path), "fetch", "origin", fixture.sha],
+                ["git", "-C", abs_repo_path, "fetch", "origin", fixture.sha],
                 check=True,
                 capture_output=True,
                 text=True,
@@ -87,10 +91,10 @@ def create_worktree(fixture: FixtureMetadata) -> tuple[bool, Path]:
                 [
                     "git",
                     "-C",
-                    str(repo_path),
+                    abs_repo_path,
                     "worktree",
                     "add",
-                    str(worktree_path),
+                    abs_worktree_path,
                     fixture.sha,
                 ],
                 check=True,
@@ -168,3 +172,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    

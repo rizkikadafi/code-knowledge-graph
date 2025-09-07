@@ -13,6 +13,14 @@ class FixtureIssue:
     def to_dict(self):
         return {"number": self.number, "title": self.title, "body": self.body}
 
+    @classmethod
+    def from_dict(cls, d: dict):
+        return cls(
+            number=d.get("number"),
+            title=d.get("title"),
+            body=d.get("body")
+        )
+
 
 @dataclass
 class FixtureMetadata:
@@ -39,6 +47,18 @@ class FixtureMetadata:
             else None,
             "resolved_issues": [issue.to_dict() for issue in self.resolved_issues],
         }
+
+    @classmethod
+    def from_dict(cls, d: dict):
+        return cls(
+            org=d.get("org"),
+            repo=d.get("repo"),
+            label=d.get("label"),
+            ref=d.get("ref"),
+            sha=d.get("sha"),
+            worktree_path=Path(d.get("worktree_path")) if d.get("worktree_path") else None,
+            resolved_issues=[FixtureIssue.from_dict(issue) for issue in d.get("resolved_issues", [])]
+        )
 
 
 def get_fixtures_metadata() -> dict[str, list[FixtureMetadata]]:
