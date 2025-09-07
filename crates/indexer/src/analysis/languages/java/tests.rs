@@ -309,3 +309,93 @@ async fn test_java_reference_resolution_to_imported_symbol() {
         "Traceable should have a Retention annotation"
     );
 }
+
+#[traced_test]
+#[tokio::test]
+async fn test_java_import_relationship_has_location() {
+    use database::kuzu::connection::KuzuConnection;
+
+    let database = Arc::new(KuzuDatabase::new());
+    let setup = setup_java_reference_pipeline(&database).await;
+
+    let database_instance = database
+        .get_or_create_database(&setup.database_path, None)
+        .expect("Failed to create database");
+    let conn = KuzuConnection::new(&database_instance).expect("conn");
+
+    // Capture import relationship ranges for Main.java -> java.util.ArrayList
+    let query = "
+        MATCH (file:FileNode)-[r:FILE_RELATIONSHIPS]->(imp:ImportedSymbolNode)
+        WHERE file.path ENDS WITH 'com/example/app/Main.java'
+        RETURN file.path, imp.import_path, imp.name, r.source_start_line, r.source_end_line, r.source_start_col, r.source_end_col
+    ";
+    let result = conn.query(query).expect("query ok");
+
+    let rows: Vec<_> = result.into_iter().collect();
+
+    let mut saw_valid = false;
+    if let Some(row) = rows.into_iter().find(|row| {
+        let ip = row.get(1).and_then(|v| match v {
+            kuzu::Value::String(s) => Some(s.as_str()),
+            _ => None,
+        });
+        let name = row.get(2).and_then(|v| match v {
+            kuzu::Value::String(s) => Some(s.as_str()),
+            _ => None,
+        });
+        ip == Some("java.util") && name == Some("ArrayList")
+    }) {
+        let file_path = row
+            .first()
+            .and_then(|v| match v {
+                kuzu::Value::String(s) => Some(s.to_string()),
+                _ => None,
+            })
+            .expect("file.path");
+        let import_path = row.get(1).and_then(|v| match v {
+            kuzu::Value::String(s) => Some(s.to_string()),
+            _ => None,
+        });
+        let import_name = row.get(2).and_then(|v| match v {
+            kuzu::Value::String(s) => Some(s.to_string()),
+            _ => None,
+        });
+        let start_line = row.get(3).and_then(|v| match v {
+            kuzu::Value::Int32(x) => Some(*x),
+            _ => None,
+        });
+        let end_line = row.get(4).and_then(|v| match v {
+            kuzu::Value::Int32(x) => Some(*x),
+            _ => None,
+        });
+        let start_col = row.get(5).and_then(|v| match v {
+            kuzu::Value::Int32(x) => Some(*x),
+            _ => None,
+        });
+        let end_col = row.get(6).and_then(|v| match v {
+            kuzu::Value::Int32(x) => Some(*x),
+            _ => None,
+        });
+
+        println!(
+            "first import row: file={}, import_path={:?}, import_name={:?}, start_line={:?}, end_line={:?}, start_col={:?}, end_col={:?}",
+            file_path, import_path, import_name, start_line, end_line, start_col, end_col
+        );
+
+        assert!(start_line.is_some(), "start_line should be set");
+        assert!(end_line.is_some(), "end_line should be set");
+        assert!(start_col.is_some(), "start_col should be set");
+        assert!(end_col.is_some(), "end_col should be set");
+
+        // Known from fixture: ArrayList is on line 5 (0-based index 4)
+        assert_eq!(start_line.unwrap(), 4);
+        assert_eq!(end_line.unwrap(), 4);
+        assert!(file_path.ends_with("com/example/app/Main.java"));
+        saw_valid = true;
+    }
+
+    assert!(
+        saw_valid,
+        "Should find a FILE_RELATIONSHIPS import row with location for ArrayList"
+    );
+}
