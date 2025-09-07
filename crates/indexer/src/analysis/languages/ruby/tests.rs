@@ -287,6 +287,49 @@ async fn test_static_method_call_resolution() {
 
 #[traced_test]
 #[tokio::test]
+async fn test_ruby_call_relationship_has_location() {
+    use database::kuzu::connection::KuzuConnection;
+
+    let database = Arc::new(KuzuDatabase::new());
+    let setup = setup_ruby_reference_pipeline(&database).await;
+
+    let database_instance = database
+        .get_or_create_database(&setup.database_path, None)
+        .expect("Failed to create database");
+    let conn = KuzuConnection::new(&database_instance).expect("conn");
+
+    // Find the call: Application#test_authentication_flow -> AuthService::create_session
+    let mapping = database::graph::RelationshipTypeMapping::new();
+    let calls_id = mapping.get_type_id(RelationshipType::Calls);
+    let query = format!(
+        "MATCH (source:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(target:DefinitionNode) \
+         WHERE target.fqn = 'AuthService::create_session' AND source.fqn = 'Application#test_authentication_flow' AND r.type = {} \
+         RETURN r.source_start_line, r.source_end_line, r.source_start_col, r.source_end_col",
+        calls_id
+    );
+    let result = conn.query(&query).expect("query ok");
+
+    let rows: Vec<_> = result.into_iter().collect();
+    assert!(
+        rows.iter().any(|row| {
+            let start_line = row.get(0).and_then(|v| match v {
+                kuzu::Value::Int32(x) => Some(*x),
+                _ => None,
+            });
+            let end_line = row.get(1).and_then(|v| match v {
+                kuzu::Value::Int32(x) => Some(*x),
+                _ => None,
+            });
+            start_line == Some(70) && end_line == Some(70)
+        }),
+        "Expected a call row with 0-based line 70 for create_session call"
+    );
+
+    database.drop_database(&setup.database_path);
+}
+
+#[traced_test]
+#[tokio::test]
 async fn test_chained_method_call_resolution() {
     let database = Arc::new(KuzuDatabase::new());
     let setup = setup_ruby_reference_pipeline(&database).await;
