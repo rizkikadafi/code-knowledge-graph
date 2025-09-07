@@ -112,6 +112,7 @@ impl PythonAnalyzer {
                     file_path: relative_file_path.to_string(),
                     import_location: location.clone(),
                     relationship_type: RelationshipType::FileImports,
+                    imported_symbol_location: imported_symbol.range,
                 });
             }
         }
@@ -355,6 +356,7 @@ impl PythonAnalyzer {
                 } else {
                     RelationshipType::Calls
                 },
+                imported_symbol_location: target_imported_symbol_info.range,
             };
             file_import_relationships.push(relationship);
         } else {

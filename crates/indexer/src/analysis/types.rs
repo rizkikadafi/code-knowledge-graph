@@ -419,6 +419,8 @@ pub struct FileImportedSymbolRelationship {
     pub import_location: ImportedSymbolLocation,
     /// Type of relationship (import, or a reference)
     pub relationship_type: RelationshipType,
+    /// Imported symbol location (foreign key to ImportedSymbolNode.location)
+    pub imported_symbol_location: Range,
 }
 
 /// Represents a hierarchical relationship between definitions
