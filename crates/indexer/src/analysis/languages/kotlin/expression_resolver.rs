@@ -218,7 +218,7 @@ impl KotlinExpressionResolver {
                     }
                 }
 
-                self.resolve_common_type(resolved_types)
+                self.resolve_common_ancestor_type(resolved_types)
             }
             KotlinExpression::Elvis { left, right } => {
                 let mut resolved_types = Vec::new();
@@ -234,7 +234,7 @@ impl KotlinExpressionResolver {
                     resolved_types.push(right_type);
                 }
 
-                self.resolve_common_type(resolved_types)
+                self.resolve_common_ancestor_type(resolved_types)
             }
             KotlinExpression::When { entries } => {
                 let mut resolved_types = Vec::new();
@@ -245,7 +245,7 @@ impl KotlinExpressionResolver {
                     }
                 }
 
-                self.resolve_common_type(resolved_types)
+                self.resolve_common_ancestor_type(resolved_types)
             }
             KotlinExpression::Try {
                 body,
@@ -255,9 +255,9 @@ impl KotlinExpressionResolver {
                 if let Some(body) = body
                     && let Some(ResolvedType::Definition(body_type)) =
                         self.resolve_expression(file_path, body, resolutions)
-                    {
-                        resolved_types.push(body_type);
-                    }
+                {
+                    resolved_types.push(body_type);
+                }
 
                 for catch_clause in catch_clauses {
                     if let Some(ResolvedType::Definition(catch_clause_type)) =
@@ -267,7 +267,7 @@ impl KotlinExpressionResolver {
                     }
                 }
 
-                self.resolve_common_type(resolved_types)
+                self.resolve_common_ancestor_type(resolved_types)
             }
             KotlinExpression::Lambda { expression } => {
                 self.resolve_expression(file_path, expression, resolutions)
@@ -673,6 +673,7 @@ impl KotlinExpressionResolver {
         None
     }
 
+    // FIXME: Handle fully qualified type names and class names
     fn resolve_type_reference(&self, type_name: &str, file_path: &str) -> Option<ResolvedType> {
         let file = self.files.get(file_path)?;
 
@@ -706,6 +707,14 @@ impl KotlinExpressionResolver {
             }
         }
 
+        None
+    }
+
+    fn resolve_fully_qualified_type(&self, type_name: &str) -> Option<ResolvedType> {
+        None
+    }
+
+    fn resolved_class_name(&self, type_name: &str, file_path: &str) -> Option<ResolvedType> {
         None
     }
 
@@ -857,7 +866,10 @@ impl KotlinExpressionResolver {
         None
     }
 
-    fn resolve_common_type(&self, types: Vec<DefinitionResolution>) -> Option<ResolvedType> {
+    fn resolve_common_ancestor_type(
+        &self,
+        types: Vec<DefinitionResolution>,
+    ) -> Option<ResolvedType> {
         if types.is_empty() {
             return None;
         }
@@ -882,12 +894,13 @@ impl KotlinExpressionResolver {
 
         for candidate_fqn in first_chain {
             if other_sets.iter().all(|set| set.contains(&candidate_fqn))
-                && let Some(def_node) = self.definition_nodes.get(&candidate_fqn) {
-                    return Some(ResolvedType::Definition(DefinitionResolution {
-                        name: def_node.name.clone(),
-                        fqn: def_node.fqn.clone(),
-                    }));
-                }
+                && let Some(def_node) = self.definition_nodes.get(&candidate_fqn)
+            {
+                return Some(ResolvedType::Definition(DefinitionResolution {
+                    name: def_node.name.clone(),
+                    fqn: def_node.fqn.clone(),
+                }));
+            }
         }
 
         None
@@ -927,16 +940,18 @@ impl KotlinExpressionResolver {
             if let Some(super_class_name) = &class.super_class
                 && let Some(ResolvedType::Definition(res)) =
                     self.resolve_type_reference(super_class_name, &file_path)
-                    && !visited.contains(&res.fqn) {
-                        queue.push_back(res.fqn.clone());
-                    }
+                && !visited.contains(&res.fqn)
+            {
+                queue.push_back(res.fqn.clone());
+            }
 
             for interface_name in &class.super_interfaces {
                 if let Some(ResolvedType::Definition(res)) =
                     self.resolve_type_reference(interface_name, &file_path)
-                    && !visited.contains(&res.fqn) {
-                        queue.push_back(res.fqn.clone());
-                    }
+                    && !visited.contains(&res.fqn)
+                {
+                    queue.push_back(res.fqn.clone());
+                }
             }
         }
 
