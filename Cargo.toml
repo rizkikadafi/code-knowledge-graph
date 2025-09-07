@@ -11,6 +11,7 @@ members = [
   "crates/database",
   "crates/event-bus",
   "crates/testing",
+  "crates/gitaly",
 ]
 resolver = "2"
 
@@ -92,6 +93,21 @@ async-trait = "0.1.83"
 prometheus = "0.14.0"
 lazy_static = "1.5.0"
 internment = "0.8.6"
+
+
+# gRPC / Protobuf for Gitaly client
+tonic = { version = "0.14.2" }
+tonic-prost = { version = "0.14.2" }
+prost = "0.14.1"
+prost-types = "0.14.1"
+tonic-build = "0.14.2"
+bytes = "1.7.2"
+tar = "0.4.43"
+protoc-bin-vendored = "3.0.0"
+prost-build = "0.14.1"
+flate2 = { version = "1.0.35", default-features = false, features = ["zlib"] }
+hyper-util = { version = "0.1.16", features = ["client", "tokio"] }
+
 
 
 # Test dependencies
