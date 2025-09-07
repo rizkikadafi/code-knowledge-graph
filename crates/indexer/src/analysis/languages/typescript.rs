@@ -115,6 +115,7 @@ impl TypeScriptAnalyzer {
                     file_path: relative_file_path.to_string(),
                     imported_symbol: imported_symbol_node,
                     relationship_type: RelationshipType::FileImports,
+                    imported_symbol_location: imported_symbol.range,
                 });
             }
         }
