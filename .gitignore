@@ -42,3 +42,4 @@ __pycache__/
 packages/gkg-evals/repos
 packages/gkg-evals/fixtures_metadata.json
 packages/gkg-evals/pipeline/pnpm-lock.yaml
+packages/gkg-evals/patches.jsonl
