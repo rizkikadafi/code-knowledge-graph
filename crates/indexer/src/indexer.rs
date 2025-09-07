@@ -574,6 +574,7 @@ impl RepositoryIndexer {
 
         let database_instance = database_instance;
 
+        /*
         let schema_manager = SchemaManager::new(&database_instance);
         schema_manager
             .initialize_schema()
@@ -592,6 +593,7 @@ impl RepositoryIndexer {
                 warn!("Failed to get database statistics: {e:?}");
             }
         }
+        */
 
         Ok(())
     }

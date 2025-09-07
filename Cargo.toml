@@ -79,7 +79,6 @@ strum = { version = "0.27.2", features = ["derive"] }
 libc = "0.2.175"
 nix = { version = "0.30.1", default-features = false, features = ["signal"] }
 serial_test = "3.2.0"
-mimalloc = "0.1.47"  
 rayon = "1.11.0"  
 rustc-hash = "2.1.1"
 smallvec = "1.15.1"
@@ -95,8 +94,11 @@ zip = "4.3.0"
 tracing-test = "0.2.5"
 
 [profile.release]
-lto = "thin"
-panic = "abort"
+lto = false
+panic = "unwind"
 opt-level = 3
-strip = "symbols"
 codegen-units = 1
+debug = true
+
+[patch."https://gitlab.com/gitlab-org/rust/gitlab-code-parser.git"]
+parser-core = { path = "../gitlab-code-parser/crates/parser-core" }

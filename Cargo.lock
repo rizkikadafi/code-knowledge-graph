@@ -2017,7 +2017,6 @@ dependencies = [
  "libc",
  "logging",
  "mcp",
- "mimalloc",
  "nix 0.30.1",
  "predicates",
  "serde",
@@ -2218,7 +2217,6 @@ dependencies = [
  "indexer",
  "logging",
  "mcp",
- "mimalloc",
  "num_cpus",
  "reqwest",
  "rust-embed",
@@ -3476,7 +3474,6 @@ dependencies = [
 [[package]]
 name = "parser-core"
 version = "0.17.0"
-source = "git+https://gitlab.com/gitlab-org/rust/gitlab-code-parser.git?tag=v0.17.0#b491154dd1adfad4ece52e33390d47a2ec4e5b43"
 dependencies = [
  "ast-grep-config",
  "ast-grep-core",
