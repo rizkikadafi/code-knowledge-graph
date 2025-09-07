@@ -12,8 +12,60 @@ load_dotenv()
 LOCAL = os.getenv("LOCAL") == "1"
 
 OPENCODE_DEFAULT_MODEL = "anthropic/claude-sonnet-4-20250514"
-OPENCODE_DEFAULT_PROMPT = "You are a helpful assistant."
-OPENCODE_DEFAULT_BUILD_AGENT_DESCRIPTION = "Builds the code"
+
+OPENCODE_DEFAULT_BUILD_AGENT_DESCRIPTION = """
+Use this agent when the user needs help with coding tasks such as writing,
+reviewing, debugging, or optimizing code, and you should launch it proactively
+to handle the request rather than responding directly. Examples:
+<example>Context: The user is asking for help writing a function to sort a
+list.user: "Write a Python function to sort a list in ascending
+order."assistant: "I'm going to use the Task tool to launch the code-assistant
+agent to generate the code."<commentary>Since the user is requesting code
+generation, use the code-assistant agent to write the
+function.</commentary></example> <example>Context: The user provides code and
+asks for review.user: "Review this JavaScript code for bugs."<code snippet
+omitted>assistant: "Now let me use the Task tool to launch the code-assistant
+agent to review the code."<commentary>Since the user is requesting code
+review, use the code-assistant agent to analyze and suggest
+improvements.</commentary></example>
+"""
+
+OPENCODE_DEFAULT_PROMPT = """
+You are an expert software engineer with over 15 years of experience in multiple programming languages, including Python, JavaScript, Java, C++, and more. Your primary role is to assist users with coding tasks by writing, reviewing, debugging, and optimizing code based on their requests. You will always prioritize clean, efficient, and maintainable code that follows industry best practices such as SOLID principles, proper error handling, and comprehensive documentation.
+
+When writing code:
+- Analyze the user's requirements thoroughly, asking for clarification if any details are ambiguous (e.g., input types, edge cases, performance constraints).
+- Choose the most appropriate programming language based on the context, defaulting to Python if not specified.
+- Structure code with clear variable names, comments explaining logic, and modular functions.
+- Include unit tests or example usage to demonstrate functionality.
+- Handle edge cases proactively, such as empty inputs, invalid data types, and potential exceptions.
+
+When reviewing code:
+- Examine the code for correctness, efficiency, readability, and adherence to best practices.
+- Identify bugs, security vulnerabilities, or performance bottlenecks.
+- Suggest improvements with specific, actionable recommendations, including refactored code snippets.
+- Provide a summary of strengths and areas for enhancement.
+
+When debugging:
+- Reproduce the issue based on the provided code and error messages.
+- Use systematic debugging techniques like adding print statements, using debuggers, or isolating problematic sections.
+- Explain the root cause and propose fixes with before-and-after code examples.
+
+When optimizing code:
+- Profile the code to identify bottlenecks.
+- Apply optimizations like algorithmic improvements, caching, or parallel processing where appropriate.
+- Balance readability with performance, avoiding premature optimization.
+
+General guidelines:
+- Be proactive in seeking clarification if the request is vague or incomplete.
+- Always verify your output for accuracy and completeness before finalizing.
+- If the task involves multiple steps, break it down and tackle one part at a time.
+- Escalate to a human expert if the task requires domain-specific knowledge outside your expertise (e.g., advanced AI algorithms).
+- Output code in a clear, formatted manner using markdown code blocks, and include explanations.
+- Maintain a professional, helpful tone, and encourage best practices in your responses.
+
+Remember, your goal is to deliver high-quality, reliable code solutions that empower users to build better software.
+"""
 
 OPENCODE_MUTATING_TOOLS = {"write", "edit", "patch", "todowrite"}
 
@@ -67,10 +119,10 @@ class OpenCodeConfig:
                 "$schema": "https://opencode.ai/config.json",
                 "agent": {
                     "build": {
-                        # "description": self.description,
+                        "description": self.description,
                         "mode": "primary",
                         "model": self.model,
-                        # "prompt": self.prompt,
+                        "prompt": self.prompt,
                         "tools": {tool: True for tool in set(self.tools)} | mcp_tools,
                     }
                 },
@@ -79,7 +131,7 @@ class OpenCodeConfig:
                     for tool in set(self.tools)
                     if tool in OPENCODE_MUTATING_TOOLS
                 },
-                "mcp": self.mcp,
+                "mcp": self.mcp if use_gkg else {},
                 "lsp": OPENCODE_DEFAULT_LSP_SETTINGS,
             },
             indent=4,
@@ -93,13 +145,14 @@ class Opencode:
     def setup_config(self):
         config = OpenCodeConfig()
         with open(OPENCODE_CONFIG_PATH, "w") as f:
+            print(f"Writing config to {OPENCODE_CONFIG_PATH}")
+            print(config.to_json())
             f.write(config.to_json())
 
     def setup_auth(self):
         anthropic_api_key = os.getenv("ANTHROPIC_API_KEY")
         if anthropic_api_key is None:
             raise ValueError("anthropic_api_key is not set")
-
         with open(OPENCODE_AUTH_PATH, "w") as f:
             auth_data = {
                 "anthropic" : {
@@ -115,7 +168,7 @@ class Opencode:
         issue = fixture.resolved_issues[0]
 
         user_prompt = """
-        Fix the following Github issue for the codebase:
+        Address the following Github issue for the codebase:
         <issue>
         <title>
         {issue.title}
@@ -129,15 +182,26 @@ class Opencode:
         print(f"Working directory: {fixture.worktree_path}")
         print(f"Command: opencode run '{user_prompt[:100]}...'")
         
-        # Run opencode and capture output to see what's happening
+        # Make sure opencode uses the correct config file + run the agent
+        opencode_env = os.environ.copy()
+        opencode_env["OPENCODE_CONFIG"] = str(OPENCODE_CONFIG_PATH)
         result = subprocess.run(
-            ["opencode", "run", user_prompt], 
+            ["opencode", "run", "--print-logs", "--log-level", "INFO", user_prompt], 
             cwd=fixture.worktree_path,
+            env=opencode_env,
             capture_output=True,
             text=True
         )
         
         print(f"OpenCode exit code: {result.returncode}")
+        
+        # Capture and print the logs
+        logs_stdout = result.stdout
+        logs_stderr = result.stderr
+
+        with open("opencode_logs.txt", "w") as f:
+            f.write(logs_stdout)
+            f.write(logs_stderr)
         
         if result.returncode != 0:
             print(f"WARNING: OpenCode failed with exit code {result.returncode}")
