@@ -26,6 +26,7 @@ class FixtureIssue:
 class FixtureMetadata:
     org: str
     repo: str
+    number: int
     label: str
     ref: str
     sha: str
@@ -39,6 +40,7 @@ class FixtureMetadata:
         return {
             "org": self.org,
             "repo": self.repo,
+            "number": self.number,
             "label": self.label,
             "ref": self.ref,
             "sha": self.sha,
@@ -53,6 +55,7 @@ class FixtureMetadata:
         return cls(
             org=d.get("org"),
             repo=d.get("repo"),
+            number=d.get("number"),
             label=d.get("label"),
             ref=d.get("ref"),
             sha=d.get("sha"),
@@ -85,6 +88,7 @@ def get_fixtures_metadata() -> dict[str, list[FixtureMetadata]]:
                     FixtureMetadata(
                         org=data.get("org"),
                         repo=data.get("repo"),
+                        number=data.get("number"),
                         label=base.get("label"),
                         ref=base.get("ref"),
                         sha=base.get("sha"),
@@ -92,3 +96,23 @@ def get_fixtures_metadata() -> dict[str, list[FixtureMetadata]]:
                     )
                 )
     return fixtures_metadata
+
+
+@dataclass
+class MultiSweBenchPatch:
+    org: str
+    repo: str
+    number: int
+    patch: str
+
+    def to_dict(self):
+        return {"org": self.org, "repo": self.repo, "number": self.number, "patch": self.patch}
+
+    @classmethod
+    def from_dict(cls, d: dict):
+        return cls(
+            org=d.get("org"),
+            repo=d.get("repo"),
+            number=d.get("number"),
+            patch=d.get("patch")
+        )

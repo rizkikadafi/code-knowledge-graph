@@ -6,7 +6,7 @@ OPENCODE_DEFAULT_MODEL = "anthropic/claude-sonnet-4-20250514"
 OPENCODE_DEFAULT_PROMPT = "You are a helpful assistant."
 OPENCODE_DEFAULT_BUILD_AGENT_DESCRIPTION = "Builds the code"
 
-OPENCODE_MUTATING_TOOLS = {"write", "edit"}
+OPENCODE_MUTATING_TOOLS = {"write", "edit", "patch", "todowrite"}
 
 OPENCODE_DEFAULT_LSP_SETTINGS = {
     "typescript": {"disabled": True},
@@ -23,7 +23,7 @@ OPENCODE_DEFAULT_LSP_SETTINGS = {
 }
 
 # https://opencode.ai/docs/agents/#available-tools
-OPENCODE_DEFAULT_TOOLS = ["write", "edit", "read", "grep", "glob", "list", "patch"]
+OPENCODE_DEFAULT_TOOLS = ["write", "edit", "read", "grep", "glob", "list", "patch", "todowrite", "todoread"]
 
 OPENCODE_DEFAULT_MCP = {
     "knowledge-graph": {
