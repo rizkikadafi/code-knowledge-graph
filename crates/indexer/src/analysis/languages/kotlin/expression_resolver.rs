@@ -21,7 +21,7 @@ use crate::{
         },
         types::{
             DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship,
-            DefinitionType, ImportType, ImportedSymbolNode,
+            DefinitionType, ImportType, ImportedSymbolLocation, ImportedSymbolNode,
         },
     },
     parsing::processor::References,
@@ -47,7 +47,7 @@ pub(crate) struct DefinitionResolution {
 
 #[derive(Debug, Clone)]
 pub(crate) struct ImportResolution {
-    pub full_import_path: String,
+    pub location: ImportedSymbolLocation,
 }
 
 #[derive(Default)]
@@ -56,8 +56,6 @@ pub(crate) struct KotlinExpressionResolver {
     files: FxHashMap<String, KotlinFile>,
     /// FQN -> DefinitionNode
     definition_nodes: FxHashMap<String, DefinitionNode>,
-    /// Full import path -> imported symbol node
-    import_nodes: FxHashMap<String, ImportedSymbolNode>,
 }
 
 impl KotlinExpressionResolver {
@@ -110,19 +108,15 @@ impl KotlinExpressionResolver {
                     }
 
                     for resolved_import in resolutions.import_resolutions {
-                        if let Some(imported_symbol) =
-                            self.import_nodes.get(&resolved_import.full_import_path)
-                        {
-                            definition_imported_symbol_relationships.push(
-                                DefinitionImportedSymbolRelationship {
-                                    file_path: file_path.to_string(),
-                                    definition_fqn: from_definition.fqn.clone(),
-                                    imported_symbol: imported_symbol.clone(),
-                                    relationship_type: RelationshipType::Calls,
-                                    definition_location: from_definition.location.clone(),
-                                },
-                            );
-                        }
+                        definition_imported_symbol_relationships.push(
+                            DefinitionImportedSymbolRelationship {
+                                file_path: file_path.to_string(),
+                                definition_fqn: from_definition.fqn.clone(),
+                                imported_symbol_location: resolved_import.location.clone(),
+                                relationship_type: RelationshipType::Calls,
+                                definition_location: from_definition.location.clone(),
+                            },
+                        );
                     }
                 }
             }
@@ -806,13 +800,13 @@ impl KotlinExpressionResolver {
                         fqn: definition.fqn.clone(),
                     }));
                 }
-            } else if self.import_nodes.contains_key(import_path) {
+            } else if let Some(imported_symbol) = file.import_nodes.get(import_path) {
                 resolutions.import_resolutions.push(ImportResolution {
-                    full_import_path: import_path.clone(),
+                    location: imported_symbol.location.clone(),
                 });
 
                 return Some(ResolvedType::Import(ImportResolution {
-                    full_import_path: import_path.clone(),
+                    location: imported_symbol.location.clone(),
                 }));
             }
         }
@@ -1024,12 +1018,12 @@ impl KotlinExpressionResolver {
         ) {
             file.wildcard_imports
                 .insert(imported_symbol.import_path.clone());
-            self.import_nodes
+            file.import_nodes
                 .insert(imported_symbol.import_path.clone(), imported_symbol.clone());
         } else {
             let (name, import_path) = full_import_path(imported_symbol);
             file.imported_symbols.insert(name, import_path.clone());
-            self.import_nodes
+            file.import_nodes
                 .insert(import_path, imported_symbol.clone());
         }
     }

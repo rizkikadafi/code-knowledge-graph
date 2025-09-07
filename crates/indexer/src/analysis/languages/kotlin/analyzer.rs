@@ -9,13 +9,16 @@ use parser_core::kotlin::{
 };
 
 use crate::{
-    analysis::languages::kotlin::{
-        expression_resolver::KotlinExpressionResolver, utils::full_import_path,
-    },
-    analysis::types::{
-        DefinitionImportedSymbolRelationship, DefinitionLocation, DefinitionNode,
-        DefinitionRelationship, DefinitionType, FileDefinitionRelationship,
-        FileImportedSymbolRelationship, FqnType, ImportIdentifier, ImportType, ImportedSymbolNode,
+    analysis::{
+        languages::kotlin::{
+            expression_resolver::KotlinExpressionResolver, utils::full_import_path,
+        },
+        types::{
+            DefinitionImportedSymbolRelationship, DefinitionLocation, DefinitionNode,
+            DefinitionRelationship, DefinitionType, FileDefinitionRelationship,
+            FileImportedSymbolRelationship, FqnType, ImportIdentifier, ImportType,
+            ImportedSymbolLocation, ImportedSymbolNode,
+        },
     },
     parsing::processor::{FileProcessingResult, References},
 };
@@ -102,12 +105,15 @@ impl KotlinAnalyzer {
             && let Some(imports) = imported_symbols.iter_kotlin()
         {
             for imported_symbol in imports {
+                let location =
+                    self.create_imported_symbol_location(imported_symbol, relative_file_path);
                 let identifier = self.create_imported_symbol_identifier(imported_symbol);
 
                 let imported_symbol_node = ImportedSymbolNode::new(
                     ImportType::Kotlin(imported_symbol.import_type),
                     imported_symbol.import_path.clone(),
                     identifier,
+                    location.clone(),
                 );
 
                 let (_, full_import_path) = full_import_path(&imported_symbol_node);
@@ -118,7 +124,7 @@ impl KotlinAnalyzer {
 
                 file_import_relationships.push(FileImportedSymbolRelationship {
                     file_path: relative_file_path.to_string(),
-                    imported_symbol: imported_symbol_node.clone(),
+                    import_location: location.clone(),
                     relationship_type: RelationshipType::FileImports,
                 });
 
@@ -320,6 +326,23 @@ impl KotlinAnalyzer {
 
     fn is_top_level_definition(&self, fqn: &KotlinFqn) -> bool {
         fqn.len() == 1 || (fqn.len() == 2 && fqn[0].node_type == KotlinFqnPartType::Package)
+    }
+
+    /// Create an imported symbol location from an imported symbol info
+    fn create_imported_symbol_location(
+        &self,
+        imported_symbol: &KotlinImportedSymbolInfo,
+        file_path: &str,
+    ) -> ImportedSymbolLocation {
+        ImportedSymbolLocation {
+            file_path: file_path.to_string(),
+            start_byte: imported_symbol.range.byte_offset.0 as i64,
+            end_byte: imported_symbol.range.byte_offset.1 as i64,
+            start_line: imported_symbol.range.start.line as i32,
+            end_line: imported_symbol.range.end.line as i32,
+            start_col: imported_symbol.range.start.column as i32,
+            end_col: imported_symbol.range.end.column as i32,
+        }
     }
 
     fn create_imported_symbol_identifier(

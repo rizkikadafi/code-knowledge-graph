@@ -9,6 +9,7 @@ use rustc_hash::FxHashSet;
 
 use crate::analysis::languages::kotlin::types::KotlinScopeTree;
 use crate::analysis::languages::kotlin::types::ScopeContext;
+use crate::analysis::types::ImportedSymbolNode;
 
 #[derive(Debug, Clone)]
 pub(crate) struct KotlinBinding {
@@ -41,6 +42,8 @@ pub(crate) struct KotlinClass {
 pub(crate) struct KotlinFile {
     pub package_name: String,
     pub file_path: String,
+    /// Full import path -> ImportedSymbolNode
+    pub import_nodes: FxHashMap<String, ImportedSymbolNode>,
     /// Imported symbol -> Full import path (e.g. "Outer" -> "com.example.util.Outer")
     pub imported_symbols: FxHashMap<String, String>,
     /// Imported packages (e.g. "com.example.util.*")
@@ -62,6 +65,7 @@ impl KotlinFile {
         Self {
             package_name,
             file_path,
+            import_nodes: FxHashMap::default(),
             imported_symbols: FxHashMap::default(),
             wildcard_imports: FxHashSet::default(),
             classes: FxHashMap::default(),
@@ -76,6 +80,7 @@ impl KotlinFile {
         Self {
             file_path,
             package_name: String::new(),
+            import_nodes: FxHashMap::default(),
             imported_symbols: FxHashMap::default(),
             wildcard_imports: FxHashSet::default(),
             classes: FxHashMap::default(),
