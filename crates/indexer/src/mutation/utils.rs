@@ -361,6 +361,7 @@ impl<'a> GraphMapper<'a> {
             };
             let relationship_type = relationship_mapping.get_type_id(file_rel.relationship_type);
 
+            let loc = &file_rel.imported_symbol_location;
             relationships
                 .file_to_imported_symbol
                 .push(ConsolidatedRelationship {
