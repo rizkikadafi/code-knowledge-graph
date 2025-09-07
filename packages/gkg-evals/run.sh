@@ -79,10 +79,10 @@ run_local() {
     cargo run --bin gkg server start &
     GKG_PID=$!
 
-    # Start the opencode server in background
-    echo "Starting opencode server..."
-    opencode serve --port 4096 --hostname localhost &
-    OPENCODE_PID=$!
+    # # Start the opencode server in background
+    # echo "Starting opencode server..."
+    # opencode serve --port 4096 --hostname localhost &
+    # OPENCODE_PID=$!
 
     # Wait a moment for server to start
     echo "Waiting for server to start..."
@@ -96,12 +96,12 @@ run_local() {
     
     echo "gkg server started successfully (PID: $GKG_PID)"
 
-    if ! kill -0 $OPENCODE_PID 2>/dev/null; then
-        echo "Error: opencode server failed to start"
-        exit 1
-    fi
+    # if ! kill -0 $OPENCODE_PID 2>/dev/null; then
+    #     echo "Error: opencode server failed to start"
+    #     exit 1
+    # fi
 
-    echo "opencode server started successfully (PID: $OPENCODE_PID)"
+    # echo "opencode server started successfully (PID: $OPENCODE_PID)"
     
     # Return to gkg-evals directory
     cd packages/gkg-evals
@@ -115,10 +115,10 @@ run_local() {
     kill $GKG_PID 2>/dev/null || true
     wait $GKG_PID 2>/dev/null || true
     echo "gkg server stopped"
-    echo "Stopping opencode server (PID: $OPENCODE_PID)..."
-    kill $OPENCODE_PID 2>/dev/null || true
-    wait $OPENCODE_PID 2>/dev/null || true
-    echo "opencode server stopped"
+    # echo "Stopping opencode server (PID: $OPENCODE_PID)..."
+    # kill $OPENCODE_PID 2>/dev/null || true
+    # wait $OPENCODE_PID 2>/dev/null || true
+    # echo "opencode server stopped"
     exit 0
 }
 

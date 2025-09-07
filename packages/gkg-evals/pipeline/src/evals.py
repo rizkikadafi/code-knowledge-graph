@@ -55,7 +55,23 @@ def opencode_run(fixture: FixtureMetadata) -> MultiSweBenchPatch:
     </issue>
     """.format(issue=issue)
 
-    subprocess.run(["opencode", "run", user_prompt], cwd=fixture.worktree_path)
+    print(f"Running opencode for {fixture.org}/{fixture.repo}#{fixture.number}")
+    print(f"Working directory: {fixture.worktree_path}")
+    print(f"Command: opencode run '{user_prompt[:100]}...'")
+    
+    # Run opencode and capture output to see what's happening
+    result = subprocess.run(
+        ["opencode", "run", user_prompt], 
+        cwd=fixture.worktree_path,
+        capture_output=True,
+        text=True
+    )
+    
+    print(f"OpenCode exit code: {result.returncode}")
+    
+    if result.returncode != 0:
+        print(f"WARNING: OpenCode failed with exit code {result.returncode}")
+
 
     # get git diff from the worktree directory
     git_diff = subprocess.run(["git", "diff", "HEAD"], cwd=fixture.worktree_path, capture_output=True)
