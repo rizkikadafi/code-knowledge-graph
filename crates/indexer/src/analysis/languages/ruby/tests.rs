@@ -6,7 +6,7 @@ use crate::project::source::GitaliskFileSource;
 use database::graph::RelationshipType;
 use database::kuzu::database::KuzuDatabase;
 use database::kuzu::service::NodeDatabaseService;
-use database::kuzu::types::DefinitionNodeFromKuzu;
+use database::kuzu::types::{DefinitionNodeFromKuzu, KuzuNodeType};
 use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
 use gitalisk_core::repository::testing::local::LocalGitRepository;
 
@@ -21,7 +21,9 @@ fn init_ruby_references_repository() -> LocalGitRepository {
         .parent()
         .unwrap()
         .join("fixtures/ruby-references");
+    // First, use the helper provided by LocalGitRepository (may not recurse on some CI envs)
     local_repo.copy_dir(&fixtures_path);
+
     local_repo
         .add_all()
         .commit("Initial commit with Ruby reference examples");
@@ -80,6 +82,31 @@ async fn setup_ruby_reference_pipeline(database: &Arc<KuzuDatabase>) -> RubyRefe
         .unwrap()
         .to_string();
 
+    // Preflight: ensure AuthService fixture exists in the repo
+    let auth_service_path = Path::new(repo_path_str).join("lib").join("auth_service.rb");
+    println!(
+        "Preflight: checking for AuthService fixture at {}",
+        auth_service_path.display()
+    );
+    // Recursively list repository contents for CI diagnostics
+    fn print_tree(path: &Path) {
+        if let Ok(dir) = std::fs::read_dir(path) {
+            for entry in dir.flatten() {
+                let p = entry.path();
+                println!("repo contains: {}", p.display());
+                if p.is_dir() {
+                    print_tree(&p);
+                }
+            }
+        }
+    }
+    print_tree(Path::new(repo_path_str));
+    assert!(
+        auth_service_path.exists(),
+        "Missing fixture: {}",
+        auth_service_path.display()
+    );
+
     // Run the full processing pipeline to index the repository
     let indexing_result = indexer
         .process_files_full_with_database(
@@ -102,6 +129,23 @@ async fn setup_ruby_reference_pipeline(database: &Arc<KuzuDatabase>) -> RubyRefe
     let _test_instance = database
         .get_or_create_database(&database_path, None)
         .expect("Database should be accessible after setup completion");
+
+    // Post-index diagnostics: list AuthService definitions if any
+    let db_instance = database
+        .get_or_create_database(&database_path, None)
+        .expect("db open for diagnostics");
+    let db_service = NodeDatabaseService::new(&db_instance);
+    if let Ok(all_defs) = db_service.get_all::<DefinitionNodeFromKuzu>(KuzuNodeType::DefinitionNode)
+    {
+        let auth_defs: Vec<_> = all_defs
+            .into_iter()
+            .filter(|d| d.fqn.starts_with("AuthService::"))
+            .collect();
+        println!("AuthService definitions found: {}", auth_defs.len());
+        for d in auth_defs.iter().take(10) {
+            println!("  def: {} in {}", d.fqn, d.primary_file_path);
+        }
+    }
 
     if let Some(ref graph_data) = indexing_result.graph_data {
         let call_relationships: Vec<_> = graph_data
@@ -259,6 +303,16 @@ async fn test_static_method_call_resolution() {
     let calls_to_refresh_session = node_database_service
         .find_calls_to_method("AuthService::refresh_session")
         .unwrap_or_else(|_| vec![]);
+
+    // Diagnostics to help in CI: list calls from the auth flow
+    let flow_calls = node_database_service
+        .find_calls_from_method("Application#test_authentication_flow")
+        .unwrap_or_else(|_| vec![]);
+    println!(
+        "Calls from Application#test_authentication_flow ({}): {:?}",
+        flow_calls.len(),
+        flow_calls
+    );
 
     assert!(
         calls_to_create_session
