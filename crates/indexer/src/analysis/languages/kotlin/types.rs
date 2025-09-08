@@ -2,12 +2,13 @@ use rustc_hash::FxHashMap;
 
 use crate::analysis::languages::kotlin::kotlin_file::KotlinBinding;
 
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub(crate) struct KotlinDefinitionMap {
     pub unique_definitions: FxHashMap<String, KotlinBinding>,
     pub duplicated_definitions: FxHashMap<String, Vec<KotlinBinding>>,
 }
 
+#[derive(Debug)]
 pub(crate) struct KotlinScopeTree {
     pub name: String,
     pub fqn: String,

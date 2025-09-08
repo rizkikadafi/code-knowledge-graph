@@ -1,4 +1,5 @@
 use database::graph::RelationshipType;
+use log::error;
 use parser_core::{
     Range,
     kotlin::{
@@ -66,6 +67,7 @@ impl KotlinExpressionResolver {
         definition_relationships: &mut Vec<DefinitionRelationship>,
         definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
     ) {
+        error!("Resolving expressions for Kotlin file: {}", file_path);
         if let Some(iterator) = references.iter_kotlin() {
             for reference in iterator {
                 let expression = reference.metadata.clone();
@@ -386,6 +388,13 @@ impl KotlinExpressionResolver {
                 } else if let Some(init) = &function.init {
                     return self.resolve_expression(file_path, init, resolutions);
                 }
+
+                return None; // The function returns Unit.
+            } else if let Some(class) = file.classes.get(&potential_fqn) {
+                return Some(ResolvedType::Definition(DefinitionResolution {
+                    name: class.name.clone(),
+                    fqn: class.fqn.clone(),
+                }));
             }
 
             let resolved_type_in_scope_context = match file.get_scope_context(scope) {
@@ -407,6 +416,15 @@ impl KotlinExpressionResolver {
             }
 
             current_scope = file.get_parent_scope(scope);
+        }
+
+        // Check the current package before the imports
+        let potential_package_fqn = format!("{}.{}", file.package_name, name);
+        if let Some(definition) = self.definition_nodes.get(&potential_package_fqn) {
+            return Some(ResolvedType::Definition(DefinitionResolution {
+                name: definition.name.clone(),
+                fqn: definition.fqn.clone(),
+            }));
         }
 
         self.resolve_type_from_imports(file_path, name, resolutions)
@@ -487,6 +505,8 @@ impl KotlinExpressionResolver {
             } else if let Some(init) = &function.init {
                 return self.resolve_expression(&file_path, init, &mut Resolutions::default());
             }
+
+            return None; // The function returns Unit.
         }
 
         if let Some(super_class) = &class.super_class {
@@ -819,7 +839,7 @@ impl KotlinExpressionResolver {
                             );
                         }
 
-                        return None;
+                        return None; // The function returns Unit.
                     }
                 } else {
                     // Otherwise, resolve the definition directly.
@@ -873,7 +893,7 @@ impl KotlinExpressionResolver {
                             );
                         }
 
-                        return None;
+                        return None; // The function returns Unit.
                     }
                 } else {
                     // Otherwise, resolve the definition directly.
