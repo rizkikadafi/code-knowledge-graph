@@ -733,21 +733,11 @@ mod tests {
                     node_name: "User".to_string(),
                     node_type: parser_core::ruby::types::RubyFqnPartType::Class,
                     metadata: Default::default(),
-                    range: Range::new(
-                        parser_core::utils::Position { line: 1, column: 0 },
-                        parser_core::utils::Position { line: 1, column: 4 },
-                        (0, 4),
-                    ),
                 },
                 parser_core::ruby::types::RubyFqnPart {
                     node_name: "save".to_string(),
                     node_type: parser_core::ruby::types::RubyFqnPartType::Method,
                     metadata: Default::default(),
-                    range: Range::new(
-                        parser_core::utils::Position { line: 2, column: 0 },
-                        parser_core::utils::Position { line: 2, column: 4 },
-                        (20, 24),
-                    ),
                 },
             ])),
         };
