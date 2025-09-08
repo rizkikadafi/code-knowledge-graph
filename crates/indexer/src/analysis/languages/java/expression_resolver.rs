@@ -18,7 +18,7 @@ use crate::{
     parsing::processor::References,
 };
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 #[derive(Default)]
 pub(crate) struct Resolutions {
@@ -233,7 +233,8 @@ impl ExpressionResolver {
         let file = self.files.get(relative_path)?;
 
         let class = file.classes.get(target.name.as_str())?;
-        self.resolve_method_in_class_hierarchy(class, member, file, resolutions)
+        let mut visited = FxHashSet::default();
+        self.resolve_method_in_class_hierarchy(class, member, file, resolutions, &mut visited)
     }
 
     fn resolve_method_in_class_hierarchy(
@@ -242,7 +243,13 @@ impl ExpressionResolver {
         member: &str,
         file: &JavaFile,
         resolutions: &mut Resolutions,
+        visited: &mut FxHashSet<String>,
     ) -> Option<ResolvedType> {
+        // Prevent infinite recursion by tracking visited classes
+        let class_fqn = parser_core::java::ast::java_fqn_to_string(&class.fqn);
+        if !visited.insert(class_fqn) {
+            return None; // Already visited this class
+        }
         // Look for method in current class
         let method_fqn = format!("{}.{}", java_fqn_to_string(&class.fqn), member);
         if let Some(method) = file.methods.get(&method_fqn) {
@@ -282,6 +289,7 @@ impl ExpressionResolver {
                     member,
                     super_class_definition_file,
                     resolutions,
+                    visited,
                 ) {
                     return Some(result);
                 }
@@ -304,7 +312,8 @@ impl ExpressionResolver {
         let class = file.get_class_at_offset(range.0)?;
 
         // Look for method in current class and its hierarchy
-        self.resolve_method_in_class_hierarchy(class, name, file, resolutions)
+        let mut visited = FxHashSet::default();
+        self.resolve_method_in_class_hierarchy(class, name, file, resolutions, &mut visited)
     }
 
     fn resolve_this_reference(&self, file_path: &str, range: (u64, u64)) -> Option<ResolvedType> {
@@ -359,7 +368,8 @@ impl ExpressionResolver {
         }
 
         let class = file.classes.get(target.name.as_str())?;
-        self.resolve_field_in_class_hierarchy(class, member, file)
+        let mut visited = FxHashSet::default();
+        self.resolve_field_in_class_hierarchy(class, member, file, &mut visited)
     }
 
     fn resolve_field_in_class_hierarchy(
@@ -367,7 +377,13 @@ impl ExpressionResolver {
         class: &JavaClass,
         member: &str,
         file: &JavaFile,
+        visited: &mut FxHashSet<String>,
     ) -> Option<ResolvedType> {
+        // Prevent infinite recursion by tracking visited classes
+        let class_fqn = parser_core::java::ast::java_fqn_to_string(&class.fqn);
+        if !visited.insert(class_fqn) {
+            return None; // Already visited this class
+        }
         // Check in current class first
         let scope = file.get_scope_by_fqn(&class.fqn)?;
         if let Some(binding) = scope.definition_map.unique_definitions.get(member) {
@@ -402,6 +418,7 @@ impl ExpressionResolver {
                     super_class_definition_class,
                     member,
                     super_class_definition_file,
+                    visited,
                 ) {
                     return Some(result);
                 }
