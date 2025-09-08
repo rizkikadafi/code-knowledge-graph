@@ -13,6 +13,7 @@ command_exists() {
 
 # Function to run locally
 run_local() {
+    local skip_gkg_index="$1"
     echo "Running locally..."
     
     # Check if opencode is available in PATH
@@ -69,10 +70,14 @@ run_local() {
         echo "Fixture metadata saved to ./fixtures_metadata.json"
     fi
 
-    # Index the worktrees
-    echo "Indexing worktrees..."
-    LOCAL=1 PYTHONPATH="$PWD" uv run --project pipeline python pipeline/src/gkg.py
-    echo "✓ Worktrees indexed successfully!"
+    # Index the worktrees (unless skipped)
+    if [ "$skip_gkg_index" != "true" ]; then
+        echo "Indexing worktrees..."
+        LOCAL=1 PYTHONPATH="$PWD" uv run --project pipeline python pipeline/src/gkg.py
+        echo "✓ Worktrees indexed successfully!"
+    else
+        echo "⚠ Skipping GKG indexing (--skip-gkg-index flag provided)"
+    fi
 
     # Start the gkg http server in background
     echo "Starting gkg server in debug mode..."
@@ -112,28 +117,43 @@ run_local() {
 }
 
 # Parse command line arguments
-case "${1:-}" in
-    --local)
-        run_local
-        ;;
-    "")
-        # Default behavior - run with Docker
-        echo "Running with Docker..."
-        
-        # TODO: Clone the multi-swe-bench repo
+skip_gkg_index="false"
 
-        # Build the dockerfile (with buildx support) - we might also be able to store it in a registry (and pull it from there)
-        # Build from the knowledge-graph root directory with the Dockerfile in packages/gkg-evals/
-        cd ../../ && docker buildx build --platform linux/amd64 -f packages/gkg-evals/Dockerfile -t gkg-evals . && docker run --rm gkg-evals
+# Process all arguments
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        --local)
+            local_mode="true"
+            shift
+            ;;
+        --skip-gkg-index)
+            skip_gkg_index="true"
+            shift
+            ;;
+        *)
+            echo "Usage: $0 [--local] [--skip-gkg-index]"
+            echo "  --local           Run locally (requires opencode in PATH)"
+            echo "  --skip-gkg-index  Skip the GKG indexing step"
+            echo "  (no args)         Run with Docker (default)"
+            exit 1
+            ;;
+    esac
+done
 
-        # Run the multi-swe-bench script against the dockerfile (might need help with gradle setup here)
+# Run based on mode
+if [ "${local_mode:-false}" = "true" ]; then
+    run_local "$skip_gkg_index"
+else
+    # Default behavior - run with Docker
+    echo "Running with Docker..."
+    
+    # TODO: Clone the multi-swe-bench repo
 
-        # Emit the formatted results to a file (so it can be consumed by ci, etc)
-        ;;
-    *)
-        echo "Usage: $0 [--local]"
-        echo "  --local    Run locally (requires opencode in PATH)"
-        echo "  (no args)  Run with Docker (default)"
-        exit 1
-        ;;
-esac
+    # Build the dockerfile (with buildx support) - we might also be able to store it in a registry (and pull it from there)
+    # Build from the knowledge-graph root directory with the Dockerfile in packages/gkg-evals/
+    cd ../../ && docker buildx build --platform linux/amd64 -f packages/gkg-evals/Dockerfile -t gkg-evals . && docker run --rm gkg-evals
+
+    # Run the multi-swe-bench script against the dockerfile (might need help with gradle setup here)
+
+    # Emit the formatted results to a file (so it can be consumed by ci, etc)
+fi

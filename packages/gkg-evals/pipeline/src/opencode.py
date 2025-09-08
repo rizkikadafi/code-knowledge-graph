@@ -187,8 +187,12 @@ class Opencode:
         logs_stderr = result.stderr
 
         with open("opencode_logs.txt", "w") as f:
+            f.write("stdout:\n")
             f.write(logs_stdout)
+            f.write("\n")
+            f.write("stderr:\n")
             f.write(logs_stderr)
+            f.write("\n")
         
         if result.returncode != 0:
             print(f"WARNING: OpenCode failed with exit code {result.returncode}")
@@ -223,4 +227,7 @@ class Opencode:
         raise ValueError("Session ID not found in stdout")
 
     def metrics(self, session_id: str) -> OpencodeMetrics:
-        pass
+        return OpencodeMetrics(
+            session_id=session_id,
+            metrics={}
+        )
