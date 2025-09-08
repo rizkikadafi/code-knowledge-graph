@@ -14,10 +14,10 @@ use crate::{
             expression_resolver::KotlinExpressionResolver, utils::full_import_path,
         },
         types::{
-            DefinitionImportedSymbolRelationship, DefinitionLocation, DefinitionNode,
-            DefinitionRelationship, DefinitionType, FileDefinitionRelationship,
-            FileImportedSymbolRelationship, FqnType, ImportIdentifier, ImportType,
-            ImportedSymbolLocation, ImportedSymbolNode,
+            DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship,
+            DefinitionType, FileDefinitionRelationship, FileImportedSymbolRelationship, FqnType,
+            ImportIdentifier, ImportType, ImportedSymbolLocation, ImportedSymbolNode,
+            SourceLocation,
         },
     },
     parsing::processor::{FileProcessingResult, References},
@@ -173,6 +173,7 @@ impl KotlinAnalyzer {
                     from_location: parent_def.location.clone(),
                     to_location: child_def.location.clone(),
                     relationship_type,
+                    source_location: None,
                 });
             }
         }
@@ -310,8 +311,8 @@ impl KotlinAnalyzer {
         &self,
         definition: &KotlinDefinitionInfo,
         file_path: &str,
-    ) -> Result<Option<(DefinitionLocation, KotlinFqn)>, String> {
-        let location = DefinitionLocation {
+    ) -> Result<Option<(SourceLocation, KotlinFqn)>, String> {
+        let location = SourceLocation {
             file_path: file_path.to_string(),
             start_byte: definition.range.byte_offset.0 as i64,
             end_byte: definition.range.byte_offset.1 as i64,
