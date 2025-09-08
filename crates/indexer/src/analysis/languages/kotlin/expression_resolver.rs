@@ -1,0 +1,1039 @@
+use database::graph::RelationshipType;
+use parser_core::{
+    Range,
+    kotlin::{
+        ast::kotlin_fqn_to_string,
+        types::{
+            KotlinDefinitionInfo, KotlinDefinitionType, KotlinExpression, KotlinExpressionInfo,
+            KotlinImportType,
+        },
+    },
+};
+use rustc_hash::{FxHashMap, FxHashSet};
+use std::collections::VecDeque;
+
+use crate::{
+    analysis::{
+        languages::kotlin::{
+            kotlin_file::{KotlinBinding, KotlinFile},
+            types::{KotlinScopeTree, ScopeContext},
+            utils::{full_import_path, get_binary_operator_function, get_unary_operator_function},
+        },
+        types::{
+            DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship,
+            DefinitionType, ImportType, ImportedSymbolLocation, ImportedSymbolNode, SourceLocation,
+        },
+    },
+    parsing::processor::References,
+};
+
+#[derive(Default)]
+pub(crate) struct Resolutions {
+    definition_resolutions: Vec<DefinitionResolution>,
+    import_resolutions: Vec<ImportResolution>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum ResolvedType {
+    Definition(DefinitionResolution),
+    Import(ImportResolution),
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct DefinitionResolution {
+    pub name: String,
+    pub fqn: String,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct ImportResolution {
+    pub location: ImportedSymbolLocation,
+}
+
+#[derive(Default)]
+pub(crate) struct KotlinExpressionResolver {
+    /// Relative file path -> file
+    files: FxHashMap<String, KotlinFile>,
+    /// FQN -> DefinitionNode
+    definition_nodes: FxHashMap<String, DefinitionNode>,
+}
+
+impl KotlinExpressionResolver {
+    pub fn resolve_expressions(
+        &self,
+        file_path: &str,
+        references: &References,
+        definition_relationships: &mut Vec<DefinitionRelationship>,
+        definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
+    ) {
+        if let Some(iterator) = references.iter_kotlin() {
+            for reference in iterator {
+                let range = (
+                    reference.range.byte_offset.0 as u64,
+                    reference.range.byte_offset.1 as u64,
+                );
+                let expression = reference.metadata.clone();
+
+                let scope = reference.scope.clone();
+                if scope.is_none() {
+                    continue;
+                }
+
+                let from_definition = match self
+                    .definition_nodes
+                    .get(&kotlin_fqn_to_string(&scope.unwrap()))
+                {
+                    Some(definition) => definition,
+                    None => continue,
+                };
+
+                if let Some(expression) = expression {
+                    let mut resolutions = Resolutions::default();
+                    self.resolve_expression(file_path, &expression, &mut resolutions);
+
+                    for resolved_definition in resolutions.definition_resolutions {
+                        let to_definition = self.definition_nodes.get(&resolved_definition.fqn);
+
+                        if let Some(to_definition) = to_definition {
+                            definition_relationships.push(DefinitionRelationship {
+                                from_file_path: file_path.to_string(),
+                                to_file_path: to_definition.location.file_path.clone(),
+                                from_definition_fqn: from_definition.fqn.clone(),
+                                to_definition_fqn: to_definition.fqn.clone(),
+                                from_location: from_definition.location.clone(),
+                                to_location: to_definition.location.clone(),
+                                relationship_type: RelationshipType::Calls,
+                                source_location: Some(SourceLocation {
+                                    file_path: file_path.to_string(),
+                                    start_byte: reference.range.byte_offset.0 as i64,
+                                    end_byte: reference.range.byte_offset.1 as i64,
+                                    start_line: reference.range.start.line as i32,
+                                    end_line: reference.range.end.line as i32,
+                                    start_col: reference.range.start.column as i32,
+                                    end_col: reference.range.end.column as i32,
+                                }),
+                            });
+                        }
+                    }
+
+                    for resolved_import in resolutions.import_resolutions {
+                        definition_imported_symbol_relationships.push(
+                            DefinitionImportedSymbolRelationship {
+                                file_path: file_path.to_string(),
+                                definition_fqn: from_definition.fqn.clone(),
+                                imported_symbol_location: resolved_import.location.clone(),
+                                relationship_type: RelationshipType::Calls,
+                                definition_location: from_definition.location.clone(),
+                            },
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn resolve_expression(
+        &self,
+        file_path: &str,
+        expression: &KotlinExpressionInfo,
+        resolutions: &mut Resolutions,
+    ) -> Option<ResolvedType> {
+        match &expression.expression {
+            KotlinExpression::Identifier { name } => {
+                self.resolve_identifier_expression(file_path, expression.range, name, resolutions)
+            }
+            KotlinExpression::Call { name } => {
+                self.resolve_call_expression(file_path, expression.range, name, resolutions)
+            }
+            KotlinExpression::FieldAccess { target, member } => {
+                let target = self.resolve_expression(file_path, target, resolutions);
+
+                if let Some(ResolvedType::Definition(target)) = target {
+                    return self.resolve_member_type_in_class(&target.fqn, member);
+                } else if let Some(ResolvedType::Import(import)) = target {
+                    resolutions.import_resolutions.push(import);
+                }
+
+                None
+            }
+            KotlinExpression::MemberFunctionCall { target, member } => {
+                let target = self.resolve_expression(file_path, target, resolutions);
+
+                if let Some(ResolvedType::Definition(target)) = target {
+                    return self.resolve_function_type_in_class(&target.fqn, member, resolutions);
+                } else if let Some(ResolvedType::Import(import)) = target {
+                    resolutions.import_resolutions.push(import);
+                }
+
+                None
+            }
+            KotlinExpression::MethodReference { target, member } => {
+                let target = match target {
+                    Some(target) => self.resolve_expression(file_path, target, resolutions),
+                    None => self.resolve_this_expression(file_path, expression.range, None),
+                };
+
+                if let Some(ResolvedType::Definition(target)) = target {
+                    return self.resolve_function_type_in_class(&target.fqn, member, resolutions);
+                } else if let Some(ResolvedType::Import(import)) = target {
+                    resolutions.import_resolutions.push(import);
+                }
+
+                None
+            }
+            KotlinExpression::Annotation { name } => {
+                if let Some(resolution) = self.resolve_type_reference(name, file_path) {
+                    match resolution {
+                        ResolvedType::Definition(definition) => {
+                            resolutions.definition_resolutions.push(definition.clone());
+                            return Some(ResolvedType::Definition(definition));
+                        }
+                        ResolvedType::Import(import) => {
+                            resolutions.import_resolutions.push(import);
+                            return None;
+                        }
+                    }
+                }
+
+                None
+            }
+            KotlinExpression::Index { target } => {
+                let target = self.resolve_expression(file_path, target, resolutions);
+
+                if let Some(ResolvedType::Definition(target)) = target {
+                    return self.resolve_function_type_in_class(&target.fqn, "get", resolutions);
+                } else if let Some(ResolvedType::Import(import)) = target {
+                    resolutions.import_resolutions.push(import);
+                }
+
+                None
+            }
+            KotlinExpression::This { label } => {
+                self.resolve_this_expression(file_path, expression.range, label.clone())
+            }
+            KotlinExpression::Super => self.resolve_super_expression(file_path, expression.range),
+            KotlinExpression::If { bodies } => {
+                let mut resolved_types = Vec::new();
+                for body in bodies {
+                    let body_type = self.resolve_expression(file_path, body, resolutions);
+                    if let Some(ResolvedType::Definition(body_type)) = body_type {
+                        resolved_types.push(body_type);
+                    }
+                }
+
+                self.resolve_common_ancestor_type(resolved_types)
+            }
+            KotlinExpression::Elvis { left, right } => {
+                let mut resolved_types = Vec::new();
+                if let Some(ResolvedType::Definition(left_type)) =
+                    self.resolve_expression(file_path, left, resolutions)
+                {
+                    resolved_types.push(left_type);
+                }
+                if let Some(right) = right
+                    && let Some(ResolvedType::Definition(right_type)) =
+                        self.resolve_expression(file_path, right, resolutions)
+                {
+                    resolved_types.push(right_type);
+                }
+
+                self.resolve_common_ancestor_type(resolved_types)
+            }
+            KotlinExpression::When { entries } => {
+                let mut resolved_types = Vec::new();
+                for entry in entries {
+                    let entry_type = self.resolve_expression(file_path, entry, resolutions);
+                    if let Some(ResolvedType::Definition(entry_type)) = entry_type {
+                        resolved_types.push(entry_type);
+                    }
+                }
+
+                self.resolve_common_ancestor_type(resolved_types)
+            }
+            KotlinExpression::Try {
+                body,
+                catch_clauses,
+            } => {
+                let mut resolved_types = Vec::new();
+                if let Some(body) = body
+                    && let Some(ResolvedType::Definition(body_type)) =
+                        self.resolve_expression(file_path, body, resolutions)
+                {
+                    resolved_types.push(body_type);
+                }
+
+                for catch_clause in catch_clauses {
+                    if let Some(ResolvedType::Definition(catch_clause_type)) =
+                        self.resolve_expression(file_path, catch_clause, resolutions)
+                    {
+                        resolved_types.push(catch_clause_type);
+                    }
+                }
+
+                self.resolve_common_ancestor_type(resolved_types)
+            }
+            KotlinExpression::Lambda { expression } => {
+                self.resolve_expression(file_path, expression, resolutions)
+            }
+            KotlinExpression::Parenthesized { expression } => {
+                self.resolve_expression(file_path, expression, resolutions)
+            }
+            KotlinExpression::Unary { operator, target } => {
+                let target = self.resolve_expression(file_path, target, resolutions);
+
+                if let Some(ResolvedType::Definition(target)) = target
+                    && let Some(member) = get_unary_operator_function(operator)
+                {
+                    return self.resolve_function_type_in_class(&target.fqn, &member, resolutions);
+                }
+
+                None
+            }
+            KotlinExpression::Binary {
+                left,
+                operator,
+                right,
+            } => {
+                let left = self.resolve_expression(file_path, left, resolutions);
+                self.resolve_expression(file_path, right, resolutions);
+
+                if let Some(member) = get_binary_operator_function(operator)
+                    && let Some(ResolvedType::Definition(target)) = left
+                {
+                    return self.resolve_function_type_in_class(&target.fqn, &member, resolutions);
+                }
+
+                None
+            }
+            KotlinExpression::Literal => None,
+        }
+    }
+
+    fn resolve_this_expression(
+        &self,
+        file_path: &str,
+        range: Range,
+        label: Option<String>,
+    ) -> Option<ResolvedType> {
+        let file = self.files.get(file_path)?;
+        let label = label.unwrap_or("".to_string());
+
+        let mut current_scope = file.get_scope_at_offset(range.byte_offset.0);
+        while let Some(scope) = current_scope {
+            if let Some(function) = file.functions.get(&scope.fqn) {
+                // We found an extension function but "this" refers to something else
+                if label != function.name {
+                    continue;
+                }
+
+                if let Some(receiver_type) = &function.receiver_type {
+                    return self.resolve_type_reference(receiver_type, file_path);
+                }
+            } else if let Some(class) = file.classes.get(&scope.fqn) {
+                if label != class.name {
+                    continue;
+                }
+
+                return Some(ResolvedType::Definition(DefinitionResolution {
+                    name: class.name.clone(),
+                    fqn: class.fqn.clone(),
+                }));
+            }
+
+            current_scope = file.get_parent_scope(scope);
+        }
+
+        None
+    }
+
+    fn resolve_super_expression(&self, file_path: &str, range: Range) -> Option<ResolvedType> {
+        let file = self.files.get(file_path)?;
+
+        let mut current_scope = file.get_scope_at_offset(range.byte_offset.0);
+        while let Some(scope) = current_scope {
+            if let Some(class) = file.classes.get(&scope.fqn)
+                && let Some(super_class) = &class.super_class
+            {
+                return self.resolve_type_reference(super_class, file_path);
+            }
+
+            current_scope = file.get_parent_scope(scope);
+        }
+
+        None
+    }
+
+    fn resolve_call_expression(
+        &self,
+        file_path: &str,
+        range: Range,
+        name: &str,
+        resolutions: &mut Resolutions,
+    ) -> Option<ResolvedType> {
+        let file = self.files.get(file_path)?;
+
+        let mut current_scope = file.get_scope_at_offset(range.byte_offset.0);
+        while let Some(scope) = current_scope {
+            let potential_fqn = format!("{}.{}", scope.fqn, name);
+            if let Some(function) = file.functions.get(&potential_fqn) {
+                resolutions
+                    .definition_resolutions
+                    .push(DefinitionResolution {
+                        name: function.name.clone(),
+                        fqn: potential_fqn,
+                    });
+
+                if let Some(return_type) = &function.return_type {
+                    return self.resolve_type_reference(return_type, file_path);
+                } else if let Some(init) = &function.init {
+                    return self.resolve_expression(file_path, init, resolutions);
+                }
+            }
+
+            let resolved_type_in_scope_context = match file.get_scope_context(scope) {
+                ScopeContext::ExtensionFunction(receiver_type) => self
+                    .resolve_function_type_in_super_type(
+                        receiver_type.as_str(),
+                        name,
+                        file,
+                        resolutions,
+                    ),
+                ScopeContext::Class => {
+                    self.resolve_function_type_in_class_hierarchy(scope, name, file, resolutions)
+                }
+                _ => None,
+            };
+
+            if resolved_type_in_scope_context.is_some() {
+                return resolved_type_in_scope_context;
+            }
+
+            current_scope = file.get_parent_scope(scope);
+        }
+
+        self.resolve_type_from_imports(file_path, name, resolutions)
+    }
+
+    fn resolve_function_type_in_class_hierarchy(
+        &self,
+        scope: &KotlinScopeTree,
+        name: &str,
+        file: &KotlinFile,
+        resolutions: &mut Resolutions,
+    ) -> Option<ResolvedType> {
+        let class = file.classes.get(&scope.fqn)?;
+        if let Some(companion_name) = &class.companion {
+            let companion_fqn = format!("{}.{}", scope.fqn, companion_name);
+            if file.classes.contains_key(&companion_fqn) {
+                return self.resolve_function_type_in_class(&companion_fqn, name, resolutions);
+            }
+
+            if let Some(super_class) = &class.super_class {
+                return self.resolve_function_type_in_super_type(
+                    super_class,
+                    name,
+                    file,
+                    resolutions,
+                );
+            }
+
+            for interface in &class.super_interfaces {
+                if let Some(resolved) =
+                    self.resolve_function_type_in_super_type(interface, name, file, resolutions)
+                {
+                    return Some(resolved);
+                }
+            }
+        }
+
+        None
+    }
+
+    fn resolve_function_type_in_super_type(
+        &self,
+        super_type: &str,
+        name: &str,
+        file: &KotlinFile,
+        resolutions: &mut Resolutions,
+    ) -> Option<ResolvedType> {
+        if let Some(resolved_type) = self.resolve_type_reference(super_type, &file.file_path)
+            && let ResolvedType::Definition(definition) = resolved_type
+        {
+            return self.resolve_function_type_in_class(&definition.fqn, name, resolutions);
+        }
+
+        None
+    }
+
+    fn resolve_function_type_in_class(
+        &self,
+        class_fqn: &str,
+        name: &str,
+        resolutions: &mut Resolutions,
+    ) -> Option<ResolvedType> {
+        let file_path = self.definition_nodes.get(class_fqn)?.file_path().clone();
+        let file = self.files.get(&file_path)?;
+        let class = file.classes.get(class_fqn)?;
+
+        let potential_function_fqn = format!("{}.{}", class_fqn, name);
+        if let Some(function) = file.functions.get(&potential_function_fqn) {
+            resolutions
+                .definition_resolutions
+                .push(DefinitionResolution {
+                    name: function.name.clone(),
+                    fqn: potential_function_fqn,
+                });
+
+            if let Some(return_type) = &function.return_type {
+                return self.resolve_type_reference(return_type, &file_path);
+            } else if let Some(init) = &function.init {
+                return self.resolve_expression(&file_path, init, &mut Resolutions::default());
+            }
+        }
+
+        if let Some(super_class) = &class.super_class {
+            return self.resolve_function_type_in_super_type(super_class, name, file, resolutions);
+        }
+
+        for interface in &class.super_interfaces {
+            if let Some(resolved) =
+                self.resolve_function_type_in_super_type(interface, name, file, resolutions)
+            {
+                return Some(resolved);
+            }
+        }
+
+        None
+    }
+
+    fn resolve_identifier_expression(
+        &self,
+        file_path: &str,
+        range: Range,
+        name: &str,
+        resolutions: &mut Resolutions,
+    ) -> Option<ResolvedType> {
+        if let Some(resolved) =
+            self.resolve_binding_type_from_scope_hierarchy(file_path, range, name)
+        {
+            return Some(resolved);
+        }
+
+        self.resolve_type_from_imports(file_path, name, resolutions)
+    }
+
+    fn resolve_binding_type_from_scope_hierarchy(
+        &self,
+        file_path: &str,
+        range: Range,
+        name: &str,
+    ) -> Option<ResolvedType> {
+        let file = self.files.get(file_path)?;
+
+        let mut current_scope = file.get_scope_at_offset(range.byte_offset.0);
+        while let Some(scope) = current_scope {
+            // Check local bindings first
+            if let Some(binding) = scope.definition_map.unique_definitions.get(name) {
+                return self.resolve_binding_type(binding, file);
+            }
+
+            // Then check duplicated definitions with range matching
+            if let Some(bindings) = scope.definition_map.duplicated_definitions.get(name) {
+                for binding in bindings {
+                    if binding.range.0 <= range.byte_offset.0
+                        && binding.range.1 >= range.byte_offset.1
+                    {
+                        return self.resolve_binding_type(binding, file);
+                    }
+                }
+            }
+
+            // Lookup the type in the scope context
+            let resolved_type_in_scope_context = match file.get_scope_context(scope) {
+                ScopeContext::ExtensionFunction(receiver_type) => {
+                    self.resolve_member_type_in_super_type(receiver_type.as_str(), name, file)
+                }
+                ScopeContext::Class => {
+                    self.resolve_member_type_in_class_hierarchy(scope, name, file)
+                }
+                _ => None,
+            };
+
+            // Then check context-specific resolution
+            if let Some(resolved) = resolved_type_in_scope_context {
+                return Some(resolved);
+            }
+
+            // Move up scope hierarchy
+            current_scope = file.get_parent_scope(scope);
+        }
+
+        None
+    }
+
+    fn resolve_member_type_in_class_hierarchy(
+        &self,
+        scope: &KotlinScopeTree,
+        name: &str,
+        file: &KotlinFile,
+    ) -> Option<ResolvedType> {
+        if let Some(class) = file.classes.get(&scope.fqn) {
+            // Check the companion object first
+            if let Some(companion_name) = &class.companion {
+                let companion_fqn = format!("{}.{}", scope.fqn, companion_name);
+                if let Some(companion) = file.classes.get(&companion_fqn) {
+                    // Check containing class members
+                    if let Some(resolved) = self.resolve_member_type_in_class(&companion_fqn, name)
+                    {
+                        return Some(resolved);
+                    }
+
+                    // Check containing class inheritance
+                    if let Some(super_class) = &companion.super_class
+                        && let Some(resolved) =
+                            self.resolve_member_type_in_super_type(super_class, name, file)
+                    {
+                        return Some(resolved);
+                    }
+
+                    for interface in &companion.super_interfaces {
+                        if let Some(resolved) =
+                            self.resolve_member_type_in_super_type(interface, name, file)
+                        {
+                            return Some(resolved);
+                        }
+                    }
+                }
+            }
+
+            // Check super class first
+            if let Some(super_class) = &class.super_class
+                && let Some(resolved) =
+                    self.resolve_member_type_in_super_type(super_class, name, file)
+            {
+                return Some(resolved);
+            }
+
+            // Then check super interfaces
+            for interface in &class.super_interfaces {
+                if let Some(resolved) =
+                    self.resolve_member_type_in_super_type(interface, name, file)
+                {
+                    return Some(resolved);
+                }
+            }
+        }
+
+        None
+    }
+
+    fn resolve_member_type_in_super_type(
+        &self,
+        super_type: &str,
+        name: &str,
+        file: &KotlinFile,
+    ) -> Option<ResolvedType> {
+        if let Some(resolved_type) = self.resolve_type_reference(super_type, &file.file_path)
+            && let ResolvedType::Definition(definition) = resolved_type
+        {
+            return self.resolve_member_type_in_class(&definition.fqn, name);
+        }
+
+        None
+    }
+
+    fn resolve_member_type_in_class(&self, type_fqn: &str, name: &str) -> Option<ResolvedType> {
+        // Find the file containing this type
+        let target_file_path = self.definition_nodes.get(type_fqn)?.file_path().clone();
+        let target_file = self.files.get(&target_file_path)?;
+
+        // Look for the member in the type's scope
+        if let Some(scope) = target_file.scopes.get(type_fqn) {
+            // Check unique definitions
+            if let Some(binding) = scope.definition_map.unique_definitions.get(name) {
+                return self.resolve_binding_type(binding, target_file);
+            }
+
+            // Not there, let's check the super types
+            if let Some(class) = target_file.classes.get(type_fqn) {
+                if let Some(super_class) = &class.super_class
+                    && let Some(resolved) =
+                        self.resolve_member_type_in_super_type(super_class, name, target_file)
+                {
+                    return Some(resolved);
+                }
+
+                for interface in &class.super_interfaces {
+                    if let Some(resolved) =
+                        self.resolve_member_type_in_super_type(interface, name, target_file)
+                    {
+                        return Some(resolved);
+                    }
+                }
+            }
+        }
+
+        None
+    }
+
+    // FIXME: Handle fully qualified type names and class names
+    fn resolve_type_reference(&self, type_name: &str, file_path: &str) -> Option<ResolvedType> {
+        let file = self.files.get(file_path)?;
+
+        // Check if it's a simple class name in the same package
+        let potential_fqn = format!("{}.{}", file.package_name, type_name);
+        if let Some(definition) = self.definition_nodes.get(&potential_fqn) {
+            return Some(ResolvedType::Definition(DefinitionResolution {
+                name: definition.name.clone(),
+                fqn: definition.fqn.clone(),
+            }));
+        }
+
+        // Check imported symbols
+        if let Some(import_path) = file.imported_symbols.get(type_name)
+            && let Some(definition) = self.definition_nodes.get(import_path)
+        {
+            return Some(ResolvedType::Definition(DefinitionResolution {
+                name: definition.name.clone(),
+                fqn: definition.fqn.clone(),
+            }));
+        }
+
+        // Check wildcard imports
+        for wildcard_import in &file.wildcard_imports {
+            let full_import_path = format!("{}.{}", wildcard_import, type_name);
+            if let Some(definition) = self.definition_nodes.get(&full_import_path) {
+                return Some(ResolvedType::Definition(DefinitionResolution {
+                    name: definition.name.clone(),
+                    fqn: definition.fqn.clone(),
+                }));
+            }
+        }
+
+        None
+    }
+
+    fn resolve_fully_qualified_type(&self, type_name: &str) -> Option<ResolvedType> {
+        None
+    }
+
+    fn resolved_class_name(&self, type_name: &str, file_path: &str) -> Option<ResolvedType> {
+        None
+    }
+
+    pub fn resolve_binding_type(
+        &self,
+        binding: &KotlinBinding,
+        file: &KotlinFile,
+    ) -> Option<ResolvedType> {
+        if let Some(binding_type) = &binding.binding_type {
+            let type_fqn = format!("{}.{}", file.package_name, binding_type);
+            if let Some(definition) = self.definition_nodes.get(&type_fqn) {
+                return Some(ResolvedType::Definition(DefinitionResolution {
+                    name: definition.name.clone(),
+                    fqn: definition.fqn.clone(),
+                }));
+            } else if let Some(binding_type_import_path) = file.imported_symbols.get(binding_type) {
+                if let Some(definition) = self.definition_nodes.get(binding_type_import_path) {
+                    return Some(ResolvedType::Definition(DefinitionResolution {
+                        name: definition.name.clone(),
+                        fqn: definition.fqn.clone(),
+                    }));
+                }
+            } else {
+                for wildcard_import in file.wildcard_imports.iter() {
+                    let full_import_path = format!("{}.{}", wildcard_import, binding_type);
+
+                    if let Some(definition) = self.definition_nodes.get(&full_import_path) {
+                        return Some(ResolvedType::Definition(DefinitionResolution {
+                            name: definition.name.clone(),
+                            fqn: definition.fqn.clone(),
+                        }));
+                    }
+                }
+            }
+        } else if let Some(init) = &binding.init {
+            return self.resolve_expression(&file.file_path, init, &mut Resolutions::default());
+        }
+
+        None
+    }
+
+    fn resolve_type_from_imports(
+        &self,
+        file_path: &str,
+        name: &str,
+        resolutions: &mut Resolutions,
+    ) -> Option<ResolvedType> {
+        let file = self.files.get(file_path)?;
+
+        // First look at the imported symbols
+        if let Some(import_path) = file.imported_symbols.get(name) {
+            if let Some(definition) = self.definition_nodes.get(import_path) {
+                // If the definition is a property, resolve the type of the property.
+                if matches!(
+                    definition.definition_type,
+                    DefinitionType::Kotlin(KotlinDefinitionType::Property)
+                ) {
+                    if let Some(binding) = file.constants.get(import_path) {
+                        return self.resolve_binding_type(binding, file);
+                    }
+                } else if matches!(
+                    definition.definition_type,
+                    DefinitionType::Kotlin(KotlinDefinitionType::Function)
+                ) {
+                    if let Some(function) = file.functions.get(import_path) {
+                        resolutions
+                            .definition_resolutions
+                            .push(DefinitionResolution {
+                                name: function.name.clone(),
+                                fqn: function.fqn.clone(),
+                            });
+
+                        if let Some(return_type) = &function.return_type {
+                            return self.resolve_type_reference(return_type, file_path);
+                        } else if let Some(init) = &function.init {
+                            return self.resolve_expression(
+                                file_path,
+                                init,
+                                &mut Resolutions::default(),
+                            );
+                        }
+
+                        return None;
+                    }
+                } else {
+                    // Otherwise, resolve the definition directly.
+                    return Some(ResolvedType::Definition(DefinitionResolution {
+                        name: definition.name.clone(),
+                        fqn: definition.fqn.clone(),
+                    }));
+                }
+            } else if let Some(imported_symbol) = file.import_nodes.get(import_path) {
+                resolutions.import_resolutions.push(ImportResolution {
+                    location: imported_symbol.location.clone(),
+                });
+
+                return Some(ResolvedType::Import(ImportResolution {
+                    location: imported_symbol.location.clone(),
+                }));
+            }
+        }
+
+        // Then look at the wildcard imports
+        for wildcard_import in file.wildcard_imports.iter() {
+            let full_import_path = format!("{}.{}", wildcard_import, name);
+            if let Some(definition) = self.definition_nodes.get(&full_import_path) {
+                // If the definition is a property, resolve the type of the property.
+                if matches!(
+                    definition.definition_type,
+                    DefinitionType::Kotlin(KotlinDefinitionType::Property)
+                ) {
+                    if let Some(binding) = file.constants.get(&full_import_path) {
+                        return self.resolve_binding_type(binding, file);
+                    }
+                } else if matches!(
+                    definition.definition_type,
+                    DefinitionType::Kotlin(KotlinDefinitionType::Function)
+                ) {
+                    if let Some(function) = file.functions.get(&full_import_path) {
+                        resolutions
+                            .definition_resolutions
+                            .push(DefinitionResolution {
+                                name: function.name.clone(),
+                                fqn: function.fqn.clone(),
+                            });
+
+                        if let Some(return_type) = &function.return_type {
+                            return self.resolve_type_reference(return_type, file_path);
+                        } else if let Some(init) = &function.init {
+                            return self.resolve_expression(
+                                file_path,
+                                init,
+                                &mut Resolutions::default(),
+                            );
+                        }
+
+                        return None;
+                    }
+                } else {
+                    // Otherwise, resolve the definition directly.
+                    return Some(ResolvedType::Definition(DefinitionResolution {
+                        name: definition.name.clone(),
+                        fqn: definition.fqn.clone(),
+                    }));
+                }
+            }
+        }
+
+        None
+    }
+
+    fn resolve_common_ancestor_type(
+        &self,
+        types: Vec<DefinitionResolution>,
+    ) -> Option<ResolvedType> {
+        if types.is_empty() {
+            return None;
+        }
+
+        if types.len() == 1 {
+            let only = types.first().unwrap().clone();
+            return Some(ResolvedType::Definition(only));
+        }
+
+        let first = &types[0];
+        let first_chain = self.collect_ancestors_in_order(&first.fqn);
+
+        // Build ancestor sets for the remaining types for quick membership tests
+        let mut other_sets: Vec<FxHashSet<String>> = Vec::new();
+        for t in types.iter().skip(1) {
+            let set: FxHashSet<String> = self
+                .collect_ancestors_in_order(&t.fqn)
+                .into_iter()
+                .collect();
+            other_sets.push(set);
+        }
+
+        for candidate_fqn in first_chain {
+            if other_sets.iter().all(|set| set.contains(&candidate_fqn))
+                && let Some(def_node) = self.definition_nodes.get(&candidate_fqn)
+            {
+                return Some(ResolvedType::Definition(DefinitionResolution {
+                    name: def_node.name.clone(),
+                    fqn: def_node.fqn.clone(),
+                }));
+            }
+        }
+
+        None
+    }
+
+    fn collect_ancestors_in_order(&self, start_fqn: &str) -> Vec<String> {
+        let mut order: Vec<String> = Vec::new();
+        let mut visited: FxHashSet<String> = FxHashSet::default();
+        let mut queue: VecDeque<String> = VecDeque::new();
+        queue.push_back(start_fqn.to_string());
+
+        while let Some(current_fqn) = queue.pop_front() {
+            if !visited.insert(current_fqn.clone()) {
+                continue;
+            }
+
+            order.push(current_fqn.clone());
+
+            // Lookup class info to traverse its super types
+            let def_node = match self.definition_nodes.get(&current_fqn) {
+                Some(node) => node,
+                None => continue,
+            };
+
+            let file_path = def_node.file_path();
+            let file = match self.files.get(&file_path) {
+                Some(f) => f,
+                None => continue,
+            };
+
+            let class = match file.classes.get(&current_fqn) {
+                Some(c) => c,
+                None => continue,
+            };
+
+            // Enqueue superclass first (if any), then interfaces
+            if let Some(super_class_name) = &class.super_class
+                && let Some(ResolvedType::Definition(res)) =
+                    self.resolve_type_reference(super_class_name, &file_path)
+                && !visited.contains(&res.fqn)
+            {
+                queue.push_back(res.fqn.clone());
+            }
+
+            for interface_name in &class.super_interfaces {
+                if let Some(ResolvedType::Definition(res)) =
+                    self.resolve_type_reference(interface_name, &file_path)
+                    && !visited.contains(&res.fqn)
+                {
+                    queue.push_back(res.fqn.clone());
+                }
+            }
+        }
+
+        order
+    }
+
+    pub fn add_file(&mut self, package_name: String, file_path: String) {
+        if !self.files.contains_key(&file_path) {
+            self.files.insert(
+                file_path.clone(),
+                KotlinFile::new(package_name.clone(), file_path.clone()),
+            );
+        } else {
+            self.files.get_mut(&file_path).unwrap().package_name = package_name.clone();
+        }
+    }
+
+    pub fn add_definition(
+        &mut self,
+        file_path: String,
+        definition: KotlinDefinitionInfo,
+        definition_node: DefinitionNode,
+    ) {
+        if !self.files.contains_key(&file_path) {
+            self.files.insert(
+                file_path.clone(),
+                KotlinFile::new_in_unknown_package(file_path.clone()),
+            );
+        }
+
+        let fqn = kotlin_fqn_to_string(&definition.fqn);
+        match definition.definition_type {
+            KotlinDefinitionType::Class
+            | KotlinDefinitionType::ValueClass
+            | KotlinDefinitionType::AnnotationClass
+            | KotlinDefinitionType::DataClass
+            | KotlinDefinitionType::Enum
+            | KotlinDefinitionType::EnumEntry
+            | KotlinDefinitionType::Interface
+            | KotlinDefinitionType::Object
+            | KotlinDefinitionType::CompanionObject
+            | KotlinDefinitionType::Constructor
+            | KotlinDefinitionType::Function
+            | KotlinDefinitionType::Property
+            | KotlinDefinitionType::Lambda => {
+                self.definition_nodes.insert(fqn.clone(), definition_node);
+            }
+            _ => {}
+        }
+
+        self.files
+            .get_mut(&file_path)
+            .unwrap()
+            .index_definition(&definition);
+    }
+
+    pub fn add_import(&mut self, file_path: String, imported_symbol: &ImportedSymbolNode) {
+        if !self.files.contains_key(&file_path) {
+            self.files.insert(
+                file_path.clone(),
+                KotlinFile::new_in_unknown_package(file_path.clone()),
+            );
+        }
+
+        let file = self.files.get_mut(&file_path).unwrap();
+
+        if matches!(
+            imported_symbol.import_type,
+            ImportType::Kotlin(KotlinImportType::WildcardImport)
+        ) {
+            file.wildcard_imports
+                .insert(imported_symbol.import_path.clone());
+            file.import_nodes
+                .insert(imported_symbol.import_path.clone(), imported_symbol.clone());
+        } else {
+            let (name, import_path) = full_import_path(imported_symbol);
+            file.imported_symbols.insert(name, import_path.clone());
+            file.import_nodes
+                .insert(import_path, imported_symbol.clone());
+        }
+    }
+}
