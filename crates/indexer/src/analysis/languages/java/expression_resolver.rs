@@ -12,7 +12,7 @@ use crate::{
         },
         types::{
             DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship,
-            DefinitionType, ImportType, ImportedSymbolNode,
+            DefinitionType, ImportType, ImportedSymbolNode, SourceLocation,
         },
     },
     parsing::processor::References,
@@ -45,8 +45,6 @@ pub(crate) struct ExpressionResolver {
     declaration_files: FxHashMap<String, String>,
     /// FQN -> definition_node
     definition_nodes: FxHashMap<String, DefinitionNode>,
-    /// Full import path -> imported symbol node
-    import_nodes: FxHashMap<String, ImportedSymbolNode>,
     /// Package name -> (class name -> file_path). This index works because all top-level classes are declared in the same file.
     package_class_index: FxHashMap<String, FxHashMap<String, String>>,
 }
@@ -63,7 +61,6 @@ impl ExpressionResolver {
             files: FxHashMap::default(),
             declaration_files: FxHashMap::default(),
             definition_nodes: FxHashMap::default(),
-            import_nodes: FxHashMap::default(),
             package_class_index: FxHashMap::default(),
         }
     }
@@ -112,6 +109,15 @@ impl ExpressionResolver {
                                 from_location: from_definition.location.clone(),
                                 to_location: to_definition.location.clone(),
                                 relationship_type: RelationshipType::Calls,
+                                source_location: Some(SourceLocation {
+                                    file_path: file_path.to_string(),
+                                    start_byte: reference.range.byte_offset.0 as i64,
+                                    end_byte: reference.range.byte_offset.1 as i64,
+                                    start_line: reference.range.start.line as i32,
+                                    end_line: reference.range.end.line as i32,
+                                    start_col: reference.range.start.column as i32,
+                                    end_col: reference.range.end.column as i32,
+                                }),
                             });
                         }
                     }
@@ -121,7 +127,7 @@ impl ExpressionResolver {
                             DefinitionImportedSymbolRelationship {
                                 file_path: file_path.to_string(),
                                 definition_fqn: from_definition.fqn.clone(),
-                                imported_symbol: resolved_import,
+                                imported_symbol_location: resolved_import.location.clone(),
                                 relationship_type: RelationshipType::Calls,
                                 definition_location: from_definition.location.clone(),
                             },
@@ -463,7 +469,7 @@ impl ExpressionResolver {
                     }));
                 }
             } else {
-                if let Some(imported_symbol_node) = self.import_nodes.get(import_path) {
+                if let Some(imported_symbol_node) = file.import_nodes.get(import_path) {
                     return Some(ResolvedType::Import(imported_symbol_node.clone()));
                 }
 
@@ -654,7 +660,7 @@ impl ExpressionResolver {
                 {
                     parent_symbol_file = Some(file);
                 } else {
-                    if let Some(imported_symbol_node) = self.import_nodes.get(import_path) {
+                    if let Some(imported_symbol_node) = file.import_nodes.get(import_path) {
                         return Some(ResolvedType::Import(imported_symbol_node.clone()));
                     }
 
@@ -789,12 +795,12 @@ impl ExpressionResolver {
         ) {
             file.wildcard_imports
                 .insert(imported_symbol.import_path.clone());
-            self.import_nodes
+            file.import_nodes
                 .insert(imported_symbol.import_path.clone(), imported_symbol.clone());
         } else {
             let (name, import_path) = full_import_path(imported_symbol);
             file.imported_symbols.insert(name, import_path.clone());
-            self.import_nodes
+            file.import_nodes
                 .insert(import_path, imported_symbol.clone());
         }
     }
