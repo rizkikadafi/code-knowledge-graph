@@ -6,11 +6,13 @@ members = [
   "crates/xtask",
   "crates/workspace-manager",
   "crates/http-server",
+  "crates/http-server-deployed",
   "crates/mcp",
   "crates/logging",
   "crates/database",
   "crates/event-bus",
   "crates/testing",
+  "crates/gitaly",
 ]
 resolver = "2"
 
@@ -84,6 +86,21 @@ rayon = "1.11.0"
 rustc-hash = "2.1.1"
 smallvec = "1.15.1"
 tokio-rayon = "2.1.0"
+
+# gRPC / Protobuf for Gitaly client
+tonic = { version = "0.14.2" }
+tonic-prost = { version = "0.14.2" }
+prost = "0.14.1"
+prost-types = "0.14.1"
+tonic-build = "0.14.2"
+bytes = "1.7.2"
+tar = "0.4.43"
+protoc-bin-vendored = "3.0.0"
+prost-build = "0.14.1"
+flate2 = { version = "1.0.35", default-features = false, features = ["zlib"] }
+hyper-util = { version = "0.1.16", features = ["client", "tokio"] }
+
+
 
 # Test dependencies
 axum-test = "17.3.0"

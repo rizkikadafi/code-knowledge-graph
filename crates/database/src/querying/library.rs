@@ -33,6 +33,51 @@ pub enum QueryParameterDefinition {
 // TODO: Add queries for imported symbols
 
 impl QueryLibrary {
+    pub fn get_dependency_fuzzy_query() -> Query {
+        Query {
+            query: r#"
+                MATCH (f:FileNode)-[:FILE_RELATIONSHIPS]->(imp:ImportedSymbolNode)
+                WHERE any(t IN $tokens WHERE
+                    toLower(COALESCE(imp.import_path, '')) CONTAINS toLower(t) OR
+                    toLower(COALESCE(imp.name, '')) CONTAINS toLower(t) OR
+                    toLower(COALESCE(imp.alias, '')) CONTAINS toLower(t)
+                )
+                RETURN f.path AS file_path,
+                       imp.import_path AS import_path,
+                       imp.name AS name,
+                       imp.alias AS alias,
+                       0 AS line_number
+                LIMIT $limit
+            "#.to_string(),
+            parameters: HashMap::from([
+                (
+                    "tokens",
+                    QueryParameter {
+                        name: "tokens",
+                        description: "List of lowercase tokens to fuzzy match against.",
+                        required: true,
+                        definition: QueryParameterDefinition::String(None),
+                    },
+                ),
+                (
+                    "limit",
+                    QueryParameter {
+                        name: "limit",
+                        description: "Max rows per section.",
+                        required: false,
+                        definition: QueryParameterDefinition::Int(Some(200)),
+                    },
+                ),
+            ]),
+            result: HashMap::from([
+                ("file_path", STRING_MAPPER),
+                ("import_path", STRING_MAPPER),
+                ("name", STRING_MAPPER),
+                ("alias", STRING_MAPPER),
+                ("line_number", INT_MAPPER),
+            ]),
+        }
+    }
     pub fn get_definition_relations_query() -> Query {
         Query {
             query: r#"
