@@ -122,7 +122,7 @@ class MultiSweBenchPatch:
         )
 
 @dataclass
-class OpencodeMetrics:
+class OpencodeRunMetrics:
     session_id: str
     metrics: dict
 

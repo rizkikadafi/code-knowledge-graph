@@ -42,7 +42,8 @@ __pycache__/
 packages/gkg-evals/data/patches.jsonl
 packages/gkg-evals/data/fixtures_metadata.json
 packages/gkg-evals/data/opencode_config.json
+packages/gkg-evals/data/metrics.jsonl
 packages/gkg-evals/data/repos
 packages/gkg-evals/pipeline/pnpm-lock.yaml
-packages/gkg-evals/opencode_logs.txt
+packages/gkg-evals/data/opencode_logs.txt
 packages/gkg-evals/harness/

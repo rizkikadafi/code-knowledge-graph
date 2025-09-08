@@ -1,7 +1,8 @@
 import json
-from pipeline.src.constants import FIXTURES_METADATA_PATH, PATCHES_PATH
-from pipeline.src.dtos import FixtureMetadata
+from pipeline.src.constants import FIXTURES_METADATA_PATH, PATCHES_PATH, METRICS_PATH
+from pipeline.src.dtos import FixtureMetadata, OpencodeRunMetrics
 from pipeline.src.opencode import Opencode
+
 
 def run_evals():
     try:
@@ -11,16 +12,21 @@ def run_evals():
         with open(FIXTURES_METADATA_PATH, "r") as f:
             fixtures_metadata = json.load(f)
 
-        patches = []
+        patches, metrics_list = [], []
         for fixture in fixtures_metadata:
             fixture = FixtureMetadata.from_dict(fixture)
-            patch = opencode.run(fixture)
+            patch, metrics = opencode.run(fixture)
             patches.append(patch)
+            metrics_list.append(metrics)
             break
 
         with open(PATCHES_PATH, "w") as f:
            for patch in patches:
                f.write(json.dumps(patch.to_dict()) + "\n")
+
+        with open(METRICS_PATH, "w") as f:
+            for metrics in metrics_list:
+                f.write(json.dumps(metrics.to_dict()) + "\n")              
     except Exception as e:
         print(e)
 

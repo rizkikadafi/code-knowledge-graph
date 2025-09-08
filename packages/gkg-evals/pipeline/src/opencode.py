@@ -5,8 +5,8 @@ from dataclasses import dataclass, field
 import subprocess
 from typing import Optional
 
-from pipeline.src.dtos import FixtureMetadata, OpencodeMetrics, MultiSweBenchPatch
-from pipeline.src.constants import OPENCODE_AUTH_PATH, OPENCODE_CONFIG_PATH
+from pipeline.src.dtos import FixtureMetadata, OpencodeRunMetrics, MultiSweBenchPatch
+from pipeline.src.constants import OPENCODE_AUTH_PATH, OPENCODE_CONFIG_PATH, OPENCODE_LOGS_PATH
 
 OPENCODE_DEFAULT_MODEL = "anthropic/claude-sonnet-4-20250514"
 
@@ -155,7 +155,7 @@ class Opencode:
         subprocess.run(["git", "restore", "."], cwd=fixture.worktree_path)
         subprocess.run(["git", "clean", "-fd"], cwd=fixture.worktree_path)
 
-    def run(self, fixture: FixtureMetadata) -> tuple[MultiSweBenchPatch, OpencodeMetrics]:
+    def run(self, fixture: FixtureMetadata) -> tuple[MultiSweBenchPatch, OpencodeRunMetrics]:
         if len(fixture.resolved_issues) == 0:
             raise ValueError("No issues to fix")
         issue = fixture.resolved_issues[0]
@@ -190,17 +190,12 @@ class Opencode:
         )
         
         print(f"OpenCode exit code: {result.returncode}")
-        
-        # Capture and print the logs
-        logs_stdout = result.stdout
-        logs_stderr = result.stderr
-
-        with open("opencode_logs.txt", "w") as f:
+        with open(OPENCODE_LOGS_PATH, "w") as f:
             f.write("stdout:\n")
-            f.write(logs_stdout)
+            f.write(result.stdout)
             f.write("\n")
             f.write("stderr:\n")
-            f.write(logs_stderr)
+            f.write(result.stderr)
             f.write("\n")
         
         if result.returncode != 0:
@@ -215,7 +210,14 @@ class Opencode:
         # Then rollback the changes (both modified and new files)
         self.rollback_worktree(fixture)
 
-        session_id = self.session_id_from_stdout(logs_stdout)
+        # This captures the session ID between "service=session id=" and any whitespace, ending with "created"
+        pattern = r'INFO.*service=session id=([^\s]+).*created'
+        match = re.search(pattern, result.stderr)
+        if match:
+            session_id = match.group(1).strip()
+        else:
+            raise ValueError("Session ID not found in stderr")
+
         metrics = self.metrics(session_id)
         patch = MultiSweBenchPatch(
             org=fixture.org,
@@ -226,16 +228,8 @@ class Opencode:
 
         return patch, metrics
 
-    def session_id_from_stdout(self, stdout: str) -> str:
-        # This captures the session ID between "service=session id=" and any whitespace, ending with "created"
-        pattern = r'INFO.*service=session id=([^\s]+).*created'
-        match = re.search(pattern, stdout)
-        if match:
-            return match.group(1).strip()
-        raise ValueError("Session ID not found in stdout")
-
-    def metrics(self, session_id: str) -> OpencodeMetrics:
-        return OpencodeMetrics(
+    def metrics(self, session_id: str) -> OpencodeRunMetrics:
+        return OpencodeRunMetrics(
             session_id=session_id,
             metrics={}
         )
