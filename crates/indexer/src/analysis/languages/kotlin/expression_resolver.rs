@@ -68,10 +68,6 @@ impl KotlinExpressionResolver {
     ) {
         if let Some(iterator) = references.iter_kotlin() {
             for reference in iterator {
-                let range = (
-                    reference.range.byte_offset.0 as u64,
-                    reference.range.byte_offset.1 as u64,
-                );
                 let expression = reference.metadata.clone();
 
                 let scope = reference.scope.clone();
@@ -676,33 +672,63 @@ impl KotlinExpressionResolver {
         None
     }
 
-    // FIXME: Handle fully qualified type names and class names
     fn resolve_type_reference(&self, type_name: &str, file_path: &str) -> Option<ResolvedType> {
+        // if type name first letter is a lowercase, it's a FQN.
+        if let Some(first_letter) = type_name.chars().next()
+            && first_letter.is_lowercase()
+        {
+            return self.resolve_fully_qualified_type(type_name);
+        }
+
+        // if type name first letter is a uppercase, it's a class name
+        self.resolve_class_name(type_name, file_path)
+    }
+
+    // ex: java.util.List
+    fn resolve_fully_qualified_type(&self, type_name: &str) -> Option<ResolvedType> {
+        if let Some(definition) = self.definition_nodes.get(type_name) {
+            return Some(ResolvedType::Definition(DefinitionResolution {
+                name: definition.name.clone(),
+                fqn: definition.fqn.clone(),
+            }));
+        }
+
+        None
+    }
+
+    // ex: Map, Map.Entry, Map.Entry.Key
+    fn resolve_class_name(&self, type_name: &str, file_path: &str) -> Option<ResolvedType> {
+        let parts = type_name.split('.').collect::<Vec<&str>>();
         let file = self.files.get(file_path)?;
 
-        // Check if it's a simple class name in the same package
-        let potential_fqn = format!("{}.{}", file.package_name, type_name);
-        if let Some(definition) = self.definition_nodes.get(&potential_fqn) {
-            return Some(ResolvedType::Definition(DefinitionResolution {
-                name: definition.name.clone(),
-                fqn: definition.fqn.clone(),
-            }));
+        let mut parent_symbol_file = None;
+        if let Some(parent_symbol) = parts.clone().first() {
+            // Check the current package first
+            let potential_fqn = format!("{}.{}", file.package_name, parent_symbol);
+            if let Some(definition) = self.definition_nodes.get(&potential_fqn) {
+                parent_symbol_file = self.files.get(&definition.file_path());
+            }
+
+            // Check imported symbols
+            if let Some(import_path) = file.imported_symbols.get(*parent_symbol)
+                && let Some(definition) = self.definition_nodes.get(import_path)
+            {
+                parent_symbol_file = self.files.get(&definition.file_path());
+            }
+
+            // Check wildcard imports
+            for wildcard_import in &file.wildcard_imports {
+                let full_import_path = format!("{}.{}", wildcard_import, parent_symbol);
+                if let Some(definition) = self.definition_nodes.get(&full_import_path) {
+                    parent_symbol_file = self.files.get(&definition.file_path());
+                }
+            }
         }
 
-        // Check imported symbols
-        if let Some(import_path) = file.imported_symbols.get(type_name)
-            && let Some(definition) = self.definition_nodes.get(import_path)
-        {
-            return Some(ResolvedType::Definition(DefinitionResolution {
-                name: definition.name.clone(),
-                fqn: definition.fqn.clone(),
-            }));
-        }
+        if let Some(parent_symbol_file) = parent_symbol_file {
+            let potential_fqn = format!("{}.{}", parent_symbol_file.package_name, type_name);
 
-        // Check wildcard imports
-        for wildcard_import in &file.wildcard_imports {
-            let full_import_path = format!("{}.{}", wildcard_import, type_name);
-            if let Some(definition) = self.definition_nodes.get(&full_import_path) {
+            if let Some(definition) = self.definition_nodes.get(&potential_fqn) {
                 return Some(ResolvedType::Definition(DefinitionResolution {
                     name: definition.name.clone(),
                     fqn: definition.fqn.clone(),
@@ -710,14 +736,6 @@ impl KotlinExpressionResolver {
             }
         }
 
-        None
-    }
-
-    fn resolve_fully_qualified_type(&self, type_name: &str) -> Option<ResolvedType> {
-        None
-    }
-
-    fn resolved_class_name(&self, type_name: &str, file_path: &str) -> Option<ResolvedType> {
         None
     }
 
