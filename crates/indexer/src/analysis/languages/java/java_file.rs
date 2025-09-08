@@ -116,7 +116,14 @@ impl JavaFile {
             super_types,
         };
 
-        self.index_scope(definition.fqn.clone(), true);
+        self.index_scope(
+            definition.fqn.clone(),
+            true,
+            (
+                definition.range.byte_offset.0 as u64,
+                definition.range.byte_offset.1 as u64,
+            ),
+        );
         self.classes.insert(definition.name.clone(), class);
     }
 
@@ -131,7 +138,14 @@ impl JavaFile {
             return_type: return_type.name.clone(),
         };
 
-        self.index_scope(definition.fqn.clone(), true);
+        self.index_scope(
+            definition.fqn.clone(),
+            true,
+            (
+                definition.range.byte_offset.0 as u64,
+                definition.range.byte_offset.1 as u64,
+            ),
+        );
         self.methods
             .insert(java_fqn_to_string(&definition.fqn), method);
     }
@@ -147,7 +161,14 @@ impl JavaFile {
                 .insert(definition.name.clone());
         }
 
-        self.index_scope(definition.fqn.clone(), false);
+        self.index_scope(
+            definition.fqn.clone(),
+            false,
+            (
+                definition.range.byte_offset.0 as u64,
+                definition.range.byte_offset.1 as u64,
+            ),
+        );
     }
 
     pub fn index_binding(&mut self, definition: &JavaDefinitionInfo) {
@@ -173,7 +194,14 @@ impl JavaFile {
         };
 
         // Ensure the parent scope is indexed.
-        self.index_scope(definition.fqn.clone(), false);
+        self.index_scope(
+            definition.fqn.clone(),
+            false,
+            (
+                definition.range.byte_offset.0 as u64,
+                definition.range.byte_offset.1 as u64,
+            ),
+        );
         if let Some(scope) = self.get_enclosing_scope_mut(definition.fqn.clone()) {
             scope.add_binding(definition.name.clone(), binding);
         }
@@ -242,7 +270,7 @@ impl JavaFile {
         self.scopes.get_mut(last_known_scope.as_ref().unwrap())
     }
 
-    pub fn index_scope(&mut self, fqn: JavaFqn, include_self: bool) {
+    pub fn index_scope(&mut self, fqn: JavaFqn, include_self: bool, def_range: (u64, u64)) {
         let mut parent_scope: Option<String> = None;
         let mut scope_name = String::new();
 
@@ -255,16 +283,12 @@ impl JavaFile {
             scope_name.push_str(&part.node_name);
 
             if !self.scopes.contains_key(&scope_name) {
-                let scope = ScopeTree::new(
-                    part.node_name.clone(),
-                    scope_name.clone(),
-                    (
-                        part.range.byte_offset.0 as u64,
-                        part.range.byte_offset.1 as u64,
-                    ),
-                );
-
+                let scope = ScopeTree::new(part.node_name.clone(), scope_name.clone(), def_range);
                 self.scopes.insert(scope_name.clone(), scope);
+            } else if let Some(existing) = self.scopes.get_mut(&scope_name) {
+                // Expand scope to include the definition range
+                existing.range.0 = existing.range.0.min(def_range.0);
+                existing.range.1 = existing.range.1.max(def_range.1);
             }
 
             if let Some(parent_scope) = parent_scope {

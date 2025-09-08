@@ -288,10 +288,11 @@ impl TypeScriptAnalyzer {
         reference: &TypeScriptReferenceInfo,
         file_path: &str,
     ) -> Option<SourceLocation> {
-        let Some(scope) = &reference.scope else {
+        let Some(_scope) = &reference.scope else {
             return None;
         };
-        let scope_range = scope.last().map(|part| part.range)?;
+        // FQN parts no longer carry range. We approximate the scope location by the reference's range.
+        let scope_range = reference.range;
 
         Some(SourceLocation {
             file_path: file_path.to_string(),
