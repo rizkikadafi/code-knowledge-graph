@@ -176,24 +176,23 @@ impl KotlinFile {
     }
 
     fn index_binding(&mut self, definition: &KotlinDefinitionInfo) {
-        let (receiver_type, binding_type, init) = match &definition.metadata {
+        let (receiver_type, binding_type, init, range) = match &definition.metadata {
             Some(KotlinDefinitionMetadata::Field {
                 receiver,
                 field_type,
                 init,
-            }) => (receiver, field_type, init),
-            Some(KotlinDefinitionMetadata::Parameter { parameter_type }) => {
-                (&None, &Some(parameter_type.clone()), &None)
-            }
-            _ => (&None, &None, &None),
+                range,
+            }) => (receiver, field_type, init, range),
+            Some(KotlinDefinitionMetadata::Parameter {
+                parameter_type,
+                range,
+            }) => (&None, &Some(parameter_type.clone()), &None, range),
+            _ => return,
         };
 
         let binding = KotlinBinding {
             name: definition.name.clone(),
-            range: (
-                definition.range.byte_offset.0,
-                definition.range.byte_offset.1,
-            ),
+            range: (range.byte_offset.0, range.byte_offset.1),
             receiver_type: receiver_type.clone(),
             binding_type: binding_type.clone(),
             init: init.clone(),
