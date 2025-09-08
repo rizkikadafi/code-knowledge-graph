@@ -218,7 +218,7 @@ impl PythonAnalyzer {
 
     pub fn resolve_imported_symbols(
         &self,
-        imported_symbol_map: &mut HashMap<(String, String), Vec<ImportedSymbolNode>>,
+        imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
         file_tree: &Vec<String>,
     ) {
@@ -227,7 +227,7 @@ impl PythonAnalyzer {
                 if imported_symbol_node.import_type == ImportType::Python(PythonImportType::FutureImport) || imported_symbol_node.import_type == ImportType::Python(PythonImportType::AliasedFutureImport) {
                     continue;
                 }
-
+                
                 let name = match imported_symbol_node.import_type {
                     ImportType::Python(import_type) => {
                         match import_type {
@@ -239,14 +239,62 @@ impl PythonAnalyzer {
                             }
                         }
                     }
-                    _ => {None}
+                    _ => {
+                        continue;
+                    }
                 };
-                let possible_files = get_possible_symbol_locations(imported_symbol_node, file_tree, definition_map);
 
-                for possible_file in possible_files {
-                    // TODO: Check if the file contains the symbol (either as a definition or imported symbol)
-                    // - If it does, then break the loop and create a releationship
-                    // - Else, continue the loop
+                if let Some(name) = name {
+                    // TODO: Make all file paths lowercase before we even get to this step
+                    let possible_files = get_possible_symbol_locations(imported_symbol_node, file_tree, definition_map);
+
+                    // Check each possible file for a matching definition or imported symbol
+                    for possible_file in possible_files {
+                        // We ignore dotted names
+                        let matched_definition_node = if !name.contains('.') {
+                            definition_map.get(&(name.clone(), possible_file.clone())).map(|(definition_node, _)| definition_node.clone())
+                        } else {
+                            None
+                        };
+                        let matched_imported_symbol_node = if let Some(imported_symbol_nodes) = imported_symbol_map.get(&("".to_string(), possible_file.clone())) {
+                            imported_symbol_nodes
+                                .iter()
+                                .filter(|node| {
+                                    if let Some(identifier) = &node.identifier {
+                                        if let Some(alias) = &identifier.alias {
+                                            alias == &name
+                                        } else {
+                                            identifier.name == name
+                                        }
+                                    } else {
+                                        false
+                                    }
+                                })
+                                .max_by_key(|node| node.location.start_byte)
+                        } else {
+                            None
+                        };
+
+                        if let Some(matched_definition_node) = matched_definition_node {
+                            let definition_start_byte = matched_definition_node.location.start_byte;
+                            if let Some(matched_imported_symbol_node) = matched_imported_symbol_node {
+                                let imported_symbol_start_byte = matched_imported_symbol_node.location.start_byte;
+                                if imported_symbol_start_byte > definition_start_byte {
+                                    // TODO: Create a relationship with imported symbol
+                                    continue;
+                                } else {
+                                    // TODO: Create a relationship with definition
+                                    continue;
+                                }
+                            } else {
+                                // TODO: Create a relationship with definition
+                                continue;
+                            }
+                        } else if let Some(matched_imported_symbol_node) = matched_imported_symbol_node {
+                            // TODO: Create a relationship with imported symbol
+                            continue;
+                        }
+                    }
                 }
             }
         }
