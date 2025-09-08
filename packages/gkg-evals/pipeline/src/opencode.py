@@ -1,10 +1,11 @@
-from dataclasses import dataclass, field
+import os
+import re
 import json
+from dataclasses import dataclass, field
 import subprocess
 from typing import Optional
-from pipeline.src.utils import FixtureMetadata
-import os
-from pipeline.src.utils import MultiSweBenchPatch
+
+from pipeline.src.dtos import FixtureMetadata, OpencodeMetrics, MultiSweBenchPatch
 from pipeline.src.constants import OPENCODE_AUTH_PATH, OPENCODE_CONFIG_PATH
 
 OPENCODE_DEFAULT_MODEL = "anthropic/claude-sonnet-4-20250514"
@@ -148,7 +149,7 @@ class Opencode:
             }
             json.dump(auth_data, f)
 
-    def run(self, fixture: FixtureMetadata) -> MultiSweBenchPatch:
+    def run(self, fixture: FixtureMetadata) -> tuple[MultiSweBenchPatch, OpencodeMetrics]:
         if len(fixture.resolved_issues) == 0:
             raise ValueError("No issues to fix")
         issue = fixture.resolved_issues[0]
@@ -203,16 +204,23 @@ class Opencode:
         subprocess.run(["git", "clean", "-fd"], cwd=fixture.worktree_path)
 
         session_id = self.session_id_from_stdout(logs_stdout)
-
-        return MultiSweBenchPatch(
+        metrics = self.metrics(session_id)
+        patch = MultiSweBenchPatch(
             org=fixture.org,
             repo=fixture.repo,
             number=fixture.number,
             patch=git_diff.stdout.decode("utf-8")
         )
 
-    def session_id_from_stdout(self, stdout: str) -> str:
-        pass
+        return patch, metrics
 
-    def metrics(self):
+    def session_id_from_stdout(self, stdout: str) -> str:
+        # This captures the session ID between "service=session id=" and any whitespace, ending with "created"
+        pattern = r'INFO.*service=session id=([^\s]+).*created'
+        match = re.search(pattern, stdout)
+        if match:
+            return match.group(1).strip()
+        raise ValueError("Session ID not found in stdout")
+
+    def metrics(self, session_id: str) -> OpencodeMetrics:
         pass

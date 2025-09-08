@@ -7,7 +7,6 @@ GKG_PATH = Path("../../target/release/gkg").resolve()
 
 LOCAL = os.getenv("LOCAL") == "1"
 
-
 def test_gkg():
     print(f"Running gkg from {GKG_PATH}")
     gkg_output = subprocess.run([GKG_PATH, "help"], capture_output=True)

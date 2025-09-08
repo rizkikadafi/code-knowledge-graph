@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 
 from pipeline.src.constants import BASE_DIR, FIXTURES_METADATA_PATH
-from pipeline.src.utils import FixtureMetadata, get_fixtures_metadata
+from pipeline.src.dtos import FixtureMetadata, get_fixtures_metadata
 
 
 def clone_repository(repo_key: str, base_path: Path = BASE_DIR) -> tuple[bool, Path]:

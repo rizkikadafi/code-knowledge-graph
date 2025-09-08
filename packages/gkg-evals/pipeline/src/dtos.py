@@ -120,3 +120,15 @@ class MultiSweBenchPatch:
             number=d.get("number"),
             patch=d.get("patch")
         )
+
+@dataclass
+class OpencodeMetrics:
+    session_id: str
+    metrics: dict
+
+    def to_dict(self):
+        return {"session_id": self.session_id, "metrics": self.metrics}
+
+    @classmethod
+    def from_dict(cls, d: dict):
+        return cls(session_id=d.get("session_id"), metrics=d.get("metrics"))

@@ -1,6 +1,6 @@
 import json
 from pipeline.src.constants import FIXTURES_METADATA_PATH, PATCHES_PATH
-from pipeline.src.utils import FixtureMetadata
+from pipeline.src.dtos import FixtureMetadata
 from pipeline.src.opencode import Opencode
 
 def run_evals():
