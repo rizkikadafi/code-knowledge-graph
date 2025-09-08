@@ -320,3 +320,22 @@ pub struct DefinitionImportedSymbolRelationship {
     /// Definition location (foreign key to DefinitionNode.location)
     pub definition_location: DefinitionLocation,
 }
+
+/// Represents a relationship between an imported symbol and another imported symbol
+/// (i.e. when an imported symbol is imported by another imported symbol, 
+/// `from module import foo` -> `from other_module import stuff as foo`)
+#[derive(Debug, Clone)]
+pub struct ImportedSymbolImportedSymbolRelationship {
+    pub source_location: ImportedSymbolLocation,
+    pub target_location: ImportedSymbolLocation,
+    pub relationship_type: RelationshipType
+}
+
+/// Represents a relationship between an imported symbol and a definition
+/// (i.e. when a definition is imported, `from module import foo` -> `def foo(): ...`)
+#[derive(Debug, Clone)]
+pub struct ImportedSymbolDefinitionRelationship {
+    pub source_location: ImportedSymbolLocation,
+    pub target_location: DefinitionLocation,
+    pub relationship_type: RelationshipType
+}
