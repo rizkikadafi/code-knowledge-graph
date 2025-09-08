@@ -11,4 +11,4 @@ FIXTURES_METADATA_PATH = Path("./data/fixtures_metadata.json").absolute() if LOC
 FIXTURES_DIR_PATH = Path("./data/fixtures").absolute() if LOCAL else Path("/app/data/fixtures")
 PATCHES_PATH = Path("./data/patches.jsonl").absolute() if LOCAL else Path("/app/data/patches.jsonl")
 OPENCODE_AUTH_PATH = Path("~/.local/share/opencode/auth.json").expanduser()
-OPENCODE_CONFIG_PATH = Path("~/.local/share/opencode/opencode.json").expanduser()
+OPENCODE_CONFIG_PATH = Path("./data/opencode_config.json").absolute()

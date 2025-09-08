@@ -81,7 +81,8 @@ OPENCODE_DEFAULT_LSP_SETTINGS = {
 }
 
 # https://opencode.ai/docs/agents/#available-tools
-OPENCODE_DEFAULT_TOOLS = ["write", "edit", "read", "grep", "glob", "list", "patch", "todowrite", "todoread"]
+OPENCODE_DEFAULT_ENABLED_TOOLS = ["write", "edit", "read", "grep", "glob", "list", "patch", "todowrite", "todoread"]
+OPENCODE_DEFAULT_DISABLED_TOOLS = ["bash", "webfetch"]
 
 OPENCODE_DEFAULT_MCP = {
     "knowledge-graph": {
@@ -96,11 +97,16 @@ class OpenCodeConfig:
     model: str = OPENCODE_DEFAULT_MODEL
     description: str = OPENCODE_DEFAULT_BUILD_AGENT_DESCRIPTION
     prompt: str = OPENCODE_DEFAULT_PROMPT
-    tools: list[str] = field(default_factory=lambda: OPENCODE_DEFAULT_TOOLS.copy())
+    tools: list[str] = field(default_factory=lambda: OPENCODE_DEFAULT_ENABLED_TOOLS.copy())
     mcp: Optional[dict] = field(default_factory=lambda: OPENCODE_DEFAULT_MCP.copy())
 
     def to_json(self, use_gkg: bool = False):
         mcp_tools = {"knowledge-graph*": True} if use_gkg else {}
+        tool_dict = {tool: True for tool in set(self.tools)} | mcp_tools
+        tool_dict = tool_dict | {tool: False for tool in OPENCODE_DEFAULT_DISABLED_TOOLS}
+        permission_dict = {tool: "allow" for tool in set(self.tools) if tool in OPENCODE_MUTATING_TOOLS}
+        permission_dict = permission_dict | {tool: "deny" for tool in OPENCODE_DEFAULT_DISABLED_TOOLS}
+
         return json.dumps(
             {
                 "$schema": "https://opencode.ai/config.json",
@@ -110,14 +116,10 @@ class OpenCodeConfig:
                         "mode": "primary",
                         "model": self.model,
                         "prompt": self.prompt,
-                        "tools": {tool: True for tool in set(self.tools)} | mcp_tools,
+                        "tools": tool_dict,
                     }
                 },
-                "permission": {
-                    tool: "allow"
-                    for tool in set(self.tools)
-                    if tool in OPENCODE_MUTATING_TOOLS
-                },
+                "permission": permission_dict,
                 "mcp": self.mcp if use_gkg else {},
                 "lsp": OPENCODE_DEFAULT_LSP_SETTINGS,
             },
@@ -149,10 +151,17 @@ class Opencode:
             }
             json.dump(auth_data, f)
 
+    def rollback_worktree(self, fixture: FixtureMetadata):
+        subprocess.run(["git", "restore", "."], cwd=fixture.worktree_path)
+        subprocess.run(["git", "clean", "-fd"], cwd=fixture.worktree_path)
+
     def run(self, fixture: FixtureMetadata) -> tuple[MultiSweBenchPatch, OpencodeMetrics]:
         if len(fixture.resolved_issues) == 0:
             raise ValueError("No issues to fix")
         issue = fixture.resolved_issues[0]
+
+        # Rollback the worktree to the original state just in case
+        self.rollback_worktree(fixture)
 
         user_prompt = """
         Address the following Github issue for the codebase:
@@ -204,8 +213,7 @@ class Opencode:
             raise ValueError("Failed to get git diff")
 
         # Then rollback the changes (both modified and new files)
-        subprocess.run(["git", "restore", "."], cwd=fixture.worktree_path)
-        subprocess.run(["git", "clean", "-fd"], cwd=fixture.worktree_path)
+        self.rollback_worktree(fixture)
 
         session_id = self.session_id_from_stdout(logs_stdout)
         metrics = self.metrics(session_id)

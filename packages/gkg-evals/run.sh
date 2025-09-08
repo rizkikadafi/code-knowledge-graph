@@ -37,6 +37,30 @@ run_local() {
     SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     cd "$SCRIPT_DIR"
     
+    # Create harness directory if it doesn't exist
+    mkdir -p harness
+    
+    # Check if multi-swe-bench already exists in harness/
+    if [ -d "harness/multi-swe-bench" ]; then
+        echo "✓ multi-swe-bench already exists in harness/ - skipping clone"
+    else
+        echo "Cloning multi-swe-bench repository..."
+        mkdir -p harness
+        cd harness
+        git clone https://github.com/multi-swe-bench/multi-swe-bench.git
+        cd multi-swe-bench
+        
+        # Checkout specific commit
+        echo "Checking out commit a3051748c123c19a775c8d2a64c4c954d02000a5..."
+        git checkout a3051748c123c19a775c8d2a64c4c954d02000a5
+        
+        echo "Installing multi-swe-bench..."
+        make install
+        
+        cd "$SCRIPT_DIR"
+        echo "✓ multi-swe-bench setup completed successfully!"
+    fi
+    
     # Trust and install mise tools
     echo "Setting up mise environment..."
     mise trust
