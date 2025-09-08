@@ -1,9 +1,6 @@
 use crate::analysis::languages::python::interfile::{get_possible_symbol_locations};
 use crate::analysis::types::{
-    DefinitionImportedSymbolRelationship, DefinitionLocation, DefinitionNode,
-    DefinitionRelationship, DefinitionType, FileDefinitionRelationship,
-    FileImportedSymbolRelationship, FqnType, ImportIdentifier, ImportType, ImportedSymbolLocation,
-    ImportedSymbolNode,
+    DefinitionImportedSymbolRelationship, DefinitionLocation, DefinitionNode, DefinitionRelationship, DefinitionType, FileDefinitionRelationship, FileImportedSymbolRelationship, FqnType, ImportIdentifier, ImportType, ImportedSymbolDefinitionRelationship, ImportedSymbolImportedSymbolRelationship, ImportedSymbolLocation, ImportedSymbolNode
 };
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
@@ -221,8 +218,10 @@ impl PythonAnalyzer {
         imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
         file_tree: &Vec<String>,
+        imported_symbol_imported_symbol_relationships: &mut Vec<ImportedSymbolImportedSymbolRelationship>,
+        imported_symbol_definition_relationships: &mut Vec<ImportedSymbolDefinitionRelationship>,
     ) {
-        for ((imported_symbol_fqn_string, imported_symbol_file_path), imported_symbol_nodes) in imported_symbol_map {
+        for ((_imported_symbol_fqn_string, _imported_symbol_file_path), imported_symbol_nodes) in imported_symbol_map {
             for imported_symbol_node in imported_symbol_nodes {
                 if imported_symbol_node.import_type == ImportType::Python(PythonImportType::FutureImport) || imported_symbol_node.import_type == ImportType::Python(PythonImportType::AliasedFutureImport) {
                     continue;
@@ -280,19 +279,35 @@ impl PythonAnalyzer {
                             if let Some(matched_imported_symbol_node) = matched_imported_symbol_node {
                                 let imported_symbol_start_byte = matched_imported_symbol_node.location.start_byte;
                                 if imported_symbol_start_byte > definition_start_byte {
-                                    // TODO: Create a relationship with imported symbol
-                                    continue;
+                                    let relationship = ImportedSymbolImportedSymbolRelationship {
+                                        source_location: imported_symbol_node.location.clone(),
+                                        target_location: matched_imported_symbol_node.location.clone(),
+                                        relationship_type: RelationshipType::ImportedSymbolToImportedSymbol,
+                                    };
+                                    imported_symbol_imported_symbol_relationships.push(relationship);
                                 } else {
-                                    // TODO: Create a relationship with definition
-                                    continue;
+                                    let relationship = ImportedSymbolDefinitionRelationship {
+                                        source_location: imported_symbol_node.location.clone(),
+                                        target_location: matched_definition_node.location.clone(),
+                                        relationship_type: RelationshipType::ImportedSymbolToDefinition,
+                                    };
+                                    imported_symbol_definition_relationships.push(relationship);
                                 }
                             } else {
-                                // TODO: Create a relationship with definition
-                                continue;
+                                let relationship = ImportedSymbolDefinitionRelationship {
+                                    source_location: imported_symbol_node.location.clone(),
+                                    target_location: matched_definition_node.location.clone(),
+                                    relationship_type: RelationshipType::ImportedSymbolToDefinition,
+                                };
+                                imported_symbol_definition_relationships.push(relationship);
                             }
                         } else if let Some(matched_imported_symbol_node) = matched_imported_symbol_node {
-                            // TODO: Create a relationship with imported symbol
-                            continue;
+                            let relationship = ImportedSymbolImportedSymbolRelationship {
+                                source_location: imported_symbol_node.location.clone(),
+                                target_location: matched_imported_symbol_node.location.clone(),
+                                relationship_type: RelationshipType::ImportedSymbolToImportedSymbol,
+                            };
+                            imported_symbol_imported_symbol_relationships.push(relationship);
                         }
                     }
                 }

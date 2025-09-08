@@ -3,9 +3,7 @@ pub mod languages;
 pub mod types;
 
 use crate::analysis::types::{
-    DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship, DirectoryNode,
-    DirectoryRelationship, FileDefinitionRelationship, FileImportedSymbolRelationship, FileNode,
-    FqnType, GraphData, ImportedSymbolNode,
+    DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship, DirectoryNode, DirectoryRelationship, FileDefinitionRelationship, FileImportedSymbolRelationship, FileNode, FqnType, GraphData, ImportedSymbolDefinitionRelationship, ImportedSymbolImportedSymbolRelationship, ImportedSymbolNode
 };
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
@@ -92,6 +90,8 @@ impl AnalysisService {
         let mut definition_imported_symbol_relationships: Vec<
             DefinitionImportedSymbolRelationship,
         > = Vec::new();
+        let mut imported_symbol_imported_symbol_relationships: Vec<ImportedSymbolImportedSymbolRelationship> = Vec::new();
+        let mut imported_symbol_definition_relationships: Vec<ImportedSymbolDefinitionRelationship> = Vec::new();
 
         // TODO: Deprecate these. Can make directory_nodes and directory_relationships HashMaps.
         let mut created_directories = HashSet::new();
@@ -130,8 +130,6 @@ impl AnalysisService {
                 );
             }
 
-            self.extract_cross_file_entities(&results, &mut definition_map, &mut imported_symbol_map);
-
             self.add_nodes(
                 &definition_map,
                 &imported_symbol_map,
@@ -154,7 +152,8 @@ impl AnalysisService {
                 }
             }
 
-            self.add_relationships(
+            self.add_interfile_relationships(&results, &mut definition_map, &mut imported_symbol_map, &mut imported_symbol_imported_symbol_relationships, &mut imported_symbol_definition_relationships);
+            self.add_intrafile_relationships(
                 language,
                 definition_map,
                 imported_symbol_map,
@@ -378,28 +377,6 @@ impl AnalysisService {
         }
     }
 
-    fn extract_cross_file_entities(
-        &mut self,
-        file_results: &Vec<&FileProcessingResult>,
-        definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
-        imported_symbol_map: &mut HashMap<(String, String), Vec<ImportedSymbolNode>>,
-    ) {
-        let file_paths = file_results.iter().map(|file_result| file_result.file_path.clone().to_lowercase()).collect::<Vec<String>>();
-        for file_result in file_results {
-            match file_result.language {
-                SupportedLanguage::Python => {
-                    // Maps each imported symbol to its definition, if its local
-                    self.python_analyzer.resolve_imported_symbols(imported_symbol_map, definition_map, &file_paths);
-
-                    // TODO: Go through each reference, handle references to imported symbols
-                }
-                _ => {}
-            }
-
-        }
-
-    }
-
     fn add_nodes(
         &self,
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
@@ -424,7 +401,7 @@ impl AnalysisService {
         );
     }
 
-    fn add_relationships(
+    fn add_intrafile_relationships(
         &self,
         language: SupportedLanguage,
         definition_map: HashMap<(String, String), (DefinitionNode, FqnType)>,
@@ -473,6 +450,30 @@ impl AnalysisService {
                     definition_imported_symbol_relationships,
                 );
             }
+        }
+    }
+
+    fn add_interfile_relationships(
+        &mut self,
+        file_results: &Vec<&FileProcessingResult>,
+        definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
+        imported_symbol_map: &mut HashMap<(String, String), Vec<ImportedSymbolNode>>,
+        imported_symbol_imported_symbol_relationships: &mut Vec<ImportedSymbolImportedSymbolRelationship>,
+        imported_symbol_definition_relationships: &mut Vec<ImportedSymbolDefinitionRelationship>,
+    ) {
+        let file_paths = file_results.iter().map(|file_result| file_result.file_path.clone().to_lowercase()).collect::<Vec<String>>();
+        for file_result in file_results {
+            match file_result.language {
+                SupportedLanguage::Python => {
+                    // Maps each imported symbol to its definition, if its local
+                    self.python_analyzer.resolve_imported_symbols(imported_symbol_map, definition_map, &file_paths, imported_symbol_imported_symbol_relationships, imported_symbol_definition_relationships);
+
+                    // TODO: Go through each reference, handle references to imported symbols
+                    // TODO: Handle partial resolution and unresolved referenecs too
+                }
+                _ => {}
+            }
+
         }
     }
 }
