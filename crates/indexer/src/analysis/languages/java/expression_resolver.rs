@@ -1,5 +1,4 @@
 use database::graph::RelationshipType;
-use log::info;
 use parser_core::java::{
     ast::java_fqn_to_string,
     types::{JavaDefinitionInfo, JavaDefinitionType, JavaExpression, JavaImportType},
@@ -616,7 +615,6 @@ impl ExpressionResolver {
 
     // ex: Map, Map.Entry, Map.Entry.Key
     fn resolve_class_name(&self, file_path: &str, type_name: &str) -> Option<ResolvedType> {
-        info!("resolve_class_name: {} in file {}", type_name, file_path);
         // All sub classes are declared in the same file. We need to find the imported symbol that contains any part of the class name, than lookup the class in the file.
         let parts = type_name.split('.').collect::<Vec<&str>>();
         let file = self.files.get(file_path)?;
