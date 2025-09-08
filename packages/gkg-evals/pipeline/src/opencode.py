@@ -94,15 +94,6 @@ OPENCODE_DEFAULT_MCP = {
     }
 }
 
-def test_opencode():
-    if LOCAL:
-        opencode_output = subprocess.run(["opencode", "--help"], capture_output=True)
-    else:
-        opencode_output = subprocess.run(
-            ["npx", "opencode-ai", "--help"], capture_output=True
-        )
-    print(opencode_output.stderr.decode("utf-8"))
-    print(opencode_output.stdout.decode("utf-8"))
 
 @dataclass
 class OpenCodeConfig:
@@ -216,12 +207,17 @@ class Opencode:
         subprocess.run(["git", "restore", "."], cwd=fixture.worktree_path)
         subprocess.run(["git", "clean", "-fd"], cwd=fixture.worktree_path)
 
+        session_id = self.session_id_from_stdout(logs_stdout)
+
         return MultiSweBenchPatch(
             org=fixture.org,
             repo=fixture.repo,
             number=fixture.number,
             patch=git_diff.stdout.decode("utf-8")
         )
+
+    def session_id_from_stdout(self, stdout: str) -> str:
+        pass
 
     def metrics(self):
         pass
