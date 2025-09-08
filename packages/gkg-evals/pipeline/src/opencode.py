@@ -3,13 +3,9 @@ import json
 import subprocess
 from typing import Optional
 from pipeline.src.utils import FixtureMetadata
-from dotenv import load_dotenv
 import os
 from pipeline.src.utils import MultiSweBenchPatch
 from pipeline.src.constants import OPENCODE_AUTH_PATH, OPENCODE_CONFIG_PATH
-
-load_dotenv()
-LOCAL = os.getenv("LOCAL") == "1"
 
 OPENCODE_DEFAULT_MODEL = "anthropic/claude-sonnet-4-20250514"
 
@@ -93,7 +89,6 @@ OPENCODE_DEFAULT_MCP = {
         "enabled": True
     }
 }
-
 
 @dataclass
 class OpenCodeConfig:

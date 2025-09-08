@@ -98,5 +98,5 @@ run = "npm run lint --workspace=docs -- --write"
 run = "gitlab-xtasks lint verify-newlines --file-extensions rs,md,yml,yaml,toml,astro,js,ts,json,mdx,vue,rb,css,mjs --directory . --fix"
 
 # runs basic evaluation script
-[tasks.eval]
-run = "npm list"
+[tasks.gkg-evals]
+run = "./packages/gkg-evals/run.sh --local"

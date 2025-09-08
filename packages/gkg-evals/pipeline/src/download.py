@@ -3,7 +3,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 
-from pipeline.src.constants import BASE_DIR
+from pipeline.src.constants import BASE_DIR, FIXTURES_METADATA_PATH
 from pipeline.src.utils import FixtureMetadata, get_fixtures_metadata
 
 
@@ -123,7 +123,7 @@ def checkout_repositories(
         fixtures_metadata: Dictionary with fixture names as keys and lists of FixtureMetadata as values
         max_workers: Maximum number of threads for parallel processing
     """
-    BASE_DIR.mkdir(exist_ok=True)
+    BASE_DIR.mkdir(parents=True, exist_ok=True)
 
     # Collect and clone all unique repositories
     all_repos = set()
@@ -150,6 +150,8 @@ def checkout_repositories(
         if success:
             print(f"Created worktree: {worktree_path}")
             fixture.add_worktree_path(worktree_path)
+            repo_path = worktree_path.parent.parent
+            fixture.add_repo_path(repo_path)
         else:
             print(
                 f"Failed to create worktree: {fixture.org}/{fixture.repo}/{fixture.sha[:8]}"
@@ -166,7 +168,7 @@ def main():
     fixtures = checkout_repositories(fixtures_metadata)
 
     # Dump to file
-    with open("fixtures_metadata.json", "w") as f:
+    with open(FIXTURES_METADATA_PATH, "w") as f:
         json.dump([fx.to_dict() for fx in fixtures], f, indent=4)
 
 

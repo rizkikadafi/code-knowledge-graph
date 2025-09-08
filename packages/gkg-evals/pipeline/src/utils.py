@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 from collections import defaultdict
 from pathlib import Path
 import orjson
-
+from pipeline.src.constants import FIXTURES_DIR_PATH
 
 @dataclass
 class FixtureIssue:
@@ -30,11 +30,15 @@ class FixtureMetadata:
     label: str
     ref: str
     sha: str
+    repo_path: Path = field(default_factory=lambda: None)
     worktree_path: Path = field(default_factory=lambda: None)
     resolved_issues: list[FixtureIssue] = field(default_factory=lambda: [])
 
     def add_worktree_path(self, worktree_path: Path):
         self.worktree_path = worktree_path
+
+    def add_repo_path(self, repo_path: Path):
+        self.repo_path = repo_path
 
     def to_dict(self):
         return {
@@ -44,9 +48,8 @@ class FixtureMetadata:
             "label": self.label,
             "ref": self.ref,
             "sha": self.sha,
-            "worktree_path": str(self.worktree_path.absolute())
-            if self.worktree_path
-            else None,
+            "repo_path": str(self.repo_path.absolute()) if self.repo_path else None,
+            "worktree_path": str(self.worktree_path.absolute()) if self.worktree_path else None,
             "resolved_issues": [issue.to_dict() for issue in self.resolved_issues],
         }
 
@@ -59,6 +62,7 @@ class FixtureMetadata:
             label=d.get("label"),
             ref=d.get("ref"),
             sha=d.get("sha"),
+            repo_path=Path(d.get("repo_path")) if d.get("repo_path") else None,
             worktree_path=Path(d.get("worktree_path")) if d.get("worktree_path") else None,
             resolved_issues=[FixtureIssue.from_dict(issue) for issue in d.get("resolved_issues", [])]
         )
@@ -66,7 +70,7 @@ class FixtureMetadata:
 
 def get_fixtures_metadata() -> dict[str, list[FixtureMetadata]]:
     fixtures_metadata = defaultdict(list)
-    for file in Path("").glob("**/*.jsonl"):
+    for file in FIXTURES_DIR_PATH.glob("**/*.jsonl"):
         with open(file, "r") as f:
             print(file.name)
             lines = f.readlines()

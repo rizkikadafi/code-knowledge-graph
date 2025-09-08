@@ -69,6 +69,11 @@ run_local() {
         echo "Fixture metadata saved to ./fixtures_metadata.json"
     fi
 
+    # Index the worktrees
+    echo "Indexing worktrees..."
+    LOCAL=1 PYTHONPATH="$PWD" uv run --project pipeline python pipeline/src/gkg.py
+    echo "✓ Worktrees indexed successfully!"
+
     # Start the gkg http server in background
     echo "Starting gkg server in debug mode..."
     cd ../../

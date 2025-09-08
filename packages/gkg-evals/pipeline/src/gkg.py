@@ -2,10 +2,11 @@ import subprocess
 from pathlib import Path
 import json
 import os
-from constants import BASE_DIR, FIXTURES_METADATA_PATH
-GKG_PATH = Path("../../target/debug/gkg").absolute()
+from constants import FIXTURES_METADATA_PATH
+GKG_PATH = Path("../../target/release/gkg").resolve()
 
 LOCAL = os.getenv("LOCAL") == "1"
+
 
 def test_gkg():
     print(f"Running gkg from {GKG_PATH}")
