@@ -1,4 +1,5 @@
 use crate::project::file_info::FileInfo;
+use log::info;
 use parser_core::{
     csharp::{
         analyzer::CSharpAnalyzer,
@@ -337,7 +338,8 @@ impl<'a> FileProcessor<'a> {
             }
             SupportedLanguage::Kotlin => {
                 let analyzer = KotlinAnalyzer::new();
-                match analyzer.analyze(parse_result) {
+                info!("Analyzing Kotlin file: {}", self.path);
+                let result = match analyzer.analyze(parse_result) {
                     Ok(analysis_result) => Ok((
                         Definitions::Kotlin(analysis_result.definitions),
                         Some(ImportedSymbols::Kotlin(analysis_result.imports)),
@@ -348,7 +350,9 @@ impl<'a> FileProcessor<'a> {
                         self.path,
                         e
                     )),
-                }
+                };
+                info!("Analyzed Kotlin file: {}", self.path);
+                result
             }
             SupportedLanguage::Java => {
                 let analyzer = JavaAnalyzer::new();

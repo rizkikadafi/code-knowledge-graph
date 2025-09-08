@@ -138,7 +138,10 @@ impl AnalysisService {
             );
 
             // Process references for Ruby and Java using the new expression resolver
-            if language == SupportedLanguage::Ruby || language == SupportedLanguage::Java {
+            if language == SupportedLanguage::Ruby
+                || language == SupportedLanguage::Java
+                || language == SupportedLanguage::Kotlin
+            {
                 for file_result in &results {
                     if let Some(references) = &file_result.references {
                         let relative_path = self

@@ -318,7 +318,8 @@ impl KotlinExpressionResolver {
         while let Some(scope) = current_scope {
             if let Some(function) = file.functions.get(&scope.fqn) {
                 // We found an extension function but "this" refers to something else
-                if label != function.name {
+                if !label.is_empty() && label != function.name {
+                    current_scope = file.get_parent_scope(scope);
                     continue;
                 }
 
@@ -326,7 +327,8 @@ impl KotlinExpressionResolver {
                     return self.resolve_type_reference(receiver_type, file_path);
                 }
             } else if let Some(class) = file.classes.get(&scope.fqn) {
-                if label != class.name {
+                if !label.is_empty() && label != class.name {
+                    current_scope = file.get_parent_scope(scope);
                     continue;
                 }
 
@@ -528,7 +530,6 @@ impl KotlinExpressionResolver {
 
         let mut current_scope = file.get_scope_at_offset(range.byte_offset.0);
         while let Some(scope) = current_scope {
-            // Check local bindings first
             if let Some(binding) = scope.definition_map.unique_definitions.get(name) {
                 return self.resolve_binding_type(binding, file);
             }

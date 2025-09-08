@@ -70,6 +70,7 @@ impl KotlinAnalyzer {
 
                     if definition.definition_type == KotlinDefinitionType::Parameter
                         || definition.definition_type == KotlinDefinitionType::LocalVariable
+                        || definition.definition_type == KotlinDefinitionType::Property
                     {
                         continue;
                     }

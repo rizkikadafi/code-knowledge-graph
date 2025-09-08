@@ -199,16 +199,30 @@ impl KotlinFile {
             init: init.clone(),
         };
 
-        if matches!(definition.definition_type, KotlinDefinitionType::Property) {
-            self.index_scope(definition.fqn.clone(), true);
-            self.constants
-                .insert(kotlin_fqn_to_string(&definition.fqn), binding.clone());
-        } else {
-            self.index_scope(definition.fqn.clone(), false);
-        }
+        self.index_scope(definition.fqn.clone(), false);
 
         if let Some(scope) = self.get_enclosing_scope_mut(definition.fqn.clone()) {
-            scope.add_binding(definition.name.clone(), binding);
+            scope.add_binding(definition.name.clone(), binding.clone());
+
+            if matches!(definition.definition_type, KotlinDefinitionType::Property) {
+                let parent_scope = scope.fqn.clone();
+                let property_scope = format!("{}.{}", parent_scope, definition.name);
+
+                let range = (
+                    definition.fqn.last().unwrap().range.byte_offset.0,
+                    definition.fqn.last().unwrap().range.byte_offset.1,
+                );
+
+                self.scopes.insert(
+                    property_scope.clone(),
+                    KotlinScopeTree::new(definition.name.clone(), property_scope.clone(), range),
+                );
+                self.scope_hierarchy
+                    .insert(property_scope.clone(), parent_scope.clone());
+
+                self.constants
+                    .insert(kotlin_fqn_to_string(&definition.fqn), binding.clone());
+            }
         }
     }
 
@@ -260,7 +274,11 @@ impl KotlinFile {
             last_known_scope = Some(scope_name.clone());
         }
 
-        self.scopes.get_mut(last_known_scope.as_ref().unwrap())
+        if let Some(last_known_scope) = last_known_scope {
+            self.scopes.get_mut(&last_known_scope)
+        } else {
+            None
+        }
     }
 
     pub fn get_scope_at_offset(&self, offset: usize) -> Option<&KotlinScopeTree> {
