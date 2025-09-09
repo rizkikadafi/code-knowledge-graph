@@ -1,11 +1,81 @@
 # PORT OF https://github.com/sst/opencode/blob/dev/packages/opencode/src/session/message-v2.ts
 
-from dtos import SessionMetrics, AssistantMessage, StepFinishPart, Tokens, CacheTokens
-from dtos import extract_assistant_messages, extract_user_messages, extract_parts
-from typing import Dict, Any
+from .dtos import SessionData, AssistantMessage, UserMessage, MessagePart, StepFinishPart, Tokens, CacheTokens
+from typing import Dict, Any, List
 
 
-def calculate_total_cost(metrics: SessionMetrics) -> float:
+# Helper functions for parsing
+
+def parse_session_data(json_data: Dict[str, Any]) -> SessionData:
+    """
+    Parse the metrics.jsonl data into a SessionData object.
+    
+    Args:
+        json_data: Raw JSON data from the metrics file
+        
+    Returns:
+        SessionData: Parsed metrics object
+    """
+    return SessionData.model_validate(json_data)
+
+def extract_assistant_messages(metrics: SessionData) -> List[AssistantMessage]:
+    """
+    Extract all assistant messages from the metrics.
+    
+    Args:
+        metrics: Parsed SessionData object
+        
+    Returns:
+        List[AssistantMessage]: List of assistant messages found
+    """
+    assistant_messages = []
+    for item in metrics.metrics.get("messages", []):
+        if isinstance(item, AssistantMessage):
+            assistant_messages.append(item)
+    
+    return assistant_messages
+
+
+def extract_user_messages(metrics: SessionData) -> List[UserMessage]:
+    """
+    Extract all user messages from the metrics.
+    
+    Args:
+        metrics: Parsed SessionData object
+        
+    Returns:
+        List[UserMessage]: List of user messages found
+    """
+    user_messages = []
+    
+    for item in metrics.metrics.get("messages", []):
+        if isinstance(item, UserMessage):
+            user_messages.append(item)
+    
+    return user_messages
+
+
+def extract_parts(metrics: SessionData) -> List[MessagePart]:
+    """
+    Extract all message parts (non-message objects) from the metrics.
+    
+    Args:
+        metrics: Parsed SessionData object
+        
+    Returns:
+        List[MessagePart]: List of message parts found
+    """
+    parts = []
+    
+    for item in metrics.metrics.get("messages", []):
+        if not isinstance(item, (AssistantMessage, UserMessage)):
+            parts.append(item)
+    
+    return parts
+
+
+
+def calculate_total_cost(metrics: SessionData) -> float:
     """
     Calculate the total cost from all assistant messages and step-finish parts.
     
@@ -26,7 +96,7 @@ def calculate_total_cost(metrics: SessionMetrics) -> float:
     return total_cost
 
 
-def calculate_total_tokens(metrics: SessionMetrics) -> Tokens:
+def calculate_total_tokens(metrics: SessionData) -> Tokens:
     """
     Calculate the total token usage from all assistant messages and step-finish parts.
     
@@ -64,7 +134,7 @@ def calculate_total_tokens(metrics: SessionMetrics) -> Tokens:
     )
 
 
-def get_session_statistics(metrics: SessionMetrics) -> Dict[str, Any]:
+def get_session_statistics(metrics: SessionData) -> Dict[str, Any]:
     """
     Get comprehensive statistics about a session.
     

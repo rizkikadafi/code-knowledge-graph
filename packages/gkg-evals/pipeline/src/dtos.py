@@ -3,6 +3,7 @@ from collections import defaultdict
 from pathlib import Path
 import orjson
 from pipeline.src.constants import FIXTURES_DIR_PATH
+from pipeline.src.opencode.dtos import MessageOrPart
 
 @dataclass
 class FixtureIssue:
@@ -122,13 +123,13 @@ class MultiSweBenchPatch:
         )
 
 @dataclass
-class OpencodeRunMetrics:
+class OpencodeRunSessionData:
     session_id: str
-    metrics: dict
+    messages: list[MessageOrPart]
 
     def to_dict(self):
-        return {"session_id": self.session_id, "metrics": self.metrics}
+        return {"session_id": self.session_id, "messages": self.messages}
 
     @classmethod
     def from_dict(cls, d: dict):
-        return cls(session_id=d.get("session_id"), metrics=d.get("metrics"))
+        return cls(session_id=d.get("session_id"), messages=d.get("messages"))

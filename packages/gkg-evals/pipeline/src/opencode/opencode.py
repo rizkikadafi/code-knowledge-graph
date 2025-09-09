@@ -5,7 +5,9 @@ from dataclasses import dataclass, field
 import subprocess
 from typing import Optional
 
-from pipeline.src.dtos import FixtureMetadata, OpencodeRunMetrics, MultiSweBenchPatch
+from pipeline.src.dtos import FixtureMetadata, MultiSweBenchPatch
+from .dtos import SessionData
+from .parse import parse_session_data
 from pipeline.src.constants import OPENCODE_AUTH_PATH, OPENCODE_CONFIG_PATH, OPENCODE_LOGS_PATH, OPENCODE_MESSAGES_PATH, OPENCODE_MESSAGE_PARTS_PATH
 
 OPENCODE_DEFAULT_MODEL = "anthropic/claude-sonnet-4-20250514"
@@ -152,7 +154,7 @@ class Opencode:
         subprocess.run(["git", "restore", "."], cwd=fixture.worktree_path)
         subprocess.run(["git", "clean", "-fd"], cwd=fixture.worktree_path)
 
-    def run(self, fixture: FixtureMetadata) -> tuple[MultiSweBenchPatch, OpencodeRunMetrics]:
+    def run(self, fixture: FixtureMetadata) -> tuple[MultiSweBenchPatch, SessionData]:
         if len(fixture.resolved_issues) == 0:
             raise ValueError("No issues to fix")
         issue = fixture.resolved_issues[0]
@@ -226,7 +228,7 @@ class Opencode:
 
         return patch, metrics
 
-    def metrics(self, session_id: str) -> OpencodeRunMetrics:
+    def metrics(self, session_id: str) -> SessionData:
         messages_dir = OPENCODE_MESSAGES_PATH / f"{session_id}"
         messages = []
         for file in messages_dir.iterdir():
@@ -241,9 +243,10 @@ class Opencode:
                             with open(part_file, "r") as f:
                                 part = json.load(f)
                                 messages.append(part)
-        return OpencodeRunMetrics(
-            session_id=session_id,
-            metrics={
+        
+        return parse_session_data({
+            "session_id": session_id,
+            "metrics": {
                 "messages": messages
             }
-        )
+        })
