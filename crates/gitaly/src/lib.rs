@@ -12,6 +12,7 @@ use tokio::net::UnixStream;
 use tower::service_fn;
 use hyper_util::rt::TokioIo;
 use std::{fs::File, io::Write, path::Path};
+use crate::proto::commit_service_client::CommitServiceClient;
 
 #[derive(Clone, Debug)]
 pub struct GitalyConfig {
@@ -101,6 +102,43 @@ impl GitalyClient {
         archive.unpack(target_dir)?;
         std::fs::remove_file(&tar_path)?;
         Ok(())
+    }
+
+    /// Fetch the contents of a file at a given revision (e.g., "HEAD") and path.
+    /// If `limit` is Some(n) and n > 0, the server may cap the returned bytes; 0 means no limit.
+    pub async fn get_file_at_revision(
+        &self,
+        cfg: &GitalyConfig,
+        revision: &str,
+        path: &str,
+        limit: Option<i64>,
+    ) -> Result<Vec<u8>> {
+        let mut client = CommitServiceClient::new(self.channel.clone());
+
+        let mut req = Request::new(crate::proto::TreeEntryRequest {
+            repository: Some(crate::proto::Repository {
+                storage_name: cfg.storage_name.clone(),
+                relative_path: cfg.relative_path.clone(),
+                ..Default::default()
+            }),
+            revision: revision.as_bytes().to_vec(),
+            path: path.as_bytes().to_vec(),
+            limit: limit.unwrap_or(0),
+            max_size: 0,
+        });
+        if let Some(t) = &cfg.token {
+            let auth = MetadataValue::try_from(format!("Bearer {t}"))?;
+            req.metadata_mut().insert("authorization", auth);
+        }
+
+        let mut stream = client.tree_entry(req).await?.into_inner();
+        let mut data: Vec<u8> = Vec::new();
+        while let Some(chunk) = stream.message().await? {
+            if !chunk.data.is_empty() {
+                data.extend_from_slice(&chunk.data);
+            }
+        }
+        Ok(data)
     }
 }
 
