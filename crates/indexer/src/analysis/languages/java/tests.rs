@@ -407,7 +407,7 @@ async fn test_java_call_relationship_has_location() {
     assert_eq!(start_line, 24);
     assert_eq!(end_line, 24);
 
-    // 3) com.example.app.Main.main -> java.util.ArrayList
+    // 3) com.example.app.Main.main -> new ArrayList<String>() (imported symbol java.util.ArrayList) on line 42 (0-based 41)
     let query = format!(
         "MATCH (source:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(target:ImportedSymbolNode) \
          WHERE 
