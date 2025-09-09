@@ -1,6 +1,6 @@
 # PORT OF https://github.com/sst/opencode/blob/dev/packages/opencode/src/session/message-v2.ts
 
-from .dtos import SessionData, AssistantMessage, UserMessage, MessagePart, StepFinishPart, Tokens, CacheTokens
+from .models import SessionData, AssistantMessage, UserMessage, MessagePart, StepFinishPart, Tokens, CacheTokens
 from typing import Dict, Any, List
 
 

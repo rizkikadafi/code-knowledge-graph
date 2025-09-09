@@ -7,7 +7,7 @@ from typing import Optional
 
 from dtos import FixtureMetadata
 from multiswebench import MultiSweBenchPatch
-from opencode.dtos import SessionData
+from opencode.models import SessionData
 from opencode.parse import parse_session_data
 from constants import OPENCODE_AUTH_PATH, OPENCODE_CONFIG_PATH, OPENCODE_LOGS_PATH, OPENCODE_MESSAGES_PATH, OPENCODE_MESSAGE_PARTS_PATH
 
@@ -245,9 +245,10 @@ class Opencode:
                                 part = json.load(f)
                                 messages.append(part)
         
-        return parse_session_data({
+        session_data = parse_session_data({
             "session_id": session_id,
             "metrics": {
                 "messages": messages
             }
         })
+        return session_data

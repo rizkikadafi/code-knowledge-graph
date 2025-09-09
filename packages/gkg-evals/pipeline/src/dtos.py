@@ -3,7 +3,7 @@ from collections import defaultdict
 from pathlib import Path
 import orjson
 from constants import FIXTURES_DIR_PATH
-from opencode.dtos import MessageOrPart
+from opencode.models import MessageOrPart
 
 @dataclass
 class FixtureIssue:

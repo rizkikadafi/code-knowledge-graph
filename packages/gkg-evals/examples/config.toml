@@ -1,0 +1,11 @@
+[pipeline]
+# Pipeline execution settings
+skip_download = true  # Skip if repos directory already exists
+skip_gkg_index = true  # Skip GKG indexing step
+
+[opencode]
+tools = []
+
+[opencode.mcp]
+enabled = true
+tools = []

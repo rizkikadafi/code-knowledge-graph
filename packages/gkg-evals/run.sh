@@ -94,6 +94,10 @@ run_local() {
             echo "Running index phase with config: $config_abs_path"
             cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" index && cd ..
             ;;
+        agent)
+            echo "Running agent phase with config: $config_abs_path"
+            cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" agent && cd ..
+            ;;
         evals)
             echo "Running evals phase with config: $config_abs_path"
             # Need GKG server for evals
@@ -106,6 +110,7 @@ run_local() {
             # Run download and indexing phases
             cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" download && cd ..
             cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" index && cd ..
+            cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" agent && cd ..
             
             # Start GKG server and run evals
             start_gkg_server

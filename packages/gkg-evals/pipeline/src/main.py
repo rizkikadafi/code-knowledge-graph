@@ -6,6 +6,7 @@ from pathlib import Path
 from download import main as download_main
 from gkg import index_worktrees
 from evals import run_evals
+from agent import run_agent
 
 from constants import FIXTURES_METADATA_PATH, BASE_DIR
 
@@ -57,6 +58,12 @@ class PythonPipelineCoordinator:
         print("Running evals phase...")
         run_evals()
         print("Evals completed successfully!")
+
+    def run_agent_phase(self):
+        """Run the agent phase"""
+        print("Running agent phase...")
+        run_agent()
+        print("Agent completed successfully!")
     
     def run_phase(self, phase: str):
         """Run a specific phase of the pipeline"""
@@ -64,11 +71,14 @@ class PythonPipelineCoordinator:
             self.run_download_phase()
         elif phase == "index":
             self.run_gkg_indexing()
+        elif phase == "agent":
+            self.run_agent_phase()
         elif phase == "evals":
             self.run_evals_phase()
         elif phase == "all":
             self.run_download_phase()
             self.run_gkg_indexing()
+            self.run_agent_phase()
             self.run_evals_phase()
         else:
             raise ValueError(f"Unknown phase: {phase}")
@@ -77,7 +87,7 @@ class PythonPipelineCoordinator:
 if __name__ == "__main__":
     if len(sys.argv) not in [2, 3]:
         print("Usage: python main.py <config_path> [phase]")
-        print("Phases: download, index, evals, all (default: all)")
+        print("Phases: download, index, evals, agent, all (default: all)")
         sys.exit(1)
     
     config_path = sys.argv[1]
