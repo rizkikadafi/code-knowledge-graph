@@ -6,6 +6,7 @@ import sys
 
 from constants import MULTISWEBENCH_CONFIG_PATH, MULTISWEBENCH_OUTPUT_DIR, MULTISWEBENCH_LOCATION, BASE_DIR, MULTISWEBENCH_WORKDIR
 
+FIX_PATCH_RUN_CMD = "bash -c \"apt update && apt install -y patch && sed -i 's@git apply /home/test.patch /home/fix.patch@patch --batch --fuzz=5 -p1 -i /home/test.patch;patch --batch --fuzz=5 -p1 -i /home/fix.patch@g' /home/fix-run.sh && bash /home/fix-run.sh\""
 
 @dataclass
 class MultiSweBenchConfig:
@@ -13,7 +14,7 @@ class MultiSweBenchConfig:
     workdir: str = MULTISWEBENCH_WORKDIR.absolute().__str__()
     patch_files: List[str] = field(default_factory=list)
     dataset_files: List[str] = field(default_factory=list)
-    force_build: bool = False
+    force_build: bool = True
     output_dir: str = MULTISWEBENCH_OUTPUT_DIR.absolute().__str__()
     specifics: List[str] = field(default_factory=list)
     skips: List[str] = field(default_factory=list)
@@ -21,12 +22,13 @@ class MultiSweBenchConfig:
     need_clone: bool = False
     global_env: List[str] = field(default_factory=list)
     clear_env: bool = True
-    stop_on_error: bool = False
+    stop_on_error: bool = True
     max_workers: int = 8
     max_workers_build_image: int = 8
     max_workers_run_instance: int = 8
     log_dir: str = "./data/logs"
     log_level: str = "DEBUG"
+    fix_patch_run_cmd: str = FIX_PATCH_RUN_CMD
 
     def add_patch_file(self, patch_file: str):
         self.patch_files.append(patch_file)
@@ -53,7 +55,8 @@ class MultiSweBenchConfig:
             "max_workers_build_image": self.max_workers_build_image,
             "max_workers_run_instance": self.max_workers_run_instance,
             "log_dir": self.log_dir,
-            "log_level": self.log_level
+            "log_level": self.log_level,
+            "fix_patch_run_cmd": self.fix_patch_run_cmd
         }
 
     @classmethod
@@ -76,7 +79,8 @@ class MultiSweBenchConfig:
             max_workers_build_image=d.get("max_workers_build_image", 8),
             max_workers_run_instance=d.get("max_workers_run_instance", 8),
             log_dir=d.get("log_dir", "./data/logs"),
-            log_level=d.get("log_level", "DEBUG")
+            log_level=d.get("log_level", "DEBUG"),
+            fix_patch_run_cmd=d.get("fix_patch_run_cmd", FIX_PATCH_RUN_CMD)
         )
 
 @dataclass
