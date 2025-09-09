@@ -1,6 +1,6 @@
 use crate::analysis::languages::python::interfile::{get_possible_symbol_locations};
 use crate::analysis::types::{
-    DefinitionImportedSymbolRelationship, DefinitionLocation, DefinitionNode, DefinitionRelationship, DefinitionType, FileDefinitionRelationship, FileImportedSymbolRelationship, FqnType, ImportIdentifier, ImportType, ImportedSymbolDefinitionRelationship, ImportedSymbolImportedSymbolRelationship, ImportedSymbolLocation, ImportedSymbolNode
+    DefinitionImportedSymbolRelationship, DefinitionLocation, DefinitionNode, DefinitionRelationship, DefinitionType, FileDefinitionRelationship, FileImportedSymbolRelationship, FqnType, ImportIdentifier, ImportType, ImportedSymbolDefinitionRelationship, ImportedSymbolImportedSymbolRelationship, ImportedSymbolLocation, ImportedSymbolNode, ImportedSymbolFileRelationship
 };
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
@@ -220,96 +220,110 @@ impl PythonAnalyzer {
         file_tree: &Vec<String>,
         imported_symbol_imported_symbol_relationships: &mut Vec<ImportedSymbolImportedSymbolRelationship>,
         imported_symbol_definition_relationships: &mut Vec<ImportedSymbolDefinitionRelationship>,
+        imported_symbol_file_relationships: &mut Vec<ImportedSymbolFileRelationship>
     ) {
         for ((_imported_symbol_fqn_string, _imported_symbol_file_path), imported_symbol_nodes) in imported_symbol_map {
             for imported_symbol_node in imported_symbol_nodes {
-                if imported_symbol_node.import_type == ImportType::Python(PythonImportType::FutureImport) || imported_symbol_node.import_type == ImportType::Python(PythonImportType::AliasedFutureImport) {
-                    continue;
-                }
-                
-                let name = match imported_symbol_node.import_type {
+                match imported_symbol_node.import_type {
                     ImportType::Python(import_type) => {
+                        // TODO: Make file tree lowercase beforehand. Also optimize file tree optimizations.
+                        let possible_files = get_possible_symbol_locations(imported_symbol_node, file_tree, definition_map);
+
                         match import_type {
-                            PythonImportType::WildcardImport | PythonImportType::RelativeWildcardImport => {
-                                Some('*'.to_string())
-                            }
-                            _ => {
-                                imported_symbol_node.identifier.as_ref().map(|identifier| identifier.name.clone())
-                            }
-                        }
-                    }
-                    _ => {
-                        continue;
-                    }
-                };
-
-                if let Some(name) = name {
-                    // TODO: Make all file paths lowercase before we even get to this step
-                    let possible_files = get_possible_symbol_locations(imported_symbol_node, file_tree, definition_map);
-
-                    // Check each possible file for a matching definition or imported symbol
-                    for possible_file in possible_files {
-                        // We ignore dotted names
-                        let matched_definition_node = if !name.contains('.') {
-                            definition_map.get(&(name.clone(), possible_file.clone())).map(|(definition_node, _)| definition_node.clone())
-                        } else {
-                            None
-                        };
-                        let matched_imported_symbol_node = if let Some(imported_symbol_nodes) = imported_symbol_map.get(&("".to_string(), possible_file.clone())) {
-                            imported_symbol_nodes
-                                .iter()
-                                .filter(|node| {
-                                    if let Some(identifier) = &node.identifier {
-                                        if let Some(alias) = &identifier.alias {
-                                            alias == &name
-                                        } else {
-                                            identifier.name == name
-                                        }
-                                    } else {
-                                        false
-                                    }
-                                })
-                                .max_by_key(|node| node.location.start_byte)
-                        } else {
-                            None
-                        };
-
-                        if let Some(matched_definition_node) = matched_definition_node {
-                            let definition_start_byte = matched_definition_node.location.start_byte;
-                            if let Some(matched_imported_symbol_node) = matched_imported_symbol_node {
-                                let imported_symbol_start_byte = matched_imported_symbol_node.location.start_byte;
-                                if imported_symbol_start_byte > definition_start_byte {
-                                    let relationship = ImportedSymbolImportedSymbolRelationship {
+                            PythonImportType::FutureImport | PythonImportType::AliasedFutureImport => {}
+                            PythonImportType::Import | PythonImportType::AliasedImport => {
+                                // NOTE: For now, we are ignoring other possible files because it's very unlikely that there will
+                                // be more than one
+                                if let Some(possible_file) = possible_files.first() {
+                                    let relationship = ImportedSymbolFileRelationship {
                                         source_location: imported_symbol_node.location.clone(),
-                                        target_location: matched_imported_symbol_node.location.clone(),
-                                        relationship_type: RelationshipType::ImportedSymbolToImportedSymbol,
+                                        target_location: possible_file.clone(),
+                                        relationship_type: RelationshipType::ImportedSymbolToFile
                                     };
-                                    imported_symbol_imported_symbol_relationships.push(relationship);
-                                } else {
-                                    let relationship = ImportedSymbolDefinitionRelationship {
-                                        source_location: imported_symbol_node.location.clone(),
-                                        target_location: matched_definition_node.location.clone(),
-                                        relationship_type: RelationshipType::ImportedSymbolToDefinition,
-                                    };
-                                    imported_symbol_definition_relationships.push(relationship);
+                                    imported_symbol_file_relationships.push(relationship);
                                 }
-                            } else {
-                                let relationship = ImportedSymbolDefinitionRelationship {
-                                    source_location: imported_symbol_node.location.clone(),
-                                    target_location: matched_definition_node.location.clone(),
-                                    relationship_type: RelationshipType::ImportedSymbolToDefinition,
-                                };
-                                imported_symbol_definition_relationships.push(relationship);
                             }
-                        } else if let Some(matched_imported_symbol_node) = matched_imported_symbol_node {
-                            let relationship = ImportedSymbolImportedSymbolRelationship {
-                                source_location: imported_symbol_node.location.clone(),
-                                target_location: matched_imported_symbol_node.location.clone(),
-                                relationship_type: RelationshipType::ImportedSymbolToImportedSymbol,
-                            };
-                            imported_symbol_imported_symbol_relationships.push(relationship);
+                            PythonImportType::WildcardImport | PythonImportType::RelativeWildcardImport => {
+                                for possible_file in possible_files {
+                                    let relationship = ImportedSymbolFileRelationship {
+                                        source_location: imported_symbol_node.location.clone(),
+                                        target_location: possible_file.clone(),
+                                        relationship_type: RelationshipType::ImportedSymbolToFile
+                                    };
+                                    imported_symbol_file_relationships.push(relationship);
+
+                                    // TODO: We should preserve all *possible* relationships instead of only the first. When we attempt to resolve
+                                    // unresolved or partial resolutions, we will need to explore all possible files for a symbol.
+                                    break;
+                                }
+                            }
+                            // From imports (`from A import B`, `from A import B as C`, `from . import A`, `from . import *`)
+                            _ => {
+                                if let Some(name) = imported_symbol_node.identifier.as_ref().map(|identifier| identifier.name.clone()) {
+                                    for possible_file in possible_files {
+                                        // Get matching definition and imported symbol (if either exist)
+                                        let matched_definition_node = definition_map.get(&(name.clone(), possible_file.clone())).map(|(definition_node, _)| definition_node.clone());
+                                        let matched_imported_symbol_node = if let Some(imported_symbol_nodes) = imported_symbol_map.get(&("".to_string(), possible_file.clone())) {
+                                            imported_symbol_nodes
+                                                .iter()
+                                                .filter(|node| {
+                                                    if let Some(identifier) = &node.identifier {
+                                                        if let Some(alias) = &identifier.alias {
+                                                            alias == &name
+                                                        } else {
+                                                            identifier.name == name
+                                                        }
+                                                    } else {
+                                                        false
+                                                    }
+                                                })
+                                                .max_by_key(|node| node.location.start_byte)
+                                        } else {
+                                            None
+                                        };
+
+                                        // Create a relationship with either the definition or imported symbol (prioritize the most recently assigned symbol)
+                                        if let Some(matched_definition_node) = matched_definition_node {
+                                            let definition_start_byte = matched_definition_node.location.start_byte;
+                                            if let Some(matched_imported_symbol_node) = matched_imported_symbol_node {
+                                                let imported_symbol_start_byte = matched_imported_symbol_node.location.start_byte;
+                                                if imported_symbol_start_byte > definition_start_byte {
+                                                    let relationship = ImportedSymbolImportedSymbolRelationship {
+                                                        source_location: imported_symbol_node.location.clone(),
+                                                        target_location: matched_imported_symbol_node.location.clone(),
+                                                        relationship_type: RelationshipType::ImportedSymbolToImportedSymbol,
+                                                    };
+                                                    imported_symbol_imported_symbol_relationships.push(relationship);
+                                                } else {
+                                                    let relationship = ImportedSymbolDefinitionRelationship {
+                                                        source_location: imported_symbol_node.location.clone(),
+                                                        target_location: matched_definition_node.location.clone(),
+                                                        relationship_type: RelationshipType::ImportedSymbolToDefinition,
+                                                    };
+                                                    imported_symbol_definition_relationships.push(relationship);
+                                                }
+                                            } else {
+                                                let relationship = ImportedSymbolDefinitionRelationship {
+                                                    source_location: imported_symbol_node.location.clone(),
+                                                    target_location: matched_definition_node.location.clone(),
+                                                    relationship_type: RelationshipType::ImportedSymbolToDefinition,
+                                                };
+                                                imported_symbol_definition_relationships.push(relationship);
+                                            }
+                                        } else if let Some(matched_imported_symbol_node) = matched_imported_symbol_node {
+                                            let relationship = ImportedSymbolImportedSymbolRelationship {
+                                                source_location: imported_symbol_node.location.clone(),
+                                                target_location: matched_imported_symbol_node.location.clone(),
+                                                relationship_type: RelationshipType::ImportedSymbolToImportedSymbol,
+                                            };
+                                            imported_symbol_imported_symbol_relationships.push(relationship);
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
+                    _ => {}
                 }
             }
         }
