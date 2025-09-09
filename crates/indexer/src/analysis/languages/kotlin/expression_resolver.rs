@@ -1,5 +1,4 @@
 use database::graph::RelationshipType;
-use log::error;
 use parser_core::{
     Range,
     kotlin::{
@@ -67,7 +66,6 @@ impl KotlinExpressionResolver {
         definition_relationships: &mut Vec<DefinitionRelationship>,
         definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
     ) {
-        error!("Resolving expressions for Kotlin file: {}", file_path);
         if let Some(iterator) = references.iter_kotlin() {
             for reference in iterator {
                 let expression = reference.metadata.clone();
@@ -391,6 +389,30 @@ impl KotlinExpressionResolver {
 
                 return None; // The function returns Unit.
             } else if let Some(class) = file.classes.get(&potential_fqn) {
+                // Lookup if there is a constructor for this class.
+                let potenrial_constructor_fqn = format!("{}.{}", class.fqn, "<init>");
+                if let Some(constructor) = self.definition_nodes.get(&potenrial_constructor_fqn) {
+                    resolutions
+                        .definition_resolutions
+                        .push(DefinitionResolution {
+                            name: constructor.name.clone(),
+                            fqn: potenrial_constructor_fqn.clone(),
+                        });
+
+                    return Some(ResolvedType::Definition(DefinitionResolution {
+                        name: constructor.name.clone(),
+                        fqn: potenrial_constructor_fqn,
+                    }));
+                }
+
+                // Otherwise, resolve the definition class itself.
+                resolutions
+                    .definition_resolutions
+                    .push(DefinitionResolution {
+                        name: class.name.clone(),
+                        fqn: class.fqn.clone(),
+                    });
+
                 return Some(ResolvedType::Definition(DefinitionResolution {
                     name: class.name.clone(),
                     fqn: class.fqn.clone(),
@@ -842,7 +864,30 @@ impl KotlinExpressionResolver {
                         return None; // The function returns Unit.
                     }
                 } else {
-                    // Otherwise, resolve the definition directly.
+                    // Otherwise, resolve the definition constructor directly or the definition class itself.
+                    let potenrial_constructor_fqn = format!("{}.{}", definition.fqn, "<init>");
+                    if let Some(constructor) = self.definition_nodes.get(&potenrial_constructor_fqn)
+                    {
+                        resolutions
+                            .definition_resolutions
+                            .push(DefinitionResolution {
+                                name: constructor.name.clone(),
+                                fqn: potenrial_constructor_fqn.clone(),
+                            });
+
+                        return Some(ResolvedType::Definition(DefinitionResolution {
+                            name: constructor.name.clone(),
+                            fqn: potenrial_constructor_fqn,
+                        }));
+                    }
+
+                    resolutions
+                        .definition_resolutions
+                        .push(DefinitionResolution {
+                            name: definition.name.clone(),
+                            fqn: definition.fqn.clone(),
+                        });
+
                     return Some(ResolvedType::Definition(DefinitionResolution {
                         name: definition.name.clone(),
                         fqn: definition.fqn.clone(),
