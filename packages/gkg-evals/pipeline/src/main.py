@@ -56,7 +56,7 @@ class PythonPipelineCoordinator:
     def run_evals_phase(self):
         """Run the evaluation phase"""
         print("Running evals phase...")
-        run_evals()
+        run_evals(self.config)
         print("Evals completed successfully!")
 
     def run_agent_phase(self):
