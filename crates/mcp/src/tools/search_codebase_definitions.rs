@@ -1,22 +1,84 @@
-use std::{borrow::Cow, sync::Arc};
+use std::{
+    borrow::Cow,
+    cmp::min,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use database::querying::QueryLibrary;
 use rmcp::model::{CallToolResult, Content, ErrorCode, Tool, object};
 use serde_json::{Map, Value, json};
+use tokio::time::{Duration, timeout};
 
-use crate::tools::types::KnowledgeGraphTool;
+use crate::tools::{
+    file_reader_utils::read_file_chunks,
+    types::{KnowledgeGraphTool, KnowledgeGraphToolInput},
+    utils::get_database_path,
+};
 use workspace_manager::WorkspaceManager;
 
-pub const SEARCH_CODEBASE_TOOL_NAME: &str = "search_codebase";
-const SEARCH_CODEBASE_TOOL_DESCRIPTION: &str = "Searches for specific classes, functions, variables, or code across all files in the codebase. \
-Use this to locate specific implementations, track dependencies, find usage examples, or identify all occurrences of a particular element.";
+pub const SEARCH_CODEBASE_DEFINITIONS_TOOL_NAME: &str = "search_codebase_definitions";
+const SEARCH_CODEBASE_DEFINITIONS_TOOL_DESCRIPTION: &str = "
+Efficiently searches the codebase for functions, classes, methods, constants, interfaces that contain one or more search terms. \
+Start with an overview of the signatures, then drill down into the full implementation bodies if needed. \
+Returns the definition signatures with optional full implementation bodies. \
+Supports exact matches, partial matches, and case-sensitive/insensitive search modes. \
+Use this tool for code exploration, refactoring, debugging, and understanding code structure.
+";
 
-pub struct SearchCodebaseTool {
+#[derive(Debug, Clone)]
+pub struct ResultItem {
+    pub name: String,
+    pub fqn: String,
+    pub definition_type: String,
+    pub location: String,
+    pub context: Option<String>,
+    pub body: Option<String>,
+}
+
+#[derive(Debug)]
+struct SearchError {
+    pub message: String,
+    pub source: Option<Box<dyn std::error::Error + Send + Sync>>,
+}
+
+impl std::fmt::Display for SearchError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.message)
+    }
+}
+
+impl std::error::Error for SearchError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.source
+            .as_ref()
+            .map(|e| &**e as &(dyn std::error::Error + 'static))
+    }
+}
+
+impl From<SearchError> for rmcp::ErrorData {
+    fn from(err: SearchError) -> Self {
+        rmcp::ErrorData::new(ErrorCode::INTERNAL_ERROR, err.message, None)
+    }
+}
+
+// Configuration constants
+const DEFAULT_LIMIT: u64 = 10;
+const DEFAULT_INCLUDE_FULL_BODY: bool = false;
+const MAX_LIMIT: u64 = 50;
+const MIN_LIMIT: u64 = 1;
+
+const DEFAULT_CONTEXT_LINES: usize = 3;
+const MIN_CONTEXT_LINES: usize = 1;
+
+const FILE_READ_TIMEOUT_SECONDS: u64 = 10;
+
+pub struct SearchCodebaseDefinitionsTool {
     pub query_service: Arc<dyn database::querying::QueryingService>,
     pub workspace_manager: Arc<WorkspaceManager>,
 }
 
-impl SearchCodebaseTool {
+impl SearchCodebaseDefinitionsTool {
     pub fn new(
         query_service: Arc<dyn database::querying::QueryingService>,
         workspace_manager: Arc<WorkspaceManager>,
@@ -26,21 +88,143 @@ impl SearchCodebaseTool {
             workspace_manager,
         }
     }
+
+    /// Executes database queries and populates file content in one clean step
+    async fn search_and_populate_content(
+        &self,
+        project_absolute_path: &str,
+        database_path: &PathBuf,
+        search_terms: &[String],
+        context_lines: usize,
+        limit: u64,
+        include_full_body: bool,
+    ) -> Result<Vec<ResultItem>, SearchError> {
+        // Collect all database results first
+        let mut query_results = Vec::with_capacity(limit as usize);
+        let per_term_limit = (limit as f64 / search_terms.len() as f64).ceil() as u64;
+
+        for search_term in search_terms {
+            if query_results.len() >= limit as usize {
+                break;
+            }
+
+            let query = QueryLibrary::get_search_definitions_query();
+            let mut query_params = Map::new();
+            query_params.insert(
+                "search_term".to_string(),
+                Value::String(search_term.clone()),
+            );
+            query_params.insert("limit".to_string(), Value::Number(per_term_limit.into()));
+
+            let mut query_result = self
+                .query_service
+                .execute_query(database_path.clone(), query.query, query_params)
+                .map_err(|e| SearchError {
+                    message: format!("Database query failed for term '{}': {}.", search_term, e),
+                    source: None,
+                })?;
+
+            while let Some(row) = query_result.next() {
+                if query_results.len() >= limit as usize {
+                    break;
+                }
+
+                let name = row.get_string_value(0).unwrap_or_default();
+                let fqn = row.get_string_value(1).unwrap_or_default();
+                let definition_type = row.get_string_value(2).unwrap_or_default();
+                let primary_file_path = row.get_string_value(3).unwrap_or_default();
+                let start_line = row.get_int_value(4).unwrap_or(0) as usize;
+                let end_line = row.get_int_value(5).unwrap_or(0) as usize;
+
+                query_results.push((
+                    name,
+                    fqn,
+                    definition_type,
+                    Path::new(project_absolute_path)
+                        .join(primary_file_path)
+                        .to_string_lossy()
+                        .to_string(),
+                    start_line,
+                    end_line,
+                ));
+            }
+        }
+
+        if query_results.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        // Prepare file chunks to read (with deduplication)
+        let file_chunks: Vec<(String, usize, usize)> = query_results
+            .iter()
+            .map(|(_, _, _, file_path, start_line, end_line)| {
+                if include_full_body {
+                    (file_path.clone(), *start_line, *end_line)
+                } else {
+                    let context_end = min(*start_line + context_lines, *end_line);
+                    (file_path.clone(), *start_line, context_end)
+                }
+            })
+            .collect();
+
+        // Read all files concurrently
+        let file_contents = timeout(
+            Duration::from_secs(FILE_READ_TIMEOUT_SECONDS),
+            read_file_chunks(file_chunks),
+        )
+        .await
+        .map_err(|_| SearchError {
+            message: "File reading operation timed out.".to_string(),
+            source: None,
+        })?
+        .map_err(|e| SearchError {
+            message: format!("Failed to read file chunks: {}.", e),
+            source: None,
+        })?;
+
+        // Build final results with content
+        let results: Vec<ResultItem> = query_results
+            .into_iter()
+            .zip(file_contents.into_iter())
+            .map(
+                |(
+                    (name, fqn, definition_type, file_path, start_line, end_line),
+                    content_result,
+                )| {
+                    let file_content = content_result.ok().map(|c| c.trim().to_string());
+                    ResultItem {
+                        name,
+                        fqn,
+                        definition_type,
+                        location: format!("{}:L{}-{}", file_path, start_line, end_line),
+                        context: if include_full_body {
+                            None
+                        } else {
+                            file_content.clone()
+                        },
+                        body: if include_full_body {
+                            file_content
+                        } else {
+                            None
+                        },
+                    }
+                },
+            )
+            .collect();
+
+        Ok(results)
+    }
 }
 
-impl KnowledgeGraphTool for SearchCodebaseTool {
+impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
     fn name(&self) -> &str {
-        SEARCH_CODEBASE_TOOL_NAME
+        SEARCH_CODEBASE_DEFINITIONS_TOOL_NAME
     }
 
     fn to_mcp_tool(&self) -> Tool {
         let input_schema = json!({
             "type": "object",
-            "properties": json!({
-                "project_absolute_path": {
-                    "type": "string",
-                    "description": "The absolute path to the current project directory."
-                },
+            "properties": {
                 "search_terms": {
                     "type": "array",
                     "description": "The texts, function names, variable names, or patterns to search for",
@@ -48,18 +232,35 @@ impl KnowledgeGraphTool for SearchCodebaseTool {
                         "type": "string"
                     }
                 },
+                "include_full_body": {
+                    "type": "boolean",
+                    "description": "Whether to include the complete implementation/body of found definitions. If true, returns full function bodies, class implementations, etc. If false, returns only signatures/declarations. Takes precedence over context lines.",
+                    "default": DEFAULT_INCLUDE_FULL_BODY
+                },
+                "context_lines": {
+                    "type": "number",
+                    "description": "The number of lines of code to include before and after the definition. This parameter is ignored if `include_full_body` is true.",
+                    "default": DEFAULT_CONTEXT_LINES,
+                    "minimum": MIN_CONTEXT_LINES,
+                },
+                "project_absolute_path": {
+                    "type": "string",
+                    "description": "The absolute path to the current project directory."
+                },
                 "limit": {
                     "type": "number",
                     "description": "The maximum number of results to return",
-                    "default": 50
+                    "default": DEFAULT_LIMIT,
+                    "minimum": MIN_LIMIT,
+                    "maximum": MAX_LIMIT
                 }
-            }),
+            },
             "required": ["search_terms", "project_absolute_path"],
         });
 
         Tool {
-            name: Cow::Borrowed(SEARCH_CODEBASE_TOOL_NAME),
-            description: Some(Cow::Borrowed(SEARCH_CODEBASE_TOOL_DESCRIPTION)),
+            name: Cow::Borrowed(SEARCH_CODEBASE_DEFINITIONS_TOOL_NAME),
+            description: Some(Cow::Borrowed(SEARCH_CODEBASE_DEFINITIONS_TOOL_DESCRIPTION)),
             input_schema: Arc::new(object(input_schema)),
             output_schema: None,
             annotations: None,
@@ -70,82 +271,60 @@ impl KnowledgeGraphTool for SearchCodebaseTool {
         &self,
         params: rmcp::model::JsonObject,
     ) -> Result<rmcp::model::CallToolResult, rmcp::ErrorData> {
-        let search_terms = params.get("search_terms").and_then(|v| v.as_array());
-        if search_terms.is_none() {
-            return Err(rmcp::ErrorData::new(
-                ErrorCode::INVALID_REQUEST,
-                "Missing search_terms".to_string(),
-                None,
-            ));
-        }
+        let input = KnowledgeGraphToolInput { params };
 
-        let project_absolute_path = params.get("project_absolute_path").and_then(|v| v.as_str());
-        if project_absolute_path.is_none() {
-            return Err(rmcp::ErrorData::new(
-                ErrorCode::INVALID_REQUEST,
-                "Missing project_absolute_path".to_string(),
-                None,
-            ));
-        }
-        let project_absolute_path = project_absolute_path.unwrap();
+        // Extract and validate parameters with better error messages
+        let search_terms = input.get_string_array("search_terms")?;
+        let project_absolute_path = input.get_string("project_absolute_path")?;
 
-        let database_path = self
-            .workspace_manager
-            .get_project_for_path(project_absolute_path)
-            .map(|p| p.database_path);
-        if database_path.is_none() {
-            return Err(rmcp::ErrorData::new(
-                ErrorCode::INVALID_REQUEST,
-                "Project not found in workspace manager".to_string(),
-                None,
-            ));
-        }
-        let database_path = database_path.unwrap();
+        let limit = input
+            .get_u64("limit")
+            .unwrap_or(DEFAULT_LIMIT)
+            .clamp(MIN_LIMIT, MAX_LIMIT);
+        let include_full_body = input
+            .get_boolean("include_full_body")
+            .unwrap_or(DEFAULT_INCLUDE_FULL_BODY);
+        let context_lines = input
+            .get_usize("context_lines")
+            .unwrap_or(DEFAULT_CONTEXT_LINES)
+            .clamp(MIN_CONTEXT_LINES, usize::MAX);
 
-        let limit = params.get("limit").and_then(|v| v.as_u64()).unwrap_or(50);
+        let database_path = get_database_path(&self.workspace_manager, project_absolute_path)?;
 
-        let search_terms = search_terms.unwrap();
-        let mut results = Vec::new();
+        // Execute the search using block_in_place to avoid nested runtime issues
+        let results = tokio::task::block_in_place(|| {
+            tokio::runtime::Handle::current().block_on(async move {
+                self.search_and_populate_content(
+                    project_absolute_path,
+                    &database_path,
+                    &search_terms,
+                    context_lines,
+                    limit,
+                    include_full_body,
+                )
+                .await
+            })
+        })?;
 
-        for search_term in search_terms {
-            if results.len() >= limit as usize {
-                break;
-            }
+        // Convert results to JSON content
+        let mut content = Vec::with_capacity(results.len());
+        for item in results {
+            let json_value = json!({
+                "name": item.name,
+                "fqn": item.fqn,
+                "definition_type": item.definition_type,
+                "location": item.location,
+                "context": item.context,
+                "body": item.body
+            });
 
-            let query = QueryLibrary::get_search_nodes_query();
-            let mut query_params = Map::new();
-
-            query_params.insert("search_term".to_string(), search_term.clone());
-            query_params.insert(
-                "limit".to_string(),
-                Value::Number((limit - results.len() as u64).into()),
-            );
-
-            let mut query_result = self
-                .query_service
-                .execute_query(database_path.clone(), query.query, query_params)
-                .map_err(|e| {
-                    rmcp::ErrorData::new(
-                        ErrorCode::INVALID_REQUEST,
-                        format!("Could not execute query: {e}."),
-                        None,
-                    )
-                })?;
-
-            let result = query_result.to_json(&query.result).map_err(|e| {
+            content.push(Content::json(json_value).map_err(|e| {
                 rmcp::ErrorData::new(
-                    ErrorCode::INVALID_REQUEST,
-                    format!("Could not convert query result to JSON: {e}."),
+                    ErrorCode::INTERNAL_ERROR,
+                    format!("Failed to serialize result to JSON: {}.", e),
                     None,
                 )
-            })?;
-
-            results.push(result);
-        }
-
-        let mut content = Vec::new();
-        for item in results {
-            content.push(Content::json(item).unwrap());
+            })?);
         }
 
         Ok(CallToolResult::success(content))
@@ -248,7 +427,8 @@ mod tests {
             .with_return_data(column_names, search_results_1);
 
         let (workspace_manager, project_path) = create_test_workspace_manager();
-        let tool = SearchCodebaseTool::new(Arc::new(mock_query_service), workspace_manager);
+        let tool =
+            SearchCodebaseDefinitionsTool::new(Arc::new(mock_query_service), workspace_manager);
 
         let mut params = Map::new();
         params.insert(
@@ -357,7 +537,8 @@ mod tests {
             MockQueryingService::new().with_return_data(column_names, search_results);
 
         let (workspace_manager, project_path) = create_test_workspace_manager();
-        let tool = SearchCodebaseTool::new(Arc::new(mock_query_service), workspace_manager);
+        let tool =
+            SearchCodebaseDefinitionsTool::new(Arc::new(mock_query_service), workspace_manager);
 
         let mut params = Map::new();
         params.insert(
@@ -397,7 +578,8 @@ mod tests {
     fn test_search_codebase_with_no_search_terms() {
         let mock_query_service = MockQueryingService::new();
         let (workspace_manager, project_path) = create_test_workspace_manager();
-        let tool = SearchCodebaseTool::new(Arc::new(mock_query_service), workspace_manager);
+        let tool =
+            SearchCodebaseDefinitionsTool::new(Arc::new(mock_query_service), workspace_manager);
 
         let mut params = Map::new();
         params.insert(
@@ -501,7 +683,8 @@ mod tests {
             .with_return_data(column_names, search_results_1);
 
         let (workspace_manager, project_path) = create_test_workspace_manager();
-        let tool = SearchCodebaseTool::new(Arc::new(mock_query_service), workspace_manager);
+        let tool =
+            SearchCodebaseDefinitionsTool::new(Arc::new(mock_query_service), workspace_manager);
 
         let mut params = Map::new();
         params.insert(
