@@ -104,7 +104,7 @@ run_local() {
     fi
 
     # Start the gkg http server in background
-    echo "Starting gkg server in debug mode..."
+    echo "Starting gkg server in release mode..."
     cd ../../
     cargo build -p gkg
     

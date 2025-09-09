@@ -6,7 +6,7 @@ import subprocess
 from typing import Optional
 
 from pipeline.src.dtos import FixtureMetadata, OpencodeRunMetrics, MultiSweBenchPatch
-from pipeline.src.constants import OPENCODE_AUTH_PATH, OPENCODE_CONFIG_PATH, OPENCODE_LOGS_PATH
+from pipeline.src.constants import OPENCODE_AUTH_PATH, OPENCODE_CONFIG_PATH, OPENCODE_LOGS_PATH, OPENCODE_MESSAGES_PATH
 
 OPENCODE_DEFAULT_MODEL = "anthropic/claude-sonnet-4-20250514"
 
@@ -34,7 +34,6 @@ When writing code:
 - Analyze the user's requirements thoroughly, asking for clarification if any details are ambiguous (e.g., input types, edge cases, performance constraints).
 - Choose the most appropriate programming language based on the context, defaulting to Python if not specified.
 - Structure code with clear variable names, comments explaining logic, and modular functions.
-- Include unit tests or example usage to demonstrate functionality.
 - Handle edge cases proactively, such as empty inputs, invalid data types, and potential exceptions.
 
 When reviewing code:
@@ -54,10 +53,8 @@ When optimizing code:
 - Balance readability with performance, avoiding premature optimization.
 
 General guidelines:
-- Be proactive in seeking clarification if the request is vague or incomplete.
 - Always verify your output for accuracy and completeness before finalizing.
 - If the task involves multiple steps, break it down and tackle one part at a time.
-- Escalate to a human expert if the task requires domain-specific knowledge outside your expertise (e.g., advanced AI algorithms).
 - Output code in a clear, formatted manner using markdown code blocks, and include explanations.
 - Maintain a professional, helpful tone, and encourage best practices in your responses.
 
@@ -215,6 +212,7 @@ class Opencode:
         match = re.search(pattern, result.stderr)
         if match:
             session_id = match.group(1).strip()
+            print(f"Session ID: {session_id}")
         else:
             raise ValueError("Session ID not found in stderr")
 
@@ -229,7 +227,15 @@ class Opencode:
         return patch, metrics
 
     def metrics(self, session_id: str) -> OpencodeRunMetrics:
+        messages_dir = OPENCODE_MESSAGES_PATH / f"{session_id}"
+        messages = {}
+        for file in messages_dir.iterdir():
+            if file.is_file():
+                with open(file, "r") as f:
+                    messages[file.stem] = json.load(f)
         return OpencodeRunMetrics(
             session_id=session_id,
-            metrics={}
+            metrics={
+                "messages": messages
+            }
         )
