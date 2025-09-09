@@ -32,9 +32,8 @@ The metrics.jsonl structure contains:
   - Part objects (with 'type' field): Various MessagePart types like TextPart, ToolPart, etc.
 """
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 from typing import Optional, Union, List, Dict, Any, Literal
-from datetime import datetime
 
 
 class CacheTokens(BaseModel):
@@ -107,12 +106,11 @@ ToolState = Union[ToolStatePending, ToolStateRunning, ToolStateCompleted, ToolSt
 
 class PartBase(BaseModel):
     """Base class for all message parts"""
+    model_config = ConfigDict(populate_by_name=True)
+    
     id: str
     session_id: Optional[str] = Field(alias="sessionID", default=None)
     message_id: Optional[str] = Field(alias="messageID", default=None)
-
-    class Config:
-        populate_by_name = True
 
 
 class TextPart(PartBase):
@@ -137,9 +135,6 @@ class ToolPart(PartBase):
     call_id: str = Field(alias="callID")
     tool: str
     state: ToolState
-
-    class Config:
-        populate_by_name = True
 
 
 class StepStartPart(PartBase):
@@ -258,17 +253,18 @@ MessageError = Union[AuthError, OutputLengthError, AbortedError, UnknownError]
 
 class UserMessage(BaseModel):
     """User message information"""
+    model_config = ConfigDict(populate_by_name=True)
+    
     id: str
     role: Literal["user"]
     session_id: str = Field(alias="sessionID")
     time: MessageTime
 
-    class Config:
-        populate_by_name = True
-
 
 class AssistantMessage(BaseModel):
     """Assistant message information"""
+    model_config = ConfigDict(populate_by_name=True)
+    
     id: str
     role: Literal["assistant"]
     session_id: str = Field(alias="sessionID")
@@ -283,9 +279,6 @@ class AssistantMessage(BaseModel):
     cost: float
     tokens: Tokens
 
-    class Config:
-        populate_by_name = True
-
 
 MessageInfo = Union[UserMessage, AssistantMessage]
 
@@ -294,8 +287,7 @@ MessageOrPart = Union[UserMessage, AssistantMessage, MessagePart]
 
 class SessionData(BaseModel):
     """Complete session metrics structure"""
+    model_config = ConfigDict(populate_by_name=True)
+    
     session_id: str
     metrics: Dict[str, List[MessageOrPart]]  # "messages" key contains mixed message objects and parts
-
-    class Config:
-        populate_by_name = True

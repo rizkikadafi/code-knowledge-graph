@@ -5,7 +5,7 @@ from multiswebench import MultiSweBenchConfig, run_multiswebench
 from download import remove_worktrees
 from dtos import FixtureMetadata
 
-def run_evals():
+def run_evals(toml_config: dict):
     try:
         # load fixtures metadata + remove worktrees
         with open(FIXTURES_METADATA_PATH, "r") as f:
@@ -26,7 +26,8 @@ def run_evals():
 
         run_multiswebench(MultiSweBenchConfig(
             patch_files=patch_files,
-            dataset_files=dataset_files
+            dataset_files=dataset_files,
+            force_build=toml_config.get("multiswebench", {}).get("force_build", False)
         ))
         print("Evals completed successfully!")
     except Exception as e:

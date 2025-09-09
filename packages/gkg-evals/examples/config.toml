@@ -9,3 +9,6 @@ tools = []
 [opencode.mcp]
 enabled = true
 tools = []
+
+[multiswebench]
+force_build = false # Force builds all necessary images

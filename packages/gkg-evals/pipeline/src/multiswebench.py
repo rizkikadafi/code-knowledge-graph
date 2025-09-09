@@ -111,4 +111,4 @@ def run_multiswebench(config: MultiSweBenchConfig):
     with open(MULTISWEBENCH_CONFIG_PATH, "w") as f:
         json.dump(config.to_dict(), f)
     print(f"Running multiswebench with config: {config.pprint()}")
-    # subprocess.run([sys.executable, "-m", "multi_swe_bench.harness.run_evaluation", "--config", MULTISWEBENCH_CONFIG_PATH], cwd=cwd)
+    subprocess.run([sys.executable, "-m", "multi_swe_bench.harness.run_evaluation", "--config", MULTISWEBENCH_CONFIG_PATH], cwd=cwd)
