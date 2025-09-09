@@ -6,7 +6,7 @@ import subprocess
 from typing import Optional
 
 from pipeline.src.dtos import FixtureMetadata, OpencodeRunMetrics, MultiSweBenchPatch
-from pipeline.src.constants import OPENCODE_AUTH_PATH, OPENCODE_CONFIG_PATH, OPENCODE_LOGS_PATH, OPENCODE_MESSAGES_PATH
+from pipeline.src.constants import OPENCODE_AUTH_PATH, OPENCODE_CONFIG_PATH, OPENCODE_LOGS_PATH, OPENCODE_MESSAGES_PATH, OPENCODE_MESSAGE_PARTS_PATH
 
 OPENCODE_DEFAULT_MODEL = "anthropic/claude-sonnet-4-20250514"
 
@@ -228,11 +228,19 @@ class Opencode:
 
     def metrics(self, session_id: str) -> OpencodeRunMetrics:
         messages_dir = OPENCODE_MESSAGES_PATH / f"{session_id}"
-        messages = {}
+        messages = []
         for file in messages_dir.iterdir():
             if file.is_file():
                 with open(file, "r") as f:
-                    messages[file.stem] = json.load(f)
+                    message = json.load(f)
+                    messages.append(message)
+                    message_id = message["id"]
+                    message_parts_dir = OPENCODE_MESSAGE_PARTS_PATH / f"{message_id}"
+                    for part_file in message_parts_dir.iterdir():
+                        if part_file.is_file():
+                            with open(part_file, "r") as f:
+                                part = json.load(f)
+                                messages.append(part)
         return OpencodeRunMetrics(
             session_id=session_id,
             metrics={

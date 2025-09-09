@@ -1,7 +1,7 @@
 import json
 from pipeline.src.constants import FIXTURES_METADATA_PATH, PATCHES_PATH, METRICS_PATH
 from pipeline.src.dtos import FixtureMetadata, OpencodeRunMetrics, MultiSweBenchPatch
-from pipeline.src.opencode import Opencode
+from pipeline.src.opencode.opencode import Opencode
 
 
 def run_evals():
@@ -14,7 +14,7 @@ def run_evals():
 
         patches: list[MultiSweBenchPatch] = []
         metrics_list: list[OpencodeRunMetrics] = []
-        
+
         for fixture in fixtures_metadata:
             fixture = FixtureMetadata.from_dict(fixture)
             patch, metrics = opencode.run(fixture)
@@ -28,7 +28,10 @@ def run_evals():
 
         with open(METRICS_PATH, "w") as f:
             for metrics in metrics_list:
-                f.write(json.dumps(metrics.to_dict()) + "\n")              
+                f.write(json.dumps(metrics.to_dict(), indent=4) + "\n")   
+
+        print("Evals completed successfully!")
+
     except Exception as e:
         print(e)
 
