@@ -170,7 +170,3 @@ def main():
     # Dump to file
     with open(FIXTURES_METADATA_PATH, "w") as f:
         json.dump([fx.to_dict() for fx in fixtures], f, indent=4)
-
-
-# if __name__ == "__main__":
-#     main()

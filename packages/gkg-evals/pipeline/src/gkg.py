@@ -20,12 +20,10 @@ def index_worktree(worktree_path: Path):
 
 def index_worktrees():
     with open(FIXTURES_METADATA_PATH, "r") as f:
+        print(f"Loading fixtures metadata from {FIXTURES_METADATA_PATH}")
         fixtures_metadata = json.load(f)
     worktrees_paths = set([fixture["worktree_path"] for fixture in fixtures_metadata])
     for worktree_path in worktrees_paths:
         index_worktree(worktree_path)
     print(f"Indexed {len(worktrees_paths)} worktrees")
     print(f"Finished indexing worktrees")
-    
-# if __name__ == "__main__":
-#     index_worktrees()
