@@ -3,6 +3,38 @@ use std::io::{self};
 use tokio::fs::File as AsyncFile;
 use tokio::io::{AsyncBufReadExt, BufReader as AsyncBufReader};
 
+/// Reads multiple line ranges from files concurrently and returns per-chunk results in input order.
+///
+/// - Errors are isolated per chunk; one failure does not fail the whole call.
+/// - Each successful chunk contains lines joined with trailing newlines preserved.
+/// - Returns the same number of results as input chunks.
+///
+/// Example (simplified):
+/// ```rust,ignore
+/// // Prepare input: (path, start_line, end_line)
+/// let chunks = vec![
+///     ("/tmp/file1.txt".to_string(), 1, 1),        // OK => "A\n"
+///     ("/tmp/missing.txt".to_string(), 1, 1),      // Err(NotFound)
+///     ("/tmp/file3.txt".to_string(), 2, 3),        // OK => "Y\nZ\n"
+/// ];
+///
+/// // Call the function (async)
+/// let results = read_file_chunks(chunks).await?;
+///
+/// // Inspect outcomes stay aligned with input order
+/// assert!(results[0].is_ok());
+/// assert!(results[1].is_err());
+/// assert!(results[2].is_ok());
+/// ```
+///
+/// Sample return shape:
+/// ```text
+/// [
+///   Ok("A\n"),
+///   Err(NotFound),
+///   Ok("Y\nZ\n"),
+/// ]
+/// ```
 pub async fn read_file_chunks(
     chunks: Vec<(String, usize, usize)>,
 ) -> io::Result<Vec<io::Result<String>>> {
