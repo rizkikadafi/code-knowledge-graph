@@ -1,7 +1,7 @@
+use futures::future::join_all;
 use std::io::{self};
 use tokio::fs::File as AsyncFile;
 use tokio::io::{AsyncBufReadExt, BufReader as AsyncBufReader};
-use futures::future::join_all;
 
 pub async fn read_file_chunks(
     chunks: Vec<(String, usize, usize)>,
@@ -10,9 +10,8 @@ pub async fn read_file_chunks(
     let mut tasks = Vec::with_capacity(chunks_len);
 
     for (path, start_line, end_line) in chunks {
-        let task = tokio::spawn(async move {
-            read_file_chunk_async(&path, start_line, end_line).await
-        });
+        let task =
+            tokio::spawn(async move { read_file_chunk_async(&path, start_line, end_line).await });
         tasks.push(task);
     }
 
@@ -22,9 +21,8 @@ pub async fn read_file_chunks(
     for task_result in task_results {
         match task_result {
             Ok(chunk_result) => results.push(chunk_result),
-            Err(join_error) => results.push(Err(io::Error::new(
-                io::ErrorKind::Other,
-                format!("Task join error: {}", join_error)
+            Err(join_error) => results.push(Err(io::Error::other(
+                format!("Task join error: {}", join_error),
             ))),
         }
     }
@@ -32,7 +30,11 @@ pub async fn read_file_chunks(
     Ok(results)
 }
 
-async fn read_file_chunk_async(path: &str, start_line: usize, end_line: usize) -> io::Result<String> {
+async fn read_file_chunk_async(
+    path: &str,
+    start_line: usize,
+    end_line: usize,
+) -> io::Result<String> {
     if start_line == 0 || end_line < start_line {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -70,7 +72,11 @@ async fn read_file_chunk_async(path: &str, start_line: usize, end_line: usize) -
     if current_line <= end_line {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("End line {} exceeds file length (file has {} lines)", end_line, current_line - 1),
+            format!(
+                "End line {} exceeds file length (file has {} lines)",
+                end_line,
+                current_line - 1
+            ),
         ));
     }
 
@@ -112,10 +118,7 @@ mod tests {
         ];
 
         let results = read_file_chunks(chunks).await.unwrap();
-        let outputs: Vec<_> = results
-            .into_iter()
-            .map(|r| r.unwrap())
-            .collect();
+        let outputs: Vec<_> = results.into_iter().map(|r| r.unwrap()).collect();
 
         assert_eq!(outputs[0], "a\n");
         assert_eq!(outputs[1], "b\nc\nd\n");
@@ -173,11 +176,7 @@ mod tests {
         let p3 = f3.path().to_string_lossy().to_string();
         let p2 = "/nonexistent/path/xyz.txt".to_string();
 
-        let chunks = vec![
-            (p1, 1, 1),
-            (p2, 1, 1),
-            (p3, 2, 3),
-        ];
+        let chunks = vec![(p1, 1, 1), (p2, 1, 1), (p3, 2, 3)];
 
         let results = read_file_chunks(chunks).await.unwrap();
 
