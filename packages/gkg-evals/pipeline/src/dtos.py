@@ -68,7 +68,6 @@ class FixtureMetadata:
             resolved_issues=[FixtureIssue.from_dict(issue) for issue in d.get("resolved_issues", [])]
         )
 
-
 def get_fixtures_metadata() -> dict[str, list[FixtureMetadata]]:
     fixtures_metadata = defaultdict(list)
     for file in FIXTURES_DIR_PATH.glob("**/*.jsonl"):
@@ -101,26 +100,6 @@ def get_fixtures_metadata() -> dict[str, list[FixtureMetadata]]:
                     )
                 )
     return fixtures_metadata
-
-
-@dataclass
-class MultiSweBenchPatch:
-    org: str
-    repo: str
-    number: int
-    patch: str
-
-    def to_dict(self):
-        return {"org": self.org, "repo": self.repo, "number": self.number, "patch": self.patch}
-
-    @classmethod
-    def from_dict(cls, d: dict):
-        return cls(
-            org=d.get("org"),
-            repo=d.get("repo"),
-            number=d.get("number"),
-            patch=d.get("patch")
-        )
 
 @dataclass
 class OpencodeRunSessionData:

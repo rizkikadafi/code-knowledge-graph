@@ -5,7 +5,8 @@ from dataclasses import dataclass, field
 import subprocess
 from typing import Optional
 
-from pipeline.src.dtos import FixtureMetadata, MultiSweBenchPatch
+from pipeline.src.dtos import FixtureMetadata
+from pipeline.src.multiswebench import MultiSweBenchPatch
 from .dtos import SessionData
 from .parse import parse_session_data
 from pipeline.src.constants import OPENCODE_AUTH_PATH, OPENCODE_CONFIG_PATH, OPENCODE_LOGS_PATH, OPENCODE_MESSAGES_PATH, OPENCODE_MESSAGE_PARTS_PATH
