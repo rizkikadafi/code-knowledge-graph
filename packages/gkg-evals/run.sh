@@ -11,6 +11,53 @@ command_exists() {
     command -v "$1" >/dev/null 2>&1
 }
 
+# Function to check and set DOCKER_HOST if needed
+check_docker_host() {
+    if [ -z "$DOCKER_HOST" ]; then
+        # Try common Docker socket locations
+        if [ -S "/var/run/docker.sock" ]; then
+            export DOCKER_HOST="unix:///var/run/docker.sock"
+            echo "✓ DOCKER_HOST set to unix:///var/run/docker.sock"
+        elif [ -S "$HOME/.docker/run/docker.sock" ]; then
+            export DOCKER_HOST="unix://$HOME/.docker/run/docker.sock"
+            echo "✓ DOCKER_HOST set to unix://$HOME/.docker/run/docker.sock"
+        else
+            echo "Warning: Could not find Docker socket. Please set DOCKER_HOST manually."
+            echo "Common locations:"
+            echo "  - unix:///var/run/docker.sock (Linux/WSL)"
+            echo "  - unix://$HOME/.docker/run/docker.sock (Docker Desktop)"
+            echo "Example: export DOCKER_HOST=unix:///var/run/docker.sock"
+        fi
+    else
+        echo "✓ DOCKER_HOST already set to: $DOCKER_HOST"
+    fi
+}
+
+# Function to verify Docker connectivity
+verify_docker() {
+    if command_exists docker; then
+        echo "✓ Docker command found"
+        if docker info >/dev/null 2>&1; then
+            echo "✓ Docker daemon is accessible"
+            return 0
+        else
+            echo "⚠ Warning: Docker daemon is not accessible. Multi-swe-bench may fail."
+            echo "Please ensure Docker is running and DOCKER_HOST is set correctly."
+            return 1
+        fi
+    else
+        echo "⚠ Warning: Docker command not found. Multi-swe-bench requires Docker."
+        return 1
+    fi
+}
+
+git_lfs_verify_and_pull() {
+    echo "Installing git lfs..."
+    git lfs install
+    echo "Verifying and pulling git lfs files..."
+    git lfs pull
+}
+
 # Function to run locally
 run_local() {
     local config_path="$1"
@@ -24,6 +71,8 @@ run_local() {
     if [ "$local_mode" = "1" ]; then
         echo "Local mode enabled"
     fi
+
+    git_lfs_verify_and_pull
     
     # Check if opencode is available in PATH
     if ! command_exists opencode; then
@@ -41,6 +90,10 @@ run_local() {
     fi
     
     echo "✓ mise found in PATH"
+    
+    # Check and set up Docker environment
+    check_docker_host
+    verify_docker
     
     # Navigate to the gkg-evals directory
     SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
