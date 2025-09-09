@@ -5,6 +5,7 @@ pub mod index_project;
 pub mod search_codebase;
 pub mod types;
 pub mod workspace_tools;
+pub mod file_reader_utils;
 
 pub use analyze_code_files::*;
 pub use available_tools_service::*;
