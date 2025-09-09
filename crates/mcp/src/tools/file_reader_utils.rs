@@ -21,9 +21,10 @@ pub async fn read_file_chunks(
     for task_result in task_results {
         match task_result {
             Ok(chunk_result) => results.push(chunk_result),
-            Err(join_error) => results.push(Err(io::Error::other(
-                format!("Task join error: {}", join_error),
-            ))),
+            Err(join_error) => results.push(Err(io::Error::other(format!(
+                "Task join error: {}",
+                join_error
+            )))),
         }
     }
 
