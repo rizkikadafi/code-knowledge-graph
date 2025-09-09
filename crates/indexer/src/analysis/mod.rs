@@ -3,7 +3,7 @@ pub mod languages;
 pub mod types;
 
 use crate::analysis::types::{
-    DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship, DirectoryNode, DirectoryRelationship, FileDefinitionRelationship, FileImportedSymbolRelationship, FileNode, FqnType, GraphData, ImportedSymbolDefinitionRelationship, ImportedSymbolImportedSymbolRelationship, ImportedSymbolNode
+    DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship, DirectoryNode, DirectoryRelationship, FileDefinitionRelationship, FileImportedSymbolRelationship, FileNode, FqnType, GraphData, ImportedSymbolDefinitionRelationship, ImportedSymbolFileRelationship, ImportedSymbolImportedSymbolRelationship, ImportedSymbolNode
 };
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
@@ -92,6 +92,7 @@ impl AnalysisService {
         > = Vec::new();
         let mut imported_symbol_imported_symbol_relationships: Vec<ImportedSymbolImportedSymbolRelationship> = Vec::new();
         let mut imported_symbol_definition_relationships: Vec<ImportedSymbolDefinitionRelationship> = Vec::new();
+        let mut imported_symbol_file_relationships: Vec<ImportedSymbolFileRelationship> = Vec::new();
 
         // TODO: Deprecate these. Can make directory_nodes and directory_relationships HashMaps.
         let mut created_directories = HashSet::new();
@@ -152,7 +153,7 @@ impl AnalysisService {
                 }
             }
 
-            self.add_interfile_relationships(&results, &mut definition_map, &mut imported_symbol_map, &mut imported_symbol_imported_symbol_relationships, &mut imported_symbol_definition_relationships);
+            self.add_interfile_relationships(&results, &mut definition_map, &mut imported_symbol_map, &mut imported_symbol_imported_symbol_relationships, &mut imported_symbol_definition_relationships, &mut imported_symbol_file_relationships);
             self.add_intrafile_relationships(
                 language,
                 definition_map,
@@ -179,6 +180,7 @@ impl AnalysisService {
                 + definition_imported_symbol_relationships.len()
                 + imported_symbol_imported_symbol_relationships.len()
                 + imported_symbol_definition_relationships.len()
+                + imported_symbol_file_relationships.len()
         );
 
         Ok(GraphData {
@@ -193,6 +195,7 @@ impl AnalysisService {
             definition_imported_symbol_relationships,
             imported_symbol_imported_symbol_relationships,
             imported_symbol_definition_relationships,
+            imported_symbol_file_relationships
         })
     }
 
@@ -464,13 +467,14 @@ impl AnalysisService {
         imported_symbol_map: &mut HashMap<(String, String), Vec<ImportedSymbolNode>>,
         imported_symbol_imported_symbol_relationships: &mut Vec<ImportedSymbolImportedSymbolRelationship>,
         imported_symbol_definition_relationships: &mut Vec<ImportedSymbolDefinitionRelationship>,
+        imported_symbol_file_relationships: &mut Vec<ImportedSymbolFileRelationship>
     ) {
         let file_paths = file_results.iter().map(|file_result| file_result.file_path.clone().to_lowercase()).collect::<Vec<String>>();
         for file_result in file_results {
             match file_result.language {
                 SupportedLanguage::Python => {
                     // Maps each imported symbol to its definition, if its local
-                    self.python_analyzer.resolve_imported_symbols(imported_symbol_map, definition_map, &file_paths, imported_symbol_imported_symbol_relationships, imported_symbol_definition_relationships);
+                    self.python_analyzer.resolve_imported_symbols(imported_symbol_map, definition_map, &file_paths, imported_symbol_imported_symbol_relationships, imported_symbol_definition_relationships, imported_symbol_file_relationships);
 
                     // TODO: Go through each reference, handle references to imported symbols
                     // TODO: Handle partial resolution and unresolved referenecs too

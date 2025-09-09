@@ -39,6 +39,8 @@ pub struct GraphData {
     pub imported_symbol_imported_symbol_relationships: Vec<ImportedSymbolImportedSymbolRelationship>,
     /// Imported symbol-to-definition relationships to be written to imported_symbol_definition_relationships.parquet
     pub imported_symbol_definition_relationships: Vec<ImportedSymbolDefinitionRelationship>,
+    /// Imported symbol-to-file relationships to be written to imported_symbol_file_relationships.parquet
+    pub imported_symbol_file_relationships: Vec<ImportedSymbolFileRelationship>
 }
 
 /// Represents a directory node in the graph
@@ -341,5 +343,14 @@ pub struct ImportedSymbolImportedSymbolRelationship {
 pub struct ImportedSymbolDefinitionRelationship {
     pub source_location: ImportedSymbolLocation,
     pub target_location: DefinitionLocation,
+    pub relationship_type: RelationshipType
+}
+
+/// Represents a relationship between an imported symbol and a file
+/// (i.e. when a module is imported, `import my.module` -> `File("my/module.py")`)
+#[derive(Debug, Clone)]
+pub struct ImportedSymbolFileRelationship {
+    pub source_location: ImportedSymbolLocation,
+    pub target_location: String,
     pub relationship_type: RelationshipType
 }

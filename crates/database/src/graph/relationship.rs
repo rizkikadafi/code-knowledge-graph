@@ -120,6 +120,8 @@ pub enum RelationshipType {
     ImportedSymbolToImportedSymbol,
     #[strum(serialize = "IMPORTED_SYMBOL_TO_DEFINITION")]
     ImportedSymbolToDefinition,
+    #[strum(serialize = "IMPORTED_SYMBOL_TO_FILE")]
+    ImportedSymbolToFile
 }
 
 impl RelationshipType {

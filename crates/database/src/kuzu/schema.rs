@@ -425,6 +425,7 @@ impl<'a> SchemaManager<'a> {
                     "ImportedSymbolNode".to_string(),
                     "ImportedSymbolNode".to_string(),
                 ),
+                ("ImportedSymbolNode".to_string(), "FileNode".to_string())
             ]),
         };
 
@@ -771,6 +772,28 @@ impl<'a> SchemaManager<'a> {
                 }
                 Err(e) => warn!(
                     "Failed to import ImportedSymbolNode->ImportedSymbolNode relationships: {}",
+                    e
+                ),
+            }
+        }
+
+        // Import imported-symbol-to-file relationships
+        let imported_symbol_to_file_file = std::path::Path::new(parquet_dir)
+            .join("imported_symbol_to_file_relationships.parquet");
+        if imported_symbol_to_file_file.exists() {
+            match transaction_conn.copy_relationships_from_parquet(
+                "IMPORTED_SYMBOL_RELATIONSHIPS",
+                imported_symbol_to_file_file.to_str().unwrap(),
+                Some("ImportedSymbolNode"),
+                Some("FileNode"),
+            ) {
+                Ok(_) => {
+                    info!(
+                        "Successfully imported IMPORTED_SYMBOL_RELATIONSHIPS (ImportedSymbolNode -> FileNode)"
+                    )
+                }
+                Err(e) => warn!(
+                    "Failed to import ImportedSymbolNode->FileNode relationships: {}",
                     e
                 ),
             }

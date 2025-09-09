@@ -311,6 +311,25 @@ impl WriterService {
             });
         }
 
+        // Write imported-symbol-to-file relationships
+        if !relationships.imported_symbol_to_file.is_empty() {
+            let file_path = self
+                .output_directory
+                .join("imported_symbol_to_file_relationships.parquet");
+            let record_count = relationships.imported_symbol_to_file.len();
+            self.write_consolidated_relationships(
+                &file_path,
+                &relationships.imported_symbol_to_file,
+            )?;
+
+            files_written.push(WrittenFile {
+                file_path: file_path.clone(),
+                file_type: "imported_symbol_to_file_relationships".to_string(),
+                record_count,
+                file_size_bytes: self.get_file_size(&file_path)?,
+            });
+        }
+
         let writing_duration = start_time.elapsed();
 
         log::info!(
@@ -331,7 +350,7 @@ impl WriterService {
             total_file_imported_symbol_relationships: relationships.file_to_imported_symbol.len(),
             total_definition_relationships: relationships.definition_to_definition.len(),
             total_definition_imported_symbol_relationships: relationships.definition_to_imported_symbol.len(),
-            total_imported_symbol_relationships: relationships.imported_symbol_to_definition.len() + relationships.imported_symbol_to_imported_symbol.len(),
+            total_imported_symbol_relationships: relationships.imported_symbol_to_definition.len() + relationships.imported_symbol_to_imported_symbol.len() + relationships.imported_symbol_to_file.len(),
             writing_duration,
         })
     }
