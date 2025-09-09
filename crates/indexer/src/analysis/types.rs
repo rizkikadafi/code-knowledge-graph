@@ -35,6 +35,10 @@ pub struct GraphData {
     pub definition_relationships: Vec<DefinitionRelationship>,
     /// Definition-to-imported-symbol relationships to be written to definition_imported_symbol_relationships.parquet
     pub definition_imported_symbol_relationships: Vec<DefinitionImportedSymbolRelationship>,
+    /// Imported symbol-to-imported symbol relationships to be written to imported_symbol_imported_symbol_relationships.parquet
+    pub imported_symbol_imported_symbol_relationships: Vec<ImportedSymbolImportedSymbolRelationship>,
+    /// Imported symbol-to-definition relationships to be written to imported_symbol_definition_relationships.parquet
+    pub imported_symbol_definition_relationships: Vec<ImportedSymbolDefinitionRelationship>,
 }
 
 /// Represents a directory node in the graph

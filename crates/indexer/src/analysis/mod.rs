@@ -177,6 +177,8 @@ impl AnalysisService {
                 + file_imported_symbol_relationships.len()
                 + definition_relationships.len()
                 + definition_imported_symbol_relationships.len()
+                + imported_symbol_imported_symbol_relationships.len()
+                + imported_symbol_definition_relationships.len()
         );
 
         Ok(GraphData {
@@ -189,6 +191,8 @@ impl AnalysisService {
             file_definition_relationships,
             definition_relationships,
             definition_imported_symbol_relationships,
+            imported_symbol_imported_symbol_relationships,
+            imported_symbol_definition_relationships,
         })
     }
 

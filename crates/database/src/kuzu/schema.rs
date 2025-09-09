@@ -408,10 +408,31 @@ impl<'a> SchemaManager<'a> {
             ]),
         };
 
+        // Imported symbol relationships (IMPORTED_SYMBOL_TO_DEFINITION, IMPORTED_SYMBOL_TO_IMPORTED_SYMBOL)
+        // Note: Kuzu automatically handles FROM-TO connections, we only need custom properties
+        let imported_symbol_relationships = RelationshipTable {
+            name: "IMPORTED_SYMBOL_RELATIONSHIPS".to_string(),
+            from_table: None,
+            to_table: None, // Polymorphic: can be a DefinitionNode or ImportedSymbolNode
+            columns: vec![ColumnDefinition {
+                name: "type".to_string(),
+                data_type: KuzuDataType::UInt8,
+                is_primary_key: false,
+            }],
+            from_to_pairs: Some(vec![
+                ("ImportedSymbolNode".to_string(), "DefinitionNode".to_string()),
+                (
+                    "ImportedSymbolNode".to_string(),
+                    "ImportedSymbolNode".to_string(),
+                ),
+            ]),
+        };
+
         // Create consolidated relationship tables
         self.create_relationship_table(transaction_conn, &directory_relationships)?;
         self.create_relationship_table(transaction_conn, &file_relationships)?;
         self.create_relationship_table(transaction_conn, &definition_relationships)?;
+        self.create_relationship_table(transaction_conn, &imported_symbol_relationships)?;
 
         Ok(())
     }
@@ -706,6 +727,50 @@ impl<'a> SchemaManager<'a> {
                 }
                 Err(e) => warn!(
                     "Failed to import DefinitionNode->ImportedSymbolNode relationships: {}",
+                    e
+                ),
+            }
+        }
+
+        // Import imported-symbol-to-definition relationships
+        let imported_symbol_to_def_file = std::path::Path::new(parquet_dir)
+            .join("imported_symbol_to_definition_relationships.parquet");
+        if imported_symbol_to_def_file.exists() {
+            match transaction_conn.copy_relationships_from_parquet(
+                "IMPORTED_SYMBOL_RELATIONSHIPS",
+                imported_symbol_to_def_file.to_str().unwrap(),
+                Some("ImportedSymbolNode"),
+                Some("DefinitionNode"),
+            ) {
+                Ok(_) => {
+                    info!(
+                        "Successfully imported IMPORTED_SYMBOL_RELATIONSHIPS (ImportedSymbolNode -> DefinitionNode)"
+                    )
+                }
+                Err(e) => warn!(
+                    "Failed to import ImportedSymbolNode->DefinitionNode relationships: {}",
+                    e
+                ),
+            }
+        }
+
+        // Import imported-symbol-to-imported-symbol relationships
+        let imported_symbol_to_imported_symbol_file = std::path::Path::new(parquet_dir)
+            .join("imported_symbol_to_imported_symbol_relationships.parquet");
+        if imported_symbol_to_imported_symbol_file.exists() {
+            match transaction_conn.copy_relationships_from_parquet(
+                "IMPORTED_SYMBOL_RELATIONSHIPS",
+                imported_symbol_to_imported_symbol_file.to_str().unwrap(),
+                Some("ImportedSymbolNode"),
+                Some("ImportedSymbolNode"),
+            ) {
+                Ok(_) => {
+                    info!(
+                        "Successfully imported IMPORTED_SYMBOL_RELATIONSHIPS (ImportedSymbolNode -> ImportedSymbolNode)"
+                    )
+                }
+                Err(e) => warn!(
+                    "Failed to import ImportedSymbolNode->ImportedSymbolNode relationships: {}",
                     e
                 ),
             }

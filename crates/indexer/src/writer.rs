@@ -36,6 +36,7 @@ pub struct WriterResult {
     pub total_file_imported_symbol_relationships: usize,
     pub total_definition_relationships: usize,
     pub total_definition_imported_symbol_relationships: usize,
+    pub total_imported_symbol_relationships: usize,
     pub writing_duration: Duration,
 }
 
@@ -253,7 +254,7 @@ impl WriterService {
             });
         }
 
-        // Write definition-to-imported-symbol relationships (all DEFINES_IMPORTED_SYMBOL)
+        // Write definition-to-imported-symbol (or imported-symbol-to-definition) relationships
         if !relationships.definition_to_imported_symbol.is_empty() {
             let file_path = self
                 .output_directory
@@ -267,6 +268,44 @@ impl WriterService {
             files_written.push(WrittenFile {
                 file_path: file_path.clone(),
                 file_type: "definition_to_imported_symbol_relationships".to_string(),
+                record_count,
+                file_size_bytes: self.get_file_size(&file_path)?,
+            });
+        }
+
+        // Write imported-symbol-to-definition relationships
+        if !relationships.imported_symbol_to_definition.is_empty() {
+            let file_path = self
+                .output_directory
+                .join("imported_symbol_to_definition_relationships.parquet");
+            let record_count = relationships.imported_symbol_to_definition.len();
+            self.write_consolidated_relationships(
+                &file_path,
+                &relationships.imported_symbol_to_definition,
+            )?;
+
+            files_written.push(WrittenFile {
+                file_path: file_path.clone(),
+                file_type: "imported_symbol_to_definition_relationships".to_string(),
+                record_count,
+                file_size_bytes: self.get_file_size(&file_path)?,
+            });
+        }
+
+        // Write imported-symbol-to-imported-symbol relationships
+        if !relationships.imported_symbol_to_imported_symbol.is_empty() {
+            let file_path = self
+                .output_directory
+                .join("imported_symbol_to_imported_symbol_relationships.parquet");
+            let record_count = relationships.imported_symbol_to_imported_symbol.len();
+            self.write_consolidated_relationships(
+                &file_path,
+                &relationships.imported_symbol_to_imported_symbol,
+            )?;
+
+            files_written.push(WrittenFile {
+                file_path: file_path.clone(),
+                file_type: "imported_symbol_to_imported_symbol_relationships".to_string(),
                 record_count,
                 file_size_bytes: self.get_file_size(&file_path)?,
             });
@@ -291,9 +330,8 @@ impl WriterService {
             total_file_definition_relationships: relationships.file_to_definition.len(),
             total_file_imported_symbol_relationships: relationships.file_to_imported_symbol.len(),
             total_definition_relationships: relationships.definition_to_definition.len(),
-            total_definition_imported_symbol_relationships: relationships
-                .definition_to_imported_symbol
-                .len(),
+            total_definition_imported_symbol_relationships: relationships.definition_to_imported_symbol.len(),
+            total_imported_symbol_relationships: relationships.imported_symbol_to_definition.len() + relationships.imported_symbol_to_imported_symbol.len(),
             writing_duration,
         })
     }
@@ -836,8 +874,8 @@ impl WriterResult {
             self.total_definition_relationships
         ));
         result.push_str(&format!(
-            "  • Definition-imported-symbol relationships: {}\n",
-            self.total_definition_imported_symbol_relationships
+            "  • Imported symbol relationships: {}\n",
+            self.total_imported_symbol_relationships
         ));
 
         if !self.files_written.is_empty() {
