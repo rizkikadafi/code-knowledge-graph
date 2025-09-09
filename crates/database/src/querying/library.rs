@@ -46,7 +46,8 @@ impl QueryLibrary {
                        imp.import_path AS import_path,
                        imp.name AS name,
                        imp.alias AS alias,
-                       0 AS line_number
+                       imp.start_line AS start_line,
+                       imp.end_line AS end_line
                 LIMIT $limit
             "#.to_string(),
             parameters: HashMap::from([
@@ -74,7 +75,78 @@ impl QueryLibrary {
                 ("import_path", STRING_MAPPER),
                 ("name", STRING_MAPPER),
                 ("alias", STRING_MAPPER),
-                ("line_number", INT_MAPPER),
+                ("start_line", INT_MAPPER),
+                ("end_line", INT_MAPPER),
+            ]),
+        }
+    }
+
+    pub fn get_import_references_query() -> Query {
+        Query {
+            query: r#"
+                MATCH (src:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(imp:ImportedSymbolNode)
+                WHERE imp.import_path = $import_path
+                  AND imp.name = $import_name
+                  AND r.type IN [$calls_type_id, $ambiguous_calls_type_id]
+                RETURN
+                  src.primary_file_path AS ref_file,
+                  COALESCE(r.source_start_line, src.start_line) AS ref_start_line,
+                  COALESCE(r.source_end_line, src.end_line) AS ref_end_line,
+                  src.fqn AS ref_fqn
+                LIMIT $limit
+            "#.to_string(),
+            parameters: HashMap::from([
+                (
+                    "import_path",
+                    QueryParameter {
+                        name: "import_path",
+                        description: "The import path of the imported symbol (e.g. java.util)",
+                        required: true,
+                        definition: QueryParameterDefinition::String(None),
+                    },
+                ),
+                (
+                    "import_name",
+                    QueryParameter {
+                        name: "import_name",
+                        description: "The name of the imported symbol (e.g. ArrayList)",
+                        required: true,
+                        definition: QueryParameterDefinition::String(None),
+                    },
+                ),
+                (
+                    "calls_type_id",
+                    QueryParameter {
+                        name: "calls_type_id",
+                        description: "Relationship type id for CALLS",
+                        required: true,
+                        definition: QueryParameterDefinition::Int(None),
+                    },
+                ),
+                (
+                    "ambiguous_calls_type_id",
+                    QueryParameter {
+                        name: "ambiguous_calls_type_id",
+                        description: "Relationship type id for AMBIGUOUSLY_CALLS",
+                        required: true,
+                        definition: QueryParameterDefinition::Int(None),
+                    },
+                ),
+                (
+                    "limit",
+                    QueryParameter {
+                        name: "limit",
+                        description: "Max number of reference rows to return",
+                        required: false,
+                        definition: QueryParameterDefinition::Int(Some(200)),
+                    },
+                ),
+            ]),
+            result: HashMap::from([
+                ("ref_file", STRING_MAPPER),
+                ("ref_start_line", INT_MAPPER),
+                ("ref_end_line", INT_MAPPER),
+                ("ref_fqn", STRING_MAPPER),
             ]),
         }
     }

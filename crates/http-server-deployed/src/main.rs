@@ -13,6 +13,8 @@ use database::kuzu::database::KuzuDatabase;
 use serde::Serialize;
 mod querying;
 use querying::dependencies::{get_dependency_analysis};
+mod types;
+use types::GitalyConnectionInfo;
 
 #[derive(Clone)]
 struct AppState {
@@ -44,13 +46,7 @@ struct FetchRepoPayload {
     GitalyConnectionInfo: GitalyConnectionInfo,
 }
 
-#[derive(Debug, Deserialize)]
-struct GitalyConnectionInfo {
-    Address: String,
-    Token: Option<String>,
-    Storage: String,
-    Path: String,
-}
+// moved to types::GitalyConnectionInfo
 
 const DATABASE_PATH: &str = "database.kz";
 
@@ -125,10 +121,10 @@ async fn handle_index_graph(state: &AppState, payload: serde_json::Value) -> Res
     let p: GraphIndexPayload = serde_json::from_value(payload)?;
 
     let cfg = GitalyConfig {
-        address: p.GitalyConnectionInfo.Address,
-        storage_name: p.GitalyConnectionInfo.Storage,
-        relative_path: p.GitalyConnectionInfo.Path,
-        token: p.GitalyConnectionInfo.Token,
+        address: p.GitalyConnectionInfo.address,
+        storage_name: p.GitalyConnectionInfo.storage,
+        relative_path: p.GitalyConnectionInfo.path,
+        token: p.GitalyConnectionInfo.token,
     };
     info!(?cfg, "connecting to gitaly");
     fetch_and_index_full(&cfg, p.RepoId, None, &state.data_root).await?;
