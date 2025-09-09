@@ -457,4 +457,6 @@ pub struct DefinitionImportedSymbolRelationship {
     pub relationship_type: RelationshipType,
     /// Definition location (foreign key to DefinitionNode.location)
     pub definition_location: SourceLocation,
+    /// Optional call-site/source location for reference edges (e.g., Calls)
+    pub source_location: Option<SourceLocation>,
 }
