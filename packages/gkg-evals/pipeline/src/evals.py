@@ -26,11 +26,11 @@ def run_evals():
 
         # with open(METRICS_PATH, "w") as f:
         #     for session in session_data:
-        #         f.write(json.dumps(session.to_dict(), indent=4) + "\n")
+        #         f.write(json.dumps(session.to_dict()) + "\n")
 
         run_multiswebench(MultiSweBenchConfig(
-            patch_files=[PATCHES_PATH],
-            dataset_files=[fixture_file for fixture_file in FIXTURES_DIR_PATH.glob("**/*.jsonl")]
+            patch_files=[PATCHES_PATH.absolute().__str__()],
+            dataset_files=[fixture_file.absolute().__str__() for fixture_file in FIXTURES_DIR_PATH.glob("**/*.jsonl")]
         ))
 
         print("Evals completed successfully!")

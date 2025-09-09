@@ -3,7 +3,7 @@ from typing import List
 import subprocess
 import json
 
-from pipeline.src.constants import MULTISWEBENCH_CONFIG_PATH, MULTISWEBENCH_OUTPUT_PATH
+from pipeline.src.constants import MULTISWEBENCH_CONFIG_PATH, MULTISWEBENCH_OUTPUT_PATH, MULTISWEBENCH_LOCATION, BASE_DIR
 
 
 @dataclass
@@ -13,10 +13,10 @@ class MultiSweBenchConfig:
     patch_files: List[str] = field(default_factory=list)
     dataset_files: List[str] = field(default_factory=list)
     force_build: bool = False
-    output_dir: str = str(MULTISWEBENCH_OUTPUT_PATH)
+    output_dir: str = MULTISWEBENCH_OUTPUT_PATH.absolute().__str__()
     specifics: List[str] = field(default_factory=list)
     skips: List[str] = field(default_factory=list)
-    repo_dir: str = "./data/repos"
+    repo_dir: str = BASE_DIR.absolute().__str__()
     need_clone: bool = False
     global_env: List[str] = field(default_factory=list)
     clear_env: bool = True
@@ -100,4 +100,4 @@ class MultiSweBenchPatch:
 def run_multiswebench(config: MultiSweBenchConfig):
     with open(MULTISWEBENCH_CONFIG_PATH, "w") as f:
         json.dump(config.to_dict(), f)
-    subprocess.run(["python", "-m", "multi_swe_bench.harness.run_evaluation", "--config", MULTISWEBENCH_CONFIG_PATH])
+    subprocess.run(["python", "-m", "multi_swe_bench.harness.run_evaluation", "--config", MULTISWEBENCH_CONFIG_PATH], cwd=MULTISWEBENCH_LOCATION.absolute().__str__())

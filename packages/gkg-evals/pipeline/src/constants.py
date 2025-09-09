@@ -15,6 +15,7 @@ OPENCODE_LOGS_PATH = Path("./data/opencode_logs.txt").absolute()
 OPENCODE_CONFIG_PATH = Path("./data/opencode_config.json").absolute() # this is just for logging
 MULTISWEBENCH_CONFIG_PATH = Path("./data/multiswebench_config.json").absolute()
 MULTISWEBENCH_OUTPUT_PATH = Path("./data/multiswebench_output.jsonl").absolute()
+MULTISWEBENCH_LOCATION = Path("./harness/multi_swe_bench").absolute()
 
 # Executables, relative to the gkg-evals subdirectory
 GKG_PATH = Path("../../target/release/gkg").resolve()
