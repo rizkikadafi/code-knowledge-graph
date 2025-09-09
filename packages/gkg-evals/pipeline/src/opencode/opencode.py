@@ -203,7 +203,7 @@ class Opencode:
             org=fixture.org,
             repo=fixture.repo,
             number=fixture.number,
-            patch=git_diff.stdout.decode("utf-8")
+            fix_patch=git_diff.stdout.decode("utf-8")
         )
 
         return patch, metrics
