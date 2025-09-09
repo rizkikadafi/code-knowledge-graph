@@ -36,6 +36,9 @@ class MultiSweBenchConfig:
     def add_dataset_file(self, dataset_file: str):
         self.dataset_files.append(dataset_file)
 
+    def pprint(self):
+        print(json.dumps(self.to_dict(), indent=4))
+
     def to_dict(self):
         return {
             "mode": self.mode,
@@ -107,5 +110,5 @@ def run_multiswebench(config: MultiSweBenchConfig):
     MULTISWEBENCH_WORKDIR.mkdir(parents=True, exist_ok=True)
     with open(MULTISWEBENCH_CONFIG_PATH, "w") as f:
         json.dump(config.to_dict(), f)
-    print(f"Running multiswebench with config: {config.to_dict()}")
-    subprocess.run([sys.executable, "-m", "multi_swe_bench.harness.run_evaluation", "--config", MULTISWEBENCH_CONFIG_PATH], cwd=cwd)
+    print(f"Running multiswebench with config: {config.pprint()}")
+    # subprocess.run([sys.executable, "-m", "multi_swe_bench.harness.run_evaluation", "--config", MULTISWEBENCH_CONFIG_PATH], cwd=cwd)

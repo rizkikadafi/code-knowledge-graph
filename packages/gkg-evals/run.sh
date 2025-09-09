@@ -233,10 +233,10 @@ fi
 
 # Validate phase
 case "$phase" in
-    download|index|evals|all)
+    download|index|evals|agent|all)
         ;;
     *)
-        echo "Error: Invalid phase '$phase'. Valid phases: download, index, evals, all"
+        echo "Error: Invalid phase '$phase'. Valid phases: download, index, evals, agent, all"
         exit 1
         ;;
 esac

@@ -13,9 +13,20 @@ def run_evals():
         fixtures = [FixtureMetadata.from_dict(fixtures_md) for fixtures_md in fixtures_md]
         remove_worktrees(fixtures)
 
+
+        patch_files = [PATCHES_PATH.absolute().resolve().__str__()]
+        print("patch_files:")
+        for pf in patch_files:
+            print(pf)
+
+        dataset_files = [fixture_file.absolute().resolve().__str__() for fixture_file in FIXTURES_DIR_PATH.glob("**/*.jsonl")]
+        print("dataset_files:")
+        for df in dataset_files:
+            print(df)
+
         run_multiswebench(MultiSweBenchConfig(
-            patch_files=[PATCHES_PATH.absolute().__str__()],
-            dataset_files=[fixture_file.absolute().__str__() for fixture_file in FIXTURES_DIR_PATH.glob("**/*.jsonl")]
+            patch_files=patch_files,
+            dataset_files=dataset_files
         ))
         print("Evals completed successfully!")
     except Exception as e:
