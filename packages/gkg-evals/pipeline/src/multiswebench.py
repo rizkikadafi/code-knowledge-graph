@@ -21,7 +21,7 @@ class MultiSweBenchConfig:
     need_clone: bool = False
     global_env: List[str] = field(default_factory=list)
     clear_env: bool = True
-    stop_on_error: bool = True
+    stop_on_error: bool = False
     max_workers: int = 8
     max_workers_build_image: int = 8
     max_workers_run_instance: int = 8
@@ -84,10 +84,10 @@ class MultiSweBenchPatch:
     org: str
     repo: str
     number: int
-    patch: str
+    fix_patch: str
 
     def to_dict(self):
-        return {"org": self.org, "repo": self.repo, "number": self.number, "patch": self.patch}
+        return {"org": self.org, "repo": self.repo, "number": self.number, "fix_patch": self.fix_patch}
 
     @classmethod
     def from_dict(cls, d: dict):
@@ -95,7 +95,7 @@ class MultiSweBenchPatch:
             org=d.get("org"),
             repo=d.get("repo"),
             number=d.get("number"),
-            patch=d.get("patch")
+            fix_patch=d.get("fix_patch")
         )
 
 def run_multiswebench(config: MultiSweBenchConfig):

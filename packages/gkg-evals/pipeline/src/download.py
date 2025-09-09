@@ -160,6 +160,67 @@ def checkout_repositories(
     return all_fixtures
 
 
+def remove_worktrees(fixtures: list[FixtureMetadata]):
+    """
+    Remove git worktrees for the given fixtures.
+    
+    Args:
+        fixtures: List of FixtureMetadata objects containing worktree paths to remove
+    """
+    for fixture in fixtures:
+        if not fixture.worktree_path or not fixture.repo_path:
+            print(f"Skipping {fixture.org}/{fixture.repo}: missing path information")
+            continue
+            
+        if not fixture.worktree_path.exists():
+            print(f"Worktree already removed: {fixture.worktree_path}")
+            continue
+            
+        repo_key = f"{fixture.org}/{fixture.repo}"
+        worktree_name = fixture.worktree_path.name
+        
+        print(f"Removing worktree: {repo_key}/{worktree_name}")
+        
+        try:
+            # Use absolute paths to avoid any relative path issues
+            abs_repo_path = str(fixture.repo_path.resolve())
+            abs_worktree_path = str(fixture.worktree_path.resolve())
+            
+            # Remove the worktree using git
+            subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    abs_repo_path,
+                    "worktree",
+                    "remove",
+                    "--force",  # Force removal even if worktree is dirty
+                    abs_worktree_path,
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            
+            print(f"Successfully removed worktree: {repo_key}/{worktree_name}")
+            
+        except subprocess.CalledProcessError as e:
+            print(f"Failed to remove worktree {repo_key}/{worktree_name}: {e.stderr}")
+            # Try to manually clean up the directory if git command fails
+            try:
+                import shutil
+                if fixture.worktree_path.exists():
+                    shutil.rmtree(fixture.worktree_path)
+                    print(f"Manually removed worktree directory: {fixture.worktree_path}")
+            except Exception as cleanup_error:
+                print(f"Failed to manually clean up {fixture.worktree_path}: {cleanup_error}")
+                
+        except Exception as e:
+            print(f"Error removing worktree {repo_key}/{worktree_name}: {str(e)}")
+    
+    print("Worktree removal completed")
+
+
 def main():
     # Get fixtures metadata
     fixtures_metadata = get_fixtures_metadata()

@@ -1,8 +1,18 @@
-from constants import PATCHES_PATH, FIXTURES_DIR_PATH
+import json
+
+from constants import PATCHES_PATH, FIXTURES_DIR_PATH, FIXTURES_METADATA_PATH
 from multiswebench import MultiSweBenchConfig, run_multiswebench
+from download import remove_worktrees
+from dtos import FixtureMetadata
 
 def run_evals():
     try:
+        # load fixtures metadata + remove worktrees
+        with open(FIXTURES_METADATA_PATH, "r") as f:
+            fixtures_md = json.load(f)
+        fixtures = [FixtureMetadata.from_dict(fixtures_md) for fixtures_md in fixtures_md]
+        remove_worktrees(fixtures)
+
         run_multiswebench(MultiSweBenchConfig(
             patch_files=[PATCHES_PATH.absolute().__str__()],
             dataset_files=[fixture_file.absolute().__str__() for fixture_file in FIXTURES_DIR_PATH.glob("**/*.jsonl")]
