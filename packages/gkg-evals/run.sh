@@ -95,27 +95,24 @@ run_local() {
             cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" index && cd ..
             ;;
         agent)
+            start_gkg_server
             echo "Running agent phase with config: $config_abs_path"
             cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" agent && cd ..
+            stop_gkg_server
             ;;
         evals)
             echo "Running evals phase with config: $config_abs_path"
-            # Need GKG server for evals
-            start_gkg_server
             cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" evals && cd ..
-            stop_gkg_server
             ;;
         all)
             echo "Running full pipeline with config: $config_abs_path"
             # Run download and indexing phases
             cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" download && cd ..
             cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" index && cd ..
-            cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" agent && cd ..
-            
-            # Start GKG server and run evals
             start_gkg_server
-            cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" evals && cd ..
+            cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" agent && cd ..
             stop_gkg_server
+            cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" evals && cd ..
             ;;
     esac
     

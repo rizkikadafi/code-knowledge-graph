@@ -2,18 +2,19 @@ from dataclasses import dataclass, field
 from typing import List
 import subprocess
 import json
+import sys
 
-from constants import MULTISWEBENCH_CONFIG_PATH, MULTISWEBENCH_OUTPUT_PATH, MULTISWEBENCH_LOCATION, BASE_DIR
+from constants import MULTISWEBENCH_CONFIG_PATH, MULTISWEBENCH_OUTPUT_DIR, MULTISWEBENCH_LOCATION, BASE_DIR, MULTISWEBENCH_WORKDIR
 
 
 @dataclass
 class MultiSweBenchConfig:
     mode: str = "evaluation"
-    workdir: str = "./data/workdir"
+    workdir: str = MULTISWEBENCH_WORKDIR.absolute().__str__()
     patch_files: List[str] = field(default_factory=list)
     dataset_files: List[str] = field(default_factory=list)
     force_build: bool = False
-    output_dir: str = MULTISWEBENCH_OUTPUT_PATH.absolute().__str__()
+    output_dir: str = MULTISWEBENCH_OUTPUT_DIR.absolute().__str__()
     specifics: List[str] = field(default_factory=list)
     skips: List[str] = field(default_factory=list)
     repo_dir: str = BASE_DIR.absolute().__str__()
@@ -98,6 +99,9 @@ class MultiSweBenchPatch:
         )
 
 def run_multiswebench(config: MultiSweBenchConfig):
+    cwd = MULTISWEBENCH_LOCATION.absolute().resolve().__str__()
+    MULTISWEBENCH_WORKDIR.mkdir(parents=True, exist_ok=True)
     with open(MULTISWEBENCH_CONFIG_PATH, "w") as f:
         json.dump(config.to_dict(), f)
-    subprocess.run(["python", "-m", "multi_swe_bench.harness.run_evaluation", "--config", MULTISWEBENCH_CONFIG_PATH], cwd=MULTISWEBENCH_LOCATION.absolute().__str__())
+    print(f"Running multiswebench with config: {config.to_dict()}")
+    subprocess.run([sys.executable, "-m", "multi_swe_bench.harness.run_evaluation", "--config", MULTISWEBENCH_CONFIG_PATH], cwd=cwd)

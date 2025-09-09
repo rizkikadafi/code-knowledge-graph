@@ -48,4 +48,5 @@ packages/gkg-evals/pipeline/pnpm-lock.yaml
 packages/gkg-evals/data/opencode_logs.txt
 packages/gkg-evals/harness/
 packages/gkg-evals/data/multiswebench_config.json
-packages/gkg-evals/data/multiswebench_output.jsonl
+packages/gkg-evals/data/multiswebench_output/
+packages/gkg-evals/data/evals_workdir/
