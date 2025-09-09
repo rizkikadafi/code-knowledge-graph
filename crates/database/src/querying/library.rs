@@ -918,6 +918,53 @@ impl QueryLibrary {
         }
     }
 
+    pub fn get_search_definitions_query() -> Query {
+        Query {
+            query: r#"
+                MATCH (d:DefinitionNode)
+                WHERE toLower(d.name) CONTAINS toLower($search_term) OR toLower(d.fqn) CONTAINS toLower($search_term)
+                RETURN 
+                    d.name as name,
+                    d.fqn as fqn,
+                    d.definition_type as definition_type,
+                    d.primary_file_path as file_path,
+                    d.start_line as start_line,
+                    d.end_line as end_line
+                ORDER BY d.name
+                LIMIT $limit
+            "#
+            .to_string(),
+            parameters: HashMap::from([
+                (
+                    "search_term",
+                    QueryParameter {
+                        name: "search_term",
+                        description: "The search term to match against node names or FQNs (case insensitive).",
+                        required: true,
+                        definition: QueryParameterDefinition::String(None),
+                    },
+                ),
+                (
+                    "limit",
+                    QueryParameter {
+                        name: "limit",
+                        description: "The maximum number of search results to return.",
+                        required: false,
+                        definition: QueryParameterDefinition::Int(Some(10)),
+                    },
+                ),
+            ]),
+            result: HashMap::from([
+                ("id", STRING_MAPPER),
+                ("name", STRING_MAPPER),
+                ("fqn", STRING_MAPPER),
+                ("file_path", STRING_MAPPER),
+                ("start_line", INT_MAPPER),
+                ("end_line", INT_MAPPER),
+            ]),
+        }
+    }
+
     pub fn get_definitions_by_fqn_or_name_query() -> Query {
         Query {
             query: r#"
