@@ -1,4 +1,9 @@
-use std::{borrow::Cow, cmp::max, path::PathBuf, sync::Arc};
+use std::{
+    borrow::Cow,
+    cmp::min,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use database::querying::QueryLibrary;
 use rmcp::model::{CallToolResult, Content, ErrorCode, Tool, object};
@@ -63,7 +68,7 @@ const DEFAULT_INCLUDE_FULL_BODY: bool = false;
 const MAX_LIMIT: u64 = 50;
 const MIN_LIMIT: u64 = 1;
 
-const DEFAULT_CONTEXT_LINES: usize = 1;
+const DEFAULT_CONTEXT_LINES: usize = 3;
 const MIN_CONTEXT_LINES: usize = 1;
 
 const FILE_READ_TIMEOUT_SECONDS: u64 = 10;
@@ -87,10 +92,10 @@ impl SearchCodebaseDefinitionsTool {
     /// Executes database queries and populates file content in one clean step
     async fn search_and_populate_content(
         &self,
+        project_absolute_path: &str,
         database_path: &PathBuf,
         search_terms: &[String],
-        context_lines_before_definition: usize,
-        context_lines_after_definition: usize,
+        context_lines: usize,
         limit: u64,
         include_full_body: bool,
     ) -> Result<Vec<ResultItem>, SearchError> {
@@ -135,7 +140,10 @@ impl SearchCodebaseDefinitionsTool {
                     name,
                     fqn,
                     definition_type,
-                    primary_file_path,
+                    Path::new(project_absolute_path)
+                        .join(primary_file_path)
+                        .to_string_lossy()
+                        .to_string(),
                     start_line,
                     end_line,
                 ));
@@ -153,12 +161,8 @@ impl SearchCodebaseDefinitionsTool {
                 if include_full_body {
                     (file_path.clone(), *start_line, *end_line)
                 } else {
-                    let context_start = max(
-                        start_line.saturating_sub(context_lines_before_definition),
-                        1,
-                    );
-                    let context_end = max(start_line + context_lines_after_definition, *end_line);
-                    (file_path.clone(), context_start, context_end)
+                    let context_end = min(*start_line + context_lines, *end_line);
+                    (file_path.clone(), *start_line, context_end)
                 }
             })
             .collect();
@@ -187,7 +191,7 @@ impl SearchCodebaseDefinitionsTool {
                     (name, fqn, definition_type, file_path, start_line, end_line),
                     content_result,
                 )| {
-                    let file_content = content_result.ok();
+                    let file_content = content_result.ok().map(|c| c.trim().to_string());
                     ResultItem {
                         name,
                         fqn,
@@ -233,15 +237,9 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
                     "description": "Whether to include the complete implementation/body of found definitions. If true, returns full function bodies, class implementations, etc. If false, returns only signatures/declarations. Takes precedence over context lines.",
                     "default": DEFAULT_INCLUDE_FULL_BODY
                 },
-                "context_lines_before_definition": {
+                "context_lines": {
                     "type": "number",
-                    "description": "The number of lines of code before the definition to include. This parameter is ignored if `include_full_body` is true.",
-                    "default": DEFAULT_CONTEXT_LINES,
-                    "minimum": MIN_CONTEXT_LINES,
-                },
-                "context_lines_after_definition": {
-                    "type": "number",
-                    "description": "The number of lines of code after the definition to include. This parameter is ignored if `include_full_body` is true.",
+                    "description": "The number of lines of code to include before and after the definition. This parameter is ignored if `include_full_body` is true.",
                     "default": DEFAULT_CONTEXT_LINES,
                     "minimum": MIN_CONTEXT_LINES,
                 },
@@ -286,29 +284,26 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
         let include_full_body = input
             .get_boolean("include_full_body")
             .unwrap_or(DEFAULT_INCLUDE_FULL_BODY);
-        let context_lines_before_definition = input
-            .get_usize("context_lines_before_definition")
-            .unwrap_or(DEFAULT_CONTEXT_LINES)
-            .clamp(MIN_CONTEXT_LINES, usize::MAX);
-        let context_lines_after_definition = input
-            .get_usize("context_lines_after_definition")
+        let context_lines = input
+            .get_usize("context_lines")
             .unwrap_or(DEFAULT_CONTEXT_LINES)
             .clamp(MIN_CONTEXT_LINES, usize::MAX);
 
         let database_path = get_database_path(&self.workspace_manager, project_absolute_path)?;
 
-        // Execute the search with proper async runtime
-        let rt = tokio::runtime::Handle::current();
-        let results = rt.block_on(async {
-            self.search_and_populate_content(
-                &database_path,
-                &search_terms,
-                context_lines_before_definition,
-                context_lines_after_definition,
-                limit,
-                include_full_body,
-            )
-            .await
+        // Execute the search using block_in_place to avoid nested runtime issues
+        let results = tokio::task::block_in_place(|| {
+            tokio::runtime::Handle::current().block_on(async move {
+                self.search_and_populate_content(
+                    project_absolute_path,
+                    &database_path,
+                    &search_terms,
+                    context_lines,
+                    limit,
+                    include_full_body,
+                )
+                .await
+            })
         })?;
 
         // Convert results to JSON content
