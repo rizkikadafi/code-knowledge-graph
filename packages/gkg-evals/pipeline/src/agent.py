@@ -4,6 +4,7 @@ from constants import FIXTURES_METADATA_PATH, PATCHES_PATH, METRICS_PATH
 from dtos import FixtureMetadata, OpencodeRunSessionData
 from opencode.opencode import Opencode
 from multiswebench import MultiSweBenchPatch
+from download import create_worktree
 
 def process_fixture(opencode: Opencode, fixture: FixtureMetadata, index: int) -> tuple[MultiSweBenchPatch, OpencodeRunSessionData, Exception]:
     """Process a single fixture and return the results."""
@@ -30,9 +31,18 @@ def run_agent():
         total_fixtures = len(fixtures)
         fixtures = [f for f in fixtures if f.org != "alibaba"]
         print(f"Total fixtures to process: {total_fixtures}")
+
+        # In case you are re-running this after the evals phase:
+        for fixture in fixtures:
+            success, worktree_path = create_worktree(fixture)
+            if success:
+                print(f"Created worktree: {worktree_path}")
+                fixture.add_worktree_path(worktree_path)
+                repo_path = worktree_path.parent.parent
+                fixture.add_repo_path(repo_path)
         
         # Process fixtures in batches of 10
-        batch_size = 10
+        batch_size = 1
         for batch_start in range(0, total_fixtures, batch_size):
             batch_end = min(batch_start + batch_size, total_fixtures)
             batch_fixtures = fixtures[batch_start:batch_end]

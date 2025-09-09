@@ -43,7 +43,7 @@ General guidelines:
 Remember, your goal is to deliver high-quality, reliable code solutions that empower users to build better software.
 """
 
-OPENCODE_MUTATING_TOOLS = {"write", "edit", "patch", "todowrite"}
+OPENCODE_MUTATING_TOOLS = {"write", "edit", "patch"} # removed todowrite
 
 OPENCODE_DEFAULT_LSP_SETTINGS = {
     "typescript": {"disabled": True},
@@ -60,8 +60,8 @@ OPENCODE_DEFAULT_LSP_SETTINGS = {
 }
 
 # https://opencode.ai/docs/agents/#available-tools
-OPENCODE_DEFAULT_ENABLED_TOOLS = ["write", "edit", "read", "grep", "glob", "list", "patch", "todowrite", "todoread"]
-OPENCODE_DEFAULT_DISABLED_TOOLS = ["bash", "webfetch"]
+OPENCODE_DEFAULT_ENABLED_TOOLS = ["write", "edit", "read", "grep", "glob", "patch"] # removed todowrite and todoread, list
+OPENCODE_DEFAULT_DISABLED_TOOLS = ["bash", "webfetch", "list", "todowrite", "todoread"]
 
 OPENCODE_DEFAULT_MCP = {
     "knowledge-graph": {
@@ -160,25 +160,42 @@ class Opencode:
         # Make sure opencode uses the correct config file + run the agent
         opencode_env = os.environ.copy()
         opencode_env["OPENCODE_CONFIG"] = str(OPENCODE_CONFIG_PATH)
-        result = subprocess.run(
-            ["opencode", "run", "--print-logs", "--log-level", "INFO", user_prompt], 
+        
+        print(f"Running OpenCode with command: opencode run --print-logs --log-level INFO '{user_prompt}'")
+        print(f"Working directory: {fixture.worktree_path}")
+        print("=" * 80)
+        
+        # Use Popen to stream output in real-time while capturing for logs
+        with subprocess.Popen(
+            ["opencode", "run", "--print-logs", "--log-level", "INFO", user_prompt],
             cwd=fixture.worktree_path,
             env=opencode_env,
-            capture_output=True,
-            text=True
-        )
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,  # Merge stderr into stdout
+            text=True,
+            bufsize=1,  # Line buffered
+            universal_newlines=True
+        ) as process:
+            
+            captured_output = []
+            
+            # Stream output line by line
+            for line in iter(process.stdout.readline, ''):
+                print(line, end='')  # Print to stdout in real-time
+                captured_output.append(line)
+            
+            # Wait for process to complete
+            process.wait()
+            
+        print("=" * 80)
+        print(f"OpenCode exit code: {process.returncode}")
         
-        print(f"OpenCode exit code: {result.returncode}")
+        # Write captured output to log file
         with open(OPENCODE_LOGS_PATH, "w") as f:
-            f.write("stdout:\n")
-            f.write(result.stdout)
-            f.write("\n")
-            f.write("stderr:\n")
-            f.write(result.stderr)
-            f.write("\n")
+            f.write("".join(captured_output))
         
-        if result.returncode != 0:
-            print(f"WARNING: OpenCode failed with exit code {result.returncode}")
+        if process.returncode != 0:
+            print(f"WARNING: OpenCode failed with exit code {process.returncode}")
 
         # get git diff from the worktree directory
         git_diff = subprocess.run(["git", "diff", "HEAD"], cwd=fixture.worktree_path, capture_output=True)
@@ -191,7 +208,8 @@ class Opencode:
 
         # This captures the session ID between "service=session id=" and any whitespace, ending with "created"
         pattern = r'INFO.*service=session id=([^\s]+).*created'
-        match = re.search(pattern, result.stderr)
+        captured_text = "".join(captured_output)
+        match = re.search(pattern, captured_text)
         if match:
             session_id = match.group(1).strip()
             print(f"Session ID: {session_id}")
