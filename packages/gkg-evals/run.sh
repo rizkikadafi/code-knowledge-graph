@@ -13,8 +13,17 @@ command_exists() {
 
 # Function to run locally
 run_local() {
-    local skip_gkg_index="$1"
+    local config_path="$1"
+    local phase="$2"
+    local local_mode="$3"
+
+    # Convert config path to absolute path immediately before any directory changes
+    local config_abs_path=$(realpath "$config_path")
+
     echo "Running locally..."
+    if [ "$local_mode" = "1" ]; then
+        echo "Local mode enabled"
+    fi
     
     # Check if opencode is available in PATH
     if ! command_exists opencode; then
@@ -69,42 +78,52 @@ run_local() {
     # Activate mise environment for this session
     eval "$(mise activate bash)"
     
-    # Note: opencode is expected to be globally installed via npm install -g opencode-ai
-    
     # Navigate to pipeline directory and install Python dependencies
     echo "Installing Python dependencies..."
     cd pipeline
     uv sync
     cd ..
     
-    # Check if repos directory already exists (cached)
-    if [ -d "repos" ]; then
-        echo "✓ repos/ directory already exists - skipping download phase (using cache)"
-        echo "Repositories are available in ./repos/ directory"
-        if [ -f "fixtures_metadata.json" ]; then
-            echo "Fixture metadata available in ./fixtures_metadata.json"
-        fi
-    else
-        # Run the download phase
-        echo "Running download phase..."
-        LOCAL=1 PYTHONPATH="$PWD" uv run --project pipeline python pipeline/src/download.py
-        
-        echo "✓ Download phase completed successfully!"
-        echo "Repositories have been cloned to ./repos/ directory"
-        echo "Fixture metadata saved to ./fixtures_metadata.json"
-    fi
+    # Handle different phases
+    case "$phase" in
+        download)
+            echo "Running download phase with config: $config_abs_path"
+            cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" download && cd ..
+            ;;
+        index)
+            echo "Running index phase with config: $config_abs_path"
+            cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" index && cd ..
+            ;;
+        evals)
+            echo "Running evals phase with config: $config_abs_path"
+            # Need GKG server for evals
+            start_gkg_server
+            cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" evals && cd ..
+            stop_gkg_server
+            ;;
+        all)
+            echo "Running full pipeline with config: $config_abs_path"
+            # Run download and indexing phases
+            cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" download && cd ..
+            cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" index && cd ..
+            
+            # Start GKG server and run evals
+            start_gkg_server
+            cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" evals && cd ..
+            stop_gkg_server
+            ;;
+    esac
+    
+    echo "Phase '$phase' completed successfully!"
+    exit 0
+}
 
-    # Index the worktrees (unless skipped)
-    if [ "$skip_gkg_index" != "true" ]; then
-        echo "Indexing worktrees..."
-        LOCAL=1 PYTHONPATH="$PWD" uv run --project pipeline python pipeline/src/gkg.py
-        echo "✓ Worktrees indexed successfully!"
-    else
-        echo "⚠ Skipping GKG indexing (--skip-gkg-index flag provided)"
-    fi
-
-    # Start the gkg http server in background
+# Function to start GKG server
+start_gkg_server() {
     echo "Starting gkg server in release mode..."
+    
+    # Remember current directory and go to knowledge-graph root
+    local original_dir=$(pwd)
     cd ../../
     cargo build -p gkg
     
@@ -113,71 +132,116 @@ run_local() {
     cargo run --bin gkg server start &
     GKG_PID=$!
 
-    # Wait a moment for server to start
+    # Wait for server to be fully ready
     echo "Waiting for server to start..."
     sleep 3
-
-    # Verify server is running
-    if ! kill -0 $GKG_PID 2>/dev/null; then
-        echo "Error: gkg server failed to start"
+    
+    # Verify server is running and wait for it to be ready
+    max_attempts=10
+    attempt=1
+    while [ $attempt -le $max_attempts ]; do
+        if kill -0 $GKG_PID 2>/dev/null; then
+            # Try to connect to the server to ensure it's ready
+            if curl -s http://localhost:27495/health >/dev/null 2>&1; then
+                echo "✓ gkg server is ready and responding (PID: $GKG_PID)"
+                break
+            else
+                echo "Server process running but not ready yet... (attempt $attempt/$max_attempts)"
+            fi
+        else
+            echo "Error: gkg server process not running"
+            exit 1
+        fi
+        
+        sleep 2
+        attempt=$((attempt + 1))
+    done
+    
+    if [ $attempt -gt $max_attempts ]; then
+        echo "Error: gkg server failed to become ready after $max_attempts attempts"
         exit 1
     fi
-    
-    echo "gkg server started successfully (PID: $GKG_PID)"
 
-    # Return to gkg-evals directory
-    cd packages/gkg-evals
-    
-    # Run the evals phase
-    echo "Running evals phase..."
-    LOCAL=1 PYTHONPATH="$PWD" uv run --project pipeline python pipeline/src/evals.py
-    
-    echo "Evals completed successfully!"
-    echo "Stopping gkg server (PID: $GKG_PID)..."
-    kill $GKG_PID 2>/dev/null || true
-    wait $GKG_PID 2>/dev/null || true
-    echo "gkg server stopped"
-    exit 0
+    # Return to original directory
+    cd "$original_dir"
+}
+
+# Function to stop GKG server
+stop_gkg_server() {
+    if [ -n "$GKG_PID" ]; then
+        echo "Stopping gkg server (PID: $GKG_PID)..."
+        kill $GKG_PID 2>/dev/null || true
+        wait $GKG_PID 2>/dev/null || true
+        echo "gkg server stopped"
+        GKG_PID=""
+    fi
 }
 
 # Parse command line arguments
-skip_gkg_index="false"
+local_mode=0
+config_path=""
+phase="all"
 
 # Process all arguments
 while [[ $# -gt 0 ]]; do
     case $1 in
         --local)
-            local_mode="true"
+            local_mode=1
             shift
             ;;
-        --skip-gkg-index)
-            skip_gkg_index="true"
-            shift
+        --help|-h)
+            echo "Usage: $0 <config.toml> [phase] [--local]"
+            echo "  config.toml       Path to TOML configuration file"
+            echo "  phase             Optional phase: download, index, evals, all (default: all)"
+            echo "  --local           Run in local mode"
+            echo "  --help, -h        Show this help message"
+            exit 0
+            ;;
+        -*)
+            echo "Unknown option: $1"
+            echo "Use --help for usage information"
+            exit 1
             ;;
         *)
-            echo "Usage: $0 [--local] [--skip-gkg-index]"
-            echo "  --local           Run locally (requires opencode in PATH)"
-            echo "  --skip-gkg-index  Skip the GKG indexing step"
-            echo "  (no args)         Run with Docker (default)"
-            exit 1
+            if [ -z "$config_path" ]; then
+                config_path="$1"
+            elif [ "$phase" = "all" ]; then
+                phase="$1"
+            else
+                echo "Too many arguments"
+                echo "Use --help for usage information"
+                exit 1
+            fi
+            shift
             ;;
     esac
 done
 
-# Run based on mode
-if [ "${local_mode:-false}" = "true" ]; then
-    run_local "$skip_gkg_index"
-else
-    # Default behavior - run with Docker
-    echo "Running with Docker..."
-    
-    # TODO: Clone the multi-swe-bench repo
-
-    # Build the dockerfile (with buildx support) - we might also be able to store it in a registry (and pull it from there)
-    # Build from the knowledge-graph root directory with the Dockerfile in packages/gkg-evals/
-    cd ../../ && docker buildx build --platform linux/amd64 -f packages/gkg-evals/Dockerfile -t gkg-evals . && docker run --rm gkg-evals
-
-    # Run the multi-swe-bench script against the dockerfile (might need help with gradle setup here)
-
-    # Emit the formatted results to a file (so it can be consumed by ci, etc)
+# Validate config file exists
+if [ -z "$config_path" ]; then
+    echo "Error: Config file is required"
+    echo "Use --help for usage information"
+    exit 1
 fi
+
+if [ ! -f "$config_path" ]; then
+    echo "Error: Config file not found: $config_path"
+    exit 1
+fi
+
+# Validate phase
+case "$phase" in
+    download|index|evals|all)
+        ;;
+    *)
+        echo "Error: Invalid phase '$phase'. Valid phases: download, index, evals, all"
+        exit 1
+        ;;
+esac
+
+echo "Using config: $config_path"
+echo "Running phase: $phase"
+echo "Local mode: $local_mode"
+
+# Run the pipeline
+run_local "$config_path" "$phase" "$local_mode"

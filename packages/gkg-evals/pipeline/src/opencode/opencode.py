@@ -5,11 +5,11 @@ from dataclasses import dataclass, field
 import subprocess
 from typing import Optional
 
-from pipeline.src.dtos import FixtureMetadata
-from pipeline.src.multiswebench import MultiSweBenchPatch
-from .dtos import SessionData
-from .parse import parse_session_data
-from pipeline.src.constants import OPENCODE_AUTH_PATH, OPENCODE_CONFIG_PATH, OPENCODE_LOGS_PATH, OPENCODE_MESSAGES_PATH, OPENCODE_MESSAGE_PARTS_PATH
+from dtos import FixtureMetadata
+from multiswebench import MultiSweBenchPatch
+from opencode.dtos import SessionData
+from opencode.parse import parse_session_data
+from constants import OPENCODE_AUTH_PATH, OPENCODE_CONFIG_PATH, OPENCODE_LOGS_PATH, OPENCODE_MESSAGES_PATH, OPENCODE_MESSAGE_PARTS_PATH
 
 OPENCODE_DEFAULT_MODEL = "anthropic/claude-sonnet-4-20250514"
 

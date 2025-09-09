@@ -27,5 +27,5 @@ def index_worktrees():
     print(f"Indexed {len(worktrees_paths)} worktrees")
     print(f"Finished indexing worktrees")
     
-if __name__ == "__main__":
-    index_worktrees()
+# if __name__ == "__main__":
+#     index_worktrees()

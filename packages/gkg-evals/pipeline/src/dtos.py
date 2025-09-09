@@ -2,8 +2,8 @@ from dataclasses import dataclass, field
 from collections import defaultdict
 from pathlib import Path
 import orjson
-from pipeline.src.constants import FIXTURES_DIR_PATH
-from pipeline.src.opencode.dtos import MessageOrPart
+from constants import FIXTURES_DIR_PATH
+from opencode.dtos import MessageOrPart
 
 @dataclass
 class FixtureIssue:

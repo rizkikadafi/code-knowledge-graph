@@ -3,7 +3,7 @@ from typing import List
 import subprocess
 import json
 
-from pipeline.src.constants import MULTISWEBENCH_CONFIG_PATH, MULTISWEBENCH_OUTPUT_PATH, MULTISWEBENCH_LOCATION, BASE_DIR
+from constants import MULTISWEBENCH_CONFIG_PATH, MULTISWEBENCH_OUTPUT_PATH, MULTISWEBENCH_LOCATION, BASE_DIR
 
 
 @dataclass

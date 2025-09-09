@@ -1,8 +1,8 @@
 import json
-from pipeline.src.constants import FIXTURES_METADATA_PATH, PATCHES_PATH, METRICS_PATH, FIXTURES_DIR_PATH
-from pipeline.src.dtos import FixtureMetadata, OpencodeRunSessionData
-from pipeline.src.opencode.opencode import Opencode
-from pipeline.src.multiswebench import MultiSweBenchConfig, MultiSweBenchPatch, run_multiswebench
+from constants import FIXTURES_METADATA_PATH, PATCHES_PATH, METRICS_PATH, FIXTURES_DIR_PATH
+from dtos import FixtureMetadata, OpencodeRunSessionData
+from opencode.opencode import Opencode
+from multiswebench import MultiSweBenchConfig, MultiSweBenchPatch, run_multiswebench
 
 def run_evals():
     try:
@@ -38,5 +38,5 @@ def run_evals():
     except Exception as e:
         print(e)
 
-if __name__ == "__main__":
-    run_evals()
+# if __name__ == "__main__":
+#     run_evals()

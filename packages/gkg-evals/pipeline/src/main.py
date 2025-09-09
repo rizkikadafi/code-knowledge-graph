@@ -1,0 +1,97 @@
+import tomllib
+import sys
+import os
+from pathlib import Path
+
+from download import main as download_main
+from gkg import index_worktrees
+from evals import run_evals
+
+from constants import FIXTURES_METADATA_PATH, BASE_DIR
+
+
+class PythonPipelineCoordinator:
+    def __init__(self, config_path: str):
+        with open(config_path, 'rb') as f:
+            self.config = tomllib.load(f)
+
+        print(self.config)
+        
+        # Set environment variables based on config
+        if os.environ.get("LOCAL"):
+            os.environ["LOCAL"] = "1"
+        
+        # Set PYTHONPATH
+        current_dir = Path.cwd()
+        os.environ["PYTHONPATH"] = str(current_dir)
+    
+    def check_repos_cache(self) -> bool:
+        """Check if repos directory already exists (cached)"""
+        if BASE_DIR.exists() and FIXTURES_METADATA_PATH.exists():
+            print("✓ repos/ directory already exists - skipping download phase (using cache)")
+            print("Repositories are available in ./repos/ directory")
+            print("Fixture metadata available in ./fixtures_metadata.json")
+            return True
+        return False
+    
+    def run_download_phase(self):
+        """Run the download phase"""
+        if not self.config["pipeline"]["skip_download"] and not self.check_repos_cache():
+            print("Running download phase...")
+            download_main()
+            print("✓ Download phase completed successfully!")
+            print("Repositories have been cloned to ./repos/ directory")
+            print("Fixture metadata saved to ./fixtures_metadata.json")
+    
+    def run_gkg_indexing(self):
+        """Run GKG indexing phase"""
+        if not self.config["pipeline"]["skip_gkg_index"]:
+            print("Indexing worktrees...")
+            index_worktrees()
+            print("✓ Worktrees indexed successfully!")
+        else:
+            print("⚠ Skipping GKG indexing (skip_gkg_index flag set)")
+    
+    def run_evals_phase(self):
+        """Run the evaluation phase"""
+        print("Running evals phase...")
+        run_evals()
+        print("Evals completed successfully!")
+    
+    def run_phase(self, phase: str):
+        """Run a specific phase of the pipeline"""
+        if phase == "download":
+            self.run_download_phase()
+        elif phase == "index":
+            self.run_gkg_indexing()
+        elif phase == "evals":
+            self.run_evals_phase()
+        elif phase == "all":
+            self.run_download_phase()
+            self.run_gkg_indexing()
+            self.run_evals_phase()
+        else:
+            raise ValueError(f"Unknown phase: {phase}")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) not in [2, 3]:
+        print("Usage: python main.py <config_path> [phase]")
+        print("Phases: download, index, evals, all (default: all)")
+        sys.exit(1)
+    
+    config_path = sys.argv[1]
+    phase = sys.argv[2] if len(sys.argv) == 3 else "all"
+    
+    if not Path(config_path).exists():
+        print(f"Config file not found: {config_path}")
+        sys.exit(1)
+    
+    coordinator = PythonPipelineCoordinator(config_path)
+    try:
+        coordinator.run_phase(phase)
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        print(f"Phase '{phase}' failed: {e}")
+        sys.exit(1)
