@@ -237,6 +237,7 @@ impl PythonAnalyzer {
                             imported_symbol_location: imported_symbol.location.clone(),
                             relationship_type: RelationshipType::DefinesImportedSymbol,
                             definition_location: child_def.location.clone(),
+                            // FIXME: add source location for Python imports
                             source_location: None,
                         },
                     );
