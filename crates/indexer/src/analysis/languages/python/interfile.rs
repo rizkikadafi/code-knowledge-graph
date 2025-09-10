@@ -1,6 +1,6 @@
-use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}};
+use std::{collections::{HashMap, HashSet}, path::{Path}};
 
-use crate::analysis::types::{DefinitionNode, FqnType, ImportedSymbolNode};
+use crate::analysis::types::{DefinitionNode, FqnType, ImportedSymbolNode, OptimizedFileTree};
 
 /// Given 'from foo.bar import symbol', returns possible files:
 /// - foo/bar.py
@@ -14,25 +14,25 @@ use crate::analysis::types::{DefinitionNode, FqnType, ImportedSymbolNode};
 /// so the files returned are ordered by priority (highest first).
 pub fn get_possible_symbol_locations(
     imported_symbol_node: &ImportedSymbolNode, 
-    file_tree: &Vec<String>, 
+    file_tree: &OptimizedFileTree,
     _definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>
 ) -> Vec<String> {
     let mut possible_files = Vec::new();
     
-    // Determine if it's a relative import
-    let file_path = imported_symbol_node.location.file_path.clone().to_lowercase();
-    let import_path = imported_symbol_node.import_path.clone().to_lowercase();
+    // Pre-compute lowercase paths to avoid repeated conversions
+    let file_path = imported_symbol_node.location.file_path.to_lowercase();
+    let import_path = imported_symbol_node.import_path.to_lowercase();
     let is_relative = import_path.starts_with('.');
     
     if is_relative {
         // Handle relative imports
-        possible_files.extend(resolve_relative_import(&import_path, &file_path));
+        possible_files.extend(resolve_relative_import_optimized(&import_path, &file_path));
     } else {
         // Handle absolute imports
-        possible_files.extend(resolve_absolute_import(
+        possible_files.extend(resolve_absolute_import_optimized(
             &import_path,
             &file_path,
-            file_tree,
+            &file_tree,
         ));
     }
 
@@ -41,17 +41,14 @@ pub fn get_possible_symbol_locations(
     possible_files
         .into_iter()
         .filter_map(|f| {
-            // Case-insensitive matching for Python files
-            file_tree.iter().find(|tree_file| {
-                tree_file.to_lowercase() == f.to_lowercase()
-            }).cloned()
+            file_tree.get_existing_file(&f).cloned()
         })
         .filter(|f| seen.insert(f.clone()))
         .collect()
 }
 
-/// Resolve relative imports like '.module', '..module', '...package.module', '.', '..', '...'
-fn resolve_relative_import(
+/// Optimized version of relative import resolution
+fn resolve_relative_import_optimized(
     module_path: &str,
     current_file: &str,
 ) -> Vec<String> {
@@ -104,87 +101,35 @@ fn resolve_relative_import(
     possible_files
 }
 
-/// Resolve absolute imports like 'foo.bar', 'foo.bar.baz'
-fn resolve_absolute_import(
+
+/// Optimized version of absolute import resolution
+fn resolve_absolute_import_optimized(
     module_path: &str,
     current_file: &str,
-    file_tree: &Vec<String>,
+    optimized_tree: &OptimizedFileTree,
 ) -> Vec<String> {
     let mut possible_files = Vec::new();
     let module_parts: Vec<&str> = module_path.split('.').collect();
 
     if !module_parts.is_empty() {
-        // Possible project roots
-        let search_paths = get_possible_roots(current_file, file_tree);
+        // Use precomputed root directories
+        let search_paths = optimized_tree.get_root_dirs();
 
         // Try to resolve from each search path
-        for search_path in &search_paths {
-            let base_path = Path::new(&search_path);
-            possible_files.extend(get_possible_paths(base_path, &module_parts));
+        for search_path in search_paths {
+            possible_files.extend(get_possible_paths(search_path, &module_parts));
+        }
+        
+        // Also try from the directory of the importing file
+        let importing_path = Path::new(current_file);
+        if let Some(importing_dir) = importing_path.parent() {
+            possible_files.extend(get_possible_paths(importing_dir, &module_parts));
         }
     }
 
     possible_files
 }
 
-/// Find potential root directories where Python would search for modules.
-///
-/// This includes:
-/// 1. The directory containing the importing file
-/// 2. Parent directories up to the workspace root
-/// 3. Common root directories inferred from the file structure
-fn get_possible_roots(current_file: &str, file_tree: &Vec<String>) -> HashSet<PathBuf> {
-    // Possible root directories
-    let mut root_dirs = HashSet::new();
-    
-    // Add the directory of the importing file
-    let importing_path = Path::new(current_file);
-    if let Some(importing_dir) = importing_path.parent() {
-        root_dirs.insert(importing_dir.to_path_buf());
-    }
-    
-    // Find the common workspace root
-    let mut all_dirs = HashSet::new(); // Dirs containing Python files
-    for file_path in file_tree {
-        if file_path.ends_with(".py") {
-            let path = Path::new(file_path);
-            let mut current = path.parent();
-            
-            while let Some(dir) = current {
-                all_dirs.insert(dir.to_path_buf());
-                current = dir.parent();
-            }
-        }
-    }
-    
-    // Find the most common root directory (shortest path)
-    if let Some(common_root) = all_dirs.iter().min_by_key(|p| p.as_os_str().len()) {
-        root_dirs.insert(common_root.clone());
-    }
-    
-    // Add parent directories of the importing file
-    let mut current_dir = importing_path.parent();
-    while let Some(dir) = current_dir {
-        root_dirs.insert(dir.to_path_buf());
-        current_dir = dir.parent();
-        // TODO: Go no higher than the common root directory
-    }
-    
-    // Look for directories that might be package roots (contain __init__.py)
-    for file_path in file_tree {
-        if file_path.ends_with("__init__.py") {
-            let path = Path::new(file_path);
-            // The parent of a package could be a root
-            if let Some(package_dir) = path.parent() {
-                if let Some(package_parent) = package_dir.parent() {
-                    root_dirs.insert(package_parent.to_path_buf());
-                }
-            }
-        }
-    }
-    
-    root_dirs
-}
 
 /// Get possible paths for a given module parts
 /// - base_path: The base path to start from (e.g. /path/to/project)
@@ -257,8 +202,8 @@ mod tests {
     }
 
     /// Helper function to create a test file tree
-    fn create_file_tree() -> Vec<String> {
-        vec![
+    fn create_file_tree() -> OptimizedFileTree {
+        let file_paths = [
             "src/main.py".to_string(),
             "src/utils.py".to_string(),
             "src/package/__init__.py".to_string(),
@@ -273,7 +218,8 @@ mod tests {
             "root_module.py".to_string(),
             "root_package/__init__.py".to_string(),
             "root_package/module.py".to_string(),
-        ]
+        ].into_iter().collect();
+        OptimizedFileTree::new(file_paths)
     }
 
     #[test]
@@ -420,12 +366,13 @@ mod tests {
 
     #[test]
     fn test_case_insensitive_matching() {
-        let file_tree = vec![
+        let file_paths: HashSet<String> = [
             "src/Utils.py".to_string(),
             "src/Package/Module.py".to_string(),
-        ];
+        ].into_iter().collect();
+        let file_tree = OptimizedFileTree::new(file_paths);
         let definition_map = HashMap::new();
-        
+
         // Test with lowercase import path
         let imported_symbol = create_imported_symbol_node(
             "utils",
@@ -441,10 +388,11 @@ mod tests {
 
     #[test]
     fn test_duplicate_removal() {
-        let file_tree = vec![
+        let file_paths: HashSet<String> = [
             "src/utils.py".to_string(),
             "src/utils.py".to_string(), // Duplicate
-        ];
+        ].into_iter().collect();
+        let file_tree = OptimizedFileTree::new(file_paths);
         let definition_map = HashMap::new();
         
         let imported_symbol = create_imported_symbol_node(
@@ -462,7 +410,8 @@ mod tests {
 
     #[test]
     fn test_empty_file_tree() {
-        let file_tree = vec![];
+        let file_paths = HashSet::new();
+        let file_tree = OptimizedFileTree::new(file_paths);
         let definition_map = HashMap::new();
         
         let imported_symbol = create_imported_symbol_node(

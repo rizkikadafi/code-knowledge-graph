@@ -1,3 +1,5 @@
+use std::{collections::{HashSet}, path::{Path, PathBuf}};
+
 use database::graph::RelationshipType;
 use parser_core::{
     csharp::types::{CSharpDefinitionType, CSharpFqn, CSharpImportType},
@@ -353,4 +355,83 @@ pub struct ImportedSymbolFileRelationship {
     pub source_location: ImportedSymbolLocation,
     pub target_location: String,
     pub relationship_type: RelationshipType
+}
+
+
+/// Optimized file tree structure for fast lookups
+#[derive(Debug, Clone)]
+pub struct OptimizedFileTree {
+    /// File paths (lowercased for case-insensitive matching)
+    files: HashSet<String>,
+    /// Precomputed root directories
+    root_dirs: HashSet<PathBuf>,
+    /// Directory structure for efficient path operations
+    dirs: HashSet<PathBuf>,
+}
+
+impl OptimizedFileTree {
+    pub fn new(files: HashSet<String>) -> Self {
+        let mut dirs = HashSet::new();
+        
+        // Precompute lowercase files and directory structure
+        for file_path in &files {
+            let path = Path::new(file_path);
+            if let Some(parent) = path.parent() {
+                dirs.insert(parent.to_path_buf());
+            }
+        }
+        
+        // Precompute root directories
+        let root_dirs = Self::compute_root_dirs(&files, &dirs);
+        
+        Self {
+            files,
+            root_dirs,
+            dirs,
+        }
+    }
+    
+    fn compute_root_dirs(files: &HashSet<String>, dirs: &HashSet<PathBuf>) -> HashSet<PathBuf> {
+        let mut root_dirs = HashSet::new();
+        
+        // Find the most common root directory (shortest path)
+        if let Some(common_root) = dirs.iter().min_by_key(|p| p.as_os_str().len()) {
+            root_dirs.insert(common_root.clone());
+        }
+        
+        // Look for directories that might be package roots (contain __init__.py)
+        for file_path in files {
+            if file_path.ends_with("__init__.py") {
+                let path = Path::new(file_path);
+                if let Some(package_dir) = path.parent() {
+                    if let Some(package_parent) = package_dir.parent() {
+                        root_dirs.insert(package_parent.to_path_buf());
+                    }
+                }
+            }
+        }
+        
+        root_dirs
+    }
+    
+    /// Check if a file exists (case-insensitive)
+    pub fn contains_file(&self, file_path: &str) -> bool {
+        self.files.contains(&file_path.to_lowercase())
+    }
+    
+    /// Get the original file path if it exists (case-insensitive)
+    pub fn get_existing_file(&self, file_path: &str) -> Option<&String> {
+        let lowercase_path = file_path.to_lowercase();
+        self.files.get(&lowercase_path)
+    }
+    
+    /// Get root directories
+    pub fn get_root_dirs(&self) -> &HashSet<PathBuf> {
+        &self.root_dirs
+    }
+    
+    /// Get all directories
+    pub fn get_dirs(&self) -> &HashSet<PathBuf> {
+        &self.dirs
+    }
 }

@@ -3,7 +3,7 @@ pub mod languages;
 pub mod types;
 
 use crate::analysis::types::{
-    DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship, DirectoryNode, DirectoryRelationship, FileDefinitionRelationship, FileImportedSymbolRelationship, FileNode, FqnType, GraphData, ImportedSymbolDefinitionRelationship, ImportedSymbolFileRelationship, ImportedSymbolImportedSymbolRelationship, ImportedSymbolNode
+    DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship, DirectoryNode, DirectoryRelationship, FileDefinitionRelationship, FileImportedSymbolRelationship, FileNode, FqnType, GraphData, ImportedSymbolDefinitionRelationship, ImportedSymbolFileRelationship, ImportedSymbolImportedSymbolRelationship, ImportedSymbolNode, OptimizedFileTree
 };
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
@@ -111,6 +111,7 @@ impl AnalysisService {
                     .initialize_resolver(estimated_definitions, estimated_scopes);
             }
 
+            let mut file_paths = HashSet::new();
             for file_result in &results {
                 self.extract_file_system_entities(
                     file_result,
@@ -129,6 +130,7 @@ impl AnalysisService {
                     &mut file_definition_relationships,
                     &mut file_imported_symbol_relationships,
                 );
+                file_paths.insert(file_result.file_path.to_lowercase().clone());
             }
 
             self.add_nodes(
@@ -153,7 +155,8 @@ impl AnalysisService {
                 }
             }
 
-            self.add_interfile_relationships(&results, &mut definition_map, &mut imported_symbol_map, &mut imported_symbol_imported_symbol_relationships, &mut imported_symbol_definition_relationships, &mut imported_symbol_file_relationships);
+            let file_tree = OptimizedFileTree::new(file_paths);
+            self.add_interfile_relationships(language, file_tree, &mut definition_map, &mut imported_symbol_map, &mut imported_symbol_imported_symbol_relationships, &mut imported_symbol_definition_relationships, &mut imported_symbol_file_relationships);
             self.add_intrafile_relationships(
                 language,
                 definition_map,
@@ -462,26 +465,22 @@ impl AnalysisService {
 
     fn add_interfile_relationships(
         &mut self,
-        file_results: &Vec<&FileProcessingResult>,
+        language: SupportedLanguage,
+        file_tree: OptimizedFileTree,
         definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
         imported_symbol_map: &mut HashMap<(String, String), Vec<ImportedSymbolNode>>,
         imported_symbol_imported_symbol_relationships: &mut Vec<ImportedSymbolImportedSymbolRelationship>,
         imported_symbol_definition_relationships: &mut Vec<ImportedSymbolDefinitionRelationship>,
         imported_symbol_file_relationships: &mut Vec<ImportedSymbolFileRelationship>
     ) {
-        let file_paths = file_results.iter().map(|file_result| file_result.file_path.clone().to_lowercase()).collect::<Vec<String>>();
-        for file_result in file_results {
-            match file_result.language {
-                SupportedLanguage::Python => {
-                    // Maps each imported symbol to its definition, if its local
-                    self.python_analyzer.resolve_imported_symbols(imported_symbol_map, definition_map, &file_paths, imported_symbol_imported_symbol_relationships, imported_symbol_definition_relationships, imported_symbol_file_relationships);
+        match language {
+            SupportedLanguage::Python => {
+                // Finds the origin of each imported symbol, if it's local
+                self.python_analyzer.resolve_imported_symbols(imported_symbol_map, definition_map, &file_tree, imported_symbol_imported_symbol_relationships, imported_symbol_definition_relationships, imported_symbol_file_relationships);
 
-                    // TODO: Go through each reference, handle references to imported symbols
-                    // TODO: Handle partial resolution and unresolved referenecs too
-                }
-                _ => {}
+                // TODO: Handle partial references and unresolved references
             }
-
+            _ => {}
         }
     }
 }

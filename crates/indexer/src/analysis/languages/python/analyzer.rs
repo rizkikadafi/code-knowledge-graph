@@ -1,6 +1,6 @@
 use crate::analysis::languages::python::interfile::{get_possible_symbol_locations};
 use crate::analysis::types::{
-    DefinitionImportedSymbolRelationship, DefinitionLocation, DefinitionNode, DefinitionRelationship, DefinitionType, FileDefinitionRelationship, FileImportedSymbolRelationship, FqnType, ImportIdentifier, ImportType, ImportedSymbolDefinitionRelationship, ImportedSymbolImportedSymbolRelationship, ImportedSymbolLocation, ImportedSymbolNode, ImportedSymbolFileRelationship
+    DefinitionImportedSymbolRelationship, DefinitionLocation, DefinitionNode, DefinitionRelationship, DefinitionType, FileDefinitionRelationship, FileImportedSymbolRelationship, FqnType, ImportIdentifier, ImportType, ImportedSymbolDefinitionRelationship, ImportedSymbolFileRelationship, ImportedSymbolImportedSymbolRelationship, ImportedSymbolLocation, ImportedSymbolNode, OptimizedFileTree
 };
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
@@ -217,17 +217,18 @@ impl PythonAnalyzer {
         &self,
         imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
-        file_tree: &Vec<String>,
+        file_tree: &OptimizedFileTree,
         imported_symbol_imported_symbol_relationships: &mut Vec<ImportedSymbolImportedSymbolRelationship>,
         imported_symbol_definition_relationships: &mut Vec<ImportedSymbolDefinitionRelationship>,
         imported_symbol_file_relationships: &mut Vec<ImportedSymbolFileRelationship>
     ) {
         for ((_imported_symbol_fqn_string, _imported_symbol_file_path), imported_symbol_nodes) in imported_symbol_map {
             for imported_symbol_node in imported_symbol_nodes {
+                println!("Imported symbol node: {:?}", imported_symbol_node);
                 match imported_symbol_node.import_type {
                     ImportType::Python(import_type) => {
-                        // TODO: Make file tree lowercase beforehand. Also optimize file tree optimizations.
                         let possible_files = get_possible_symbol_locations(imported_symbol_node, file_tree, definition_map);
+                        println!("Possible files: {:?}", possible_files);
 
                         match import_type {
                             PythonImportType::FutureImport | PythonImportType::AliasedFutureImport => {}
@@ -282,41 +283,46 @@ impl PythonAnalyzer {
                                             None
                                         };
 
-                                        // Create a relationship with either the definition or imported symbol (prioritize the most recently assigned symbol)
-                                        if let Some(matched_definition_node) = matched_definition_node {
-                                            let definition_start_byte = matched_definition_node.location.start_byte;
-                                            if let Some(matched_imported_symbol_node) = matched_imported_symbol_node {
-                                                let imported_symbol_start_byte = matched_imported_symbol_node.location.start_byte;
-                                                if imported_symbol_start_byte > definition_start_byte {
-                                                    let relationship = ImportedSymbolImportedSymbolRelationship {
-                                                        source_location: imported_symbol_node.location.clone(),
-                                                        target_location: matched_imported_symbol_node.location.clone(),
-                                                        relationship_type: RelationshipType::ImportedSymbolToImportedSymbol,
-                                                    };
-                                                    imported_symbol_imported_symbol_relationships.push(relationship);
+                                        // Prefer the most recent symbol: imported symbol if it exists and is more recent, otherwise definition, otherwise imported symbol
+                                        match (matched_definition_node, matched_imported_symbol_node) {
+                                            (Some(def_node), Some(imp_node)) => {
+                                                if imp_node.location.start_byte > def_node.location.start_byte {
+                                                    imported_symbol_imported_symbol_relationships.push(
+                                                        ImportedSymbolImportedSymbolRelationship {
+                                                            source_location: imported_symbol_node.location.clone(),
+                                                            target_location: imp_node.location.clone(),
+                                                            relationship_type: RelationshipType::ImportedSymbolToImportedSymbol,
+                                                        }
+                                                    );
                                                 } else {
-                                                    let relationship = ImportedSymbolDefinitionRelationship {
-                                                        source_location: imported_symbol_node.location.clone(),
-                                                        target_location: matched_definition_node.location.clone(),
-                                                        relationship_type: RelationshipType::ImportedSymbolToDefinition,
-                                                    };
-                                                    imported_symbol_definition_relationships.push(relationship);
+                                                    imported_symbol_definition_relationships.push(
+                                                        ImportedSymbolDefinitionRelationship {
+                                                            source_location: imported_symbol_node.location.clone(),
+                                                            target_location: def_node.location.clone(),
+                                                            relationship_type: RelationshipType::ImportedSymbolToDefinition,
+                                                        }
+                                                    );
                                                 }
-                                            } else {
-                                                let relationship = ImportedSymbolDefinitionRelationship {
-                                                    source_location: imported_symbol_node.location.clone(),
-                                                    target_location: matched_definition_node.location.clone(),
-                                                    relationship_type: RelationshipType::ImportedSymbolToDefinition,
-                                                };
-                                                imported_symbol_definition_relationships.push(relationship);
                                             }
-                                        } else if let Some(matched_imported_symbol_node) = matched_imported_symbol_node {
-                                            let relationship = ImportedSymbolImportedSymbolRelationship {
-                                                source_location: imported_symbol_node.location.clone(),
-                                                target_location: matched_imported_symbol_node.location.clone(),
-                                                relationship_type: RelationshipType::ImportedSymbolToImportedSymbol,
-                                            };
-                                            imported_symbol_imported_symbol_relationships.push(relationship);
+                                            (Some(def_node), None) => {
+                                                imported_symbol_definition_relationships.push(
+                                                    ImportedSymbolDefinitionRelationship {
+                                                        source_location: imported_symbol_node.location.clone(),
+                                                        target_location: def_node.location.clone(),
+                                                        relationship_type: RelationshipType::ImportedSymbolToDefinition,
+                                                    }
+                                                );
+                                            }
+                                            (None, Some(imp_node)) => {
+                                                imported_symbol_imported_symbol_relationships.push(
+                                                    ImportedSymbolImportedSymbolRelationship {
+                                                        source_location: imported_symbol_node.location.clone(),
+                                                        target_location: imp_node.location.clone(),
+                                                        relationship_type: RelationshipType::ImportedSymbolToImportedSymbol,
+                                                    }
+                                                );
+                                            }
+                                            (None, None) => {}
                                         }
                                     }
                                 }
