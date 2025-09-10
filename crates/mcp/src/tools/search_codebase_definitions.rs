@@ -15,7 +15,7 @@ use workspace_manager::WorkspaceManager;
 pub const SEARCH_CODEBASE_DEFINITIONS_TOOL_NAME: &str = "search_codebase_definitions";
 const SEARCH_CODEBASE_DEFINITIONS_TOOL_DESCRIPTION: &str = "
 Efficiently searches the codebase for functions, classes, methods, constants, interfaces that contain one or more search terms. \
-Start with an overview of the signatures, then drill down into the full implementation bodies if needed. \
+Start your search with an overview of the signatures, then drill down into the full implementation bodies if needed. \
 Returns the definition signatures with optional full implementation bodies. \
 Supports exact matches, partial matches, and case-sensitive/insensitive search modes. \
 Use this tool for code exploration, refactoring, debugging, and understanding code structure.
@@ -90,7 +90,7 @@ impl SearchCodebaseDefinitionsTool {
         project_absolute_path: &str,
         database_path: &Path,
         search_terms: &[String],
-        context_lines: usize,
+        max_definition_lines: usize,
         limit: u64,
         include_full_body: bool,
     ) -> Result<Vec<ResultItem>, SearchError> {
@@ -156,7 +156,7 @@ impl SearchCodebaseDefinitionsTool {
                 if include_full_body {
                     (file_path.clone(), *start_line, *end_line)
                 } else {
-                    let context_end = min(*start_line + context_lines, *end_line);
+                    let context_end = min(*start_line + max_definition_lines, *end_line);
                     (file_path.clone(), *start_line, context_end)
                 }
             })
@@ -222,25 +222,25 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
             "properties": {
                 "search_terms": {
                     "type": "array",
-                    "description": "The texts, function names, variable names, or patterns to search for",
+                    "description": "List of code identifiers to search for definitions. Can include function names, class names, variable names, method names, constants, etc.",
                     "items": {
                         "type": "string"
                     }
                 },
                 "include_full_body": {
                     "type": "boolean",
-                    "description": "Whether to include the complete implementation/body of found definitions. If true, returns full function bodies, class implementations, etc. If false, returns only signatures/declarations. Takes precedence over context lines.",
+                    "description": "Whether to include the complete implementation/body of found definitions. If true, returns full function bodies, class implementations, etc. If false, returns only signatures/declarations. Takes precedence over max_definition_lines.",
                     "default": DEFAULT_INCLUDE_FULL_BODY
                 },
-                "context_lines": {
+                "max_definition_lines": {
                     "type": "number",
-                    "description": "The number of lines of code to include before and after the definition. This parameter is ignored if `include_full_body` is true.",
+                    "description": "Number of lines from the beginning of each definition to include. Use 3-5 for signature overview, 10-20 for implementation details. Ignored when include_full_body is true.",
                     "default": DEFAULT_CONTEXT_LINES,
                     "minimum": MIN_CONTEXT_LINES,
                 },
                 "project_absolute_path": {
                     "type": "string",
-                    "description": "The absolute path to the current project directory."
+                    "description": "Absolute filesystem path to the project root directory where code definitions should be searched. Must be a valid directory path."
                 },
                 "limit": {
                     "type": "number",
@@ -281,8 +281,8 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
             .get_boolean("include_full_body")
             .unwrap_or(DEFAULT_INCLUDE_FULL_BODY);
 
-        let context_lines = input
-            .get_usize("context_lines")
+        let max_definition_lines = input
+            .get_usize("max_definition_lines")
             .unwrap_or(DEFAULT_CONTEXT_LINES)
             .clamp(MIN_CONTEXT_LINES, usize::MAX);
 
@@ -293,7 +293,7 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
                 project_absolute_path,
                 &database_path,
                 &search_terms,
-                context_lines,
+                max_definition_lines,
                 limit,
                 include_full_body,
             ))
@@ -358,7 +358,7 @@ mod tests {
                 "project_absolute_path": project.project_path.clone(),
                 "search_terms": ["main"],
                 "include_full_body": false,
-                "context_lines": 3,
+                "max_definition_lines": 3,
                 "limit": 10,
             })))
             .unwrap();
