@@ -376,6 +376,8 @@ cargo-update:
     paths:
       - cargo-files.tar.gz
     expire_in: 7 days
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
 
 .linux-build-template:
   image: rust:1.88.0-bookworm
