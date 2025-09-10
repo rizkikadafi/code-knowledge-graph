@@ -397,6 +397,8 @@ cargo-update:
       - ./lib
       - ./bindings/go/include
     expire_in: 7 days
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
 
 .darwin-build-template:
   image: macos-15-xcode-16
@@ -420,6 +422,8 @@ cargo-update:
       - ./lib
       - ./bindings/go/include
     expire_in: 7 days
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
 
 build:linux-aarch64-gnu:
   extends: .linux-build-template
@@ -464,6 +468,8 @@ build:windows-x86_64:
       - ./gkg-windows-x86_64.tar.gz
     expire_in: 7 days
   timeout: 2h
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
 
 release:
   image: registry.gitlab.com/gitlab-org/editor-extensions/build-images/node-codesign:22.14.0
@@ -502,3 +508,5 @@ release:
     - for file in lib/*/libindexer_c_bindings.tar.gz; do if [ -f "$file" ]; then sha256sum "$file" > "${file}.sha256"; fi; done
 #    - npm run semantic-release
   allow_failure: false
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
