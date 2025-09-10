@@ -133,6 +133,7 @@ impl PythonAnalyzer {
             && let Some(references) = references.iter_python()
         {
             for reference in references {
+                // TODO: What about references made in the module/file-level, not inside a definition?
                 let source_definition = if let Some(scope) = reference.scope.as_ref() {
                     let fqn_string = python_fqn_to_string(scope);
                     definition_map
@@ -224,11 +225,9 @@ impl PythonAnalyzer {
     ) {
         for ((_imported_symbol_fqn_string, _imported_symbol_file_path), imported_symbol_nodes) in imported_symbol_map {
             for imported_symbol_node in imported_symbol_nodes {
-                println!("Imported symbol node: {:?}", imported_symbol_node);
                 match imported_symbol_node.import_type {
                     ImportType::Python(import_type) => {
                         let possible_files = get_possible_symbol_locations(imported_symbol_node, file_tree, definition_map);
-                        println!("Possible files: {:?}", possible_files);
 
                         match import_type {
                             PythonImportType::FutureImport | PythonImportType::AliasedFutureImport => {}
@@ -251,6 +250,7 @@ impl PythonAnalyzer {
                                         target_location: possible_file.clone(),
                                         relationship_type: RelationshipType::ImportedSymbolToFile
                                     };
+                                    println!("{:?}", relationship);
                                     imported_symbol_file_relationships.push(relationship);
 
                                     // TODO: We should preserve all *possible* relationships instead of only the first. When we attempt to resolve
@@ -287,6 +287,12 @@ impl PythonAnalyzer {
                                         match (matched_definition_node, matched_imported_symbol_node) {
                                             (Some(def_node), Some(imp_node)) => {
                                                 if imp_node.location.start_byte > def_node.location.start_byte {
+                                                    let relationship = ImportedSymbolImportedSymbolRelationship {
+                                                        source_location: imported_symbol_node.location.clone(),
+                                                        target_location: imp_node.location.clone(),
+                                                        relationship_type: RelationshipType::ImportedSymbolToImportedSymbol,
+                                                    };
+                                                    println!("{:?}", relationship);
                                                     imported_symbol_imported_symbol_relationships.push(
                                                         ImportedSymbolImportedSymbolRelationship {
                                                             source_location: imported_symbol_node.location.clone(),
@@ -295,6 +301,12 @@ impl PythonAnalyzer {
                                                         }
                                                     );
                                                 } else {
+                                                    let relationship = ImportedSymbolDefinitionRelationship {
+                                                        source_location: imported_symbol_node.location.clone(),
+                                                        target_location: def_node.location.clone(),
+                                                        relationship_type: RelationshipType::ImportedSymbolToDefinition,
+                                                    };
+                                                    println!("{:?}", relationship);
                                                     imported_symbol_definition_relationships.push(
                                                         ImportedSymbolDefinitionRelationship {
                                                             source_location: imported_symbol_node.location.clone(),
@@ -305,6 +317,12 @@ impl PythonAnalyzer {
                                                 }
                                             }
                                             (Some(def_node), None) => {
+                                                let relationship = ImportedSymbolDefinitionRelationship {
+                                                    source_location: imported_symbol_node.location.clone(),
+                                                    target_location: def_node.location.clone(),
+                                                    relationship_type: RelationshipType::ImportedSymbolToDefinition,
+                                                };
+                                                println!("{:?}", relationship);
                                                 imported_symbol_definition_relationships.push(
                                                     ImportedSymbolDefinitionRelationship {
                                                         source_location: imported_symbol_node.location.clone(),
@@ -314,6 +332,12 @@ impl PythonAnalyzer {
                                                 );
                                             }
                                             (None, Some(imp_node)) => {
+                                                let relationship = ImportedSymbolImportedSymbolRelationship {
+                                                    source_location: imported_symbol_node.location.clone(),
+                                                    target_location: imp_node.location.clone(),
+                                                    relationship_type: RelationshipType::ImportedSymbolToImportedSymbol,
+                                                };
+                                                println!("{:?}", relationship);
                                                 imported_symbol_imported_symbol_relationships.push(
                                                     ImportedSymbolImportedSymbolRelationship {
                                                         source_location: imported_symbol_node.location.clone(),

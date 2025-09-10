@@ -357,7 +357,6 @@ pub struct ImportedSymbolFileRelationship {
     pub relationship_type: RelationshipType
 }
 
-
 /// Optimized file tree structure for fast lookups
 #[derive(Debug, Clone)]
 pub struct OptimizedFileTree {

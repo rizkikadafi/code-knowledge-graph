@@ -130,7 +130,7 @@ impl AnalysisService {
                     &mut file_definition_relationships,
                     &mut file_imported_symbol_relationships,
                 );
-                file_paths.push(file_result.file_path.clone());
+                file_paths.push(self.filesystem_analyzer.get_relative_path(&file_result.file_path));
             }
 
             self.add_nodes(
