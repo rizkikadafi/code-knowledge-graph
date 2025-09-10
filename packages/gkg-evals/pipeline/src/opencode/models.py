@@ -32,6 +32,7 @@ The metrics.jsonl structure contains:
   - Part objects (with 'type' field): Various MessagePart types like TextPart, ToolPart, etc.
 """
 
+from dataclasses import dataclass
 from pydantic import BaseModel, Field, ConfigDict
 from typing import Optional, Union, List, Dict, Any, Literal
 
@@ -291,3 +292,15 @@ class SessionData(BaseModel):
     
     session_id: str
     metrics: Dict[str, List[MessageOrPart]]  # "messages" key contains mixed message objects and parts
+
+@dataclass
+class OpencodeRunSessionData:
+    session_id: str
+    messages: list[MessageOrPart]
+
+    def to_dict(self):
+        return {"session_id": self.session_id, "messages": self.messages}
+
+    @classmethod
+    def from_dict(cls, d: dict):
+        return cls(session_id=d.get("session_id"), messages=d.get("messages"))

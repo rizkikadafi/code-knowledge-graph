@@ -1,16 +1,17 @@
 import json
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from constants import FIXTURES_METADATA_PATH, PATCHES_PATH, METRICS_PATH
-from dtos import FixtureMetadata, OpencodeRunSessionData
+from harness.multiswebench import MultiSweBenchFixtureMetadata
+from opencode.models import OpencodeRunSessionData
 from opencode.opencode import Opencode
-from multiswebench import MultiSweBenchPatch
+from harness.multiswebench import MultiSweBenchPatch
 from download import create_worktree
 from random import shuffle
 
 BATCH_SIZE = 15
 LOGS_STDOUT = BATCH_SIZE == 1
 
-def process_fixture(opencode: Opencode, fixture: FixtureMetadata, index: int) -> tuple[MultiSweBenchPatch, OpencodeRunSessionData, Exception]:
+def process_fixture(opencode: Opencode, fixture: MultiSweBenchFixtureMetadata, index: int) -> tuple[MultiSweBenchPatch, OpencodeRunSessionData, Exception]:
     """Process a single fixture and return the results."""
     try:
         print(f"Processing fixture {index + 1}: {fixture.org}/{fixture.repo}#{fixture.number}")
@@ -31,7 +32,7 @@ def run_agent():
         with open(FIXTURES_METADATA_PATH, "r") as f:
             fixtures_metadata = json.load(f)
         
-        fixtures = [FixtureMetadata.from_dict(fixture) for fixture in fixtures_metadata]
+        fixtures = [MultiSweBenchFixtureMetadata.from_dict(fixture) for fixture in fixtures_metadata]
         total_fixtures = len(fixtures)
         fixtures = [f for f in fixtures if f.org != "alibaba"]
         shuffle(fixtures)
@@ -83,9 +84,9 @@ def run_agent():
            for patch in patches:
                f.write(json.dumps(patch.to_dict()) + "\n")
 
-        # with open(METRICS_PATH, "w") as f:
-        #     for session in session_data:
-        #         f.write(json.dumps(dict(session)) + "\n")
+        with open(METRICS_PATH, "w") as f:
+            for session in session_data:
+                f.write(json.dumps(dict(session)) + "\n")
 
         print("Agent ran successfully!")
 

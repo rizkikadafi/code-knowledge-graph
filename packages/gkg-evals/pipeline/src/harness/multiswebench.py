@@ -3,10 +3,109 @@ from typing import List
 import subprocess
 import json
 import sys
+from pathlib import Path
+from collections import defaultdict
+import orjson
 
-from constants import MULTISWEBENCH_CONFIG_PATH, MULTISWEBENCH_OUTPUT_DIR, MULTISWEBENCH_LOCATION, BASE_DIR, MULTISWEBENCH_WORKDIR
-
+from constants import MULTISWEBENCH_CONFIG_PATH, MULTISWEBENCH_OUTPUT_DIR, MULTISWEBENCH_LOCATION, BASE_DIR, MULTISWEBENCH_WORKDIR, FIXTURES_DIR_PATH
 FIX_PATCH_RUN_CMD = "bash -c \"apt update && apt install -y patch && sed -i 's@git apply /home/test.patch /home/fix.patch@patch --batch --fuzz=5 -p1 -i /home/test.patch;patch --batch --fuzz=5 -p1 -i /home/fix.patch@g' /home/fix-run.sh && bash /home/fix-run.sh\""
+
+@dataclass
+class MultiSweBenchFixtureIssue:
+    number: int
+    title: str
+    body: str
+
+    def to_dict(self):
+        return {"number": self.number, "title": self.title, "body": self.body}
+
+    @classmethod
+    def from_dict(cls, d: dict):
+        return cls(
+            number=d.get("number"),
+            title=d.get("title"),
+            body=d.get("body")
+        )
+
+
+@dataclass
+class MultiSweBenchFixtureMetadata:
+    org: str
+    repo: str
+    number: int
+    label: str
+    ref: str
+    sha: str
+    repo_path: Path = field(default_factory=lambda: None)
+    worktree_path: Path = field(default_factory=lambda: None)
+    resolved_issues: list[MultiSweBenchFixtureIssue] = field(default_factory=lambda: [])
+
+    def add_worktree_path(self, worktree_path: Path):
+        self.worktree_path = worktree_path
+
+    def add_repo_path(self, repo_path: Path):
+        self.repo_path = repo_path
+
+    def to_dict(self):
+        return {
+            "org": self.org,
+            "repo": self.repo,
+            "number": self.number,
+            "label": self.label,
+            "ref": self.ref,
+            "sha": self.sha,
+            "repo_path": str(self.repo_path.absolute()) if self.repo_path else None,
+            "worktree_path": str(self.worktree_path.absolute()) if self.worktree_path else None,
+            "resolved_issues": [issue.to_dict() for issue in self.resolved_issues],
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict):
+        return cls(
+            org=d.get("org"),
+            repo=d.get("repo"),
+            number=d.get("number"),
+            label=d.get("label"),
+            ref=d.get("ref"),
+            sha=d.get("sha"),
+            repo_path=Path(d.get("repo_path")) if d.get("repo_path") else None,
+            worktree_path=Path(d.get("worktree_path")) if d.get("worktree_path") else None,
+            resolved_issues=[MultiSweBenchFixtureIssue.from_dict(issue) for issue in d.get("resolved_issues", [])]
+        )
+
+def get_fixtures_metadata() -> dict[str, list[MultiSweBenchFixtureIssue]]:
+    fixtures_metadata = defaultdict(list)
+    for file in FIXTURES_DIR_PATH.glob("**/*.jsonl"):
+        with open(file, "r") as f:
+            print(file.name)
+            lines = f.readlines()
+            for line in lines:
+                data = orjson.loads(line)
+                base = data.get("base")
+                resolved_issues_raw = data.get("resolved_issues", [])
+                resolved_issues = []
+                for resolved_issue_raw in resolved_issues_raw:
+                    resolved_issues.append(
+                        MultiSweBenchFixtureIssue(
+                            number=resolved_issue_raw.get("number"),
+                            title=resolved_issue_raw.get("title"),
+                            body=resolved_issue_raw.get("body"),
+                        )
+                    )
+
+                fixtures_metadata[file.name].append(
+                    MultiSweBenchFixtureMetadata(
+                        org=data.get("org"),
+                        repo=data.get("repo"),
+                        number=data.get("number"),
+                        label=base.get("label"),
+                        ref=base.get("ref"),
+                        sha=base.get("sha"),
+                        resolved_issues=resolved_issues,
+                    )
+                )
+    return fixtures_metadata
+
 
 @dataclass
 class MultiSweBenchConfig:

@@ -6,8 +6,7 @@ import subprocess
 from typing import Optional
 import time
 
-from dtos import FixtureMetadata
-from multiswebench import MultiSweBenchPatch
+from harness.multiswebench import MultiSweBenchPatch
 from opencode.models import SessionData
 from opencode.parse import parse_session_data
 from constants import OPENCODE_AUTH_PATH, OPENCODE_CONFIG_PATH, OPENCODE_LOGS_PATH, OPENCODE_MESSAGES_PATH, OPENCODE_MESSAGE_PARTS_PATH

@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 
 from constants import BASE_DIR, FIXTURES_METADATA_PATH, FIXTURES_DIR_PATH
-from dtos import FixtureMetadata, get_fixtures_metadata
+from harness.multiswebench import MultiSweBenchFixtureMetadata, get_fixtures_metadata
 
 def clone_fixtures():
     FIXTURES_DIR_PATH.mkdir(parents=True, exist_ok=True)
@@ -41,7 +41,7 @@ def clone_repository(repo_key: str, base_path: Path = BASE_DIR) -> tuple[bool, P
         return False, None
 
 
-def create_worktree(fixture: FixtureMetadata) -> tuple[bool, Path]:
+def create_worktree(fixture: MultiSweBenchFixtureMetadata) -> tuple[bool, Path]:
     org, repo = fixture.org, fixture.repo
     repo_path = BASE_DIR / org / repo
     repo_key = f"{fixture.org}/{fixture.repo}"
@@ -117,8 +117,8 @@ def create_worktree(fixture: FixtureMetadata) -> tuple[bool, Path]:
 
 
 def checkout_repositories(
-    file_to_fixtures: dict[str, list[FixtureMetadata]],
-) -> list[FixtureMetadata]:
+    file_to_fixtures: dict[str, list[MultiSweBenchFixtureMetadata]],
+) -> list[MultiSweBenchFixtureMetadata]:
     """
     Check out repositories using git worktrees with parallel processing.
 
@@ -163,7 +163,7 @@ def checkout_repositories(
     return all_fixtures
 
 
-def remove_worktrees(fixtures: list[FixtureMetadata]):
+def remove_worktrees(fixtures: list[MultiSweBenchFixtureMetadata]):
     """
     Remove git worktrees for the given fixtures.
     

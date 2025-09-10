@@ -1,16 +1,16 @@
 import json
 
 from constants import PATCHES_PATH, FIXTURES_DIR_PATH, FIXTURES_METADATA_PATH
-from multiswebench import MultiSweBenchConfig, run_multiswebench
+from harness.multiswebench import MultiSweBenchConfig, run_multiswebench
 from download import remove_worktrees
-from dtos import FixtureMetadata
+from harness.multiswebench import MultiSweBenchFixtureMetadata
 
 def run_evals(toml_config: dict):
     try:
         # load fixtures metadata + remove worktrees
         with open(FIXTURES_METADATA_PATH, "r") as f:
             fixtures_md = json.load(f)
-        fixtures = [FixtureMetadata.from_dict(fixtures_md) for fixtures_md in fixtures_md]
+        fixtures = [MultiSweBenchFixtureMetadata.from_dict(fixtures_md) for fixtures_md in fixtures_md]
         remove_worktrees(fixtures)
 
 
