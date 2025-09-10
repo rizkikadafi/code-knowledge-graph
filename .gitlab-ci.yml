@@ -6,10 +6,28 @@ stages:
   - prepare-release
   - build-release
   - release
-  
+
 variables:
   KUZU_VERSION: "0.11.1"
   GITLAB_XTASKS_VERSION: "1.3.0"
+  GCLOUD_PROJECT: gitlab-ci-runners-signing
+  SERVICE_ACCOUNT: gitlab-knowledge-graph-signer@gitlab-ci-runners-signing.iam.gserviceaccount.com
+  WI_POOL_PROVIDER: //iam.googleapis.com/projects/8522242139/locations/global/workloadIdentityPools/gitlab-pool-oidc-$CI_PROJECT_ID/providers/gitlab-jwt-$CI_PROJECT_ID
+
+include:
+  - project: "gitlab-com/gl-security/security-operations/infrastructure-security-public/oidc-modules"
+    ref: 3.3.0
+    file: templates/gcp_auth.yaml
+
+  - project: "gitlab-com/gl-infra/common-ci-tasks"
+    ref: sh-add-code-signer-task
+    file: code-signer.yml
+    inputs:
+      stage: build-release
+      needs:
+        - build:windows-x86_64
+      macos_binaries: ""
+      windows_binaries: "target/release/*.exe"
 
 .install-gitlab-xtasks: &install-gitlab-xtasks |
     cargo install --git https://gitlab.com/gitlab-org/rust/gitlab-xtasks --tag v${GITLAB_XTASKS_VERSION} --force
@@ -455,6 +473,7 @@ release:
     - build:darwin-aarch64
     - build:darwin-x86_64
     - build:windows-x86_64
+    - sign_binaries
     - cargo-update
   before_script:
     # Use the new Cargo.lock from cargo-update step
