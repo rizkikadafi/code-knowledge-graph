@@ -144,8 +144,8 @@ impl SearchCodebaseDefinitionsTool {
                         .join(primary_file_path)
                         .to_string_lossy()
                         .to_string(),
-                    start_line,
-                    end_line,
+                    start_line + 1, // one-indexed
+                    end_line + 1,   // one-indexed
                 ));
             }
         }
@@ -281,9 +281,11 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
             .get_u64("limit")
             .unwrap_or(DEFAULT_LIMIT)
             .clamp(MIN_LIMIT, MAX_LIMIT);
+
         let include_full_body = input
             .get_boolean("include_full_body")
             .unwrap_or(DEFAULT_INCLUDE_FULL_BODY);
+
         let context_lines = input
             .get_usize("context_lines")
             .unwrap_or(DEFAULT_CONTEXT_LINES)
@@ -291,20 +293,17 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
 
         let database_path = get_database_path(&self.workspace_manager, project_absolute_path)?;
 
-        // Execute the search using block_in_place to avoid nested runtime issues
         let results = tokio::task::block_in_place(|| {
-            tokio::runtime::Handle::current().block_on(async move {
-                self.search_and_populate_content(
-                    project_absolute_path,
-                    &database_path,
-                    &search_terms,
-                    context_lines,
-                    limit,
-                    include_full_body,
-                )
-                .await
-            })
-        })?;
+            tokio::runtime::Handle::current().block_on(self.search_and_populate_content(
+                project_absolute_path,
+                &database_path,
+                &search_terms,
+                context_lines,
+                limit,
+                include_full_body,
+            ))
+        })
+        .map_err(rmcp::ErrorData::from)?;
 
         // Convert results to JSON content
         let mut content = Vec::with_capacity(results.len());
@@ -333,385 +332,183 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use database::testing::MockQueryingService;
     use std::sync::Arc;
-    use tempfile::TempDir;
-    use testing::repository::TestRepository;
 
-    fn create_test_workspace_manager() -> (Arc<WorkspaceManager>, String) {
-        let temp_workspace_dir = TempDir::new().unwrap();
-        let workspace_path = temp_workspace_dir.path().join("test_workspace");
-        std::fs::create_dir_all(&workspace_path).unwrap();
+    use database::{kuzu::database::KuzuDatabase, querying::DatabaseQueryingService};
+    use indexer::analysis::languages::java::setup_java_reference_pipeline;
+    use rmcp::model::object;
+    use serde_json::json;
 
-        let test_project_path = workspace_path.join("test_project");
-        TestRepository::new(&test_project_path, Some("test-repo"));
+    use crate::tools::{SearchCodebaseDefinitionsTool, types::KnowledgeGraphTool};
 
-        let temp_data_dir = TempDir::new().unwrap();
-        let manager = Arc::new(
-            WorkspaceManager::new_with_directory(temp_data_dir.path().to_path_buf()).unwrap(),
+    #[tracing_test::traced_test]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn test_search_codebase_definitions_context_lines() {
+        let database = Arc::new(KuzuDatabase::new());
+        let setup = setup_java_reference_pipeline(&database).await;
+
+        database
+            .get_or_create_database(&setup.database_path, None)
+            .expect("Failed to create database");
+
+        let tool: &dyn KnowledgeGraphTool = &SearchCodebaseDefinitionsTool::new(
+            Arc::new(DatabaseQueryingService::new(database)),
+            Arc::new(setup.workspace_manager.clone()),
         );
 
-        manager.register_workspace_folder(&workspace_path).unwrap();
+        let project = &setup.workspace_manager.clone().list_all_projects()[0];
 
-        let projects = manager.list_all_projects();
-        let project_path = projects[0].project_path.clone();
+        let result = tool
+            .call(object(json!({
+                "project_absolute_path": project.project_path.clone(),
+                "search_terms": ["main"],
+                "include_full_body": false,
+                "context_lines": 3,
+                "limit": 10,
+            })))
+            .unwrap();
 
-        (manager, project_path)
+        let content = result.content.expect("Expected content in result");
+        assert!(!content.is_empty(), "Expected non-empty content");
+
+        for content_item in &content {
+            let json_str = match content_item {
+                rmcp::model::Annotated { raw, .. } => match raw {
+                    rmcp::model::RawContent::Text(text_content) => &text_content.text,
+                    _ => continue,
+                },
+            };
+
+            let parsed: serde_json::Value =
+                serde_json::from_str(json_str).expect("Expected valid JSON in content");
+
+            let name = parsed["name"].as_str().unwrap();
+            let fqn = parsed["fqn"].as_str().unwrap();
+            let definition_type = parsed["definition_type"].as_str().unwrap();
+            let location = parsed["location"].as_str().unwrap();
+            let context = parsed["context"].as_str().unwrap();
+
+            match (name, definition_type) {
+                ("Main", "Constructor") => {
+                    assert_eq!(fqn, "com.example.app.Main.Main");
+                    assert!(location.contains("Main.java:L11-13"));
+                    assert!(
+                        context.contains("myParameter = new Foo()")
+                            && context.contains("public Main() {")
+                            && context.contains("}")
+                    );
+                }
+                ("Main", "Class") => {
+                    assert_eq!(fqn, "com.example.app.Main");
+                    assert!(location.contains("Main.java:L8-49"));
+                    assert!(context.contains("public class Main extends Application"));
+                }
+                ("main", "Method") => {
+                    assert_eq!(fqn, "com.example.app.Main.main");
+                    assert!(location.contains("Main.java:L15-44"));
+                    assert!(
+                        context.contains("@Traceable") && context.contains("public void main()")
+                    );
+                }
+                ("await", "Method") => {
+                    assert_eq!(fqn, "com.example.app.Main.await");
+                    assert!(location.contains("Main.java:L46-48"));
+                    assert!(context.contains("fn.run()"));
+                }
+                _ => {
+                    panic!("Unexpected result: {:?}", (name, definition_type));
+                }
+            }
+
+            assert!(
+                parsed["body"].is_null(),
+                "Expected 'body' to be null when include_full_body is false"
+            );
+        }
+
+        setup.cleanup();
     }
 
-    #[test]
-    fn test_search_codebase_with_multiple_search_terms() {
-        let search_results_1 = vec![vec![
-            "1".to_string(),
-            "DefinitionNode".to_string(),
-            "UserModel".to_string(),
-            "app/models/user_model.rb".to_string(),
-            "".to_string(),
-            "".to_string(),
-            "app.models.user_model.UserModel".to_string(),
-            "class".to_string(),
-            "".to_string(),
-            "".to_string(),
-            "4".to_string(),
-            "100".to_string(),
-            "200".to_string(),
-            "1".to_string(),
-            "".to_string(),
-            "".to_string(),
-            "".to_string(),
-        ]];
+    #[tracing_test::traced_test]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn test_search_codebase_definitions_full_body_inclusion() {
+        let database = Arc::new(KuzuDatabase::new());
+        let setup = setup_java_reference_pipeline(&database).await;
 
-        let search_results_2 = vec![vec![
-            "2".to_string(),
-            "FileNode".to_string(),
-            "base_model.rb".to_string(),
-            "app/models/base_model.rb".to_string(),
-            "/project/app/models/base_model.rb".to_string(),
-            "test-repo".to_string(),
-            "".to_string(),
-            "".to_string(),
-            "ruby".to_string(),
-            "rb".to_string(),
-            "0".to_string(),
-            "0".to_string(),
-            "0".to_string(),
-            "0".to_string(),
-            "".to_string(),
-            "".to_string(),
-            "".to_string(),
-        ]];
+        database
+            .get_or_create_database(&setup.database_path, None)
+            .expect("Failed to create database");
 
-        let column_names = vec![
-            "id".to_string(),
-            "node_type".to_string(),
-            "name".to_string(),
-            "path".to_string(),
-            "absolute_path".to_string(),
-            "repository_name".to_string(),
-            "fqn".to_string(),
-            "definition_type".to_string(),
-            "language".to_string(),
-            "extension".to_string(),
-            "start_line".to_string(),
-            "primary_start_byte".to_string(),
-            "primary_end_byte".to_string(),
-            "total_locations".to_string(),
-            "import_type".to_string(),
-            "import_path".to_string(),
-            "import_alias".to_string(),
-        ];
-
-        let mock_query_service = MockQueryingService::new()
-            .with_return_data(column_names.clone(), search_results_2)
-            .with_return_data(column_names, search_results_1);
-
-        let (workspace_manager, project_path) = create_test_workspace_manager();
-        let tool =
-            SearchCodebaseDefinitionsTool::new(Arc::new(mock_query_service), workspace_manager);
-
-        let mut params = Map::new();
-        params.insert(
-            "project_absolute_path".to_string(),
-            Value::String(project_path),
-        );
-        params.insert(
-            "search_terms".to_string(),
-            Value::Array(vec![
-                Value::String("UserModel".to_string()),
-                Value::String("BaseModel".to_string()),
-            ]),
-        );
-        params.insert("limit".to_string(), Value::Number(100.into()));
-
-        let result = tool.call(params).unwrap();
-        assert!(result.content.is_some());
-        let content = result.content.unwrap();
-        assert_eq!(content.len(), 2); // Two search terms, two results
-
-        // Verify first result contains UserModel
-        let first_result = &content[0];
-        let first_json: Value =
-            serde_json::from_str(&first_result.raw.as_text().unwrap().text).unwrap();
-        let first_array = first_json.as_array().unwrap();
-        assert_eq!(first_array.len(), 1);
-        let first_item = &first_array[0];
-        assert_eq!(first_item["name"], "UserModel");
-        assert_eq!(first_item["node_type"], "DefinitionNode");
-
-        // Verify second result contains BaseModel
-        let second_result = &content[1];
-        let second_json: Value =
-            serde_json::from_str(&second_result.raw.as_text().unwrap().text).unwrap();
-        let second_array = second_json.as_array().unwrap();
-        assert_eq!(second_array.len(), 1);
-        let second_item = &second_array[0];
-        assert_eq!(second_item["name"], "base_model.rb");
-        assert_eq!(second_item["node_type"], "FileNode");
-    }
-
-    #[test]
-    fn test_search_codebase_with_single_search_term() {
-        let search_results = vec![
-            vec![
-                "1".to_string(),
-                "DefinitionNode".to_string(),
-                "UserModel".to_string(),
-                "app/models/user_model.rb".to_string(),
-                "".to_string(),
-                "".to_string(),
-                "app.models.user_model.UserModel".to_string(),
-                "class".to_string(),
-                "".to_string(),
-                "".to_string(),
-                "4".to_string(),
-                "100".to_string(),
-                "200".to_string(),
-                "1".to_string(),
-                "".to_string(),
-                "".to_string(),
-                "".to_string(),
-            ],
-            vec![
-                "2".to_string(),
-                "DefinitionNode".to_string(),
-                "full_name".to_string(),
-                "app/models/user_model.rb".to_string(),
-                "".to_string(),
-                "".to_string(),
-                "app.models.user_model.UserModel.full_name".to_string(),
-                "method".to_string(),
-                "".to_string(),
-                "".to_string(),
-                "5".to_string(),
-                "150".to_string(),
-                "180".to_string(),
-                "1".to_string(),
-                "".to_string(),
-                "".to_string(),
-                "".to_string(),
-            ],
-        ];
-
-        let column_names = vec![
-            "id".to_string(),
-            "node_type".to_string(),
-            "name".to_string(),
-            "path".to_string(),
-            "absolute_path".to_string(),
-            "repository_name".to_string(),
-            "fqn".to_string(),
-            "definition_type".to_string(),
-            "language".to_string(),
-            "extension".to_string(),
-            "start_line".to_string(),
-            "primary_start_byte".to_string(),
-            "primary_end_byte".to_string(),
-            "total_locations".to_string(),
-            "import_type".to_string(),
-            "import_path".to_string(),
-            "import_alias".to_string(),
-        ];
-
-        let mock_query_service =
-            MockQueryingService::new().with_return_data(column_names, search_results);
-
-        let (workspace_manager, project_path) = create_test_workspace_manager();
-        let tool =
-            SearchCodebaseDefinitionsTool::new(Arc::new(mock_query_service), workspace_manager);
-
-        let mut params = Map::new();
-        params.insert(
-            "project_absolute_path".to_string(),
-            Value::String(project_path),
-        );
-        params.insert(
-            "search_terms".to_string(),
-            Value::Array(vec![Value::String("UserModel".to_string())]),
+        let tool: &dyn KnowledgeGraphTool = &SearchCodebaseDefinitionsTool::new(
+            Arc::new(DatabaseQueryingService::new(database)),
+            Arc::new(setup.workspace_manager.clone()),
         );
 
-        let result = tool.call(params).unwrap();
-        assert!(result.content.is_some());
-        let content = result.content.unwrap();
-        assert_eq!(content.len(), 1); // One search term, one result
+        let project = &setup.workspace_manager.clone().list_all_projects()[0];
 
-        let first_result = &content[0];
-        let first_json: Value =
-            serde_json::from_str(&first_result.raw.as_text().unwrap().text).unwrap();
-        let first_array = first_json.as_array().unwrap();
-        assert_eq!(first_array.len(), 2); // Two matching nodes found
+        let result = tool
+            .call(object(json!({
+                "project_absolute_path": project.project_path.clone(),
+                "search_terms": ["Foo"],
+                "include_full_body": true,
+                "limit": 10,
+            })))
+            .unwrap();
 
-        // Verify first match
-        let first_item = &first_array[0];
-        assert_eq!(first_item["name"], "UserModel");
-        assert_eq!(first_item["node_type"], "DefinitionNode");
-        assert_eq!(first_item["definition_type"], "class");
+        let content = result.content.expect("Expected content in result");
+        assert!(!content.is_empty(), "Expected non-empty content");
 
-        // Verify second match
-        let second_item = &first_array[1];
-        assert_eq!(second_item["name"], "full_name");
-        assert_eq!(second_item["node_type"], "DefinitionNode");
-        assert_eq!(second_item["definition_type"], "method");
-    }
+        for content_item in &content {
+            let json_str = match content_item {
+                rmcp::model::Annotated { raw, .. } => match raw {
+                    rmcp::model::RawContent::Text(text_content) => &text_content.text,
+                    _ => continue,
+                },
+            };
 
-    #[test]
-    fn test_search_codebase_with_no_search_terms() {
-        let mock_query_service = MockQueryingService::new();
-        let (workspace_manager, project_path) = create_test_workspace_manager();
-        let tool =
-            SearchCodebaseDefinitionsTool::new(Arc::new(mock_query_service), workspace_manager);
+            let parsed: serde_json::Value =
+                serde_json::from_str(json_str).expect("Expected valid JSON in content");
 
-        let mut params = Map::new();
-        params.insert(
-            "project_absolute_path".to_string(),
-            Value::String(project_path),
-        );
-        params.insert("search_terms".to_string(), Value::Array(vec![]));
+            let name = parsed["name"].as_str().unwrap();
+            let fqn = parsed["fqn"].as_str().unwrap();
+            let definition_type = parsed["definition_type"].as_str().unwrap();
+            let location = parsed["location"].as_str().unwrap();
+            let body = parsed["body"].as_str().unwrap();
 
-        let result = tool.call(params).unwrap();
-        assert!(result.content.is_some());
-        let content = result.content.unwrap();
-        assert_eq!(content.len(), 0); // No search terms, no results
-    }
+            match (name, definition_type) {
+                ("Foo", "Class") => {
+                    assert_eq!(fqn, "com.example.app.Foo");
+                    assert!(location.contains("Foo.java:L3-9"));
 
-    #[test]
-    fn test_search_codebase_hits_limit() {
-        // Create search results - first query returns 1 result, second would return 2 more
-        let search_results_1 = vec![vec![
-            "1".to_string(),
-            "DefinitionNode".to_string(),
-            "UserModel1".to_string(),
-            "app/models/user_model1.rb".to_string(),
-            "".to_string(),
-            "".to_string(),
-            "app.models.user_model1.UserModel1".to_string(),
-            "class".to_string(),
-            "".to_string(),
-            "".to_string(),
-            "4".to_string(),
-            "100".to_string(),
-            "200".to_string(),
-            "1".to_string(),
-            "".to_string(),
-            "".to_string(),
-            "".to_string(),
-        ]];
+                    assert!(
+                        body.contains("public class Foo {"),
+                        "Expected class declaration"
+                    );
+                    assert!(
+                        body.contains("public Executor executor = new Executor();"),
+                        "Expected executor field"
+                    );
+                    assert!(
+                        body.contains("public Bar bar() {"),
+                        "Expected bar method declaration"
+                    );
+                    assert!(
+                        body.contains("return new Bar();"),
+                        "Expected bar method implementation"
+                    );
+                    assert!(body.contains("}"), "Expected closing brace");
 
-        let search_results_2 = vec![
-            vec![
-                "2".to_string(),
-                "DefinitionNode".to_string(),
-                "AnotherModel1".to_string(),
-                "app/models/another_model1.rb".to_string(),
-                "".to_string(),
-                "".to_string(),
-                "app.models.another_model1.AnotherModel1".to_string(),
-                "class".to_string(),
-                "".to_string(),
-                "".to_string(),
-                "5".to_string(),
-                "300".to_string(),
-                "400".to_string(),
-                "1".to_string(),
-                "".to_string(),
-                "".to_string(),
-                "".to_string(),
-            ],
-            vec![
-                "3".to_string(),
-                "DefinitionNode".to_string(),
-                "AnotherModel2".to_string(),
-                "app/models/another_model2.rb".to_string(),
-                "".to_string(),
-                "".to_string(),
-                "app.models.another_model2.AnotherModel2".to_string(),
-                "class".to_string(),
-                "".to_string(),
-                "".to_string(),
-                "6".to_string(),
-                "500".to_string(),
-                "600".to_string(),
-                "1".to_string(),
-                "".to_string(),
-                "".to_string(),
-                "".to_string(),
-            ],
-        ];
+                    assert!(
+                        parsed["context"].is_null(),
+                        "Expected 'context' to be null when include_full_body is true"
+                    );
+                }
+                _ => {
+                    // allow other results (like executor field) but don't require them
+                }
+            }
+        }
 
-        let column_names = vec![
-            "id".to_string(),
-            "node_type".to_string(),
-            "name".to_string(),
-            "path".to_string(),
-            "absolute_path".to_string(),
-            "repository_name".to_string(),
-            "fqn".to_string(),
-            "definition_type".to_string(),
-            "language".to_string(),
-            "extension".to_string(),
-            "start_line".to_string(),
-            "primary_start_byte".to_string(),
-            "primary_end_byte".to_string(),
-            "total_locations".to_string(),
-            "import_type".to_string(),
-            "import_path".to_string(),
-            "import_alias".to_string(),
-        ];
-
-        let mock_query_service = MockQueryingService::new()
-            .with_return_data(column_names.clone(), search_results_2)
-            .with_return_data(column_names, search_results_1);
-
-        let (workspace_manager, project_path) = create_test_workspace_manager();
-        let tool =
-            SearchCodebaseDefinitionsTool::new(Arc::new(mock_query_service), workspace_manager);
-
-        let mut params = Map::new();
-        params.insert(
-            "project_absolute_path".to_string(),
-            Value::String(project_path),
-        );
-        params.insert(
-            "search_terms".to_string(),
-            Value::Array(vec![
-                Value::String("UserModel".to_string()),
-                Value::String("AnotherModel".to_string()),
-                Value::String("ThirdModel".to_string()),
-            ]),
-        );
-        params.insert("limit".to_string(), Value::Number(1.into())); // Limit to 1 search term
-
-        let result = tool.call(params).unwrap();
-        assert!(result.content.is_some());
-        let content = result.content.unwrap();
-        assert_eq!(content.len(), 1); // Should process only one search term due to limit
-
-        // Verify the first result
-        let first_result = &content[0];
-        let first_json: Value =
-            serde_json::from_str(&first_result.raw.as_text().unwrap().text).unwrap();
-        let first_array = first_json.as_array().unwrap();
-        assert_eq!(first_array.len(), 1); // One result from first search term
-        assert_eq!(first_array[0]["name"], "UserModel1");
+        setup.cleanup();
     }
 }

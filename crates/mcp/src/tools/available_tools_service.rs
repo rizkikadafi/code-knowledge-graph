@@ -80,7 +80,7 @@ impl AvailableToolsService {
         self.tools.values().map(|tool| tool.to_mcp_tool()).collect()
     }
 
-    pub fn call_tool(
+    pub async fn call_tool(
         &self,
         tool_name: &str,
         params: JsonObject,

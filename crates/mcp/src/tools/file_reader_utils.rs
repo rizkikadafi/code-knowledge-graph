@@ -63,10 +63,6 @@ pub async fn read_file_chunks(
     Ok(results)
 }
 
-pub async fn read_file_chunk(path: &str, start_line: usize, end_line: usize) -> io::Result<String> {
-    read_file_chunk_async(path, start_line, end_line).await
-}
-
 async fn read_file_chunk_async(
     path: &str,
     start_line: usize,

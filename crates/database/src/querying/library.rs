@@ -922,7 +922,7 @@ impl QueryLibrary {
         Query {
             query: r#"
                 MATCH (d:DefinitionNode)
-                WHERE toLower(d.name) CONTAINS toLower($search_term) OR toLower(d.fqn) CONTAINS toLower($search_term)
+                WHERE toLower(d.name) CONTAINS toLower($search_term)
                 RETURN 
                     d.name as name,
                     d.fqn as fqn,
