@@ -54,8 +54,6 @@ impl QueryLibrary {
                     "tokens",
                     QueryParameter {
                         name: "tokens",
-                        description: "List of lowercase tokens to fuzzy match against.",
-                        required: true,
                         definition: QueryParameterDefinition::String(None),
                     },
                 ),
@@ -63,8 +61,6 @@ impl QueryLibrary {
                     "limit",
                     QueryParameter {
                         name: "limit",
-                        description: "Max rows per section.",
-                        required: false,
                         definition: QueryParameterDefinition::Int(Some(200)),
                     },
                 ),
@@ -99,8 +95,6 @@ impl QueryLibrary {
                     "import_path",
                     QueryParameter {
                         name: "import_path",
-                        description: "The import path of the imported symbol (e.g. java.util)",
-                        required: true,
                         definition: QueryParameterDefinition::String(None),
                     },
                 ),
@@ -108,8 +102,6 @@ impl QueryLibrary {
                     "import_name",
                     QueryParameter {
                         name: "import_name",
-                        description: "The name of the imported symbol (e.g. ArrayList)",
-                        required: true,
                         definition: QueryParameterDefinition::String(None),
                     },
                 ),
@@ -117,8 +109,6 @@ impl QueryLibrary {
                     "calls_type_id",
                     QueryParameter {
                         name: "calls_type_id",
-                        description: "Relationship type id for CALLS",
-                        required: true,
                         definition: QueryParameterDefinition::Int(None),
                     },
                 ),
@@ -126,8 +116,6 @@ impl QueryLibrary {
                     "ambiguous_calls_type_id",
                     QueryParameter {
                         name: "ambiguous_calls_type_id",
-                        description: "Relationship type id for AMBIGUOUSLY_CALLS",
-                        required: true,
                         definition: QueryParameterDefinition::Int(None),
                     },
                 ),
@@ -135,8 +123,6 @@ impl QueryLibrary {
                     "limit",
                     QueryParameter {
                         name: "limit",
-                        description: "Max number of reference rows to return",
-                        required: false,
                         definition: QueryParameterDefinition::Int(Some(200)),
                     },
                 ),
