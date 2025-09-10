@@ -10,5 +10,8 @@ tools = []
 enabled = true
 tools = []
 
-[multiswebench]
+[evals]
+framework = "multiswebench"
+
+[evals.multiswebench]
 force_build = false # Force builds all necessary images

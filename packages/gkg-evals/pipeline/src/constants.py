@@ -20,6 +20,11 @@ MULTISWEBENCH_OUTPUT_DIR = Path("./../data/multiswebench_output").absolute().res
 MULTISWEBENCH_LOCATION = Path("./../harness/multi-swe-bench").absolute().resolve()
 MULTISWEBENCH_WORKDIR = Path("./../data/evals_workdir").absolute().resolve()
 
+# SweBench
+SWEBENCH_LOCATION = Path("./../harness/swe-bench").absolute().resolve()
+SWEBENCH_FIXTURES_DIR_PATH = Path("./../data/fixtures/swebench").absolute().resolve()
+SWEBENCH_PATCHES_PATH = Path("./../data/swebench_patches.jsonl").absolute().resolve()
+
 # Executables, relative to the gkg-evals subdirectory
 GKG_PATH = Path("./../../../target/release/gkg").resolve()
 

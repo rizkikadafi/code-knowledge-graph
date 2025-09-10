@@ -52,18 +52,12 @@ def run_agent():
         for batch_start in range(0, total_fixtures, batch_size):
             batch_end = min(batch_start + batch_size, total_fixtures)
             batch_fixtures = fixtures[batch_start:batch_end]
-            
             print(f"Processing batch {batch_start // batch_size + 1}: fixtures {batch_start + 1}-{batch_end}")
-            
-            # Use ThreadPoolExecutor to run the batch concurrently
             with ThreadPoolExecutor(max_workers=batch_size) as executor:
-                # Submit all fixtures in the current batch
                 future_to_fixture = {
                     executor.submit(process_fixture, opencode, fixture, batch_start + i): (fixture, batch_start + i)
                     for i, fixture in enumerate(batch_fixtures)
                 }
-                
-                # Collect results as they complete
                 for future in as_completed(future_to_fixture):
                     fixture, index = future_to_fixture[future]
                     patch, _session_data, error = future.result()
