@@ -5,6 +5,7 @@ from dtos import FixtureMetadata, OpencodeRunSessionData
 from opencode.opencode import Opencode
 from multiswebench import MultiSweBenchPatch
 from download import create_worktree
+from random import shuffle
 
 def process_fixture(opencode: Opencode, fixture: FixtureMetadata, index: int) -> tuple[MultiSweBenchPatch, OpencodeRunSessionData, Exception]:
     """Process a single fixture and return the results."""
@@ -30,6 +31,7 @@ def run_agent():
         fixtures = [FixtureMetadata.from_dict(fixture) for fixture in fixtures_metadata]
         total_fixtures = len(fixtures)
         fixtures = [f for f in fixtures if f.org != "alibaba"]
+        # shuffle(fixtures)
         print(f"Total fixtures to process: {total_fixtures}")
 
         # In case you are re-running this after the evals phase:

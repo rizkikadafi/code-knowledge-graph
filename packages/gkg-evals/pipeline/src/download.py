@@ -3,8 +3,11 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 
-from constants import BASE_DIR, FIXTURES_METADATA_PATH
+from constants import BASE_DIR, FIXTURES_METADATA_PATH, FIXTURES_DIR_PATH
 from dtos import FixtureMetadata, get_fixtures_metadata
+
+def clone_fixtures():
+    FIXTURES_DIR_PATH.mkdir(parents=True, exist_ok=True)
 
 
 def clone_repository(repo_key: str, base_path: Path = BASE_DIR) -> tuple[bool, Path]:
