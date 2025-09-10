@@ -1,18 +1,18 @@
 use std::{net::SocketAddr, path::PathBuf, sync::Arc};
 
 use anyhow::Result;
-use axum::{extract::State, http::StatusCode, response::IntoResponse, routing::{get, post}, Json, Router};
+use axum::{extract::State, http::StatusCode, response::IntoResponse, routing::post, Json, Router};
 use serde::Deserialize;
-use tokio::fs;
 use tracing::{error, info};
 
 use gitaly::GitalyConfig;
 mod index;
 use index::{DataRoot, fetch_and_index_full};
 use database::kuzu::database::KuzuDatabase;
-use serde::Serialize;
 mod querying;
 use querying::dependencies::{get_dependency_analysis};
+use querying::symbols::get_symbols;
+use querying::references::get_references;
 mod types;
 use types::GitalyConnectionInfo;
 
@@ -22,6 +22,7 @@ struct AppState {
     database: Arc<KuzuDatabase>,
 }
 
+#[allow(non_snake_case, dead_code)]
 #[derive(Debug, Deserialize)]
 struct TaskEnvelope {
     tasks: Vec<Task>,
@@ -39,6 +40,7 @@ struct Task {
     payload: serde_json::Value,
 }
 
+#[allow(non_snake_case, dead_code)]
 #[derive(Debug, Deserialize)]
 struct FetchRepoPayload {
     RepoID: u64,
@@ -75,6 +77,8 @@ async fn main() -> Result<()> {
     let app = Router::new()
         .route("/api/v1/tasks", post(handle_tasks))
         .route("/api/v1/dependency", post(get_dependency_analysis))
+        .route("/api/v1/symbols", post(get_symbols))
+        .route("/api/v1/references", post(get_references))
         .with_state(state);
 
     info!(%bind_addr, "listening");
@@ -107,6 +111,7 @@ async fn handle_tasks(
     (StatusCode::OK, Json(serde_json::json!({"ok": true})))
 }
 
+#[allow(non_snake_case, dead_code)]
 #[derive(Debug, Deserialize)]
 struct GraphIndexPayload {
     Timeout: Option<String>,

@@ -19,3 +19,9 @@ indexer = { path = "../indexer" }
 database = { path = "../database" }
 
 
+[dev-dependencies]
+axum-test = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+
+
