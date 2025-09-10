@@ -29,6 +29,11 @@ include:
       macos_binaries: ""
       windows_binaries: "target/release/*.exe"
 
+sign_binaries:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
 .install-gitlab-xtasks: &install-gitlab-xtasks |
     cargo install --git https://gitlab.com/gitlab-org/rust/gitlab-xtasks --tag v${GITLAB_XTASKS_VERSION} --force
 
