@@ -1,4 +1,7 @@
-use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}};
+use std::{
+    collections::{HashMap, HashSet},
+    path::{Path, PathBuf},
+};
 
 use database::graph::RelationshipType;
 use parser_core::{
@@ -38,11 +41,12 @@ pub struct GraphData {
     /// Definition-to-imported-symbol relationships to be written to definition_imported_symbol_relationships.parquet
     pub definition_imported_symbol_relationships: Vec<DefinitionImportedSymbolRelationship>,
     /// Imported symbol-to-imported symbol relationships to be written to imported_symbol_imported_symbol_relationships.parquet
-    pub imported_symbol_imported_symbol_relationships: Vec<ImportedSymbolImportedSymbolRelationship>,
+    pub imported_symbol_imported_symbol_relationships:
+        Vec<ImportedSymbolImportedSymbolRelationship>,
     /// Imported symbol-to-definition relationships to be written to imported_symbol_definition_relationships.parquet
     pub imported_symbol_definition_relationships: Vec<ImportedSymbolDefinitionRelationship>,
     /// Imported symbol-to-file relationships to be written to imported_symbol_file_relationships.parquet
-    pub imported_symbol_file_relationships: Vec<ImportedSymbolFileRelationship>
+    pub imported_symbol_file_relationships: Vec<ImportedSymbolFileRelationship>,
 }
 
 /// Represents a directory node in the graph
@@ -330,13 +334,13 @@ pub struct DefinitionImportedSymbolRelationship {
 }
 
 /// Represents a relationship between an imported symbol and another imported symbol
-/// (i.e. when an imported symbol is imported by another imported symbol, 
+/// (i.e. when an imported symbol is imported by another imported symbol,
 /// `from module import foo` -> `from other_module import stuff as foo`)
 #[derive(Debug, Clone)]
 pub struct ImportedSymbolImportedSymbolRelationship {
     pub source_location: ImportedSymbolLocation,
     pub target_location: ImportedSymbolLocation,
-    pub relationship_type: RelationshipType
+    pub relationship_type: RelationshipType,
 }
 
 /// Represents a relationship between an imported symbol and a definition
@@ -345,7 +349,7 @@ pub struct ImportedSymbolImportedSymbolRelationship {
 pub struct ImportedSymbolDefinitionRelationship {
     pub source_location: ImportedSymbolLocation,
     pub target_location: DefinitionLocation,
-    pub relationship_type: RelationshipType
+    pub relationship_type: RelationshipType,
 }
 
 /// Represents a relationship between an imported symbol and a file
@@ -354,7 +358,7 @@ pub struct ImportedSymbolDefinitionRelationship {
 pub struct ImportedSymbolFileRelationship {
     pub source_location: ImportedSymbolLocation,
     pub target_location: String,
-    pub relationship_type: RelationshipType
+    pub relationship_type: RelationshipType,
 }
 
 /// Optimized file tree structure for fast lookups
@@ -372,7 +376,7 @@ impl OptimizedFileTree {
     pub fn new(files: Vec<String>) -> Self {
         let mut dirs = HashSet::new();
         let mut normalized_files = HashMap::new();
-        
+
         // Precompute normalized files and directory structure
         for file_path in &files {
             normalized_files.insert(file_path.to_lowercase(), file_path.clone());
@@ -382,25 +386,28 @@ impl OptimizedFileTree {
                 dirs.insert(parent.to_path_buf());
             }
         }
-        
+
         // Precompute root directories
         let root_dirs = Self::compute_root_dirs(&normalized_files, &dirs);
-        
+
         Self {
             normalized_files,
             root_dirs,
             dirs,
         }
     }
-    
-    fn compute_root_dirs(files: &HashMap<String, String>, dirs: &HashSet<PathBuf>) -> HashSet<PathBuf> {
+
+    fn compute_root_dirs(
+        files: &HashMap<String, String>,
+        dirs: &HashSet<PathBuf>,
+    ) -> HashSet<PathBuf> {
         let mut root_dirs = HashSet::new();
-        
+
         // Find the most common root directory (shortest path)
         if let Some(common_root) = dirs.iter().min_by_key(|p| p.as_os_str().len()) {
             root_dirs.insert(common_root.clone());
         }
-        
+
         // Look for directories that might be package roots (contain __init__.py)
         for (file_path, norm_file_path) in files {
             if norm_file_path.ends_with("__init__.py") {
@@ -412,7 +419,7 @@ impl OptimizedFileTree {
                 }
             }
         }
-        
+
         root_dirs
     }
 
@@ -420,12 +427,12 @@ impl OptimizedFileTree {
     pub fn get_denormalized_file(&self, norm_file_path: &str) -> Option<&String> {
         self.normalized_files.get(norm_file_path)
     }
-    
+
     /// Get root directories
     pub fn get_root_dirs(&self) -> &HashSet<PathBuf> {
         &self.root_dirs
     }
-    
+
     /// Get all directories
     pub fn get_dirs(&self) -> &HashSet<PathBuf> {
         &self.dirs

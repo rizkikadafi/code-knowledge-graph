@@ -446,8 +446,7 @@ impl<'a> GraphMapper<'a> {
 
         // Process definition-to-imported-symbol relationships
         for import_rel in &graph_data.imported_symbol_definition_relationships {
-            let Some(source_id) = id_generator
-                .get_imported_symbol_id(&import_rel.source_location)
+            let Some(source_id) = id_generator.get_imported_symbol_id(&import_rel.source_location)
             else {
                 debug!(
                     "(IMPORT_DEFINITION_RELATIONSHIPS) Source imported symbol ID not found: {:?}",
@@ -456,9 +455,10 @@ impl<'a> GraphMapper<'a> {
                 continue;
             };
 
-            let Some(target_id) =
-                id_generator.get_definition_id(&import_rel.target_location.file_path, &import_rel.target_location.to_range())
-            else {
+            let Some(target_id) = id_generator.get_definition_id(
+                &import_rel.target_location.file_path,
+                &import_rel.target_location.to_range(),
+            ) else {
                 warn!(
                     "(IMPORT_DEFINITION_RELATIONSHIPS) Target definition ID not found: {:?}",
                     import_rel.target_location
@@ -479,8 +479,7 @@ impl<'a> GraphMapper<'a> {
 
         // Process imported-symbol-to-imported-symbol relationships
         for import_rel in &graph_data.imported_symbol_imported_symbol_relationships {
-            let Some(source_id) = id_generator
-                .get_imported_symbol_id(&import_rel.source_location)
+            let Some(source_id) = id_generator.get_imported_symbol_id(&import_rel.source_location)
             else {
                 debug!(
                     "(IMPORT_IMPORT_RELATIONSHIPS) Source imported symbol ID not found: {:?}",
@@ -489,8 +488,7 @@ impl<'a> GraphMapper<'a> {
                 continue;
             };
 
-            let Some(target_id) =
-                id_generator.get_imported_symbol_id(&import_rel.target_location)
+            let Some(target_id) = id_generator.get_imported_symbol_id(&import_rel.target_location)
             else {
                 warn!(
                     "(IMPORT_IMPORT_RELATIONSHIPS) Target imported symbol ID not found: {:?}",
@@ -512,8 +510,7 @@ impl<'a> GraphMapper<'a> {
 
         // Process imported-symbol-to-file relationships
         for import_rel in &graph_data.imported_symbol_file_relationships {
-            let Some(source_id) = id_generator
-                .get_imported_symbol_id(&import_rel.source_location)
+            let Some(source_id) = id_generator.get_imported_symbol_id(&import_rel.source_location)
             else {
                 debug!(
                     "(IMPORT_FILE_RELATIONSHIPS) Source imported symbol ID not found: {:?}",
@@ -522,9 +519,7 @@ impl<'a> GraphMapper<'a> {
                 continue;
             };
 
-            let Some(target_id) =
-                id_generator.get_file_id(&import_rel.target_location)
-            else {
+            let Some(target_id) = id_generator.get_file_id(&import_rel.target_location) else {
                 warn!(
                     "(IMPORT_FILE_RELATIONSHIPS) Target file ID not found: {:?}",
                     import_rel.target_location

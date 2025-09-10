@@ -349,8 +349,12 @@ impl WriterService {
             total_file_definition_relationships: relationships.file_to_definition.len(),
             total_file_imported_symbol_relationships: relationships.file_to_imported_symbol.len(),
             total_definition_relationships: relationships.definition_to_definition.len(),
-            total_definition_imported_symbol_relationships: relationships.definition_to_imported_symbol.len(),
-            total_imported_symbol_relationships: relationships.imported_symbol_to_definition.len() + relationships.imported_symbol_to_imported_symbol.len() + relationships.imported_symbol_to_file.len(),
+            total_definition_imported_symbol_relationships: relationships
+                .definition_to_imported_symbol
+                .len(),
+            total_imported_symbol_relationships: relationships.imported_symbol_to_definition.len()
+                + relationships.imported_symbol_to_imported_symbol.len()
+                + relationships.imported_symbol_to_file.len(),
             writing_duration,
         })
     }

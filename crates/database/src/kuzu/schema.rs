@@ -420,12 +420,15 @@ impl<'a> SchemaManager<'a> {
                 is_primary_key: false,
             }],
             from_to_pairs: Some(vec![
-                ("ImportedSymbolNode".to_string(), "DefinitionNode".to_string()),
+                (
+                    "ImportedSymbolNode".to_string(),
+                    "DefinitionNode".to_string(),
+                ),
                 (
                     "ImportedSymbolNode".to_string(),
                     "ImportedSymbolNode".to_string(),
                 ),
-                ("ImportedSymbolNode".to_string(), "FileNode".to_string())
+                ("ImportedSymbolNode".to_string(), "FileNode".to_string()),
             ]),
         };
 
@@ -778,8 +781,8 @@ impl<'a> SchemaManager<'a> {
         }
 
         // Import imported-symbol-to-file relationships
-        let imported_symbol_to_file_file = std::path::Path::new(parquet_dir)
-            .join("imported_symbol_to_file_relationships.parquet");
+        let imported_symbol_to_file_file =
+            std::path::Path::new(parquet_dir).join("imported_symbol_to_file_relationships.parquet");
         if imported_symbol_to_file_file.exists() {
             match transaction_conn.copy_relationships_from_parquet(
                 "IMPORTED_SYMBOL_RELATIONSHIPS",

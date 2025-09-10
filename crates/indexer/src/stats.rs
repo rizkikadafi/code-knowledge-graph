@@ -164,7 +164,8 @@ impl WorkspaceStatistics {
         self.total_definitions += project_stats.total_definitions;
         self.total_imported_symbols += project_stats.total_imported_symbols;
         self.total_definition_relationships += project_stats.total_definition_relationships;
-        self.total_imported_symbol_relationships += project_stats.total_imported_symbol_relationships;
+        self.total_imported_symbol_relationships +=
+            project_stats.total_imported_symbol_relationships;
 
         for lang_stats in &project_stats.languages {
             let lang_summary = self

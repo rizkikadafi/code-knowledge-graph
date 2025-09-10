@@ -163,7 +163,8 @@ impl QueryBuilder {
             RelationshipType::FileDefines | RelationshipType::FileImports => {
                 ("FILE_RELATIONSHIPS", relationship_type.as_str())
             }
-            RelationshipType::ImportedSymbolToDefinition | RelationshipType::ImportedSymbolToImportedSymbol => {
+            RelationshipType::ImportedSymbolToDefinition
+            | RelationshipType::ImportedSymbolToImportedSymbol => {
                 ("IMPORTED_SYMBOL_RELATIONSHIPS", relationship_type.as_str())
             }
             _ => {
@@ -190,7 +191,9 @@ impl QueryBuilder {
         let (rel_label, _type_id) = match node_type {
             KuzuNodeType::DirectoryNode => ("DIRECTORY_RELATIONSHIPS", node_type.as_str()),
             KuzuNodeType::FileNode => ("FILE_RELATIONSHIPS", node_type.as_str()),
-            KuzuNodeType::ImportedSymbolNode => ("IMPORTED_SYMBOL_RELATIONSHIPS", node_type.as_str()),
+            KuzuNodeType::ImportedSymbolNode => {
+                ("IMPORTED_SYMBOL_RELATIONSHIPS", node_type.as_str())
+            }
             KuzuNodeType::DefinitionNode => ("DEFINITION_RELATIONSHIPS", node_type.as_str()),
         };
         (
