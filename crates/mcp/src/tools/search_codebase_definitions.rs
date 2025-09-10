@@ -1,7 +1,7 @@
 use std::{
     borrow::Cow,
     cmp::min,
-    path::{Path, PathBuf},
+    path::Path,
     sync::Arc,
 };
 
@@ -93,7 +93,7 @@ impl SearchCodebaseDefinitionsTool {
     async fn search_and_populate_content(
         &self,
         project_absolute_path: &str,
-        database_path: &PathBuf,
+        database_path: &Path,
         search_terms: &[String],
         context_lines: usize,
         limit: u64,
@@ -118,7 +118,7 @@ impl SearchCodebaseDefinitionsTool {
 
             let mut query_result = self
                 .query_service
-                .execute_query(database_path.clone(), query.query, query_params)
+                .execute_query(database_path.to_path_buf(), query.query, query_params)
                 .map_err(|e| SearchError {
                     message: format!("Database query failed for term '{}': {}.", search_term, e),
                     source: None,
