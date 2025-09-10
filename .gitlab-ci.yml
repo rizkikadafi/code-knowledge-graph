@@ -19,7 +19,7 @@ include:
     ref: 3.3.0
     file: templates/gcp_auth.yaml
 
-  - project: "gitlab-com/gl-infra/common-ci-tasks/code-signer"
+  - project: "gitlab-com/gl-infra/common-ci-tasks"
     ref: sh-add-code-signer-task
     file: code-signer.yml
     inputs:
