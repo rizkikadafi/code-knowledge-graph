@@ -1,4 +1,4 @@
-use std::{collections::{HashSet}, path::{Path, PathBuf}};
+use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}};
 
 use database::graph::RelationshipType;
 use parser_core::{
@@ -361,8 +361,8 @@ pub struct ImportedSymbolFileRelationship {
 /// Optimized file tree structure for fast lookups
 #[derive(Debug, Clone)]
 pub struct OptimizedFileTree {
-    /// File paths (lowercased for case-insensitive matching)
-    files: HashSet<String>,
+    /// File paths
+    normalized_files: HashMap<String, String>, // Normalized file path -> Original file path
     /// Precomputed root directories
     root_dirs: HashSet<PathBuf>,
     /// Directory structure for efficient path operations
@@ -370,11 +370,14 @@ pub struct OptimizedFileTree {
 }
 
 impl OptimizedFileTree {
-    pub fn new(files: HashSet<String>) -> Self {
+    pub fn new(files: Vec<String>) -> Self {
         let mut dirs = HashSet::new();
+        let mut normalized_files = HashMap::new();
         
-        // Precompute lowercase files and directory structure
+        // Precompute normalized files and directory structure
         for file_path in &files {
+            normalized_files.insert(file_path.to_lowercase(), file_path.clone());
+
             let path = Path::new(file_path);
             if let Some(parent) = path.parent() {
                 dirs.insert(parent.to_path_buf());
@@ -382,16 +385,16 @@ impl OptimizedFileTree {
         }
         
         // Precompute root directories
-        let root_dirs = Self::compute_root_dirs(&files, &dirs);
+        let root_dirs = Self::compute_root_dirs(&normalized_files, &dirs);
         
         Self {
-            files,
+            normalized_files,
             root_dirs,
             dirs,
         }
     }
     
-    fn compute_root_dirs(files: &HashSet<String>, dirs: &HashSet<PathBuf>) -> HashSet<PathBuf> {
+    fn compute_root_dirs(files: &HashMap<String, String>, dirs: &HashSet<PathBuf>) -> HashSet<PathBuf> {
         let mut root_dirs = HashSet::new();
         
         // Find the most common root directory (shortest path)
@@ -400,8 +403,8 @@ impl OptimizedFileTree {
         }
         
         // Look for directories that might be package roots (contain __init__.py)
-        for file_path in files {
-            if file_path.ends_with("__init__.py") {
+        for (file_path, norm_file_path) in files {
+            if norm_file_path.ends_with("__init__.py") {
                 let path = Path::new(file_path);
                 if let Some(package_dir) = path.parent() {
                     if let Some(package_parent) = package_dir.parent() {
@@ -413,16 +416,10 @@ impl OptimizedFileTree {
         
         root_dirs
     }
-    
-    /// Check if a file exists (case-insensitive)
-    pub fn contains_file(&self, file_path: &str) -> bool {
-        self.files.contains(&file_path.to_lowercase())
-    }
-    
+
     /// Get the original file path if it exists (case-insensitive)
-    pub fn get_existing_file(&self, file_path: &str) -> Option<&String> {
-        let lowercase_path = file_path.to_lowercase();
-        self.files.get(&lowercase_path)
+    pub fn get_denormalized_file(&self, norm_file_path: &str) -> Option<&String> {
+        self.normalized_files.get(norm_file_path)
     }
     
     /// Get root directories

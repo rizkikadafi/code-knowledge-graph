@@ -111,7 +111,7 @@ impl AnalysisService {
                     .initialize_resolver(estimated_definitions, estimated_scopes);
             }
 
-            let mut file_paths = HashSet::new();
+            let mut file_paths = Vec::new();
             for file_result in &results {
                 self.extract_file_system_entities(
                     file_result,
@@ -130,7 +130,7 @@ impl AnalysisService {
                     &mut file_definition_relationships,
                     &mut file_imported_symbol_relationships,
                 );
-                file_paths.insert(file_result.file_path.to_lowercase().clone());
+                file_paths.push(file_result.file_path.clone());
             }
 
             self.add_nodes(

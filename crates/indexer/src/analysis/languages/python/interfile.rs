@@ -20,16 +20,16 @@ pub fn get_possible_symbol_locations(
     let mut possible_files = Vec::new();
     
     // Pre-compute lowercase paths to avoid repeated conversions
-    let file_path = imported_symbol_node.location.file_path.to_lowercase();
-    let import_path = imported_symbol_node.import_path.to_lowercase();
+    let file_path = imported_symbol_node.location.file_path.to_lowercase(); // TODO: Necessary?
+    let import_path = imported_symbol_node.import_path.to_lowercase(); // TODO: Necessary?
     let is_relative = import_path.starts_with('.');
     
     if is_relative {
         // Handle relative imports
-        possible_files.extend(resolve_relative_import_optimized(&import_path, &file_path));
+        possible_files.extend(resolve_relative_import(&import_path, &file_path));
     } else {
         // Handle absolute imports
-        possible_files.extend(resolve_absolute_import_optimized(
+        possible_files.extend(resolve_absolute_import(
             &import_path,
             &file_path,
             &file_tree,
@@ -41,14 +41,14 @@ pub fn get_possible_symbol_locations(
     possible_files
         .into_iter()
         .filter_map(|f| {
-            file_tree.get_existing_file(&f).cloned()
+            file_tree.get_denormalized_file(&f).cloned()
         })
         .filter(|f| seen.insert(f.clone()))
         .collect()
 }
 
 /// Optimized version of relative import resolution
-fn resolve_relative_import_optimized(
+fn resolve_relative_import(
     module_path: &str,
     current_file: &str,
 ) -> Vec<String> {
@@ -103,7 +103,7 @@ fn resolve_relative_import_optimized(
 
 
 /// Optimized version of absolute import resolution
-fn resolve_absolute_import_optimized(
+fn resolve_absolute_import(
     module_path: &str,
     current_file: &str,
     optimized_tree: &OptimizedFileTree,
@@ -157,14 +157,14 @@ fn get_possible_paths(base_path: &Path, module_parts: &[&str]) -> Vec<String> {
     let package_init = path.join(last_part).join("__init__.py");
     possible_files.push(package_init.to_string_lossy().to_string());
     
-    // Option 3: For single module, could also be directly in base_path
-    if module_parts.len() == 1 {
-        let direct_file = base_path.join(format!("{}.py", last_part));
-        let direct_file_str = direct_file.to_string_lossy().to_string();
-        if !possible_files.contains(&direct_file_str) {
-            possible_files.push(direct_file_str);
-        }
-    }
+    // // Option 3: For single module, could also be directly in base_path
+    // if module_parts.len() == 1 {
+    //     let direct_file = base_path.join(format!("{}.py", last_part));
+    //     let direct_file_str = direct_file.to_string_lossy().to_string();
+    //     if !possible_files.contains(&direct_file_str) {
+    //         possible_files.push(direct_file_str);
+    //     }
+    // }
     
     possible_files
 }
@@ -203,7 +203,7 @@ mod tests {
 
     /// Helper function to create a test file tree
     fn create_file_tree() -> OptimizedFileTree {
-        let file_paths = [
+        let file_paths = vec![
             "src/main.py".to_string(),
             "src/utils.py".to_string(),
             "src/package/__init__.py".to_string(),
@@ -218,7 +218,7 @@ mod tests {
             "root_module.py".to_string(),
             "root_package/__init__.py".to_string(),
             "root_package/module.py".to_string(),
-        ].into_iter().collect();
+        ];
         OptimizedFileTree::new(file_paths)
     }
 
@@ -366,10 +366,10 @@ mod tests {
 
     #[test]
     fn test_case_insensitive_matching() {
-        let file_paths: HashSet<String> = [
+        let file_paths = vec![
             "src/Utils.py".to_string(),
             "src/Package/Module.py".to_string(),
-        ].into_iter().collect();
+        ];
         let file_tree = OptimizedFileTree::new(file_paths);
         let definition_map = HashMap::new();
 
@@ -388,10 +388,10 @@ mod tests {
 
     #[test]
     fn test_duplicate_removal() {
-        let file_paths: HashSet<String> = [
+        let file_paths = vec![
             "src/utils.py".to_string(),
             "src/utils.py".to_string(), // Duplicate
-        ].into_iter().collect();
+        ];
         let file_tree = OptimizedFileTree::new(file_paths);
         let definition_map = HashMap::new();
         
@@ -410,7 +410,7 @@ mod tests {
 
     #[test]
     fn test_empty_file_tree() {
-        let file_paths = HashSet::new();
+        let file_paths = Vec::new();
         let file_tree = OptimizedFileTree::new(file_paths);
         let definition_map = HashMap::new();
         
