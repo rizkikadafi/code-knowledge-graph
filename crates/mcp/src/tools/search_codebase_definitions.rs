@@ -1,9 +1,4 @@
-use std::{
-    borrow::Cow,
-    cmp::min,
-    path::Path,
-    sync::Arc,
-};
+use std::{borrow::Cow, cmp::min, path::Path, sync::Arc};
 
 use database::querying::QueryLibrary;
 use rmcp::model::{CallToolResult, Content, ErrorCode, Tool, object};
@@ -372,11 +367,10 @@ mod tests {
         assert!(!content.is_empty(), "Expected non-empty content");
 
         for content_item in &content {
-            let json_str = match content_item {
-                rmcp::model::Annotated { raw, .. } => match raw {
-                    rmcp::model::RawContent::Text(text_content) => &text_content.text,
-                    _ => continue,
-                },
+            let rmcp::model::Annotated { raw, .. } = content_item;
+            let json_str = match raw {
+                rmcp::model::RawContent::Text(text_content) => &text_content.text,
+                _ => continue,
             };
 
             let parsed: serde_json::Value =
@@ -459,11 +453,10 @@ mod tests {
         assert!(!content.is_empty(), "Expected non-empty content");
 
         for content_item in &content {
-            let json_str = match content_item {
-                rmcp::model::Annotated { raw, .. } => match raw {
-                    rmcp::model::RawContent::Text(text_content) => &text_content.text,
-                    _ => continue,
-                },
+            let rmcp::model::Annotated { raw, .. } = content_item;
+            let json_str = match raw {
+                rmcp::model::RawContent::Text(text_content) => &text_content.text,
+                _ => continue,
             };
 
             let parsed: serde_json::Value =

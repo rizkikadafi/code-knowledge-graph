@@ -1,6 +1,6 @@
 use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
 use gitalisk_core::repository::testing::local::LocalGitRepository;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use tempfile::TempDir;
 use workspace_manager::WorkspaceManager;
@@ -50,7 +50,7 @@ pub async fn setup_java_reference_pipeline(database: &Arc<KuzuDatabase>) -> Java
     let workspace_project = workspace_manager
         .register_project(
             &workspace_folder.workspace_folder_path,
-            &local_repo.path.to_str().unwrap(),
+            local_repo.path.to_str().unwrap(),
         )
         .unwrap();
 
@@ -72,20 +72,20 @@ pub async fn setup_java_reference_pipeline(database: &Arc<KuzuDatabase>) -> Java
     let output_dir = local_repo.workspace_path.join("output");
     let output_path = output_dir.to_str().unwrap();
 
-    let _indexing_result = indexer
+    indexer
         .process_files_full_with_database(
             database,
             file_source.clone(),
             &config,
             output_path,
-            &workspace_project.database_path.to_str().unwrap(),
+            workspace_project.database_path.to_str().unwrap(),
         )
         .await
         .expect("Failed to process repository");
 
     // Ensure DB can be opened
-    let _db = database
-        .get_or_create_database(&workspace_project.database_path.to_str().unwrap(), None)
+    database
+        .get_or_create_database(workspace_project.database_path.to_str().unwrap(), None)
         .expect("Database should be accessible after setup completion");
 
     JavaReferenceTestSetup {
@@ -100,7 +100,7 @@ pub async fn setup_java_reference_pipeline(database: &Arc<KuzuDatabase>) -> Java
 }
 
 #[cfg(test)]
-mod tests {
+mod integration_tests {
     use std::sync::Arc;
 
     use crate::analysis::languages::java::tests::setup_java_reference_pipeline;
