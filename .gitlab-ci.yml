@@ -472,6 +472,7 @@ build:windows-x86_64:
     - tar -czvf gkg-windows-x86_64.tar.gz -C target/release gkg.exe *.dll
   artifacts:
     paths:
+      - ./target/release/gkg.exe
       - ./gkg-windows-x86_64.tar.gz
     expire_in: 7 days
   timeout: 2h
