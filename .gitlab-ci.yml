@@ -23,7 +23,7 @@ include:
     ref: sh-add-code-signer-task
     file: code-signer.yml
     inputs:
-      stage: build-release
+      stage: build
       needs:
         - build:windows-x86_64
       macos_binaries: ""
