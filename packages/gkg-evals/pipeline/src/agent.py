@@ -7,6 +7,9 @@ from multiswebench import MultiSweBenchPatch
 from download import create_worktree
 from random import shuffle
 
+BATCH_SIZE = 15
+LOGS_STDOUT = BATCH_SIZE == 1
+
 def process_fixture(opencode: Opencode, fixture: FixtureMetadata, index: int) -> tuple[MultiSweBenchPatch, OpencodeRunSessionData, Exception]:
     """Process a single fixture and return the results."""
     try:
@@ -20,7 +23,7 @@ def process_fixture(opencode: Opencode, fixture: FixtureMetadata, index: int) ->
 
 def run_agent():
     try:
-        opencode = Opencode()
+        opencode = Opencode(logs_stdout=LOGS_STDOUT)
         
         patches: list[MultiSweBenchPatch] = []
         session_data: list[OpencodeRunSessionData] = []
@@ -31,7 +34,7 @@ def run_agent():
         fixtures = [FixtureMetadata.from_dict(fixture) for fixture in fixtures_metadata]
         total_fixtures = len(fixtures)
         fixtures = [f for f in fixtures if f.org != "alibaba"]
-        # shuffle(fixtures)
+        shuffle(fixtures)
         print(f"Total fixtures to process: {total_fixtures}")
 
         # In case you are re-running this after the evals phase:
@@ -44,7 +47,7 @@ def run_agent():
                 fixture.add_repo_path(repo_path)
         
         # Process fixtures in batches of 10
-        batch_size = 1
+        batch_size = BATCH_SIZE
         for batch_start in range(0, total_fixtures, batch_size):
             batch_end = min(batch_start + batch_size, total_fixtures)
             batch_fixtures = fixtures[batch_start:batch_end]

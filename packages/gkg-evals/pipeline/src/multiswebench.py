@@ -14,7 +14,7 @@ class MultiSweBenchConfig:
     workdir: str = MULTISWEBENCH_WORKDIR.absolute().__str__()
     patch_files: List[str] = field(default_factory=list)
     dataset_files: List[str] = field(default_factory=list)
-    force_build: bool = True
+    force_build: bool = False
     output_dir: str = MULTISWEBENCH_OUTPUT_DIR.absolute().__str__()
     specifics: List[str] = field(default_factory=list)
     skips: List[str] = field(default_factory=list)

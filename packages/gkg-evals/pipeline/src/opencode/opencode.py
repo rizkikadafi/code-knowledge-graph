@@ -34,6 +34,7 @@ When addressing GitHub issues:
 - Identify the specific files and code sections that need modification based on the issue context
 - Implement the minimal viable solution that directly addresses the stated problem
 - Focus on only on the core functionality requested without over-engineering
+- Never edit test files, or add, or modify any test files.
 
 Critical guidelines for issue resolution:
 - Modify code as quickly as possible, spending too much time on research will not help you.
@@ -46,10 +47,9 @@ Critical guidelines for issue resolution:
 - Prioritize working code over perfect code - the solution should function correctly but be minimal
 - If the issue provides specific implementation suggestions or code snippets, follow them closely
 - Make targeted changes rather than broad refactoring unless the issue specifically requests it
+- Never utter the phrase "create a file" or "create a test", or anything related to file creation or text extension.
 
 Technical approach:
-
-- Never utter the phrase "create a file" or "create a test", or anything related to file creation or text extension.
 - Use only the most appropriate tools to locate relevant code (grep, read, etc.)
 - Use as few tools as possible to complete your objective, it is extremely time-sensitive.
 - Make precise edits that address the issue requirements
@@ -123,9 +123,10 @@ class OpenCodeConfig:
         )
 
 class Opencode:
-    def __init__(self):
+    def __init__(self, logs_stdout: bool = False):
         self.setup_config()
         self.setup_auth()
+        self.logs_stdout = logs_stdout
 
     def setup_config(self):
         config = OpenCodeConfig()
@@ -213,13 +214,14 @@ class Opencode:
                         print(f"Captured Session ID: {session_id}")
                 
                 # Print elapsed time every 5 seconds
-                if time_elapsed - last_time_print >= OPENCODE_TIME_ELAPSED_DEBOUNCE:
+                if time_elapsed - last_time_print >= OPENCODE_TIME_ELAPSED_DEBOUNCE and self.logs_stdout:
                     print(f"[TIME] Elapsed: {time_elapsed:.1f} seconds")
                     last_time_print = time_elapsed
                 
                 if line.strip().startswith("INFO"):
                     continue
-                print(line, end='')  # Print to stdout in real-time
+                if self.logs_stdout:
+                    print(line, end='')  # Print to stdout in real-time
                 if time_elapsed > OPENCODE_MAX_TIME:
                     process.kill()
                     print(f"OpenCode killed after {time_elapsed} seconds, due to timeout")
