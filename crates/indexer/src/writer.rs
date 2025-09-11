@@ -271,7 +271,6 @@ impl WriterService {
             }
         }
 
-
         let writing_duration = start_time.elapsed();
 
         log::info!(

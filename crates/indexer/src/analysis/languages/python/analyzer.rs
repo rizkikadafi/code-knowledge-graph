@@ -1,11 +1,10 @@
 use crate::analysis::languages::python::interfile::get_possible_symbol_locations;
 use crate::analysis::types::{
-    DefinitionImportedSymbolRelationship, DefinitionNode,
-    DefinitionRelationship, DefinitionType, FileDefinitionRelationship,
-    FileImportedSymbolRelationship, FqnType, ImportIdentifier, ImportType,
-    ImportedSymbolDefinitionRelationship, ImportedSymbolFileRelationship,
+    DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship, DefinitionType,
+    FileDefinitionRelationship, FileImportedSymbolRelationship, FqnType, ImportIdentifier,
+    ImportType, ImportedSymbolDefinitionRelationship, ImportedSymbolFileRelationship,
     ImportedSymbolImportedSymbolRelationship, ImportedSymbolLocation, ImportedSymbolNode,
-    OptimizedFileTree, SourceLocation
+    OptimizedFileTree, SourceLocation,
 };
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
