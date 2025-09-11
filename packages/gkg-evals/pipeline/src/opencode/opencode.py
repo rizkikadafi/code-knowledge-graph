@@ -218,7 +218,7 @@ class Opencode:
 
         metrics = self.metrics(session_id)
         patch = SweBenchPatch(
-            instance_id=fixture.base_commit,
+            instance_id=fixture.instance_id,
             model_patch=git_diff.stdout.decode("utf-8"),
             model_name_or_path=OPENCODE_DEFAULT_MODEL,
         )
