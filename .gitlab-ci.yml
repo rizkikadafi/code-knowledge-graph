@@ -6,10 +6,18 @@ stages:
   - prepare-release
   - build-release
   - release
-  
+
 variables:
   KUZU_VERSION: "0.11.1"
   GITLAB_XTASKS_VERSION: "1.3.0"
+  GCLOUD_PROJECT: gitlab-ci-runners-signing
+  SERVICE_ACCOUNT: gitlab-knowledge-graph-signer@gitlab-ci-runners-signing.iam.gserviceaccount.com
+  WI_POOL_PROVIDER: //iam.googleapis.com/projects/8522242139/locations/global/workloadIdentityPools/gitlab-pool-oidc-$CI_PROJECT_ID/providers/gitlab-jwt-$CI_PROJECT_ID
+
+include:
+  - project: "gitlab-com/gl-security/security-operations/infrastructure-security-public/oidc-modules"
+    ref: 3.3.0
+    file: templates/gcp_auth.yaml
 
 .install-gitlab-xtasks: &install-gitlab-xtasks |
     cargo install --git https://gitlab.com/gitlab-org/rust/gitlab-xtasks --tag v${GITLAB_XTASKS_VERSION} --force
@@ -83,7 +91,6 @@ build-bindings:
   image: rust:1.88.0-bookworm
   stage: build
   allow_failure: true
-  when: manual
   tags:
     - saas-linux-large-amd64
   script:
@@ -326,11 +333,11 @@ gkg-benchmark-analyze:
   extends: .rust-job-template
 
 start-release:
-  when: manual
   allow_failure: false
   image: node:22.17.0
   stage: prepare-release
   rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   script:
     - npm ci
@@ -357,6 +364,8 @@ cargo-update:
     paths:
       - cargo-files.tar.gz
     expire_in: 7 days
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
 
 .linux-build-template:
   image: rust:1.88.0-bookworm
@@ -378,6 +387,8 @@ cargo-update:
       - ./lib
       - ./bindings/go/include
     expire_in: 7 days
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
 
 .darwin-build-template:
   image: macos-15-xcode-16
@@ -401,6 +412,8 @@ cargo-update:
       - ./lib
       - ./bindings/go/include
     expire_in: 7 days
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
 
 build:linux-aarch64-gnu:
   extends: .linux-build-template
@@ -445,6 +458,29 @@ build:windows-x86_64:
       - ./gkg-windows-x86_64.tar.gz
     expire_in: 7 days
   timeout: 2h
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+
+build:code-sign:
+  image: ${CI_REGISTRY}/gitlab-com/gl-infra/common-ci-tasks-images/code-signer:1.0.0
+  stage: build-release
+  needs:
+    - build:windows-x86_64
+    - build:darwin-aarch64
+    - build:darwin-x86_64
+  script:
+    - ./scripts/sign-and-repackage.sh ./gkg-windows-x86_64.tar.gz windows
+    - ./scripts/sign-and-repackage.sh ./gkg-darwin-aarch64.tar.gz macos
+    - ./scripts/sign-and-repackage.sh ./gkg-darwin-x86_64.tar.gz macos
+  artifacts:
+    paths:
+      - ./gkg-windows-x86_64.tar.gz
+      - ./gkg-darwin-aarch64.tar.gz
+      - ./gkg-darwin-x86_64.tar.gz
+  timeout: 2h
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
 release:
   image: registry.gitlab.com/gitlab-org/editor-extensions/build-images/node-codesign:22.14.0
@@ -452,9 +488,7 @@ release:
   needs:
     - build:linux-aarch64-gnu
     - build:linux-x86_64-gnu
-    - build:darwin-aarch64
-    - build:darwin-x86_64
-    - build:windows-x86_64
+    - build:code-sign
     - cargo-update
   before_script:
     # Use the new Cargo.lock from cargo-update step
@@ -480,5 +514,7 @@ release:
     # Generate SHA256 checksums for all binaries
     - for file in *.tar.gz; do if [ -f "$file" ]; then sha256sum "$file" > "${file}.sha256"; fi; done
     - for file in lib/*/libindexer_c_bindings.tar.gz; do if [ -f "$file" ]; then sha256sum "$file" > "${file}.sha256"; fi; done
-    - npm run semantic-release
+#    - npm run semantic-release
   allow_failure: false
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
