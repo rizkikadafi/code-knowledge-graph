@@ -32,7 +32,6 @@ esac
 
 echo "Signing ${platform} binaries in ${tarball}..."
 
-# Create work directory
 mkdir -p work
 
 # Extract, sign, and repackage
@@ -40,7 +39,6 @@ tar -xzvf "${tarball}" -C work
 "${signer_cmd}" "work/${binary_name}"
 tar -czvf "${tarball}" -C work .
 
-# Cleanup
 rm -rf work
 
 echo "Completed signing ${tarball}"

@@ -462,22 +462,16 @@ build:windows-x86_64:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
 
 build:code-sign:
-  image: ${CI_REGISTRY}/gitlab-com/gl-infra/common-ci-tasks-images/code-signer:1.0.1
+  image: ${CI_REGISTRY}/gitlab-com/gl-infra/common-ci-tasks-images/code-signer:1.1.0
   extends: .google-oidc:auth
   stage: build-release
   needs:
     - build:windows-x86_64
-    - build:darwin-aarch64
-    - build:darwin-x86_64
   script:
     - ./scripts/sign-and-repackage.sh ./gkg-windows-x86_64.tar.gz windows
-    - ./scripts/sign-and-repackage.sh ./gkg-darwin-aarch64.tar.gz macos
-    - ./scripts/sign-and-repackage.sh ./gkg-darwin-x86_64.tar.gz macos
   artifacts:
     paths:
       - ./gkg-windows-x86_64.tar.gz
-      - ./gkg-darwin-aarch64.tar.gz
-      - ./gkg-darwin-x86_64.tar.gz
   timeout: 2h
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
@@ -489,6 +483,8 @@ release:
   needs:
     - build:linux-aarch64-gnu
     - build:linux-x86_64-gnu
+    - build:darwin-aarch64
+    - build:darwin-x86_64
     - build:code-sign
     - cargo-update
   before_script:
