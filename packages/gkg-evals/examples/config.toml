@@ -1,0 +1,17 @@
+[pipeline]
+# Pipeline execution settings
+skip_download = false  # Skip if repos directory already exists
+skip_gkg_index = false  # Skip GKG indexing step
+
+[opencode]
+tools = []
+
+[opencode.mcp]
+enabled = true
+tools = []
+
+[evals]
+framework = "multiswebench"
+
+[evals.multiswebench]
+force_build = false # Force builds all necessary images
