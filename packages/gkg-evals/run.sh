@@ -59,6 +59,7 @@ git_lfs_verify_and_pull() {
 }
 
 setup_swebench() {
+    cd "$SCRIPT_DIR"
     # Check if SWE-bench already exists in harness/
     if [ -d "harness/SWE-bench" ]; then
         echo "✓ SWE-bench already exists in harness/ - skipping clone"
@@ -72,6 +73,11 @@ setup_swebench() {
         # Checkout specific commit
         echo "Checking out commit c7c22a916c9215e709722bc5ab18df4062dc6248..."
         git checkout c7c22a916c9215e709722bc5ab18df4062dc6248
+        
+        # Remove .git directory to prevent it from being treated as a submodule
+        echo "Removing .git directory to prevent embedded repository issues..."
+        rm -rf .git
+        
         pip install -e .
         
         cd "$SCRIPT_DIR"
@@ -81,7 +87,8 @@ setup_swebench() {
 }
 
 setup_multiswebench() {
-        # Check if multi-swe-bench already exists in harness/
+    cd "$SCRIPT_DIR"
+    # Check if multi-swe-bench already exists in harness/
     if [ -d "harness/multi-swe-bench" ]; then
         echo "✓ multi-swe-bench already exists in harness/ - skipping clone"
     else
@@ -103,47 +110,22 @@ setup_multiswebench() {
     fi
 }
 
-# Function to run locally
-run_local() {
-    local config_path="$1"
-    local phase="$2"
-    local local_mode="$3"
-
-    # Convert config path to absolute path immediately before any directory changes
-    local config_abs_path=$(realpath "$config_path")
-
-    echo "Running locally..."
-    if [ "$local_mode" = "1" ]; then
-        echo "Local mode enabled"
-    fi
-
-    git_lfs_verify_and_pull
-    
-    # Check if opencode is available in PATH
+check_for_dependencies_and_setup() {
     if ! command_exists opencode; then
         echo "Error: opencode is not found in PATH."
-        echo "Please install it globally with: npm install -g opencode-ai"
+        echo "Please install it globally with: pip install opencode-ai"
         exit 1
     fi
-    
     echo "✓ opencode found in PATH"
     
-    # Check if mise is available
     if ! command_exists mise; then
-        echo "Error: mise is not found in PATH. Please install mise."
+        echo "Error: mise is not found in PATH."
+        echo "Please install it globally with: curl https://mise.run | sh"
         exit 1
     fi
-    
+
     echo "✓ mise found in PATH"
-    
-    # Check and set up Docker environment
-    check_docker_host
-    verify_docker
-    
-    # Navigate to the gkg-evals directory
-    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-    cd "$SCRIPT_DIR"
-    
+
     # Create harness directory if it doesn't exist
     mkdir -p harness
     
@@ -157,47 +139,93 @@ run_local() {
     
     # Activate mise environment for this session
     eval "$(mise activate bash)"
+    cd "$SCRIPT_DIR"
     
     # Navigate to pipeline directory and install Python dependencies
     echo "Installing Python dependencies..."
     cd pipeline
+    if [ ! -d ".venv" ]; then
+        uv venv
+    else
+        echo "✓ .venv already exists - skipping creation"
+    fi
     uv sync
+    cd "$SCRIPT_DIR"
+}
+
+run_pipeline_step() {
+    local local_mode="$1"
+    local config_abs_path="$2"
+    local phase="$3"
+    echo "Running $phase phase with config: $config_abs_path"
+    cd pipeline
+    LOCAL=$local_mode PYTHONPATH=src:../harness/SWE-bench uv run python src/main.py "$config_abs_path" "$phase"
     cd ..
+}
+
+run_full_pipeline() {
+    local local_mode="$1"
+    local config_abs_path="$2"
+
+    echo "Running full pipeline with config: $config_abs_path"
+    run_pipeline_step "$local_mode" "$config_abs_path" "download"
+    run_pipeline_step "$local_mode" "$config_abs_path" "index"
+    start_gkg_server
+    run_pipeline_step "$local_mode" "$config_abs_path" "agent"
+    stop_gkg_server
+    run_pipeline_step "$local_mode" "$config_abs_path" "evals"
+    run_pipeline_step "$local_mode" "$config_abs_path" "report"
+}
+
+
+# Function to run locally
+run_local() {
+    local config_path="$1"
+    local phase="$2"
+    local local_mode="$3"
+    local config_abs_path=$(realpath "$config_path")
+    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+    echo "Running locally..."
+    if [ "$local_mode" = "1" ]; then
+        echo "Local mode enabled"
+    fi
+
+    cd "$SCRIPT_DIR"
+
+    # In case we have remote fixtures, pull them in
+    git_lfs_verify_and_pull
+
+    # Check for mise & opencode - setup mise env, setup uv
+    check_for_dependencies_and_setup
+    
+    # Verify Docker environment is set up correctly
+    check_docker_host
+    verify_docker
+
+    cd "$SCRIPT_DIR"
     
     # Handle different phases
     case "$phase" in
         download)
-            echo "Running download phase with config: $config_abs_path"
-            cd pipeline && LOCAL=$local_mode PYTHONPATH=src:../harness/SWE-bench uv run python src/main.py "$config_abs_path" download && cd ..
+            run_pipeline_step "$local_mode" "$config_abs_path" $phase
             ;;
         index)
-            echo "Running index phase with config: $config_abs_path"
-            cd pipeline && LOCAL=$local_mode PYTHONPATH=src:../harness/SWE-bench uv run python src/main.py "$config_abs_path" index && cd ..
+            run_pipeline_step "$local_mode" "$config_abs_path" $phase
             ;;
         agent)
             start_gkg_server
-            echo "Running agent phase with config: $config_abs_path"
-            cd pipeline && LOCAL=$local_mode PYTHONPATH=src:../harness/SWE-bench uv run python src/main.py "$config_abs_path" agent && cd ..
+            run_pipeline_step "$local_mode" "$config_abs_path" $phase
             stop_gkg_server
             ;;
         evals)
-            echo "Running evals phase with config: $config_abs_path"
-            cd pipeline && LOCAL=$local_mode PYTHONPATH=src:../harness/SWE-bench uv run python src/main.py "$config_abs_path" evals && cd ..
+            run_pipeline_step "$local_mode" "$config_abs_path" $phase
             ;;
         report)
-            echo "Running report phase with config: $config_abs_path"
-            cd pipeline && LOCAL=$local_mode PYTHONPATH=src:../harness/SWE-bench uv run python src/main.py "$config_abs_path" report && cd ..
+            run_pipeline_step "$local_mode" "$config_abs_path" $phase
             ;;
         all)
-            echo "Running full pipeline with config: $config_abs_path"
-            # Run download and indexing phases
-            cd pipeline && LOCAL=$local_mode PYTHONPATH=src:../harness/SWE-bench uv run python src/main.py "$config_abs_path" download && cd ..
-            cd pipeline && LOCAL=$local_mode PYTHONPATH=src:../harness/SWE-bench uv run python src/main.py "$config_abs_path" index && cd ..
-            start_gkg_server
-            cd pipeline && LOCAL=$local_mode PYTHONPATH=src:../harness/SWE-bench uv run python src/main.py "$config_abs_path" agent && cd ..
-            stop_gkg_server
-            cd pipeline && LOCAL=$local_mode PYTHONPATH=src:../harness/SWE-bench uv run python src/main.py "$config_abs_path" evals && cd ..
-            cd pipeline && LOCAL=$local_mode PYTHONPATH=src:../harness/SWE-bench uv run python src/main.py "$config_abs_path" report && cd ..
+            run_full_pipeline "$local_mode" "$config_abs_path"
             ;;
     esac
     
@@ -279,7 +307,7 @@ while [[ $# -gt 0 ]]; do
         --help|-h)
             echo "Usage: $0 <config.toml> [phase] [--local]"
             echo "  config.toml       Path to TOML configuration file"
-            echo "  phase             Optional phase: download, index, evals, all (default: all)"
+            echo "  phase             Optional phase: download, index, agent, evals, report, all (default: all)"
             echo "  --local           Run in local mode"
             echo "  --help, -h        Show this help message"
             exit 0
