@@ -30,13 +30,15 @@ case "$platform" in
 	;;
 esac
 
-echo "Signing ${platform} binaries in ${tarball}..."
-
 mkdir -p work
 
 # Extract, sign, and repackage
+echo "Extracting ${tarball}..."
 tar -xzvf "${tarball}" -C work
 "${signer_cmd}" "work/${binary_name}"
+rm -f work/${binary_name}.unsigned
+
+echo "Repackaging ${tarball}..."
 tar -czvf "${tarball}" -C work .
 
 rm -rf work
