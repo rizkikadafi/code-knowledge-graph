@@ -5,10 +5,10 @@ from pathlib import Path
 
 from download import main as download_main
 from gkg import index_worktrees
-from evals import run_evals
+from evals import run_evals_multiswebench, run_evals_swebench
 from agent import run_agent
 
-from constants import FIXTURES_METADATA_PATH, BASE_DIR
+from constants import FIXTURES_METADATA_PATH, BASE_DIR_MULTISWEBENCH, BASE_DIR_SWEBENCH
 
 
 class PythonPipelineCoordinator:
@@ -28,7 +28,7 @@ class PythonPipelineCoordinator:
     
     def check_repos_cache(self) -> bool:
         """Check if repos directory already exists (cached)"""
-        if BASE_DIR.exists() and FIXTURES_METADATA_PATH.exists():
+        if BASE_DIR_SWEBENCH.exists() and FIXTURES_METADATA_PATH.exists():
             print("✓ repos/ directory already exists - skipping download phase (using cache)")
             print("Repositories are available in ./repos/ directory")
             print("Fixture metadata available in ./fixtures_metadata.json")
@@ -37,7 +37,7 @@ class PythonPipelineCoordinator:
     
     def run_download_phase(self):
         """Run the download phase"""
-        if not self.config["pipeline"]["skip_download"] and not self.check_repos_cache():
+        if not self.config["pipeline"]["skip_download"] or not self.check_repos_cache():
             print("Running download phase...")
             download_main()
             print("✓ Download phase completed successfully!")
@@ -56,7 +56,7 @@ class PythonPipelineCoordinator:
     def run_evals_phase(self):
         """Run the evaluation phase"""
         print("Running evals phase...")
-        run_evals(self.config)
+        run_evals_swebench(self.config)
         print("Evals completed successfully!")
 
     def run_agent_phase(self):

@@ -1,66 +1,57 @@
 import subprocess
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import os
 import json
-
-from constants import BASE_DIR, FIXTURES_METADATA_PATH, FIXTURES_DIR_PATH
-from harness.multiswebench import MultiSweBenchFixtureMetadata, get_fixtures_metadata
+from constants import BASE_DIR_MULTISWEBENCH, BASE_DIR_SWEBENCH, FIXTURES_METADATA_PATH, FIXTURES_DIR_PATH
+from harness.multi_swe_bench import MultiSweBenchFixtureMetadata, get_fixtures_metadata
+from harness.swe_bench import SweBenchFixtureMetadata, get_swebench_lite_dataset
 
 def clone_fixtures():
     FIXTURES_DIR_PATH.mkdir(parents=True, exist_ok=True)
 
 
-def clone_repository(repo_key: str, base_path: Path = BASE_DIR) -> tuple[bool, Path]:
-    org, repo = repo_key.split("/")
-    repo_path = base_path / org / repo
+def clone_repository(fixture: MultiSweBenchFixtureMetadata | SweBenchFixtureMetadata) -> tuple[bool, Path]:
+    repo_url = f"https://github.com/{fixture.org}/{fixture.repo}.git"
 
-    if repo_path.exists():
-        print(f"Repository already exists: {repo_key}")
-        return True, repo_path
-
-    print(f"Cloning repository: {repo_key}")
-    repo_url = f"https://github.com/{repo_key}.git"
+    ## check if repo_path has git files
+    if fixture.repo_path.exists() and (fixture.repo_path / ".git").exists():
+        print(f"Repository with git files already exists: {fixture.org}/{fixture.repo}")
+        return True, fixture.repo_path
 
     try:
-        # Create parent directory
-        repo_path.parent.mkdir(parents=True, exist_ok=True)
-
-        # Clone the repository
+        print(f"Cloning repository: {fixture.org}/{fixture.repo} to {fixture.repo_path}")
         subprocess.run(
-            ["git", "clone", repo_url, str(repo_path)],
+            ["git", "clone", repo_url, str(fixture.repo_path)],
             check=True,
             capture_output=True,
             text=True,
         )
-        return True, repo_path
+        return True, fixture.repo_path
     except subprocess.CalledProcessError as e:
-        print(f"Failed to clone {repo_key}: {e.stderr}")
+        print(f"Failed to clone {fixture.org}/{fixture.repo}: {e.stderr}")
         return False, None
     except Exception as e:
-        print(f"Error cloning {repo_key}: {str(e)}")
+        print(f"Error cloning {fixture.org}/{fixture.repo}: {str(e)}")
         return False, None
 
 
-def create_worktree(fixture: MultiSweBenchFixtureMetadata) -> tuple[bool, Path]:
-    org, repo = fixture.org, fixture.repo
-    repo_path = BASE_DIR / org / repo
+def create_worktree(fixture: MultiSweBenchFixtureMetadata | SweBenchFixtureMetadata) -> tuple[bool, Path]:
+    repo_path = fixture.repo_path
     repo_key = f"{fixture.org}/{fixture.repo}"
 
     # Create a unique worktree name
-    worktree_name = f"{fixture.ref}_{fixture.sha[:8]}"
+    # MultiSweBench key: fixture.ref_fixture.sha[:8]
+    worktree_name = f"{fixture.instance_id}_{fixture.base_commit[:8]}"
     worktree_path = repo_path / "worktrees" / worktree_name
 
-    if worktree_path.exists():
-        print(f"Worktree already exists: {repo_key}/{worktree_name}")
+    if worktree_path.exists() and (worktree_path / ".git").exists():
+        print(f"Worktree already exists with git files: {repo_key}/{worktree_name}")
         return True, worktree_path
 
-    print(f"Creating worktree: {repo_key}/{worktree_name}")
-
     try:
-        # Create worktree directory parent
+        print(f"Creating worktree: {repo_key}/{worktree_name}")
         worktree_path.parent.mkdir(parents=True, exist_ok=True)
-
-        # Use absolute paths to avoid any relative path issues
         abs_repo_path = str(repo_path.resolve())
         abs_worktree_path = str(worktree_path.resolve())
 
@@ -73,94 +64,79 @@ def create_worktree(fixture: MultiSweBenchFixtureMetadata) -> tuple[bool, Path]:
                 "worktree",
                 "add",
                 abs_worktree_path,
-                fixture.sha,
+                fixture.base_commit, # .sha for MultiSweBench
             ],
             capture_output=True,
             text=True,
         )
 
         if result.returncode != 0:
-            # If direct SHA doesn't work, try fetching it first
-            print(f"Fetching specific commit for {worktree_name}")
-            subprocess.run(
-                ["git", "-C", abs_repo_path, "fetch", "origin", fixture.sha],
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-
-            # Try creating worktree again
-            subprocess.run(
-                [
-                    "git",
-                    "-C",
-                    abs_repo_path,
-                    "worktree",
-                    "add",
-                    abs_worktree_path,
-                    fixture.sha,
-                ],
-                check=True,
-                capture_output=True,
-                text=True,
-            )
+            print(f"Failed to create worktree: {repo_key}/{worktree_name}")
+            return False, None
 
         print(f"Successfully created worktree: {repo_key}/{worktree_name}")
         return True, worktree_path
-
     except subprocess.CalledProcessError as e:
-        print(f"Failed to create worktree {repo_key}/{worktree_name}: {e.stderr}")
+        import traceback
+        traceback.print_exc()
+        print(f"Failed to create worktree with error: {repo_key}/{worktree_name}: {e.stderr}")
         return False, None
     except Exception as e:
+        import traceback
+        traceback.print_exc()
         print(f"Error processing {repo_key}/{worktree_name}: {str(e)}")
         return False, None
 
 
-def checkout_repositories(
-    file_to_fixtures: dict[str, list[MultiSweBenchFixtureMetadata]],
-) -> list[MultiSweBenchFixtureMetadata]:
-    """
-    Check out repositories using git worktrees with parallel processing.
+def rollback_worktree(fixture: SweBenchFixtureMetadata):
+    subprocess.run(["git", "restore", "."], cwd=fixture.worktree_path)
+    subprocess.run(["git", "clean", "-fd"], cwd=fixture.worktree_path)
 
-    Args:
-        fixtures_metadata: Dictionary with fixture names as keys and lists of FixtureMetadata as values
-        max_workers: Maximum number of threads for parallel processing
-    """
-    BASE_DIR.mkdir(parents=True, exist_ok=True)
+# def checkout_repositories(
+#     file_to_fixtures: dict[str, list[MultiSweBenchFixtureMetadata]],
+# ) -> list[MultiSweBenchFixtureMetadata]:
+#     """
+#     Check out repositories using git worktrees with parallel processing.
 
-    # Collect and clone all unique repositories
-    all_repos = set()
-    for fixtures in file_to_fixtures.values():
-        for fixture in fixtures:
-            all_repos.add(f"{fixture.org}/{fixture.repo}")
-    futures = {}
-    with ThreadPoolExecutor(max_workers=4) as executor:
-        for repo_key in all_repos:
-            futures[executor.submit(clone_repository, repo_key)] = repo_key
-        for future in as_completed(futures):
-            repo_key = futures[future]
-            success, repo_path = future.result()
-            if success:
-                print(f"Cloned repository: {repo_path}")
-            else:
-                print(f"Failed to clone repository: {repo_key}")
+#     Args:
+#         fixtures_metadata: Dictionary with fixture names as keys and lists of FixtureMetadata as values
+#         max_workers: Maximum number of threads for parallel processing
+#     """
+#     BASE_DIR.mkdir(parents=True, exist_ok=True)
 
-    all_fixtures = [
-        fixture for fixtures in file_to_fixtures.values() for fixture in fixtures
-    ]
-    for fixture in all_fixtures:
-        success, worktree_path = create_worktree(fixture)
-        if success:
-            print(f"Created worktree: {worktree_path}")
-            fixture.add_worktree_path(worktree_path)
-            repo_path = worktree_path.parent.parent
-            fixture.add_repo_path(repo_path)
-        else:
-            print(
-                f"Failed to create worktree: {fixture.org}/{fixture.repo}/{fixture.sha[:8]}"
-            )
+#     # Collect and clone all unique repositories
+#     all_repos = set()
+#     for fixtures in file_to_fixtures.values():
+#         for fixture in fixtures:
+#             all_repos.add(f"{fixture.org}/{fixture.repo}")
+#     futures = {}
+#     with ThreadPoolExecutor(max_workers=4) as executor:
+#         for repo_key in all_repos:
+#             futures[executor.submit(clone_repository, repo_key)] = repo_key
+#         for future in as_completed(futures):
+#             repo_key = futures[future]
+#             success, repo_path = future.result()
+#             if success:
+#                 print(f"Cloned repository: {repo_path}")
+#             else:
+#                 print(f"Failed to clone repository: {repo_key}")
 
-    return all_fixtures
+#     all_fixtures = [
+#         fixture for fixtures in file_to_fixtures.values() for fixture in fixtures
+#     ]
+#     for fixture in all_fixtures:
+#         success, worktree_path = create_worktree(fixture)
+#         if success:
+#             print(f"Created worktree: {worktree_path}")
+#             fixture.add_worktree_path(worktree_path)
+#             repo_path = worktree_path.parent.parent
+#             fixture.add_repo_path(repo_path)
+#         else:
+#             print(
+#                 f"Failed to create worktree: {fixture.org}/{fixture.repo}/{fixture.sha[:8]}"
+#             )
+
+#     return all_fixtures
 
 
 def remove_worktrees(fixtures: list[MultiSweBenchFixtureMetadata]):
@@ -172,7 +148,7 @@ def remove_worktrees(fixtures: list[MultiSweBenchFixtureMetadata]):
     """
     for fixture in fixtures:
         if not fixture.worktree_path or not fixture.repo_path:
-            print(f"Skipping {fixture.org}/{fixture.repo}: missing path information")
+            print(f"Skipping worktree removal for {fixture.org}/{fixture.repo}")
             continue
             
         if not fixture.worktree_path.exists():
@@ -224,13 +200,53 @@ def remove_worktrees(fixtures: list[MultiSweBenchFixtureMetadata]):
     print("Worktree removal completed")
 
 
+def run_threaded(func, items: list, max_workers: int = 10):
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        futures = {executor.submit(func, item): item for item in items}
+        for future in as_completed(futures):
+            item = futures[future]
+            future.result()
+
 def main():
-    # Get fixtures metadata
-    fixtures_metadata = get_fixtures_metadata()
+    ### SWEBENCH ###
+    ds = get_swebench_lite_dataset()
 
-    # Check out repositories using git worktrees
-    fixtures = checkout_repositories(fixtures_metadata)
+    ## TODO: This is how we should do it from now on too. Simple interface where we're getting the org/repo + sha's, so we can support many evals variants at once
 
-    # Dump to file
+    ## Setup fixtures
+    fixtures = []
+    for item in ds:
+        item = dict(item)
+        org, repo = item["repo"].split("/")
+        item["repo"] = repo
+        item["org"] = org
+        metadata = SweBenchFixtureMetadata.from_dict(item)
+        repo_path = BASE_DIR_SWEBENCH / org / repo
+        metadata.add_repo_path(repo_path)
+        if not repo_path.exists():
+            os.makedirs(repo_path, exist_ok=True)
+        fixtures.append(metadata)
+
+    seen_repos = set()
+    unique_fixtures = []
+    for f in fixtures:
+        if f"{f.org}/{f.repo}" not in seen_repos:
+            seen_repos.add(f"{f.org}/{f.repo}")
+            unique_fixtures.append(f)
+
+    run_threaded(clone_repository, unique_fixtures)
+    run_threaded(create_worktree, fixtures)
+
     with open(FIXTURES_METADATA_PATH, "w") as f:
         json.dump([fx.to_dict() for fx in fixtures], f, indent=4)
+
+    ### MULTISWEBENCH ###
+    # # Get fixtures metadata
+    # fixtures_metadata = get_fixtures_metadata()
+
+    # # Check out repositories using git worktrees
+    # fixtures = checkout_repositories(fixtures_metadata)
+
+    # # Dump to file
+    # with open(FIXTURES_METADATA_PATH, "w") as f:
+    #     json.dump([fx.to_dict() for fx in fixtures], f, indent=4)

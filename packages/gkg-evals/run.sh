@@ -58,6 +58,51 @@ git_lfs_verify_and_pull() {
     git lfs pull
 }
 
+setup_swebench() {
+    # Check if SWE-bench already exists in harness/
+    if [ -d "harness/SWE-bench" ]; then
+        echo "✓ SWE-bench already exists in harness/ - skipping clone"
+    else
+        echo "Cloning SWE-bench repository..."
+        mkdir -p harness
+        cd harness
+        git clone https://github.com/princeton-nlp/SWE-bench.git
+        cd SWE-bench
+        
+        # Checkout specific commit
+        echo "Checking out commit c7c22a916c9215e709722bc5ab18df4062dc6248..."
+        git checkout c7c22a916c9215e709722bc5ab18df4062dc6248
+        pip install -e .
+        
+        cd "$SCRIPT_DIR"
+        echo "✓ SWE-bench setup completed successfully!"
+        echo "Note: SWE-bench dependencies are managed through uv/pyproject.toml"
+    fi
+}
+
+setup_multiswebench() {
+        # Check if multi-swe-bench already exists in harness/
+    if [ -d "harness/multi-swe-bench" ]; then
+        echo "✓ multi-swe-bench already exists in harness/ - skipping clone"
+    else
+        echo "Cloning multi-swe-bench repository..."
+        mkdir -p harness
+        cd harness
+        git clone https://github.com/multi-swe-bench/multi-swe-bench.git
+        cd multi-swe-bench
+        
+        # Checkout specific commit
+        echo "Checking out commit a3051748c123c19a775c8d2a64c4c954d02000a5..."
+        git checkout a3051748c123c19a775c8d2a64c4c954d02000a5
+        
+        echo "Installing multi-swe-bench..."
+        make install
+        
+        cd "$SCRIPT_DIR"
+        echo "✓ multi-swe-bench setup completed successfully!"
+    fi
+}
+
 # Function to run locally
 run_local() {
     local config_path="$1"
@@ -102,26 +147,8 @@ run_local() {
     # Create harness directory if it doesn't exist
     mkdir -p harness
     
-    # Check if multi-swe-bench already exists in harness/
-    if [ -d "harness/multi-swe-bench" ]; then
-        echo "✓ multi-swe-bench already exists in harness/ - skipping clone"
-    else
-        echo "Cloning multi-swe-bench repository..."
-        mkdir -p harness
-        cd harness
-        git clone https://github.com/multi-swe-bench/multi-swe-bench.git
-        cd multi-swe-bench
-        
-        # Checkout specific commit
-        echo "Checking out commit a3051748c123c19a775c8d2a64c4c954d02000a5..."
-        git checkout a3051748c123c19a775c8d2a64c4c954d02000a5
-        
-        echo "Installing multi-swe-bench..."
-        make install
-        
-        cd "$SCRIPT_DIR"
-        echo "✓ multi-swe-bench setup completed successfully!"
-    fi
+    setup_swebench
+    # setup_multiswebench
     
     # Trust and install mise tools
     echo "Setting up mise environment..."
@@ -141,31 +168,31 @@ run_local() {
     case "$phase" in
         download)
             echo "Running download phase with config: $config_abs_path"
-            cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" download && cd ..
+            cd pipeline && LOCAL=$local_mode PYTHONPATH=src:../harness/SWE-bench uv run python src/main.py "$config_abs_path" download && cd ..
             ;;
         index)
             echo "Running index phase with config: $config_abs_path"
-            cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" index && cd ..
+            cd pipeline && LOCAL=$local_mode PYTHONPATH=src:../harness/SWE-bench uv run python src/main.py "$config_abs_path" index && cd ..
             ;;
         agent)
             start_gkg_server
             echo "Running agent phase with config: $config_abs_path"
-            cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" agent && cd ..
+            cd pipeline && LOCAL=$local_mode PYTHONPATH=src:../harness/SWE-bench uv run python src/main.py "$config_abs_path" agent && cd ..
             stop_gkg_server
             ;;
         evals)
             echo "Running evals phase with config: $config_abs_path"
-            cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" evals && cd ..
+            cd pipeline && LOCAL=$local_mode PYTHONPATH=src:../harness/SWE-bench uv run python src/main.py "$config_abs_path" evals && cd ..
             ;;
         all)
             echo "Running full pipeline with config: $config_abs_path"
             # Run download and indexing phases
-            cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" download && cd ..
-            cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" index && cd ..
+            cd pipeline && LOCAL=$local_mode PYTHONPATH=src:../harness/SWE-bench uv run python src/main.py "$config_abs_path" download && cd ..
+            cd pipeline && LOCAL=$local_mode PYTHONPATH=src:../harness/SWE-bench uv run python src/main.py "$config_abs_path" index && cd ..
             start_gkg_server
-            cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" agent && cd ..
+            cd pipeline && LOCAL=$local_mode PYTHONPATH=src:../harness/SWE-bench uv run python src/main.py "$config_abs_path" agent && cd ..
             stop_gkg_server
-            cd pipeline && LOCAL=$local_mode PYTHONPATH=src uv run python src/main.py "$config_abs_path" evals && cd ..
+            cd pipeline && LOCAL=$local_mode PYTHONPATH=src:../harness/SWE-bench uv run python src/main.py "$config_abs_path" evals && cd ..
             ;;
     esac
     

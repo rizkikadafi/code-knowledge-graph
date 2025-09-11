@@ -19,4 +19,13 @@ dependencies = [
     "toml>=0.10.2",
     "tqdm>=4.67.1",
     "unidiff>=0.7.5",
+    # SWE-bench dependencies
+    "beautifulsoup4",
+    "chardet",
+    "ghapi",
+    "modal",
+    "pre-commit",
+    "requests",
+    "rich",
+    "tenacity",
 ]

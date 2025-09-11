@@ -50,3 +50,4 @@ packages/gkg-evals/harness/
 packages/gkg-evals/data/multiswebench_config.json
 packages/gkg-evals/data/multiswebench_output/
 packages/gkg-evals/data/evals_workdir/
+packages/gkg-evals/data/fixtures

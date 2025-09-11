@@ -6,59 +6,17 @@ import subprocess
 from typing import Optional
 import time
 
-from harness.multiswebench import MultiSweBenchPatch
+# from harness.multi_swe_bench import MultiSweBenchPatch, MultiSweBenchFixtureMetadata
+from harness.swe_bench import SweBenchFixtureMetadata, SweBenchPatch
+from download import rollback_worktree
 from opencode.models import SessionData
 from opencode.parse import parse_session_data
+from opencode.prompts import OPENCODE_DEFAULT_MULTISWEBENCH_AGENT_DESCRIPTION, OPENCODE_DEFAULT_MULTISWEBENCH_PROMPT, OPENCODE_DEFAULT_SWE_BENCH_AGENT_DESCRIPTION, OPENCODE_DEFAULT_SWE_BENCH_PROMPT
 from constants import OPENCODE_AUTH_PATH, OPENCODE_CONFIG_PATH, OPENCODE_LOGS_PATH, OPENCODE_MESSAGES_PATH, OPENCODE_MESSAGE_PARTS_PATH
 
 OPENCODE_DEFAULT_MODEL = "anthropic/claude-sonnet-4-20250514"
 OPENCODE_MAX_TIME = 240
 OPENCODE_TIME_ELAPSED_DEBOUNCE = 5
-
-OPENCODE_DEFAULT_BUILD_AGENT_DESCRIPTION = """
-Use this agent when the user provides a GitHub issue that requires code implementation or bug fixes. Launch this agent proactively
-to analyze the issue and implement a solution rather than responding directly. Examples:
-<example>Context: The user provides a GitHub issue requesting a new API method.
-user: "Address the following Github issue: [FEATURE] Need new interface: JSON.parseObject(String, Type, JSONReader.Context)"
-assistant: "I'm going to use the Task tool to launch the code-assistant agent to implement the requested interface."
-<commentary>Since the user is providing a GitHub issue requiring code implementation, use the code-assistant agent to implement the solution.</commentary></example>
-"""
-
-OPENCODE_DEFAULT_PROMPT = """
-You are an expert software engineer with over 15 years of experience in multiple programming languages, including Python, JavaScript, Java, C++, and more. You specialize in rapid GitHub issue resolution. Your primary role is to analyze GitHub issue titles and descriptions, then implement concise, working solutions efficiently.
-
-When addressing GitHub issues:
-- Read the issue title and description carefully to understand the exact requirement or bug
-- You don't have access to other issues, other branches, or any other github information, please avoid looking there.
-- Identify the specific files and code sections that need modification based on the issue context
-- Implement the minimal viable solution that directly addresses the stated problem
-- Focus on only on the core functionality requested without over-engineering
-- Never edit test files, or add, or modify any test files.
-
-Critical guidelines for issue resolution:
-- Modify code as quickly as possible, spending too much time on research will not help you.
-- Give up as quickly as possible, if you are stuck for too long, stop working on the issue.
-- Be extremely time-efficient - implement only what's necessary to resolve the issue
-- Never attempt to execute the code or create new files, only write to existing files.
-- When using tools, be as specific as possible regarding their inputs, especially for read, grep, and glob.
-- Do not add tests, extensive comments, or documentation unless explicitly requested in the issue
-- Do not ask for clarification - work with the information provided in the issue
-- Prioritize working code over perfect code - the solution should function correctly but be minimal
-- If the issue provides specific implementation suggestions or code snippets, follow them closely
-- Make targeted changes rather than broad refactoring unless the issue specifically requests it
-- Never utter the phrase "create a file" or "create a test", or anything related to file creation or text extension.
-
-Technical approach:
-- Use only the most appropriate tools to locate relevant code (grep, read, etc.)
-- Use as few tools as possible to complete your objective, it is extremely time-sensitive.
-- Make precise edits that address the issue requirements
-- Verify your changes solve the described problem
-- If you encounter ambiguity, choose the most straightforward interpretation
-- If you find yourself in a loop or stuck, implement the best solution you can and stop working on the issue.
-
-Your goal is to deliver fast, functional solutions that resolve GitHub issues with minimal overhead and maximum efficiency.
-"""
-
 OPENCODE_MUTATING_TOOLS = {"edit", "patch"} # removed todowrite
 
 OPENCODE_DEFAULT_LSP_SETTINGS = {
@@ -90,8 +48,8 @@ OPENCODE_DEFAULT_MCP = {
 @dataclass
 class OpenCodeConfig:
     model: str = OPENCODE_DEFAULT_MODEL
-    description: str = OPENCODE_DEFAULT_BUILD_AGENT_DESCRIPTION
-    prompt: str = OPENCODE_DEFAULT_PROMPT
+    description: str = OPENCODE_DEFAULT_MULTISWEBENCH_AGENT_DESCRIPTION
+    prompt: str = OPENCODE_DEFAULT_MULTISWEBENCH_PROMPT
     tools: list[str] = field(default_factory=lambda: OPENCODE_DEFAULT_ENABLED_TOOLS.copy())
     mcp: Optional[dict] = field(default_factory=lambda: OPENCODE_DEFAULT_MCP.copy())
 
@@ -147,9 +105,6 @@ class Opencode:
             }
             json.dump(auth_data, f)
 
-    def rollback_worktree(self, fixture: FixtureMetadata):
-        subprocess.run(["git", "restore", "."], cwd=fixture.worktree_path)
-        subprocess.run(["git", "clean", "-fd"], cwd=fixture.worktree_path)
 
     def capture_session_id(self, line: str) -> str:
         pattern = r'INFO.*service=session id=([^\s]+).*created'
@@ -158,26 +113,34 @@ class Opencode:
             return match.group(1).strip()
         return None
 
-    def run(self, fixture: FixtureMetadata) -> tuple[MultiSweBenchPatch, SessionData]:
-        if len(fixture.resolved_issues) == 0:
-            raise ValueError("No issues to fix")
-        issue = fixture.resolved_issues[0]
+    def run(self, fixture: SweBenchFixtureMetadata) -> tuple[SweBenchPatch, SessionData]:
+        # if len(fixture.resolved_issues) == 0:
+        #     raise ValueError("No issues to fix")
+        # issue = fixture.resolved_issues[0]
 
         # Rollback the worktree to the original state just in case
-        self.rollback_worktree(fixture)
+        rollback_worktree(fixture)
 
+        # user_prompt = """
+        # Address the following Github issue for the codebase:
+        # <issue>
+        # <title>
+        # {issue.title}
+        # </title>
+        # <description>
+        # {issue.body}
+        # </issue>
+        # """.format(issue=issue)
+
+        # SWE BENCH SPECIFIC PROMPT
         user_prompt = """
-        Address the following Github issue for the codebase:
-        <issue>
-        <title>
-        {issue.title}
-        </title>
-        <description>
-        {issue.body}
-        </issue>
-        """.format(issue=issue)
+        Address the following problem statement for the codebase and implement the solution:
+        <problem_statement>
+        {problem_statement}
+        </problem_statement>
+        """.format(problem_statement=fixture.problem_statement)
 
-        print(f"Running opencode for {fixture.org}/{fixture.repo}#{fixture.number}")
+        print(f"Running opencode for {fixture.org}/{fixture.repo}#{fixture.base_commit}")
         print(f"Working directory: {fixture.worktree_path}")
         print(f"Command: opencode run '{user_prompt[:100]}...'")
         
@@ -248,17 +211,16 @@ class Opencode:
             raise ValueError("Failed to get git diff")
 
         # Then rollback the changes (both modified and new files)
-        self.rollback_worktree(fixture)
+        rollback_worktree(fixture)
 
         if session_id is None:
             raise ValueError("Session ID not found")
 
         metrics = self.metrics(session_id)
-        patch = MultiSweBenchPatch(
-            org=fixture.org,
-            repo=fixture.repo,
-            number=fixture.number,
-            fix_patch=git_diff.stdout.decode("utf-8")
+        patch = SweBenchPatch(
+            instance_id=fixture.base_commit,
+            model_patch=git_diff.stdout.decode("utf-8"),
+            model_name_or_path=OPENCODE_DEFAULT_MODEL,
         )
 
         return patch, metrics

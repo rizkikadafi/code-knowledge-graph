@@ -1,11 +1,12 @@
 import json
 
 from constants import PATCHES_PATH, FIXTURES_DIR_PATH, FIXTURES_METADATA_PATH
-from harness.multiswebench import MultiSweBenchConfig, run_multiswebench
+# from harness.multiswebench import MultiSweBenchConfig, run_multiswebench
 from download import remove_worktrees
-from harness.multiswebench import MultiSweBenchFixtureMetadata
+from harness.swe_bench import SweBenchFixtureMetadata, SweBenchConfig, run_swebench, SweBenchPatch
+from harness.multi_swe_bench import MultiSweBenchFixtureMetadata, MultiSweBenchConfig, run_multiswebench
 
-def run_evals(toml_config: dict):
+def run_evals_multiswebench(toml_config: dict):
     try:
         # load fixtures metadata + remove worktrees
         with open(FIXTURES_METADATA_PATH, "r") as f:
@@ -31,4 +32,31 @@ def run_evals(toml_config: dict):
         ))
         print("Evals completed successfully!")
     except Exception as e:
+        import traceback
+        traceback.print_exc()
+        print(e)
+
+
+def run_evals_swebench(toml_config: dict):
+    try:
+        with open(FIXTURES_METADATA_PATH, "r") as f:
+            fixtures_md = json.load(f)
+        fixtures = [SweBenchFixtureMetadata.from_dict(fixtures_md) for fixtures_md in fixtures_md]
+        remove_worktrees(fixtures)
+
+        predictions_path = PATCHES_PATH.absolute().resolve().__str__()
+        print(f"predictions_path: {predictions_path}")
+        with open(predictions_path, "r") as f:
+            patches = f.readlines()
+            for patch in patches:
+                print(patch)
+
+        swebench_config = SweBenchConfig(
+            predictions_path=predictions_path,
+        )
+        # _toml_swebench_config = toml_config.get("swebench", {})
+        run_swebench(swebench_config)
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
         print(e)

@@ -1,40 +1,40 @@
 import json
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from constants import FIXTURES_METADATA_PATH, PATCHES_PATH, METRICS_PATH
-from harness.multiswebench import MultiSweBenchFixtureMetadata
+# from harness.multiswebench import MultiSweBenchFixtureMetadata, MultiSweBenchPatch
 from opencode.models import OpencodeRunSessionData
 from opencode.opencode import Opencode
-from harness.multiswebench import MultiSweBenchPatch
+from harness.swe_bench import SweBenchPatch, SweBenchFixtureMetadata
 from download import create_worktree
 from random import shuffle
 
-BATCH_SIZE = 15
+BATCH_SIZE = 1
 LOGS_STDOUT = BATCH_SIZE == 1
 
-def process_fixture(opencode: Opencode, fixture: MultiSweBenchFixtureMetadata, index: int) -> tuple[MultiSweBenchPatch, OpencodeRunSessionData, Exception]:
+def process_fixture(opencode: Opencode, fixture: SweBenchFixtureMetadata, index: int) -> tuple[SweBenchPatch, OpencodeRunSessionData, Exception]:
     """Process a single fixture and return the results."""
     try:
-        print(f"Processing fixture {index + 1}: {fixture.org}/{fixture.repo}#{fixture.number}")
+        print(f"Processing fixture {index + 1}: {fixture.org}/{fixture.repo}#{fixture.base_commit}")
         patch, session_data = opencode.run(fixture)
-        print(f"Completed fixture {index + 1}: {fixture.org}/{fixture.repo}#{fixture.number}")
+        print(f"Completed fixture {index + 1}: {fixture.org}/{fixture.repo}#{fixture.base_commit}")
         return patch, session_data, None
     except Exception as e:
-        print(f"Error processing fixture {index + 1} ({fixture.org}/{fixture.repo}#{fixture.number}): {e}")
+        print(f"Error processing fixture {index + 1} ({fixture.org}/{fixture.repo}#{fixture.base_commit}): {e}")
         return None, None, e
 
 def run_agent():
     try:
         opencode = Opencode(logs_stdout=LOGS_STDOUT)
         
-        patches: list[MultiSweBenchPatch] = []
+        patches: list[SweBenchPatch] = []
         session_data: list[OpencodeRunSessionData] = []
         
         with open(FIXTURES_METADATA_PATH, "r") as f:
             fixtures_metadata = json.load(f)
         
-        fixtures = [MultiSweBenchFixtureMetadata.from_dict(fixture) for fixture in fixtures_metadata]
+        fixtures = [SweBenchFixtureMetadata.from_dict(fixture) for fixture in fixtures_metadata]
         total_fixtures = len(fixtures)
-        fixtures = [f for f in fixtures if f.org != "alibaba"]
+        # fixtures = [f for f in fixtures if f.org != "alibaba"]
         shuffle(fixtures)
         print(f"Total fixtures to process: {total_fixtures}")
 
@@ -63,7 +63,7 @@ def run_agent():
                     patch, _session_data, error = future.result()
                     
                     if error is None and patch is not None:
-                        print(f"Successfully completed patch for {fixture.org}/{fixture.repo}#{fixture.number}")
+                        print(f"Successfully completed patch for {fixture.org}/{fixture.repo}#{fixture.base_commit}")
                         patches.append(patch)
                         session_data.append(_session_data)
                     else:
@@ -78,9 +78,9 @@ def run_agent():
            for patch in patches:
                f.write(json.dumps(patch.to_dict()) + "\n")
 
-        with open(METRICS_PATH, "w") as f:
-            for session in session_data:
-                f.write(json.dumps(dict(session)) + "\n")
+        # with open(METRICS_PATH, "w") as f:
+        #     for session in session_data:
+        #         f.write(json.dumps(dict(session)) + "\n")
 
         print("Agent ran successfully!")
 
