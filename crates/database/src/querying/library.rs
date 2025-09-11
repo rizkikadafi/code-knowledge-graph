@@ -970,32 +970,4 @@ impl QueryLibrary {
             ]),
         }
     }
-
-    pub fn get_definitions_by_name_query() -> Query {
-        Query {
-            query: r#"
-                MATCH (d:DefinitionNode)
-                WHERE toLower(d.name) CONTAINS toLower($name) AND d.primary_file_path = $file_path
-                RETURN d.id as id
-            "#
-            .to_string(),
-            parameters: HashMap::from([
-                (
-                    "name",
-                    QueryParameter {
-                        name: "name",
-                        definition: QueryParameterDefinition::String(None),
-                    },
-                ),
-                (
-                    "file_path",
-                    QueryParameter {
-                        name: "file_path",
-                        definition: QueryParameterDefinition::String(None),
-                    },
-                ),
-            ]),
-            result: HashMap::from([("id", INT_MAPPER)]),
-        }
-    }
 }
