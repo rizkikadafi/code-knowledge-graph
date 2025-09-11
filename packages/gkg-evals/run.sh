@@ -184,6 +184,10 @@ run_local() {
             echo "Running evals phase with config: $config_abs_path"
             cd pipeline && LOCAL=$local_mode PYTHONPATH=src:../harness/SWE-bench uv run python src/main.py "$config_abs_path" evals && cd ..
             ;;
+        report)
+            echo "Running report phase with config: $config_abs_path"
+            cd pipeline && LOCAL=$local_mode PYTHONPATH=src:../harness/SWE-bench uv run python src/main.py "$config_abs_path" report && cd ..
+            ;;
         all)
             echo "Running full pipeline with config: $config_abs_path"
             # Run download and indexing phases
@@ -193,6 +197,7 @@ run_local() {
             cd pipeline && LOCAL=$local_mode PYTHONPATH=src:../harness/SWE-bench uv run python src/main.py "$config_abs_path" agent && cd ..
             stop_gkg_server
             cd pipeline && LOCAL=$local_mode PYTHONPATH=src:../harness/SWE-bench uv run python src/main.py "$config_abs_path" evals && cd ..
+            cd pipeline && LOCAL=$local_mode PYTHONPATH=src:../harness/SWE-bench uv run python src/main.py "$config_abs_path" report && cd ..
             ;;
     esac
     
@@ -313,10 +318,10 @@ fi
 
 # Validate phase
 case "$phase" in
-    download|index|evals|agent|all)
+    download|index|agent|evals|report|all)
         ;;
     *)
-        echo "Error: Invalid phase '$phase'. Valid phases: download, index, evals, agent, all"
+        echo "Error: Invalid phase '$phase'. Valid phases: download, index, agent, evals, report, all"
         exit 1
         ;;
 esac

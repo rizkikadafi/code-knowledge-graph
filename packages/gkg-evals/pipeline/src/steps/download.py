@@ -6,6 +6,7 @@ import json
 from constants import BASE_DIR_MULTISWEBENCH, BASE_DIR_SWEBENCH, FIXTURES_METADATA_PATH, FIXTURES_DIR_PATH
 from harness.multi_swe_bench import MultiSweBenchFixtureMetadata, get_fixtures_metadata
 from harness.swe_bench import SweBenchFixtureMetadata, get_swebench_lite_dataset
+from utils import run_threaded
 
 def clone_fixtures():
     FIXTURES_DIR_PATH.mkdir(parents=True, exist_ok=True)
@@ -199,14 +200,6 @@ def remove_worktrees(fixtures: list[MultiSweBenchFixtureMetadata]):
             print(f"Error removing worktree {repo_key}/{worktree_name}: {str(e)}")
     
     print("Worktree removal completed")
-
-
-def run_threaded(func, items: list, max_workers: int = 10):
-    with ThreadPoolExecutor(max_workers=max_workers) as executor:
-        futures = {executor.submit(func, item): item for item in items}
-        for future in as_completed(futures):
-            item = futures[future]
-            future.result()
 
 def download():
     ### SWEBENCH ###

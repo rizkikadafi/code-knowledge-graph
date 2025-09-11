@@ -5,13 +5,17 @@ from pathlib import Path
 
 from steps.download import download
 from steps.gkg_index import index_worktrees
-from steps.evals import run_evals_multiswebench, run_evals_swebench
 from steps.agent import run_agent
+from steps.evals import run_evals_swebench
+from steps.report import generate_report
 
-from constants import FIXTURES_METADATA_PATH, BASE_DIR_MULTISWEBENCH, BASE_DIR_SWEBENCH
+from constants import FIXTURES_METADATA_PATH, BASE_DIR_SWEBENCH
 
+# MULTISWEBENCH
+# from constants import BASE_DIR_MULTISWEBENCH
+# from steps.evals import run_evals_multiswebench
 
-class PythonPipelineCoordinator:
+class GkgEvalsPipeline:
     def __init__(self, config_path: str):
         with open(config_path, 'rb') as f:
             self.config = tomllib.load(f)
@@ -64,6 +68,12 @@ class PythonPipelineCoordinator:
         print("Running agent phase...")
         run_agent()
         print("Agent completed successfully!")
+
+    def run_report_phase(self):
+        """Run the report phase"""
+        print("Running report phase...")
+        generate_report()
+        print("Report completed successfully!")
     
     def run_phase(self, phase: str):
         """Run a specific phase of the pipeline"""
@@ -75,11 +85,14 @@ class PythonPipelineCoordinator:
             self.run_agent_phase()
         elif phase == "evals":
             self.run_evals_phase()
+        elif phase == "report":
+            self.run_report_phase()
         elif phase == "all":
             self.run_download_phase()
             self.run_gkg_indexing()
             self.run_agent_phase()
             self.run_evals_phase()
+            self.run_report_phase()
         else:
             raise ValueError(f"Unknown phase: {phase}")
 
@@ -87,7 +100,7 @@ class PythonPipelineCoordinator:
 if __name__ == "__main__":
     if len(sys.argv) not in [2, 3]:
         print("Usage: python main.py <config_path> [phase]")
-        print("Phases: download, index, evals, agent, all (default: all)")
+        print("Phases: download, index, agent, evals, report, all (default: all)")
         sys.exit(1)
     
     config_path = sys.argv[1]
@@ -97,9 +110,9 @@ if __name__ == "__main__":
         print(f"Config file not found: {config_path}")
         sys.exit(1)
     
-    coordinator = PythonPipelineCoordinator(config_path)
+    pipeline = GkgEvalsPipeline(config_path)
     try:
-        coordinator.run_phase(phase)
+        pipeline.run_phase(phase)
     except Exception as e:
         import traceback
         traceback.print_exc()

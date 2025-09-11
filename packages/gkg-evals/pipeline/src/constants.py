@@ -9,7 +9,7 @@ LOCAL = os.getenv("LOCAL") == "1"
 FIXTURES_METADATA_PATH = Path("./../data/fixtures_metadata.json").absolute() if LOCAL else Path("/app/data/fixtures_metadata.json")
 FIXTURES_DIR_PATH = Path("./../data/fixtures").absolute() if LOCAL else Path("/app/data/fixtures")
 PATCHES_PATH = Path("./../data/patches.jsonl").absolute() if LOCAL else Path("/app/data/patches.jsonl")
-METRICS_PATH = Path("./../data/metrics.jsonl").absolute() if LOCAL else Path("/app/data/metrics.jsonl")
+SESSION_DATA_PATH = Path("./../data/session_data.jsonl").absolute() if LOCAL else Path("/app/data/session_data.jsonl")
 OPENCODE_LOGS_PATH = Path("./../data/opencode_logs.txt").absolute()
 OPENCODE_CONFIG_PATH = Path("./../data/opencode_config.json").absolute() # this is just for logging
 
@@ -31,8 +31,8 @@ SWEBENCH_REPORT_DIR = Path("./../data/swebench_report").absolute().resolve()
 # Executables, relative to the gkg-evals subdirectory
 GKG_PATH = Path("./../../../target/release/gkg").resolve()
 
-
-OPENCODE_BASE_PATH = Path("~/.local/share/opencode").expanduser()
+# OpenCode
+OPENCODE_BASE_PATH = Path("~/.local/share/opencode").expanduser().absolute()
 OPENCODE_AUTH_PATH = OPENCODE_BASE_PATH / "auth.json"
 OPENCODE_STORAGE_PATH = OPENCODE_BASE_PATH / "storage"
 OPENCODE_MESSAGES_PATH = OPENCODE_STORAGE_PATH / "message"

@@ -1,6 +1,6 @@
 import json
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from constants import FIXTURES_METADATA_PATH, PATCHES_PATH, METRICS_PATH
+from constants import FIXTURES_METADATA_PATH, PATCHES_PATH, SESSION_DATA_PATH
 # from harness.multiswebench import MultiSweBenchFixtureMetadata, MultiSweBenchPatch
 from opencode.opencode import Opencode, OpencodeRunSessionData
 from harness.swe_bench import SweBenchFixtureMetadata
@@ -72,7 +72,7 @@ def run_agent():
            for session in session_data:
                f.write(json.dumps(session.patch.to_dict()) + "\n")
 
-        with open(METRICS_PATH, "w") as f:
+        with open(SESSION_DATA_PATH, "w") as f:
             for session in session_data:
                 f.write(json.dumps(session.to_dict()) + "\n")
 
