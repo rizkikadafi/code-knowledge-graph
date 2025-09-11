@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 from harness.swe_bench import SweBenchFixtureMetadata, SweBenchPatch
 from steps.download import rollback_worktree
-from opencode.models import SessionData, MessageOrPart
+from opencode.models import SessionData, MessageOrPart, UserMessage, AssistantMessage, TextPart, ReasoningPart, ToolPart, StepStartPart, StepFinishPart, FilePart, AgentPart, SnapshotPart, PatchPart
 from opencode.parse import parse_session_data
 from opencode.prompts import OPENCODE_DEFAULT_SWE_BENCH_AGENT_DESCRIPTION, OPENCODE_DEFAULT_SWE_BENCH_PROMPT
 
@@ -97,13 +97,11 @@ class OpencodeRunSessionData:
     messages: list[MessageOrPart]
 
     def to_dict(self):
-        # Convert Pydantic models to dictionaries for JSON serialization
         serialized_messages = []
         for message in self.messages:
             if hasattr(message, 'model_dump'):
                 serialized_messages.append(message.model_dump())
             else:
-                # For raw dict objects, just include them as-is
                 serialized_messages.append(message)
         return {
             "session_id": self.session_id, 
@@ -114,15 +112,64 @@ class OpencodeRunSessionData:
 
     @classmethod
     def from_dict(cls, d: dict):
-        # Handle both old format (messages directly) and new format (metrics.messages)
-        if "metrics" in d and "messages" in d["metrics"]:
-            messages = d["messages"]
-        else:
-            messages = d.get("messages", [])
-        patch = SweBenchPatch.from_dict(d.get("patch"))
-        fixture = SweBenchFixtureMetadata.from_dict(d.get("fixture"))
-        messages = [MessageOrPart.model_validate(message) for message in messages]
-        return cls(session_id=d.get("session_id"), fixture=fixture, patch=patch, messages=messages)
+        try:
+            raw_messages = d.get("messages", [])
+            parsed_messages = []
+            
+            for item in raw_messages:
+                if not isinstance(item, dict):
+                    parsed_messages.append(item)
+                    continue
+                    
+                # Same logic as in SessionData's validator
+                if 'role' in item:
+                    if item['role'] == 'user':
+                        parsed_messages.append(UserMessage.model_validate(item))
+                    elif item['role'] == 'assistant':
+                        parsed_messages.append(AssistantMessage.model_validate(item))
+                    else:
+                        parsed_messages.append(item)
+                elif 'type' in item:
+                    part_type = item['type']
+                    try:
+                        if part_type == 'text':
+                            parsed_messages.append(TextPart.model_validate(item))
+                        elif part_type == 'reasoning':
+                            parsed_messages.append(ReasoningPart.model_validate(item))
+                        elif part_type == 'tool':
+                            parsed_messages.append(ToolPart.model_validate(item))
+                        elif part_type == 'step-start':
+                            parsed_messages.append(StepStartPart.model_validate(item))
+                        elif part_type == 'step-finish':
+                            parsed_messages.append(StepFinishPart.model_validate(item))
+                        elif part_type == 'file':
+                            parsed_messages.append(FilePart.model_validate(item))
+                        elif part_type == 'agent':
+                            parsed_messages.append(AgentPart.model_validate(item))
+                        elif part_type == 'snapshot':
+                            parsed_messages.append(SnapshotPart.model_validate(item))
+                        elif part_type == 'patch':
+                            parsed_messages.append(PatchPart.model_validate(item))
+                        else:
+                            parsed_messages.append(item)
+                    except Exception:
+                        parsed_messages.append(item)
+                else:
+                    parsed_messages.append(item)
+            
+            patch = SweBenchPatch.from_dict(d.get("patch"))
+            fixture = SweBenchFixtureMetadata.from_dict(d.get("fixture"))
+            
+            return cls(
+                session_id=d.get("session_id"), 
+                fixture=fixture, 
+                patch=patch, 
+                messages=parsed_messages
+            )
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            raise e
 
 class Opencode:
     def __init__(self, logs_stdout: bool = False):
