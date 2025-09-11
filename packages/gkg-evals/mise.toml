@@ -1,0 +1,6 @@
+[tools]
+node = "22"
+python = "3.12"
+pnpm = "10.15.1"
+uv = "0.8.15"
+rust = "stable"
