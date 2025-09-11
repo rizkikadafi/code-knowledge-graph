@@ -27,6 +27,7 @@ pub enum QueryParameterDefinition {
     Int(Option<i64>),
     Float(Option<f64>),
     Boolean(Option<bool>),
+    Array(Option<Vec<String>>),
 }
 
 // TODO: Handle new ID for definitions (file_path + fqn)
@@ -922,7 +923,7 @@ impl QueryLibrary {
         Query {
             query: r#"
                 MATCH (d:DefinitionNode)
-                WHERE toLower(d.name) CONTAINS toLower($search_term)
+                WHERE ANY(term IN $search_terms WHERE toLower(d.name) CONTAINS term)
                 RETURN 
                     d.name as name,
                     d.fqn as fqn,
@@ -931,17 +932,18 @@ impl QueryLibrary {
                     d.start_line as start_line,
                     d.end_line as end_line
                 ORDER BY d.name
+                SKIP $skip
                 LIMIT $limit
             "#
             .to_string(),
             parameters: HashMap::from([
                 (
-                    "search_term",
+                    "search_terms",
                     QueryParameter {
-                        name: "search_term",
-                        description: "The search term to match against node names or FQNs (case insensitive).",
+                        name: "search_terms",
+                        description: "The search terms to match against node names or FQNs (case insensitive).",
                         required: true,
-                        definition: QueryParameterDefinition::String(None),
+                        definition: QueryParameterDefinition::Array(None),
                     },
                 ),
                 (
@@ -951,6 +953,15 @@ impl QueryLibrary {
                         description: "The maximum number of search results to return.",
                         required: false,
                         definition: QueryParameterDefinition::Int(Some(10)),
+                    },
+                ),
+                (
+                    "skip",
+                    QueryParameter {
+                        name: "skip",
+                        description: "The number of search results to skip.",
+                        required: false,
+                        definition: QueryParameterDefinition::Int(Some(0)),
                     },
                 ),
             ]),

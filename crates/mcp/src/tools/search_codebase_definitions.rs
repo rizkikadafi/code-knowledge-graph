@@ -58,10 +58,10 @@ impl From<SearchError> for rmcp::ErrorData {
 }
 
 // Configuration constants
-const DEFAULT_LIMIT: u64 = 10;
+const DEFAULT_PAGE: u64 = 1;
+const PAGE_SIZE: u64 = 50;
 const DEFAULT_INCLUDE_FULL_BODY: bool = false;
-const MAX_LIMIT: u64 = 50;
-const MIN_LIMIT: u64 = 1;
+const MIN_PAGE: u64 = 1;
 
 const CONTEXT_DEFINITION_LINES: usize = 3;
 
@@ -89,58 +89,54 @@ impl SearchCodebaseDefinitionsTool {
         project_absolute_path: &str,
         database_path: &Path,
         search_terms: &[String],
-        limit: u64,
+        page: u64,
         include_full_body: bool,
     ) -> Result<Vec<ResultItem>, SearchError> {
-        // Collect all database results first
-        let mut query_results = Vec::with_capacity(limit as usize);
-        let per_term_limit = (limit as f64 / search_terms.len() as f64).ceil() as u64;
+        // Execute a single database query for all search terms
+        let query = QueryLibrary::get_search_definitions_query();
+        let mut query_params = Map::new();
 
-        for search_term in search_terms {
-            if query_results.len() >= limit as usize {
-                break;
-            }
+        // Convert search terms to lowercase for case-insensitive matching
+        let lowercase_terms: Vec<Value> = search_terms
+            .iter()
+            .map(|term| Value::String(term.to_lowercase()))
+            .collect();
 
-            let query = QueryLibrary::get_search_definitions_query();
-            let mut query_params = Map::new();
-            query_params.insert(
-                "search_term".to_string(),
-                Value::String(search_term.clone()),
-            );
-            query_params.insert("limit".to_string(), Value::Number(per_term_limit.into()));
+        query_params.insert("search_terms".to_string(), Value::Array(lowercase_terms));
+        query_params.insert("limit".to_string(), Value::Number(PAGE_SIZE.into()));
+        query_params.insert(
+            "skip".to_string(),
+            Value::Number(((page - 1) * PAGE_SIZE).into()),
+        );
 
-            let mut query_result = self
-                .query_service
-                .execute_query(database_path.to_path_buf(), query.query, query_params)
-                .map_err(|e| SearchError {
-                    message: format!("Database query failed for term '{}': {}.", search_term, e),
-                    source: None,
-                })?;
+        let mut query_result = self
+            .query_service
+            .execute_query(database_path.to_path_buf(), query.query, query_params)
+            .map_err(|e| SearchError {
+                message: format!("Database query failed: {}.", e),
+                source: None,
+            })?;
 
-            while let Some(row) = query_result.next() {
-                if query_results.len() >= limit as usize {
-                    break;
-                }
+        let mut query_results = Vec::new();
+        while let Some(row) = query_result.next() {
+            let name = row.get_string_value(0).unwrap_or_default();
+            let fqn = row.get_string_value(1).unwrap_or_default();
+            let definition_type = row.get_string_value(2).unwrap_or_default();
+            let primary_file_path = row.get_string_value(3).unwrap_or_default();
+            let start_line = row.get_int_value(4).unwrap_or(0) as usize;
+            let end_line = row.get_int_value(5).unwrap_or(0) as usize;
 
-                let name = row.get_string_value(0).unwrap_or_default();
-                let fqn = row.get_string_value(1).unwrap_or_default();
-                let definition_type = row.get_string_value(2).unwrap_or_default();
-                let primary_file_path = row.get_string_value(3).unwrap_or_default();
-                let start_line = row.get_int_value(4).unwrap_or(0) as usize;
-                let end_line = row.get_int_value(5).unwrap_or(0) as usize;
-
-                query_results.push((
-                    name,
-                    fqn,
-                    definition_type,
-                    Path::new(project_absolute_path)
-                        .join(primary_file_path)
-                        .to_string_lossy()
-                        .to_string(),
-                    start_line + 1, // one-indexed
-                    end_line + 1,   // one-indexed
-                ));
-            }
+            query_results.push((
+                name,
+                fqn,
+                definition_type,
+                Path::new(project_absolute_path)
+                    .join(primary_file_path)
+                    .to_string_lossy()
+                    .to_string(),
+                start_line + 1, // one-indexed
+                end_line + 1,   // one-indexed
+            ));
         }
 
         if query_results.is_empty() {
@@ -215,6 +211,14 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
     }
 
     fn to_mcp_tool(&self) -> Tool {
+        let all_projects_paths = self
+            .workspace_manager
+            .list_all_projects()
+            .iter()
+            .map(|project| project.project_path.clone())
+            .collect::<Vec<_>>()
+            .join(",");
+
         let input_schema = json!({
             "type": "object",
             "properties": {
@@ -232,14 +236,14 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
                 },
                 "project_absolute_path": {
                     "type": "string",
-                    "description": "Absolute filesystem path to the project root directory where code definitions should be searched. Must be a valid directory path."
+                    "description": "Absolute filesystem path to the project root directory where code definitions should be searched.",
+                    "enum": [all_projects_paths]
                 },
-                "limit": {
+                "page": {
                     "type": "number",
-                    "description": "The maximum number of results to return",
-                    "default": DEFAULT_LIMIT,
-                    "minimum": MIN_LIMIT,
-                    "maximum": MAX_LIMIT
+                    "description": "Page number to retrieve (starting from 1). If `next_page` is a number greater than 1, more results are available at that page. You can use this to navigate through the results if more content is needed.",
+                    "default": DEFAULT_PAGE,
+                    "minimum": MIN_PAGE,
                 }
             },
             "required": ["search_terms", "project_absolute_path"],
@@ -264,10 +268,7 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
         let search_terms = input.get_string_array("search_terms")?;
         let project_absolute_path = input.get_string("project_absolute_path")?;
 
-        let limit = input
-            .get_u64("limit")
-            .unwrap_or(DEFAULT_LIMIT)
-            .clamp(MIN_LIMIT, MAX_LIMIT);
+        let page = input.get_u64("page").unwrap_or(DEFAULT_PAGE).max(MIN_PAGE);
 
         let include_full_body = input
             .get_boolean("include_full_body")
@@ -280,7 +281,7 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
                 project_absolute_path,
                 &database_path,
                 &search_terms,
-                limit,
+                page,
                 include_full_body,
             ))
         })
@@ -306,6 +307,20 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
                 )
             })?);
         }
+
+        let has_next_page = content.len() == PAGE_SIZE as usize;
+        content.push(
+            Content::json(json!({
+                "next_page": if has_next_page { json!(page + 1) } else { json!(null) },
+            }))
+            .map_err(|e| {
+                rmcp::ErrorData::new(
+                    ErrorCode::INTERNAL_ERROR,
+                    format!("Failed to serialize result to JSON: {}.", e),
+                    None,
+                )
+            })?,
+        );
 
         Ok(CallToolResult::success(content))
     }
@@ -344,7 +359,7 @@ mod tests {
                 "project_absolute_path": project.project_path.clone(),
                 "search_terms": ["main"],
                 "include_full_body": false,
-                "limit": 10,
+                "page": 1,
             })))
             .unwrap();
 
@@ -360,6 +375,11 @@ mod tests {
 
             let parsed: serde_json::Value =
                 serde_json::from_str(json_str).expect("Expected valid JSON in content");
+
+            if let Some(next_page) = parsed.get("next_page") {
+                assert_eq!(next_page, &json!(null));
+                continue;
+            }
 
             let name = parsed["name"].as_str().unwrap();
             let fqn = parsed["fqn"].as_str().unwrap();
@@ -430,62 +450,151 @@ mod tests {
                 "project_absolute_path": project.project_path.clone(),
                 "search_terms": ["Foo"],
                 "include_full_body": true,
-                "limit": 10,
+                "page": 1,
             })))
             .unwrap();
 
         let content = result.content.expect("Expected content in result");
-        assert!(!content.is_empty(), "Expected non-empty content");
 
-        for content_item in &content {
-            let rmcp::model::Annotated { raw, .. } = content_item;
-            let json_str = match raw {
-                rmcp::model::RawContent::Text(text_content) => &text_content.text,
-                _ => continue,
-            };
+        let code_content_item = content[0].clone();
+        let rmcp::model::Annotated { raw, .. } = code_content_item;
+        let json_str = match raw {
+            rmcp::model::RawContent::Text(text_content) => &text_content.text.clone(),
+            _ => panic!("Expected text content"),
+        };
 
-            let parsed: serde_json::Value =
-                serde_json::from_str(json_str).expect("Expected valid JSON in content");
+        let parsed: serde_json::Value =
+            serde_json::from_str(json_str).expect("Expected valid JSON in content");
 
-            let name = parsed["name"].as_str().unwrap();
-            let fqn = parsed["fqn"].as_str().unwrap();
-            let definition_type = parsed["definition_type"].as_str().unwrap();
-            let location = parsed["location"].as_str().unwrap();
-            let body = parsed["body"].as_str().unwrap();
+        let name = parsed["name"].as_str().unwrap();
+        let fqn = parsed["fqn"].as_str().unwrap();
+        let definition_type = parsed["definition_type"].as_str().unwrap();
+        let location = parsed["location"].as_str().unwrap();
+        let body = parsed["body"].as_str().unwrap();
 
-            match (name, definition_type) {
-                ("Foo", "Class") => {
-                    assert_eq!(fqn, "com.example.app.Foo");
-                    assert!(location.contains("Foo.java:L3-9"));
+        match (name, definition_type) {
+            ("Foo", "Class") => {
+                assert_eq!(fqn, "com.example.app.Foo");
+                assert!(location.contains("Foo.java:L3-9"));
 
-                    assert!(
-                        body.contains("public class Foo {"),
-                        "Expected class declaration"
-                    );
-                    assert!(
-                        body.contains("public Executor executor = new Executor();"),
-                        "Expected executor field"
-                    );
-                    assert!(
-                        body.contains("public Bar bar() {"),
-                        "Expected bar method declaration"
-                    );
-                    assert!(
-                        body.contains("return new Bar();"),
-                        "Expected bar method implementation"
-                    );
-                    assert!(body.contains("}"), "Expected closing brace");
+                assert!(
+                    body.contains("public class Foo {"),
+                    "Expected class declaration"
+                );
+                assert!(
+                    body.contains("public Executor executor = new Executor();"),
+                    "Expected executor field"
+                );
+                assert!(
+                    body.contains("public Bar bar() {"),
+                    "Expected bar method declaration"
+                );
+                assert!(
+                    body.contains("return new Bar();"),
+                    "Expected bar method implementation"
+                );
+                assert!(body.contains("}"), "Expected closing brace");
 
-                    assert!(
-                        parsed["context"].is_null(),
-                        "Expected 'context' to be null when include_full_body is true"
-                    );
-                }
-                _ => {
-                    // allow other results (like executor field) but don't require them
-                }
+                assert!(
+                    parsed["context"].is_null(),
+                    "Expected 'context' to be null when include_full_body is true"
+                );
+            }
+            _ => {
+                // allow other results (like executor field) but don't require them
             }
         }
+
+        let has_next_page = content[1].clone();
+        let rmcp::model::Annotated { raw, .. } = has_next_page;
+        let json_str = match raw {
+            rmcp::model::RawContent::Text(text_content) => &text_content.text.clone(),
+            _ => panic!("Expected text content"),
+        };
+
+        let parsed: serde_json::Value =
+            serde_json::from_str(json_str).expect("Expected valid JSON in content");
+
+        assert!(
+            parsed["next_page"].is_null(),
+            "Expected 'next_page' to be null"
+        );
+
+        setup.cleanup();
+    }
+
+    #[tracing_test::traced_test]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn test_search_codebase_definitions_has_next_page() {
+        let database = Arc::new(KuzuDatabase::new());
+        let setup = setup_java_reference_pipeline(&database).await;
+
+        database
+            .get_or_create_database(&setup.database_path, None)
+            .expect("Failed to create database");
+
+        let tool: &dyn KnowledgeGraphTool = &SearchCodebaseDefinitionsTool::new(
+            Arc::new(DatabaseQueryingService::new(database)),
+            Arc::new(setup.workspace_manager.clone()),
+        );
+
+        let project = &setup.workspace_manager.clone().list_all_projects()[0];
+
+        let first_page_result = tool
+            .call(object(json!({
+                "project_absolute_path": project.project_path.clone(),
+                "search_terms": ["repeatedMethod"],
+                "include_full_body": false,
+                "page": 1,
+            })))
+            .unwrap();
+
+        let content = first_page_result
+            .content
+            .expect("Expected content in result");
+        assert_eq!(content.len(), 51); // 60 repeatedMethod definitions, 50 per page, this is the first page
+
+        let has_next_page = content.last().unwrap().clone();
+        let rmcp::model::Annotated { raw, .. } = has_next_page;
+        let json_str = match raw {
+            rmcp::model::RawContent::Text(text_content) => &text_content.text.clone(),
+            _ => panic!("Expected text content"),
+        };
+
+        let parsed: serde_json::Value =
+            serde_json::from_str(json_str).expect("Expected valid JSON in content");
+
+        let next_page = parsed["next_page"].as_u64().unwrap();
+        assert_eq!(next_page, 2);
+
+        let second_page_result = tool
+            .call(object(json!({
+                "project_absolute_path": project.project_path.clone(),
+                "search_terms": ["repeatedMethod"],
+                "include_full_body": false,
+                "page": 2,
+            })))
+            .unwrap();
+
+        let content = second_page_result
+            .content
+            .expect("Expected content in result");
+        assert_eq!(content.len(), 11); // 60 repeatedMethod definitions, 50 per page, this is the last page
+
+        let has_next_page = content.last().unwrap().clone();
+        let rmcp::model::Annotated { raw, .. } = has_next_page;
+        let json_str = match raw {
+            rmcp::model::RawContent::Text(text_content) => &text_content.text.clone(),
+            _ => panic!("Expected text content"),
+        };
+
+        let parsed: serde_json::Value =
+            serde_json::from_str(json_str).expect("Expected valid JSON in content");
+
+        assert!(
+            parsed["next_page"].is_null(),
+            "Expected 'next_page' to be null"
+        );
 
         setup.cleanup();
     }
