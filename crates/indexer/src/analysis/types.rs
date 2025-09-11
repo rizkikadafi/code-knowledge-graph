@@ -552,10 +552,10 @@ impl OptimizedFileTree {
         for (file_path, norm_file_path) in files {
             if norm_file_path.ends_with("__init__.py") {
                 let path = Path::new(file_path);
-                if let Some(package_dir) = path.parent() {
-                    if let Some(package_parent) = package_dir.parent() {
-                        root_dirs.insert(package_parent.to_path_buf());
-                    }
+                if let Some(package_dir) = path.parent()
+                    && let Some(package_parent) = package_dir.parent()
+                {
+                    root_dirs.insert(package_parent.to_path_buf());
                 }
             }
         }

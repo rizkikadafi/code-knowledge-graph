@@ -32,11 +32,7 @@ pub fn get_possible_symbol_locations(
         possible_files.extend(resolve_relative_import(&import_path, &file_path));
     } else {
         // Handle absolute imports
-        possible_files.extend(resolve_absolute_import(
-            &import_path,
-            &file_path,
-            &file_tree,
-        ));
+        possible_files.extend(resolve_absolute_import(&import_path, &file_path, file_tree));
     }
 
     // Filter to only files that exist in the tree and deduplicate
