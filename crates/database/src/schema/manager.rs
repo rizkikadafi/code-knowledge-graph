@@ -1,12 +1,12 @@
-"""use crate::kuzu::connection::KuzuConnection;
+use crate::kuzu::connection::KuzuConnection;
 use crate::kuzu::types::DatabaseError;
 use crate::kuzu::types::QueryNoop;
 use crate::querying::query_builder::QueryBuilder;
 use crate::schema::init::{NODE_TABLES, RELATIONSHIP_TABLES};
 use crate::schema::types::{NodeTable, RelationshipTable, SchemaStats};
+use dunce;
 use kuzu::Database;
 use tracing::{info, warn};
-use dunce;
 
 /// Manages database schema creation and operations
 pub struct SchemaManager<'a> {
@@ -288,4 +288,3 @@ mod tests {
         Ok(())
     }
 }
-""
