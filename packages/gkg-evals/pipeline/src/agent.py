@@ -2,7 +2,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from constants import FIXTURES_METADATA_PATH, PATCHES_PATH, METRICS_PATH
 # from harness.multiswebench import MultiSweBenchFixtureMetadata, MultiSweBenchPatch
-from opencode.models import OpencodeRunSessionData
+from opencode.models import OpencodeRunSessionData, FAKE_SESSION_DATA
 from opencode.opencode import Opencode
 from harness.swe_bench import SweBenchPatch, SweBenchFixtureMetadata
 from download import create_worktree
@@ -78,11 +78,9 @@ def run_agent():
            for patch in patches:
                f.write(json.dumps(patch.to_dict()) + "\n")
 
-        # with open(METRICS_PATH, "w") as f:
-        #     for session in session_data:
-        #         f.write(json.dumps(dict(session)) + "\n")
-
-        print("Agent ran successfully!")
+        with open(METRICS_PATH, "w") as f:
+            for session in session_data:
+                f.write(json.dumps(dict(session)) + "\n")
 
     except Exception as e:
         print(e)

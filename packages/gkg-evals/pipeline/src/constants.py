@@ -25,6 +25,7 @@ BASE_DIR_SWEBENCH = Path("./../data/repos/swebench").absolute() if LOCAL else Pa
 SWEBENCH_LOCATION = Path("./../harness/SWE-bench").absolute().resolve()
 SWEBENCH_FIXTURES_DIR_PATH = Path("./../data/fixtures/swebench").absolute().resolve()
 SWEBENCH_PATCHES_PATH = Path("./../data/swebench_patches.jsonl").absolute().resolve()
+SWEBENCH_REPORT_DIR = Path("./../data/swebench_report").absolute().resolve()
 
 
 # Executables, relative to the gkg-evals subdirectory

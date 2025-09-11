@@ -3,7 +3,6 @@
 from .models import SessionData, AssistantMessage, UserMessage, MessagePart, StepFinishPart, Tokens, CacheTokens
 from typing import Dict, Any, List
 
-
 # Helper functions for parsing
 
 def parse_session_data(json_data: Dict[str, Any]) -> SessionData:

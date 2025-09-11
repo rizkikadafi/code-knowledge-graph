@@ -1,13 +1,11 @@
 from dataclasses import dataclass, field
-from typing import List
 import subprocess
 import json
 import os
 import datasets
 import sys
 from pathlib import Path
-from collections import defaultdict
-from constants import SWEBENCH_LOCATION, SWEBENCH_PATCHES_PATH, SWEBENCH_FIXTURES_DIR_PATH
+from constants import SWEBENCH_LOCATION, SWEBENCH_PATCHES_PATH, SWEBENCH_FIXTURES_DIR_PATH, SWEBENCH_REPORT_DIR
 
 @dataclass
 class SweBenchFixtureMetadata:
@@ -88,6 +86,7 @@ class SweBenchConfig:
     split: str = "dev"
     namespace: str = "none"
     force_rebuild: bool = False
+    report_dir: str = SWEBENCH_REPORT_DIR.absolute().resolve().__str__()
 
     def to_subprocess_args(self):
         return [
@@ -98,6 +97,7 @@ class SweBenchConfig:
             "--force_rebuild", str(self.force_rebuild),
             "--max_workers", str(self.max_workers),
             "--run_id", self.run_id,
+            "--report_dir", self.report_dir,
         ]
 
 def run_swebench(config: SweBenchConfig):

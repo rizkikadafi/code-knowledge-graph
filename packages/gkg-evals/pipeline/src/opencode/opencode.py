@@ -6,13 +6,16 @@ import subprocess
 from typing import Optional
 import time
 
-# from harness.multi_swe_bench import MultiSweBenchPatch, MultiSweBenchFixtureMetadata
 from harness.swe_bench import SweBenchFixtureMetadata, SweBenchPatch
 from download import rollback_worktree
 from opencode.models import SessionData
 from opencode.parse import parse_session_data
-from opencode.prompts import OPENCODE_DEFAULT_MULTISWEBENCH_AGENT_DESCRIPTION, OPENCODE_DEFAULT_MULTISWEBENCH_PROMPT, OPENCODE_DEFAULT_SWE_BENCH_AGENT_DESCRIPTION, OPENCODE_DEFAULT_SWE_BENCH_PROMPT
+from opencode.prompts import OPENCODE_DEFAULT_SWE_BENCH_AGENT_DESCRIPTION, OPENCODE_DEFAULT_SWE_BENCH_PROMPT
 from constants import OPENCODE_AUTH_PATH, OPENCODE_CONFIG_PATH, OPENCODE_LOGS_PATH, OPENCODE_MESSAGES_PATH, OPENCODE_MESSAGE_PARTS_PATH
+
+# MultiSweBench
+# from harness.multi_swe_bench import MultiSweBenchPatch, MultiSweBenchFixtureMetadata
+# from opencode.prompts import OPENCODE_DEFAULT_MULTISWEBENCH_AGENT_DESCRIPTION, OPENCODE_DEFAULT_MULTISWEBENCH_PROMPT
 
 OPENCODE_DEFAULT_MODEL = "anthropic/claude-sonnet-4-20250514"
 OPENCODE_MAX_TIME = 240
@@ -48,8 +51,8 @@ OPENCODE_DEFAULT_MCP = {
 @dataclass
 class OpenCodeConfig:
     model: str = OPENCODE_DEFAULT_MODEL
-    description: str = OPENCODE_DEFAULT_MULTISWEBENCH_AGENT_DESCRIPTION
-    prompt: str = OPENCODE_DEFAULT_MULTISWEBENCH_PROMPT
+    description: str = OPENCODE_DEFAULT_SWE_BENCH_AGENT_DESCRIPTION
+    prompt: str = OPENCODE_DEFAULT_SWE_BENCH_PROMPT
     tools: list[str] = field(default_factory=lambda: OPENCODE_DEFAULT_ENABLED_TOOLS.copy())
     mcp: Optional[dict] = field(default_factory=lambda: OPENCODE_DEFAULT_MCP.copy())
 

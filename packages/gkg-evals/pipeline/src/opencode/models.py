@@ -299,8 +299,200 @@ class OpencodeRunSessionData:
     messages: list[MessageOrPart]
 
     def to_dict(self):
-        return {"session_id": self.session_id, "messages": self.messages}
+        serialized_messages = []
+        for message in self.messages:
+            if hasattr(message, 'model_dump'):
+                serialized_messages.append(message.model_dump())
+            elif hasattr(message, 'dict'):
+                serialized_messages.append(message.dict())
+            else:
+                serialized_messages.append(message)
+        return {"session_id": self.session_id, "messages": serialized_messages}
 
     @classmethod
     def from_dict(cls, d: dict):
         return cls(session_id=d.get("session_id"), messages=d.get("messages"))
+
+
+# Fake test data for SessionData serialization testing
+FAKE_SESSION_DATA = SessionData(
+    session_id="test-session-12345",
+    metrics={
+        "messages": [
+            # User message
+            UserMessage(
+                id="user-msg-1",
+                role="user",
+                session_id="test-session-12345",
+                time=MessageTime(
+                    created=1693939200000,  # Unix timestamp in ms
+                    completed=1693939201000
+                )
+            ),
+            
+            # Text part from user
+            TextPart(
+                id="text-part-1",
+                type="text",
+                session_id="test-session-12345",
+                message_id="user-msg-1",
+                text="Please help me fix this bug in my Python code",
+                synthetic=False,
+                time=TimeInfo(start=1693939200100, end=1693939200150)
+            ),
+            
+            # File part attached by user
+            FilePart(
+                id="file-part-1",
+                type="file",
+                session_id="test-session-12345",
+                message_id="user-msg-1",
+                mime="text/python",
+                filename="buggy_code.py",
+                url="file://buggy_code.py",
+                source=FileSource(
+                    type="file",
+                    path="/workspace/buggy_code.py",
+                    text=FilePartSourceText(
+                        value="def broken_function():\n    return x + y",
+                        start=0,
+                        end=35
+                    )
+                )
+            ),
+            
+            # Assistant message
+            AssistantMessage(
+                id="assistant-msg-1",
+                role="assistant",
+                session_id="test-session-12345",
+                time=MessageTime(
+                    created=1693939202000,
+                    completed=1693939205000
+                ),
+                error=None,
+                system=["You are a helpful coding assistant"],
+                model_id="claude-3-5-sonnet-20241022",
+                provider_id="anthropic",
+                mode="chat",
+                path=PathInfo(
+                    cwd="/workspace",
+                    root="/workspace"
+                ),
+                summary=False,
+                cost=0.0025,
+                tokens=Tokens(
+                    input=150,
+                    output=200,
+                    reasoning=50,
+                    cache=CacheTokens(read=100, write=0)
+                )
+            ),
+            
+            # Step start marker
+            StepStartPart(
+                id="step-start-1",
+                type="step-start",
+                session_id="test-session-12345",
+                message_id="assistant-msg-1"
+            ),
+            
+            # Reasoning part
+            ReasoningPart(
+                id="reasoning-1",
+                type="reasoning",
+                session_id="test-session-12345",
+                message_id="assistant-msg-1",
+                text="I need to analyze this code to identify the undefined variables x and y",
+                metadata={"confidence": 0.95},
+                time=TimeInfo(start=1693939202100, end=1693939202500)
+            ),
+            
+            # Text response from assistant
+            TextPart(
+                id="text-part-2",
+                type="text",
+                session_id="test-session-12345",
+                message_id="assistant-msg-1",
+                text="I can see the issue in your code. The variables `x` and `y` are not defined. Let me help you fix this.",
+                synthetic=False,
+                time=TimeInfo(start=1693939202600, end=1693939203000)
+            ),
+            
+            # Tool part for code analysis
+            ToolPart(
+                id="tool-part-1",
+                type="tool",
+                session_id="test-session-12345",
+                message_id="assistant-msg-1",
+                call_id="tool-call-123",
+                tool="code_analyzer",
+                state=ToolStateCompleted(
+                    status="completed",
+                    input={
+                        "code": "def broken_function():\n    return x + y",
+                        "language": "python"
+                    },
+                    output="Variables 'x' and 'y' are undefined in function scope",
+                    title="Code Analysis",
+                    metadata={
+                        "issues_found": 2,
+                        "severity": "error"
+                    },
+                    time={
+                        "start": 1693939203100,
+                        "end": 1693939203800
+                    }
+                )
+            ),
+            
+            # Agent part with suggested fix
+            AgentPart(
+                id="agent-part-1",
+                type="agent",
+                session_id="test-session-12345",
+                message_id="assistant-msg-1",
+                name="code_fixer",
+                source=FilePartSourceText(
+                    value="def fixed_function(x, y):\n    return x + y",
+                    start=0,
+                    end=38
+                )
+            ),
+            
+            # Step finish with cost and token info
+            StepFinishPart(
+                id="step-finish-1",
+                type="step-finish",
+                session_id="test-session-12345",
+                message_id="assistant-msg-1",
+                cost=0.0025,
+                tokens=Tokens(
+                    input=150,
+                    output=200,
+                    reasoning=50,
+                    cache=CacheTokens(read=100, write=0)
+                )
+            ),
+            
+            # Snapshot part
+            SnapshotPart(
+                id="snapshot-1",
+                type="snapshot",
+                session_id="test-session-12345",
+                message_id="assistant-msg-1",
+                snapshot="workspace_state_after_fix"
+            ),
+            
+            # Patch part showing the changes
+            PatchPart(
+                id="patch-1",
+                type="patch",
+                session_id="test-session-12345",
+                message_id="assistant-msg-1",
+                hash="abc123def456",
+                files=["/workspace/buggy_code.py"]
+            )
+        ]
+    }
+)
