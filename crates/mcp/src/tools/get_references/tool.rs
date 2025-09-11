@@ -154,7 +154,7 @@ mod tests {
             summary["total_found"].as_u64().unwrap(),
             references.len() as u64
         );
-        assert_eq!(summary["has_more"].as_bool().unwrap(), false);
+        assert!(!summary["has_more"].as_bool().unwrap());
 
         // Check the first reference
         let first_ref = &references[0];
@@ -233,7 +233,7 @@ mod tests {
             summary["total_found"].as_u64().unwrap(),
             references.len() as u64
         );
-        assert_eq!(summary["has_more"].as_bool().unwrap(), false);
+        assert!(!summary["has_more"].as_bool().unwrap());
 
         // Check the first reference to Foo class (constructor call in Main.java line 12: "new Foo()")
         let first_ref = &references[0];
@@ -300,9 +300,8 @@ mod tests {
         let parsed_all: serde_json::Value =
             serde_json::from_str(json_str_all).expect("Expected valid JSON in content");
 
-        assert_eq!(
+        assert!(
             parsed_all["summary"]["has_more"].as_bool().unwrap(),
-            true,
             "Expected has_more to be true"
         );
         assert_eq!(
@@ -340,7 +339,7 @@ mod tests {
 
         assert_eq!(limited_summary["total_found"].as_u64().unwrap(), 2);
         assert_eq!(limited_summary["total_returned"].as_u64().unwrap(), 2);
-        assert_eq!(limited_summary["has_more"].as_bool().unwrap(), false);
+        assert!(!limited_summary["has_more"].as_bool().unwrap());
 
         setup.cleanup();
     }
@@ -395,7 +394,7 @@ mod tests {
         );
         assert_eq!(summary["total_found"].as_u64().unwrap(), 0);
         assert_eq!(summary["total_returned"].as_u64().unwrap(), 0);
-        assert_eq!(summary["has_more"].as_bool().unwrap(), false);
+        assert!(!summary["has_more"].as_bool().unwrap());
 
         setup.cleanup();
     }
