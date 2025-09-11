@@ -2,8 +2,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from constants import FIXTURES_METADATA_PATH, PATCHES_PATH, METRICS_PATH
 # from harness.multiswebench import MultiSweBenchFixtureMetadata, MultiSweBenchPatch
-from opencode.models import OpencodeRunSessionData, FAKE_SESSION_DATA
-from opencode.opencode import Opencode
+from opencode.opencode import Opencode, OpencodeRunSessionData
 from harness.swe_bench import SweBenchPatch, SweBenchFixtureMetadata
 from download import create_worktree
 from random import shuffle
@@ -11,22 +10,20 @@ from random import shuffle
 BATCH_SIZE = 1
 LOGS_STDOUT = BATCH_SIZE == 1
 
-def process_fixture(opencode: Opencode, fixture: SweBenchFixtureMetadata, index: int) -> tuple[SweBenchPatch, OpencodeRunSessionData, Exception]:
+def process_fixture(opencode: Opencode, fixture: SweBenchFixtureMetadata, index: int) -> tuple[OpencodeRunSessionData, Exception]:
     """Process a single fixture and return the results."""
     try:
         print(f"Processing fixture {index + 1}: {fixture.org}/{fixture.repo}#{fixture.base_commit}")
-        patch, session_data = opencode.run(fixture)
+        session_data = opencode.run(fixture)
         print(f"Completed fixture {index + 1}: {fixture.org}/{fixture.repo}#{fixture.base_commit}")
-        return patch, session_data, None
+        return session_data, None
     except Exception as e:
         print(f"Error processing fixture {index + 1} ({fixture.org}/{fixture.repo}#{fixture.base_commit}): {e}")
-        return None, None, e
+        return None, e
 
 def run_agent():
     try:
         opencode = Opencode(logs_stdout=LOGS_STDOUT)
-        
-        patches: list[SweBenchPatch] = []
         session_data: list[OpencodeRunSessionData] = []
         
         with open(FIXTURES_METADATA_PATH, "r") as f:
@@ -60,11 +57,10 @@ def run_agent():
                 }
                 for future in as_completed(future_to_fixture):
                     fixture, index = future_to_fixture[future]
-                    patch, _session_data, error = future.result()
+                    _session_data, error = future.result()
                     
-                    if error is None and patch is not None:
+                    if error is None and _session_data is not None:
                         print(f"Successfully completed patch for {fixture.org}/{fixture.repo}#{fixture.base_commit}")
-                        patches.append(patch)
                         session_data.append(_session_data)
                     else:
                         print(f"Skipping fixture {index + 1} due to error: {error}")
@@ -72,15 +68,16 @@ def run_agent():
             print(f"Completed batch {batch_start // batch_size + 1}")
             break
         
-        print(f"Successfully processed {len(patches)} out of {total_fixtures} fixtures")
+        print(f"Successfully processed {len(session_data)} out of {total_fixtures} fixtures")
 
         with open(PATCHES_PATH, "w") as f:
-           for patch in patches:
-               f.write(json.dumps(patch.to_dict()) + "\n")
+           for session in session_data:
+               f.write(json.dumps(session.patch.to_dict()) + "\n")
 
         with open(METRICS_PATH, "w") as f:
             for session in session_data:
-                f.write(json.dumps(dict(session)) + "\n")
+                f.write(json.dumps(session.to_dict()) + "\n")
 
     except Exception as e:
         print(e)
+

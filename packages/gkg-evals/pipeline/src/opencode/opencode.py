@@ -8,7 +8,7 @@ import time
 
 from harness.swe_bench import SweBenchFixtureMetadata, SweBenchPatch
 from download import rollback_worktree
-from opencode.models import SessionData
+from opencode.models import SessionData, MessageOrPart
 from opencode.parse import parse_session_data
 from opencode.prompts import OPENCODE_DEFAULT_SWE_BENCH_AGENT_DESCRIPTION, OPENCODE_DEFAULT_SWE_BENCH_PROMPT
 from constants import OPENCODE_AUTH_PATH, OPENCODE_CONFIG_PATH, OPENCODE_LOGS_PATH, OPENCODE_MESSAGES_PATH, OPENCODE_MESSAGE_PARTS_PATH
@@ -88,6 +88,41 @@ class OpenCodeConfig:
             indent=4,
         )
 
+@dataclass
+class OpencodeRunSessionData:
+    session_id: str
+    fixture: SweBenchFixtureMetadata
+    patch : SweBenchPatch
+    messages: list[MessageOrPart]
+
+    def to_dict(self):
+        # Convert Pydantic models to dictionaries for JSON serialization
+        serialized_messages = []
+        for message in self.messages:
+            if hasattr(message, 'model_dump'):
+                serialized_messages.append(message.model_dump())
+            else:
+                # For raw dict objects, just include them as-is
+                serialized_messages.append(message)
+        return {
+            "session_id": self.session_id, 
+            "fixture": self.fixture.to_dict(), 
+            "patch": self.patch.to_dict(), 
+            "messages": serialized_messages
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict):
+        # Handle both old format (messages directly) and new format (metrics.messages)
+        if "metrics" in d and "messages" in d["metrics"]:
+            messages = d["messages"]
+        else:
+            messages = d.get("messages", [])
+        patch = SweBenchPatch.from_dict(d.get("patch"))
+        fixture = SweBenchFixtureMetadata.from_dict(d.get("fixture"))
+        messages = [MessageOrPart.model_validate(message) for message in messages]
+        return cls(session_id=d.get("session_id"), fixture=fixture, patch=patch, messages=messages)
+
 class Opencode:
     def __init__(self, logs_stdout: bool = False):
         self.setup_config()
@@ -122,7 +157,7 @@ class Opencode:
             return match.group(1).strip()
         return None
 
-    def run(self, fixture: SweBenchFixtureMetadata) -> tuple[SweBenchPatch, SessionData]:
+    def run(self, fixture: SweBenchFixtureMetadata) -> OpencodeRunSessionData:
         # if len(fixture.resolved_issues) == 0:
         #     raise ValueError("No issues to fix")
         # issue = fixture.resolved_issues[0]
@@ -232,7 +267,13 @@ class Opencode:
             model_name_or_path=OPENCODE_DEFAULT_MODEL,
         )
 
-        return patch, metrics
+        session_data = OpencodeRunSessionData(
+            session_id=metrics.session_id,
+            fixture=fixture,
+            patch=patch,
+            messages=metrics.metrics.get("messages", [])
+        )
+        return session_data
 
     def metrics(self, session_id: str) -> SessionData:
         messages_dir = OPENCODE_MESSAGES_PATH / f"{session_id}"

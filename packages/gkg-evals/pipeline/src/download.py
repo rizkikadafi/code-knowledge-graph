@@ -215,7 +215,7 @@ def download():
     ## TODO: This is how we should do it from now on too. Simple interface where we're getting the org/repo + sha's, so we can support many evals variants at once
 
     ## Setup fixtures
-    fixtures = []
+    fixtures : list[SweBenchFixtureMetadata] = []
     for item in ds:
         item = dict(item)
         org, repo = item["repo"].split("/")
