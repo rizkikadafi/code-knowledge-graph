@@ -40,6 +40,12 @@ OPENCODE_DEFAULT_LSP_SETTINGS = {
 OPENCODE_DEFAULT_ENABLED_TOOLS = ["edit", "read", "grep", "glob", "patch"] # removed todowrite and todoread, list, write
 OPENCODE_DEFAULT_DISABLED_TOOLS = ["write", "bash", "webfetch", "list", "todowrite", "todoread"]
 
+# KG Purist Mode
+OPENCODE_DEFAULT_USE_GKG = True
+OPENCODE_DEFAULT_ENABLED_TOOLS_KG_ONLY = ["edit", "read"] # removed todowrite and todoread, list, write
+OPENCODE_DEFAULT_DISABLED_TOOLS_KG_ONLY = ["write", "bash", "webfetch", "list", "todowrite", "todoread", "grep", "glob", "patch"]
+
+
 OPENCODE_DEFAULT_MCP = {
     "knowledge-graph": {
         "type": "remote",
@@ -53,15 +59,15 @@ class OpenCodeConfig:
     model: str = OPENCODE_DEFAULT_MODEL
     description: str = OPENCODE_DEFAULT_SWE_BENCH_AGENT_DESCRIPTION
     prompt: str = OPENCODE_DEFAULT_SWE_BENCH_PROMPT
-    tools: list[str] = field(default_factory=lambda: OPENCODE_DEFAULT_ENABLED_TOOLS.copy())
+    tools: list[str] = field(default_factory=lambda: OPENCODE_DEFAULT_ENABLED_TOOLS_KG_ONLY.copy())
     mcp: Optional[dict] = field(default_factory=lambda: OPENCODE_DEFAULT_MCP.copy())
 
-    def to_json(self, use_gkg: bool = False):
+    def to_json(self, use_gkg: bool = OPENCODE_DEFAULT_USE_GKG):
         mcp_tools = {"knowledge-graph*": True} if use_gkg else {}
         tool_dict = {tool: True for tool in set(self.tools)} | mcp_tools
-        tool_dict = tool_dict | {tool: False for tool in OPENCODE_DEFAULT_DISABLED_TOOLS}
+        tool_dict = tool_dict | {tool: False for tool in OPENCODE_DEFAULT_DISABLED_TOOLS_KG_ONLY}
         permission_dict = {tool: "allow" for tool in set(self.tools) if tool in OPENCODE_MUTATING_TOOLS}
-        permission_dict = permission_dict | {tool: "deny" for tool in OPENCODE_DEFAULT_DISABLED_TOOLS}
+        permission_dict = permission_dict | {tool: "deny" for tool in OPENCODE_DEFAULT_DISABLED_TOOLS_KG_ONLY}
         return json.dumps(
             {
                 "$schema": "https://opencode.ai/config.json",

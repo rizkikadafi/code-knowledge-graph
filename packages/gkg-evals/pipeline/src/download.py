@@ -75,6 +75,7 @@ def create_worktree(fixture: MultiSweBenchFixtureMetadata | SweBenchFixtureMetad
             return False, None
 
         print(f"Successfully created worktree: {repo_key}/{worktree_name}")
+        fixture.add_worktree_path(worktree_path)
         return True, worktree_path
     except subprocess.CalledProcessError as e:
         import traceback
@@ -207,7 +208,7 @@ def run_threaded(func, items: list, max_workers: int = 10):
             item = futures[future]
             future.result()
 
-def main():
+def download():
     ### SWEBENCH ###
     ds = get_swebench_lite_dataset()
 

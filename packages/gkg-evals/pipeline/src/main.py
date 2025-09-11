@@ -3,7 +3,7 @@ import sys
 import os
 from pathlib import Path
 
-from download import main as download_main
+from download import download
 from gkg import index_worktrees
 from evals import run_evals_multiswebench, run_evals_swebench
 from agent import run_agent
@@ -39,7 +39,7 @@ class PythonPipelineCoordinator:
         """Run the download phase"""
         if not self.config["pipeline"]["skip_download"] or not self.check_repos_cache():
             print("Running download phase...")
-            download_main()
+            download()
             print("✓ Download phase completed successfully!")
             print("Repositories have been cloned to ./repos/ directory")
             print("Fixture metadata saved to ./fixtures_metadata.json")
