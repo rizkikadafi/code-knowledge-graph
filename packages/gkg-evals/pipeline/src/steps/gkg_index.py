@@ -1,9 +1,9 @@
+import os
+import json
 import subprocess
 from pathlib import Path
-import json
-import os
-from constants import FIXTURES_METADATA_PATH, GKG_PATH
 
+from constants import FIXTURES_METADATA_PATH, GKG_PATH
 LOCAL = os.getenv("LOCAL") == "1"
 
 def test_gkg():

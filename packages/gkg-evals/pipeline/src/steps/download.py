@@ -1,18 +1,22 @@
-import subprocess
-from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor, as_completed
 import os
 import json
-from constants import BASE_DIR_MULTISWEBENCH, BASE_DIR_SWEBENCH, FIXTURES_METADATA_PATH, FIXTURES_DIR_PATH
-from harness.multi_swe_bench import MultiSweBenchFixtureMetadata, get_fixtures_metadata
-from harness.swe_bench import SweBenchFixtureMetadata, get_swebench_lite_dataset
+import subprocess
+from pathlib import Path
+
 from utils import run_threaded
+from harness.swe_bench import SweBenchFixtureMetadata, get_swebench_lite_dataset
+
+from constants import BASE_DIR_SWEBENCH, FIXTURES_METADATA_PATH, FIXTURES_DIR_PATH
+
+# MULTISWEBENCH
+# from constants import BASE_DIR_MULTISWEBENCH
+# from harness.multi_swe_bench import MultiSweBenchFixtureMetadata, get_fixtures_metadata
 
 def clone_fixtures():
     FIXTURES_DIR_PATH.mkdir(parents=True, exist_ok=True)
 
 
-def clone_repository(fixture: MultiSweBenchFixtureMetadata | SweBenchFixtureMetadata) -> tuple[bool, Path]:
+def clone_repository(fixture: SweBenchFixtureMetadata) -> tuple[bool, Path]:
     repo_url = f"https://github.com/{fixture.org}/{fixture.repo}.git"
 
     ## check if repo_path has git files
@@ -37,7 +41,7 @@ def clone_repository(fixture: MultiSweBenchFixtureMetadata | SweBenchFixtureMeta
         return False, None
 
 
-def create_worktree(fixture: MultiSweBenchFixtureMetadata | SweBenchFixtureMetadata) -> tuple[bool, Path]:
+def create_worktree(fixture: SweBenchFixtureMetadata) -> tuple[bool, Path]:
     repo_path = fixture.repo_path
     repo_key = f"{fixture.org}/{fixture.repo}"
 
@@ -141,7 +145,7 @@ def rollback_worktree(fixture: SweBenchFixtureMetadata):
 #     return all_fixtures
 
 
-def remove_worktrees(fixtures: list[MultiSweBenchFixtureMetadata]):
+def remove_worktrees(fixtures: list[SweBenchFixtureMetadata]):
     """
     Remove git worktrees for the given fixtures.
     

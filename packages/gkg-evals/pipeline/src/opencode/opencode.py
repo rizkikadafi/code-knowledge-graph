@@ -1,16 +1,17 @@
 import os
 import re
 import json
-from dataclasses import dataclass, field
+import time
 import subprocess
 from typing import Optional
-import time
+from dataclasses import dataclass, field
 
 from harness.swe_bench import SweBenchFixtureMetadata, SweBenchPatch
 from steps.download import rollback_worktree
 from opencode.models import SessionData, MessageOrPart
 from opencode.parse import parse_session_data
 from opencode.prompts import OPENCODE_DEFAULT_SWE_BENCH_AGENT_DESCRIPTION, OPENCODE_DEFAULT_SWE_BENCH_PROMPT
+
 from constants import OPENCODE_AUTH_PATH, OPENCODE_CONFIG_PATH, OPENCODE_LOGS_PATH, OPENCODE_MESSAGES_PATH, OPENCODE_MESSAGE_PARTS_PATH
 
 # MultiSweBench

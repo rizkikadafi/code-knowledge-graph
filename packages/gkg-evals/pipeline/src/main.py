@@ -1,6 +1,6 @@
-import tomllib
-import sys
 import os
+import sys
+import tomllib
 from pathlib import Path
 
 from steps.download import download

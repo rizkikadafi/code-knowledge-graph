@@ -1,11 +1,16 @@
 import json
+from random import shuffle
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from constants import FIXTURES_METADATA_PATH, PATCHES_PATH, SESSION_DATA_PATH
-# from harness.multiswebench import MultiSweBenchFixtureMetadata, MultiSweBenchPatch
+
 from opencode.opencode import Opencode, OpencodeRunSessionData
 from harness.swe_bench import SweBenchFixtureMetadata
 from steps.download import create_worktree
-from random import shuffle
+
+from constants import FIXTURES_METADATA_PATH, PATCHES_PATH, SESSION_DATA_PATH
+
+# MULTISWEBENCH
+# from harness.multiswebench import MultiSweBenchFixtureMetadata, MultiSweBenchPatch
+
 
 BATCH_SIZE = 1
 LOGS_STDOUT = BATCH_SIZE == 1

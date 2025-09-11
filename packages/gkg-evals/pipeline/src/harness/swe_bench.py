@@ -1,10 +1,13 @@
-from dataclasses import dataclass, field
-import subprocess
-import json
 import os
-import datasets
 import sys
+import json
+import subprocess
 from pathlib import Path
+
+from dataclasses import dataclass, field
+
+import datasets
+
 from constants import SWEBENCH_LOCATION, SWEBENCH_PATCHES_PATH, SWEBENCH_FIXTURES_DIR_PATH, SWEBENCH_REPORT_DIR
 
 @dataclass

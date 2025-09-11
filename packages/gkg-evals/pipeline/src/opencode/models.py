@@ -32,9 +32,8 @@ The metrics.jsonl structure contains:
   - Part objects (with 'type' field): Various MessagePart types like TextPart, ToolPart, etc.
 """
 
-from pydantic import BaseModel, Field, ConfigDict, field_validator
 from typing import Optional, Union, List, Dict, Any, Literal
-
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 
 class CacheTokens(BaseModel):
     """Cache token counts"""
