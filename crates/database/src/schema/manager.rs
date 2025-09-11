@@ -1,4 +1,4 @@
-use crate::kuzu::connection::KuzuConnection;
+"""use crate::kuzu::connection::KuzuConnection;
 use crate::kuzu::types::DatabaseError;
 use crate::kuzu::types::QueryNoop;
 use crate::querying::query_builder::QueryBuilder;
@@ -6,6 +6,7 @@ use crate::schema::init::{NODE_TABLES, RELATIONSHIP_TABLES};
 use crate::schema::types::{NodeTable, RelationshipTable, SchemaStats};
 use kuzu::Database;
 use tracing::{info, warn};
+use dunce;
 
 /// Manages database schema creation and operations
 pub struct SchemaManager<'a> {
@@ -173,9 +174,10 @@ impl<'a> SchemaManager<'a> {
         for table in NODE_TABLES.iter() {
             let file_path = std::path::Path::new(parquet_dir).join(table.parquet_filename);
             if file_path.exists() {
-                info!("Importing {} from {}", table.name, file_path.display());
+                let canonical_path = dunce::canonicalize(&file_path).unwrap();
+                info!("Importing {} from {}", table.name, canonical_path.display());
                 transaction_conn
-                    .copy_nodes_from_parquet(table.name, file_path.to_str().unwrap())
+                    .copy_nodes_from_parquet(table.name, canonical_path.to_str().unwrap())
                     .map_err(|e| {
                         warn!("Failed to import {}: {}", table.name, e);
                         e
@@ -202,9 +204,10 @@ impl<'a> SchemaManager<'a> {
                 let (from, to) = from_to_pair;
                 let file_path = std::path::Path::new(parquet_dir).join(filename);
                 if file_path.exists() {
+                    let canonical_path = dunce::canonicalize(&file_path).unwrap();
                     match transaction_conn.copy_relationships_from_parquet(
                         table.name,
-                        file_path.to_str().unwrap(),
+                        canonical_path.to_str().unwrap(),
                         from.name,
                         to.name,
                     ) {
@@ -285,3 +288,4 @@ mod tests {
         Ok(())
     }
 }
+""
