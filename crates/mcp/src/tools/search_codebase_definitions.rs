@@ -14,11 +14,11 @@ use workspace_manager::WorkspaceManager;
 
 pub const SEARCH_CODEBASE_DEFINITIONS_TOOL_NAME: &str = "search_codebase_definitions";
 const SEARCH_CODEBASE_DEFINITIONS_TOOL_DESCRIPTION: &str = "
-Efficiently searches the codebase for functions, classes, methods, constants, interfaces that contain one or more search terms. \
-Start your search with an overview of the signatures, then drill down into the full implementation bodies if needed. \
-Returns the definition signatures with optional full implementation bodies. \
-Supports exact matches, partial matches, and case-sensitive/insensitive search modes. \
-Use this tool for code exploration, refactoring, debugging, and understanding code structure.
+Searches for functions, classes, methods, constants, and interfaces in the codebase. Returns definition signatures and optionally full implementations. Supports exact/partial matching and case-sensitive search.
+
+Best practice: First search for signatures only to get an overview, then request full implementations for specific items as needed.
+
+Use for: Finding definitions, understanding code structure, debugging, locating usages, and refactoring.
 ";
 
 #[derive(Debug, Clone)]
@@ -220,14 +220,14 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
             "properties": {
                 "search_terms": {
                     "type": "array",
-                    "description": "List of code identifiers to search for definitions. Can include function names, class names, method names, constants, etc.",
+                    "description": "List of definition names to search for. Can be names of functions, classes, constants, etc.",
                     "items": {
                         "type": "string"
                     }
                 },
                 "include_full_body": {
                     "type": "boolean",
-                    "description": "Use false when requesting an overview of multiple definitions. Switch to true to see how full implementation of specific definitions. Start with false, then switch to true for the items you want to examine closely.",
+                    "description": "If true, returns implementations of each definition. If false, returns only the definition signatures. Best practice: Use false to get a broad overview, then use true to examine a definition more closely.",
                     "default": DEFAULT_INCLUDE_FULL_BODY
                 },
                 "project_absolute_path": {
