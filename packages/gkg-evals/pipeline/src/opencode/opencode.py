@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 from harness.swe_bench import SweBenchFixtureMetadata, SweBenchPatch
 from steps.download import rollback_worktree
-from opencode.models import SessionData, MessageOrPart, UserMessage, AssistantMessage, TextPart, ReasoningPart, ToolPart, StepStartPart, StepFinishPart, FilePart, AgentPart, SnapshotPart, PatchPart
+from opencode.models import SessionData, MessageOrPart
 from opencode.models import parse_message_or_part
 from opencode.prompts import OPENCODE_DEFAULT_SWE_BENCH_AGENT_DESCRIPTION, OPENCODE_DEFAULT_SWE_BENCH_PROMPT
 

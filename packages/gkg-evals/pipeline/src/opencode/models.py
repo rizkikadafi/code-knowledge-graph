@@ -341,6 +341,29 @@ def parse_message_or_part(item: Dict[str, Any]) -> MessageOrPart:
         # No role or type field - keep as raw dict
         raise ValueError(f"No role or type field in item: {item}")
 
+def extract_assistant_messages(messages: List[MessageOrPart]) -> List[AssistantMessage]:
+    assistant_messages = []
+    for item in messages:
+        if isinstance(item, AssistantMessage):
+            assistant_messages.append(item)
+    return assistant_messages
+
+
+def extract_user_messages(messages: List[MessageOrPart]) -> List[UserMessage]:
+    user_messages = []
+    for item in messages:
+        if isinstance(item, UserMessage):
+            user_messages.append(item)
+    return user_messages
+
+
+def extract_parts(messages: List[MessageOrPart]) -> List[MessagePart]:
+    parts = []
+    for item in messages:
+        if not isinstance(item, (AssistantMessage, UserMessage)):
+            parts.append(item)
+    return parts
+
 class SessionData(BaseModel):
     """Complete session metrics structure"""
     model_config = ConfigDict(populate_by_name=True)
@@ -362,3 +385,5 @@ class SessionData(BaseModel):
                 continue 
             parsed_messages.append(parse_message_or_part(item))
         return parsed_messages
+
+
