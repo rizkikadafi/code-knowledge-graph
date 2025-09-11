@@ -461,7 +461,15 @@ build:code-sign:
   needs:
     - build:windows-x86_64
   script:
-    - ./scripts/sign-and-repackage.sh ./gkg-windows-x86_64.tar.gz windows
+    - |
+      if [[ "$CI_SERVER_HOST" == "gitlab.com" &&
+            "$CI_PROJECT_PATH" == "gitlab-org/rust/knowledge-graph" &&
+            -n "$CI_COMMIT_TAG" ]] || [[ "$FORCE_CODE_SIGN" == "true" ]]; then
+        echo "Signing binaries..."
+        ./scripts/sign-and-repackage.sh ./gkg-windows-x86_64.tar.gz windows
+      else
+        echo "Not signing binaries"
+      fi
   artifacts:
     paths:
       - ./gkg-windows-x86_64.tar.gz
