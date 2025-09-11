@@ -63,8 +63,7 @@ const DEFAULT_INCLUDE_FULL_BODY: bool = false;
 const MAX_LIMIT: u64 = 50;
 const MIN_LIMIT: u64 = 1;
 
-const DEFAULT_CONTEXT_LINES: usize = 3;
-const MIN_CONTEXT_LINES: usize = 1;
+const CONTEXT_DEFINITION_LINES: usize = 3;
 
 const FILE_READ_TIMEOUT_SECONDS: u64 = 10;
 
@@ -90,7 +89,6 @@ impl SearchCodebaseDefinitionsTool {
         project_absolute_path: &str,
         database_path: &Path,
         search_terms: &[String],
-        max_definition_lines: usize,
         limit: u64,
         include_full_body: bool,
     ) -> Result<Vec<ResultItem>, SearchError> {
@@ -156,7 +154,7 @@ impl SearchCodebaseDefinitionsTool {
                 if include_full_body {
                     (file_path.clone(), *start_line, *end_line)
                 } else {
-                    let context_end = min(*start_line + max_definition_lines, *end_line);
+                    let context_end = min(*start_line + CONTEXT_DEFINITION_LINES, *end_line);
                     (file_path.clone(), *start_line, context_end)
                 }
             })
@@ -222,21 +220,15 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
             "properties": {
                 "search_terms": {
                     "type": "array",
-                    "description": "List of code identifiers to search for definitions. Can include function names, class names, variable names, method names, constants, etc.",
+                    "description": "List of code identifiers to search for definitions. Can include function names, class names, method names, constants, etc.",
                     "items": {
                         "type": "string"
                     }
                 },
                 "include_full_body": {
                     "type": "boolean",
-                    "description": "Whether to include the complete implementation/body of found definitions. If true, returns full function bodies, class implementations, etc. If false, returns only signatures/declarations. Takes precedence over max_definition_lines.",
+                    "description": "Use false when requesting an overview of multiple definitions. Switch to true to see how full implementation of specific definitions. Start with false, then switch to true for the items you want to examine closely.",
                     "default": DEFAULT_INCLUDE_FULL_BODY
-                },
-                "max_definition_lines": {
-                    "type": "number",
-                    "description": "Number of lines from the beginning of each definition to include. Use 3-5 for signature overview, 10-20 for implementation details. Ignored when include_full_body is true.",
-                    "default": DEFAULT_CONTEXT_LINES,
-                    "minimum": MIN_CONTEXT_LINES,
                 },
                 "project_absolute_path": {
                     "type": "string",
@@ -281,11 +273,6 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
             .get_boolean("include_full_body")
             .unwrap_or(DEFAULT_INCLUDE_FULL_BODY);
 
-        let max_definition_lines = input
-            .get_usize("max_definition_lines")
-            .unwrap_or(DEFAULT_CONTEXT_LINES)
-            .clamp(MIN_CONTEXT_LINES, usize::MAX);
-
         let database_path = get_database_path(&self.workspace_manager, project_absolute_path)?;
 
         let results = tokio::task::block_in_place(|| {
@@ -293,7 +280,6 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
                 project_absolute_path,
                 &database_path,
                 &search_terms,
-                max_definition_lines,
                 limit,
                 include_full_body,
             ))
@@ -358,7 +344,6 @@ mod tests {
                 "project_absolute_path": project.project_path.clone(),
                 "search_terms": ["main"],
                 "include_full_body": false,
-                "max_definition_lines": 3,
                 "limit": 10,
             })))
             .unwrap();
