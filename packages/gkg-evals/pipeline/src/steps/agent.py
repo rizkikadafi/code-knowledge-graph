@@ -3,8 +3,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from constants import FIXTURES_METADATA_PATH, PATCHES_PATH, METRICS_PATH
 # from harness.multiswebench import MultiSweBenchFixtureMetadata, MultiSweBenchPatch
 from opencode.opencode import Opencode, OpencodeRunSessionData
-from harness.swe_bench import SweBenchPatch, SweBenchFixtureMetadata
-from download import create_worktree
+from harness.swe_bench import SweBenchFixtureMetadata
+from steps.download import create_worktree
 from random import shuffle
 
 BATCH_SIZE = 1
@@ -30,10 +30,8 @@ def run_agent():
             fixtures_metadata = json.load(f)
         
         fixtures = [SweBenchFixtureMetadata.from_dict(fixture) for fixture in fixtures_metadata]
-        total_fixtures = len(fixtures)
-        # fixtures = [f for f in fixtures if f.org != "alibaba"]
         shuffle(fixtures)
-        print(f"Total fixtures to process: {total_fixtures}")
+        print(f"Total fixtures to process: {len(fixtures)}")
 
         # In case you are re-running this after the evals phase:
         for fixture in fixtures:
@@ -46,8 +44,8 @@ def run_agent():
         
         # Process fixtures in batches of 10
         batch_size = BATCH_SIZE
-        for batch_start in range(0, total_fixtures, batch_size):
-            batch_end = min(batch_start + batch_size, total_fixtures)
+        for batch_start in range(0, len(fixtures), batch_size):
+            batch_end = min(batch_start + batch_size, len(fixtures))
             batch_fixtures = fixtures[batch_start:batch_end]
             print(f"Processing batch {batch_start // batch_size + 1}: fixtures {batch_start + 1}-{batch_end}")
             with ThreadPoolExecutor(max_workers=batch_size) as executor:
@@ -68,7 +66,7 @@ def run_agent():
             print(f"Completed batch {batch_start // batch_size + 1}")
             break
         
-        print(f"Successfully processed {len(session_data)} out of {total_fixtures} fixtures")
+        print(f"Successfully processed {len(session_data)} out of {len(fixtures)} fixtures")
 
         with open(PATCHES_PATH, "w") as f:
            for session in session_data:

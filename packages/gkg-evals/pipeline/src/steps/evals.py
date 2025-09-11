@@ -2,7 +2,7 @@ import json
 
 from constants import PATCHES_PATH, FIXTURES_DIR_PATH, FIXTURES_METADATA_PATH
 # from harness.multiswebench import MultiSweBenchConfig, run_multiswebench
-from download import remove_worktrees
+from steps.download import remove_worktrees
 from harness.swe_bench import SweBenchFixtureMetadata, SweBenchConfig, run_swebench, SweBenchPatch
 from harness.multi_swe_bench import MultiSweBenchFixtureMetadata, MultiSweBenchConfig, run_multiswebench
 

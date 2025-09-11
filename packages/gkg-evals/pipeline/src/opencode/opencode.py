@@ -7,7 +7,7 @@ from typing import Optional
 import time
 
 from harness.swe_bench import SweBenchFixtureMetadata, SweBenchPatch
-from download import rollback_worktree
+from steps.download import rollback_worktree
 from opencode.models import SessionData, MessageOrPart
 from opencode.parse import parse_session_data
 from opencode.prompts import OPENCODE_DEFAULT_SWE_BENCH_AGENT_DESCRIPTION, OPENCODE_DEFAULT_SWE_BENCH_PROMPT

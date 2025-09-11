@@ -3,10 +3,10 @@ import sys
 import os
 from pathlib import Path
 
-from download import download
-from gkg import index_worktrees
-from evals import run_evals_multiswebench, run_evals_swebench
-from agent import run_agent
+from steps.download import download
+from steps.gkg_index import index_worktrees
+from steps.evals import run_evals_multiswebench, run_evals_swebench
+from steps.agent import run_agent
 
 from constants import FIXTURES_METADATA_PATH, BASE_DIR_MULTISWEBENCH, BASE_DIR_SWEBENCH
 
