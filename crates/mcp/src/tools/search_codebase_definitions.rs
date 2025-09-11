@@ -241,7 +241,7 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
                 },
                 "page": {
                     "type": "number",
-                    "description": "Page number to retrieve (starting from 1). If `next_page` is a number greater than 1, more results are available at that page. You can use this to navigate through the results if more content is needed.",
+                    "description": "Page number starting from 1. If the response's next_page field is greater than 1, more results are available at that page. You can use this to retrieve more results if more context is needed.",
                     "default": DEFAULT_PAGE,
                     "minimum": MIN_PAGE,
                 }
