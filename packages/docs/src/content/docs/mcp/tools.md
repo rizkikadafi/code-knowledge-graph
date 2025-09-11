@@ -67,6 +67,6 @@ Output: An object containing:
     - `referenced_by_type` (string): The type of the referencing symbol (e.g., "Method", "Constructor").
     - `referenced_by_fqn` (string): Fully qualified name of the referencing symbol.
 - `summary` (object):
-    - `total_found` (integer): The total number of references found.
-    - `total_returned` (integer): The number of references returned in this response.
-    - `has_more` (boolean): Whether there are more references available (useful for pagination).
+  - `total_found` (integer): The total number of references found.
+  - `total_returned` (integer): The number of references returned in this response.
+  - `has_more` (boolean): Whether there are more references available (useful for pagination).
