@@ -86,8 +86,8 @@ class ToolStateCompleted(BaseModel):
     status: Literal["completed"]
     input: Dict[str, Any]
     output: str
-    title: str
-    metadata: Dict[str, Any]
+    title: Optional[str] = None
+    metadata: Optional[Dict[str, Any]] = None
     time: Dict[str, int]  # Contains 'start' and 'end' fields
 
 
@@ -284,14 +284,71 @@ MessageInfo = Union[UserMessage, AssistantMessage]
 # The messages array contains both message objects AND part objects
 MessageOrPart = Union[UserMessage, AssistantMessage, MessagePart]
 
+def parse_message_or_part(item: Dict[str, Any]) -> MessageOrPart:
+    """
+    Parse a dictionary into the appropriate MessageOrPart model.
+    
+    Args:
+        item: Dictionary containing message or part data
+        
+    Returns:
+        MessageOrPart: Parsed Pydantic model or original dict if parsing fails
+    """
+    if not isinstance(item, dict):
+        return item
+        
+    # Determine type based on presence of 'role' vs 'type' field
+    if 'role' in item:
+        # This is a message object
+        if item['role'] == 'user':
+            return UserMessage.model_validate(item)
+        elif item['role'] == 'assistant':
+            return AssistantMessage.model_validate(item)
+        else:
+            return item  # Unknown message type
+    elif 'type' in item:
+        # This is a message part
+        part_type = item['type']
+        try:
+            if part_type == 'text':
+                return TextPart.model_validate(item)
+            elif part_type == 'reasoning':
+                return ReasoningPart.model_validate(item)
+            elif part_type == 'tool':
+                return ToolPart.model_validate(item)
+            elif part_type == 'step-start':
+                return StepStartPart.model_validate(item)
+            elif part_type == 'step-finish':
+                return StepFinishPart.model_validate(item)
+            elif part_type == 'file':
+                return FilePart.model_validate(item)
+            elif part_type == 'agent':
+                return AgentPart.model_validate(item)
+            elif part_type == 'snapshot':
+                return SnapshotPart.model_validate(item)
+            elif part_type == 'patch':
+                return PatchPart.model_validate(item)
+            else:
+                print(f"Unknown part type: {part_type}")
+                # Unknown part type - keep as raw dict
+                return item
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            # If parsing fails, keep as raw dict
+            raise e
+    else:
+        # No role or type field - keep as raw dict
+        raise ValueError(f"No role or type field in item: {item}")
+
 class SessionData(BaseModel):
     """Complete session metrics structure"""
     model_config = ConfigDict(populate_by_name=True)
     
     session_id: str
-    metrics: Dict[str, List[Dict[str, Any]]]  # Raw dict data that will be parsed
+    messages: List[MessageOrPart]  # Raw dict data that will be parsed
     
-    @field_validator('metrics')
+    @field_validator('messages')
     @classmethod
     def parse_messages(cls, v):
         """Custom parser for the mixed messages array"""
@@ -299,236 +356,9 @@ class SessionData(BaseModel):
             return v
             
         parsed_messages = []
-        for item in v['messages']:
+        for item in v:
             if not isinstance(item, dict):
                 parsed_messages.append(item)
-                continue
-                
-            # Determine type based on presence of 'role' vs 'type' field
-            if 'role' in item:
-                # This is a message object
-                if item['role'] == 'user':
-                    parsed_messages.append(UserMessage.model_validate(item))
-                elif item['role'] == 'assistant':
-                    parsed_messages.append(AssistantMessage.model_validate(item))
-                else:
-                    parsed_messages.append(item)  # Unknown message type
-            elif 'type' in item:
-                # This is a message part
-                part_type = item['type']
-                try:
-                    if part_type == 'text':
-                        parsed_messages.append(TextPart.model_validate(item))
-                    elif part_type == 'reasoning':
-                        parsed_messages.append(ReasoningPart.model_validate(item))
-                    elif part_type == 'tool':
-                        parsed_messages.append(ToolPart.model_validate(item))
-                    elif part_type == 'step-start':
-                        parsed_messages.append(StepStartPart.model_validate(item))
-                    elif part_type == 'step-finish':
-                        parsed_messages.append(StepFinishPart.model_validate(item))
-                    elif part_type == 'file':
-                        parsed_messages.append(FilePart.model_validate(item))
-                    elif part_type == 'agent':
-                        parsed_messages.append(AgentPart.model_validate(item))
-                    elif part_type == 'snapshot':
-                        parsed_messages.append(SnapshotPart.model_validate(item))
-                    elif part_type == 'patch':
-                        parsed_messages.append(PatchPart.model_validate(item))
-                    else:
-                        # Unknown part type - keep as raw dict
-                        parsed_messages.append(item)
-                except Exception as e:
-                    # If parsing fails, keep as raw dict
-                    parsed_messages.append(item)
-            else:
-                # No role or type field - keep as raw dict
-                parsed_messages.append(item)
-        
-        return {'messages': parsed_messages}
-
-
-
-
-# # Fake test data for SessionData serialization testing
-# FAKE_SESSION_DATA = SessionData(
-#     session_id="test-session-12345",
-#     metrics={
-#         "messages": [
-#             # User message
-#             UserMessage(
-#                 id="user-msg-1",
-#                 role="user",
-#                 session_id="test-session-12345",
-#                 time=MessageTime(
-#                     created=1693939200000,  # Unix timestamp in ms
-#                     completed=1693939201000
-#                 )
-#             ),
-            
-#             # Text part from user
-#             TextPart(
-#                 id="text-part-1",
-#                 type="text",
-#                 session_id="test-session-12345",
-#                 message_id="user-msg-1",
-#                 text="Please help me fix this bug in my Python code",
-#                 synthetic=False,
-#                 time=TimeInfo(start=1693939200100, end=1693939200150)
-#             ),
-            
-#             # File part attached by user
-#             FilePart(
-#                 id="file-part-1",
-#                 type="file",
-#                 session_id="test-session-12345",
-#                 message_id="user-msg-1",
-#                 mime="text/python",
-#                 filename="buggy_code.py",
-#                 url="file://buggy_code.py",
-#                 source=FileSource(
-#                     type="file",
-#                     path="/workspace/buggy_code.py",
-#                     text=FilePartSourceText(
-#                         value="def broken_function():\n    return x + y",
-#                         start=0,
-#                         end=35
-#                     )
-#                 )
-#             ),
-            
-#             # Assistant message
-#             AssistantMessage(
-#                 id="assistant-msg-1",
-#                 role="assistant",
-#                 session_id="test-session-12345",
-#                 time=MessageTime(
-#                     created=1693939202000,
-#                     completed=1693939205000
-#                 ),
-#                 error=None,
-#                 system=["You are a helpful coding assistant"],
-#                 model_id="claude-3-5-sonnet-20241022",
-#                 provider_id="anthropic",
-#                 mode="chat",
-#                 path=PathInfo(
-#                     cwd="/workspace",
-#                     root="/workspace"
-#                 ),
-#                 summary=False,
-#                 cost=0.0025,
-#                 tokens=Tokens(
-#                     input=150,
-#                     output=200,
-#                     reasoning=50,
-#                     cache=CacheTokens(read=100, write=0)
-#                 )
-#             ),
-            
-#             # Step start marker
-#             StepStartPart(
-#                 id="step-start-1",
-#                 type="step-start",
-#                 session_id="test-session-12345",
-#                 message_id="assistant-msg-1"
-#             ),
-            
-#             # Reasoning part
-#             ReasoningPart(
-#                 id="reasoning-1",
-#                 type="reasoning",
-#                 session_id="test-session-12345",
-#                 message_id="assistant-msg-1",
-#                 text="I need to analyze this code to identify the undefined variables x and y",
-#                 metadata={"confidence": 0.95},
-#                 time=TimeInfo(start=1693939202100, end=1693939202500)
-#             ),
-            
-#             # Text response from assistant
-#             TextPart(
-#                 id="text-part-2",
-#                 type="text",
-#                 session_id="test-session-12345",
-#                 message_id="assistant-msg-1",
-#                 text="I can see the issue in your code. The variables `x` and `y` are not defined. Let me help you fix this.",
-#                 synthetic=False,
-#                 time=TimeInfo(start=1693939202600, end=1693939203000)
-#             ),
-            
-#             # Tool part for code analysis
-#             ToolPart(
-#                 id="tool-part-1",
-#                 type="tool",
-#                 session_id="test-session-12345",
-#                 message_id="assistant-msg-1",
-#                 call_id="tool-call-123",
-#                 tool="code_analyzer",
-#                 state=ToolStateCompleted(
-#                     status="completed",
-#                     input={
-#                         "code": "def broken_function():\n    return x + y",
-#                         "language": "python"
-#                     },
-#                     output="Variables 'x' and 'y' are undefined in function scope",
-#                     title="Code Analysis",
-#                     metadata={
-#                         "issues_found": 2,
-#                         "severity": "error"
-#                     },
-#                     time={
-#                         "start": 1693939203100,
-#                         "end": 1693939203800
-#                     }
-#                 )
-#             ),
-            
-#             # Agent part with suggested fix
-#             AgentPart(
-#                 id="agent-part-1",
-#                 type="agent",
-#                 session_id="test-session-12345",
-#                 message_id="assistant-msg-1",
-#                 name="code_fixer",
-#                 source=FilePartSourceText(
-#                     value="def fixed_function(x, y):\n    return x + y",
-#                     start=0,
-#                     end=38
-#                 )
-#             ),
-            
-#             # Step finish with cost and token info
-#             StepFinishPart(
-#                 id="step-finish-1",
-#                 type="step-finish",
-#                 session_id="test-session-12345",
-#                 message_id="assistant-msg-1",
-#                 cost=0.0025,
-#                 tokens=Tokens(
-#                     input=150,
-#                     output=200,
-#                     reasoning=50,
-#                     cache=CacheTokens(read=100, write=0)
-#                 )
-#             ),
-            
-#             # Snapshot part
-#             SnapshotPart(
-#                 id="snapshot-1",
-#                 type="snapshot",
-#                 session_id="test-session-12345",
-#                 message_id="assistant-msg-1",
-#                 snapshot="workspace_state_after_fix"
-#             ),
-            
-#             # Patch part showing the changes
-#             PatchPart(
-#                 id="patch-1",
-#                 type="patch",
-#                 session_id="test-session-12345",
-#                 message_id="assistant-msg-1",
-#                 hash="abc123def456",
-#                 files=["/workspace/buggy_code.py"]
-#             )
-#         ]
-#     }
-# )
+                continue 
+            parsed_messages.append(parse_message_or_part(item))
+        return parsed_messages

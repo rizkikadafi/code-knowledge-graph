@@ -1,16 +1,17 @@
 import os
 import re
-import json
 import time
 import subprocess
-from typing import Optional
+from typing import Optional, List
 from dataclasses import dataclass, field
 
 from harness.swe_bench import SweBenchFixtureMetadata, SweBenchPatch
 from steps.download import rollback_worktree
 from opencode.models import SessionData, MessageOrPart, UserMessage, AssistantMessage, TextPart, ReasoningPart, ToolPart, StepStartPart, StepFinishPart, FilePart, AgentPart, SnapshotPart, PatchPart
-from opencode.parse import parse_session_data
+from opencode.models import parse_message_or_part
 from opencode.prompts import OPENCODE_DEFAULT_SWE_BENCH_AGENT_DESCRIPTION, OPENCODE_DEFAULT_SWE_BENCH_PROMPT
+
+import orjson
 
 from constants import OPENCODE_AUTH_PATH, OPENCODE_CONFIG_PATH, OPENCODE_LOGS_PATH, OPENCODE_MESSAGES_PATH, OPENCODE_MESSAGE_PARTS_PATH
 
@@ -69,7 +70,7 @@ class OpenCodeConfig:
         tool_dict = tool_dict | {tool: False for tool in OPENCODE_DEFAULT_DISABLED_TOOLS_KG_ONLY}
         permission_dict = {tool: "allow" for tool in set(self.tools) if tool in OPENCODE_MUTATING_TOOLS}
         permission_dict = permission_dict | {tool: "deny" for tool in OPENCODE_DEFAULT_DISABLED_TOOLS_KG_ONLY}
-        return json.dumps(
+        return orjson.dumps(
             {
                 "$schema": "https://opencode.ai/config.json",
                 "agent": {
@@ -114,49 +115,7 @@ class OpencodeRunSessionData:
     def from_dict(cls, d: dict):
         try:
             raw_messages = d.get("messages", [])
-            parsed_messages = []
-            
-            for item in raw_messages:
-                if not isinstance(item, dict):
-                    parsed_messages.append(item)
-                    continue
-                    
-                # Same logic as in SessionData's validator
-                if 'role' in item:
-                    if item['role'] == 'user':
-                        parsed_messages.append(UserMessage.model_validate(item))
-                    elif item['role'] == 'assistant':
-                        parsed_messages.append(AssistantMessage.model_validate(item))
-                    else:
-                        parsed_messages.append(item)
-                elif 'type' in item:
-                    part_type = item['type']
-                    try:
-                        if part_type == 'text':
-                            parsed_messages.append(TextPart.model_validate(item))
-                        elif part_type == 'reasoning':
-                            parsed_messages.append(ReasoningPart.model_validate(item))
-                        elif part_type == 'tool':
-                            parsed_messages.append(ToolPart.model_validate(item))
-                        elif part_type == 'step-start':
-                            parsed_messages.append(StepStartPart.model_validate(item))
-                        elif part_type == 'step-finish':
-                            parsed_messages.append(StepFinishPart.model_validate(item))
-                        elif part_type == 'file':
-                            parsed_messages.append(FilePart.model_validate(item))
-                        elif part_type == 'agent':
-                            parsed_messages.append(AgentPart.model_validate(item))
-                        elif part_type == 'snapshot':
-                            parsed_messages.append(SnapshotPart.model_validate(item))
-                        elif part_type == 'patch':
-                            parsed_messages.append(PatchPart.model_validate(item))
-                        else:
-                            parsed_messages.append(item)
-                    except Exception:
-                        parsed_messages.append(item)
-                else:
-                    parsed_messages.append(item)
-            
+            parsed_messages = [parse_message_or_part(item) for item in raw_messages]
             patch = SweBenchPatch.from_dict(d.get("patch"))
             fixture = SweBenchFixtureMetadata.from_dict(d.get("fixture"))
             
@@ -195,7 +154,7 @@ class Opencode:
                     "key": anthropic_api_key
                 }
             }
-            json.dump(auth_data, f)
+            orjson.dump(auth_data, f)
 
 
     def capture_session_id(self, line: str) -> str:
@@ -206,6 +165,7 @@ class Opencode:
         return None
 
     def run(self, fixture: SweBenchFixtureMetadata) -> OpencodeRunSessionData:
+        # From MultiSweBench
         # if len(fixture.resolved_issues) == 0:
         #     raise ValueError("No issues to fix")
         # issue = fixture.resolved_issues[0]
@@ -213,6 +173,7 @@ class Opencode:
         # Rollback the worktree to the original state just in case
         rollback_worktree(fixture)
 
+        # From MultiSweBench
         # user_prompt = """
         # Address the following Github issue for the codebase:
         # <issue>
@@ -308,7 +269,7 @@ class Opencode:
         if session_id is None:
             raise ValueError("Session ID not found")
 
-        metrics = self.metrics(session_id)
+        messages = self.session_messages(session_id)
         patch = SweBenchPatch(
             instance_id=fixture.instance_id,
             model_patch=git_diff.stdout.decode("utf-8"),
@@ -316,33 +277,31 @@ class Opencode:
         )
 
         session_data = OpencodeRunSessionData(
-            session_id=metrics.session_id,
+            session_id=session_id,
             fixture=fixture,
             patch=patch,
-            messages=metrics.metrics.get("messages", [])
+            messages=messages
         )
         return session_data
 
-    def metrics(self, session_id: str) -> SessionData:
+    def session_messages(self, session_id: str) -> List[MessageOrPart]:
         messages_dir = OPENCODE_MESSAGES_PATH / f"{session_id}"
         messages = []
         for file in messages_dir.iterdir():
             if file.is_file():
                 with open(file, "r") as f:
-                    message = json.load(f)
+                    message = orjson.loads(f)
                     messages.append(message)
                     message_id = message["id"]
                     message_parts_dir = OPENCODE_MESSAGE_PARTS_PATH / f"{message_id}"
                     for part_file in message_parts_dir.iterdir():
                         if part_file.is_file():
                             with open(part_file, "r") as f:
-                                part = json.load(f)
+                                part = orjson.loads(f)
                                 messages.append(part)
-        
-        session_data = parse_session_data({
+
+        session_data = SessionData.model_validate({
             "session_id": session_id,
-            "metrics": {
-                "messages": messages
-            }
+            "messages": messages
         })
-        return session_data
+        return session_data.messages
