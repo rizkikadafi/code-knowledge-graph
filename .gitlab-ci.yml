@@ -1,3 +1,8 @@
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
 stages:
   - lint
   - build
@@ -45,8 +50,7 @@ rust-fmt-check:
   script:
     - cargo fmt --check
   extends: .rust-job-template
-
-rust-lint-check:
+ust-lint-check:
   stage: lint
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
@@ -131,9 +135,6 @@ docs-build:
     paths:
       - packages/docs/dist/
     expire_in: 1 week
-  environment:
-    name: "Docs ${PAGES_PREFIX}"
-    url: $CI_PAGES_URL
 
 docs-comment:
   tags:
@@ -340,10 +341,14 @@ start-release:
       - .VERSION
     expire_in: 7 days
 
+
 cargo-update:
   stage: build-release
   needs:
-    - start-release
+    - job: start-release
+      optional: true
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   extends: .rust-job-template
   script:
     - cargo install cargo-edit
@@ -362,8 +367,12 @@ cargo-update:
   image: rust:1.88.0-bookworm
   stage: build-release
   needs:
-    - frontend-build
-    - cargo-update
+    - job: frontend-build
+      optional: true
+    - job: cargo-update
+      optional: true
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   before_script:
     - tar -xzf cargo-files.tar.gz
   script:
@@ -385,8 +394,12 @@ cargo-update:
     - saas-macos-medium-m1
   stage: build-release
   needs:
-    - frontend-build
-    - cargo-update
+    - job: frontend-build
+      optional: true
+    - job: cargo-update
+      optional: true
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   before_script:
     - tar -xzf cargo-files.tar.gz
   script:
@@ -431,10 +444,15 @@ build:windows-x86_64:
     - saas-windows-medium-amd64
   stage: build-release
   needs:
-    - frontend-build
-    - cargo-update
+    - job: frontend-build
+      optional: true
+    - job: cargo-update
+      optional: true
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   before_script:
-    - '.\scripts\windows-prepare.ps1 ${KUZU_VERSION}'
+    - '.
+scripts\windows-prepare.ps1 ${KUZU_VERSION}'
     - tar -xzf cargo-files.tar.gz
   script:
     - cargo build --release --bin gkg --locked
@@ -456,6 +474,8 @@ release:
     - build:darwin-x86_64
     - build:windows-x86_64
     - cargo-update
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   before_script:
     # Use the new Cargo.lock from cargo-update step
     - tar -xzf cargo-files.tar.gz
