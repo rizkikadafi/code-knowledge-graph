@@ -462,7 +462,7 @@ build:windows-x86_64:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
 
 build:code-sign:
-  image: ${CI_REGISTRY}/gitlab-com/gl-infra/common-ci-tasks-images/code-signer:1.0.0
+  image: ${CI_REGISTRY}/gitlab-com/gl-infra/common-ci-tasks-images/code-signer:1.0.1
   extends: .google-oidc:auth
   stage: build-release
   needs:
