@@ -6,11 +6,10 @@ use rmcp::model::{CallToolResult, Content, JsonObject, Tool, object};
 use serde_json::json;
 use workspace_manager::WorkspaceManager;
 
+use crate::tools::constants::MIN_PAGE;
 use crate::tools::get_references::constants::{
-    ABSOLUTE_FILE_PATH_FIELD, DEFAULT_LIMIT, DEFAULT_OFFSET, DEFAULT_SURROUNDING_LINES,
-    DEFINITION_NAME_FIELD, GET_REFERENCES_TOOL_DESCRIPTION, GET_REFERENCES_TOOL_NAME, LIMIT_FIELD,
-    MAX_LIMIT, MAX_SURROUNDING_LINES, MIN_LIMIT, MIN_OFFSET, MIN_SURROUNDING_LINES, OFFSET_FIELD,
-    SURROUNDING_LINES_FIELD,
+    DEFAULT_PAGE, DEFINITION_NAME_FIELD, FILE_PATH_FIELD, GET_REFERENCES_TOOL_DESCRIPTION,
+    GET_REFERENCES_TOOL_NAME, PAGE_FIELD,
 };
 use crate::tools::get_references::input::GetReferencesToolInput;
 use crate::tools::{get_references::service::GetReferencesService, types::KnowledgeGraphTool};
@@ -43,34 +42,20 @@ impl KnowledgeGraphTool for GetReferencesTool {
             "properties": {
                 DEFINITION_NAME_FIELD: {
                     "type": "string",
-                    "description": "The exact identifier name to search for (e.g., 'myFunction', 'MyClass'). Must match the symbol name exactly as it appears in code, without namespace prefixes or file extensions."
+                    "description": "The exact identifier name to search. Must match the symbol name exactly as it appears in code, without namespace prefixes or file extensions. Example: 'myFunction', 'MyClass'."
                 },
-                SURROUNDING_LINES_FIELD: {
-                    "type": "integer",
-                    "description": "Number of lines to include before and after each call site to show surrounding code context. Only applies when 'call' is in reference_types. Set to 0 to return just the call line itself.",
-                    "default": DEFAULT_SURROUNDING_LINES,
-                    "minimum": MIN_SURROUNDING_LINES,
-                    "maximum": MAX_SURROUNDING_LINES
-                },
-                ABSOLUTE_FILE_PATH_FIELD: {
+                FILE_PATH_FIELD: {
                     "type": "string",
-                    "description": "Absolute filesystem path to the file where the definition is declared."
+                    "description": "Absolute or project-relative path to the file that contains the symbol usage. Example: src/main/java/com/example/User.java"
                 },
-                OFFSET_FIELD: {
+                PAGE_FIELD: {
                     "type": "integer",
-                    "description": "Number of results to skip from the beginning, useful for pagination through large result sets. Set to 0 to start from the first result.",
-                    "default": DEFAULT_OFFSET,
-                    "minimum": MIN_OFFSET
+                    "description": "Page number starting from 1. If the response's next_page field is greater than 1, more results are available at that page. You can use this to retrieve more results if more context is needed.",
+                    "default": DEFAULT_PAGE,
+                    "minimum": MIN_PAGE,
                 },
-                LIMIT_FIELD: {
-                    "type": "integer",
-                    "description": "Maximum number of reference results to return in this request. Use smaller values (10-20) for initial exploration, larger values (50-100) for comprehensive analysis.",
-                    "default": DEFAULT_LIMIT,
-                    "minimum": MIN_LIMIT,
-                    "maximum": MAX_LIMIT
-                }
             },
-            "required": [ABSOLUTE_FILE_PATH_FIELD, DEFINITION_NAME_FIELD],
+            "required": [FILE_PATH_FIELD, DEFINITION_NAME_FIELD],
             "additionalProperties": false
         });
 
@@ -126,10 +111,8 @@ mod tests {
         let result = tool
             .call(object(json!({
                 "definition_name": "bar",
-                "absolute_file_path": project.project_path.clone() + "/main/src/com/example/app/Foo.java",
-                "surrounding_lines": 2,
-                "offset": 0,
-                "limit": 10,
+                "file_path": "main/src/com/example/app/Foo.java",
+                "page": 1,
             })))
             .unwrap();
 
@@ -145,16 +128,8 @@ mod tests {
 
         // Check the references and summary
         let references = parsed["references"].as_array().unwrap();
-        let summary = &parsed["summary"];
-        assert_eq!(
-            summary["total_returned"].as_u64().unwrap(),
-            references.len() as u64
-        );
-        assert_eq!(
-            summary["total_found"].as_u64().unwrap(),
-            references.len() as u64
-        );
-        assert!(!summary["has_more"].as_bool().unwrap());
+        let next_page = &parsed["next_page"];
+        assert!(next_page.is_null());
 
         // Check the first reference
         let first_ref = &references[0];
@@ -204,11 +179,9 @@ mod tests {
         // Test finding references to the "Foo" class constructor
         let result = tool
             .call(object(json!({
-                "definition_name": "Foo",
-                "absolute_file_path": project.project_path.clone() + "/main/src/com/example/app/Foo.java",
-                "surrounding_lines": 2,
-                "offset": 0,
-                "limit": 10,
+                "definition_name": "Bar",
+                "file_path": project.project_path.clone() + "/main/src/com/example/app/Bar.java",
+                "page": 1,
             })))
             .unwrap();
 
@@ -224,40 +197,38 @@ mod tests {
 
         // Check the references and summary for Foo class
         let references = parsed["references"].as_array().unwrap();
-        let summary = &parsed["summary"];
-        assert_eq!(
-            summary["total_returned"].as_u64().unwrap(),
-            references.len() as u64
-        );
-        assert_eq!(
-            summary["total_found"].as_u64().unwrap(),
-            references.len() as u64
-        );
-        assert!(!summary["has_more"].as_bool().unwrap());
+        let next_page = &parsed["next_page"];
+        assert!(next_page.is_null());
 
         // Check the first reference to Foo class (constructor call in Main.java line 12: "new Foo()")
-        let first_ref = &references[0];
+        let first_ref = &references
+            .into_iter()
+            .filter(|ref_| {
+                ref_["info"]["referenced_by_fqn"].as_str().unwrap() == "com.example.app.Foo.bar"
+            })
+            .next()
+            .unwrap();
         assert_eq!(first_ref["reference_type"].as_str().unwrap(), "CALLS");
         assert_eq!(
             first_ref["location"].as_str().unwrap(),
-            project.project_path.clone() + "/main/src/com/example/app/Main.java:L12-12"
+            project.project_path.clone() + "/main/src/com/example/app/Foo.java:L7-7"
         );
         assert_eq!(
             first_ref["context"].as_str().unwrap(),
-            "public Main() {\n        myParameter = new Foo();\n    }"
+            "public Bar bar() {\n        return new Bar();\n    }"
         );
 
         // Check info section for Foo reference
         let info = &first_ref["info"];
-        assert_eq!(info["referenced_by"].as_str().unwrap(), "Main");
+        assert_eq!(info["referenced_by"].as_str().unwrap(), "bar");
         assert_eq!(
             info["referenced_by_location"].as_str().unwrap(),
-            project.project_path.clone() + "/main/src/com/example/app/Main.java:L11-13"
+            project.project_path.clone() + "/main/src/com/example/app/Foo.java:L6-8"
         );
-        assert_eq!(info["referenced_by_type"].as_str().unwrap(), "Constructor");
+        assert_eq!(info["referenced_by_type"].as_str().unwrap(), "Method");
         assert_eq!(
             info["referenced_by_fqn"].as_str().unwrap(),
-            "com.example.app.Main.Main"
+            "com.example.app.Foo.bar"
         );
 
         setup.cleanup();
@@ -278,16 +249,12 @@ mod tests {
             Arc::new(setup.workspace_manager.clone()),
         );
 
-        let project = &setup.workspace_manager.clone().list_all_projects()[0];
-
         // First, get all results to see total count
         let result_all = tool
             .call(object(json!({
                 "definition_name": "Foo",
-                "absolute_file_path": project.project_path.clone() + "/main/src/com/example/app/Foo.java",
-                "surrounding_lines": 1,
-                "offset": 0,
-                "limit": 1,
+                "file_path": "main/src/com/example/app/Foo.java",
+                "page": 1,
             })))
             .unwrap();
 
@@ -300,29 +267,18 @@ mod tests {
         let parsed_all: serde_json::Value =
             serde_json::from_str(json_str_all).expect("Expected valid JSON in content");
 
-        assert!(
-            parsed_all["summary"]["has_more"].as_bool().unwrap(),
-            "Expected has_more to be true"
-        );
         assert_eq!(
-            parsed_all["summary"]["total_returned"].as_u64().unwrap(),
-            1,
-            "Expected 1 total returned"
-        );
-        assert_eq!(
-            parsed_all["summary"]["total_found"].as_u64().unwrap(),
+            parsed_all["next_page"].as_u64().unwrap(),
             2,
-            "Expected 2 total references to exist"
+            "Expected next_page to be present"
         );
 
         // Test pagination by limiting to 1 result
         let result_limited = tool
             .call(object(json!({
                 "definition_name": "Foo",
-                "absolute_file_path": project.project_path.clone() + "/main/src/com/example/app/Foo.java",
-                "surrounding_lines": 1,
-                "offset": 1,
-                "limit": 1,
+                "file_path": "main/src/com/example/app/Foo.java",
+                "page": 2,
             })))
             .unwrap();
 
@@ -335,11 +291,8 @@ mod tests {
 
         let parsed_limited: serde_json::Value =
             serde_json::from_str(json_str_limited).expect("Expected valid JSON in content");
-        let limited_summary = &parsed_limited["summary"];
-
-        assert_eq!(limited_summary["total_found"].as_u64().unwrap(), 2);
-        assert_eq!(limited_summary["total_returned"].as_u64().unwrap(), 2);
-        assert!(!limited_summary["has_more"].as_bool().unwrap());
+        let next_page = &parsed_limited["next_page"];
+        assert!(next_page.is_null(), "Expected next_page to be null");
 
         setup.cleanup();
     }
@@ -365,10 +318,8 @@ mod tests {
         let result = tool
             .call(object(json!({
                 "definition_name": "nonExistentMethod",
-                "absolute_file_path": project.project_path.clone() + "/main/src/com/example/app/Foo.java",
-                "surrounding_lines": 2,
-                "offset": 0,
-                "limit": 10,
+                "file_path": project.project_path.clone() + "/main/src/com/example/app/Foo.java",
+                "page": 1,
             })))
             .unwrap();
 
@@ -385,16 +336,14 @@ mod tests {
             serde_json::from_str(json_str).expect("Expected valid JSON in content");
 
         let references = parsed["references"].as_array().unwrap();
-        let summary = &parsed["summary"];
+        let next_page = &parsed["next_page"];
 
         assert_eq!(
             references.len(),
             0,
             "Expected no references for non-existent method"
         );
-        assert_eq!(summary["total_found"].as_u64().unwrap(), 0);
-        assert_eq!(summary["total_returned"].as_u64().unwrap(), 0);
-        assert!(!summary["has_more"].as_bool().unwrap());
+        assert!(next_page.is_null(), "Expected next_page to be null");
 
         setup.cleanup();
     }
@@ -417,10 +366,8 @@ mod tests {
         // Test with a file that doesn't exist in the project
         let result = tool.call(object(json!({
             "definition_name": "bar",
-            "absolute_file_path": "/non/existent/path/NonExistent.java",
-            "surrounding_lines": 2,
-            "offset": 0,
-            "limit": 10,
+            "file_path": "non/existent/path/NonExistent.java",
+            "page": 1,
         })));
 
         // This should return an error since the file is not in the workspace
@@ -444,73 +391,39 @@ mod tests {
             Arc::new(setup.workspace_manager.clone()),
         );
 
-        let project = &setup.workspace_manager.clone().list_all_projects()[0];
-
-        let result_negative_lines = tool.call(object(json!({
+        let result_large_page = tool.call(object(json!({
             "definition_name": "bar",
-            "absolute_file_path": project.project_path.clone() + "/main/src/com/example/app/Foo.java",
-            "surrounding_lines": -5,
-            "offset": 0,
-            "limit": 10,
+            "file_path": "main/src/com/example/app/Foo.java",
+            "page": 999999,
         })));
         assert!(
-            result_negative_lines.is_ok(),
-            "Should handle negative surrounding_lines gracefully"
-        );
-
-        let result_large_limit = tool.call(object(json!({
-            "definition_name": "bar",
-            "absolute_file_path": project.project_path.clone() + "/main/src/com/example/app/Foo.java",
-            "surrounding_lines": 2,
-            "offset": 0,
-            "limit": 999999,
-        })));
-        assert!(
-            result_large_limit.is_ok(),
+            result_large_page.is_ok(),
             "Should handle oversized limit gracefully"
         );
 
-        let result_zero_limit = tool.call(object(json!({
+        let result_zero_page = tool.call(object(json!({
             "definition_name": "bar",
-            "absolute_file_path": project.project_path.clone() + "/main/src/com/example/app/Foo.java",
-            "surrounding_lines": 2,
-            "offset": 0,
-            "limit": 0,
+            "file_path": "main/src/com/example/app/Foo.java",
+            "page": 0,
         })));
         assert!(
-            result_zero_limit.is_ok(),
+            result_zero_page.is_ok(),
             "Should handle zero limit gracefully"
         );
 
-        let result_negative_offset = tool.call(object(json!({
+        let result_negative_page = tool.call(object(json!({
             "definition_name": "bar",
-            "absolute_file_path": project.project_path.clone() + "/main/src/com/example/app/Foo.java",
-            "surrounding_lines": 2,
-            "offset": -10,
-            "limit": 10,
+            "file_path": "main/src/com/example/app/Foo.java",
+            "page": -10,
         })));
         assert!(
-            result_negative_offset.is_ok(),
+            result_negative_page.is_ok(),
             "Should handle negative offset gracefully"
         );
 
-        let result_large_surrounding = tool.call(object(json!({
-            "definition_name": "bar",
-            "absolute_file_path": project.project_path.clone() + "/main/src/com/example/app/Foo.java",
-            "surrounding_lines": 999,
-            "offset": 0,
-            "limit": 10,
-        })));
-        assert!(
-            result_large_surrounding.is_ok(),
-            "Should handle oversized surrounding_lines gracefully"
-        );
-
         let result_missing_definition = tool.call(object(json!({
-            "absolute_file_path": project.project_path.clone() + "/main/src/com/example/app/Foo.java",
-            "surrounding_lines": 2,
-            "offset": 0,
-            "limit": 10,
+            "file_path": "main/src/com/example/app/Foo.java",
+            "page": 1,
         })));
         assert!(
             result_missing_definition.is_err(),
@@ -519,9 +432,7 @@ mod tests {
 
         let result_missing_file_path = tool.call(object(json!({
             "definition_name": "bar",
-            "surrounding_lines": 2,
-            "offset": 0,
-            "limit": 10,
+            "page": 1,
         })));
         assert!(
             result_missing_file_path.is_err(),
@@ -530,50 +441,12 @@ mod tests {
 
         let result_empty_definition = tool.call(object(json!({
             "definition_name": "",
-            "absolute_file_path": project.project_path.clone() + "/main/src/com/example/app/Foo.java",
-            "surrounding_lines": 2,
-            "offset": 0,
-            "limit": 10,
+            "file_path": "main/src/com/example/app/Foo.java",
+            "page": 1,
         })));
         assert!(
             result_empty_definition.is_err(),
             "Should return error for empty definition_name"
-        );
-
-        let result_wrong_type_limit = tool.call(object(json!({
-            "definition_name": "bar",
-            "absolute_file_path": project.project_path.clone() + "/main/src/com/example/app/Foo.java",
-            "surrounding_lines": 2,
-            "offset": 0,
-            "limit": "not_a_number",
-        })));
-        assert!(
-            result_wrong_type_limit.is_ok(),
-            "Should handle non-numeric limit gracefully by using default"
-        );
-
-        let result_wrong_type_offset = tool.call(object(json!({
-            "definition_name": "bar",
-            "absolute_file_path": project.project_path.clone() + "/main/src/com/example/app/Foo.java",
-            "surrounding_lines": 2,
-            "offset": "invalid",
-            "limit": 10,
-        })));
-        assert!(
-            result_wrong_type_offset.is_ok(),
-            "Should handle non-numeric offset gracefully by using default"
-        );
-
-        let result_wrong_type_surrounding = tool.call(object(json!({
-            "definition_name": "bar",
-            "absolute_file_path": project.project_path.clone() + "/main/src/com/example/app/Foo.java",
-            "surrounding_lines": "invalid",
-            "offset": 0,
-            "limit": 10,
-        })));
-        assert!(
-            result_wrong_type_surrounding.is_ok(),
-            "Should handle non-numeric surrounding_lines gracefully by using default"
         );
 
         setup.cleanup();

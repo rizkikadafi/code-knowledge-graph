@@ -5,6 +5,8 @@ use rmcp::model::ErrorCode;
 
 use super::input::GetReferencesToolInput;
 
+pub const DEFAULT_PAGE_SIZE: u64 = 50;
+
 #[derive(Debug)]
 pub struct ReferenceQueryResult {
     pub definition_name: String,
@@ -71,11 +73,11 @@ impl GetReferencesRepository {
         );
         params.insert(
             "limit".to_string(),
-            serde_json::Value::Number(input.limit.into()),
+            serde_json::Value::Number(DEFAULT_PAGE_SIZE.into()),
         );
         params.insert(
             "skip".to_string(),
-            serde_json::Value::Number(input.offset.into()),
+            serde_json::Value::Number(((input.page - 1) * DEFAULT_PAGE_SIZE).into()),
         );
 
         let mut defnition_references = self
@@ -112,53 +114,6 @@ impl GetReferencesRepository {
         }
 
         Ok(results)
-    }
-
-    pub fn count_references(&self, input: GetReferencesToolInput) -> Result<u64, rmcp::ErrorData> {
-        let count_references_query = "
-            MATCH (s:DefinitionNode)<-[r:DEFINITION_RELATIONSHIPS]-(t:DefinitionNode)
-            WHERE 
-                s.name = $definition_name 
-                AND s.primary_file_path = $definition_file_path
-                AND r.type in $reference_types
-            RETURN count(r)
-        ";
-
-        let mut params = serde_json::Map::new();
-        params.insert(
-            "definition_name".to_string(),
-            serde_json::Value::String(input.definition_name),
-        );
-        params.insert(
-            "definition_file_path".to_string(),
-            serde_json::Value::String(input.relative_file_path),
-        );
-        params.insert(
-            "reference_types".to_string(),
-            serde_json::Value::Array(
-                self.get_reference_relationship_type_ids()
-                    .iter()
-                    .map(|id| serde_json::Value::from(*id))
-                    .collect(),
-            ),
-        );
-
-        let mut result = self
-            .querying_service
-            .execute_query(
-                input.database_path,
-                count_references_query.to_string(),
-                params,
-            )
-            .map_err(|e| {
-                rmcp::ErrorData::new(
-                    ErrorCode::INVALID_REQUEST,
-                    format!("Could not execute count references query: {e}."),
-                    None,
-                )
-            })?;
-
-        Ok(result.next().unwrap().get_int_value(0).unwrap() as u64)
     }
 
     fn get_reference_relationship_type_ids(&self) -> Vec<u8> {

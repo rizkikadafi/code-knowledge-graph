@@ -3,18 +3,17 @@ use serde::Serialize;
 #[derive(Serialize)]
 pub struct GetReferencesToolOutput {
     pub references: Vec<GetReferencesToolItemOutput>,
-    pub summary: GetReferencesToolSummaryOutput,
+    pub next_page: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub system_message: Option<String>,
 }
 
 impl GetReferencesToolOutput {
     pub fn empty() -> Self {
         Self {
             references: vec![],
-            summary: GetReferencesToolSummaryOutput {
-                total_found: 0,
-                total_returned: 0,
-                has_more: false,
-            },
+            next_page: None,
+            system_message: None,
         }
     }
 }

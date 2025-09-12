@@ -3,15 +3,12 @@ use std::{path::PathBuf, sync::Arc};
 use workspace_manager::WorkspaceManager;
 
 use crate::tools::{
-    constants::{LIMIT_FIELD, OFFSET_FIELD},
+    constants::{MIN_PAGE, PAGE_FIELD},
     types::KnowledgeGraphToolInput,
+    utils::resolve_paths,
 };
 
-use super::constants::{
-    ABSOLUTE_FILE_PATH_FIELD, DEFAULT_LIMIT, DEFAULT_OFFSET, DEFAULT_SURROUNDING_LINES,
-    DEFINITION_NAME_FIELD, MAX_LIMIT, MAX_SURROUNDING_LINES, MIN_LIMIT, MIN_SURROUNDING_LINES,
-    SURROUNDING_LINES_FIELD,
-};
+use super::constants::{DEFAULT_PAGE, DEFINITION_NAME_FIELD, FILE_PATH_FIELD};
 
 #[derive(Debug, Clone)]
 pub struct GetReferencesToolInput {
@@ -19,9 +16,8 @@ pub struct GetReferencesToolInput {
     pub database_path: PathBuf,
     pub project_path: PathBuf,
     pub relative_file_path: String,
-    pub surrounding_lines: u64,
-    pub offset: u64,
-    pub limit: u64,
+    pub absolute_file_path: PathBuf,
+    pub page: u64,
 }
 
 impl GetReferencesToolInput {
@@ -39,43 +35,20 @@ impl GetReferencesToolInput {
             ));
         }
 
-        let absolute_file_path = input.get_string(ABSOLUTE_FILE_PATH_FIELD)?.to_string();
-        let project_info = workspace_manager
-            .get_project_for_file(&absolute_file_path)
-            .ok_or_else(|| {
-                rmcp::ErrorData::new(
-                    ErrorCode::INVALID_PARAMS,
-                    format!(
-                        "File {} not found in any project in the workspace manager",
-                        absolute_file_path
-                    ),
-                    None,
-                )
-            })?;
-
-        let database_path = project_info.database_path;
-        let mut relative_file_path = absolute_file_path.replace(&project_info.project_path, "");
-        // Remove leading slash if present
-        if relative_file_path.starts_with('/') {
-            relative_file_path = relative_file_path[1..].to_string();
-        }
+        let input_file_path = input.get_string(FILE_PATH_FIELD)?.to_string();
+        let (absolute_file_path, project_info, relative_file_path) =
+            resolve_paths(workspace_manager, &input_file_path)?;
 
         let tool_input = Self {
             definition_name,
-            database_path,
+            database_path: project_info.database_path,
             project_path: project_info.project_path.into(),
             relative_file_path,
-            surrounding_lines: input
-                .get_u64_optional(SURROUNDING_LINES_FIELD)
-                .unwrap_or(DEFAULT_SURROUNDING_LINES)
-                .clamp(MIN_SURROUNDING_LINES, MAX_SURROUNDING_LINES),
-            offset: input
-                .get_u64_optional(OFFSET_FIELD)
-                .unwrap_or(DEFAULT_OFFSET),
-            limit: input
-                .get_u64_optional(LIMIT_FIELD)
-                .unwrap_or(DEFAULT_LIMIT)
-                .clamp(MIN_LIMIT, MAX_LIMIT),
+            absolute_file_path,
+            page: input
+                .get_u64_optional(PAGE_FIELD)
+                .unwrap_or(DEFAULT_PAGE)
+                .max(MIN_PAGE),
         };
 
         Ok(tool_input)
