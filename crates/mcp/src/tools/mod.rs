@@ -6,6 +6,7 @@ pub mod get_symbol_references;
 pub mod index_project;
 pub mod search_codebase;
 pub mod types;
+pub mod utils;
 pub mod workspace_tools;
 
 pub use analyze_code_files::*;

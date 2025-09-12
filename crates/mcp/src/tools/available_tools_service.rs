@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::tools::ANALYZE_CODE_FILES_TOOL_NAME;
-use crate::tools::GET_DEFINITION_TOOL_NAME;
+use crate::tools::get_definition::constants::GET_DEFINITION_TOOL_NAME;
 use crate::tools::GET_SYMBOL_REFERENCES_TOOL_NAME;
 use crate::tools::INDEX_PROJECT_TOOL_NAME;
 use crate::tools::SEARCH_CODEBASE_TOOL_NAME;
