@@ -283,7 +283,6 @@ start_gkg_server() {
     # Remember current directory and go to knowledge-graph root
     local original_dir=$(pwd)
     cd ../../
-    cargo build -p gkg
     
     # Start server in background and capture PID
     echo "Starting gkg server on port 27495..."
