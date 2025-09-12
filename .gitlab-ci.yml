@@ -449,6 +449,7 @@ build:windows-x86_64:
     - job: cargo-update
       optional: true
   rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   before_script:
     - '.\scripts\windows-prepare.ps1 ${KUZU_VERSION}'
