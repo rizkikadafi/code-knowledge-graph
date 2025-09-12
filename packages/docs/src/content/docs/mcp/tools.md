@@ -25,7 +25,7 @@ Input:
 - `project_absolute_path` (string): Absolute filesystem path to the project root directory where code definitions should be searched. Must be a valid directory path.
 - `search_terms` (string[]): List of code identifiers to search for definitions. Can include function names, class names, method names, constants, etc.
 - `include_full_body` (boolean, optional) (default: false): Use false when requesting an overview of multiple definitions. Switch to true to see how full implementation of specific definitions. Start with false, then switch to true for the items you want to examine closely.
-- `limit` (int, optional) (default: 10): The maximum number of results to return.
+- `page` (integer, optional) (default: 1): Page number for pagination, starting from 1.
 
 Output: An array containing the code entries matching any of the search terms.
 
