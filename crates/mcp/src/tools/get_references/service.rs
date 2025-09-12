@@ -204,19 +204,19 @@ impl GetReferencesService {
                 message.push_str(
                     "\nPerhaps some files were deleted, moved or changed since the last indexing.",
                 );
-                message.push_str(&format!("\nIf the missing context is important, use the `index_project` tool to re-index the project {} and try again.", input.project_path.to_string_lossy()));
+                message.push_str(&format!("\nIf the missing context is important, use the `index_project` tool to re-index the project {} and try again.\n", input.project_path.to_string_lossy()));
             }
         }
 
         // Document next page
         if let Some(next_page) = next_page {
-            message.push_str(&format!("\nThere are more results on page {} if more context is needed for the current task.", next_page));
+            message.push_str(&format!("There are more results on page {} if more context is needed for the current task.\n", next_page));
         }
 
         // Document total results
         if total_results > 0 {
             message.push_str(&format!(
-                "\nFound a total of {} references for the definition {} in the file {}.",
+                "Found a total of {} references for the definition {} in the file {}.\n",
                 total_results, input.definition_name, input.relative_file_path
             ));
 
@@ -228,7 +228,7 @@ impl GetReferencesService {
             "#);
         } else {
             message.push_str(&format!(
-                "\nNo indexed references found for the definition {} in the file {}.",
+                "No indexed references found for the definition {} in the file {}.\n",
                 input.definition_name, input.relative_file_path
             ));
 
