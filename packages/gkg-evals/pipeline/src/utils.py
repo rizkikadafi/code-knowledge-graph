@@ -28,13 +28,15 @@ class TomlOpencodeMcpConfig:
     tools: list[str] = field(default_factory=list)
     url: str = "http://localhost:27495/mcp"
     server_name: str = "knowledge-graph"
+    type: str = "remote"
 
+    # Tools are excluded here on purpose, this is for the opencode config only
     def to_dict(self, server_name: str):
         return {
             server_name: {
-                "enabled": self.enabled,
-                "tools": self.tools,
+                "type": self.type,
                 "url": self.url,
+                "enabled": self.enabled,
             }
         }
 

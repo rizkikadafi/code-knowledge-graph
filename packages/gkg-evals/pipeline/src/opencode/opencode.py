@@ -54,6 +54,7 @@ class OpencodeRunSessionData:
     fixture: SweBenchFixtureMetadata
     patch : SweBenchPatch
     messages: list[MessageOrPart]
+    killed: bool = False
 
     def to_dict(self):
         serialized_messages = []
@@ -66,7 +67,8 @@ class OpencodeRunSessionData:
             "session_id": self.session_id, 
             "fixture": self.fixture.to_dict(), 
             "patch": self.patch.to_dict(), 
-            "messages": serialized_messages
+            "messages": serialized_messages,
+            "killed": self.killed
         }
 
     @classmethod
@@ -81,7 +83,8 @@ class OpencodeRunSessionData:
                 session_id=d.get("session_id"), 
                 fixture=fixture, 
                 patch=patch, 
-                messages=parsed_messages
+                messages=parsed_messages,
+                killed=d.get("killed")
             )
         except Exception as e:
             import traceback
@@ -94,7 +97,6 @@ class Opencode:
         self.toml_config = toml_config
         self.setup_config()
         self.setup_auth()
-        raise ValueError("Not implemented")
 
     def setup_config(self):
         opencode_config = opencode_config_to_json(self.toml_config.opencode)
@@ -163,6 +165,7 @@ class Opencode:
         start_time = time.time()
         session_id = None
         last_time_print = 0  # Track when we last printed elapsed time
+        killed = False
         
         # Use Popen to stream output in real-time while capturing for logs
         with subprocess.Popen(
@@ -196,6 +199,7 @@ class Opencode:
                 if time_elapsed > OPENCODE_MAX_TIME:
                     process.kill()
                     print(f"OpenCode killed after {time_elapsed} seconds, due to timeout")
+                    killed = True
                     break
                 captured_output.append(line)
             
@@ -236,8 +240,10 @@ class Opencode:
             session_id=session_id,
             fixture=fixture,
             patch=patch,
-            messages=messages
+            messages=messages,
+            killed=killed or process.returncode != 0
         )
+        print("finished opencode")
         return session_data
 
     def session_messages(self, session_id: str) -> List[MessageOrPart]:
@@ -246,14 +252,14 @@ class Opencode:
         for file in messages_dir.iterdir():
             if file.is_file():
                 with open(file, "r") as f:
-                    message = orjson.loads(f)
+                    message = json.load(f)
                     messages.append(message)
                     message_id = message["id"]
                     message_parts_dir = OPENCODE_MESSAGE_PARTS_PATH / f"{message_id}"
                     for part_file in message_parts_dir.iterdir():
                         if part_file.is_file():
                             with open(part_file, "r") as f:
-                                part = orjson.loads(f)
+                                part = json.load(f)
                                 messages.append(part)
 
         session_data = SessionData.model_validate({

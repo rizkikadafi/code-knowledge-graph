@@ -20,8 +20,11 @@ def process_fixture(opencode: Opencode, fixture: SweBenchFixtureMetadata) -> tup
         print(f"Completed fixture {fixture.org}/{fixture.repo}#{fixture.base_commit}")
         return session_data, None
     except Exception as e:
+        import traceback
+        traceback.print_exc()
         print(f"Error processing fixture {fixture.org}/{fixture.repo}#{fixture.base_commit}: {e}")
         return None, e
+
 
 def run_agent(toml_config: TomlConfig):
     try:
