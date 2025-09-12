@@ -174,6 +174,10 @@ impl<'a> SchemaManager<'a> {
         for table in NODE_TABLES.iter() {
             let file_path = std::path::Path::new(parquet_dir).join(table.parquet_filename);
             if file_path.exists() {
+                // On Windows, `std::fs::canonicalize` can return a UNC path that is not
+                // well-handled by some programs. `dunce::canonicalize` is a drop-in
+                // replacement that avoids this issue. On other platforms, it's an
+                // alias for `std::fs::canonicalize`.
                 let canonical_path = dunce::canonicalize(&file_path).map_err(|e| {
                     DatabaseError::Io(std::io::Error::other(format!(
                         "Failed to canonicalize path {}: {}",
@@ -210,6 +214,10 @@ impl<'a> SchemaManager<'a> {
                 let (from, to) = from_to_pair;
                 let file_path = std::path::Path::new(parquet_dir).join(filename);
                 if file_path.exists() {
+                    // On Windows, `std::fs::canonicalize` can return a UNC path that is not
+                    // well-handled by some programs. `dunce::canonicalize` is a drop-in
+                    // replacement that avoids this issue. On other platforms, it's an
+                    // alias for `std::fs::canonicalize`.
                     let canonical_path = dunce::canonicalize(&file_path).map_err(|e| {
                         DatabaseError::Io(std::io::Error::other(format!(
                             "Failed to canonicalize path {}: {}",
