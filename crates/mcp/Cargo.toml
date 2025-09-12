@@ -7,7 +7,7 @@ edition = "2024"
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 anyhow = { workspace = true }
-rmcp = { workspace = true, features = ["server", "transport-streamable-http-server", "transport-worker", "transport-sse-server"] }
+rmcp = { workspace = true, features = ["server", "transport-streamable-http-server-desktop", "transport-worker", "transport-sse-server"] }
 database = { path = "../database" }
 workspace-manager = { path = "../workspace-manager" }
 axum = { workspace = true }
