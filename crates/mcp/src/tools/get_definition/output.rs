@@ -25,7 +25,6 @@ pub struct DefinitionInfo {
     pub end_line: i64,
     pub rel_start_col: i64,
     pub rel_end_col: i64,
-    #[serde(rename = "is_ambiguos")]
     pub is_ambiguous: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
@@ -44,7 +43,6 @@ pub struct ImportedSymbolInfo {
     pub end_line: i64,
     pub rel_start_col: i64,
     pub rel_end_col: i64,
-    #[serde(rename = "is_ambiguos")]
     pub is_ambiguous: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
