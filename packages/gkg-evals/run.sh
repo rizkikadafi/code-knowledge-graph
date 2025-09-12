@@ -231,6 +231,7 @@ run_local() {
     verify_docker
 
     cd "$SCRIPT_DIR"
+    mkdir -p data
     
     # Handle different phases
     case "$phase" in
