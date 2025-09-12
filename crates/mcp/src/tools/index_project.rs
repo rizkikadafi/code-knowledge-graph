@@ -18,15 +18,15 @@ pub const INDEX_PROJECT_TOOL_NAME: &str = "index_project";
 const INDEX_PROJECT_TOOL_DESCRIPTION: &str = r#"Rebuild the Knowledge Graph index to reflect recent changes in the project.
 
 Behavior:
-- Scans the entire project and regenerates the Knowledge Graph from scratch
-- Updates all file relationships, dependencies, and cross-references
+- Scans the entire project and regenerates the Knowledge Graph from scratch.
+- Updates all file relationships, dependencies, and cross-references.
 
 Requirements:
-- Specify the absolute filesystem path to the project root directory
+- Specify the absolute filesystem path to the project root directory.
 
 When to use:
-- After substantial file modifications, additions, or deletions
-- When the Knowledge Graph appears stale or incomplete
+- After substantial file modifications, additions, or deletions.
+- When the Knowledge Graph appears stale or incomplete.
 
 Example:
 Call:
