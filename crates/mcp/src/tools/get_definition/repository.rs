@@ -2,7 +2,20 @@ use database::kuzu::connection::KuzuConnection;
 use rmcp::model::ErrorCode;
 use serde_json::{Map, Value};
 
-use super::output::RawHit;
+// This is for intermediate representation from the database
+#[derive(Debug)]
+pub struct RawHit {
+    pub target_type: String,
+    pub id: String,
+    pub name: String,
+    pub fqn: String,
+    pub path: String,
+    pub start_line_db: i64,
+    pub end_line_db: i64,
+    pub rel_start_col: i64,
+    pub rel_end_col: i64,
+    pub rel_type_id: i64,
+}
 
 pub fn find_definitions(
     conn: &KuzuConnection,
@@ -109,11 +122,11 @@ pub fn find_definitions(
     "#;
 
     let mut hits = Vec::new();
-    for (_, q) in [
-        (true, q_def_from_def),
-        (false, q_imp_from_def),
-        (true, q_def_from_file),
-        (false, q_imp_from_file),
+    for q in [
+        q_def_from_def,
+        q_imp_from_def,
+        q_def_from_file,
+        q_imp_from_file,
     ] {
         let qr = conn
             .generic_query(q, base_params.clone())

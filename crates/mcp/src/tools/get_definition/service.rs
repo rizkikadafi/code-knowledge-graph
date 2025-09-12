@@ -9,8 +9,8 @@ use rmcp::model::ErrorCode;
 use workspace_manager::WorkspaceManager;
 
 use super::input::GetDefinitionInput;
-use super::output::{Definition, DefinitionInfo, GetDefinitionOutput, ImportedSymbolInfo, RawHit};
-use super::repository;
+use super::output::{Definition, DefinitionInfo, GetDefinitionOutput, ImportedSymbolInfo};
+use super::repository::{self, RawHit};
 use crate::tools::file_reader_utils::{find_matching_line_numbers_sync, read_file_chunks};
 use crate::tools::utils;
 
@@ -266,6 +266,13 @@ fn find_symbol_col_ranges(line: &str, symbol_name: &str) -> Vec<(i64, i64)> {
     ranges
 }
 
+/// Selects the most relevant hits from a raw list of potential definitions.
+///
+/// This function applies deduplication and selection logic to refine the results:
+/// - For `Definition` types, all unique definitions (deduplicated by ID) are selected.
+/// - For `ImportedSymbol` types, it selects the best match for each unique symbol ID.
+///   The "best" match is determined by the narrowest column range (`rel_end_col` - `rel_start_col`),
+///   as this often represents the most specific import statement.
 fn select_best_hits(raw_hits: Vec<RawHit>) -> Vec<RawHit> {
     let mut best_import_by_id: HashMap<String, RawHit> = HashMap::new();
     let mut definition_seen: HashSet<String> = HashSet::new();

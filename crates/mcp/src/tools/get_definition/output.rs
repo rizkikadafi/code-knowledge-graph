@@ -25,7 +25,7 @@ pub struct DefinitionInfo {
     pub end_line: i64,
     pub rel_start_col: i64,
     pub rel_end_col: i64,
-    #[serde(rename = "isAmbiguos")]
+    #[serde(rename = "is_ambiguos")]
     pub is_ambiguous: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
@@ -44,25 +44,10 @@ pub struct ImportedSymbolInfo {
     pub end_line: i64,
     pub rel_start_col: i64,
     pub rel_end_col: i64,
-    #[serde(rename = "isAmbiguos")]
+    #[serde(rename = "is_ambiguos")]
     pub is_ambiguous: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code_error: Option<String>,
-}
-
-// This is for intermediate representation from the database
-#[derive(Debug)]
-pub struct RawHit {
-    pub target_type: String,
-    pub id: String,
-    pub name: String,
-    pub fqn: String,
-    pub path: String,
-    pub start_line_db: i64,
-    pub end_line_db: i64,
-    pub rel_start_col: i64,
-    pub rel_end_col: i64,
-    pub rel_type_id: i64,
 }

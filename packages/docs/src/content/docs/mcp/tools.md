@@ -99,5 +99,5 @@ Output: An object containing:
   - `start_line` (integer): The starting line number of the definition.
   - `end_line` (integer): The ending line number of the definition.
   - `code` (string): A snippet of the code for the definition.
-  - `isAmbiguos` (boolean): A flag indicating if the found reference is ambiguous.
+  - `is_ambiguos` (boolean): A flag indicating if the found reference is ambiguous.
 - `system_message` (string, optional): A message provided if multiple lines or symbol occurrences were found, which may affect the results.
