@@ -126,12 +126,34 @@ mod tests {
         let parsed: serde_json::Value =
             serde_json::from_str(json_str).expect("Expected valid JSON in content");
 
-        // Check the references and summary
-        let references = parsed["references"].as_array().unwrap();
+        // Check the definitions and summary
+        let definitions = parsed["definitions"].as_array().unwrap();
         let next_page = &parsed["next_page"];
         assert!(next_page.is_null());
 
-        // Check the first reference
+        // Find the definition that contains the reference we're looking for
+        let main_definition = definitions
+            .iter()
+            .find(|def| def["fqn"].as_str().unwrap() == "com.example.app.Main.main")
+            .expect("Should find main method definition");
+
+        // Check definition-level information
+        assert_eq!(main_definition["name"].as_str().unwrap(), "main");
+        assert_eq!(
+            main_definition["location"].as_str().unwrap(),
+            project.project_path.clone() + "/main/src/com/example/app/Main.java:L15-44"
+        );
+        assert_eq!(
+            main_definition["definition_type"].as_str().unwrap(),
+            "Method"
+        );
+        assert_eq!(
+            main_definition["fqn"].as_str().unwrap(),
+            "com.example.app.Main.main"
+        );
+
+        // Check the reference within this definition
+        let references = main_definition["references"].as_array().unwrap();
         let first_ref = &references[0];
         assert_eq!(first_ref["reference_type"].as_str().unwrap(), "CALLS");
         assert_eq!(
@@ -141,19 +163,6 @@ mod tests {
         assert_eq!(
             first_ref["context"].as_str().unwrap(),
             "@Traceable\n    public void main() {\n        if (this.myParameter.bar() instanceof Bar bar) {\n            bar.baz();\n        }"
-        );
-
-        // Check info section
-        let info = &first_ref["info"];
-        assert_eq!(info["referenced_by"].as_str().unwrap(), "main");
-        assert_eq!(
-            info["referenced_by_location"].as_str().unwrap(),
-            project.project_path.clone() + "/main/src/com/example/app/Main.java:L15-44"
-        );
-        assert_eq!(info["referenced_by_type"].as_str().unwrap(), "Method");
-        assert_eq!(
-            info["referenced_by_fqn"].as_str().unwrap(),
-            "com.example.app.Main.main"
         );
 
         setup.cleanup();
@@ -195,18 +204,35 @@ mod tests {
         let parsed: serde_json::Value =
             serde_json::from_str(json_str).expect("Expected valid JSON in content");
 
-        // Check the references and summary for Foo class
-        let references = parsed["references"].as_array().unwrap();
+        // Check the definitions and summary for Bar class
+        let definitions = parsed["definitions"].as_array().unwrap();
         let next_page = &parsed["next_page"];
         assert!(next_page.is_null());
 
-        // Check the first reference to Foo class (constructor call in Main.java line 12: "new Foo()")
-        let first_ref = &references
+        // Find the definition that contains the reference we're looking for (Foo.bar method)
+        let bar_definition = definitions
             .iter()
-            .find(|ref_| {
-                ref_["info"]["referenced_by_fqn"].as_str().unwrap() == "com.example.app.Foo.bar"
-            })
-            .unwrap();
+            .find(|def| def["fqn"].as_str().unwrap() == "com.example.app.Foo.bar")
+            .expect("Should find bar method definition");
+
+        // Check definition-level information
+        assert_eq!(bar_definition["name"].as_str().unwrap(), "bar");
+        assert_eq!(
+            bar_definition["location"].as_str().unwrap(),
+            project.project_path.clone() + "/main/src/com/example/app/Foo.java:L6-8"
+        );
+        assert_eq!(
+            bar_definition["definition_type"].as_str().unwrap(),
+            "Method"
+        );
+        assert_eq!(
+            bar_definition["fqn"].as_str().unwrap(),
+            "com.example.app.Foo.bar"
+        );
+
+        // Check the reference within this definition (constructor call)
+        let references = bar_definition["references"].as_array().unwrap();
+        let first_ref = &references[0];
         assert_eq!(first_ref["reference_type"].as_str().unwrap(), "CALLS");
         assert_eq!(
             first_ref["location"].as_str().unwrap(),
@@ -215,19 +241,6 @@ mod tests {
         assert_eq!(
             first_ref["context"].as_str().unwrap(),
             "public Bar bar() {\n        return new Bar();\n    }"
-        );
-
-        // Check info section for Foo reference
-        let info = &first_ref["info"];
-        assert_eq!(info["referenced_by"].as_str().unwrap(), "bar");
-        assert_eq!(
-            info["referenced_by_location"].as_str().unwrap(),
-            project.project_path.clone() + "/main/src/com/example/app/Foo.java:L6-8"
-        );
-        assert_eq!(info["referenced_by_type"].as_str().unwrap(), "Method");
-        assert_eq!(
-            info["referenced_by_fqn"].as_str().unwrap(),
-            "com.example.app.Foo.bar"
         );
 
         setup.cleanup();
@@ -334,13 +347,13 @@ mod tests {
         let parsed: serde_json::Value =
             serde_json::from_str(json_str).expect("Expected valid JSON in content");
 
-        let references = parsed["references"].as_array().unwrap();
+        let definitions = parsed["definitions"].as_array().unwrap();
         let next_page = &parsed["next_page"];
 
         assert_eq!(
-            references.len(),
+            definitions.len(),
             0,
-            "Expected no references for non-existent method"
+            "Expected no definitions for non-existent method"
         );
         assert!(next_page.is_null(), "Expected next_page to be null");
 

@@ -2,36 +2,35 @@ use serde::Serialize;
 
 #[derive(Serialize)]
 pub struct GetReferencesToolOutput {
-    pub references: Vec<GetReferencesToolItemOutput>,
+    pub definitions: Vec<GetReferencesToolDefinitionOutput>,
     pub next_page: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub system_message: Option<String>,
+    pub system_message: String,
 }
 
 impl GetReferencesToolOutput {
-    pub fn empty() -> Self {
+    pub fn empty(system_message: String) -> Self {
         Self {
-            references: vec![],
+            definitions: vec![],
             next_page: None,
-            system_message: None,
+            system_message,
         }
     }
 }
 
 #[derive(Serialize)]
-pub struct GetReferencesToolItemOutput {
-    pub reference_type: String,
+pub struct GetReferencesToolDefinitionOutput {
+    pub name: String,
     pub location: String,
-    pub context: String,
-    pub info: GetReferencesToolItemInfoOutput,
+    pub definition_type: String,
+    pub fqn: String,
+    pub references: Vec<GetReferencesToolReferenceOutput>,
 }
 
 #[derive(Serialize)]
-pub struct GetReferencesToolItemInfoOutput {
-    pub referenced_by: String,
-    pub referenced_by_location: String,
-    pub referenced_by_type: String,
-    pub referenced_by_fqn: String,
+pub struct GetReferencesToolReferenceOutput {
+    pub reference_type: String,
+    pub location: String,
+    pub context: String,
 }
 
 #[derive(Serialize)]

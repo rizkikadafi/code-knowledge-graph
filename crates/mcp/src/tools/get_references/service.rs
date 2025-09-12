@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use database::querying::QueryingService;
@@ -6,7 +7,7 @@ use tokio::time::{Duration, timeout};
 use crate::tools::file_reader_utils::read_file_chunks;
 use crate::tools::get_references::input::GetReferencesToolInput;
 use crate::tools::get_references::output::{
-    GetReferencesToolItemInfoOutput, GetReferencesToolItemOutput, GetReferencesToolOutput,
+    GetReferencesToolDefinitionOutput, GetReferencesToolOutput, GetReferencesToolReferenceOutput,
 };
 use crate::tools::get_references::repository::GetReferencesRepository;
 use crate::tools::repository::DEFAULT_PAGE_SIZE;
@@ -39,71 +40,105 @@ impl GetReferencesService {
         }
 
         if results.is_empty() {
-            return Ok(GetReferencesToolOutput::empty());
+            return Ok(GetReferencesToolOutput::empty(self.get_system_message(
+                input,
+                vec![],
+                0,
+                next_page,
+            )));
         }
 
-        // Prepare file chunks to read
-        let file_chunks: Vec<(String, usize, usize)> = results
-            .iter()
-            .map(|item| {
+        // Group results by definition (the thing that references the target)
+        let mut grouped_results: HashMap<String, Vec<_>> = HashMap::new();
+        for result in results {
+            let definition_key = format!(
+                "{}:L{}-{}",
+                result.definition_fqn, result.definition_start_line, result.definition_end_line
+            );
+            grouped_results
+                .entry(definition_key)
+                .or_default()
+                .push(result);
+        }
+
+        // Prepare file chunks to read for all references
+        let mut file_chunks = Vec::new();
+        let mut chunk_indices = Vec::new(); // Track which chunk belongs to which result
+        let mut current_index = 0;
+
+        for group in grouped_results.values() {
+            for item in group {
                 let chunk_start_line =
                     (item.reference_start_line - SURROUNDING_LINES).max(item.definition_start_line);
                 let chunk_end_line =
                     (item.reference_end_line + SURROUNDING_LINES).min(item.definition_end_line);
 
-                (
+                file_chunks.push((
                     item.definition_primary_file_path.clone(),
                     chunk_start_line as usize,
                     chunk_end_line as usize,
-                )
-            })
-            .collect();
-
-        // Read all files concurrently
+                ));
+                chunk_indices.push(current_index);
+                current_index += 1;
+            }
+        }
         let file_contents = self.read_reference_chunks(file_chunks);
 
         // Build final results with content
         let mut file_read_errors = Vec::new();
-        let references: Vec<GetReferencesToolItemOutput> = results
-            .into_iter()
-            .zip(file_contents)
-            .map(|(item, content_result)| {
-                let context = match content_result {
-                    Ok(c) => c.trim().to_string(),
-                    Err(_) => {
-                        file_read_errors.push(item.definition_primary_file_path.clone());
-                        "".to_string()
-                    }
-                };
+        let mut definitions = Vec::new();
+        let mut content_index = 0;
 
-                GetReferencesToolItemOutput {
-                    reference_type: RelationshipTypeMapping::new()
-                        .get_type_name(item.reference_type)
-                        .to_string(),
-                    location: format!(
-                        "{}:L{}-{}",
-                        item.definition_primary_file_path,
-                        item.reference_start_line,
-                        item.reference_end_line
-                    ),
-                    context,
-                    info: GetReferencesToolItemInfoOutput {
-                        referenced_by: item.definition_name.clone(),
-                        referenced_by_location: format!(
+        for (_, group) in grouped_results {
+            if let Some(first_item) = group.first() {
+                let mut references = Vec::new();
+
+                for item in &group {
+                    let context = match file_contents.get(content_index) {
+                        Some(Ok(content)) => content.trim().to_string(),
+                        Some(Err(_)) => {
+                            file_read_errors.push(item.definition_primary_file_path.clone());
+                            "".to_string()
+                        }
+                        None => {
+                            file_read_errors.push(item.definition_primary_file_path.clone());
+                            "".to_string()
+                        }
+                    };
+
+                    references.push(GetReferencesToolReferenceOutput {
+                        reference_type: RelationshipTypeMapping::new()
+                            .get_type_name(item.reference_type)
+                            .to_string(),
+                        location: format!(
                             "{}:L{}-{}",
                             item.definition_primary_file_path,
-                            item.definition_start_line,
-                            item.definition_end_line
+                            item.reference_start_line,
+                            item.reference_end_line
                         ),
-                        referenced_by_type: item.definition_type.clone(),
-                        referenced_by_fqn: item.definition_fqn.clone(),
-                    },
+                        context,
+                    });
+
+                    content_index += 1;
                 }
-            })
-            .collect();
+
+                definitions.push(GetReferencesToolDefinitionOutput {
+                    name: first_item.definition_name.clone(),
+                    location: format!(
+                        "{}:L{}-{}",
+                        first_item.definition_primary_file_path,
+                        first_item.definition_start_line,
+                        first_item.definition_end_line
+                    ),
+                    definition_type: first_item.definition_type.clone(),
+                    fqn: first_item.definition_fqn.clone(),
+                    references,
+                });
+            }
+        }
 
         Ok(GetReferencesToolOutput {
-            references,
+            definitions,
             next_page,
             system_message: self.get_system_message(
                 input,
@@ -156,7 +191,7 @@ impl GetReferencesService {
         file_read_errors: Vec<String>,
         total_results: usize,
         next_page: Option<u64>,
-    ) -> Option<String> {
+    ) -> String {
         let mut message = String::new();
 
         // Document failed file reads
@@ -204,6 +239,6 @@ impl GetReferencesService {
             "#);
         }
 
-        Some(message)
+        message
     }
 }

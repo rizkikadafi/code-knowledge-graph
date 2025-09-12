@@ -16,7 +16,7 @@ Use cases:
 - Dependency mapping
 
 Example:
-Function definition: `calculateTotal()` in `/project/src/utils/math.js`
+Function definition: `export const = calculateTotal(param) =>{...}` in `/project/src/utils/math.js`
 Page: 1 (first page)
 Call:
 {
