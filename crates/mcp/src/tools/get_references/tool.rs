@@ -202,11 +202,10 @@ mod tests {
 
         // Check the first reference to Foo class (constructor call in Main.java line 12: "new Foo()")
         let first_ref = &references
-            .into_iter()
-            .filter(|ref_| {
+            .iter()
+            .find(|ref_| {
                 ref_["info"]["referenced_by_fqn"].as_str().unwrap() == "com.example.app.Foo.bar"
             })
-            .next()
             .unwrap();
         assert_eq!(first_ref["reference_type"].as_str().unwrap(), "CALLS");
         assert_eq!(
