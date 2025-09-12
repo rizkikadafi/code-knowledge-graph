@@ -3,7 +3,9 @@
   "version": "0.12.0",
   "description": "A framework to create a structured, queryable graph database from code repositories to power AI features and enhance developer productivity.",
   "workspaces": [
-    "packages/*"
+    "packages/docs",
+    "packages/gkg",
+    "packages/frontend"
   ],
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
