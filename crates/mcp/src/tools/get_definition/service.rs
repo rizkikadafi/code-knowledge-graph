@@ -9,9 +9,7 @@ use rmcp::model::ErrorCode;
 use workspace_manager::WorkspaceManager;
 
 use super::input::GetDefinitionInput;
-use super::output::{
-    Definition, DefinitionInfo, GetDefinitionOutput, ImportedSymbolInfo, RawHit,
-};
+use super::output::{Definition, DefinitionInfo, GetDefinitionOutput, ImportedSymbolInfo, RawHit};
 use super::repository;
 use crate::tools::file_reader_utils::{find_matching_line_numbers_sync, read_file_chunks};
 use crate::tools::utils;
@@ -36,8 +34,10 @@ impl GetDefinitionService {
         let (abs_path, project_info, relative_file_path) =
             utils::resolve_paths(&self.workspace_manager, &input.file_path)?;
 
-        let matching_lines = find_matching_line_numbers_sync(abs_path.to_str().unwrap(), &input.line)
-            .map_err(|e| rmcp::ErrorData::new(ErrorCode::INVALID_REQUEST, e.to_string(), None))?;
+        let matching_lines =
+            find_matching_line_numbers_sync(abs_path.to_str().unwrap(), &input.line).map_err(
+                |e| rmcp::ErrorData::new(ErrorCode::INVALID_REQUEST, e.to_string(), None),
+            )?;
 
         if matching_lines.is_empty() {
             return Ok(GetDefinitionOutput {
@@ -60,8 +60,9 @@ impl GetDefinitionService {
                 })
             })?
         } else {
-            let rt = tokio::runtime::Runtime::new()
-                .map_err(|e| rmcp::ErrorData::new(ErrorCode::INTERNAL_ERROR, e.to_string(), None))?;
+            let rt = tokio::runtime::Runtime::new().map_err(|e| {
+                rmcp::ErrorData::new(ErrorCode::INTERNAL_ERROR, e.to_string(), None)
+            })?;
             rt.block_on(read_file_chunks(line_chunks))
                 .map_err(|e| rmcp::ErrorData::new(ErrorCode::INTERNAL_ERROR, e.to_string(), None))?
         };
@@ -182,13 +183,16 @@ impl GetDefinitionService {
             Vec::new()
         } else if let Ok(handle) = tokio::runtime::Handle::try_current() {
             tokio::task::block_in_place(|| {
-                handle.block_on(read_file_chunks(chunks_input)).map_err(|e| {
-                    rmcp::ErrorData::new(ErrorCode::INTERNAL_ERROR, e.to_string(), None)
-                })
+                handle
+                    .block_on(read_file_chunks(chunks_input))
+                    .map_err(|e| {
+                        rmcp::ErrorData::new(ErrorCode::INTERNAL_ERROR, e.to_string(), None)
+                    })
             })?
         } else {
-            let rt = tokio::runtime::Runtime::new()
-                .map_err(|e| rmcp::ErrorData::new(ErrorCode::INTERNAL_ERROR, e.to_string(), None))?;
+            let rt = tokio::runtime::Runtime::new().map_err(|e| {
+                rmcp::ErrorData::new(ErrorCode::INTERNAL_ERROR, e.to_string(), None)
+            })?;
             rt.block_on(read_file_chunks(chunks_input))
                 .map_err(|e| rmcp::ErrorData::new(ErrorCode::INTERNAL_ERROR, e.to_string(), None))?
         };

@@ -22,10 +22,13 @@ impl TryFrom<JsonObject> for GetDefinitionInput {
             })?
             .to_string();
 
-        let line = params.get("line").and_then(|v| v.as_str()).ok_or_else(|| {
-            rmcp::ErrorData::new(ErrorCode::INVALID_REQUEST, "Missing line".to_string(), None)
-        })?
-        .to_string();
+        let line = params
+            .get("line")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| {
+                rmcp::ErrorData::new(ErrorCode::INVALID_REQUEST, "Missing line".to_string(), None)
+            })?
+            .to_string();
 
         let symbol_name = params
             .get("symbol_name")
