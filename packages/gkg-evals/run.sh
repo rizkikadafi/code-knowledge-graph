@@ -135,12 +135,10 @@ setup_multiswebench() {
 }
 
 check_for_dependencies_and_setup() {
-    if ! command_exists opencode; then
-        echo "Error: opencode is not found in PATH."
-        echo "Please install it globally with: pip install opencode-ai"
-        exit 1
-    fi
-    echo "✓ opencode found in PATH"
+    # Install local npm dependencies for opencode
+    echo "Installing local npm dependencies..."
+    npm install
+    echo "✓ Local npm dependencies installed"
     
     if ! command_exists mise; then
         echo "Error: mise is not found in PATH."
