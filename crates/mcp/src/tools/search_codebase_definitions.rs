@@ -234,7 +234,7 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
                     "description": "If true, returns implementations of each definition. If false, returns only the definition signatures. Best practice: Use false to get a broad overview, then use true to examine a definition more closely.",
                     "default": DEFAULT_INCLUDE_FULL_BODY
                 },
-                "project_absolute_path": {
+                "project": {
                     "type": "string",
                     "description": "Absolute filesystem path to the project root directory where code definitions should be searched.",
                     "enum": [all_projects_paths]
@@ -246,7 +246,7 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
                     "minimum": MIN_PAGE,
                 }
             },
-            "required": ["search_terms", "project_absolute_path"],
+            "required": ["search_terms", "project"],
         });
 
         Tool {
@@ -266,7 +266,7 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
 
         // Extract and validate parameters with better error messages
         let search_terms = input.get_string_array("search_terms")?;
-        let project_absolute_path = input.get_string("project_absolute_path")?;
+        let project_absolute_path = input.get_string("project")?;
 
         let page = input.get_u64("page").unwrap_or(DEFAULT_PAGE).max(MIN_PAGE);
 
@@ -356,7 +356,7 @@ mod tests {
 
         let result = tool
             .call(object(json!({
-                "project_absolute_path": project.project_path.clone(),
+                "project": project.project_path.clone(),
                 "search_terms": ["main"],
                 "include_full_body": false,
                 "page": 1,
@@ -447,7 +447,7 @@ mod tests {
 
         let result = tool
             .call(object(json!({
-                "project_absolute_path": project.project_path.clone(),
+                "project": project.project_path.clone(),
                 "search_terms": ["Foo"],
                 "include_full_body": true,
                 "page": 1,
@@ -542,7 +542,7 @@ mod tests {
 
         let first_page_result = tool
             .call(object(json!({
-                "project_absolute_path": project.project_path.clone(),
+                "project": project.project_path.clone(),
                 "search_terms": ["repeatedMethod"],
                 "include_full_body": false,
                 "page": 1,
@@ -569,7 +569,7 @@ mod tests {
 
         let second_page_result = tool
             .call(object(json!({
-                "project_absolute_path": project.project_path.clone(),
+                "project": project.project_path.clone(),
                 "search_terms": ["repeatedMethod"],
                 "include_full_body": false,
                 "page": 2,
