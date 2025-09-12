@@ -55,3 +55,11 @@ packages/gkg-evals/data/fixtures
 
 # Summarization
 git_diff_full.txt
+packages/gkg-evals/harness/
+
+# Gemini
+/.gemini
+/.gemini-clipboard
+
+# Ignore pipeline failure logs
+pipline fail/
