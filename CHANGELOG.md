@@ -287,15 +287,15 @@
 * **ci:** use nextest for tests and report generation ([ad386e8](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/ad386e8218ff37163c7200409689b0cc1d2f1ca2)) by Bohdan Parkhomchuk
 * **db:** enforcing short lived connections for all interactions with kuzu ([f32e3a8](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/f32e3a88df46c88704b64cb8bb02bd7c5c4c2171)) by Michael Usachenko
 * **devex:** add common tasks to mise ([2887021](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/288702120f3d9ffa9f1f24c2c24bc83cfadb67ca)) by michaelangeloio
-* **http-server, panel:** add explorer to panel ([ea53699](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/ea53699ab4f1d37248c2ebf80c49e52dac2f498d)) by Michael Angelo Rivera
-* **http-server:** add initial graph endpoint ([30dddc0](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/30dddc0f250bb2a0a070f116560fcd83f7b3d155)) by michaelangeloio
-* **http-server:** add neighbors endpoint ([6e75eb1](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/6e75eb163fc27a4eafd51527dd82608204f095fc)) by michaelangeloio
-* **http-server:** delete workspace endpoint ([81ae26b](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/81ae26b616dc1bdbd3f88c097f19609ca1b06006)) by michaelangeloio
-* **http-server:** fifo-queue ([19a5d3e](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/19a5d3eb99371f3b666dcaf66bb6e703501a92e2)) by Michael Angelo Rivera
+* **http-server-desktop, panel:** add explorer to panel ([ea53699](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/ea53699ab4f1d37248c2ebf80c49e52dac2f498d)) by Michael Angelo Rivera
+* **http-server-desktop:** add initial graph endpoint ([30dddc0](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/30dddc0f250bb2a0a070f116560fcd83f7b3d155)) by michaelangeloio
+* **http-server-desktop:** add neighbors endpoint ([6e75eb1](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/6e75eb163fc27a4eafd51527dd82608204f095fc)) by michaelangeloio
+* **http-server-desktop:** delete workspace endpoint ([81ae26b](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/81ae26b616dc1bdbd3f88c097f19609ca1b06006)) by michaelangeloio
+* **http-server-desktop:** fifo-queue ([19a5d3e](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/19a5d3eb99371f3b666dcaf66bb6e703501a92e2)) by Michael Angelo Rivera
 * **mcp:** add simple list projects tool ([0c0da1a](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/0c0da1a294ba37dcdac3c3b9c37caacfd075750b)) by Bohdan Parkhomchuk
 * **mcp:** implement first set of tools for mcp ([e4a1bd7](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/e4a1bd7344d14fc64d238ff8f64591e04e38c4ce)) by Bohdan Parkhomchuk
 * **mcp:** serve MCP over HTTP and SSE ([0b22921](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/0b2292119f7b1b962c3918616b0060d9bd25c2ce)) by Jean-Gabriel Doyon
-* **panel, http-server:** add node search support ([c3737d3](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/c3737d354e05a93e9ae76ed0bf0cf6a88a541b54)) by michaelangeloio
+* **panel, http-server-desktop:** add node search support ([c3737d3](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/c3737d354e05a93e9ae76ed0bf0cf6a88a541b54)) by michaelangeloio
 * **panel:** add node click functionality ([eb9eb44](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/eb9eb44d87857b055ad25e0b4c22e07d43a1b219)) by michaelangeloio
 * **panel:** introduce knowledge graph panel ([1bdd323](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/1bdd32340e8ce27ea089ce1ffafa72ac30762889)) by Michael Angelo Rivera
 * **querying:** create result mappers for query library ([d3036b1](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/d3036b192bfeca778ac2ae9d128d43ecfda6b389)) by Jean-Gabriel Doyon
@@ -303,14 +303,14 @@
 ### :bug: Fixes
 
 * **cli:** register workspace folder ([161ac11](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/161ac11e20a0a0f0650781e8f28f161d9c0c8328)) by michaelangeloio
-* **http-server:** event bus types ([8468309](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/846830932cf52d14b7314623d776a2348afa573c)) by michaelangeloio
-* **http:** save gkg-http-server lock file in the home directory ([dfd287e](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/dfd287ec57882076fa565d113c4fe3e91b0a80ef)) by Jean-Gabriel Doyon
+* **http-server-desktop:** event bus types ([8468309](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/846830932cf52d14b7314623d776a2348afa573c)) by michaelangeloio
+* **http:** save gkg-http-server-desktop lock file in the home directory ([dfd287e](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/dfd287ec57882076fa565d113c4fe3e91b0a80ef)) by Jean-Gabriel Doyon
 * **mcp:** fix invalid MCP type ([3eb3d52](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/3eb3d5200363e76935603750d6c6610b79c6cfa5)) by Jean-Gabriel Doyon
 
 ### :zap: Refactor
 
 * **database:** remove workspace manager ([4c0e0ab](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/4c0e0ab4a6ec859afe9d509b88eb5bd78da0fab3)) by michaelangeloio
-* **http-server:** refine response structs ([8efda87](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/8efda8756f532d701d3d155a17a0bedf8bbdc624)) by michaelangeloio
+* **http-server-desktop:** refine response structs ([8efda87](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/8efda8756f532d701d3d155a17a0bedf8bbdc624)) by michaelangeloio
 * **indexer:** make indexer depend and use database crate ([ab8dddc](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/ab8dddc8607806e6947fad2e7987b4b18d9e7090)) by Jean-Gabriel Doyon
 * **querying:** move querying in database crate ([1f7c0fd](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/1f7c0fd752931830e7998ca30a7bea6a5fa25d38)) by Jean-Gabriel Doyon
 
@@ -330,10 +330,10 @@
 ### :sparkles: Features
 
 * **ci:** use prebuilt docker images ([22913bf](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/22913bfad6e2b1bca2fa2bba5da45a5a7c422fd5)) by Bohdan Parkhomchuk
-* **http-server:** events endpoint ([877f03a](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/877f03aa69e1074c91837b4dd644f7220c672c19)) by Michael Angelo Rivera
-* **http-server:** serve assets ([c526260](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/c52626096b4cc855159d04fc32a4f15ccb9dcf02)) by Michael Angelo Rivera
-* **http-server:** workspace list endpoint ([ec9e730](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/ec9e73097bcd066738910f0da8a065122fe962dc)) by Michael Angelo Rivera
-* **indexer, http-server, cli:** introduce event bus ([4af98fc](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/4af98fcd0cc35c39f34ac7c2450e8161ca418783)) by Michael Angelo Rivera
+* **http-server-desktop:** events endpoint ([877f03a](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/877f03aa69e1074c91837b4dd644f7220c672c19)) by Michael Angelo Rivera
+* **http-server-desktop:** serve assets ([c526260](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/c52626096b4cc855159d04fc32a4f15ccb9dcf02)) by Michael Angelo Rivera
+* **http-server-desktop:** workspace list endpoint ([ec9e730](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/ec9e73097bcd066738910f0da8a065122fe962dc)) by Michael Angelo Rivera
+* **indexer, http-server-desktop, cli:** introduce event bus ([4af98fc](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/4af98fcd0cc35c39f34ac7c2450e8161ca418783)) by Michael Angelo Rivera
 * **indexer:** incremental re-indexing for repositories mvp ([041e3c1](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/041e3c1a3a3df472fe8ee1ec177e327be69473d1)) by Michael Usachenko
 * **mcp:** layout extensible tools architecture ([95b8b58](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/95b8b5844d328c7d276dae9c66ce7a4afb6b187d)) by Jean-Gabriel Doyon
 * **querying:** create multi-purpose querying service ([0a085aa](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/0a085aab69576ddb412a01c73218c1a59bd941e7)) by Jean-Gabriel Doyon
@@ -347,8 +347,8 @@
 ### :sparkles: Features
 
 * finishing schema migration and e2e test suite for kuzu ([bfcfe94](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/bfcfe94d982819c1e6996dde2337ebf2420a7ae4)) by Michael Usachenko
-* **http-server:** add ability to run dev server ([0f8249c](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/0f8249cfaa665954caf0566c219eefd0a5db2d9b)) by michaelangeloio
-* **http-server:** introduce type safe bindings for typescript ([fb43490](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/fb43490958f83a9d5ffac6f70df465114d3c9d07)) by Michael Angelo Rivera
+* **http-server-desktop:** add ability to run dev server ([0f8249c](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/0f8249cfaa665954caf0566c219eefd0a5db2d9b)) by michaelangeloio
+* **http-server-desktop:** introduce type safe bindings for typescript ([fb43490](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/fb43490958f83a9d5ffac6f70df465114d3c9d07)) by Michael Angelo Rivera
 * **http:** use port 27495 if we can ([205dbbe](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/205dbbe440cc880f52a4f418606b08f6f12b8012)) by Bohdan Parkhomchuk
 * **logging:** implement structured logging with files and stdout ([b018a22](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/b018a22dfa1881668d390ada8891c9ceb1f29951)) by Bohdan Parkhomchuk
 * **mcp:** make starting HTTP server optionally take a mcp config path ([6d54e40](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/6d54e40c51a8bfe432f573b7363aa07d97376be6)) by Jean-Gabriel Doyon
@@ -357,13 +357,13 @@
 
 * **ci:** disable toolchain auto update during release ([9d6aa01](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/9d6aa0191f4c52e279507677a647f8ef1488ecbe)) by Michael Angelo Rivera
 * **ci:** mr title check ([1f1e58c](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/1f1e58c389e27cf1fd2af172252f32855f2a9a84)) by Michael Angelo Rivera
-* **http-server:** workspace index endpoint ([25576f8](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/25576f809699a604657d5f7a6367d97ff262ea28)) by Michael Angelo Rivera
+* **http-server-desktop:** workspace index endpoint ([25576f8](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/25576f809699a604657d5f7a6367d97ff262ea28)) by Michael Angelo Rivera
 * rust-analyzer toolchain issue with upgrade to latest rust stable ([45bf82b](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/45bf82b7556c849e90bd9e182b57ba46793b5551)) by Michael Usachenko
 * **workspace-manager:** change data dir to use home dir ([14e0345](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/14e03450c9a6a5ceffa6c263d2e8c7c2738ed3b0)) by michaelangeloio
 
 ### :zap: Refactor
 
-* **http-server, cli:** use argument dependency injection ([adcafea](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/adcafeab181acf0b57f84aac2b408b96494fb5ac)) by Michael Angelo Rivera
+* **http-server-desktop, cli:** use argument dependency injection ([adcafea](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/adcafeab181acf0b57f84aac2b408b96494fb5ac)) by Michael Angelo Rivera
 * **mcp:** Only update mcp file if the url changed ([7d4192c](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/7d4192c7f68af61af7bc0ecd324ed088dca1026d)) by Jean-Gabriel Doyon
 * **mcp:** use official Rust MCP SDK types ([6c7dcd1](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/6c7dcd1787691ed6f51d02f3e5fc5b0ae3e85a10)) by Jean-Gabriel Doyon
 * **workspace:** improve workspace status aggregation and lifecycle management ([184c633](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/184c6336edad8ab8a7081881d4342acf59623410)) by michaelangeloio

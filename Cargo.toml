@@ -5,7 +5,7 @@ members = [
   "crates/indexer-c-bindings",
   "crates/xtask",
   "crates/workspace-manager",
-  "crates/http-server",
+  "crates/http-server-desktop",
   "crates/mcp",
   "crates/logging",
   "crates/database",
@@ -65,7 +65,7 @@ tokio-stream = "0.1.17"
 ts-rs = "11.0.1"
 tracing-appender = "0.2.3"
 file-rotate = "0.8.0"
-rmcp = { version = "0.5.0", features = ["server", "transport-streamable-http-server", "transport-worker", "transport-sse-server"] }
+rmcp = { version = "0.5.0", features = ["server", "transport-streamable-http-server-desktop", "transport-worker", "transport-sse-server"] }
 dashmap = "6.1.0"
 tokio-util = "0.7.16"
 miette = "7.6.0"
