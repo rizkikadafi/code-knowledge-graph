@@ -50,7 +50,7 @@ rust-fmt-check:
   script:
     - cargo fmt --check
   extends: .rust-job-template
-ust-lint-check:
+rust-lint-check:
   stage: lint
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
@@ -451,8 +451,7 @@ build:windows-x86_64:
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   before_script:
-    - '.
-scripts\windows-prepare.ps1 ${KUZU_VERSION}'
+    - '.\scripts\windows-prepare.ps1 ${KUZU_VERSION}'
     - tar -xzf cargo-files.tar.gz
   script:
     - cargo build --release --bin gkg --locked
