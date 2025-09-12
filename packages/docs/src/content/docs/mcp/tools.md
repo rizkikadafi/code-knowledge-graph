@@ -44,7 +44,7 @@ Output: An object containing:
 
 ### get_references
 
-Locate every reference to a given code definition—function, class, etc. across the entire codebase. Given a definition name and its file location, this tool identifies all call sites of a function, class, etc. Ideal for impact analysis, dependency mapping, and ensuring safe, confident refactoring. Use in tandem with search_codebase_definitions: first find the definition, then discover where it's used.
+Find all references to a code definition (function, class, constant, etc.) across the entire codebase. Given a definition name and its file location, this tool identifies all call sites of a function, class, etc. Ideal for impact analysis, dependency mapping, and ensuring safe, confident refactoring. Use in tandem with search_codebase_definitions: first find the definition, then discover where it's used.
 
 Input:
 
@@ -54,13 +54,14 @@ Input:
 
 Output: An object containing:
 
-- `references` (array): Array of symbol references, each containing:
-  - `reference_type` (string): The type of reference (e.g., "CALLS").
-  - `location` (string): File path and line number where the reference occurs.
-  - `context` (string): The lines of code surrounding the reference.
-  - `info` (object):
-    - `referenced_by` (string): Name of the symbol that contains the reference.
-    - `referenced_by_location` (string): File path and line number of the referencing symbol.
-    - `referenced_by_type` (string): The type of the referencing symbol (e.g., "Method", "Constructor").
-    - `referenced_by_fqn` (string): Fully qualified name of the referencing symbol.
+- `definitions` (array): Array of definitions that reference the target symbol, each containing:
+  - `name` (string): Name of the definition that contains references to the target.
+  - `location` (string): File path and line number where the referencing definition is declared.
+  - `definition_type` (string): The type of the referencing definition (e.g., "Method", "Constructor", "Class").
+  - `fqn` (string): Fully qualified name of the referencing definition.
+  - `references` (array): Array of specific reference instances within this definition, each containing:
+    - `reference_type` (string): The type of reference (e.g., "CALLS", "PropertyReference").
+    - `location` (string): File path and line number where the reference occurs.
+    - `context` (string): The lines of code surrounding the reference.
 - `next_page` (integer, optional): The next page number for pagination. If this field is absent, you have reached the last page of results.
+- `system_message` (string): Additional information about the search results and suggestions for next steps.
