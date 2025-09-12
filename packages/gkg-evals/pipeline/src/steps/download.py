@@ -98,52 +98,6 @@ def rollback_worktree(fixture: SweBenchFixtureMetadata):
     subprocess.run(["git", "restore", "."], cwd=fixture.worktree_path)
     subprocess.run(["git", "clean", "-fd"], cwd=fixture.worktree_path)
 
-# def checkout_repositories(
-#     file_to_fixtures: dict[str, list[MultiSweBenchFixtureMetadata]],
-# ) -> list[MultiSweBenchFixtureMetadata]:
-#     """
-#     Check out repositories using git worktrees with parallel processing.
-
-#     Args:
-#         fixtures_metadata: Dictionary with fixture names as keys and lists of FixtureMetadata as values
-#         max_workers: Maximum number of threads for parallel processing
-#     """
-#     BASE_DIR.mkdir(parents=True, exist_ok=True)
-
-#     # Collect and clone all unique repositories
-#     all_repos = set()
-#     for fixtures in file_to_fixtures.values():
-#         for fixture in fixtures:
-#             all_repos.add(f"{fixture.org}/{fixture.repo}")
-#     futures = {}
-#     with ThreadPoolExecutor(max_workers=4) as executor:
-#         for repo_key in all_repos:
-#             futures[executor.submit(clone_repository, repo_key)] = repo_key
-#         for future in as_completed(futures):
-#             repo_key = futures[future]
-#             success, repo_path = future.result()
-#             if success:
-#                 print(f"Cloned repository: {repo_path}")
-#             else:
-#                 print(f"Failed to clone repository: {repo_key}")
-
-#     all_fixtures = [
-#         fixture for fixtures in file_to_fixtures.values() for fixture in fixtures
-#     ]
-#     for fixture in all_fixtures:
-#         success, worktree_path = create_worktree(fixture)
-#         if success:
-#             print(f"Created worktree: {worktree_path}")
-#             fixture.add_worktree_path(worktree_path)
-#             repo_path = worktree_path.parent.parent
-#             fixture.add_repo_path(repo_path)
-#         else:
-#             print(
-#                 f"Failed to create worktree: {fixture.org}/{fixture.repo}/{fixture.sha[:8]}"
-#             )
-
-#     return all_fixtures
-
 
 def remove_worktrees(fixtures: list[SweBenchFixtureMetadata]):
     """
