@@ -6,6 +6,17 @@
 
 set -e  # Exit on any error
 
+compile_gkg() {
+    echo "Compiling gkg..."
+    cd $PROJECT_ROOT
+    echo "Current directory: $(pwd)"
+    echo "Compiling gkg in debug mode..."
+    cargo build -p gkg
+    echo "Compiling gkg in release mode..."
+    cargo build --release -p gkg
+    cd $SCRIPT_DIR
+}
+
 # Function to stop GKG server
 stop_gkg_server() {
     if [ -n "$GKG_PID" ]; then
@@ -212,6 +223,7 @@ run_local() {
     local local_mode="$3"
     local config_abs_path=$(realpath "$config_path")
     SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    PROJECT_ROOT="$SCRIPT_DIR/../../"
 
     echo "Running locally..."
     if [ "$local_mode" = "1" ]; then
@@ -219,6 +231,9 @@ run_local() {
     fi
 
     cd "$SCRIPT_DIR"
+
+    # Compile both debug and release builds of gkg
+    compile_gkg
 
     # In case we have remote fixtures, pull them in
     git_lfs_verify_and_pull
