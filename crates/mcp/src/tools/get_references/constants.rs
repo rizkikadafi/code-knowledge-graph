@@ -25,7 +25,7 @@ Call:
   "page": 1,
 }
 
-This will find all places where `calculateTotal()` is called throughout the codebase.
+This will find all places where `calculateTotal` is called throughout the codebase.
 Tip: Use with search_codebase_definitions first to locate the definition, then use this tool to find all its references."#;
 
 // Schema field names
