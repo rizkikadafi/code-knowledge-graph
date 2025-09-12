@@ -16,7 +16,7 @@ Use cases:
 - Dependency mapping
 
 Example:
-Function definition: `export const = calculateTotal(param) =>{...}` in `/project/src/utils/math.js`
+Function definition: `export const = calculateTotal(param) => {...}` in `/project/src/utils/math.js`
 Page: 1 (first page)
 Call:
 {
@@ -26,7 +26,7 @@ Call:
 }
 
 This will find all places where `calculateTotal` is called throughout the codebase.
-Tip: Use with search_codebase_definitions first to locate the definition, then use this tool to find all its references."#;
+Tip: Use with `search_codebase_definitions` first to locate the definition, then use this tool to find all its references."#;
 
 // Schema field names
 pub(in crate::tools::get_references) const DEFINITION_NAME_FIELD: &str = "definition_name";

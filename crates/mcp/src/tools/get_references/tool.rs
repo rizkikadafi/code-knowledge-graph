@@ -6,7 +6,7 @@ use rmcp::model::{CallToolResult, Content, JsonObject, Tool, object};
 use serde_json::json;
 use workspace_manager::WorkspaceManager;
 
-use crate::tools::constants::MIN_PAGE;
+use crate::tools::get_references::constants::MIN_PAGE;
 use crate::tools::get_references::constants::{
     DEFAULT_PAGE, DEFINITION_NAME_FIELD, FILE_PATH_FIELD, GET_REFERENCES_TOOL_DESCRIPTION,
     GET_REFERENCES_TOOL_NAME, PAGE_FIELD,

@@ -6,9 +6,11 @@ use crate::tools::INDEX_PROJECT_TOOL_NAME;
 use crate::tools::SEARCH_CODEBASE_DEFINITIONS_TOOL_NAME;
 use crate::tools::SearchCodebaseDefinitionsTool;
 use crate::tools::analyze_code_files::AnalyzeCodeFilesTool;
+use crate::tools::get_definition::GetDefinitionTool;
+use crate::tools::get_definition::constants::GET_DEFINITION_TOOL_NAME;
 use crate::tools::get_references::GET_REFERENCES_TOOL_NAME;
+use crate::tools::get_references::tool::GetReferencesTool;
 use crate::tools::index_project::IndexProjectTool;
-use crate::tools::tool::GetReferencesTool;
 use crate::tools::types::KnowledgeGraphTool;
 use crate::tools::workspace_tools::get_list_projects_tool;
 use database::kuzu::database::KuzuDatabase;
@@ -68,6 +70,14 @@ impl AvailableToolsService {
             GET_REFERENCES_TOOL_NAME.to_string(),
             Box::new(GetReferencesTool::new(
                 query_service.clone(),
+                workspace_manager.clone(),
+            )),
+        );
+
+        tools.insert(
+            GET_DEFINITION_TOOL_NAME.to_string(),
+            Box::new(GetDefinitionTool::new(
+                database.clone(),
                 workspace_manager.clone(),
             )),
         );

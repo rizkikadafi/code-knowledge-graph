@@ -9,8 +9,8 @@ use crate::tools::get_references::input::GetReferencesToolInput;
 use crate::tools::get_references::output::{
     GetReferencesToolDefinitionOutput, GetReferencesToolOutput, GetReferencesToolReferenceOutput,
 };
+use crate::tools::get_references::repository::DEFAULT_PAGE_SIZE;
 use crate::tools::get_references::repository::GetReferencesRepository;
-use crate::tools::repository::DEFAULT_PAGE_SIZE;
 use database::graph::RelationshipTypeMapping;
 
 const FILE_READ_TIMEOUT_SECONDS: u64 = 10;

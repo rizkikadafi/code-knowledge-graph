@@ -3,7 +3,7 @@ use std::{path::PathBuf, sync::Arc};
 use workspace_manager::WorkspaceManager;
 
 use crate::tools::{
-    constants::{MIN_PAGE, PAGE_FIELD},
+    get_references::constants::{MIN_PAGE, PAGE_FIELD},
     types::KnowledgeGraphToolInput,
     utils::resolve_paths,
 };
