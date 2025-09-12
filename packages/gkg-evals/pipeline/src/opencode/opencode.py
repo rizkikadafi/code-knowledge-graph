@@ -12,7 +12,7 @@ from src.opencode.models import SessionData, MessageOrPart
 from src.opencode.models import parse_message_or_part
 from src.utils import TomlConfig, TomlOpencodeConfig
 
-from src.opencode.constants import OPENCODE_MAX_TIME, OPENCODE_TIME_ELAPSED_DEBOUNCE, OPENCODE_MUTATING_TOOLS, OPENCODE_ALL_DEFAULT_TOOLS
+from src.opencode.constants import OPENCODE_MAX_TIME, OPENCODE_TIME_ELAPSED_DEBOUNCE, OPENCODE_MUTATING_TOOLS, OPENCODE_ALL_DEFAULT_TOOLS, OPENCODE_VERSION
 from src.constants import OPENCODE_AUTH_PATH, OPENCODE_CONFIG_PATH, OPENCODE_LOGS_PATH, OPENCODE_MESSAGES_PATH, OPENCODE_MESSAGE_PARTS_PATH
 
 # MultiSweBench
@@ -53,6 +53,7 @@ class OpencodeRunSessionData:
     patch : SweBenchPatch
     messages: list[MessageOrPart]
     killed: bool = False
+    killed_reason: str = ""
 
     def to_dict(self):
         serialized_messages = []
@@ -66,7 +67,8 @@ class OpencodeRunSessionData:
             "fixture": self.fixture.to_dict(), 
             "patch": self.patch.to_dict(), 
             "messages": serialized_messages,
-            "killed": self.killed
+            "killed": self.killed,
+            "killed_reason": self.killed_reason
         }
 
     @classmethod
@@ -82,17 +84,26 @@ class OpencodeRunSessionData:
                 fixture=fixture, 
                 patch=patch, 
                 messages=parsed_messages,
-                killed=d.get("killed")
+                killed=d.get("killed"),
+                killed_reason=d.get("killed_reason")
             )
         except Exception as e:
             import traceback
             traceback.print_exc()
             raise e
 
+@dataclass
+class OpencodeRunSubprocessResult:
+    session_id: str
+    captured_output: list[str]
+    killed: bool
+    killed_reason: str
+
 class Opencode:
     def __init__(self, toml_config: TomlConfig):
         self.logs_stdout = toml_config.pipeline.opencode_logs_stdout
         self.toml_config = toml_config
+        self.setup_opencode_executable()
         self.setup_config()
         self.setup_auth()
 
@@ -116,6 +127,21 @@ class Opencode:
             }
             json.dump(auth_data, f)
 
+    def setup_opencode_executable(self):
+        opencode_version = f"opencode-ai@{OPENCODE_VERSION}"
+        args = ["npx", '--yes', opencode_version, "--version"]
+
+        # run once to install the executable
+        subprocess.run(args)
+
+        # check again if the executable is available
+        p = subprocess.run(args, capture_output=True)
+        if p.returncode != 0:
+            raise ValueError("Failed to get opencode version")
+        stdout = p.stdout.decode("utf-8").strip()
+        print(f"Found opencode-ai: {stdout}")
+        if stdout != OPENCODE_VERSION:
+            raise ValueError(f"Failed to install opencode-ai: {stdout} != {OPENCODE_VERSION}")
 
     def capture_session_id(self, line: str) -> str:
         pattern = r'INFO.*service=session id=([^\s]+).*created'
@@ -123,6 +149,87 @@ class Opencode:
         if match:
             return match.group(1).strip()
         return None
+
+    def run_subprocess(self, fixture: SweBenchFixtureMetadata, user_prompt: str) -> OpencodeRunSubprocessResult:
+        # Make sure opencode uses the correct config file + run the agent
+        opencode_env = os.environ.copy()
+        opencode_env["OPENCODE_CONFIG"] = str(OPENCODE_CONFIG_PATH)
+        
+        print(f"Running OpenCode with command: opencode run --print-logs --log-level INFO '{user_prompt}'")
+        print(f"Working directory: {fixture.worktree_path}")
+        print("=" * 80)
+
+        args =[
+            "npx",
+            f"opencode-ai@{OPENCODE_VERSION}",
+            "run",
+            "--print-logs",
+            "--log-level",
+            "INFO",
+            user_prompt
+        ]
+
+        start_time = time.time()
+        session_id = None
+        last_time_print = 0  # Track when we last printed elapsed time
+        killed_by_timeout = False 
+
+        # Use Popen to stream output in real-time while capturing for logs
+        with subprocess.Popen(
+            args,
+            cwd=fixture.worktree_path,
+            env=opencode_env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,  # Merge stderr into stdout
+            text=True,
+            bufsize=1,  # Line buffered
+            universal_newlines=True
+        ) as process:
+            captured_output = []
+            # Stream output line by line
+            for line in iter(process.stdout.readline, ''):
+                time_elapsed = time.time() - start_time
+                if not session_id:
+                    session_id = self.capture_session_id(line)
+                    if session_id:
+                        print(f"Captured Session ID: {session_id}")
+                
+                # Print elapsed time every 5 seconds
+                if time_elapsed - last_time_print >= OPENCODE_TIME_ELAPSED_DEBOUNCE and self.logs_stdout:
+                    print(f"[TIME] Elapsed: {time_elapsed:.1f} seconds")
+                    last_time_print = time_elapsed
+                
+                if line.strip().startswith("INFO"):
+                    continue
+                if self.logs_stdout:
+                    print(line, end='')  # Print to stdout in real-time
+                if time_elapsed > OPENCODE_MAX_TIME:
+                    process.kill()
+                    print(f"OpenCode killed after {time_elapsed} seconds, due to timeout")
+                    killed_by_timeout = True
+                    break
+                captured_output.append(line)
+            
+            # Wait for process to complete
+            process.wait()
+            
+        print("=" * 80)
+        print(f"[TIME] Total elapsed: {time.time() - start_time} seconds")
+        print(f"OpenCode exit code: {process.returncode}")
+
+        if process.returncode != 0:
+            print(f"WARNING: OpenCode failed with exit code {process.returncode}")
+
+        killed = killed_by_timeout or process.returncode != 0
+        killed_reason = "timeout" if killed_by_timeout else "error" if process.returncode != 0 else ""
+
+        return OpencodeRunSubprocessResult(
+            session_id=session_id,
+            captured_output=captured_output,
+            killed=killed,
+            killed_reason=killed_reason
+        )
+
 
     def run(self, fixture: SweBenchFixtureMetadata) -> OpencodeRunSessionData:
         # From MultiSweBench
@@ -153,67 +260,10 @@ class Opencode:
         print(f"Working directory: {fixture.worktree_path}")
         print(f"Command: opencode run '{user_prompt[:100]}...'")
         
-        # Make sure opencode uses the correct config file + run the agent
-        opencode_env = os.environ.copy()
-        opencode_env["OPENCODE_CONFIG"] = str(OPENCODE_CONFIG_PATH)
-        
-        print(f"Running OpenCode with command: opencode run --print-logs --log-level INFO '{user_prompt}'")
-        print(f"Working directory: {fixture.worktree_path}")
-        print("=" * 80)
-        start_time = time.time()
-        session_id = None
-        last_time_print = 0  # Track when we last printed elapsed time
-        killed = False
-        
-        # Use Popen to stream output in real-time while capturing for logs
-        with subprocess.Popen(
-            ["opencode", "run", "--print-logs", "--log-level", "INFO", user_prompt],
-            cwd=fixture.worktree_path,
-            env=opencode_env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,  # Merge stderr into stdout
-            text=True,
-            bufsize=1,  # Line buffered
-            universal_newlines=True
-        ) as process:
-            captured_output = []
-            # Stream output line by line
-            for line in iter(process.stdout.readline, ''):
-                time_elapsed = time.time() - start_time
-                if not session_id:
-                    session_id = self.capture_session_id(line)
-                    if session_id:
-                        print(f"Captured Session ID: {session_id}")
-                
-                # Print elapsed time every 5 seconds
-                if time_elapsed - last_time_print >= OPENCODE_TIME_ELAPSED_DEBOUNCE and self.logs_stdout:
-                    print(f"[TIME] Elapsed: {time_elapsed:.1f} seconds")
-                    last_time_print = time_elapsed
-                
-                if line.strip().startswith("INFO"):
-                    continue
-                if self.logs_stdout:
-                    print(line, end='')  # Print to stdout in real-time
-                if time_elapsed > OPENCODE_MAX_TIME:
-                    process.kill()
-                    print(f"OpenCode killed after {time_elapsed} seconds, due to timeout")
-                    killed = True
-                    break
-                captured_output.append(line)
-            
-            # Wait for process to complete
-            process.wait()
-            
-        print("=" * 80)
-        print(f"[TIME] Total elapsed: {time.time() - start_time} seconds")
-        print(f"OpenCode exit code: {process.returncode}")
-        
+        run_result = self.run_subprocess(fixture, user_prompt)
         # Write captured output to log file
         with open(OPENCODE_LOGS_PATH, "w") as f:
-            f.write("".join(captured_output))
-        
-        if process.returncode != 0:
-            print(f"WARNING: OpenCode failed with exit code {process.returncode}")
+            f.write("".join(run_result.captured_output))
 
         # get git diff from the worktree directory
         git_diff = subprocess.run(["git", "diff", "HEAD"], cwd=fixture.worktree_path, capture_output=True)
@@ -224,10 +274,10 @@ class Opencode:
         # Then rollback the changes (both modified and new files)
         rollback_worktree(fixture)
 
-        if session_id is None:
+        if run_result.session_id is None:
             raise ValueError("Session ID not found")
 
-        messages = self.session_messages(session_id)
+        messages = self.session_messages(run_result.session_id)
         patch = SweBenchPatch(
             instance_id=fixture.instance_id,
             model_patch=git_diff.stdout.decode("utf-8"),
@@ -235,11 +285,12 @@ class Opencode:
         )
 
         session_data = OpencodeRunSessionData(
-            session_id=session_id,
+            session_id=run_result.session_id,
             fixture=fixture,
             patch=patch,
             messages=messages,
-            killed=killed or process.returncode != 0
+            killed=run_result.killed,
+            killed_reason=run_result.killed_reason
         )
         print("finished opencode")
         return session_data

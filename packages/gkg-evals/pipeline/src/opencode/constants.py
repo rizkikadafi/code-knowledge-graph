@@ -14,3 +14,5 @@ OPENCODE_DEFAULT_MCP = {
         "enabled": True
     }
 }
+
+OPENCODE_VERSION = "0.6.4"
