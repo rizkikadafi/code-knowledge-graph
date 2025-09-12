@@ -188,7 +188,7 @@ impl GetReferencesService {
             message.push_str(r#"
                 Decision Framework:
                 - If your current task is to find all references to a definition, you can stop here.
-                - If your current task is to analyze the impact of a change, you can look at more information about the definitions referencing the requested symbol using the `get_references` tool again.
+                - If your current task is to analyze the impact of a change, you can look at the references to the symbols referencing the requested definition using the `get_references` tool again.
                 - If you want to understand more context about the definition which references the requested symbol, you can use the `search_codebase_definitions` tool.
             "#);
         } else {
