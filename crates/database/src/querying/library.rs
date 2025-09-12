@@ -25,6 +25,7 @@ pub enum QueryParameterDefinition {
     Int(Option<i64>),
     Float(Option<f64>),
     Boolean(Option<bool>),
+    Array(Option<Vec<String>>),
 }
 
 // TODO: Handle new ID for definitions (file_path + fqn)
@@ -888,7 +889,7 @@ impl QueryLibrary {
         Query {
             query: r#"
                 MATCH (d:DefinitionNode)
-                WHERE toLower(d.name) CONTAINS toLower($search_term)
+                WHERE ANY(term IN $search_terms WHERE toLower(d.name) CONTAINS term)
                 RETURN 
                     d.name as name,
                     d.fqn as fqn,
@@ -897,15 +898,16 @@ impl QueryLibrary {
                     d.start_line as start_line,
                     d.end_line as end_line
                 ORDER BY d.name
+                SKIP $skip
                 LIMIT $limit
             "#
             .to_string(),
             parameters: HashMap::from([
                 (
-                    "search_term",
+                    "search_terms",
                     QueryParameter {
-                        name: "search_term",
-                        definition: QueryParameterDefinition::String(None),
+                        name: "search_terms",
+                        definition: QueryParameterDefinition::Array(None),
                     },
                 ),
                 (
@@ -913,6 +915,13 @@ impl QueryLibrary {
                     QueryParameter {
                         name: "limit",
                         definition: QueryParameterDefinition::Int(Some(10)),
+                    },
+                ),
+                (
+                    "skip",
+                    QueryParameter {
+                        name: "skip",
+                        definition: QueryParameterDefinition::Int(Some(0)),
                     },
                 ),
             ]),

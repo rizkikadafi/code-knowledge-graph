@@ -22,11 +22,10 @@ Efficiently searches the codebase for functions, classes, methods, constants, in
 
 Input:
 
-- `project_absolute_path` (string): Absolute filesystem path to the project root directory where code definitions should be searched. Must be a valid directory path.
-- `search_terms` (string[]): List of code identifiers to search for definitions. Can include function names, class names, variable names, method names, constants, etc.
-- `include_full_body` (boolean, optional) (default: false): Whether to include the complete implementation/body of found definitions. If true, returns full function bodies, class implementations, etc. If false, returns only signatures/declarations. Takes precedence over max_definition_lines.
-- `max_definition_lines` (number, optional) (default: 3): Number of lines from the beginning of each definition to include. Use 3-5 for signature overview, 10-20 for implementation details. Ignored when include_full_body is true.
-- `limit` (int, optional) (default: 10): The maximum amount of results to include in the response.
+- `project` (string): Absolute filesystem path to the project root directory where code definitions should be searched. Must be a valid directory path.
+- `search_terms` (string[]): List of code identifiers to search for definitions. Can include function names, class names, method names, constants, etc.
+- `include_full_body` (boolean, optional) (default: false): Use false when requesting an overview of multiple definitions. Switch to true to see how full implementation of specific definitions. Start with false, then switch to true for the items you want to examine closely.
+- `page` (integer, optional) (default: 1): Page number for pagination, starting from 1.
 
 Output: An array containing the code entries matching any of the search terms.
 
