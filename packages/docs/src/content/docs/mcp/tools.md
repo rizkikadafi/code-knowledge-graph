@@ -49,10 +49,8 @@ Locate every reference to a given code definition—function, class, etc. across
 Input:
 
 - `definition_name` (string): The exact identifier name to search for (e.g., 'myFunction', 'MyClass'). Must match the symbol name exactly as it appears in code, without namespace prefixes or file extensions.
-- `absolute_file_path` (string): Absolute filesystem path to the file where the definition is declared.
-- `surrounding_lines` (integer, optional) (default: 2, min: 0, max: 10): Number of lines to include before and after each call site to show surrounding code context.
-- `offset` (integer, optional) (default: 0, min: 0): Number of results to skip from the beginning, useful for pagination through large result sets.
-- `limit` (integer, optional) (default: 50, min: 1, max: 100): Maximum number of reference results to return in this request.
+- `file_path` (string): Absolute or relative filesystem path to the file where the definition is declared.
+- `page` (integer, optional) (default: 1): Page number for pagination, starting from 1.
 
 Output: An object containing:
 
@@ -65,7 +63,4 @@ Output: An object containing:
     - `referenced_by_location` (string): File path and line number of the referencing symbol.
     - `referenced_by_type` (string): The type of the referencing symbol (e.g., "Method", "Constructor").
     - `referenced_by_fqn` (string): Fully qualified name of the referencing symbol.
-- `summary` (object):
-  - `total_found` (integer): The total number of references found.
-  - `total_returned` (integer): The number of references returned in this response.
-  - `has_more` (boolean): Whether there are more references available (useful for pagination).
+- `next_page` (integer, optional): The next page number for pagination. If this field is absent, you have reached the last page of results.
