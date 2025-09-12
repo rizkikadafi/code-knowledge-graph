@@ -113,6 +113,7 @@ max_tokens = 8192
 enabled = true
 tools = ["knowledge-graph*"]
 url = "http://localhost:27495/mcp"
+server_name = "knowledge-graph"
 
 [evals]
 framework = "swe-bench"

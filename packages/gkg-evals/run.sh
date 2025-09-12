@@ -6,6 +6,25 @@
 
 set -e  # Exit on any error
 
+# Cleanup function to stop gkg server on exit
+cleanup() {
+    local exit_code=$?
+    if [ -n "$GKG_PID" ]; then
+        echo "Cleaning up: stopping gkg server (PID: $GKG_PID)..."
+        kill $GKG_PID 2>/dev/null || true
+        wait $GKG_PID 2>/dev/null || true
+        echo "gkg server stopped"
+        GKG_PID=""
+    fi
+    exit $exit_code
+}
+
+# Set up trap to call cleanup function on script exit/termination
+trap cleanup EXIT INT TERM
+
+# Initialize GKG_PID variable
+GKG_PID=""
+
 # Function to check if a command exists
 command_exists() {
     command -v "$1" >/dev/null 2>&1

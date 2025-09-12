@@ -2,95 +2,51 @@ import os
 import re
 import time
 import subprocess
-from typing import Optional, List
-from dataclasses import dataclass, field
+import json
+from typing import List
+from dataclasses import dataclass
 
 from harness.swe_bench import SweBenchFixtureMetadata, SweBenchPatch
 from steps.download import rollback_worktree
 from opencode.models import SessionData, MessageOrPart
 from opencode.models import parse_message_or_part
-from opencode.prompts import OPENCODE_DEFAULT_SWE_BENCH_AGENT_DESCRIPTION, OPENCODE_DEFAULT_SWE_BENCH_PROMPT
-from utils import TomlConfig
+from utils import TomlConfig, TomlOpencodeConfig
 
 import orjson
 
+from opencode.constants import OPENCODE_MAX_TIME, OPENCODE_TIME_ELAPSED_DEBOUNCE, OPENCODE_MUTATING_TOOLS, OPENCODE_ALL_DEFAULT_TOOLS
 from constants import OPENCODE_AUTH_PATH, OPENCODE_CONFIG_PATH, OPENCODE_LOGS_PATH, OPENCODE_MESSAGES_PATH, OPENCODE_MESSAGE_PARTS_PATH
 
 # MultiSweBench
 # from harness.multi_swe_bench import MultiSweBenchPatch, MultiSweBenchFixtureMetadata
 # from opencode.prompts import OPENCODE_DEFAULT_MULTISWEBENCH_AGENT_DESCRIPTION, OPENCODE_DEFAULT_MULTISWEBENCH_PROMPT
 
-OPENCODE_DEFAULT_MODEL = "anthropic/claude-sonnet-4-20250514"
-OPENCODE_MAX_TIME = 240
-OPENCODE_TIME_ELAPSED_DEBOUNCE = 5
-
-OPENCODE_DEFAULT_LSP_SETTINGS = {
-    "typescript": {"disabled": True},
-    "eslint": {"disabled": True},
-    "gopls": {"disabled": True},
-    "ruby-lsp": {"disabled": True},
-    "pyright": {"disabled": True},
-    "elixir-ls": {"disabled": True},
-    "zls": {"disabled": True},
-    "csharp": {"disabled": True},
-    "vue": {"disabled": True},
-    "rust": {"disabled": True},
-    "clangd": {"disabled": True},
-}
-
-# https://opencode.ai/docs/agents/#available-tools
-OPENCODE_DEFAULT_ENABLED_TOOLS = ["edit", "read", "grep", "glob", "patch"] # removed todowrite and todoread, list, write
-OPENCODE_DEFAULT_DISABLED_TOOLS = ["write", "bash", "webfetch", "list", "todowrite", "todoread"]
-
-OPENCODE_MUTATING_TOOLS = {"edit", "patch", "todowrite", "write"}  # added todowrite and write
-OPENCODE_ALL_DEFAULT_TOOLS = {"bash", "edit", "write", "read", "grep", "glob", "list", "patch", "todowrite", "todoread", "webfetch"}
-
-# KG Purist Mode
-OPENCODE_DEFAULT_USE_GKG = True
-OPENCODE_DEFAULT_ENABLED_TOOLS_KG_ONLY = ["edit", "read"] # removed todowrite and todoread, list, write
-OPENCODE_DEFAULT_DISABLED_TOOLS_KG_ONLY = ["write", "bash", "webfetch", "list", "todowrite", "todoread", "grep", "glob", "patch"]
-
-OPENCODE_DEFAULT_MCP = {
-    "knowledge-graph": {
-        "type": "remote",
-        "url": "http://localhost:27495/mcp",
-        "enabled": True
-    }
-}
-
-@dataclass
-class OpenCodeConfig:
-    model: str = OPENCODE_DEFAULT_MODEL
-    description: str = OPENCODE_DEFAULT_SWE_BENCH_AGENT_DESCRIPTION
-    prompt: str = OPENCODE_DEFAULT_SWE_BENCH_PROMPT
-    tools: list[str] = field(default_factory=lambda: OPENCODE_DEFAULT_ENABLED_TOOLS_KG_ONLY.copy())
-    mcp: Optional[dict] = field(default_factory=lambda: OPENCODE_DEFAULT_MCP.copy())
-
-    def to_json(self, use_gkg: bool = OPENCODE_DEFAULT_USE_GKG):
-        mcp_tools = {"knowledge-graph*": True} if use_gkg else {}
-        tool_dict = {tool: True for tool in set(self.tools)} | mcp_tools
-        tool_dict = tool_dict | {tool: False for tool in OPENCODE_DEFAULT_DISABLED_TOOLS_KG_ONLY}
-        permission_dict = {tool: "allow" for tool in set(self.tools) if tool in OPENCODE_MUTATING_TOOLS}
-        permission_dict = permission_dict | {tool: "deny" for tool in OPENCODE_DEFAULT_DISABLED_TOOLS_KG_ONLY}
-        return orjson.dumps(
-            {
-                "$schema": "https://opencode.ai/config.json",
-                "agent": {
-                    "build": {
-                        "description": self.description,
-                        "mode": "primary",
-                        "model": self.model,
-                        "prompt": self.prompt,
-                        "tools": tool_dict,
-                        "max_tokens": 8192,
-                    }
-                },
-                "permission": permission_dict,
-                "mcp": self.mcp if use_gkg else {},
-                "lsp": OPENCODE_DEFAULT_LSP_SETTINGS,
+def opencode_config_to_json(config: TomlOpencodeConfig):
+    mcp_tools = {tool : True for tool in config.mcp.tools} if config.mcp.enabled else {}
+    tool_dict = {tool: True for tool in set(config.tools)} | mcp_tools
+    disabled_tools = OPENCODE_ALL_DEFAULT_TOOLS - set(config.tools)
+    tool_dict = tool_dict | {tool: False for tool in disabled_tools}
+    permission_dict = {tool: "allow" for tool in set(config.tools) if tool in OPENCODE_MUTATING_TOOLS and tool not in disabled_tools}
+    permission_dict = permission_dict | {tool: "deny" for tool in disabled_tools if tool in OPENCODE_MUTATING_TOOLS}
+    return json.dumps(
+        {
+            "$schema": "https://opencode.ai/config.json",
+            "agent": {
+                "build": {
+                    "description": config.agent_description,
+                    "mode": "primary",
+                    "model": config.model,
+                    "prompt": config.agent_prompt,
+                    "tools": tool_dict,
+                    "max_tokens": config.max_tokens,
+                }
             },
-            indent=4,
-        )
+            "permission": permission_dict,
+            "mcp": config.mcp.to_dict(config.mcp.server_name),
+            "lsp": {lsp.language: {"disabled": lsp.disabled} for lsp in config.lsp},
+        },
+        indent=4,
+    )
 
 @dataclass
 class OpencodeRunSessionData:
@@ -134,17 +90,18 @@ class OpencodeRunSessionData:
 
 class Opencode:
     def __init__(self, toml_config: TomlConfig):
-        self.setup_config()
-        self.setup_auth()
         self.logs_stdout = toml_config.pipeline.opencode_logs_stdout
         self.toml_config = toml_config
+        self.setup_config()
+        self.setup_auth()
+        raise ValueError("Not implemented")
 
     def setup_config(self):
-        config = OpenCodeConfig()
+        opencode_config = opencode_config_to_json(self.toml_config.opencode)
         with open(OPENCODE_CONFIG_PATH, "w") as f:
             print(f"Writing config to {OPENCODE_CONFIG_PATH}")
-            print(config.to_json())
-            f.write(config.to_json())
+            print(opencode_config)
+            f.write(opencode_config)
 
     def setup_auth(self):
         anthropic_api_key = os.getenv("ANTHROPIC_API_KEY")
@@ -157,7 +114,7 @@ class Opencode:
                     "key": anthropic_api_key
                 }
             }
-            orjson.dump(auth_data, f)
+            json.dump(auth_data, f)
 
 
     def capture_session_id(self, line: str) -> str:
@@ -272,7 +229,7 @@ class Opencode:
         patch = SweBenchPatch(
             instance_id=fixture.instance_id,
             model_patch=git_diff.stdout.decode("utf-8"),
-            model_name_or_path=OPENCODE_DEFAULT_MODEL,
+            model_name_or_path=self.toml_config.opencode.model,
         )
 
         session_data = OpencodeRunSessionData(

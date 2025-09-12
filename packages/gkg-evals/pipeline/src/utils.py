@@ -27,11 +27,28 @@ class TomlOpencodeMcpConfig:
     enabled: bool = False
     tools: list[str] = field(default_factory=list)
     url: str = "http://localhost:27495/mcp"
+    server_name: str = "knowledge-graph"
+
+    def to_dict(self, server_name: str):
+        return {
+            server_name: {
+                "enabled": self.enabled,
+                "tools": self.tools,
+                "url": self.url,
+            }
+        }
 
 @dataclass
 class TomlOpencodeLspSettings:
     language: str
     disabled: bool = True
+
+    def to_dict(self):
+        return {
+            self.language: {
+                "disabled": self.disabled,
+            }
+        }
 
 @dataclass
 class TomlOpencodeConfig:
@@ -74,7 +91,15 @@ def load_toml_config(path: str, pprint: bool = False) -> TomlConfig:
             print(json.dumps(toml_config, indent=4))
     return TomlConfig(
         pipeline=TomlPipelineConfig(**toml_config["pipeline"]),
-        opencode=TomlOpencodeConfig(**toml_config["opencode"]),
+        opencode=TomlOpencodeConfig(
+            model=toml_config["opencode"]["model"],
+            tools=toml_config["opencode"]["tools"],
+            user_prompt=toml_config["opencode"]["user_prompt"],
+            max_tokens=toml_config["opencode"]["max_tokens"],
+            agent_description=toml_config["opencode"]["agent_description"],
+            agent_prompt=toml_config["opencode"]["agent_prompt"],
+            mcp=TomlOpencodeMcpConfig(**toml_config["opencode"]["mcp"]), 
+            lsp=[TomlOpencodeLspSettings(**lsp) for lsp in toml_config["opencode"]["lsp"]]),
         evals=TomlEvalsConfig(framework=toml_config["evals"]["framework"]),
         evals_swe_bench=TomlEvalsSweBenchConfig(**toml_config["evals"]["swe-bench"]),
     )
