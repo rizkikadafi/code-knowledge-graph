@@ -135,10 +135,7 @@ setup_multiswebench() {
 }
 
 check_for_dependencies_and_setup() {
-    # Install local npm dependencies for opencode
-    echo "Installing local npm dependencies..."
-    npm install
-    echo "✓ Local npm dependencies installed"
+    # Opencode will be installed via npx
     
     if ! command_exists mise; then
         echo "Error: mise is not found in PATH."
