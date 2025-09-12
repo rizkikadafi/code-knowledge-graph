@@ -86,7 +86,15 @@ verify_docker() {
     fi
 }
 
-git_lfs_verify_and_pull() {
+git_verify() {
+    # Very if git is installed
+    if ! command_exists git; then
+        echo "Error: git is not found in PATH."
+        echo "Please install it globally with: brew install git"
+        exit 1
+    fi
+    echo "✓ git found in PATH"
+    
     echo "Installing git lfs..."
     git lfs install
     echo "Verifying and pulling git lfs files..."
@@ -236,7 +244,7 @@ run_local() {
     compile_gkg
 
     # In case we have remote fixtures, pull them in
-    git_lfs_verify_and_pull
+    git_verify
 
     # Check for mise & opencode - setup mise env, setup uv
     check_for_dependencies_and_setup
@@ -286,7 +294,7 @@ start_gkg_server() {
     
     # Start server in background and capture PID
     echo "Starting gkg server on port 27495..."
-    cargo run --bin gkg server start &
+    cargo run --bin gkg server start --detached
     GKG_PID=$!
 
     # Wait for server to be fully ready
