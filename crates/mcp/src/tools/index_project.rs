@@ -28,7 +28,6 @@ When to use:
 - After substantial file modifications, additions, or deletions
 - When the Knowledge Graph appears stale or incomplete
 
-
 Example:
 Call:
 { "project": "/path/to/project" }
