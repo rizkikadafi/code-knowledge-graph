@@ -3,10 +3,10 @@ import json
 import subprocess
 from pathlib import Path
 
-from harness.swe_bench import SweBenchFixtureMetadata
-from utils import TomlConfig
+from src.harness.swe_bench import SweBenchFixtureMetadata
+from src.utils import TomlConfig
 
-from constants import FIXTURES_METADATA_PATH
+from src.constants import FIXTURES_METADATA_PATH
 LOCAL = os.getenv("LOCAL") == "1"
 
 def index_worktree(gkg_path: str, worktree_path: Path):

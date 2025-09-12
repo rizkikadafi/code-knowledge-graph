@@ -2,18 +2,18 @@ import os
 import sys
 from pathlib import Path
 
-from utils import load_toml_config
-from steps.download import download
-from steps.gkg_index import index_worktrees
-from steps.agent import run_agent
-from steps.evals import run_evals_swebench
-from steps.report import generate_report
+from src.utils import load_toml_config
+from src.steps.download import download
+from src.steps.gkg_index import index_worktrees
+from src.steps.agent import run_agent
+from src.steps.evals import run_evals_swebench
+from src.steps.report import generate_report
 
-from constants import FIXTURES_METADATA_PATH, BASE_DIR_SWEBENCH
+from src.constants import FIXTURES_METADATA_PATH, BASE_DIR_SWEBENCH
 
 # MULTISWEBENCH
-# from constants import BASE_DIR_MULTISWEBENCH
-# from steps.evals import run_evals_multiswebench
+# from src.constants import BASE_DIR_MULTISWEBENCH
+# from src.steps.evals import run_evals_multiswebench
 
 class GkgEvalsPipeline:
     def __init__(self, config_path: str):

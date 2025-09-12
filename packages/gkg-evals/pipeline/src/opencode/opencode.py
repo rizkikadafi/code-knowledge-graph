@@ -6,16 +6,16 @@ import json
 from typing import List
 from dataclasses import dataclass
 
-from harness.swe_bench import SweBenchFixtureMetadata, SweBenchPatch
-from steps.download import rollback_worktree
-from opencode.models import SessionData, MessageOrPart
-from opencode.models import parse_message_or_part
-from utils import TomlConfig, TomlOpencodeConfig
+from src.harness.swe_bench import SweBenchFixtureMetadata, SweBenchPatch
+from src.steps.download import rollback_worktree
+from src.opencode.models import SessionData, MessageOrPart
+from src.opencode.models import parse_message_or_part
+from src.utils import TomlConfig, TomlOpencodeConfig
 
 import orjson
 
-from opencode.constants import OPENCODE_MAX_TIME, OPENCODE_TIME_ELAPSED_DEBOUNCE, OPENCODE_MUTATING_TOOLS, OPENCODE_ALL_DEFAULT_TOOLS
-from constants import OPENCODE_AUTH_PATH, OPENCODE_CONFIG_PATH, OPENCODE_LOGS_PATH, OPENCODE_MESSAGES_PATH, OPENCODE_MESSAGE_PARTS_PATH
+from src.opencode.constants import OPENCODE_MAX_TIME, OPENCODE_TIME_ELAPSED_DEBOUNCE, OPENCODE_MUTATING_TOOLS, OPENCODE_ALL_DEFAULT_TOOLS
+from src.constants import OPENCODE_AUTH_PATH, OPENCODE_CONFIG_PATH, OPENCODE_LOGS_PATH, OPENCODE_MESSAGES_PATH, OPENCODE_MESSAGE_PARTS_PATH
 
 # MultiSweBench
 # from harness.multi_swe_bench import MultiSweBenchPatch, MultiSweBenchFixtureMetadata

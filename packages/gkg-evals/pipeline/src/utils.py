@@ -3,7 +3,7 @@ import tomllib
 from dataclasses import dataclass, field
 from concurrent.futures import ThreadPoolExecutor, as_completed 
 
-from constants import SWEBENCH_REPORT_DIR, SWEBENCH_PATCHES_PATH, GKG_PATH
+from src.constants import SWEBENCH_REPORT_DIR, SWEBENCH_PATCHES_PATH, GKG_PATH
 
 def run_threaded(func, items: list, max_workers: int = 10):
     with ThreadPoolExecutor(max_workers=max_workers) as executor:

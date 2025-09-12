@@ -6,16 +6,21 @@
 
 set -e  # Exit on any error
 
-# Cleanup function to stop gkg server on exit
-cleanup() {
-    local exit_code=$?
+# Function to stop GKG server
+stop_gkg_server() {
     if [ -n "$GKG_PID" ]; then
-        echo "Cleaning up: stopping gkg server (PID: $GKG_PID)..."
+        echo "Stopping gkg server (PID: $GKG_PID)..."
         kill $GKG_PID 2>/dev/null || true
         wait $GKG_PID 2>/dev/null || true
         echo "gkg server stopped"
         GKG_PID=""
     fi
+}
+
+# Cleanup function to stop gkg server on exit
+cleanup() {
+    local exit_code=$?
+    stop_gkg_server
     exit $exit_code
 }
 
@@ -168,6 +173,7 @@ check_for_dependencies_and_setup() {
     else
         echo "✓ .venv already exists - skipping creation"
     fi
+    source .venv/bin/activate
     uv sync
     cd "$SCRIPT_DIR"
 }
@@ -176,9 +182,16 @@ run_pipeline_step() {
     local local_mode="$1"
     local config_abs_path="$2"
     local phase="$3"
+    local pythonpath="$4"
     echo "Running $phase phase with config: $config_abs_path"
     cd pipeline
-    LOCAL=$local_mode PYTHONPATH=src:../harness/SWE-bench uv run python src/main.py "$config_abs_path" "$phase"
+    
+    # Use provided PYTHONPATH or default to src
+    if [ -z "$pythonpath" ]; then
+        pythonpath="."
+    fi
+    
+    LOCAL=$local_mode PYTHONPATH=$pythonpath uv run python src/main.py "$config_abs_path" "$phase"
     cd ..
 }
 
@@ -187,13 +200,13 @@ run_full_pipeline() {
     local config_abs_path="$2"
 
     echo "Running full pipeline with config: $config_abs_path"
-    run_pipeline_step "$local_mode" "$config_abs_path" "download"
-    run_pipeline_step "$local_mode" "$config_abs_path" "index"
+    run_pipeline_step "$local_mode" "$config_abs_path" "download" ""
+    run_pipeline_step "$local_mode" "$config_abs_path" "index" ""
     start_gkg_server
-    run_pipeline_step "$local_mode" "$config_abs_path" "agent"
+    run_pipeline_step "$local_mode" "$config_abs_path" "agent" ""
     stop_gkg_server
-    run_pipeline_step "$local_mode" "$config_abs_path" "evals"
-    run_pipeline_step "$local_mode" "$config_abs_path" "report"
+    run_pipeline_step "$local_mode" "$config_abs_path" "evals" "../harness/SWE-bench"
+    run_pipeline_step "$local_mode" "$config_abs_path" "report" ""
 }
 
 
@@ -298,17 +311,6 @@ start_gkg_server() {
 
     # Return to original directory
     cd "$original_dir"
-}
-
-# Function to stop GKG server
-stop_gkg_server() {
-    if [ -n "$GKG_PID" ]; then
-        echo "Stopping gkg server (PID: $GKG_PID)..."
-        kill $GKG_PID 2>/dev/null || true
-        wait $GKG_PID 2>/dev/null || true
-        echo "gkg server stopped"
-        GKG_PID=""
-    fi
 }
 
 # Parse command line arguments

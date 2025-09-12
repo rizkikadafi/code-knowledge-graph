@@ -3,15 +3,15 @@ import json
 import subprocess
 from pathlib import Path
 
-from utils import run_threaded
-from harness.swe_bench import SweBenchFixtureMetadata, get_swebench_lite_dataset
-from utils import TomlConfig
+from src.utils import run_threaded
+from src.harness.swe_bench import SweBenchFixtureMetadata, get_swebench_lite_dataset
+from src.utils import TomlConfig
 
-from constants import BASE_DIR_SWEBENCH, FIXTURES_METADATA_PATH, FIXTURES_DIR_PATH
+from src.constants import BASE_DIR_SWEBENCH, FIXTURES_METADATA_PATH, FIXTURES_DIR_PATH
 
 # MULTISWEBENCH
-# from constants import BASE_DIR_MULTISWEBENCH
-# from harness.multi_swe_bench import MultiSweBenchFixtureMetadata, get_fixtures_metadata
+# from src.constants import BASE_DIR_MULTISWEBENCH
+# from src.harness.multi_swe_bench import MultiSweBenchFixtureMetadata, get_fixtures_metadata
 
 def clone_fixtures():
     FIXTURES_DIR_PATH.mkdir(parents=True, exist_ok=True)

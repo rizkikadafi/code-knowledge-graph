@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 import orjson
 
-from constants import MULTISWEBENCH_CONFIG_PATH, MULTISWEBENCH_OUTPUT_DIR, MULTISWEBENCH_LOCATION, BASE_DIR_MULTISWEBENCH, MULTISWEBENCH_WORKDIR, FIXTURES_DIR_PATH
+from src.constants import MULTISWEBENCH_CONFIG_PATH, MULTISWEBENCH_OUTPUT_DIR, MULTISWEBENCH_LOCATION, BASE_DIR_MULTISWEBENCH, MULTISWEBENCH_WORKDIR, FIXTURES_DIR_PATH
 FIX_PATCH_RUN_CMD = "bash -c \"apt update && apt install -y patch && sed -i 's@git apply /home/test.patch /home/fix.patch@patch --batch --fuzz=5 -p1 -i /home/test.patch;patch --batch --fuzz=5 -p1 -i /home/fix.patch@g' /home/fix-run.sh && bash /home/fix-run.sh\""
 
 @dataclass
