@@ -175,9 +175,11 @@ impl<'a> SchemaManager<'a> {
             let file_path = std::path::Path::new(parquet_dir).join(table.parquet_filename);
             if file_path.exists() {
                 let canonical_path = dunce::canonicalize(&file_path).map_err(|e| {
-                    DatabaseError::Io(std::io::Error::other(
-                        format!("Failed to canonicalize path {}: {}", file_path.display(), e),
-                    ))
+                    DatabaseError::Io(std::io::Error::other(format!(
+                        "Failed to canonicalize path {}: {}",
+                        file_path.display(),
+                        e
+                    )))
                 })?;
                 info!("Importing {} from {}", table.name, canonical_path.display());
                 transaction_conn
@@ -209,9 +211,11 @@ impl<'a> SchemaManager<'a> {
                 let file_path = std::path::Path::new(parquet_dir).join(filename);
                 if file_path.exists() {
                     let canonical_path = dunce::canonicalize(&file_path).map_err(|e| {
-                        DatabaseError::Io(std::io::Error::other(
-                            format!("Failed to canonicalize path {}: {}", file_path.display(), e),
-                        ))
+                        DatabaseError::Io(std::io::Error::other(format!(
+                            "Failed to canonicalize path {}: {}",
+                            file_path.display(),
+                            e
+                        )))
                     })?;
                     match transaction_conn.copy_relationships_from_parquet(
                         table.name,
