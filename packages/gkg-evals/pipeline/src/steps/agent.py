@@ -2,6 +2,7 @@ import json
 from random import shuffle
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+from utils import TomlConfig
 from opencode.opencode import Opencode, OpencodeRunSessionData
 from harness.swe_bench import SweBenchFixtureMetadata
 from steps.download import create_worktree
@@ -11,22 +12,21 @@ from constants import FIXTURES_METADATA_PATH, PATCHES_PATH, SESSION_DATA_PATH
 # MULTISWEBENCH
 # from harness.multiswebench import MultiSweBenchFixtureMetadata, MultiSweBenchPatch
 
-
 BATCH_SIZE = 1
 LOGS_STDOUT = BATCH_SIZE == 1
 
-def process_fixture(opencode: Opencode, fixture: SweBenchFixtureMetadata, index: int) -> tuple[OpencodeRunSessionData, Exception]:
+def process_fixture(opencode: Opencode, fixture: SweBenchFixtureMetadata) -> tuple[OpencodeRunSessionData, Exception]:
     """Process a single fixture and return the results."""
     try:
-        print(f"Processing fixture {index + 1}: {fixture.org}/{fixture.repo}#{fixture.base_commit}")
+        print(f"Processing fixture {fixture.org}/{fixture.repo}#{fixture.base_commit}")
         session_data = opencode.run(fixture)
-        print(f"Completed fixture {index + 1}: {fixture.org}/{fixture.repo}#{fixture.base_commit}")
+        print(f"Completed fixture {fixture.org}/{fixture.repo}#{fixture.base_commit}")
         return session_data, None
     except Exception as e:
-        print(f"Error processing fixture {index + 1} ({fixture.org}/{fixture.repo}#{fixture.base_commit}): {e}")
+        print(f"Error processing fixture {fixture.org}/{fixture.repo}#{fixture.base_commit}: {e}")
         return None, e
 
-def run_agent():
+def run_agent(toml_config: TomlConfig):
     try:
         opencode = Opencode(logs_stdout=LOGS_STDOUT)
         session_data: list[OpencodeRunSessionData] = []
@@ -55,18 +55,18 @@ def run_agent():
             print(f"Processing batch {batch_start // batch_size + 1}: fixtures {batch_start + 1}-{batch_end}")
             with ThreadPoolExecutor(max_workers=batch_size) as executor:
                 future_to_fixture = {
-                    executor.submit(process_fixture, opencode, fixture, batch_start + i): (fixture, batch_start + i)
-                    for i, fixture in enumerate(batch_fixtures)
+                    executor.submit(process_fixture, opencode, f): f
+                    for f in batch_fixtures
                 }
                 for future in as_completed(future_to_fixture):
-                    fixture, index = future_to_fixture[future]
+                    fixture = future_to_fixture[future]
                     _session_data, error = future.result()
                     
                     if error is None and _session_data is not None:
                         print(f"Successfully completed patch for {fixture.org}/{fixture.repo}#{fixture.base_commit}")
                         session_data.append(_session_data)
                     else:
-                        print(f"Skipping fixture {index + 1} due to error: {error}")
+                        print(f"Skipping fixture {fixture.org}/{fixture.repo}#{fixture.base_commit} due to error: {error}")
             
             print(f"Completed batch {batch_start // batch_size + 1}")
             break

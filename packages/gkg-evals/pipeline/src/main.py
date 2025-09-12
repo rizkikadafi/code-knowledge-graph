@@ -3,6 +3,7 @@ import sys
 import tomllib
 from pathlib import Path
 
+from utils import load_toml_config
 from steps.download import download
 from steps.gkg_index import index_worktrees
 from steps.agent import run_agent
@@ -17,10 +18,10 @@ from constants import FIXTURES_METADATA_PATH, BASE_DIR_SWEBENCH
 
 class GkgEvalsPipeline:
     def __init__(self, config_path: str):
-        with open(config_path, 'rb') as f:
-            self.config = tomllib.load(f)
+        self.config = load_toml_config(config_path)
 
         print(self.config)
+        raise Exception("Stop here")
         
         # Set environment variables based on config
         if os.environ.get("LOCAL"):
@@ -43,7 +44,7 @@ class GkgEvalsPipeline:
         """Run the download phase"""
         if not self.config["pipeline"]["skip_download"] or not self.check_repos_cache():
             print("Running download phase...")
-            download()
+            download(self.config)
             print("✓ Download phase completed successfully!")
             print("Repositories have been cloned to ./repos/ directory")
             print("Fixture metadata saved to ./fixtures_metadata.json")
@@ -52,7 +53,7 @@ class GkgEvalsPipeline:
         """Run GKG indexing phase"""
         if not self.config["pipeline"]["skip_gkg_index"]:
             print("Indexing worktrees...")
-            index_worktrees()
+            index_worktrees(self.config)
             print("✓ Worktrees indexed successfully!")
         else:
             print("⚠ Skipping GKG indexing (skip_gkg_index flag set)")
@@ -66,13 +67,13 @@ class GkgEvalsPipeline:
     def run_agent_phase(self):
         """Run the agent phase"""
         print("Running agent phase...")
-        run_agent()
+        run_agent(self.config)
         print("Agent completed successfully!")
 
     def run_report_phase(self):
         """Run the report phase"""
         print("Running report phase...")
-        generate_report()
+        generate_report(self.config)
         print("Report completed successfully!")
     
     def run_phase(self, phase: str):

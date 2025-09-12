@@ -22,7 +22,6 @@ from constants import OPENCODE_AUTH_PATH, OPENCODE_CONFIG_PATH, OPENCODE_LOGS_PA
 OPENCODE_DEFAULT_MODEL = "anthropic/claude-sonnet-4-20250514"
 OPENCODE_MAX_TIME = 240
 OPENCODE_TIME_ELAPSED_DEBOUNCE = 5
-OPENCODE_MUTATING_TOOLS = {"edit", "patch"} # removed todowrite
 
 OPENCODE_DEFAULT_LSP_SETTINGS = {
     "typescript": {"disabled": True},
@@ -42,11 +41,13 @@ OPENCODE_DEFAULT_LSP_SETTINGS = {
 OPENCODE_DEFAULT_ENABLED_TOOLS = ["edit", "read", "grep", "glob", "patch"] # removed todowrite and todoread, list, write
 OPENCODE_DEFAULT_DISABLED_TOOLS = ["write", "bash", "webfetch", "list", "todowrite", "todoread"]
 
+OPENCODE_MUTATING_TOOLS = {"edit", "patch", "todowrite", "write"}  # added todowrite and write
+OPENCODE_ALL_DEFAULT_TOOLS = {"bash", "edit", "write", "read", "grep", "glob", "list", "patch", "todowrite", "todoread", "webfetch"}
+
 # KG Purist Mode
 OPENCODE_DEFAULT_USE_GKG = True
 OPENCODE_DEFAULT_ENABLED_TOOLS_KG_ONLY = ["edit", "read"] # removed todowrite and todoread, list, write
 OPENCODE_DEFAULT_DISABLED_TOOLS_KG_ONLY = ["write", "bash", "webfetch", "list", "todowrite", "todoread", "grep", "glob", "patch"]
-
 
 OPENCODE_DEFAULT_MCP = {
     "knowledge-graph": {
@@ -118,7 +119,7 @@ class OpencodeRunSessionData:
             parsed_messages = [parse_message_or_part(item) for item in raw_messages]
             patch = SweBenchPatch.from_dict(d.get("patch"))
             fixture = SweBenchFixtureMetadata.from_dict(d.get("fixture"))
-            
+
             return cls(
                 session_id=d.get("session_id"), 
                 fixture=fixture, 

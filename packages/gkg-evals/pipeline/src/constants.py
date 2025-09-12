@@ -28,7 +28,6 @@ SWEBENCH_FIXTURES_DIR_PATH = Path("./../data/fixtures/swebench").absolute().reso
 SWEBENCH_PATCHES_PATH = Path("./../data/swebench_patches.jsonl").absolute().resolve()
 SWEBENCH_REPORT_DIR = Path("./../data/swebench_report").absolute().resolve()
 
-
 # Executables, relative to the gkg-evals subdirectory
 GKG_PATH = Path("./../../../target/release/gkg").resolve()
 

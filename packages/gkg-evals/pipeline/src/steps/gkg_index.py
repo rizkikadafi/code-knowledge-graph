@@ -3,6 +3,8 @@ import json
 import subprocess
 from pathlib import Path
 
+from utils import TomlConfig
+
 from constants import FIXTURES_METADATA_PATH, GKG_PATH
 LOCAL = os.getenv("LOCAL") == "1"
 
@@ -18,7 +20,7 @@ def index_worktree(worktree_path: Path):
     print(gkg_output.stderr.decode("utf-8"))
     print(gkg_output.stdout.decode("utf-8"))
 
-def index_worktrees():
+def index_worktrees(toml_config: TomlConfig):
     with open(FIXTURES_METADATA_PATH, "r") as f:
         print(f"Loading fixtures metadata from {FIXTURES_METADATA_PATH}")
         fixtures_metadata = json.load(f)

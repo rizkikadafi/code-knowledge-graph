@@ -5,6 +5,7 @@ from pathlib import Path
 
 from utils import run_threaded
 from harness.swe_bench import SweBenchFixtureMetadata, get_swebench_lite_dataset
+from utils import TomlConfig
 
 from constants import BASE_DIR_SWEBENCH, FIXTURES_METADATA_PATH, FIXTURES_DIR_PATH
 
@@ -205,7 +206,7 @@ def remove_worktrees(fixtures: list[SweBenchFixtureMetadata]):
     
     print("Worktree removal completed")
 
-def download():
+def download(toml_config: TomlConfig):
     ### SWEBENCH ###
     ds = get_swebench_lite_dataset()
 

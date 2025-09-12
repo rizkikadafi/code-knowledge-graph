@@ -3,10 +3,11 @@ import json
 from steps.download import remove_worktrees
 from harness.swe_bench import SweBenchFixtureMetadata, SweBenchConfig, run_swebench, SweBenchPatch
 from harness.multi_swe_bench import MultiSweBenchFixtureMetadata, MultiSweBenchConfig, run_multiswebench
+from utils import TomlConfig
 
 from constants import PATCHES_PATH, FIXTURES_DIR_PATH, FIXTURES_METADATA_PATH
 
-def run_evals_multiswebench(toml_config: dict):
+def run_evals_multiswebench(toml_config: TomlConfig):
     try:
         # load fixtures metadata + remove worktrees
         with open(FIXTURES_METADATA_PATH, "r") as f:
@@ -37,7 +38,7 @@ def run_evals_multiswebench(toml_config: dict):
         print(e)
 
 
-def run_evals_swebench(toml_config: dict):
+def run_evals_swebench(toml_config: TomlConfig):
     try:
         with open(FIXTURES_METADATA_PATH, "r") as f:
             fixtures_md = json.load(f)
