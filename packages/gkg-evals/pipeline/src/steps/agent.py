@@ -12,9 +12,6 @@ from constants import FIXTURES_METADATA_PATH, PATCHES_PATH, SESSION_DATA_PATH
 # MULTISWEBENCH
 # from harness.multiswebench import MultiSweBenchFixtureMetadata, MultiSweBenchPatch
 
-BATCH_SIZE = 1
-LOGS_STDOUT = BATCH_SIZE == 1
-
 def process_fixture(opencode: Opencode, fixture: SweBenchFixtureMetadata) -> tuple[OpencodeRunSessionData, Exception]:
     """Process a single fixture and return the results."""
     try:
@@ -28,7 +25,7 @@ def process_fixture(opencode: Opencode, fixture: SweBenchFixtureMetadata) -> tup
 
 def run_agent(toml_config: TomlConfig):
     try:
-        opencode = Opencode(logs_stdout=LOGS_STDOUT)
+        opencode = Opencode(toml_config=toml_config)
         session_data: list[OpencodeRunSessionData] = []
         
         with open(FIXTURES_METADATA_PATH, "r") as f:
@@ -48,7 +45,7 @@ def run_agent(toml_config: TomlConfig):
                 fixture.add_repo_path(repo_path)
         
         # Process fixtures in batches of 10
-        batch_size = BATCH_SIZE
+        batch_size = toml_config.pipeline.batch_size
         for batch_start in range(0, len(fixtures), batch_size):
             batch_end = min(batch_start + batch_size, len(fixtures))
             batch_fixtures = fixtures[batch_start:batch_end]

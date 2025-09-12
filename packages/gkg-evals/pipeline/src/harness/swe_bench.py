@@ -5,6 +5,8 @@ import subprocess
 from pathlib import Path
 from dataclasses import dataclass, field
 
+from utils import TomlConfig
+
 import datasets
 
 from constants import SWEBENCH_LOCATION, SWEBENCH_PATCHES_PATH, SWEBENCH_FIXTURES_DIR_PATH, SWEBENCH_REPORT_DIR
@@ -102,7 +104,7 @@ class SweBenchConfig:
             "--report_dir", self.report_dir,
         ]
 
-def run_swebench(config: SweBenchConfig):
+def run_swebench(config: SweBenchConfig, toml_config: TomlConfig):
     # https://github.com/SWE-bench/SWE-bench?tab=readme-ov-file#-usage
     cwd = SWEBENCH_LOCATION.absolute().resolve().__str__()
     command = [sys.executable, "-m", "swebench.harness.run_evaluation", *config.to_subprocess_args()]

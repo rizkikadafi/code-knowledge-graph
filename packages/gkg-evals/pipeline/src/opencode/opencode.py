@@ -10,6 +10,7 @@ from steps.download import rollback_worktree
 from opencode.models import SessionData, MessageOrPart
 from opencode.models import parse_message_or_part
 from opencode.prompts import OPENCODE_DEFAULT_SWE_BENCH_AGENT_DESCRIPTION, OPENCODE_DEFAULT_SWE_BENCH_PROMPT
+from utils import TomlConfig
 
 import orjson
 
@@ -132,10 +133,11 @@ class OpencodeRunSessionData:
             raise e
 
 class Opencode:
-    def __init__(self, logs_stdout: bool = False):
+    def __init__(self, toml_config: TomlConfig):
         self.setup_config()
         self.setup_auth()
-        self.logs_stdout = logs_stdout
+        self.logs_stdout = toml_config.pipeline.opencode_logs_stdout
+        self.toml_config = toml_config
 
     def setup_config(self):
         config = OpenCodeConfig()
@@ -187,12 +189,8 @@ class Opencode:
         # """.format(issue=issue)
 
         # SWE BENCH SPECIFIC PROMPT
-        user_prompt = """
-        Address the following problem statement for the codebase and implement the solution:
-        <problem_statement>
-        {problem_statement}
-        </problem_statement>
-        """.format(problem_statement=fixture.problem_statement)
+        user_prompt = self.toml_config.opencode.user_prompt.format(
+            problem_statement=fixture.problem_statement)
 
         print(f"Running opencode for {fixture.org}/{fixture.repo}#{fixture.base_commit}")
         print(f"Working directory: {fixture.worktree_path}")

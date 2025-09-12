@@ -18,10 +18,7 @@ from constants import FIXTURES_METADATA_PATH, BASE_DIR_SWEBENCH
 
 class GkgEvalsPipeline:
     def __init__(self, config_path: str):
-        self.config = load_toml_config(config_path)
-
-        print(self.config)
-        raise Exception("Stop here")
+        self.config = load_toml_config(config_path, pprint=True)
         
         # Set environment variables based on config
         if os.environ.get("LOCAL"):
@@ -42,7 +39,7 @@ class GkgEvalsPipeline:
     
     def run_download_phase(self):
         """Run the download phase"""
-        if not self.config["pipeline"]["skip_download"] or not self.check_repos_cache():
+        if not self.config.pipeline.skip_download or not self.check_repos_cache():
             print("Running download phase...")
             download(self.config)
             print("✓ Download phase completed successfully!")
@@ -51,7 +48,7 @@ class GkgEvalsPipeline:
     
     def run_gkg_indexing(self):
         """Run GKG indexing phase"""
-        if not self.config["pipeline"]["skip_gkg_index"]:
+        if not self.config.pipeline.skip_gkg_index:
             print("Indexing worktrees...")
             index_worktrees(self.config)
             print("✓ Worktrees indexed successfully!")

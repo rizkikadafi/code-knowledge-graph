@@ -16,7 +16,6 @@ from constants import BASE_DIR_SWEBENCH, FIXTURES_METADATA_PATH, FIXTURES_DIR_PA
 def clone_fixtures():
     FIXTURES_DIR_PATH.mkdir(parents=True, exist_ok=True)
 
-
 def clone_repository(fixture: SweBenchFixtureMetadata) -> tuple[bool, Path]:
     repo_url = f"https://github.com/{fixture.org}/{fixture.repo}.git"
 

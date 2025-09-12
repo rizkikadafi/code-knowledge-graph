@@ -29,7 +29,7 @@ SWEBENCH_PATCHES_PATH = Path("./../data/swebench_patches.jsonl").absolute().reso
 SWEBENCH_REPORT_DIR = Path("./../data/swebench_report").absolute().resolve()
 
 # Executables, relative to the gkg-evals subdirectory
-GKG_PATH = Path("./../../../target/release/gkg").resolve()
+GKG_PATH = Path("./../../../target/release/gkg").absolute()
 
 # OpenCode
 OPENCODE_BASE_PATH = Path("~/.local/share/opencode").expanduser().absolute()

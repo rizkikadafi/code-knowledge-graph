@@ -3,7 +3,7 @@ import tomllib
 from dataclasses import dataclass, field
 from concurrent.futures import ThreadPoolExecutor, as_completed 
 
-from constants import SWEBENCH_REPORT_DIR, SWEBENCH_PATCHES_PATH
+from constants import SWEBENCH_REPORT_DIR, SWEBENCH_PATCHES_PATH, GKG_PATH
 
 def run_threaded(func, items: list, max_workers: int = 10):
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
@@ -19,6 +19,8 @@ class TomlPipelineConfig:
     skip_gkg_index: bool = False
     batch_size: int = 1
     fixture_timeout: int = 240
+    gkg_path: str = GKG_PATH
+    opencode_logs_stdout: bool = True
 
 @dataclass
 class TomlOpencodeMcpConfig:
@@ -64,13 +66,12 @@ class TomlConfig:
     evals: TomlEvalsConfig
     evals_swe_bench: TomlEvalsSweBenchConfig
 
-def load_toml_config(path: str, pprint: bool = True) -> TomlConfig:
+def load_toml_config(path: str, pprint: bool = False) -> TomlConfig:
     with open(path, "rb") as f:
         toml_config = tomllib.load(f)
         if pprint:
+            print("Evals Toml config:")
             print(json.dumps(toml_config, indent=4))
-
-    print(toml_config["evals"]["swe-bench"])
     return TomlConfig(
         pipeline=TomlPipelineConfig(**toml_config["pipeline"]),
         opencode=TomlOpencodeConfig(**toml_config["opencode"]),
