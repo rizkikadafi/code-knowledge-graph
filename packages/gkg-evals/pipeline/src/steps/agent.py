@@ -3,7 +3,7 @@ from random import shuffle
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from src.utils import TomlConfig
-# from src.opencode.opencode import Opencode, OpencodeRunSessionData
+from src.opencode.opencode import Opencode, OpencodeRunSessionData
 from src.harness.swe_bench import SweBenchFixtureMetadata
 from src.steps.download import create_worktree
 
