@@ -36,7 +36,12 @@ struct ProgressPrinter {
 }
 
 impl ProgressPrinter {
-    fn new(label: impl Into<String>, file_path: &Path, expected_total: usize, bytes_per_row_estimate: f64) -> Self {
+    fn new(
+        label: impl Into<String>,
+        file_path: &Path,
+        expected_total: usize,
+        bytes_per_row_estimate: f64,
+    ) -> Self {
         Self {
             label: label.into(),
             file_path: file_path.display().to_string(),
@@ -62,8 +67,7 @@ impl ProgressPrinter {
         if self.expected_total == 0 {
             return;
         }
-        let percent = ((current_rows as f64 / self.expected_total as f64) * 100.0)
-            .floor() as u8;
+        let percent = ((current_rows as f64 / self.expected_total as f64) * 100.0).floor() as u8;
         if percent < self.next_percent && percent < 100 {
             return;
         }
@@ -73,7 +77,11 @@ impl ProgressPrinter {
         };
         let est_total_bytes = (self.expected_total as f64 * self.bytes_per_row_estimate) as u64;
         let est_written_bytes = (current_rows as f64 * self.bytes_per_row_estimate) as u64;
-        let shown_written_bytes = if on_disk_bytes > 0 { on_disk_bytes } else { est_written_bytes.min(est_total_bytes) };
+        let shown_written_bytes = if on_disk_bytes > 0 {
+            on_disk_bytes
+        } else {
+            est_written_bytes.min(est_total_bytes)
+        };
         let elapsed = self.start.elapsed();
         let rows_per_sec = if elapsed.as_secs_f64() > 0.0 {
             current_rows as f64 / elapsed.as_secs_f64()
@@ -201,12 +209,19 @@ impl GitLabDataGenerator {
                         40.0
                     } else if n == "email" {
                         28.0
-                    } else if n == "username" { 20.0 }
-                    else if n == "name" { 24.0 }
-                    else if n == "path" { 24.0 }
-                    else if n.ends_with("_at") || n.contains("date") { 24.0 }
-                    else if n.contains("branch") { 16.0 }
-                    else { 24.0 };
+                    } else if n == "username" {
+                        20.0
+                    } else if n == "name" {
+                        24.0
+                    } else if n == "path" {
+                        24.0
+                    } else if n.ends_with("_at") || n.contains("date") {
+                        24.0
+                    } else if n.contains("branch") {
+                        16.0
+                    } else {
+                        24.0
+                    };
                     base += avg;
                 }
                 _ => {
@@ -218,7 +233,6 @@ impl GitLabDataGenerator {
         // add modest container/encoding overhead
         base * 1.25
     }
-
 
     /// Generate and export a dataset directly to Parquet without retaining all data in memory
     /// Uses chunked generation and streaming Parquet writers to keep memory bounded
@@ -258,7 +272,12 @@ impl GitLabDataGenerator {
                     .build();
                 let buf = std::io::BufWriter::with_capacity(PARQUET_IO_BUFFER_SIZE_BYTES, file);
                 let writer = ArrowWriter::try_new(buf, table.to_arrow_schema(), Some(props))?;
-                let progress = ProgressPrinter::new(table.name, path, expected_total_rows, bytes_per_row_estimate);
+                let progress = ProgressPrinter::new(
+                    table.name,
+                    path,
+                    expected_total_rows,
+                    bytes_per_row_estimate,
+                );
                 progress.print_initial();
                 Ok(Self {
                     writer,
@@ -775,7 +794,8 @@ impl GitLabDataGenerator {
                         // Estimate total relationships per file based on the generation rules
                         match (from.name, to.name, rel_table.name) {
                             ("GitLabUser", "GitLabGroup", "MEMBER_OF_GROUP") => {
-                                let mut base = config.num_users * usize::from(config.num_groups > 0);
+                                let mut base =
+                                    config.num_users * usize::from(config.num_groups > 0);
                                 if config.num_groups > 1 {
                                     base += config.num_users / 4;
                                 }
@@ -785,7 +805,11 @@ impl GitLabDataGenerator {
                                 config.num_projects * usize::from(config.num_users > 0)
                             }
                             ("GitLabUser", "GitLabProject", "MEMBER_OF_PROJECT") => {
-                                if config.num_users == 0 { 0 } else { config.num_projects * 2 }
+                                if config.num_users == 0 {
+                                    0
+                                } else {
+                                    config.num_projects * 2
+                                }
                             }
                             ("GitLabGroup", "GitLabProject", "CONTAINS_PROJECT") => {
                                 config.num_projects * usize::from(config.num_groups > 0)
@@ -803,32 +827,54 @@ impl GitLabDataGenerator {
                                 config.num_projects * config.num_issues_per_project
                             }
                             ("GitLabIssue", "GitLabUser", "ASSIGNED_TO") => {
-                                if config.num_users == 0 { 0 } else { config.num_projects * ((config.num_issues_per_project + 2) / 3) }
+                                if config.num_users == 0 {
+                                    0
+                                } else {
+                                    config.num_projects * ((config.num_issues_per_project + 2) / 3)
+                                }
                             }
                             ("GitLabMergeRequest", "GitLabUser", "AUTHORED_BY") => {
                                 config.num_projects * config.num_mrs_per_project
                             }
                             ("GitLabMergeRequest", "GitLabUser", "ASSIGNED_TO") => {
-                                if config.num_users == 0 { 0 } else { config.num_projects * ((config.num_mrs_per_project + 1) / 2) }
+                                if config.num_users == 0 {
+                                    0
+                                } else {
+                                    config.num_projects * ((config.num_mrs_per_project + 1) / 2)
+                                }
                             }
                             ("GitLabEpic", "GitLabUser", "AUTHORED_BY") => {
                                 config.num_groups * config.num_epics_per_group
                             }
                             ("GitLabIssue", "GitLabMilestone", "IN_MILESTONE") => {
-                                if config.num_milestones_per_project == 0 { 0 } else { config.num_projects * ((config.num_issues_per_project + 3) / 4) }
+                                if config.num_milestones_per_project == 0 {
+                                    0
+                                } else {
+                                    config.num_projects * ((config.num_issues_per_project + 3) / 4)
+                                }
                             }
                             ("GitLabIssue", "GitLabEpic", "IN_EPIC") => {
-                                if config.num_groups == 0 || config.num_epics_per_group == 0 { 0 } else { config.num_projects * ((config.num_issues_per_project + 4) / 5) }
+                                if config.num_groups == 0 || config.num_epics_per_group == 0 {
+                                    0
+                                } else {
+                                    config.num_projects * ((config.num_issues_per_project + 4) / 5)
+                                }
                             }
                             ("GitLabMergeRequest", "GitLabIssue", "CLOSES_ISSUE") => {
-                                config.num_projects * std::cmp::min(config.num_mrs_per_project, config.num_issues_per_project)
+                                config.num_projects
+                                    * std::cmp::min(
+                                        config.num_mrs_per_project,
+                                        config.num_issues_per_project,
+                                    )
                             }
                             ("GitLabIssue", "GitLabIssue", "RELATED_TO_ISSUE") => {
                                 config.num_projects * config.num_issues_per_project
                             }
-                            ("GitLabMergeRequest", "GitLabMergeRequest", "RELATED_TO_MERGE_REQUEST") => {
-                                config.num_projects * config.num_mrs_per_project
-                            }
+                            (
+                                "GitLabMergeRequest",
+                                "GitLabMergeRequest",
+                                "RELATED_TO_MERGE_REQUEST",
+                            ) => config.num_projects * config.num_mrs_per_project,
                             ("GitLabEpic", "GitLabGroup", "BELONGS_TO_GROUP") => {
                                 config.num_groups * config.num_epics_per_group
                             }
@@ -865,11 +911,11 @@ impl GitLabDataGenerator {
                     Ok(())
                 };
                 let flush_and_report = |aw: &mut ArrowWriter<std::io::BufWriter<std::fs::File>>,
-                                             schema: &std::sync::Arc<Schema>,
-                                             from_buf: &mut Vec<u32>,
-                                             to_buf: &mut Vec<u32>,
-                                             progress: &mut ProgressPrinter,
-                                             written_rows: &mut usize|
+                                        schema: &std::sync::Arc<Schema>,
+                                        from_buf: &mut Vec<u32>,
+                                        to_buf: &mut Vec<u32>,
+                                        progress: &mut ProgressPrinter,
+                                        written_rows: &mut usize|
                  -> anyhow::Result<()> {
                     if from_buf.is_empty() {
                         return Ok(());
@@ -1074,8 +1120,7 @@ impl GitLabDataGenerator {
                                 } else if config.num_users > 0 && (i % 2 == 0) {
                                     let uid = (((mr_id as usize).wrapping_mul(7))
                                         % config.num_users
-                                        + 1)
-                                        as u32;
+                                        + 1) as u32;
                                     from_buf.push(mr_id);
                                     to_buf.push(uid);
                                 }
@@ -2060,12 +2105,7 @@ where
     let buf = std::io::BufWriter::with_capacity(PARQUET_IO_BUFFER_SIZE_BYTES, file);
     let mut writer = ArrowWriter::try_new(buf, schema.clone(), Some(props))?;
 
-    let mut progress = ProgressPrinter::new(
-        table.name,
-        file_path,
-        nodes.len(),
-        256.0,
-    );
+    let mut progress = ProgressPrinter::new(table.name, file_path, nodes.len(), 256.0);
     progress.print_initial();
 
     let mut start = 0;
@@ -2342,8 +2382,7 @@ impl GitLabDataGenerator {
                                         from_ids_vec.push(mr.id);
                                         to_ids_vec.push(i1);
                                         if pool.len() > 1 && (idx % 3 == 0) {
-                                            let i2 =
-                                                pool[(idx.wrapping_mul(5) + 7) % pool.len()];
+                                            let i2 = pool[(idx.wrapping_mul(5) + 7) % pool.len()];
                                             if i2 != i1 {
                                                 from_ids_vec.push(mr.id);
                                                 to_ids_vec.push(i2);
