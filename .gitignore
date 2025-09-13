@@ -62,3 +62,6 @@ git_diff_full.txt
 
 # Ignore pipeline failure logs
 pipline fail/
+gitlab_estimation_data/
+*.db
+*.wal
