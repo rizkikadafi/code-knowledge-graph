@@ -10,7 +10,9 @@ from src.steps.agent import run_agent
 from src.steps.evals import run_evals_swebench
 from src.steps.report import generate_report
 
-from src.constants import FIXTURES_METADATA_PATH, BASE_DIR_SWEBENCH
+from dotenv import load_dotenv
+
+from src.constants import ENV_PATH, FIXTURES_METADATA_PATH, BASE_DIR_SWEBENCH
 
 # MULTISWEBENCH
 # from src.constants import BASE_DIR_MULTISWEBENCH
@@ -27,6 +29,21 @@ class GkgEvalsPipeline:
         # Set PYTHONPATH
         current_dir = Path.cwd()
         os.environ["PYTHONPATH"] = str(current_dir)
+
+        # Validate .env file
+        if not ENV_PATH.exists():
+            print("Error: .env file not found")
+            print(f"Expected path: {ENV_PATH}")
+            sys.exit(1)
+        
+        # Load .env file
+        load_dotenv()
+
+        # Check if env contains ANTHROPIC_API_KEY
+        if os.environ.get("ANTHROPIC_API_KEY") is None:
+            print(f"Expected path of env file: {ENV_PATH}")
+            print("Error: ANTHROPIC_API_KEY not found in .env file")
+            sys.exit(1)
     
     def check_repos_cache(self) -> bool:
         """Check if repos directory already exists (cached)"""
