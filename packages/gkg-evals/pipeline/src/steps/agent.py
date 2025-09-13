@@ -2,7 +2,7 @@ import json
 from random import shuffle
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from src.utils import TomlConfig
+from src.utils import TomlConfig, batch_list
 from src.opencode.opencode import Opencode, OpencodeRunSessionData
 from src.harness.swe_bench import SweBenchFixtureMetadata
 from src.steps.download import create_worktree
@@ -45,14 +45,13 @@ def run_agent(toml_config: TomlConfig):
                 fixture.add_worktree_path(worktree_path)
                 repo_path = worktree_path.parent.parent
                 fixture.add_repo_path(repo_path)
-        
+
         # Process fixtures in batches (batch_size defined in the config)
-        batch_size = toml_config.pipeline.batch_size
-        for batch_start in range(0, len(fixtures), batch_size):
-            batch_end = min(batch_start + batch_size, len(fixtures))
-            batch_fixtures = fixtures[batch_start:batch_end]
-            print(f"Processing batch {batch_start // batch_size + 1}: fixtures {batch_start + 1}-{batch_end}")
-            with ThreadPoolExecutor(max_workers=batch_size) as executor:
+        batches = batch_list(fixtures, toml_config.pipeline.batch_size)
+        current_batch = 0
+        for batch in batches:
+            batch_fixtures = batch
+            with ThreadPoolExecutor(max_workers=toml_config.pipeline.batch_size) as executor:
                 future_to_fixture = {
                     executor.submit(process_fixture, opencode, f): f
                     for f in batch_fixtures
@@ -60,16 +59,16 @@ def run_agent(toml_config: TomlConfig):
                 for future in as_completed(future_to_fixture):
                     fixture = future_to_fixture[future]
                     _session_data, error = future.result()
-                    
                     if error is None and _session_data is not None:
                         print(f"Successfully completed patch for {fixture.org}/{fixture.repo}#{fixture.base_commit}")
                         session_data.append(_session_data)
                     else:
                         print(f"Skipping fixture {fixture.org}/{fixture.repo}#{fixture.base_commit} due to error: {error}")
             
-            print(f"Completed batch {batch_start // batch_size + 1}")
+            print(f"Completed batch {current_batch + 1}")
             if toml_config.pipeline.break_after_first_batch:
                 break
+            current_batch += 1
         
         print(f"Successfully processed {len(session_data)} out of {len(fixtures)} fixtures")
 

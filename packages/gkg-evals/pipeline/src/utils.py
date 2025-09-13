@@ -1,16 +1,24 @@
 import json
 import tomllib
+from typing import Callable
 from dataclasses import dataclass, field
 from concurrent.futures import ThreadPoolExecutor, as_completed 
 
 from src.constants import SWEBENCH_REPORT_DIR, SWEBENCH_PATCHES_PATH, GKG_PATH_DEBUG
 
-def run_threaded(func, items: list, max_workers: int = 10):
+# General helper functions
+def batch_list(l: list, batch_size: int):
+    for i in range(0, len(l), batch_size):
+        yield l[i:i+batch_size]
+
+
+def run_threaded(func: Callable, items: list, max_workers: int = 10):
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         futures = {executor.submit(func, item): item for item in items}
         for future in as_completed(futures):
             item = futures[future]
             future.result()
+
 
 ### TOML Config Parsing
 @dataclass
