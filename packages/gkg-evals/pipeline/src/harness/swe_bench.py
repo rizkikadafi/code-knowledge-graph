@@ -91,7 +91,7 @@ class SweBenchConfig:
     split: str = "dev"
     namespace: str = "none"
     force_rebuild: bool = False
-    report_dir: str = SWEBENCH_REPORT_DIR.absolute().resolve().__str__()
+    report_dir: str = field(default_factory=lambda: None)
 
     def to_subprocess_args(self):
         return [
