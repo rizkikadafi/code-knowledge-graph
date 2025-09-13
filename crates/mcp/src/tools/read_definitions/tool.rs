@@ -285,7 +285,7 @@ mod tests {
 
         let definitions = parsed["definitions"].as_array().unwrap();
         // Should find at least one definition (the bar method)
-        assert!(definitions.len() >= 1, "Expected at least one definition");
+        assert!(!definitions.is_empty(), "Expected at least one definition");
 
         // Check that we have the bar method
         let bar_def = definitions
