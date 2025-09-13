@@ -13,7 +13,7 @@ from src.opencode.models import parse_message_or_part
 from src.utils import TomlConfig, TomlOpencodeConfig
 
 from src.opencode.constants import OPENCODE_MAX_TIME, OPENCODE_TIME_ELAPSED_DEBOUNCE, OPENCODE_MUTATING_TOOLS, OPENCODE_ALL_DEFAULT_TOOLS, OPENCODE_VERSION
-from src.constants import OPENCODE_LOGS_PATH, OPENCODE_AUTH_PATH, OPENCODE_MESSAGES_PATH, OPENCODE_MESSAGE_PARTS_PATH
+from src.constants import OPENCODE_LOGS_PATH, OPENCODE_MESSAGES_PATH, OPENCODE_MESSAGE_PARTS_PATH
 
 # MultiSweBench
 # from harness.multi_swe_bench import MultiSweBenchPatch, MultiSweBenchFixtureMetadata
@@ -104,7 +104,6 @@ class Opencode:
         self.toml_config = toml_config
         self.setup_opencode_executable()
         self.setup_config()
-        self.setup_auth()
 
     def setup_config(self):
         opencode_config = opencode_config_to_json(self.toml_config.opencode)
@@ -113,19 +112,6 @@ class Opencode:
             print(f"Writing config to {opencode_config_path}")
             print(opencode_config)
             f.write(opencode_config)
-
-    def setup_auth(self):
-        anthropic_api_key = os.getenv("ANTHROPIC_API_KEY")
-        if anthropic_api_key is None:
-            raise ValueError("anthropic_api_key is not set")
-        with open(OPENCODE_AUTH_PATH, "w") as f:
-            auth_data = {
-                "anthropic" : {
-                    "type": "api",
-                    "key": anthropic_api_key
-                }
-            }
-            json.dump(auth_data, f)
 
     def setup_opencode_executable(self):
         opencode_version = f"opencode-ai@{OPENCODE_VERSION}"
@@ -152,6 +138,7 @@ class Opencode:
 
     def run_subprocess(self, fixture: SweBenchFixtureMetadata, user_prompt: str, logs_fd: TextIO) -> OpencodeRunSubprocessResult:
         # Make sure opencode uses the correct config file + run the agent
+        # Note: auth here is setup implicitly bc it's in os.environ
         opencode_env = os.environ.copy()
         opencode_config_path = self.toml_config.pipeline.session_paths.opencode_config_path
         opencode_env["OPENCODE_CONFIG"] = str(opencode_config_path)
