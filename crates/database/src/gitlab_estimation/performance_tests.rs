@@ -35,9 +35,12 @@ impl GitLabPerformanceTest {
         );
 
         let mut results = PerformanceResults::new();
+        results.parquet_dir = parquet_dir.to_string();
+        results.config = config.clone();
 
         // Step 1+2: Stream generation directly to Parquet to keep memory bounded
         let export_start = Instant::now();
+        println!("\n=== Phase: Streaming Export (Parquet) ===");
         GitLabDataGenerator::export_dataset_streaming(config, parquet_dir)?;
         results.data_generation_time = Duration::default();
         results.parquet_export_time = export_start.elapsed();
@@ -49,6 +52,7 @@ impl GitLabPerformanceTest {
 
         // Step 3: Initialize schema (create fresh DB once and reuse)
         let schema_start = Instant::now();
+        println!("\n=== Phase: Schema Creation ===");
         self.initialize_gitlab_schema()?;
         results.schema_creation_time = schema_start.elapsed();
         info!(
@@ -58,9 +62,38 @@ impl GitLabPerformanceTest {
 
         // Step 4: Bulk import data (nodes and relationships)
         let import_start = Instant::now();
+        println!("\n=== Phase: Bulk Import into Kuzu ===");
         self.bulk_import_gitlab_data(parquet_dir)?;
         results.bulk_import_time = import_start.elapsed();
         info!("Bulk import completed in {:?}", results.bulk_import_time);
+
+        // Capture database size on disk if possible
+        results.database_size_mb = {
+            let db_path = Path::new(self.db_path.as_str());
+            let mut total: u64 = 0;
+            if db_path.exists() {
+                if db_path.is_file() {
+                    total = std::fs::metadata(db_path).map(|m| m.len()).unwrap_or(0);
+                } else if db_path.is_dir() {
+                    let mut stack = vec![db_path.to_path_buf()];
+                    while let Some(dir) = stack.pop() {
+                        if let Ok(read) = std::fs::read_dir(dir) {
+                            for entry in read.flatten() {
+                                let p = entry.path();
+                                if let Ok(meta) = entry.metadata() {
+                                    if meta.is_file() {
+                                        total = total.saturating_add(meta.len());
+                                    } else if meta.is_dir() {
+                                        stack.push(p);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            (total as f64) / (1024.0 * 1024.0)
+        };
 
         // Step 5: Run performance queries
         let query_start = Instant::now();
@@ -92,14 +125,26 @@ impl GitLabPerformanceTest {
         for &table in GITLAB_NODE_TABLES.iter() {
             let create_query = self.generate_create_node_table_query(table);
             info!("Creating node table: {}", table.name);
+            let start = Instant::now();
             connection.execute_ddl(&create_query)?;
+            println!(
+                "[Schema][Node] Created {} in {:?}",
+                table.name,
+                start.elapsed()
+            );
         }
 
         // Create relationship tables
         for &table in GITLAB_RELATIONSHIP_TABLES.iter() {
             let create_query = self.generate_create_relationship_table_query(table);
             info!("Creating relationship table: {}", table.name);
+            let start = Instant::now();
             connection.execute_ddl(&create_query)?;
+            println!(
+                "[Schema][Rel ] Created {} in {:?}",
+                table.name,
+                start.elapsed()
+            );
         }
 
         info!("GitLab schema initialized successfully");
@@ -158,8 +203,16 @@ impl GitLabPerformanceTest {
             let file_path = Path::new(parquet_dir).join(table.parquet_filename);
             if file_path.exists() {
                 info!("Importing {} from {}", table.name, file_path.display());
+                let size = std::fs::metadata(&file_path).map(|m| m.len()).unwrap_or(0);
+                let start = Instant::now();
                 let canonical_path = dunce::canonicalize(&file_path)?;
                 connection.copy_nodes_from_parquet(table.name, canonical_path.to_str().unwrap())?;
+                println!(
+                    "[Import][Node] {} | {} | {:?}",
+                    table.name,
+                    super::performance_tests::PerformanceResults::format_bytes(size),
+                    start.elapsed()
+                );
             } else {
                 warn!("Parquet file not found: {}, skipping", file_path.display());
             }
@@ -178,6 +231,8 @@ impl GitLabPerformanceTest {
                         to_table.name,
                         file_path.display()
                     );
+                    let size = std::fs::metadata(&file_path).map(|m| m.len()).unwrap_or(0);
+                    let start = Instant::now();
                     let canonical_path = dunce::canonicalize(&file_path)?;
                     connection.copy_relationships_from_parquet(
                         rel_table.name,
@@ -185,6 +240,14 @@ impl GitLabPerformanceTest {
                         from_table.name,
                         to_table.name,
                     )?;
+                    println!(
+                        "[Import][Rel ] {} ({} -> {}) | {} | {:?}",
+                        rel_table.name,
+                        from_table.name,
+                        to_table.name,
+                        super::performance_tests::PerformanceResults::format_bytes(size),
+                        start.elapsed()
+                    );
                 } else {
                     warn!(
                         "Relationship parquet not found: {} ({} -> {}), skipping",
@@ -356,6 +419,8 @@ pub struct PerformanceResults {
     pub records_per_second_generation: f64,
     pub records_per_second_import: f64,
     pub database_size_mb: f64,
+    pub parquet_dir: String,
+    pub config: crate::gitlab_estimation::data_generator::DatasetConfig,
 }
 
 impl PerformanceResults {
@@ -371,6 +436,8 @@ impl PerformanceResults {
             records_per_second_generation: 0.0,
             records_per_second_import: 0.0,
             database_size_mb: 0.0,
+            parquet_dir: String::new(),
+            config: crate::gitlab_estimation::data_generator::DatasetConfig::default(),
         }
     }
 
@@ -388,6 +455,120 @@ impl PerformanceResults {
         }
     }
 
+    fn format_bytes(bytes: u64) -> String {
+        const UNITS: [&str; 7] = ["B", "KB", "MB", "GB", "TB", "PB", "EB"];
+        if bytes == 0 {
+            return "0 B".to_string();
+        }
+        let mut size = bytes as f64;
+        let mut unit = 0usize;
+        while size >= 1024.0 && unit < UNITS.len() - 1 {
+            size /= 1024.0;
+            unit += 1;
+        }
+        if size >= 100.0 {
+            format!("{:.0} {}", size, UNITS[unit])
+        } else {
+            format!("{:.1} {}", size, UNITS[unit])
+        }
+    }
+
+    fn format_num(n: usize) -> String {
+        let s = n.to_string();
+        let mut out = String::with_capacity(s.len() + s.len() / 3);
+        let mut count = 0;
+        for ch in s.chars().rev() {
+            if count == 3 {
+                out.push(',');
+                count = 0;
+            }
+            out.push(ch);
+            count += 1;
+        }
+        out.chars().rev().collect()
+    }
+
+    fn safe_metadata_len(path: &Path) -> u64 {
+        std::fs::metadata(path).map(|m| m.len()).unwrap_or(0)
+    }
+
+    fn node_expected_rows(&self, table_name: &str) -> usize {
+        match table_name {
+            "GitLabUser" => self.config.num_users,
+            "GitLabGroup" => self.config.num_groups,
+            "GitLabProject" => self.config.num_projects,
+            "GitLabIssue" => self.config.num_projects * self.config.num_issues_per_project,
+            "GitLabMergeRequest" => self.config.num_projects * self.config.num_mrs_per_project,
+            "GitLabEpic" => self.config.num_groups * self.config.num_epics_per_group,
+            "GitLabMilestone" => self.config.num_projects * self.config.num_milestones_per_project,
+            _ => 0,
+        }
+    }
+
+    fn rel_expected_rows(&self, rel_name: &str, from: &str, to: &str) -> usize {
+        match (from, to, rel_name) {
+            ("GitLabUser", "GitLabGroup", "MEMBER_OF_GROUP") => {
+                let mut base = self.config.num_users * usize::from(self.config.num_groups > 0);
+                if self.config.num_groups > 1 {
+                    base += self.config.num_users / 4;
+                }
+                base
+            }
+            ("GitLabUser", "GitLabProject", "OWNS_PROJECT") => {
+                self.config.num_projects * usize::from(self.config.num_users > 0)
+            }
+            ("GitLabUser", "GitLabProject", "MEMBER_OF_PROJECT") => {
+                if self.config.num_users == 0 { 0 } else { self.config.num_projects * 2 }
+            }
+            ("GitLabGroup", "GitLabProject", "CONTAINS_PROJECT") => {
+                self.config.num_projects * usize::from(self.config.num_groups > 0)
+            }
+            ("GitLabIssue", "GitLabProject", "BELONGS_TO_PROJECT") => {
+                self.config.num_projects * self.config.num_issues_per_project
+            }
+            ("GitLabMergeRequest", "GitLabProject", "BELONGS_TO_PROJECT") => {
+                self.config.num_projects * self.config.num_mrs_per_project
+            }
+            ("GitLabMilestone", "GitLabProject", "BELONGS_TO_PROJECT") => {
+                self.config.num_projects * self.config.num_milestones_per_project
+            }
+            ("GitLabIssue", "GitLabUser", "AUTHORED_BY") => {
+                self.config.num_projects * self.config.num_issues_per_project
+            }
+            ("GitLabIssue", "GitLabUser", "ASSIGNED_TO") => {
+                if self.config.num_users == 0 { 0 } else { self.config.num_projects * ((self.config.num_issues_per_project + 2) / 3) }
+            }
+            ("GitLabMergeRequest", "GitLabUser", "AUTHORED_BY") => {
+                self.config.num_projects * self.config.num_mrs_per_project
+            }
+            ("GitLabMergeRequest", "GitLabUser", "ASSIGNED_TO") => {
+                if self.config.num_users == 0 { 0 } else { self.config.num_projects * ((self.config.num_mrs_per_project + 1) / 2) }
+            }
+            ("GitLabEpic", "GitLabUser", "AUTHORED_BY") => {
+                self.config.num_groups * self.config.num_epics_per_group
+            }
+            ("GitLabIssue", "GitLabMilestone", "IN_MILESTONE") => {
+                if self.config.num_milestones_per_project == 0 { 0 } else { self.config.num_projects * ((self.config.num_issues_per_project + 3) / 4) }
+            }
+            ("GitLabIssue", "GitLabEpic", "IN_EPIC") => {
+                if self.config.num_groups == 0 || self.config.num_epics_per_group == 0 { 0 } else { self.config.num_projects * ((self.config.num_issues_per_project + 4) / 5) }
+            }
+            ("GitLabMergeRequest", "GitLabIssue", "CLOSES_ISSUE") => {
+                self.config.num_projects * std::cmp::min(self.config.num_mrs_per_project, self.config.num_issues_per_project)
+            }
+            ("GitLabIssue", "GitLabIssue", "RELATED_TO_ISSUE") => {
+                self.config.num_projects * self.config.num_issues_per_project
+            }
+            ("GitLabMergeRequest", "GitLabMergeRequest", "RELATED_TO_MERGE_REQUEST") => {
+                self.config.num_projects * self.config.num_mrs_per_project
+            }
+            ("GitLabEpic", "GitLabGroup", "BELONGS_TO_GROUP") => {
+                self.config.num_groups * self.config.num_epics_per_group
+            }
+            _ => 0,
+        }
+    }
+
     pub fn print_summary(&self) {
         println!("\n=== GitLab Performance Test Results ===");
         println!("Total Records: {}", self.total_records);
@@ -402,6 +583,78 @@ impl PerformanceResults {
             self.bulk_import_time, self.records_per_second_import
         );
         println!("Query Execution: {:?}", self.query_execution_time);
+
+        // Detailed Parquet breakdown
+        use crate::gitlab_estimation::schema::{GITLAB_NODE_TABLES, GITLAB_RELATIONSHIP_TABLES};
+        let pdir = Path::new(&self.parquet_dir);
+        let mut total_parquet_bytes_nodes: u64 = 0;
+        let mut total_parquet_bytes_rels: u64 = 0;
+        let mut total_node_rows: usize = 0;
+        let mut total_rel_rows: usize = 0;
+
+        println!("\n=== Parquet Files: Nodes ===");
+        for &table in GITLAB_NODE_TABLES.iter() {
+            let path = pdir.join(table.parquet_filename);
+            let size = Self::safe_metadata_len(&path);
+            let rows = self.node_expected_rows(table.name);
+            let bpr = if rows > 0 { size / rows as u64 } else { 0 };
+            println!(
+                "{}: rows {} | size {} | ~{}/row | {}",
+                table.name,
+                Self::format_num(rows),
+                Self::format_bytes(size),
+                Self::format_bytes(bpr),
+                path.display()
+            );
+            total_parquet_bytes_nodes += size;
+            total_node_rows += rows;
+        }
+
+        println!("\n=== Parquet Files: Relationships ===");
+        for &rel_table in GITLAB_RELATIONSHIP_TABLES.iter() {
+            for (from_to, filename) in rel_table.get_parquet_filenames_from_pairs() {
+                let (from_table, to_table) = from_to;
+                let path = pdir.join(filename);
+                let size = Self::safe_metadata_len(&path);
+                let rows = self.rel_expected_rows(rel_table.name, from_table.name, to_table.name);
+                let bpr = if rows > 0 { size / rows as u64 } else { 0 };
+                println!(
+                    "{} ({} -> {}): rows {} | size {} | ~{}/row | {}",
+                    rel_table.name,
+                    from_table.name,
+                    to_table.name,
+                    Self::format_num(rows),
+                    Self::format_bytes(size),
+                    Self::format_bytes(bpr),
+                    path.display()
+                );
+                total_parquet_bytes_rels += size;
+                total_rel_rows += rows;
+            }
+        }
+
+        let total_parquet_bytes = total_parquet_bytes_nodes + total_parquet_bytes_rels;
+        let export_secs = self.parquet_export_time.as_secs_f64().max(0.000001);
+        let export_mb = total_parquet_bytes as f64 / (1024.0 * 1024.0);
+        let export_mbps = export_mb / export_secs;
+
+        println!(
+            "\nParquet Totals: nodes {} rows, rels {} rows, size {} (nodes {} + rels {})",
+            Self::format_num(total_node_rows),
+            Self::format_num(total_rel_rows),
+            Self::format_bytes(total_parquet_bytes),
+            Self::format_bytes(total_parquet_bytes_nodes),
+            Self::format_bytes(total_parquet_bytes_rels)
+        );
+        println!(
+            "Export Throughput: {:.1} MB in {:?} ({:.1} MB/s)",
+            export_mb,
+            self.parquet_export_time,
+            export_mbps
+        );
+        if self.database_size_mb > 0.0 {
+            println!("Database Size: {:.1} MB", self.database_size_mb);
+        }
 
         println!("\n=== Query Results ===");
         for result in &self.query_results {
