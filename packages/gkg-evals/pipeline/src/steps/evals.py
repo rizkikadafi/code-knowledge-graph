@@ -5,8 +5,9 @@ from src.harness.swe_bench import SweBenchFixtureMetadata, SweBenchConfig, run_s
 from src.harness.multi_swe_bench import MultiSweBenchFixtureMetadata, MultiSweBenchConfig, run_multiswebench
 from src.utils import TomlConfig
 
-from src.constants import PATCHES_PATH, FIXTURES_DIR_PATH
+from src.constants import SWEBENCH_PATCHES_PATH, FIXTURES_DIR_PATH
 
+# This is currently deprecated
 def run_evals_multiswebench(toml_config: TomlConfig):
     try:
         # load fixtures metadata + remove worktrees
@@ -17,7 +18,7 @@ def run_evals_multiswebench(toml_config: TomlConfig):
         remove_worktrees(fixtures)
 
 
-        patch_files = [PATCHES_PATH.absolute().resolve().__str__()]
+        patch_files = [SWEBENCH_PATCHES_PATH.absolute().resolve().__str__()]
         print("patch_files:")
         for pf in patch_files:
             print(pf)
@@ -48,15 +49,20 @@ def run_evals_swebench(toml_config: TomlConfig):
         remove_worktrees(fixtures)
 
         predictions_path = toml_config.pipeline.session_paths.swe_bench_patches_path
+        predictions_path = predictions_path.absolute().resolve().__str__()
+
         print(f"predictions_path: {predictions_path}")
         with open(predictions_path, "r") as f:
             patches = f.readlines()
             for patch in patches:
                 print(patch)
 
+        report_dir = toml_config.pipeline.session_paths.swe_bench_report_dir
+        report_dir = report_dir.absolute().resolve().__str__()
+
         swebench_config = SweBenchConfig(
             predictions_path=predictions_path,
-            report_dir=toml_config.pipeline.session_paths.swe_bench_report_dir,
+            report_dir=report_dir,
         )
         run_swebench(swebench_config, toml_config)
     except Exception as e:

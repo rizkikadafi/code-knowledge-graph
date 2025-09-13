@@ -17,7 +17,6 @@ from src.constants import (
     RUNS_DIR, 
     FIXTURES_METADATA_PATH, 
     FIXTURES_DIR_PATH, 
-    PATCHES_PATH, 
     SESSION_DATA_PATH, 
     OPENCODE_LOGS_PATH, 
     OPENCODE_CONFIG_PATH,
@@ -72,7 +71,6 @@ class GkgEvalsPipeline:
         """Create session paths for the pipeline"""
         self.config.pipeline.session_paths.fixtures_metadata_path = self.session_dir / FIXTURES_METADATA_PATH
         self.config.pipeline.session_paths.fixtures_dir_path = self.session_dir / FIXTURES_DIR_PATH
-        self.config.pipeline.session_paths.patches_path = self.session_dir / PATCHES_PATH
         self.config.pipeline.session_paths.session_data_path = self.session_dir / SESSION_DATA_PATH
         self.config.pipeline.session_paths.opencode_logs_path = self.session_dir / OPENCODE_LOGS_PATH
         self.config.pipeline.session_paths.opencode_config_path = self.session_dir / OPENCODE_CONFIG_PATH

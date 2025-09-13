@@ -27,7 +27,6 @@ def run_threaded(func: Callable, items: list, max_workers: int = 10):
 class TomlSessionPaths:
     fixtures_metadata_path: Path = field(default_factory=lambda: None)
     fixtures_dir_path: Path = field(default_factory=lambda: None)
-    patches_path: Path = field(default_factory=lambda: None)
     session_data_path: Path = field(default_factory=lambda: None)
     opencode_logs_path: Path = field(default_factory=lambda: None)
     opencode_config_path: Path = field(default_factory=lambda: None)
@@ -39,7 +38,6 @@ class TomlSessionPaths:
     def pprint(self):
         print("Fixtures metadata path: ", self.fixtures_metadata_path.absolute())
         print("Fixtures dir path: ", self.fixtures_dir_path.absolute())
-        print("Patches path: ", self.patches_path.absolute())
         print("Session data path: ", self.session_data_path.absolute())
         print("Opencode logs path: ", self.opencode_logs_path.absolute())
         print("Opencode config path: ", self.opencode_config_path.absolute())

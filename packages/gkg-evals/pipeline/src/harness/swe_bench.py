@@ -9,7 +9,7 @@ from utils import TomlConfig
 
 import datasets
 
-from src.constants import SWEBENCH_HARNESS_LOCATION, SWEBENCH_PATCHES_PATH, SWEBENCH_REPORT_DIR
+from src.constants import SWEBENCH_HARNESS_LOCATION
 
 @dataclass
 class SweBenchFixtureMetadata:
@@ -108,7 +108,6 @@ class SweBenchConfig:
 def run_swebench(config: SweBenchConfig, toml_config: TomlConfig):
     # https://github.com/SWE-bench/SWE-bench?tab=readme-ov-file#-usage
     cwd = SWEBENCH_HARNESS_LOCATION.absolute().resolve().__str__()
-    patches_path = toml_config.pipeline.session_paths.swe_bench_patches_path
     command = [sys.executable, "-m", "swebench.harness.run_evaluation", *config.to_subprocess_args()]
     print(f"Running swebench evaluation command: {' '.join(command)}")
     subprocess.run(command, cwd=cwd)

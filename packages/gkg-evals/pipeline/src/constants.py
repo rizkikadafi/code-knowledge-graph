@@ -8,13 +8,13 @@ load_dotenv(ENV_PATH)
 LOCAL = os.getenv("LOCAL") == "1"
 
 # Global dirs (relative to the gkg-evals/pipeline subdirectory)
+GKG_EVALS_DIR = Path("./../").absolute()
 DATA_DIR = Path("./../data").absolute()
 RUNS_DIR = DATA_DIR / "runs"
 
 # These paths are relative to a gkg-evals/pipeline/runs/<session_name> subdirectory
 FIXTURES_METADATA_PATH = "fixtures_metadata.json"
 FIXTURES_DIR_PATH = "fixtures"
-PATCHES_PATH = "patches.jsonl"
 SESSION_DATA_PATH = "session_data.jsonl"
 OPENCODE_LOGS_PATH = "opencode_logs.txt"
 OPENCODE_CONFIG_PATH = "opencode_config.json" # this is just for logging
@@ -27,7 +27,7 @@ MULTISWEBENCH_LOCATION = DATA_DIR / "harness/multi-swe-bench"
 MULTISWEBENCH_WORKDIR = DATA_DIR / "evals_workdir"
 
 # SweBench
-SWEBENCH_HARNESS_LOCATION = DATA_DIR / "harness/SWE-bench"
+SWEBENCH_HARNESS_LOCATION = GKG_EVALS_DIR /"harness/SWE-bench"
 BASE_REPOS_DIR_SWEBENCH = "repos/swebench"
 SWEBENCH_FIXTURES_DIR_PATH = "fixtures/swebench"
 SWEBENCH_PATCHES_PATH = "swebench_patches.jsonl"
