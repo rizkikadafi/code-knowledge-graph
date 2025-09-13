@@ -21,6 +21,9 @@ from src.constants import (
     SESSION_DATA_PATH, 
     OPENCODE_LOGS_PATH, 
     OPENCODE_CONFIG_PATH,
+    BASE_REPOS_DIR_SWEBENCH,
+    SWEBENCH_FIXTURES_DIR_PATH,
+    SWEBENCH_PATCHES_PATH,
 )
 
 # MULTISWEBENCH
@@ -72,20 +75,22 @@ class GkgEvalsPipeline:
         self.config.pipeline.session_paths.session_data_path = self.session_dir / SESSION_DATA_PATH
         self.config.pipeline.session_paths.opencode_logs_path = self.session_dir / OPENCODE_LOGS_PATH
         self.config.pipeline.session_paths.opencode_config_path = self.session_dir / OPENCODE_CONFIG_PATH
+        self.config.pipeline.session_paths.swe_bench_repos_dir = self.session_dir / BASE_REPOS_DIR_SWEBENCH
+        self.config.pipeline.session_paths.swe_bench_fixtures_dir_path = self.session_dir / SWEBENCH_FIXTURES_DIR_PATH
+        self.config.pipeline.session_paths.swe_bench_patches_path = self.session_dir / SWEBENCH_PATCHES_PATH
         self.config.pipeline.session_paths.pprint()
     
     def check_repos_cache(self) -> bool:
         """Check if repos directory already exists (cached)"""
-        # swe_bench_dir = self.session_dir / BASE_DIR_SWEBENCH
-        # fixtures_metadata_path = self.session_dir / FIXTURES_METADATA_PATH
-        # if swe_bench_dir.exists() and fixtures_metadata_path.exists():
-        #     print("✓ repos/ directory already exists - skipping download phase (using cache)")
-        #     print("Repositories are available in ./repos/ directory")
-        #     print("Fixture metadata available in ./fixtures_metadata.json")
-        #     print(f"Session directory: {self.session_dir}")
-        #     return True
-        # return False
-        pass
+        swe_bench_dir = self.config.pipeline.session_paths.swe_bench_repos_dir
+        fixtures_metadata_path = self.config.pipeline.session_paths.fixtures_metadata_path
+        if swe_bench_dir.exists() and fixtures_metadata_path.exists():
+            print("✓ repos/ directory already exists - skipping download phase (using cache)")
+            print("Repositories are available in ./repos/ directory")
+            print("Fixture metadata available in ./fixtures_metadata.json")
+            print(f"Session directory: {self.session_dir}")
+            return True
+        return False
 
     def run_noop_phase(self):
         """Run the noop phase"""

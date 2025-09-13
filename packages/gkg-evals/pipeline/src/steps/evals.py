@@ -47,7 +47,7 @@ def run_evals_swebench(toml_config: TomlConfig):
         fixtures = [SweBenchFixtureMetadata.from_dict(fixtures_md) for fixtures_md in fixtures_md]
         remove_worktrees(fixtures)
 
-        predictions_path = PATCHES_PATH.absolute().resolve().__str__()
+        predictions_path = toml_config.pipeline.session_paths.swe_bench_patches_path
         print(f"predictions_path: {predictions_path}")
         with open(predictions_path, "r") as f:
             patches = f.readlines()
@@ -56,6 +56,7 @@ def run_evals_swebench(toml_config: TomlConfig):
 
         swebench_config = SweBenchConfig(
             predictions_path=predictions_path,
+            report_dir=toml_config.pipeline.session_paths.swe_bench_report_dir,
         )
         run_swebench(swebench_config, toml_config)
     except Exception as e:

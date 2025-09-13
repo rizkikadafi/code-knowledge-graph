@@ -158,7 +158,7 @@ def remove_worktrees(fixtures: list[SweBenchFixtureMetadata]):
 
 def download(toml_config: TomlConfig):
     ### SWEBENCH ###
-    ds = get_swebench_lite_dataset()
+    ds = get_swebench_lite_dataset(toml_config)
 
     ## TODO: Turn fixtures into an interface via abc module
 

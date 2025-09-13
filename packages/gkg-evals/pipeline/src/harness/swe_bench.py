@@ -9,7 +9,7 @@ from utils import TomlConfig
 
 import datasets
 
-from src.constants import SWEBENCH_LOCATION, SWEBENCH_PATCHES_PATH, SWEBENCH_FIXTURES_DIR_PATH, SWEBENCH_REPORT_DIR
+from src.constants import SWEBENCH_HARNESS_LOCATION, SWEBENCH_PATCHES_PATH, SWEBENCH_REPORT_DIR
 
 @dataclass
 class SweBenchFixtureMetadata:
@@ -74,9 +74,10 @@ class SweBenchPatch:
             model_patch=d.get("model_patch"),
         )
 
-def get_swebench_lite_dataset(split: str = "dev"):
-    os.makedirs(SWEBENCH_FIXTURES_DIR_PATH, exist_ok=True)
-    ds = datasets.load_dataset("SWE-bench/SWE-bench_Lite", cache_dir=SWEBENCH_FIXTURES_DIR_PATH)
+def get_swebench_lite_dataset(toml_config: TomlConfig, split: str = "dev"):
+    swe_bench_fixtures_dir_path = toml_config.pipeline.session_paths.swe_bench_fixtures_dir_path
+    os.makedirs(swe_bench_fixtures_dir_path, exist_ok=True)
+    ds = datasets.load_dataset("SWE-bench/SWE-bench_Lite", cache_dir=swe_bench_fixtures_dir_path)
     ds = ds[split]
     return ds
 
@@ -84,7 +85,7 @@ def get_swebench_lite_dataset(split: str = "dev"):
 @dataclass
 class SweBenchConfig:
     dataset_name: str = "princeton-nlp/SWE-bench_Lite"
-    predictions_path: str = SWEBENCH_PATCHES_PATH
+    predictions_path: str = field(default_factory=lambda: None)
     max_workers: int = 8
     run_id: str = "my_evaluation_run"
     split: str = "dev"
@@ -106,7 +107,8 @@ class SweBenchConfig:
 
 def run_swebench(config: SweBenchConfig, toml_config: TomlConfig):
     # https://github.com/SWE-bench/SWE-bench?tab=readme-ov-file#-usage
-    cwd = SWEBENCH_LOCATION.absolute().resolve().__str__()
+    cwd = SWEBENCH_HARNESS_LOCATION.absolute().resolve().__str__()
+    patches_path = toml_config.pipeline.session_paths.swe_bench_patches_path
     command = [sys.executable, "-m", "swebench.harness.run_evaluation", *config.to_subprocess_args()]
     print(f"Running swebench evaluation command: {' '.join(command)}")
     subprocess.run(command, cwd=cwd)

@@ -27,12 +27,11 @@ MULTISWEBENCH_LOCATION = DATA_DIR / "harness/multi-swe-bench"
 MULTISWEBENCH_WORKDIR = DATA_DIR / "evals_workdir"
 
 # SweBench
-BASE_DIR_SWEBENCH = DATA_DIR / "repos/swebench"
-SWEBENCH_LOCATION = DATA_DIR / "harness/SWE-bench"
-SWEBENCH_FIXTURES_DIR_PATH = DATA_DIR / "fixtures/swebench"
-SWEBENCH_PATCHES_PATH = DATA_DIR / "swebench_patches.jsonl"
-SWEBENCH_REPORT_DIR = DATA_DIR / "swebench_report"
-
+SWEBENCH_HARNESS_LOCATION = DATA_DIR / "harness/SWE-bench"
+BASE_REPOS_DIR_SWEBENCH = "repos/swebench"
+SWEBENCH_FIXTURES_DIR_PATH = "fixtures/swebench"
+SWEBENCH_PATCHES_PATH = "swebench_patches.jsonl"
+SWEBENCH_REPORT_DIR = "swebench_report"
 
 # Executables, relative to the gkg-evals subdirectory
 GKG_PATH_RELEASE = Path("./../../../target/release/gkg").absolute()

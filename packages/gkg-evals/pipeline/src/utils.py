@@ -31,6 +31,10 @@ class TomlSessionPaths:
     session_data_path: Path = field(default_factory=lambda: None)
     opencode_logs_path: Path = field(default_factory=lambda: None)
     opencode_config_path: Path = field(default_factory=lambda: None)
+    swe_bench_repos_dir: Path = field(default_factory=lambda: None)
+    swe_bench_fixtures_dir_path: Path = field(default_factory=lambda: None)
+    swe_bench_patches_path: Path = field(default_factory=lambda: None)
+    swe_bench_report_dir: Path = field(default_factory=lambda: None)
 
     def pprint(self):
         print("Fixtures metadata path: ", self.fixtures_metadata_path.absolute())
@@ -39,6 +43,10 @@ class TomlSessionPaths:
         print("Session data path: ", self.session_data_path.absolute())
         print("Opencode logs path: ", self.opencode_logs_path.absolute())
         print("Opencode config path: ", self.opencode_config_path.absolute())
+        print("Swe bench repos dir: ", self.swe_bench_repos_dir.absolute())
+        print("Swe bench fixtures dir path: ", self.swe_bench_fixtures_dir_path.absolute())
+        print("Swe bench patches path: ", self.swe_bench_patches_path.absolute())
+        print("Swe bench report dir: ", self.swe_bench_report_dir.absolute())
 
 @dataclass
 class TomlPipelineConfig:
@@ -97,13 +105,13 @@ class TomlOpencodeConfig:
 @dataclass
 class TomlEvalsSweBenchConfig:
     dataset_name: str = "princeton-nlp/SWE-bench_Lite"
-    predictions_path: str = SWEBENCH_PATCHES_PATH.absolute().resolve().__str__()
+    predictions_path: str = field(default_factory=lambda: None)
     max_workers: int = 8
     run_id: str = "my_evaluation_run" # TODO: this should be set to to instance_id
     split: str = "dev"
     namespace: str = "none"
     force_rebuild: bool = False
-    report_dir: str = SWEBENCH_REPORT_DIR.absolute().resolve().__str__()
+    report_dir: str = field(default_factory=lambda: None)
 
 @dataclass
 class TomlEvalsConfig:
