@@ -5,7 +5,7 @@ from typing import Callable
 from dataclasses import dataclass, field
 from concurrent.futures import ThreadPoolExecutor, as_completed 
 
-from src.constants import SWEBENCH_REPORT_DIR, SWEBENCH_PATCHES_PATH, GKG_PATH_DEBUG
+from src.constants import GKG_PATH_DEBUG
 
 # General helper functions
 def batch_list(l: list, batch_size: int):
@@ -30,6 +30,7 @@ class TomlSessionPaths:
     session_data_path: Path = field(default_factory=lambda: None)
     opencode_logs_path: Path = field(default_factory=lambda: None)
     opencode_config_path: Path = field(default_factory=lambda: None)
+    swe_bench_harness_location_dir: Path = field(default_factory=lambda: None)
     swe_bench_repos_dir: Path = field(default_factory=lambda: None)
     swe_bench_fixtures_dir_path: Path = field(default_factory=lambda: None)
     swe_bench_patches_path: Path = field(default_factory=lambda: None)
@@ -41,6 +42,7 @@ class TomlSessionPaths:
         print("Session data path: ", self.session_data_path.absolute())
         print("Opencode logs path: ", self.opencode_logs_path.absolute())
         print("Opencode config path: ", self.opencode_config_path.absolute())
+        print("Swe bench harness location dir: ", self.swe_bench_harness_location_dir.absolute())
         print("Swe bench repos dir: ", self.swe_bench_repos_dir.absolute())
         print("Swe bench fixtures dir path: ", self.swe_bench_fixtures_dir_path.absolute())
         print("Swe bench patches path: ", self.swe_bench_patches_path.absolute())

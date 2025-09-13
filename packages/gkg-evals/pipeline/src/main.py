@@ -3,6 +3,8 @@ import sys
 from pathlib import Path
 
 from src.utils import load_toml_config
+from src.harness.swe_bench import clone_swebench_repository
+
 from src.steps.noop import noop
 from src.steps.download import download
 from src.steps.gkg_index import index_worktrees
@@ -24,6 +26,7 @@ from src.constants import (
     SWEBENCH_FIXTURES_DIR_PATH,
     SWEBENCH_PATCHES_PATH,
     SWEBENCH_REPORT_DIR,
+    SWEBENCH_HARNESS_LOCATION_DIR,
 )
 
 # MULTISWEBENCH
@@ -60,6 +63,7 @@ class GkgEvalsPipeline:
         self.session_dir = self.create_pipeline_session_dir()
         self.config.pipeline.session_dir = self.session_dir
         self.create_session_paths()
+        clone_swebench_repository(self.config)
 
     def create_pipeline_session_dir(self):
         """Create a session directory for the pipeline"""
@@ -78,6 +82,7 @@ class GkgEvalsPipeline:
         self.config.pipeline.session_paths.swe_bench_fixtures_dir_path = self.session_dir / SWEBENCH_FIXTURES_DIR_PATH
         self.config.pipeline.session_paths.swe_bench_patches_path = self.session_dir / SWEBENCH_PATCHES_PATH
         self.config.pipeline.session_paths.swe_bench_report_dir = self.session_dir / SWEBENCH_REPORT_DIR
+        self.config.pipeline.session_paths.swe_bench_harness_location_dir = self.session_dir / SWEBENCH_HARNESS_LOCATION_DIR
         self.config.pipeline.session_paths.pprint()
     
     def check_repos_cache(self) -> bool:

@@ -101,57 +101,57 @@ git_verify() {
     git lfs pull
 }
 
-setup_swebench() {
-    cd "$SCRIPT_DIR"
-    # Check if SWE-bench already exists in harness/
-    if [ -d "harness/SWE-bench" ]; then
-        echo "✓ SWE-bench already exists in harness/ - skipping clone"
-    else
-        echo "Cloning SWE-bench repository..."
-        mkdir -p harness
-        cd harness
-        git clone https://github.com/princeton-nlp/SWE-bench.git
-        cd SWE-bench
+# setup_swebench() {
+#     cd "$SCRIPT_DIR"
+#     # Check if SWE-bench already exists in harness/
+#     if [ -d "harness/SWE-bench" ]; then
+#         echo "✓ SWE-bench already exists in harness/ - skipping clone"
+#     else
+#         echo "Cloning SWE-bench repository..."
+#         mkdir -p harness
+#         cd harness
+#         git clone https://github.com/princeton-nlp/SWE-bench.git
+#         cd SWE-bench
         
-        # Checkout specific commit
-        echo "Checking out commit c7c22a916c9215e709722bc5ab18df4062dc6248..."
-        git checkout c7c22a916c9215e709722bc5ab18df4062dc6248
+#         # Checkout specific commit
+#         echo "Checking out commit c7c22a916c9215e709722bc5ab18df4062dc6248..."
+#         git checkout c7c22a916c9215e709722bc5ab18df4062dc6248
         
-        # Remove .git directory to prevent it from being treated as a submodule
-        echo "Removing .git directory to prevent embedded repository issues..."
-        rm -rf .git
+#         # Remove .git directory to prevent it from being treated as a submodule
+#         echo "Removing .git directory to prevent embedded repository issues..."
+#         rm -rf .git
         
-        pip install -e .
+#         pip install -e .
         
-        cd "$SCRIPT_DIR"
-        echo "✓ SWE-bench setup completed successfully!"
-        echo "Note: SWE-bench dependencies are managed through uv/pyproject.toml"
-    fi
-}
+#         cd "$SCRIPT_DIR"
+#         echo "✓ SWE-bench setup completed successfully!"
+#         echo "Note: SWE-bench dependencies are managed through uv/pyproject.toml"
+#     fi
+# }
 
-setup_multiswebench() {
-    cd "$SCRIPT_DIR"
-    # Check if multi-swe-bench already exists in harness/
-    if [ -d "harness/multi-swe-bench" ]; then
-        echo "✓ multi-swe-bench already exists in harness/ - skipping clone"
-    else
-        echo "Cloning multi-swe-bench repository..."
-        mkdir -p harness
-        cd harness
-        git clone https://github.com/multi-swe-bench/multi-swe-bench.git
-        cd multi-swe-bench
+# setup_multiswebench() {
+#     cd "$SCRIPT_DIR"
+#     # Check if multi-swe-bench already exists in harness/
+#     if [ -d "harness/multi-swe-bench" ]; then
+#         echo "✓ multi-swe-bench already exists in harness/ - skipping clone"
+#     else
+#         echo "Cloning multi-swe-bench repository..."
+#         mkdir -p harness
+#         cd harness
+#         git clone https://github.com/multi-swe-bench/multi-swe-bench.git
+#         cd multi-swe-bench
         
-        # Checkout specific commit
-        echo "Checking out commit a3051748c123c19a775c8d2a64c4c954d02000a5..."
-        git checkout a3051748c123c19a775c8d2a64c4c954d02000a5
+#         # Checkout specific commit
+#         echo "Checking out commit a3051748c123c19a775c8d2a64c4c954d02000a5..."
+#         git checkout a3051748c123c19a775c8d2a64c4c954d02000a5
         
-        echo "Installing multi-swe-bench..."
-        make install
+#         echo "Installing multi-swe-bench..."
+#         make install
         
-        cd "$SCRIPT_DIR"
-        echo "✓ multi-swe-bench setup completed successfully!"
-    fi
-}
+#         cd "$SCRIPT_DIR"
+#         echo "✓ multi-swe-bench setup completed successfully!"
+#     fi
+# }
 
 check_for_dependencies_and_setup() {
     # Opencode will be installed via npx
@@ -165,9 +165,8 @@ check_for_dependencies_and_setup() {
     echo "✓ mise found in PATH"
 
     # Create harness directory if it doesn't exist
-    mkdir -p harness
-    
-    setup_swebench
+    # mkdir -p harness
+    # setup_swebench
     # setup_multiswebench
     
     # Trust and install mise tools

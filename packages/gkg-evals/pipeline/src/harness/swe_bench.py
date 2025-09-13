@@ -9,7 +9,7 @@ from utils import TomlConfig
 
 import datasets
 
-from src.constants import SWEBENCH_HARNESS_LOCATION
+
 
 @dataclass
 class SweBenchFixtureMetadata:
@@ -105,9 +105,23 @@ class SweBenchConfig:
             "--report_dir", self.report_dir,
         ]
 
+def clone_swebench_repository(toml_config: TomlConfig):
+    cwd = toml_config.pipeline.session_paths.swe_bench_harness_location_dir.absolute().resolve().__str__()
+    if Path(cwd).exists():
+        print(f"✓ SWE-bench already exists in {cwd} - skipping clone")
+        return
+    
+    print(f"Cloning SWE-bench repository to {cwd}")
+    subprocess.run(["git", "clone", "https://github.com/princeton-nlp/SWE-bench.git", cwd], check=True)
+    subprocess.run(["git", "checkout", "c7c22a916c9215e709722bc5ab18df4062dc6248"], cwd=cwd)
+    subprocess.run(["rm", "-rf", ".git"], cwd=cwd)
+    subprocess.run(["pip", "install", "-e", "."], cwd=cwd)
+    print(f"✓ SWE-bench setup completed successfully!")
+    print("Note: SWE-bench dependencies are managed through uv/pyproject.toml")
+
 def run_swebench(config: SweBenchConfig, toml_config: TomlConfig):
     # https://github.com/SWE-bench/SWE-bench?tab=readme-ov-file#-usage
-    cwd = SWEBENCH_HARNESS_LOCATION.absolute().resolve().__str__()
+    cwd = toml_config.pipeline.session_paths.swe_bench_harness_location_dir.absolute().resolve().__str__()
     command = [sys.executable, "-m", "swebench.harness.run_evaluation", *config.to_subprocess_args()]
     print(f"Running swebench evaluation command: {' '.join(command)}")
     subprocess.run(command, cwd=cwd)

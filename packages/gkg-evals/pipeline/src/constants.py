@@ -27,7 +27,7 @@ MULTISWEBENCH_LOCATION = DATA_DIR / "harness/multi-swe-bench"
 MULTISWEBENCH_WORKDIR = DATA_DIR / "evals_workdir"
 
 # SweBench
-SWEBENCH_HARNESS_LOCATION = GKG_EVALS_DIR /"harness/SWE-bench"
+SWEBENCH_HARNESS_LOCATION_DIR = "harness/SWE-bench"
 BASE_REPOS_DIR_SWEBENCH = "repos/swebench"
 SWEBENCH_FIXTURES_DIR_PATH = "fixtures/swebench"
 SWEBENCH_PATCHES_PATH = "swebench_patches.jsonl"
