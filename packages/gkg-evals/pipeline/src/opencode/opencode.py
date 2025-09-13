@@ -3,7 +3,7 @@ import re
 import time
 import subprocess
 import json
-from typing import List
+from typing import List, TextIO
 from dataclasses import dataclass
 
 from src.harness.swe_bench import SweBenchFixtureMetadata, SweBenchPatch
@@ -95,7 +95,6 @@ class OpencodeRunSessionData:
 @dataclass
 class OpencodeRunSubprocessResult:
     session_id: str
-    captured_output: list[str]
     killed: bool
     killed_reason: str
 
@@ -151,7 +150,7 @@ class Opencode:
             return match.group(1).strip()
         return None
 
-    def run_subprocess(self, fixture: SweBenchFixtureMetadata, user_prompt: str) -> OpencodeRunSubprocessResult:
+    def run_subprocess(self, fixture: SweBenchFixtureMetadata, user_prompt: str, logs_fd: TextIO) -> OpencodeRunSubprocessResult:
         # Make sure opencode uses the correct config file + run the agent
         opencode_env = os.environ.copy()
         opencode_config_path = self.toml_config.pipeline.session_paths.opencode_config_path
@@ -187,7 +186,6 @@ class Opencode:
             bufsize=1,  # Line buffered
             universal_newlines=True
         ) as process:
-            captured_output = []
             # Stream output line by line
             for line in iter(process.stdout.readline, ''):
                 time_elapsed = time.time() - start_time
@@ -210,7 +208,7 @@ class Opencode:
                     print(f"OpenCode killed after {time_elapsed} seconds, due to timeout")
                     killed_by_timeout = True
                     break
-                captured_output.append(line)
+                logs_fd.write(line)
             
             # Wait for process to complete
             process.wait()
@@ -227,7 +225,6 @@ class Opencode:
 
         return OpencodeRunSubprocessResult(
             session_id=session_id,
-            captured_output=captured_output,
             killed=killed,
             killed_reason=killed_reason
         )
@@ -261,13 +258,17 @@ class Opencode:
         print(f"Running opencode for {fixture.org}/{fixture.repo}#{fixture.base_commit}")
         print(f"Working directory: {fixture.worktree_path}")
         print(f"Command: opencode run '{user_prompt[:100]}...'")
+
+        # Setup logs dir
+        opencode_logs_dir = self.toml_config.pipeline.session_dir / "agent_logs" / fixture.instance_id
+        opencode_logs_dir.mkdir(parents=True, exist_ok=True)
+        opencode_logs_path = opencode_logs_dir / OPENCODE_LOGS_PATH
+        logs_fd = open(opencode_logs_path, "w")
         
-        run_result = self.run_subprocess(fixture, user_prompt)
-        # Write captured output to log file
-        opencode_logs_path = self.toml_config.pipeline.session_dir / "agent_logs" / fixture.instance_id / OPENCODE_LOGS_PATH
-        opencode_logs_path.mkdir(parents=True, exist_ok=True)
-        with open(opencode_logs_path, "w") as f:
-            f.write("".join(run_result.captured_output))
+        # Run the opencode agent, stream logs to the file descriptor
+        run_result = self.run_subprocess(fixture, user_prompt, logs_fd)
+        logs_fd.flush()
+        logs_fd.close()
 
         # get git diff from the worktree directory
         git_diff = subprocess.run(["git", "diff", "HEAD"], cwd=fixture.worktree_path, capture_output=True)
