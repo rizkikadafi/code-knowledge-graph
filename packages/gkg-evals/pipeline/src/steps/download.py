@@ -7,14 +7,11 @@ from src.utils import run_threaded
 from src.harness.swe_bench import SweBenchFixtureMetadata, get_swebench_lite_dataset
 from src.utils import TomlConfig
 
-from src.constants import BASE_DIR_SWEBENCH, FIXTURES_METADATA_PATH, FIXTURES_DIR_PATH
+from src.constants import BASE_DIR_SWEBENCH
 
 # MULTISWEBENCH
 # from src.constants import BASE_DIR_MULTISWEBENCH
 # from src.harness.multi_swe_bench import MultiSweBenchFixtureMetadata, get_fixtures_metadata
-
-def clone_fixtures():
-    FIXTURES_DIR_PATH.mkdir(parents=True, exist_ok=True)
 
 def clone_repository(fixture: SweBenchFixtureMetadata) -> tuple[bool, Path]:
     repo_url = f"https://github.com/{fixture.org}/{fixture.repo}.git"
@@ -189,7 +186,8 @@ def download(toml_config: TomlConfig):
     run_threaded(clone_repository, unique_fixtures)
     run_threaded(create_worktree, fixtures)
 
-    with open(FIXTURES_METADATA_PATH, "w") as f:
+    fixtures_metadata_path = toml_config.pipeline.session_paths.fixtures_metadata_path
+    with open(fixtures_metadata_path, "w") as f:
         json.dump([fx.to_dict() for fx in fixtures], f, indent=4)
 
     ### MULTISWEBENCH ###

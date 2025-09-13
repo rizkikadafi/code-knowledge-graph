@@ -12,7 +12,16 @@ from src.steps.report import generate_report
 
 from dotenv import load_dotenv
 
-from src.constants import ENV_PATH, FIXTURES_METADATA_PATH, BASE_DIR_SWEBENCH
+from src.constants import (
+    ENV_PATH, 
+    RUNS_DIR, 
+    FIXTURES_METADATA_PATH, 
+    FIXTURES_DIR_PATH, 
+    PATCHES_PATH, 
+    SESSION_DATA_PATH, 
+    OPENCODE_LOGS_PATH, 
+    OPENCODE_CONFIG_PATH,
+)
 
 # MULTISWEBENCH
 # from src.constants import BASE_DIR_MULTISWEBENCH
@@ -44,15 +53,39 @@ class GkgEvalsPipeline:
             print(f"Expected path of env file: {ENV_PATH}")
             print("Error: ANTHROPIC_API_KEY not found in .env file")
             sys.exit(1)
+
+        self.session_dir = self.create_pipeline_session_dir()
+        self.config.pipeline.session_dir = self.session_dir
+        self.create_session_paths()
+
+    def create_pipeline_session_dir(self):
+        """Create a session directory for the pipeline"""
+        session_dir = RUNS_DIR / f"session_{self.config.pipeline.session_name}"
+        session_dir.mkdir(parents=True, exist_ok=True)
+        return session_dir
+
+    def create_session_paths(self):
+        """Create session paths for the pipeline"""
+        self.config.pipeline.session_paths.fixtures_metadata_path = self.session_dir / FIXTURES_METADATA_PATH
+        self.config.pipeline.session_paths.fixtures_dir_path = self.session_dir / FIXTURES_DIR_PATH
+        self.config.pipeline.session_paths.patches_path = self.session_dir / PATCHES_PATH
+        self.config.pipeline.session_paths.session_data_path = self.session_dir / SESSION_DATA_PATH
+        self.config.pipeline.session_paths.opencode_logs_path = self.session_dir / OPENCODE_LOGS_PATH
+        self.config.pipeline.session_paths.opencode_config_path = self.session_dir / OPENCODE_CONFIG_PATH
+        self.config.pipeline.session_paths.pprint()
     
     def check_repos_cache(self) -> bool:
         """Check if repos directory already exists (cached)"""
-        if BASE_DIR_SWEBENCH.exists() and FIXTURES_METADATA_PATH.exists():
-            print("✓ repos/ directory already exists - skipping download phase (using cache)")
-            print("Repositories are available in ./repos/ directory")
-            print("Fixture metadata available in ./fixtures_metadata.json")
-            return True
-        return False
+        # swe_bench_dir = self.session_dir / BASE_DIR_SWEBENCH
+        # fixtures_metadata_path = self.session_dir / FIXTURES_METADATA_PATH
+        # if swe_bench_dir.exists() and fixtures_metadata_path.exists():
+        #     print("✓ repos/ directory already exists - skipping download phase (using cache)")
+        #     print("Repositories are available in ./repos/ directory")
+        #     print("Fixture metadata available in ./fixtures_metadata.json")
+        #     print(f"Session directory: {self.session_dir}")
+        #     return True
+        # return False
+        pass
 
     def run_noop_phase(self):
         """Run the noop phase"""

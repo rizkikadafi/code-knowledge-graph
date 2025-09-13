@@ -5,12 +5,13 @@ from src.harness.swe_bench import SweBenchFixtureMetadata, SweBenchConfig, run_s
 from src.harness.multi_swe_bench import MultiSweBenchFixtureMetadata, MultiSweBenchConfig, run_multiswebench
 from src.utils import TomlConfig
 
-from src.constants import PATCHES_PATH, FIXTURES_DIR_PATH, FIXTURES_METADATA_PATH
+from src.constants import PATCHES_PATH, FIXTURES_DIR_PATH
 
 def run_evals_multiswebench(toml_config: TomlConfig):
     try:
         # load fixtures metadata + remove worktrees
-        with open(FIXTURES_METADATA_PATH, "r") as f:
+        fixtures_metadata_path = toml_config.pipeline.session_paths.fixtures_metadata_path
+        with open(fixtures_metadata_path, "r") as f:
             fixtures_md = json.load(f)
         fixtures = [MultiSweBenchFixtureMetadata.from_dict(fixtures_md) for fixtures_md in fixtures_md]
         remove_worktrees(fixtures)
@@ -40,7 +41,8 @@ def run_evals_multiswebench(toml_config: TomlConfig):
 
 def run_evals_swebench(toml_config: TomlConfig):
     try:
-        with open(FIXTURES_METADATA_PATH, "r") as f:
+        fixtures_metadata_path = toml_config.pipeline.session_paths.fixtures_metadata_path
+        with open(fixtures_metadata_path, "r") as f:
             fixtures_md = json.load(f)
         fixtures = [SweBenchFixtureMetadata.from_dict(fixtures_md) for fixtures_md in fixtures_md]
         remove_worktrees(fixtures)

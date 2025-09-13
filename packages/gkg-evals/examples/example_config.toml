@@ -7,7 +7,7 @@ break_after_first_batch = true # Useful for debugging the agent portion of the p
 fixture_timeout = 240 # Timeout for processing a fixture in seconds
 gkg_path = "../../../target/release/gkg"
 opencode_logs_stdout = true
-session_name = "example" # This is used to identify multiple runs with different configs
+session_name = "example_pipeline_run" # This is used to identify multiple runs with different configs
 
 [opencode]
 model = "anthropic/claude-sonnet-4-20250514"

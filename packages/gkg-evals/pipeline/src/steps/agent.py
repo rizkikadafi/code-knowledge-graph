@@ -7,8 +7,6 @@ from src.opencode.opencode import Opencode, OpencodeRunSessionData
 from src.harness.swe_bench import SweBenchFixtureMetadata
 from src.steps.download import create_worktree
 
-from src.constants import FIXTURES_METADATA_PATH, PATCHES_PATH, SESSION_DATA_PATH
-
 # MULTISWEBENCH
 # from src.harness.multiswebench import MultiSweBenchFixtureMetadata, MultiSweBenchPatch
 
@@ -31,7 +29,8 @@ def run_agent(toml_config: TomlConfig):
         opencode = Opencode(toml_config=toml_config)
         session_data: list[OpencodeRunSessionData] = []
         
-        with open(FIXTURES_METADATA_PATH, "r") as f:
+        fixtures_metadata_path = toml_config.pipeline.session_paths.fixtures_metadata_path
+        with open(fixtures_metadata_path, "r") as f:
             fixtures_metadata = json.load(f)
         fixtures = [SweBenchFixtureMetadata.from_dict(f) for f in fixtures_metadata]
         shuffle(fixtures)
@@ -72,11 +71,13 @@ def run_agent(toml_config: TomlConfig):
         
         print(f"Successfully processed {len(session_data)} out of {len(fixtures)} fixtures")
 
-        with open(PATCHES_PATH, "w") as f:
+        patches_path = toml_config.pipeline.session_paths.patches_path
+        with open(patches_path, "w") as f:
            for session in session_data:
                f.write(json.dumps(session.patch.to_dict()) + "\n")
 
-        with open(SESSION_DATA_PATH, "w") as f:
+        session_data_path = toml_config.pipeline.session_paths.session_data_path
+        with open(session_data_path, "w") as f:
             for session in session_data:
                 f.write(json.dumps(session.to_dict()) + "\n")
 
