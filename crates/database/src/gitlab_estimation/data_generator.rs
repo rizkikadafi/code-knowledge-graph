@@ -16,6 +16,100 @@ use parquet::arrow::ArrowWriter;
 // use std::collections::HashMap; // reserved for future mapping needs
 use std::fs;
 use std::path::Path;
+use std::time::{Duration, Instant};
+
+// Parquet writer tuning constants
+const PARQUET_IO_BUFFER_SIZE_BYTES: usize = 32 * 1024 * 1024; // 32 MiB
+const PARQUET_DATA_PAGE_SIZE_LIMIT_BYTES: usize = 8 * 1024 * 1024; // 8 MiB
+const PARQUET_DICTIONARY_ENABLED: bool = false;
+const PARQUET_COMPRESSION: parquet::basic::Compression = parquet::basic::Compression::SNAPPY;
+const STREAMING_MAX_BATCH_BYTES: f64 = 128.0 * 1024.0 * 1024.0; // cap per batch to ~128 MiB
+
+// Progress reporter printing at 10% increments with size and ETA estimates
+struct ProgressPrinter {
+    label: String,
+    file_path: String,
+    expected_total: usize,
+    next_percent: u8,
+    start: Instant,
+    bytes_per_row_estimate: f64,
+}
+
+impl ProgressPrinter {
+    fn new(label: impl Into<String>, file_path: &Path, expected_total: usize, bytes_per_row_estimate: f64) -> Self {
+        Self {
+            label: label.into(),
+            file_path: file_path.display().to_string(),
+            expected_total,
+            next_percent: 10,
+            start: Instant::now(),
+            bytes_per_row_estimate,
+        }
+    }
+
+    fn print_initial(&self) {
+        let est_final = (self.expected_total as f64 * self.bytes_per_row_estimate) as u64;
+        println!(
+            "[{}] Writing to {} | rows: {} | est size: {}",
+            self.label,
+            self.file_path,
+            GitLabDataGenerator::format_num(self.expected_total),
+            GitLabDataGenerator::format_bytes(est_final),
+        );
+    }
+
+    fn on_progress(&mut self, current_rows: usize) {
+        if self.expected_total == 0 {
+            return;
+        }
+        let percent = ((current_rows as f64 / self.expected_total as f64) * 100.0)
+            .floor() as u8;
+        if percent < self.next_percent && percent < 100 {
+            return;
+        }
+        let on_disk_bytes = match fs::metadata(&self.file_path) {
+            Ok(m) => m.len(),
+            Err(_) => 0,
+        };
+        let est_total_bytes = (self.expected_total as f64 * self.bytes_per_row_estimate) as u64;
+        let est_written_bytes = (current_rows as f64 * self.bytes_per_row_estimate) as u64;
+        let shown_written_bytes = if on_disk_bytes > 0 { on_disk_bytes } else { est_written_bytes.min(est_total_bytes) };
+        let elapsed = self.start.elapsed();
+        let rows_per_sec = if elapsed.as_secs_f64() > 0.0 {
+            current_rows as f64 / elapsed.as_secs_f64()
+        } else {
+            0.0
+        };
+        let mbps = if elapsed.as_secs_f64() > 0.0 {
+            (shown_written_bytes as f64 / (1024.0 * 1024.0)) / elapsed.as_secs_f64()
+        } else {
+            0.0
+        };
+        let eta = GitLabDataGenerator::format_eta(elapsed, current_rows, self.expected_total);
+
+        println!(
+            "[{}] {:>3}% {} / {} | {} of ~{} | {:.0} rows/s, {:.1} MB/s | ETA {}",
+            self.label,
+            percent,
+            GitLabDataGenerator::format_num(current_rows),
+            GitLabDataGenerator::format_num(self.expected_total),
+            GitLabDataGenerator::format_bytes(shown_written_bytes),
+            GitLabDataGenerator::format_bytes(est_total_bytes),
+            rows_per_sec,
+            mbps,
+            eta,
+        );
+
+        while self.next_percent <= 100 && percent >= self.next_percent {
+            self.next_percent = self.next_percent.saturating_add(10);
+        }
+    }
+
+    fn finish(&mut self, current_rows: usize) {
+        self.next_percent = 100;
+        self.on_progress(current_rows);
+    }
+}
 
 pub struct GitLabDataGenerator {
     pub users: Vec<GitLabUser>,
@@ -28,6 +122,104 @@ pub struct GitLabDataGenerator {
 }
 
 impl GitLabDataGenerator {
+    /// Human-friendly bytes formatter (e.g., 12.3 MB)
+    fn format_bytes(bytes: u64) -> String {
+        const UNITS: [&str; 7] = ["B", "KB", "MB", "GB", "TB", "PB", "EB"];
+        if bytes == 0 {
+            return "0 B".to_string();
+        }
+        let mut size = bytes as f64;
+        let mut unit = 0usize;
+        while size >= 1024.0 && unit < UNITS.len() - 1 {
+            size /= 1024.0;
+            unit += 1;
+        }
+        if size >= 100.0 {
+            format!("{:.0} {}", size, UNITS[unit])
+        } else {
+            format!("{:.1} {}", size, UNITS[unit])
+        }
+    }
+
+    /// Format integer with thousands separators
+    fn format_num(n: usize) -> String {
+        let s = n.to_string();
+        let mut out = String::with_capacity(s.len() + s.len() / 3);
+        let mut count = 0;
+        for ch in s.chars().rev() {
+            if count == 3 {
+                out.push(',');
+                count = 0;
+            }
+            out.push(ch);
+            count += 1;
+        }
+        out.chars().rev().collect()
+    }
+
+    fn format_eta(elapsed: Duration, done: usize, total: usize) -> String {
+        if done == 0 || total == 0 {
+            return "--:--".to_string();
+        }
+        let elapsed_s = elapsed.as_secs_f64();
+        let rate = (done as f64) / elapsed_s;
+        if rate <= 0.0 {
+            return "--:--".to_string();
+        }
+        let remaining = (total as f64 - done as f64) / rate;
+        let mins = (remaining / 60.0).floor() as u64;
+        let secs = (remaining % 60.0).round() as u64;
+        format!("{:02}:{:02}", mins, secs)
+    }
+
+    fn estimate_bytes_per_row(config: &DatasetConfig, table: &NodeTable) -> f64 {
+        // Heuristic per-column based on names and types; aims to estimate compressed size
+        // reasonably instead of a large constant.
+        let mut base: f64 = 0.0;
+        for col in &table.columns {
+            match col.data_type {
+                crate::schema::types::KuzuDataType::UInt32 => base += 4.0,
+                crate::schema::types::KuzuDataType::UInt8 => base += 1.0,
+                crate::schema::types::KuzuDataType::Int32 => base += 4.0,
+                crate::schema::types::KuzuDataType::Int64 => base += 8.0,
+                crate::schema::types::KuzuDataType::String => {
+                    let n = col.name.as_str();
+                    let avg = if n == "description" {
+                        if config.long_description_ratio > 0.0
+                            && config.long_description_size_bytes > 0
+                        {
+                            let long = config.long_description_ratio
+                                * (config.long_description_size_bytes as f64);
+                            // assume most rows short, some long
+                            64.0 + long
+                        } else {
+                            64.0
+                        }
+                    } else if n == "labels" {
+                        64.0
+                    } else if n == "title" {
+                        40.0
+                    } else if n == "email" {
+                        28.0
+                    } else if n == "username" { 20.0 }
+                    else if n == "name" { 24.0 }
+                    else if n == "path" { 24.0 }
+                    else if n.ends_with("_at") || n.contains("date") { 24.0 }
+                    else if n.contains("branch") { 16.0 }
+                    else { 24.0 };
+                    base += avg;
+                }
+                _ => {
+                    // default small overhead
+                    base += 8.0;
+                }
+            }
+        }
+        // add modest container/encoding overhead
+        base * 1.25
+    }
+
+
     /// Generate and export a dataset directly to Parquet without retaining all data in memory
     /// Uses chunked generation and streaming Parquet writers to keep memory bounded
     pub fn export_dataset_streaming(
@@ -43,30 +235,37 @@ impl GitLabDataGenerator {
 
         // Node writers
         struct NodeStreamWriter {
-            writer: ArrowWriter<File>,
+            writer: ArrowWriter<std::io::BufWriter<File>>,
             table: &'static NodeTable,
             file_path: String,
             total_rows: usize,
+            progress: ProgressPrinter,
         }
         impl NodeStreamWriter {
             fn new(
                 path: &Path,
                 table: &'static NodeTable,
                 row_group_size: usize,
+                expected_total_rows: usize,
+                bytes_per_row_estimate: f64,
             ) -> anyhow::Result<Self> {
                 let file = File::create(path)?;
                 let props = WriterProperties::builder()
                     .set_max_row_group_size(row_group_size)
-                    .set_dictionary_enabled(false)
-                    .set_data_page_size_limit(1024 * 1024)
-                    .set_compression(parquet::basic::Compression::SNAPPY)
+                    .set_dictionary_enabled(PARQUET_DICTIONARY_ENABLED)
+                    .set_data_page_size_limit(PARQUET_DATA_PAGE_SIZE_LIMIT_BYTES)
+                    .set_compression(PARQUET_COMPRESSION)
                     .build();
-                let writer = ArrowWriter::try_new(file, table.to_arrow_schema(), Some(props))?;
+                let buf = std::io::BufWriter::with_capacity(PARQUET_IO_BUFFER_SIZE_BYTES, file);
+                let writer = ArrowWriter::try_new(buf, table.to_arrow_schema(), Some(props))?;
+                let progress = ProgressPrinter::new(table.name, path, expected_total_rows, bytes_per_row_estimate);
+                progress.print_initial();
                 Ok(Self {
                     writer,
                     table,
                     file_path: path.display().to_string(),
                     total_rows: 0,
+                    progress,
                 })
             }
             fn write_chunk<T: NodeFieldAccess, F: Fn(&T) -> u32 + Clone>(
@@ -81,61 +280,43 @@ impl GitLabDataGenerator {
                     .map_err(|e| anyhow::anyhow!(e.to_string()))?;
                 self.writer.write(&batch)?;
                 self.total_rows += chunk.len();
-                println!(
-                    "Wrote {} {} rows (total {}) to {}",
-                    chunk.len(),
-                    self.table.name,
-                    self.total_rows,
-                    self.file_path
-                );
+                // Calibrate estimate after first write by flushing and measuring
+                if self.total_rows <= chunk.len() {
+                    let _ = self.writer.flush();
+                    if let Ok(meta) = fs::metadata(&self.file_path) {
+                        if meta.len() > 0 && self.total_rows > 0 {
+                            self.progress.bytes_per_row_estimate =
+                                (meta.len() as f64) / (self.total_rows as f64);
+                        }
+                    }
+                }
+                self.progress.on_progress(self.total_rows);
                 Ok(())
             }
             fn close(self) -> anyhow::Result<()> {
                 self.writer.close()?;
+                let mut progress = self.progress;
+                progress.finish(self.total_rows);
+                let size = fs::metadata(&self.file_path).map(|m| m.len()).unwrap_or(0);
                 println!(
-                    "Exported total {} {} rows to {}",
-                    self.total_rows, self.table.name, self.file_path
+                    "[{}] Done. Wrote {} rows | file size {} | {}",
+                    self.table.name,
+                    GitLabDataGenerator::format_num(self.total_rows),
+                    GitLabDataGenerator::format_bytes(size),
+                    self.file_path
                 );
                 Ok(())
             }
         }
 
-        // Open node writers
-        let mut user_writer = NodeStreamWriter::new(
-            &Path::new(output_dir).join(GITLAB_USER_TABLE.parquet_filename),
-            &GITLAB_USER_TABLE,
-            batch_rows,
-        )?;
-        let mut group_writer = NodeStreamWriter::new(
-            &Path::new(output_dir).join(GITLAB_GROUP_TABLE.parquet_filename),
-            &GITLAB_GROUP_TABLE,
-            batch_rows,
-        )?;
-        let mut project_writer = NodeStreamWriter::new(
-            &Path::new(output_dir).join(GITLAB_PROJECT_TABLE.parquet_filename),
-            &GITLAB_PROJECT_TABLE,
-            batch_rows,
-        )?;
-        let mut issue_writer = NodeStreamWriter::new(
-            &Path::new(output_dir).join(GITLAB_ISSUE_TABLE.parquet_filename),
-            &GITLAB_ISSUE_TABLE,
-            batch_rows,
-        )?;
-        let mut mr_writer = NodeStreamWriter::new(
-            &Path::new(output_dir).join(GITLAB_MERGE_REQUEST_TABLE.parquet_filename),
-            &GITLAB_MERGE_REQUEST_TABLE,
-            batch_rows,
-        )?;
-        let mut epic_writer = NodeStreamWriter::new(
-            &Path::new(output_dir).join(GITLAB_EPIC_TABLE.parquet_filename),
-            &GITLAB_EPIC_TABLE,
-            batch_rows,
-        )?;
-        let mut milestone_writer = NodeStreamWriter::new(
-            &Path::new(output_dir).join(GITLAB_MILESTONE_TABLE.parquet_filename),
-            &GITLAB_MILESTONE_TABLE,
-            batch_rows,
-        )?;
+        // Precompute expected totals
+        let expected_users = config.num_users;
+        let expected_groups = config.num_groups;
+        let expected_projects = config.num_projects;
+        let expected_issues = config.num_projects * config.num_issues_per_project;
+        let expected_mrs = config.num_projects * config.num_mrs_per_project;
+        let expected_epics = config.num_groups * config.num_epics_per_group;
+        let expected_milestones = config.num_projects * config.num_milestones_per_project;
 
         // Relationship writers are opened in a second pass to minimize memory
 
@@ -147,16 +328,15 @@ impl GitLabDataGenerator {
             ((project_id as usize) % groups + 1) as u32
         };
 
-        // Node generation buffers
+        // 1) Users (open writer only for this phase)
+        let mut user_writer = NodeStreamWriter::new(
+            &Path::new(output_dir).join(GITLAB_USER_TABLE.parquet_filename),
+            &GITLAB_USER_TABLE,
+            batch_rows,
+            expected_users,
+            Self::estimate_bytes_per_row(config, &GITLAB_USER_TABLE),
+        )?;
         let mut buf_users: Vec<GitLabUser> = Vec::with_capacity(batch_rows);
-        let mut buf_groups: Vec<GitLabGroup> = Vec::with_capacity(batch_rows);
-        let mut buf_projects: Vec<GitLabProject> = Vec::with_capacity(batch_rows);
-        let mut buf_issues: Vec<GitLabIssue> = Vec::with_capacity(batch_rows);
-        let mut buf_mrs: Vec<GitLabMergeRequest> = Vec::with_capacity(batch_rows);
-        let mut buf_epics: Vec<GitLabEpic> = Vec::with_capacity(batch_rows);
-        let mut buf_milestones: Vec<GitLabMilestone> = Vec::with_capacity(batch_rows);
-
-        // 1) Users
         for i in 1..=config.num_users {
             let first_name: String = FirstName().fake();
             let last_name: String = LastName().fake();
@@ -183,8 +363,18 @@ impl GitLabDataGenerator {
         }
         user_writer.write_chunk(&buf_users, |u| u.id)?;
         buf_users.clear();
+        println!("[GitLabUser] Finalizing file...");
+        user_writer.close()?;
 
         // 2) Groups
+        let mut group_writer = NodeStreamWriter::new(
+            &Path::new(output_dir).join(GITLAB_GROUP_TABLE.parquet_filename),
+            &GITLAB_GROUP_TABLE,
+            batch_rows,
+            expected_groups,
+            Self::estimate_bytes_per_row(config, &GITLAB_GROUP_TABLE),
+        )?;
+        let mut buf_groups: Vec<GitLabGroup> = Vec::with_capacity(batch_rows);
         for i in 1..=config.num_groups {
             let company_name: String = CompanyName().fake();
             let path = company_name
@@ -219,8 +409,18 @@ impl GitLabDataGenerator {
         }
         group_writer.write_chunk(&buf_groups, |g| g.id)?;
         buf_groups.clear();
+        println!("[GitLabGroup] Finalizing file...");
+        group_writer.close()?;
 
         // 3) Projects (and related ownership/containment/membership rels)
+        let mut project_writer = NodeStreamWriter::new(
+            &Path::new(output_dir).join(GITLAB_PROJECT_TABLE.parquet_filename),
+            &GITLAB_PROJECT_TABLE,
+            batch_rows,
+            expected_projects,
+            Self::estimate_bytes_per_row(config, &GITLAB_PROJECT_TABLE),
+        )?;
+        let mut buf_projects: Vec<GitLabProject> = Vec::with_capacity(batch_rows);
         for i in 1..=config.num_projects {
             let project_name = format!(
                 "{}-{}",
@@ -258,6 +458,8 @@ impl GitLabDataGenerator {
         }
         project_writer.write_chunk(&buf_projects, |p| p.id)?;
         buf_projects.clear();
+        println!("[GitLabProject] Finalizing file...");
+        project_writer.close()?;
 
         // Precompute id range helpers
         let milestone_start_for_project = |p: usize| -> u32 {
@@ -271,6 +473,14 @@ impl GitLabDataGenerator {
             |p: usize| -> u32 { (p.saturating_sub(1) * config.num_mrs_per_project + 1) as u32 };
 
         // 4) Milestones and BELONGS_TO_PROJECT
+        let mut milestone_writer = NodeStreamWriter::new(
+            &Path::new(output_dir).join(GITLAB_MILESTONE_TABLE.parquet_filename),
+            &GITLAB_MILESTONE_TABLE,
+            batch_rows,
+            expected_milestones,
+            Self::estimate_bytes_per_row(config, &GITLAB_MILESTONE_TABLE),
+        )?;
+        let mut buf_milestones: Vec<GitLabMilestone> = Vec::with_capacity(batch_rows);
         for p in 1..=config.num_projects {
             let mut next_id = milestone_start_for_project(p);
             for i in 1..=config.num_milestones_per_project {
@@ -305,8 +515,18 @@ impl GitLabDataGenerator {
         }
         milestone_writer.write_chunk(&buf_milestones, |m| m.id)?;
         buf_milestones.clear();
+        println!("[GitLabMilestone] Finalizing file...");
+        milestone_writer.close()?;
 
         // 5) Epics and BELONGS_TO_GROUP + AUTHORED_BY
+        let mut epic_writer = NodeStreamWriter::new(
+            &Path::new(output_dir).join(GITLAB_EPIC_TABLE.parquet_filename),
+            &GITLAB_EPIC_TABLE,
+            batch_rows,
+            expected_epics,
+            Self::estimate_bytes_per_row(config, &GITLAB_EPIC_TABLE),
+        )?;
+        let mut buf_epics: Vec<GitLabEpic> = Vec::with_capacity(batch_rows);
         for g in 1..=config.num_groups {
             let mut next_id = epic_start_for_group(g);
             for i in 1..=config.num_epics_per_group {
@@ -346,8 +566,18 @@ impl GitLabDataGenerator {
         }
         epic_writer.write_chunk(&buf_epics, |e| e.id)?;
         buf_epics.clear();
+        println!("[GitLabEpic] Finalizing file...");
+        epic_writer.close()?;
 
-        // 6) Issues (+ rels) and 7) MRs (+ rels)
+        // 6) Issues (+ rels)
+        let mut issue_writer = NodeStreamWriter::new(
+            &Path::new(output_dir).join(GITLAB_ISSUE_TABLE.parquet_filename),
+            &GITLAB_ISSUE_TABLE,
+            batch_rows,
+            expected_issues,
+            Self::estimate_bytes_per_row(config, &GITLAB_ISSUE_TABLE),
+        )?;
+        let mut buf_issues: Vec<GitLabIssue> = Vec::with_capacity(batch_rows);
         for p in 1..=config.num_projects {
             // issues
             let mut next_issue_id = issue_start_for_project(p);
@@ -406,8 +636,22 @@ impl GitLabDataGenerator {
                 }
                 next_issue_id += 1;
             }
+        }
+        issue_writer.write_chunk(&buf_issues, |i| i.id)?;
+        buf_issues.clear();
+        println!("[GitLabIssue] Finalizing file...");
+        issue_writer.close()?;
 
-            // merge requests
+        // 7) Merge Requests (+ rels)
+        let mut mr_writer = NodeStreamWriter::new(
+            &Path::new(output_dir).join(GITLAB_MERGE_REQUEST_TABLE.parquet_filename),
+            &GITLAB_MERGE_REQUEST_TABLE,
+            batch_rows,
+            expected_mrs,
+            Self::estimate_bytes_per_row(config, &GITLAB_MERGE_REQUEST_TABLE),
+        )?;
+        let mut buf_mrs: Vec<GitLabMergeRequest> = Vec::with_capacity(batch_rows);
+        for p in 1..=config.num_projects {
             let mut next_mr_id = mr_start_for_project(p);
             for i in 1..=config.num_mrs_per_project {
                 let created_at = DateTimeBetween(
@@ -450,7 +694,6 @@ impl GitLabDataGenerator {
                     deletions: (0..500).fake(),
                     commits_count: (1..20).fake(),
                 });
-                // No relationship writes here
                 if buf_mrs.len() >= batch_rows {
                     mr_writer.write_chunk(&buf_mrs, |m| m.id)?;
                     buf_mrs.clear();
@@ -458,19 +701,10 @@ impl GitLabDataGenerator {
                 next_mr_id += 1;
             }
         }
-        issue_writer.write_chunk(&buf_issues, |i| i.id)?;
-        buf_issues.clear();
         mr_writer.write_chunk(&buf_mrs, |m| m.id)?;
         buf_mrs.clear();
-
-        // Close node writers
-        user_writer.close()?;
-        group_writer.close()?;
-        project_writer.close()?;
-        issue_writer.close()?;
+        println!("[GitLabMergeRequest] Finalizing file...");
         mr_writer.close()?;
-        epic_writer.close()?;
-        milestone_writer.close()?;
 
         // Second pass: generate relationships by from/to pair with single writer at a time
         Self::generate_relationships_second_pass(config, output_dir)?;
@@ -524,17 +758,93 @@ impl GitLabDataGenerator {
                     ]));
                     let props = WriterProperties::builder()
                         .set_max_row_group_size(rel_batch)
-                        .set_dictionary_enabled(false)
-                        .set_data_page_size_limit(1024 * 1024)
-                        .set_compression(parquet::basic::Compression::SNAPPY)
+                        .set_dictionary_enabled(PARQUET_DICTIONARY_ENABLED)
+                        .set_data_page_size_limit(PARQUET_DATA_PAGE_SIZE_LIMIT_BYTES)
+                        .set_compression(PARQUET_COMPRESSION)
                         .build();
-                    let aw = ArrowWriter::try_new(file, schema.clone(), Some(props))?;
+                    let buf = std::io::BufWriter::with_capacity(PARQUET_IO_BUFFER_SIZE_BYTES, file);
+                    let aw = ArrowWriter::try_new(buf, schema.clone(), Some(props))?;
                     (schema, aw)
                 };
                 let (schema, mut aw) = writer;
                 let mut from_buf: Vec<u32> = Vec::with_capacity(rel_batch);
                 let mut to_buf: Vec<u32> = Vec::with_capacity(rel_batch);
-                let flush = |aw: &mut ArrowWriter<std::fs::File>,
+                let mut written_rows: usize = 0;
+                let mut progress = {
+                    let expected_total = {
+                        // Estimate total relationships per file based on the generation rules
+                        match (from.name, to.name, rel_table.name) {
+                            ("GitLabUser", "GitLabGroup", "MEMBER_OF_GROUP") => {
+                                let mut base = config.num_users * usize::from(config.num_groups > 0);
+                                if config.num_groups > 1 {
+                                    base += config.num_users / 4;
+                                }
+                                base
+                            }
+                            ("GitLabUser", "GitLabProject", "OWNS_PROJECT") => {
+                                config.num_projects * usize::from(config.num_users > 0)
+                            }
+                            ("GitLabUser", "GitLabProject", "MEMBER_OF_PROJECT") => {
+                                if config.num_users == 0 { 0 } else { config.num_projects * 2 }
+                            }
+                            ("GitLabGroup", "GitLabProject", "CONTAINS_PROJECT") => {
+                                config.num_projects * usize::from(config.num_groups > 0)
+                            }
+                            ("GitLabIssue", "GitLabProject", "BELONGS_TO_PROJECT") => {
+                                config.num_projects * config.num_issues_per_project
+                            }
+                            ("GitLabMergeRequest", "GitLabProject", "BELONGS_TO_PROJECT") => {
+                                config.num_projects * config.num_mrs_per_project
+                            }
+                            ("GitLabMilestone", "GitLabProject", "BELONGS_TO_PROJECT") => {
+                                config.num_projects * config.num_milestones_per_project
+                            }
+                            ("GitLabIssue", "GitLabUser", "AUTHORED_BY") => {
+                                config.num_projects * config.num_issues_per_project
+                            }
+                            ("GitLabIssue", "GitLabUser", "ASSIGNED_TO") => {
+                                if config.num_users == 0 { 0 } else { config.num_projects * ((config.num_issues_per_project + 2) / 3) }
+                            }
+                            ("GitLabMergeRequest", "GitLabUser", "AUTHORED_BY") => {
+                                config.num_projects * config.num_mrs_per_project
+                            }
+                            ("GitLabMergeRequest", "GitLabUser", "ASSIGNED_TO") => {
+                                if config.num_users == 0 { 0 } else { config.num_projects * ((config.num_mrs_per_project + 1) / 2) }
+                            }
+                            ("GitLabEpic", "GitLabUser", "AUTHORED_BY") => {
+                                config.num_groups * config.num_epics_per_group
+                            }
+                            ("GitLabIssue", "GitLabMilestone", "IN_MILESTONE") => {
+                                if config.num_milestones_per_project == 0 { 0 } else { config.num_projects * ((config.num_issues_per_project + 3) / 4) }
+                            }
+                            ("GitLabIssue", "GitLabEpic", "IN_EPIC") => {
+                                if config.num_groups == 0 || config.num_epics_per_group == 0 { 0 } else { config.num_projects * ((config.num_issues_per_project + 4) / 5) }
+                            }
+                            ("GitLabMergeRequest", "GitLabIssue", "CLOSES_ISSUE") => {
+                                config.num_projects * std::cmp::min(config.num_mrs_per_project, config.num_issues_per_project)
+                            }
+                            ("GitLabIssue", "GitLabIssue", "RELATED_TO_ISSUE") => {
+                                config.num_projects * config.num_issues_per_project
+                            }
+                            ("GitLabMergeRequest", "GitLabMergeRequest", "RELATED_TO_MERGE_REQUEST") => {
+                                config.num_projects * config.num_mrs_per_project
+                            }
+                            ("GitLabEpic", "GitLabGroup", "BELONGS_TO_GROUP") => {
+                                config.num_groups * config.num_epics_per_group
+                            }
+                            _ => 0,
+                        }
+                    };
+                    let pp = ProgressPrinter::new(
+                        format!("{} ({} -> {})", rel_table.name, from.name, to.name),
+                        &path,
+                        expected_total,
+                        128.0, // relationships are two u32 columns; estimate ~128 bytes/row with overhead
+                    );
+                    pp.print_initial();
+                    pp
+                };
+                let flush = |aw: &mut ArrowWriter<std::io::BufWriter<std::fs::File>>,
                              schema: &std::sync::Arc<Schema>,
                              from_buf: &mut Vec<u32>,
                              to_buf: &mut Vec<u32>|
@@ -554,6 +864,22 @@ impl GitLabDataGenerator {
                     aw.write(&batch)?;
                     Ok(())
                 };
+                let flush_and_report = |aw: &mut ArrowWriter<std::io::BufWriter<std::fs::File>>,
+                                             schema: &std::sync::Arc<Schema>,
+                                             from_buf: &mut Vec<u32>,
+                                             to_buf: &mut Vec<u32>,
+                                             progress: &mut ProgressPrinter,
+                                             written_rows: &mut usize|
+                 -> anyhow::Result<()> {
+                    if from_buf.is_empty() {
+                        return Ok(());
+                    }
+                    let to_write = from_buf.len();
+                    flush(aw, schema, from_buf, to_buf)?;
+                    *written_rows += to_write;
+                    progress.on_progress(*written_rows);
+                    Ok(())
+                };
 
                 match (from.name, to.name) {
                     ("GitLabUser", "GitLabGroup") if rel_table.name == "MEMBER_OF_GROUP" => {
@@ -563,14 +889,28 @@ impl GitLabDataGenerator {
                                 from_buf.push(u as u32);
                                 to_buf.push(g1);
                                 if from_buf.len() >= rel_batch {
-                                    flush(&mut aw, &schema, &mut from_buf, &mut to_buf)?;
+                                    flush_and_report(
+                                        &mut aw,
+                                        &schema,
+                                        &mut from_buf,
+                                        &mut to_buf,
+                                        &mut progress,
+                                        &mut written_rows,
+                                    )?;
                                 }
                                 if config.num_groups > 1 && (u % 4 == 0) {
                                     let g2 = ((u + 12) % config.num_groups + 1) as u32;
                                     from_buf.push(u as u32);
                                     to_buf.push(g2);
                                     if from_buf.len() >= rel_batch {
-                                        flush(&mut aw, &schema, &mut from_buf, &mut to_buf)?;
+                                        flush_and_report(
+                                            &mut aw,
+                                            &schema,
+                                            &mut from_buf,
+                                            &mut to_buf,
+                                            &mut progress,
+                                            &mut written_rows,
+                                        )?;
                                     }
                                 }
                             }
@@ -596,7 +936,14 @@ impl GitLabDataGenerator {
                                 to_buf.push(p as u32);
                             }
                             if from_buf.len() >= rel_batch {
-                                flush(&mut aw, &schema, &mut from_buf, &mut to_buf)?;
+                                flush_and_report(
+                                    &mut aw,
+                                    &schema,
+                                    &mut from_buf,
+                                    &mut to_buf,
+                                    &mut progress,
+                                    &mut written_rows,
+                                )?;
                             }
                         }
                     }
@@ -608,7 +955,14 @@ impl GitLabDataGenerator {
                                 to_buf.push(p as u32);
                             }
                             if from_buf.len() >= rel_batch {
-                                flush(&mut aw, &schema, &mut from_buf, &mut to_buf)?;
+                                flush_and_report(
+                                    &mut aw,
+                                    &schema,
+                                    &mut from_buf,
+                                    &mut to_buf,
+                                    &mut progress,
+                                    &mut written_rows,
+                                )?;
                             }
                         }
                     }
@@ -619,7 +973,14 @@ impl GitLabDataGenerator {
                                 from_buf.push(start + i);
                                 to_buf.push(p as u32);
                                 if from_buf.len() >= rel_batch {
-                                    flush(&mut aw, &schema, &mut from_buf, &mut to_buf)?;
+                                    flush_and_report(
+                                        &mut aw,
+                                        &schema,
+                                        &mut from_buf,
+                                        &mut to_buf,
+                                        &mut progress,
+                                        &mut written_rows,
+                                    )?;
                                 }
                             }
                         }
@@ -633,7 +994,14 @@ impl GitLabDataGenerator {
                                 from_buf.push(start + i);
                                 to_buf.push(p as u32);
                                 if from_buf.len() >= rel_batch {
-                                    flush(&mut aw, &schema, &mut from_buf, &mut to_buf)?;
+                                    flush_and_report(
+                                        &mut aw,
+                                        &schema,
+                                        &mut from_buf,
+                                        &mut to_buf,
+                                        &mut progress,
+                                        &mut written_rows,
+                                    )?;
                                 }
                             }
                         }
@@ -647,7 +1015,14 @@ impl GitLabDataGenerator {
                                 from_buf.push(start + i);
                                 to_buf.push(p as u32);
                                 if from_buf.len() >= rel_batch {
-                                    flush(&mut aw, &schema, &mut from_buf, &mut to_buf)?;
+                                    flush_and_report(
+                                        &mut aw,
+                                        &schema,
+                                        &mut from_buf,
+                                        &mut to_buf,
+                                        &mut progress,
+                                        &mut written_rows,
+                                    )?;
                                 }
                             }
                         }
@@ -672,7 +1047,14 @@ impl GitLabDataGenerator {
                                     to_buf.push(uid);
                                 }
                                 if from_buf.len() >= rel_batch {
-                                    flush(&mut aw, &schema, &mut from_buf, &mut to_buf)?;
+                                    flush_and_report(
+                                        &mut aw,
+                                        &schema,
+                                        &mut from_buf,
+                                        &mut to_buf,
+                                        &mut progress,
+                                        &mut written_rows,
+                                    )?;
                                 }
                             }
                         }
@@ -698,7 +1080,14 @@ impl GitLabDataGenerator {
                                     to_buf.push(uid);
                                 }
                                 if from_buf.len() >= rel_batch {
-                                    flush(&mut aw, &schema, &mut from_buf, &mut to_buf)?;
+                                    flush_and_report(
+                                        &mut aw,
+                                        &schema,
+                                        &mut from_buf,
+                                        &mut to_buf,
+                                        &mut progress,
+                                        &mut written_rows,
+                                    )?;
                                 }
                             }
                         }
@@ -712,7 +1101,14 @@ impl GitLabDataGenerator {
                                 from_buf.push(epic_id);
                                 to_buf.push(author_id);
                                 if from_buf.len() >= rel_batch {
-                                    flush(&mut aw, &schema, &mut from_buf, &mut to_buf)?;
+                                    flush_and_report(
+                                        &mut aw,
+                                        &schema,
+                                        &mut from_buf,
+                                        &mut to_buf,
+                                        &mut progress,
+                                        &mut written_rows,
+                                    )?;
                                 }
                             }
                         }
@@ -729,7 +1125,14 @@ impl GitLabDataGenerator {
                                         from_buf.push(start_issue + i);
                                         to_buf.push(mid);
                                         if from_buf.len() >= rel_batch {
-                                            flush(&mut aw, &schema, &mut from_buf, &mut to_buf)?;
+                                            flush_and_report(
+                                                &mut aw,
+                                                &schema,
+                                                &mut from_buf,
+                                                &mut to_buf,
+                                                &mut progress,
+                                                &mut written_rows,
+                                            )?;
                                         }
                                     }
                                 }
@@ -749,7 +1152,14 @@ impl GitLabDataGenerator {
                                         from_buf.push(start_issue + i);
                                         to_buf.push(eid);
                                         if from_buf.len() >= rel_batch {
-                                            flush(&mut aw, &schema, &mut from_buf, &mut to_buf)?;
+                                            flush_and_report(
+                                                &mut aw,
+                                                &schema,
+                                                &mut from_buf,
+                                                &mut to_buf,
+                                                &mut progress,
+                                                &mut written_rows,
+                                            )?;
                                         }
                                     }
                                 }
@@ -771,7 +1181,14 @@ impl GitLabDataGenerator {
                                     from_buf.push(mr_id);
                                     to_buf.push(issue_id);
                                     if from_buf.len() >= rel_batch {
-                                        flush(&mut aw, &schema, &mut from_buf, &mut to_buf)?;
+                                        flush_and_report(
+                                            &mut aw,
+                                            &schema,
+                                            &mut from_buf,
+                                            &mut to_buf,
+                                            &mut progress,
+                                            &mut written_rows,
+                                        )?;
                                     }
                                 }
                             }
@@ -788,7 +1205,14 @@ impl GitLabDataGenerator {
                                     from_buf.push(from_id);
                                     to_buf.push(to_id);
                                     if from_buf.len() >= rel_batch {
-                                        flush(&mut aw, &schema, &mut from_buf, &mut to_buf)?;
+                                        flush_and_report(
+                                            &mut aw,
+                                            &schema,
+                                            &mut from_buf,
+                                            &mut to_buf,
+                                            &mut progress,
+                                            &mut written_rows,
+                                        )?;
                                     }
                                 }
                             }
@@ -807,7 +1231,14 @@ impl GitLabDataGenerator {
                                     from_buf.push(from_id);
                                     to_buf.push(to_id);
                                     if from_buf.len() >= rel_batch {
-                                        flush(&mut aw, &schema, &mut from_buf, &mut to_buf)?;
+                                        flush_and_report(
+                                            &mut aw,
+                                            &schema,
+                                            &mut from_buf,
+                                            &mut to_buf,
+                                            &mut progress,
+                                            &mut written_rows,
+                                        )?;
                                     }
                                 }
                             }
@@ -820,7 +1251,14 @@ impl GitLabDataGenerator {
                                 from_buf.push(start + i);
                                 to_buf.push(g as u32);
                                 if from_buf.len() >= rel_batch {
-                                    flush(&mut aw, &schema, &mut from_buf, &mut to_buf)?;
+                                    flush_and_report(
+                                        &mut aw,
+                                        &schema,
+                                        &mut from_buf,
+                                        &mut to_buf,
+                                        &mut progress,
+                                        &mut written_rows,
+                                    )?;
                                 }
                             }
                         }
@@ -829,8 +1267,16 @@ impl GitLabDataGenerator {
                 }
 
                 // final flush and close
-                flush(&mut aw, &schema, &mut from_buf, &mut to_buf)?;
+                flush_and_report(
+                    &mut aw,
+                    &schema,
+                    &mut from_buf,
+                    &mut to_buf,
+                    &mut progress,
+                    &mut written_rows,
+                )?;
                 aw.close()?;
+                progress.finish(written_rows);
             }
         }
         Ok(())
@@ -1607,8 +2053,20 @@ where
 
     let file = File::create(file_path)?;
     let schema = table.to_arrow_schema();
-    let props = WriterProperties::builder().build();
-    let mut writer = ArrowWriter::try_new(file, schema.clone(), Some(props))?;
+    let props = WriterProperties::builder()
+        .set_data_page_size_limit(PARQUET_DATA_PAGE_SIZE_LIMIT_BYTES)
+        .set_compression(PARQUET_COMPRESSION)
+        .build();
+    let buf = std::io::BufWriter::with_capacity(PARQUET_IO_BUFFER_SIZE_BYTES, file);
+    let mut writer = ArrowWriter::try_new(buf, schema.clone(), Some(props))?;
+
+    let mut progress = ProgressPrinter::new(
+        table.name,
+        file_path,
+        nodes.len(),
+        256.0,
+    );
+    progress.print_initial();
 
     let mut start = 0;
     while start < nodes.len() {
@@ -1617,10 +2075,12 @@ where
         let batch = ArrowBatchConverter::to_record_batch(chunk, table, |n| id_callback(n))
             .map_err(|e| anyhow::anyhow!(e.to_string()))?;
         writer.write(&batch)?;
+        progress.on_progress(end);
         start = end;
     }
 
     writer.close()?;
+    progress.finish(nodes.len());
     Ok(())
 }
 
@@ -1630,8 +2090,8 @@ fn streaming_batch_rows(config: &DatasetConfig) -> usize {
     let expected_desc_bytes =
         (config.long_description_size_bytes as f64) * config.long_description_ratio;
     let bytes_per_row = 256.0 + expected_desc_bytes.max(0.0);
-    // Keep each batch under ~64 MiB.
-    let max_batch_bytes = 100.0 * 1024.0 * 1024.0;
+    // Keep each batch under configured cap.
+    let max_batch_bytes = STREAMING_MAX_BATCH_BYTES;
     let mut rows = if bytes_per_row > 0.0 {
         (max_batch_bytes / bytes_per_row).floor().max(1.0) as usize
     } else {

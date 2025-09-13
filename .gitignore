@@ -64,3 +64,4 @@ git_diff_full.txt
 pipline fail/
 gitlab_estimation_data/
 *.db
+*.wal
