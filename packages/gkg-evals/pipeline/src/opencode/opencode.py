@@ -13,7 +13,7 @@ from src.opencode.models import parse_message_or_part
 from src.utils import TomlConfig, TomlOpencodeConfig
 
 from src.opencode.constants import OPENCODE_MAX_TIME, OPENCODE_TIME_ELAPSED_DEBOUNCE, OPENCODE_MUTATING_TOOLS, OPENCODE_ALL_DEFAULT_TOOLS, OPENCODE_VERSION
-from src.constants import OPENCODE_AUTH_PATH, OPENCODE_MESSAGES_PATH, OPENCODE_MESSAGE_PARTS_PATH
+from src.constants import OPENCODE_LOGS_PATH, OPENCODE_AUTH_PATH, OPENCODE_MESSAGES_PATH, OPENCODE_MESSAGE_PARTS_PATH
 
 # MultiSweBench
 # from harness.multi_swe_bench import MultiSweBenchPatch, MultiSweBenchFixtureMetadata
@@ -264,7 +264,8 @@ class Opencode:
         
         run_result = self.run_subprocess(fixture, user_prompt)
         # Write captured output to log file
-        opencode_logs_path = self.toml_config.pipeline.session_paths.opencode_logs_path
+        opencode_logs_path = self.toml_config.pipeline.session_dir / "agent_logs" / fixture.instance_id / OPENCODE_LOGS_PATH
+        opencode_logs_path.mkdir(parents=True, exist_ok=True)
         with open(opencode_logs_path, "w") as f:
             f.write("".join(run_result.captured_output))
 

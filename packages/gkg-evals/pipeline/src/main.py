@@ -20,7 +20,6 @@ from src.constants import (
     FIXTURES_METADATA_PATH, 
     FIXTURES_DIR_PATH, 
     SESSION_DATA_PATH, 
-    OPENCODE_LOGS_PATH, 
     OPENCODE_CONFIG_PATH,
     BASE_REPOS_DIR_SWEBENCH,
     SWEBENCH_FIXTURES_DIR_PATH,
@@ -76,7 +75,6 @@ class GkgEvalsPipeline:
         self.config.pipeline.session_paths.fixtures_metadata_path = self.session_dir / FIXTURES_METADATA_PATH
         self.config.pipeline.session_paths.fixtures_dir_path = self.session_dir / FIXTURES_DIR_PATH
         self.config.pipeline.session_paths.session_data_path = self.session_dir / SESSION_DATA_PATH
-        self.config.pipeline.session_paths.opencode_logs_path = self.session_dir / OPENCODE_LOGS_PATH
         self.config.pipeline.session_paths.opencode_config_path = self.session_dir / OPENCODE_CONFIG_PATH
         self.config.pipeline.session_paths.swe_bench_repos_dir = self.session_dir / BASE_REPOS_DIR_SWEBENCH
         self.config.pipeline.session_paths.swe_bench_fixtures_dir_path = self.session_dir / SWEBENCH_FIXTURES_DIR_PATH
