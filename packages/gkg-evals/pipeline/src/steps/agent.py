@@ -68,7 +68,8 @@ def run_agent(toml_config: TomlConfig):
                         print(f"Skipping fixture {fixture.org}/{fixture.repo}#{fixture.base_commit} due to error: {error}")
             
             print(f"Completed batch {batch_start // batch_size + 1}")
-            break
+            if toml_config.pipeline.break_after_first_batch:
+                break
         
         print(f"Successfully processed {len(session_data)} out of {len(fixtures)} fixtures")
 

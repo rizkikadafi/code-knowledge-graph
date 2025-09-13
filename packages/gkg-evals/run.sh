@@ -286,7 +286,7 @@ run_local() {
 
 # Function to start GKG server
 start_gkg_server() {
-    echo "Starting gkg server in release mode..."
+    echo "Starting gkg server in debug mode..."
     
     # Remember current directory and go to knowledge-graph root
     local original_dir=$(pwd)
