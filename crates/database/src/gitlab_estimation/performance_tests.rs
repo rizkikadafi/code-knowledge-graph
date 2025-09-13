@@ -1,6 +1,7 @@
 use crate::gitlab_estimation::data_generator::{DatasetConfig, GitLabDataGenerator};
 use crate::gitlab_estimation::schema::GITLAB_RELATIONSHIP_TABLES;
 use crate::gitlab_estimation::schema::*;
+use crate::kuzu::config::DatabaseConfig;
 use crate::kuzu::{connection::KuzuConnection, database::KuzuDatabase};
 use crate::schema::types::{NodeTable, RelationshipTable};
 use anyhow::Result;
@@ -407,6 +408,144 @@ impl GitLabPerformanceTest {
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct ConcurrentQuerySummary {
+    pub name: String,
+    pub query: String,
+    pub runs: usize,
+    pub successes: usize,
+    pub failures: usize,
+    pub row_counts: Vec<usize>,
+    pub durations: Vec<Duration>,
+}
+
+fn benchmark_queries() -> Vec<(&'static str, &'static str)> {
+    vec![
+
+        (
+            "Issues per project (top 10)",
+            "MATCH (i:GitLabIssue)-[:BELONGS_TO_PROJECT]->(p:GitLabProject) RETURN p.name, count(i) as issue_count ORDER BY issue_count DESC LIMIT 10",
+        ),
+        (
+            "Most active users by authored issues",
+            "MATCH (i:GitLabIssue)-[:AUTHORED_BY]->(u:GitLabUser) RETURN u.username, count(i) as issues_authored ORDER BY issues_authored DESC LIMIT 10",
+        ),
+        (
+            "Assigned issues count",
+            "MATCH (i:GitLabIssue)-[:ASSIGNED_TO]->(u:GitLabUser) RETURN count(i) as assigned_issues_count",
+        ),
+        (
+            "Merge requests closing issues",
+            "MATCH (mr:GitLabMergeRequest)-[:CLOSES_ISSUE]->(i:GitLabIssue) RETURN count(mr) as mrs_closing_issues",
+        ),
+        (
+            "Issues in milestones (top 5)",
+            "MATCH (i:GitLabIssue)-[:IN_MILESTONE]->(m:GitLabMilestone) RETURN m.title, count(i) as issues_in_milestone ORDER BY issues_in_milestone DESC LIMIT 5",
+        ),
+        (
+            "Epic to issues relationship (top 5)",
+            "MATCH (i:GitLabIssue)-[:IN_EPIC]->(e:GitLabEpic) RETURN e.title, count(i) as issues_in_epic ORDER BY issues_in_epic DESC LIMIT 5",
+        ),
+        (
+            "Project -> Issue -> Assignee chain",
+            "MATCH (p:GitLabProject {id: 100})<-[btp:BELONGS_TO_PROJECT]-(i:GitLabIssue)-[at:ASSIGNED_TO]->(u:GitLabUser) RETURN p, btp, i, at, u",
+        ),
+        (
+          "Issue neighbors within 2 hops",
+          "MATCH (issue:GitLabIssue {id: 100})-[r*1..2]-(connectedNode) RETURN issue.id, issue.title, r, connectedNode.id LIMIT 100",
+      ),
+      (
+        "Issue -> Issue -> Assignee -> Group chain",
+        "MATCH (issue:GitLabIssue {id: 1000})-[r1:RELATED_TO_ISSUE]-(issue2:GitLabIssue)-[r2:ASSIGNED_TO]-(user:GitLabUser)-[r3:MEMBER_OF_GROUP]-(g:GitlabGroup) RETURN 
+        issue.title, issue2.title, user.username, g.name",
+      ),
+    ]
+}
+
+pub fn run_concurrent_query_benchmark(
+    db_path: &str,
+    concurrency: usize,
+    runs_per_query: usize,
+) -> Result<Vec<ConcurrentQuerySummary>> {
+    let kuzu_db = KuzuDatabase::new();
+    let database = kuzu_db
+        .get_or_create_database(db_path, None)
+        .ok_or_else(|| anyhow::anyhow!("failed to open database"))?;
+
+    let queries = benchmark_queries();
+    let mut all_summaries = Vec::with_capacity(queries.len());
+
+    for (name, query) in queries.into_iter() {
+        println!("Running query: {}", name);
+        let thread_count = std::cmp::max(1, std::cmp::min(concurrency, runs_per_query));
+        let mut handles = Vec::with_capacity(thread_count);
+
+        let mut base = vec![runs_per_query / thread_count; thread_count];
+        for i in 0..(runs_per_query % thread_count) {
+            base[i] += 1;
+        }
+
+        for runs in base.into_iter() {
+            let database_clone = database.clone();
+            let query_str = query.to_string();
+            handles.push(std::thread::spawn(move || {
+                let conn = KuzuConnection::new(&database_clone).expect("connection");
+                let mut durations = Vec::with_capacity(runs);
+                let mut row_counts = Vec::with_capacity(runs);
+                let mut successes = 0usize;
+                let mut failures = 0usize;
+                let mut run = 0;
+                for _ in 0..runs {
+                    println!("Running query: {}, run: {}", name, run);
+                    let start = Instant::now();
+                    match conn.query(&query_str) {
+                        Ok(result) => {
+                            let dur = start.elapsed();
+                            let rows = result.count();
+                            durations.push(dur);
+                            row_counts.push(rows);
+                            successes += 1;
+                        }
+                        Err(e) => {
+                            error!("Query '{}' failed: {}", name, e);
+                            let dur = start.elapsed();
+                            durations.push(dur);
+                            row_counts.push(0);
+                            failures += 1;
+                        }
+                    }
+                    run += 1;
+                }
+                (durations, row_counts, successes, failures)
+            }));
+        }
+
+        let mut durations = Vec::with_capacity(runs_per_query);
+        let mut row_counts = Vec::with_capacity(runs_per_query);
+        let mut successes = 0usize;
+        let mut failures = 0usize;
+        for h in handles {
+            let (mut d, mut rc, s, f) = h.join().expect("thread join");
+            durations.append(&mut d);
+            row_counts.append(&mut rc);
+            successes += s;
+            failures += f;
+        }
+
+        all_summaries.push(ConcurrentQuerySummary {
+            name: name.to_string(),
+            query: query.to_string(),
+            runs: runs_per_query,
+            successes,
+            failures,
+            row_counts,
+            durations,
+        });
+    }
+
+    Ok(all_summaries)
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct PerformanceResults {
     pub data_generation_time: Duration,
@@ -518,7 +657,11 @@ impl PerformanceResults {
                 self.config.num_projects * usize::from(self.config.num_users > 0)
             }
             ("GitLabUser", "GitLabProject", "MEMBER_OF_PROJECT") => {
-                if self.config.num_users == 0 { 0 } else { self.config.num_projects * 2 }
+                if self.config.num_users == 0 {
+                    0
+                } else {
+                    self.config.num_projects * 2
+                }
             }
             ("GitLabGroup", "GitLabProject", "CONTAINS_PROJECT") => {
                 self.config.num_projects * usize::from(self.config.num_groups > 0)
@@ -536,25 +679,45 @@ impl PerformanceResults {
                 self.config.num_projects * self.config.num_issues_per_project
             }
             ("GitLabIssue", "GitLabUser", "ASSIGNED_TO") => {
-                if self.config.num_users == 0 { 0 } else { self.config.num_projects * ((self.config.num_issues_per_project + 2) / 3) }
+                if self.config.num_users == 0 {
+                    0
+                } else {
+                    self.config.num_projects * ((self.config.num_issues_per_project + 2) / 3)
+                }
             }
             ("GitLabMergeRequest", "GitLabUser", "AUTHORED_BY") => {
                 self.config.num_projects * self.config.num_mrs_per_project
             }
             ("GitLabMergeRequest", "GitLabUser", "ASSIGNED_TO") => {
-                if self.config.num_users == 0 { 0 } else { self.config.num_projects * ((self.config.num_mrs_per_project + 1) / 2) }
+                if self.config.num_users == 0 {
+                    0
+                } else {
+                    self.config.num_projects * ((self.config.num_mrs_per_project + 1) / 2)
+                }
             }
             ("GitLabEpic", "GitLabUser", "AUTHORED_BY") => {
                 self.config.num_groups * self.config.num_epics_per_group
             }
             ("GitLabIssue", "GitLabMilestone", "IN_MILESTONE") => {
-                if self.config.num_milestones_per_project == 0 { 0 } else { self.config.num_projects * ((self.config.num_issues_per_project + 3) / 4) }
+                if self.config.num_milestones_per_project == 0 {
+                    0
+                } else {
+                    self.config.num_projects * ((self.config.num_issues_per_project + 3) / 4)
+                }
             }
             ("GitLabIssue", "GitLabEpic", "IN_EPIC") => {
-                if self.config.num_groups == 0 || self.config.num_epics_per_group == 0 { 0 } else { self.config.num_projects * ((self.config.num_issues_per_project + 4) / 5) }
+                if self.config.num_groups == 0 || self.config.num_epics_per_group == 0 {
+                    0
+                } else {
+                    self.config.num_projects * ((self.config.num_issues_per_project + 4) / 5)
+                }
             }
             ("GitLabMergeRequest", "GitLabIssue", "CLOSES_ISSUE") => {
-                self.config.num_projects * std::cmp::min(self.config.num_mrs_per_project, self.config.num_issues_per_project)
+                self.config.num_projects
+                    * std::cmp::min(
+                        self.config.num_mrs_per_project,
+                        self.config.num_issues_per_project,
+                    )
             }
             ("GitLabIssue", "GitLabIssue", "RELATED_TO_ISSUE") => {
                 self.config.num_projects * self.config.num_issues_per_project
@@ -648,9 +811,7 @@ impl PerformanceResults {
         );
         println!(
             "Export Throughput: {:.1} MB in {:?} ({:.1} MB/s)",
-            export_mb,
-            self.parquet_export_time,
-            export_mbps
+            export_mb, self.parquet_export_time, export_mbps
         );
         if self.database_size_mb > 0.0 {
             println!("Database Size: {:.1} MB", self.database_size_mb);
