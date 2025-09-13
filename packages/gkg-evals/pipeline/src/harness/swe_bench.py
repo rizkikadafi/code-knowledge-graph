@@ -9,8 +9,6 @@ from utils import TomlConfig
 
 import datasets
 
-
-
 @dataclass
 class SweBenchFixtureMetadata:
     org: str

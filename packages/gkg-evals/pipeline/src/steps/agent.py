@@ -71,7 +71,7 @@ def run_agent(toml_config: TomlConfig):
         
         print(f"Successfully processed {len(session_data)} out of {len(fixtures)} fixtures")
 
-        patches_path = toml_config.pipeline.session_paths.patches_path
+        patches_path = toml_config.pipeline.session_paths.swe_bench_patches_path
         with open(patches_path, "w") as f:
            for session in session_data:
                f.write(json.dumps(session.patch.to_dict()) + "\n")
