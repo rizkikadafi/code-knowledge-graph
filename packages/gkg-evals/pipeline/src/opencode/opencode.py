@@ -13,7 +13,7 @@ from src.opencode.models import parse_message_or_part
 from src.utils import TomlConfig, TomlOpencodeConfig
 
 from src.opencode.constants import OPENCODE_MAX_TIME, OPENCODE_TIME_ELAPSED_DEBOUNCE, OPENCODE_MUTATING_TOOLS, OPENCODE_ALL_DEFAULT_TOOLS, OPENCODE_VERSION
-from src.constants import OPENCODE_AUTH_PATH, OPENCODE_CONFIG_PATH, OPENCODE_LOGS_PATH, OPENCODE_MESSAGES_PATH, OPENCODE_MESSAGE_PARTS_PATH
+from src.constants import OPENCODE_LOGS_PATH, OPENCODE_AUTH_PATH, OPENCODE_MESSAGES_PATH, OPENCODE_MESSAGE_PARTS_PATH
 
 # MultiSweBench
 # from harness.multi_swe_bench import MultiSweBenchPatch, MultiSweBenchFixtureMetadata
@@ -109,8 +109,9 @@ class Opencode:
 
     def setup_config(self):
         opencode_config = opencode_config_to_json(self.toml_config.opencode)
-        with open(OPENCODE_CONFIG_PATH, "w") as f:
-            print(f"Writing config to {OPENCODE_CONFIG_PATH}")
+        opencode_config_path = self.toml_config.pipeline.session_paths.opencode_config_path
+        with open(opencode_config_path, "w") as f:
+            print(f"Writing config to {opencode_config_path}")
             print(opencode_config)
             f.write(opencode_config)
 
@@ -153,7 +154,8 @@ class Opencode:
     def run_subprocess(self, fixture: SweBenchFixtureMetadata, user_prompt: str) -> OpencodeRunSubprocessResult:
         # Make sure opencode uses the correct config file + run the agent
         opencode_env = os.environ.copy()
-        opencode_env["OPENCODE_CONFIG"] = str(OPENCODE_CONFIG_PATH)
+        opencode_config_path = self.toml_config.pipeline.session_paths.opencode_config_path
+        opencode_env["OPENCODE_CONFIG"] = str(opencode_config_path)
         
         print(f"Running OpenCode with command: opencode run --print-logs --log-level INFO '{user_prompt}'")
         print(f"Working directory: {fixture.worktree_path}")
@@ -192,7 +194,7 @@ class Opencode:
                 if not session_id:
                     session_id = self.capture_session_id(line)
                     if session_id:
-                        print(f"Captured Session ID: {session_id}")
+                        print(f"Captured Opencode Session ID: {session_id}")
                 
                 # Print elapsed time every 5 seconds
                 if time_elapsed - last_time_print >= OPENCODE_TIME_ELAPSED_DEBOUNCE and self.logs_stdout:
@@ -262,7 +264,9 @@ class Opencode:
         
         run_result = self.run_subprocess(fixture, user_prompt)
         # Write captured output to log file
-        with open(OPENCODE_LOGS_PATH, "w") as f:
+        opencode_logs_path = self.toml_config.pipeline.session_dir / "agent_logs" / fixture.instance_id / OPENCODE_LOGS_PATH
+        opencode_logs_path.mkdir(parents=True, exist_ok=True)
+        with open(opencode_logs_path, "w") as f:
             f.write("".join(run_result.captured_output))
 
         # get git diff from the worktree directory
