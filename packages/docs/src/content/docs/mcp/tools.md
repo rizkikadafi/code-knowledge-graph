@@ -76,13 +76,13 @@ Output: An object containing:
 
 ### read_definitions
 
-Read the definition bodies for multiple definitions across the codebase.
+Read the definition bodies for multiple definitions across the codebase. Optimizes token usage by allowing multiple definition names per file.
 
 Input:
 
-- `definitions` (array): Array of definition requests with name and file path. Each object in the array has two required fields:
-  - `name` (string): The exact identifier name to read. Must match the symbol name exactly as it appears in code, without namespace prefixes or file extensions. Example: 'myFunction', 'MyClass'.
-  - `file_path` (string): Absolute or project-relative path to the file that contains the definition. Example: src/main/java/com/example/User.java
+- `definitions` (array): Array of definition requests with names array and file path. Each object in the array has two required fields:
+  - `names` (array): Array of exact identifier names to read from the same file. Must match symbol names exactly as they appear in code, without namespace prefixes or file extensions. Example: ['myFunction', 'MyClass'].
+  - `file_path` (string): Absolute or project-relative path to the file that contains the definitions. Example: src/main/java/com/example/User.java
 
 Output: An object containing:
 

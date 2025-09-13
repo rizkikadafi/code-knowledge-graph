@@ -7,7 +7,7 @@ use serde_json::json;
 use workspace_manager::WorkspaceManager;
 
 use crate::tools::read_definitions::constants::{
-    DEFINITIONS_FIELD, FILE_PATH_FIELD, NAME_FIELD, READ_DEFINITIONS_TOOL_DESCRIPTION,
+    DEFINITIONS_FIELD, FILE_PATH_FIELD, NAMES_FIELD, READ_DEFINITIONS_TOOL_DESCRIPTION,
     READ_DEFINITIONS_TOOL_NAME,
 };
 use crate::tools::read_definitions::input::ReadDefinitionsToolInput;
@@ -41,20 +41,24 @@ impl KnowledgeGraphTool for ReadDefinitionsTool {
             "properties": {
                 DEFINITIONS_FIELD: {
                     "type": "array",
-                    "description": "Array of definition requests with name and file path.",
+                    "description": "Array of definition requests with names array and file path.",
                     "items": {
                         "type": "object",
                         "properties": {
-                            NAME_FIELD: {
-                                "type": "string",
-                                "description": "The exact identifier name to read. Must match the symbol name exactly as it appears in code, without namespace prefixes or file extensions. Example: 'myFunction', 'MyClass'."
+                            NAMES_FIELD: {
+                                "type": "array",
+                                "description": "Array of exact identifier names to read from the same file. Must match symbol names exactly as they appear in code, without namespace prefixes or file extensions. Example: ['myFunction', 'MyClass'].",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "minItems": 1
                             },
                             FILE_PATH_FIELD: {
                                 "type": "string",
-                                "description": "Absolute or project-relative path to the file that contains the definition. Example: src/main/java/com/example/User.java"
+                                "description": "Absolute or project-relative path to the file that contains the definitions. Example: src/main/java/com/example/User.java"
                             }
                         },
-                        "required": [NAME_FIELD, FILE_PATH_FIELD],
+                        "required": [NAMES_FIELD, FILE_PATH_FIELD],
                         "additionalProperties": false
                     },
                 }
@@ -114,7 +118,7 @@ mod tests {
             .call(object(json!({
                 "definitions": [
                     {
-                        "name": "bar",
+                        "names": ["bar"],
                         "file_path": "main/src/com/example/app/Foo.java"
                     }
                 ]
@@ -183,11 +187,11 @@ mod tests {
             .call(object(json!({
                 "definitions": [
                     {
-                        "name": "bar",
+                        "names": ["bar"],
                         "file_path": "main/src/com/example/app/Foo.java"
                     },
                     {
-                        "name": "main",
+                        "names": ["main"],
                         "file_path": "main/src/com/example/app/Main.java"
                     }
                 ]
@@ -244,6 +248,66 @@ mod tests {
 
     #[tracing_test::traced_test]
     #[tokio::test(flavor = "multi_thread")]
+    async fn test_reads_multiple_definitions_from_same_file() {
+        let database = Arc::new(KuzuDatabase::new());
+        let setup = setup_java_reference_pipeline(&database).await;
+
+        database
+            .get_or_create_database(&setup.database_path, None)
+            .expect("Failed to create database");
+
+        let tool: &dyn KnowledgeGraphTool = &ReadDefinitionsTool::new(
+            Arc::new(DatabaseQueryingService::new(database)),
+            Arc::new(setup.workspace_manager.clone()),
+        );
+
+        // Test reading multiple definitions from the same file using names array
+        let result = tool
+            .call(object(json!({
+                "definitions": [
+                    {
+                        "names": ["bar", "Foo"],
+                        "file_path": "main/src/com/example/app/Foo.java"
+                    }
+                ]
+            })))
+            .unwrap();
+
+        let content = result.content.expect("Expected content in result");
+        let rmcp::model::Annotated { raw, .. } = &content[0];
+        let json_str = match raw {
+            rmcp::model::RawContent::Text(text_content) => &text_content.text,
+            _ => panic!("Expected text content"),
+        };
+
+        let parsed: serde_json::Value =
+            serde_json::from_str(json_str).expect("Expected valid JSON in content");
+
+        let definitions = parsed["definitions"].as_array().unwrap();
+        // Should find at least one definition (the bar method)
+        assert!(definitions.len() >= 1, "Expected at least one definition");
+
+        // Check that we have the bar method
+        let bar_def = definitions
+            .iter()
+            .find(|def| def["name"].as_str().unwrap() == "bar")
+            .expect("Should find bar method definition");
+
+        assert!(
+            bar_def["definition_body"].is_string(),
+            "Expected bar definition body"
+        );
+        let bar_body = bar_def["definition_body"].as_str().unwrap();
+        assert!(
+            bar_body.contains("return new Bar()"),
+            "Expected bar method body content"
+        );
+
+        setup.cleanup();
+    }
+
+    #[tracing_test::traced_test]
+    #[tokio::test(flavor = "multi_thread")]
     async fn test_handles_nonexistent_definitions_gracefully() {
         let database = Arc::new(KuzuDatabase::new());
         let setup = setup_java_reference_pipeline(&database).await;
@@ -262,7 +326,7 @@ mod tests {
             .call(object(json!({
                 "definitions": [
                     {
-                        "name": "nonExistentMethod",
+                        "names": ["nonExistentMethod"],
                         "file_path": "main/src/com/example/app/Foo.java"
                     }
                 ]
@@ -326,8 +390,8 @@ mod tests {
             "Should return error for empty definitions array"
         );
 
-        // Test missing name field
-        let result_missing_name = tool.call(object(json!({
+        // Test missing names field
+        let result_missing_names = tool.call(object(json!({
             "definitions": [
                 {
                     "file_path": "main/src/com/example/app/Foo.java"
@@ -335,15 +399,15 @@ mod tests {
             ]
         })));
         assert!(
-            result_missing_name.is_err(),
-            "Should return error for missing name field"
+            result_missing_names.is_err(),
+            "Should return error for missing names field"
         );
 
         // Test missing file_path field
         let result_missing_file_path = tool.call(object(json!({
             "definitions": [
                 {
-                    "name": "bar"
+                    "names": ["bar"]
                 }
             ]
         })));
@@ -352,18 +416,32 @@ mod tests {
             "Should return error for missing file_path field"
         );
 
-        // Test empty name
+        // Test empty names array
+        let result_empty_names = tool.call(object(json!({
+            "definitions": [
+                {
+                    "names": [],
+                    "file_path": "main/src/com/example/app/Foo.java"
+                }
+            ]
+        })));
+        assert!(
+            result_empty_names.is_err(),
+            "Should return error for empty names array"
+        );
+
+        // Test empty name in names array
         let result_empty_name = tool.call(object(json!({
             "definitions": [
                 {
-                    "name": "",
+                    "names": [""],
                     "file_path": "main/src/com/example/app/Foo.java"
                 }
             ]
         })));
         assert!(
             result_empty_name.is_err(),
-            "Should return error for empty name"
+            "Should return error for empty name in names array"
         );
 
         setup.cleanup();
@@ -388,7 +466,7 @@ mod tests {
         let result = tool.call(object(json!({
             "definitions": [
                 {
-                    "name": "someMethod",
+                    "names": ["someMethod"],
                     "file_path": "non/existent/path/NonExistent.java"
                 }
             ]

@@ -4,7 +4,7 @@ use workspace_manager::WorkspaceManager;
 
 use crate::tools::{types::KnowledgeGraphToolInput, utils::resolve_paths};
 
-use super::constants::{DEFINITIONS_FIELD, FILE_PATH_FIELD, NAME_FIELD};
+use super::constants::{DEFINITIONS_FIELD, FILE_PATH_FIELD, NAMES_FIELD};
 
 #[derive(Debug, Clone)]
 pub struct DefinitionRequest {
@@ -58,25 +58,24 @@ impl ReadDefinitionsToolInput {
                 )
             })?;
 
-            let name = def_object
-                .get(NAME_FIELD)
-                .and_then(|v| v.as_str())
+            let names_array = def_object
+                .get(NAMES_FIELD)
+                .and_then(|v| v.as_array())
                 .ok_or_else(|| {
                     rmcp::ErrorData::new(
                         ErrorCode::INVALID_PARAMS,
                         format!(
-                            "Missing or invalid 'name' field in definition at index {}.",
+                            "Missing or invalid 'names' array in definition at index {}.",
                             index
                         ),
                         None,
                     )
-                })?
-                .to_string();
+                })?;
 
-            if name.is_empty() {
+            if names_array.is_empty() {
                 return Err(rmcp::ErrorData::new(
                     ErrorCode::INVALID_PARAMS,
-                    format!("Definition name cannot be empty at index {}.", index),
+                    format!("Names array cannot be empty at index {}.", index),
                     None,
                 ));
             }
@@ -99,13 +98,38 @@ impl ReadDefinitionsToolInput {
             let (absolute_file_path, project_info, relative_file_path) =
                 resolve_paths(workspace_manager, &input_file_path)?;
 
-            definition_requests.push(DefinitionRequest {
-                name,
-                database_path: project_info.database_path,
-                project_path: project_info.project_path.into(),
-                relative_file_path,
-                absolute_file_path,
-            });
+            // Create a DefinitionRequest for each name in the names array
+            for (name_index, name_value) in names_array.iter().enumerate() {
+                let name = name_value.as_str().ok_or_else(|| {
+                    rmcp::ErrorData::new(
+                        ErrorCode::INVALID_PARAMS,
+                        format!(
+                            "Name at index {} in names array at definition index {} must be a string.",
+                            name_index, index
+                        ),
+                        None,
+                    )
+                })?.to_string();
+
+                if name.is_empty() {
+                    return Err(rmcp::ErrorData::new(
+                        ErrorCode::INVALID_PARAMS,
+                        format!(
+                            "Definition name cannot be empty at name index {} in definition index {}.",
+                            name_index, index
+                        ),
+                        None,
+                    ));
+                }
+
+                definition_requests.push(DefinitionRequest {
+                    name,
+                    database_path: project_info.database_path.clone(),
+                    project_path: project_info.project_path.clone().into(),
+                    relative_file_path: relative_file_path.clone(),
+                    absolute_file_path: absolute_file_path.clone(),
+                });
+            }
         }
 
         Ok(Self {
