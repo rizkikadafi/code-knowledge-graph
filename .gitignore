@@ -52,6 +52,7 @@ packages/gkg-evals/data/multiswebench_config.json
 packages/gkg-evals/data/multiswebench_output/
 packages/gkg-evals/data/evals_workdir/
 packages/gkg-evals/data/fixtures
+packages/gkg-evals/data/runs/
 
 # Summarization
 git_diff_full.txt
