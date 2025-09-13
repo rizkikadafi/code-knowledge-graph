@@ -30,6 +30,7 @@ class TomlPipelineConfig:
     fixture_timeout: int = 240
     gkg_path: str = GKG_PATH_DEBUG
     opencode_logs_stdout: bool = True
+    session_name: str = "default"
 
 @dataclass
 class TomlOpencodeMcpConfig:

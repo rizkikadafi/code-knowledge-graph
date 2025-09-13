@@ -258,22 +258,13 @@ run_local() {
     
     # Handle different phases
     case "$phase" in
-        download)
-            run_pipeline_step "$local_mode" "$config_abs_path" $phase
-            ;;
-        index)
+        noop|download|index|evals|report)
             run_pipeline_step "$local_mode" "$config_abs_path" $phase
             ;;
         agent)
             start_gkg_server
             run_pipeline_step "$local_mode" "$config_abs_path" $phase
             stop_gkg_server
-            ;;
-        evals)
-            run_pipeline_step "$local_mode" "$config_abs_path" $phase
-            ;;
-        report)
-            run_pipeline_step "$local_mode" "$config_abs_path" $phase
             ;;
         all)
             run_full_pipeline "$local_mode" "$config_abs_path"
@@ -346,7 +337,7 @@ while [[ $# -gt 0 ]]; do
         --help|-h)
             echo "Usage: $0 <config.toml> [phase] [--local]"
             echo "  config.toml       Path to TOML configuration file"
-            echo "  phase             Optional phase: download, index, agent, evals, report, all (default: all)"
+            echo "  phase             Optional phase: noop, download, index, agent, evals, report, all (default: all)"
             echo "  --local           Run in local mode"
             echo "  --help, -h        Show this help message"
             exit 0
@@ -385,10 +376,10 @@ fi
 
 # Validate phase
 case "$phase" in
-    download|index|agent|evals|report|all)
+    noop|download|index|agent|evals|report|all)
         ;;
     *)
-        echo "Error: Invalid phase '$phase'. Valid phases: download, index, agent, evals, report, all"
+        echo "Error: Invalid phase '$phase'. Valid phases: noop, download, index, agent, evals, report, all"
         exit 1
         ;;
 esac

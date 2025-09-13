@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 
 from src.utils import load_toml_config
+from src.steps.noop import noop
 from src.steps.download import download
 from src.steps.gkg_index import index_worktrees
 from src.steps.agent import run_agent
@@ -35,6 +36,12 @@ class GkgEvalsPipeline:
             print("Fixture metadata available in ./fixtures_metadata.json")
             return True
         return False
+
+    def run_noop_phase(self):
+        """Run the noop phase"""
+        print("Running noop phase...")
+        noop(self.config)
+        print("Noop completed successfully!")
     
     def run_download_phase(self):
         """Run the download phase"""
@@ -74,7 +81,9 @@ class GkgEvalsPipeline:
     
     def run_phase(self, phase: str):
         """Run a specific phase of the pipeline"""
-        if phase == "download":
+        if phase == "noop":
+            self.run_noop_phase()
+        elif phase == "download":
             self.run_download_phase()
         elif phase == "index":
             self.run_gkg_indexing()
@@ -98,6 +107,7 @@ if __name__ == "__main__":
     if len(sys.argv) not in [2, 3]:
         print("Usage: python main.py <config_path> [phase]")
         print("Phases: download, index, agent, evals, report, all (default: all)")
+        print("Dev-only phases: noop (use this to test in-progress work or new features)")
         sys.exit(1)
     
     config_path = sys.argv[1]
