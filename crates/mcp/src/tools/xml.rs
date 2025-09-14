@@ -69,7 +69,19 @@ impl XmlBuilder {
         content: &str,
     ) -> Result<(), Box<dyn std::error::Error>> {
         self.start_element(name)?;
-        let cdata = Event::CData(BytesCData::new(format!("\n{}\n", content)));
+
+        // Only add newlines if content doesn't already start/end with them
+        let formatted_content = if content.starts_with('\n') && content.ends_with('\n') {
+            content.to_string()
+        } else if content.starts_with('\n') {
+            format!("{}\n", content)
+        } else if content.ends_with('\n') {
+            format!("\n{}", content)
+        } else {
+            format!("\n{}\n", content)
+        };
+
+        let cdata = Event::CData(BytesCData::new(formatted_content));
         self.writer.write_event(cdata)?;
         self.end_element(name)?;
         Ok(())
