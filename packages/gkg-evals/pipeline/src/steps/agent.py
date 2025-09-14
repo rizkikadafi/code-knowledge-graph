@@ -6,6 +6,7 @@ from src.utils import TomlConfig, batch_list
 from src.opencode.opencode import Opencode, OpencodeRunSessionData
 from src.harness.swe_bench import SweBenchFixtureMetadata
 from src.steps.download import create_worktree
+from src.steps.gkg import start_gkg_server, stop_gkg_server
 
 # MULTISWEBENCH
 # from src.harness.multiswebench import MultiSweBenchFixtureMetadata, MultiSweBenchPatch
@@ -49,14 +50,14 @@ def run_agent(toml_config: TomlConfig):
         batches = batch_list(fixtures, toml_config.pipeline.batch_size)
         current_batch = 0
         for batch in batches:
-            batch_fixtures = batch
+            gkg_process = start_gkg_server(toml_config)
             with ThreadPoolExecutor(max_workers=toml_config.pipeline.batch_size) as executor:
                 future_to_fixture = {
                     executor.submit(process_fixture, opencode, f): f
-                    for f in batch_fixtures
+                    for f in batch
                 }
                 for future in as_completed(future_to_fixture):
-                    fixture = future_to_fixture[future]
+                    fixture : SweBenchFixtureMetadata = future_to_fixture[future]
                     _session_data, error = future.result()
                     if error is None and _session_data is not None:
                         print(f"Successfully completed patch for {fixture.org}/{fixture.repo}#{fixture.base_commit}")
@@ -68,6 +69,7 @@ def run_agent(toml_config: TomlConfig):
             if toml_config.pipeline.break_after_first_batch:
                 break
             current_batch += 1
+            stop_gkg_server(gkg_process)
         
         print(f"Successfully processed {len(session_data)} out of {len(fixtures)} fixtures")
 

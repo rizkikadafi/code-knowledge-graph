@@ -7,7 +7,7 @@ from src.harness.swe_bench import clone_swebench_repository
 
 from src.steps.noop import noop
 from src.steps.download import download
-from src.steps.gkg_index import index_worktrees
+from src.steps.gkg import index_worktrees
 from src.steps.agent import run_agent
 from src.steps.evals import run_evals_swebench
 from src.steps.report import generate_report
