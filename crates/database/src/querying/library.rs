@@ -32,6 +32,109 @@ pub enum QueryParameterDefinition {
 // TODO: Add queries for imported symbols
 
 impl QueryLibrary {
+    pub fn get_dependency_fuzzy_query() -> Query {
+        Query {
+            query: r#"
+                MATCH (f:FileNode)-[:FILE_RELATIONSHIPS]->(imp:ImportedSymbolNode)
+                WHERE any(t IN $tokens WHERE
+                    toLower(COALESCE(imp.import_path, '')) CONTAINS toLower(t) OR
+                    toLower(COALESCE(imp.name, '')) CONTAINS toLower(t) OR
+                    toLower(COALESCE(imp.alias, '')) CONTAINS toLower(t)
+                )
+                RETURN f.path AS file_path,
+                       imp.import_path AS import_path,
+                       imp.name AS name,
+                       imp.alias AS alias,
+                       imp.start_line AS start_line,
+                       imp.end_line AS end_line
+                LIMIT $limit
+            "#.to_string(),
+            parameters: HashMap::from([
+                (
+                    "tokens",
+                    QueryParameter {
+                        name: "tokens",
+                        definition: QueryParameterDefinition::String(None),
+                    },
+                ),
+                (
+                    "limit",
+                    QueryParameter {
+                        name: "limit",
+                        definition: QueryParameterDefinition::Int(Some(200)),
+                    },
+                ),
+            ]),
+            result: HashMap::from([
+                ("file_path", STRING_MAPPER),
+                ("import_path", STRING_MAPPER),
+                ("name", STRING_MAPPER),
+                ("alias", STRING_MAPPER),
+                ("start_line", INT_MAPPER),
+                ("end_line", INT_MAPPER),
+            ]),
+        }
+    }
+
+    pub fn get_import_references_query() -> Query {
+        Query {
+            query: r#"
+                MATCH (src:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(imp:ImportedSymbolNode)
+                WHERE imp.import_path = $import_path
+                  AND imp.name = $import_name
+                  AND r.type IN [$calls_type_id, $ambiguous_calls_type_id]
+                RETURN
+                  src.primary_file_path AS ref_file,
+                  COALESCE(r.source_start_line, src.start_line) AS ref_start_line,
+                  COALESCE(r.source_end_line, src.end_line) AS ref_end_line,
+                  src.fqn AS ref_fqn
+                LIMIT $limit
+            "#.to_string(),
+            parameters: HashMap::from([
+                (
+                    "import_path",
+                    QueryParameter {
+                        name: "import_path",
+                        definition: QueryParameterDefinition::String(None),
+                    },
+                ),
+                (
+                    "import_name",
+                    QueryParameter {
+                        name: "import_name",
+                        definition: QueryParameterDefinition::String(None),
+                    },
+                ),
+                (
+                    "calls_type_id",
+                    QueryParameter {
+                        name: "calls_type_id",
+                        definition: QueryParameterDefinition::Int(None),
+                    },
+                ),
+                (
+                    "ambiguous_calls_type_id",
+                    QueryParameter {
+                        name: "ambiguous_calls_type_id",
+                        definition: QueryParameterDefinition::Int(None),
+                    },
+                ),
+                (
+                    "limit",
+                    QueryParameter {
+                        name: "limit",
+                        definition: QueryParameterDefinition::Int(Some(200)),
+                    },
+                ),
+            ]),
+            result: HashMap::from([
+                ("ref_file", STRING_MAPPER),
+                ("ref_start_line", INT_MAPPER),
+                ("ref_end_line", INT_MAPPER),
+                ("ref_fqn", STRING_MAPPER),
+            ]),
+        }
+    }
     pub fn get_definition_relations_query() -> Query {
         Query {
             query: r#"
