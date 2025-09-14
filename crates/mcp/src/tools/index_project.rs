@@ -24,7 +24,7 @@ Behavior:
 
 Requirements:
 - Specify the absolute filesystem path to the project root directory.
-- The project must be indexed in the Knowledge Graph. You can use the list_projects tool to get the list of indexed projects.
+- The project must be indexed in the Knowledge Graph.
 
 When to use:
 - After substantial file modifications, additions, or deletions.
