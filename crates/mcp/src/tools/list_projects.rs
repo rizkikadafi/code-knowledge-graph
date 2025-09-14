@@ -8,7 +8,7 @@ use crate::tools::types::KnowledgeGraphTool;
 use crate::tools::xml::XmlBuilder;
 
 pub const LIST_PROJECTS_TOOL_NAME: &str = "list_projects";
-pub const LIST_PROJECTS_TOOL_DESCRIPTION: &str = r#"Get a list of all projects in the knowledge graph.
+pub const LIST_PROJECTS_TOOL_DESCRIPTION: &str = r#"Get a list of all projects indexed in the knowledge graph.
 
 Useful for:
 - You don't know the absolute filesystem path to the current project root directory.
