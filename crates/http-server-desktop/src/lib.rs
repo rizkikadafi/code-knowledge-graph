@@ -11,13 +11,13 @@ use crate::{
     contract::EndpointContract,
     endpoints::{
         events::{EventsEndpoint, events_handler},
-        health::health_handler,
         graph::{
             graph_initial::{GraphInitialEndpoint, graph_initial_handler},
             graph_neighbors::{GraphNeighborsEndpoint, graph_neighbors_handler},
             graph_search::{GraphSearchEndpoint, graph_search_handler},
             graph_stats::{GraphStatsEndpoint, graph_stats_handler},
         },
+        health::health_handler,
         info::{InfoEndpoint, info_handler},
         workspace_delete::{WorkspaceDeleteEndpoint, delete_handler},
         workspace_index::{WorkspaceIndexEndpoint, index_handler},
