@@ -51,14 +51,14 @@ impl AvailableToolsService {
             )),
         );
 
-        tools.insert(
-            INDEX_PROJECT_TOOL_NAME.to_string(),
-            Box::new(IndexProjectTool::new(
-                database.clone(),
-                workspace_manager.clone(),
-                event_bus.clone(),
-            )),
-        );
+        // tools.insert(
+        //     INDEX_PROJECT_TOOL_NAME.to_string(),
+        //     Box::new(IndexProjectTool::new(
+        //         database.clone(),
+        //         workspace_manager.clone(),
+        //         event_bus.clone(),
+        //     )),
+        // );
 
         tools.insert(
             GET_REFERENCES_TOOL_NAME.to_string(),
