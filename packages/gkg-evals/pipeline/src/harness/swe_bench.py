@@ -1,6 +1,7 @@
 import os
 import sys
 import json
+import uuid
 import subprocess
 from pathlib import Path
 from dataclasses import dataclass, field
@@ -91,7 +92,8 @@ class SweBenchConfig:
     force_rebuild: bool = False
     report_dir: str = field(default_factory=lambda: None)
 
-    def to_subprocess_args(self):
+    def to_subprocess_args(self, rand_run_id: bool = True):
+        run_id = self.run_id if not rand_run_id else str(uuid.uuid4())
         return [
             "--dataset_name", self.dataset_name,
             "--predictions_path", self.predictions_path,
@@ -99,9 +101,23 @@ class SweBenchConfig:
             "--namespace", self.namespace,
             "--force_rebuild", str(self.force_rebuild),
             "--max_workers", str(self.max_workers),
-            "--run_id", self.run_id,
+            "--run_id", run_id,
             "--report_dir", self.report_dir,
         ]
+
+def prepare_swebench_images(swebench_config: SweBenchConfig, toml_config: TomlConfig):
+    cwd = toml_config.pipeline.session_paths.swe_bench_harness_location_dir.absolute().resolve().__str__()
+    # TODO:Latest tag is the default tag, but might eventually be problematic for reproducibility reasons
+    args = [
+        "--dataset_name", swebench_config.dataset_name,
+        "--split", swebench_config.split,
+        "--max_workers", str(swebench_config.max_workers),
+        "--tag", "latest",
+    ]
+    command = [sys.executable, "-m", "swebench.harness.prepare_images", *args]
+    print(f"Running swebench prepare images command: {' '.join(command)}")
+    print(f"This will take a while... but you should only need to do this once per dataset + split")
+    subprocess.run(command, cwd=cwd)
 
 def clone_swebench_repository(toml_config: TomlConfig):
     cwd = toml_config.pipeline.session_paths.swe_bench_harness_location_dir.absolute().resolve().__str__()

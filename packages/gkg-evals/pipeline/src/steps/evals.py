@@ -1,7 +1,7 @@
 import json
 
 from src.steps.download import remove_worktrees
-from src.harness.swe_bench import SweBenchFixtureMetadata, SweBenchConfig, run_swebench
+from src.harness.swe_bench import SweBenchFixtureMetadata, SweBenchConfig, run_swebench, prepare_swebench_images
 from src.harness.multi_swe_bench import MultiSweBenchFixtureMetadata, MultiSweBenchConfig, run_multiswebench
 from src.utils import TomlConfig
 
@@ -64,6 +64,7 @@ def run_evals_swebench(toml_config: TomlConfig):
             predictions_path=predictions_path,
             report_dir=report_dir,
         )
+        prepare_swebench_images(swebench_config, toml_config)
         run_swebench(swebench_config, toml_config)
     except Exception as e:
         import traceback
