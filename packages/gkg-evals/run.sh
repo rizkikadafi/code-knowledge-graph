@@ -217,7 +217,6 @@ run_full_pipeline() {
     run_pipeline_step "$local_mode" "$config_abs_path" "index" ""
     start_gkg_server
     run_pipeline_step "$local_mode" "$config_abs_path" "agent" ""
-    stop_gkg_server
     run_pipeline_step "$local_mode" "$config_abs_path" "evals" "../harness/SWE-bench"
     run_pipeline_step "$local_mode" "$config_abs_path" "report" ""
 }
@@ -263,7 +262,6 @@ run_local() {
         agent)
             start_gkg_server
             run_pipeline_step "$local_mode" "$config_abs_path" $phase
-            stop_gkg_server
             ;;
         all)
             run_full_pipeline "$local_mode" "$config_abs_path"

@@ -12,7 +12,7 @@ from src.opencode.models import SessionData, MessageOrPart
 from src.opencode.models import parse_message_or_part
 from src.utils import TomlConfig, TomlOpencodeConfig
 
-from src.opencode.constants import OPENCODE_MAX_TIME, OPENCODE_TIME_ELAPSED_DEBOUNCE, OPENCODE_MUTATING_TOOLS, OPENCODE_ALL_DEFAULT_TOOLS, OPENCODE_VERSION
+from src.opencode.constants import OPENCODE_TIME_ELAPSED_DEBOUNCE, OPENCODE_MUTATING_TOOLS, OPENCODE_ALL_DEFAULT_TOOLS, OPENCODE_VERSION
 from src.constants import OPENCODE_LOGS_PATH, OPENCODE_MESSAGES_PATH, OPENCODE_MESSAGE_PARTS_PATH
 
 # MultiSweBench
@@ -190,7 +190,7 @@ class Opencode:
                     continue
                 if self.logs_stdout:
                     print(line, end='')  # Print to stdout in real-time
-                if time_elapsed > OPENCODE_MAX_TIME:
+                if time_elapsed > self.toml_config.pipeline.fixture_timeout:
                     process.kill()
                     print(f"OpenCode killed after {time_elapsed} seconds, due to timeout")
                     killed_by_timeout = True
