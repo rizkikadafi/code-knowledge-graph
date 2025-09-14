@@ -137,12 +137,15 @@ def get_session_statistics(session_data: OpencodeRunSessionData) -> Dict[str, An
     }
 
 def generate_report(toml_config: TomlConfig):
-    with open(SESSION_DATA_PATH, "r") as f:
+    with open(toml_config.pipeline.session_paths.session_data_path, "r") as f:
         session_data = [dict(orjson.loads(line)) for line in f.readlines()]
     session_data = [OpencodeRunSessionData.from_dict(session) for session in session_data]
     for session in session_data:
+        print(f"--------------------------------")
+        print(f"Generating report for {session.fixture.instance_id}")
         report = get_session_statistics(session)
         print(json.dumps(report, indent=4))
+        print(f"--------------------------------")
 
     # with open(SWEBENCH_REPORT_DIR / "report.json", "r") as f:
     #     json.dump(metrics, f, indent=4)
