@@ -7,7 +7,7 @@ from src.harness.swe_bench import clone_swebench_repository
 
 from src.steps.noop import noop
 from src.steps.download import download
-from src.steps.gkg import index_worktrees
+from src.steps.gkg import index_worktrees, stop_gkg_server
 from src.steps.agent import run_agent
 from src.steps.evals import run_evals_swebench
 from src.steps.report import generate_report
@@ -63,6 +63,9 @@ class GkgEvalsPipeline:
         self.config.pipeline.session_dir = self.session_dir
         self.create_session_paths()
         clone_swebench_repository(self.config)
+
+        # Stop old versions of the gkg server
+        stop_gkg_server(self.config.pipeline.gkg_path)
 
     def create_pipeline_session_dir(self):
         """Create a session directory for the pipeline"""

@@ -6,7 +6,7 @@ from src.utils import TomlConfig, batch_list
 from src.opencode.opencode import Opencode, OpencodeRunSessionData
 from src.harness.swe_bench import SweBenchFixtureMetadata
 from src.steps.download import create_worktree
-from src.steps.gkg import start_gkg_server, stop_gkg_server
+from src.steps.gkg import start_gkg_server, stop_gkg_server, gkg_server_healthy
 
 # MULTISWEBENCH
 # from src.harness.multiswebench import MultiSweBenchFixtureMetadata, MultiSweBenchPatch
@@ -50,7 +50,11 @@ def run_agent(toml_config: TomlConfig):
         batches = batch_list(fixtures, toml_config.pipeline.batch_size)
         current_batch = 0
         for batch in batches:
-            gkg_process = start_gkg_server(toml_config)
+            gkg_port = start_gkg_server(toml_config.pipeline.gkg_path)
+            if not gkg_server_healthy(gkg_port):
+                raise RuntimeError("GKG server failed to start")
+            else:
+                print(f"GKG server started on port {gkg_port} for batch {current_batch+1}")
             with ThreadPoolExecutor(max_workers=toml_config.pipeline.batch_size) as executor:
                 future_to_fixture = {
                     executor.submit(process_fixture, opencode, f): f
@@ -64,12 +68,11 @@ def run_agent(toml_config: TomlConfig):
                         session_data.append(_session_data)
                     else:
                         print(f"Skipping fixture {fixture.org}/{fixture.repo}#{fixture.base_commit} due to error: {error}")
-            
-            print(f"Completed batch {current_batch + 1}")
+            print(f"Completed batch {current_batch+1}")
             if toml_config.pipeline.break_after_first_batch:
                 break
             current_batch += 1
-            stop_gkg_server(gkg_process)
+            stop_gkg_server(toml_config.pipeline.gkg_path)
         
         print(f"Successfully processed {len(session_data)} out of {len(fixtures)} fixtures")
 

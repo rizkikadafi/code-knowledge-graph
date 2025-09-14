@@ -10,56 +10,33 @@ from src.utils import TomlConfig
 
 LOCAL = os.getenv("LOCAL") == "1"
 
-def start_gkg_server(toml_config: TomlConfig) -> subprocess.Popen:
-    gkg_path = toml_config.pipeline.gkg_path
-    print(f"Starting new GKG server")
-    args = [gkg_path, "server", "start"]
-    gkg_process = subprocess.Popen(args, 
-        stdout=subprocess.PIPE, 
-        stderr=subprocess.PIPE,
-        text=True
-    )
-    print(f"GKG server started with PID: {gkg_process.pid}")
-    
-    # Wait for server to be fully ready
-    print("Waiting for server to start...")
-    time.sleep(3)
-    
-    # Verify server is running and wait for it to be ready
-    max_attempts = 10
-    attempt = 1
-    while attempt <= max_attempts:
-        print(f"Checking if GKG server is ready... (attempt {attempt}/{max_attempts})")
-        # Check if process is still running
-        if gkg_process.poll() is not None:
-            print("Error: gkg server process exited unexpectedly")
-            stdout, stderr = gkg_process.communicate()
-            print(f"stdout: {stdout}")
-            print(f"stderr: {stderr}")
-            raise RuntimeError("GKG server failed to start")
-        
-        # Try to connect to the server to ensure it's ready
+def start_gkg_server(gkg_path: str) -> int:
+    print(f"Starting GKG server")
+    gkg_output = subprocess.run([gkg_path, "server", "start", "--detached"], capture_output=True)
+    parsed_output = json.loads(gkg_output.stdout.decode("utf-8"))
+    return parsed_output["port"]
+
+def gkg_server_healthy(gkg_port: int, attempts: int = 10) -> bool:
+    url = f"http://localhost:{gkg_port}/health"
+    print(f"Checking if GKG server is healthy at {url}")
+    for i in range(attempts):
         try:
-            response = requests.get("http://localhost:27495/health", timeout=2)
+            response = requests.get(url, timeout=2)
             if response.status_code == 200:
-                print(f"✓ gkg server is ready and responding (PID: {gkg_process.pid})")
-                return gkg_process
-        except (requests.RequestException, requests.ConnectionError):
-            print(f"GKG Server process running but not ready yet... (attempt {attempt}/{max_attempts})")
-        
-        time.sleep(10)
-        attempt += 1
-    
-    # If we get here, server failed to become ready
-    print(f"Error: gkg server failed to become ready after {max_attempts} attempts")
-    gkg_process.terminate()
-    raise RuntimeError("GKG server failed to become ready")
+                return True
+            time.sleep(3)
+        except requests.RequestException:
+            # import traceback
+            # traceback.print_exc()
+            time.sleep(3)
+            continue
+    return False
 
-
-def stop_gkg_server(gkg_process: subprocess.Popen):
-    gkg_pid = gkg_process.pid    
-    print(f"Stopping GKG server with PID: {gkg_pid}")
-    gkg_process.kill()
+def stop_gkg_server(gkg_path: str):
+    gkg_output = subprocess.run([gkg_path, "server", "stop"], capture_output=True)
+    print(gkg_output.stderr.decode("utf-8"))
+    print(gkg_output.stdout.decode("utf-8"))
+    time.sleep(3)
 
 def gkg_clean(gkg_path: str):
     print(f"Cleaning GKG")
