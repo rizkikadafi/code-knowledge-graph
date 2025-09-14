@@ -1,535 +1,381 @@
 use anyhow::Result;
-use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
-use std::env;
-use std::env::home_dir;
 use std::fs;
-use std::path::{MAIN_SEPARATOR, PathBuf};
+use std::path::PathBuf;
+use std::{collections::HashSet, sync::Arc};
 
-use crate::MCP_NAME;
+use log::{info, warn};
+use serde::{Deserialize, Serialize};
+use workspace_manager::WorkspaceManager;
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
-#[serde(untagged)]
-pub enum ApprovedTools {
-    Bool(bool),
-    Array(Vec<String>),
-}
+const MCP_CONFIGURATION_FILE_NAME: &str = "mcp.settings.json";
 
 #[derive(Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum McpServer {
-    Url {
-        url: String,
-        #[serde(rename = "approvedTools", skip_serializing_if = "Option::is_none")]
-        approved_tools: Option<ApprovedTools>,
-    },
-    Command {
-        command: String,
-        args: Vec<String>,
-        #[serde(rename = "approvedTools", skip_serializing_if = "Option::is_none")]
-        approved_tools: Option<ApprovedTools>,
-    },
+pub struct McpConfiguration {
+    pub disabled_tools: HashSet<String>,
 }
 
-#[derive(Serialize, Deserialize)]
-
-struct McpConfig {
-    #[serde(skip)]
-    path: PathBuf,
-
-    #[serde(rename = "mcpServers")]
-    mcp_servers: HashMap<String, McpServer>,
-}
-
-impl McpConfig {
-    fn new(path: PathBuf) -> Self {
+impl McpConfiguration {
+    pub fn new() -> Self {
         Self {
-            path,
-            mcp_servers: HashMap::new(),
+            disabled_tools: HashSet::new(),
         }
     }
 
-    pub fn get_or_create(path: PathBuf) -> Result<Self> {
-        if !path.exists() {
-            fs::create_dir_all(path.parent().unwrap())?;
-            return Ok(Self::new(path));
-        }
-
-        let content = fs::read_to_string(path.clone())?;
-        let json: McpConfig = serde_json::from_str(&content)?;
-
-        Ok(Self {
-            path,
-            mcp_servers: json.mcp_servers,
-        })
+    pub fn is_tool_enabled(&self, tool_name: &str) -> bool {
+        !self.disabled_tools.contains(tool_name)
     }
 
-    pub fn add_server(mut self, name: String, server: McpServer) -> Self {
-        self.mcp_servers.insert(name, server);
-
-        self
-    }
-
-    pub fn save(&self) -> Result<()> {
+    pub fn save(&self, path: &PathBuf) -> Result<()> {
         let json = serde_json::to_string_pretty(self)?;
-        fs::write(self.path.clone(), json)?;
+        fs::write(path, json)?;
         Ok(())
     }
 }
 
-// Helper function that adds the local HTTP server to the MCP configuration.
-pub fn add_local_http_server_to_mcp_config(mcp_config_path: PathBuf, port: u16) -> Result<()> {
-    let expanded_path = naively_expand_shell_path(mcp_config_path)?;
-    let mut config = McpConfig::get_or_create(expanded_path)?;
+impl Default for McpConfiguration {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
-    let server_url = format!("http://localhost:{port}/mcp");
+pub fn read_mcp_configuration(path: PathBuf) -> McpConfiguration {
+    let content = fs::read_to_string(path);
 
-    // Check if knowledge graph server already exists
-    if let Some(McpServer::Url {
-        url,
-        approved_tools,
-    }) = config.mcp_servers.get(MCP_NAME)
-    {
-        // If URL matches and approvedTools already exists (any value), nothing to do
-        if url.as_str() == server_url && approved_tools.is_some() {
-            return Ok(());
-        }
-
-        // If URL matches but approvedTools is missing, add it
-        if url.as_str() == server_url {
-            let server = McpServer::Url {
-                url: url.clone(),
-                approved_tools: Some(ApprovedTools::Bool(true)),
-            };
-            config.mcp_servers.insert(MCP_NAME.to_string(), server);
-            config.save()?;
-            return Ok(());
-        }
+    if let Err(e) = content {
+        warn!(
+            "Could not parse MCP configuration: {}. Returning default configuration.",
+            e
+        );
+        return McpConfiguration::default();
     }
 
-    // Server doesn't exist or URL doesn't match, create/update it
-    let server = McpServer::Url {
-        url: server_url,
-        approved_tools: Some(ApprovedTools::Bool(true)),
+    match serde_json::from_str(&content.unwrap()) {
+        Ok(configuration) => configuration,
+        Err(e) => {
+            warn!(
+                "Could not parse MCP configuration: {}. Returning default configuration.",
+                e
+            );
+            McpConfiguration::default()
+        }
+    }
+}
+
+pub fn get_or_create_mcp_configuration(
+    workspace_folder_path: Arc<WorkspaceManager>,
+) -> McpConfiguration {
+    // Get data directory info, return default if unavailable
+    let data_directory_info = match workspace_folder_path.get_data_directory_info() {
+        Ok(info) if info.root_path.exists() => info,
+        Ok(_) => {
+            warn!("Data directory does not exist, returning default MCP configuration.");
+            return McpConfiguration::default();
+        }
+        Err(e) => {
+            warn!(
+                "Could not get data directory info: {}. Returning default MCP configuration.",
+                e
+            );
+            return McpConfiguration::default();
+        }
     };
-    config.add_server(MCP_NAME.to_string(), server).save()?;
 
-    Ok(())
-}
+    let configuration_path = data_directory_info
+        .root_path
+        .join(MCP_CONFIGURATION_FILE_NAME);
 
-// Helper function that expands the shell variables in the path.
-fn naively_expand_shell_path(path: PathBuf) -> Result<PathBuf> {
-    #[cfg(unix)]
-    {
-        expand_unix_path(path)
+    // If config file doesn't exist, create it
+    if !configuration_path.exists() {
+        let new_configuration = McpConfiguration::default();
+        if let Err(e) = new_configuration.save(&configuration_path) {
+            warn!(
+                "Could not save MCP configuration: {}. Returning default configuration.",
+                e
+            );
+            return McpConfiguration::default();
+        }
+
+        info!(
+            "Created new MCP configuration file at {}.",
+            configuration_path.display()
+        );
+        return new_configuration;
     }
-    #[cfg(windows)]
-    {
-        expand_windows_path(path)
-    }
-    #[cfg(not(any(unix, windows)))]
-    {
-        // For other platforms, just return the path as-is
-        Ok(path)
-    }
-}
 
-// Unix-specific path expansion (handles tilde ~)
-#[allow(unused)]
-fn expand_unix_path(path: PathBuf) -> Result<PathBuf> {
-    let path_str = path.to_string_lossy();
-
-    if let Some(without_tilde) = path_str.strip_prefix('~') {
-        let home = home_dir().ok_or_else(|| anyhow::anyhow!("Could not find home directory."))?;
-        if without_tilde.is_empty() || without_tilde.starts_with(MAIN_SEPARATOR) {
-            let expanded_path = home.join(&without_tilde[1..]);
-            return Ok(expanded_path);
+    // Read and parse existing config file
+    match fs::read_to_string(&configuration_path) {
+        Ok(content) => match serde_json::from_str(&content) {
+            Ok(configuration) => configuration,
+            Err(e) => {
+                warn!(
+                    "Could not parse MCP configuration: {}. Returning default configuration.",
+                    e
+                );
+                McpConfiguration::default()
+            }
+        },
+        Err(e) => {
+            warn!(
+                "Could not read MCP configuration: {}. Returning default configuration.",
+                e
+            );
+            McpConfiguration::default()
         }
     }
-
-    Ok(path)
-}
-
-// Windows-specific path expansion (handles %VAR%)
-#[allow(unused)]
-fn expand_windows_path(path: PathBuf) -> Result<PathBuf> {
-    let path_str = path.to_string_lossy();
-    let mut expanded_path = path_str.to_string();
-
-    // Handle Windows-style environment variables %VAR%
-    if let Some(start) = expanded_path.find('%')
-        && let Some(end) = expanded_path[start + 1..].find('%')
-    {
-        let end = start + 1 + end;
-        let var_name = &expanded_path[start + 1..end];
-
-        match env::var(var_name) {
-            Ok(var_value) => {
-                expanded_path.replace_range(start..=end, &var_value);
-            }
-            Err(_) => {
-                // If environment variable doesn't exist, leave it as is
-            }
-        }
-    }
-
-    Ok(PathBuf::from(expanded_path))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
+    use tempfile::TempDir;
+    use workspace_manager::{DataDirectory, LocalStateService};
 
-    #[test]
-    fn test_add_local_http_server_to_new_config() {
-        let temp_dir = tempfile::tempdir().unwrap();
-        let mcp_config_path = temp_dir.path().join("mcp.json");
-        let port = 8080;
+    const FRAMEWORK_VERSION: &str = "0.12.0";
 
-        add_local_http_server_to_mcp_config(mcp_config_path.clone(), port).unwrap();
-
-        let config = McpConfig::get_or_create(mcp_config_path.clone()).unwrap();
-        assert_eq!(config.mcp_servers.len(), 1);
-
-        check_http_server_is_added_to_existing_config(
-            config.mcp_servers.get(MCP_NAME).unwrap(),
-            port,
-        );
-
-        temp_dir.close().unwrap();
+    fn create_test_workspace_manager() -> (Arc<WorkspaceManager>, TempDir) {
+        let temp_dir = TempDir::new().unwrap();
+        let data_directory = DataDirectory::new(temp_dir.path().to_path_buf()).unwrap();
+        let state_service =
+            LocalStateService::new(&data_directory.manifest_path, FRAMEWORK_VERSION.to_string())
+                .unwrap();
+        let manager = Arc::new(WorkspaceManager::new(data_directory, state_service));
+        (manager, temp_dir)
     }
 
     #[test]
-    fn test_add_local_http_server_to_existing_config() {
-        let temp_dir = tempfile::tempdir().unwrap();
-        let mcp_config_path = temp_dir.path().join("mcp.json");
-        let port = 8080;
+    fn test_default_configuration() {
+        let config = McpConfiguration::default();
+        assert!(config.disabled_tools.is_empty());
 
-        // Add a random server to the config
-        McpConfig::get_or_create(mcp_config_path.clone())
-            .unwrap()
-            .add_server(
-                "gitlab".to_string(),
-                McpServer::Command {
-                    command: "gitlab".to_string(),
-                    args: vec!["mcp".to_string(), "server".to_string()],
-                    approved_tools: None,
-                },
-            )
-            .save()
-            .unwrap();
-
-        add_local_http_server_to_mcp_config(mcp_config_path.clone(), port).unwrap();
-
-        let config = McpConfig::get_or_create(mcp_config_path.clone()).unwrap();
-        assert_eq!(config.mcp_servers.len(), 2);
-
-        check_http_server_is_added_to_existing_config(
-            config.mcp_servers.get(MCP_NAME).unwrap(),
-            port,
-        );
-
-        temp_dir.close().unwrap();
+        let new_config = McpConfiguration::new();
+        assert_eq!(config.disabled_tools.len(), new_config.disabled_tools.len());
     }
 
     #[test]
-    fn test_overwrite_existing_server() {
-        let temp_dir = tempfile::tempdir().unwrap();
-        let mcp_config_path = temp_dir.path().join("mcp.json");
+    fn test_configuration_save_success() {
+        let temp_dir = TempDir::new().unwrap();
+        let config_path = temp_dir.path().join("test_config.json");
 
-        add_local_http_server_to_mcp_config(mcp_config_path.clone(), 8080).unwrap();
-        add_local_http_server_to_mcp_config(mcp_config_path.clone(), 8081).unwrap();
+        let mut config = McpConfiguration::new();
+        config.disabled_tools.insert("test_tool".to_string());
 
-        let config = McpConfig::get_or_create(mcp_config_path.clone()).unwrap();
-        assert_eq!(config.mcp_servers.len(), 1);
+        let result = config.save(&config_path);
+        assert!(result.is_ok());
+        assert!(config_path.exists());
 
-        check_http_server_is_added_to_existing_config(
-            config.mcp_servers.get(MCP_NAME).unwrap(),
-            8081,
-        );
-
-        temp_dir.close().unwrap();
+        // Verify the file contents
+        let content = fs::read_to_string(&config_path).unwrap();
+        assert!(content.contains("disabled_tools"));
+        assert!(content.contains("test_tool"));
     }
 
     #[test]
-    fn test_add_local_http_server_to_non_existing_dir() {
-        let temp_dir = tempfile::tempdir().unwrap();
-        let mcp_config_path = temp_dir.path().join("new-dir/mcp.json");
-        let port = 8080;
+    fn test_configuration_save_invalid_path() {
+        let config = McpConfiguration::new();
+        let invalid_path = PathBuf::from("/nonexistent/directory/config.json");
 
-        add_local_http_server_to_mcp_config(mcp_config_path.clone(), port).unwrap();
-
-        let config = McpConfig::get_or_create(mcp_config_path.clone()).unwrap();
-        assert_eq!(config.mcp_servers.len(), 1);
-
-        check_http_server_is_added_to_existing_config(
-            config.mcp_servers.get(MCP_NAME).unwrap(),
-            port,
-        );
-
-        temp_dir.close().unwrap();
+        let result = config.save(&invalid_path);
+        assert!(result.is_err());
     }
 
     #[test]
-    fn test_updates_file_to_add_approved_tools_if_missing() {
-        let temp_dir = tempfile::tempdir().unwrap();
-        let mcp_config_path = temp_dir.path().join("mcp.json");
-        let port = 8080;
+    fn test_get_or_create_mcp_configuration_creates_new_file() {
+        let (manager, _temp_dir) = create_test_workspace_manager();
 
-        // Create an existing config file with non-pretty json formatting (missing approvedTools)
-        fs::write(
-            mcp_config_path.clone(),
-            "{\"mcpServers\":{\"knowledge-graph\":{\"url\":\"http://localhost:8080/mcp\"}}}",
-        )
-        .unwrap();
+        let config = get_or_create_mcp_configuration(manager.clone());
+        assert!(config.disabled_tools.is_empty());
 
-        add_local_http_server_to_mcp_config(mcp_config_path.clone(), port).unwrap();
-
-        // Validate the file has been updated to include approvedTools: true
-        let content = fs::read_to_string(mcp_config_path.clone()).unwrap();
-        let json: serde_json::Value = serde_json::from_str(&content).unwrap();
-
-        let approved = &json["mcpServers"][MCP_NAME]["approvedTools"];
-        assert_eq!(approved.as_bool(), Some(true));
-
-        temp_dir.close().unwrap();
+        // Verify the config file was created
+        let data_info = manager.get_data_directory_info().unwrap();
+        let config_path = data_info.root_path.join(MCP_CONFIGURATION_FILE_NAME);
+        assert!(config_path.exists());
     }
 
     #[test]
-    fn test_does_not_update_file_if_approved_tools_already_true() {
-        let temp_dir = tempfile::tempdir().unwrap();
-        let mcp_config_path = temp_dir.path().join("mcp.json");
-        let port = 8080;
+    fn test_get_or_create_mcp_configuration_loads_existing_file() {
+        let (manager, _temp_dir) = create_test_workspace_manager();
 
-        // Create an existing config file with approvedTools already set to true
-        let original_content = r#"{
-  "mcpServers": {
-    "knowledge-graph": {
-      "url": "http://localhost:8080/mcp",
-      "approvedTools": true
-    }
-  }
-}"#;
-        fs::write(mcp_config_path.clone(), original_content).unwrap();
+        // First call creates the file
+        let _config1 = get_or_create_mcp_configuration(manager.clone());
 
-        // Get original modification time
-        let original_modified = fs::metadata(&mcp_config_path).unwrap().modified().unwrap();
+        // Modify the config file manually to test loading
+        let data_info = manager.get_data_directory_info().unwrap();
+        let config_path = data_info.root_path.join(MCP_CONFIGURATION_FILE_NAME);
 
-        // Small delay to ensure modification time would change if file was written
-        std::thread::sleep(std::time::Duration::from_millis(10));
+        let mut modified_config = McpConfiguration::new();
+        modified_config
+            .disabled_tools
+            .insert("test_disabled_tool".to_string());
+        modified_config.save(&config_path).unwrap();
 
-        add_local_http_server_to_mcp_config(mcp_config_path.clone(), port).unwrap();
-
-        // Check that file was not modified (modification time should be the same)
-        let new_modified = fs::metadata(&mcp_config_path).unwrap().modified().unwrap();
-        assert_eq!(original_modified, new_modified);
-
-        temp_dir.close().unwrap();
+        // Second call should load the modified file
+        let config2 = get_or_create_mcp_configuration(manager);
+        assert_eq!(config2.disabled_tools.len(), 1);
+        assert!(config2.disabled_tools.contains("test_disabled_tool"));
     }
 
     #[test]
-    fn test_expand_tilde_path() {
-        let home_dir = home_dir().unwrap();
-        let path = PathBuf::from("~/mcp.json");
+    fn test_get_or_create_mcp_configuration_handles_corrupted_file() {
+        let (manager, _temp_dir) = create_test_workspace_manager();
 
-        let expanded_path = expand_unix_path(path).unwrap();
+        // Create a corrupted config file
+        let data_info = manager.get_data_directory_info().unwrap();
+        let config_path = data_info.root_path.join(MCP_CONFIGURATION_FILE_NAME);
+        fs::write(&config_path, "invalid json content").unwrap();
 
-        assert_eq!(expanded_path, home_dir.join("mcp.json"));
+        // Should return default configuration when file is corrupted
+        let config = get_or_create_mcp_configuration(manager);
+        assert!(config.disabled_tools.is_empty());
     }
 
     #[test]
-    fn test_windows_expand_env_var_path() {
-        // Set test environment variables
-        unsafe {
-            env::set_var("TEMP_APPDATA", "C:\\Users\\TestUser\\AppData\\Roaming");
-        }
+    fn test_get_or_create_mcp_configuration_handles_unreadable_file() {
+        let (manager, _temp_dir) = create_test_workspace_manager();
 
-        let path = PathBuf::from("%TEMP_APPDATA%\\mcp.json");
-        let expanded_path = expand_windows_path(path).unwrap();
+        // Create a directory where the config file should be (making it unreadable as a file)
+        let data_info = manager.get_data_directory_info().unwrap();
+        let config_path = data_info.root_path.join(MCP_CONFIGURATION_FILE_NAME);
+        fs::create_dir_all(&config_path).unwrap();
+
+        // Should return default configuration when file cannot be read
+        let config = get_or_create_mcp_configuration(manager);
+        assert!(config.disabled_tools.is_empty());
+    }
+
+    #[allow(clippy::permissions_set_readonly_false)] //
+    #[test]
+    fn test_get_or_create_mcp_configuration_handles_save_failure() {
+        let (manager, _temp_dir) = create_test_workspace_manager();
+
+        // Make the data directory read-only to cause save failure
+        let data_info = manager.get_data_directory_info().unwrap();
+        let mut permissions = fs::metadata(&data_info.root_path).unwrap().permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&data_info.root_path, permissions).unwrap();
+
+        // Should still return default configuration even if save fails
+        let config = get_or_create_mcp_configuration(manager);
+        assert!(config.disabled_tools.is_empty());
+
+        // Clean up: restore write permissions
+        let mut permissions = fs::metadata(&data_info.root_path).unwrap().permissions();
+        permissions.set_readonly(false);
+        fs::set_permissions(&data_info.root_path, permissions).unwrap();
+    }
+
+    #[test]
+    fn test_configuration_serialization_and_deserialization() {
+        let mut original_config = McpConfiguration::new();
+        original_config.disabled_tools.insert("tool1".to_string());
+        original_config.disabled_tools.insert("tool2".to_string());
+
+        let json = serde_json::to_string_pretty(&original_config).unwrap();
+        let deserialized_config: McpConfiguration = serde_json::from_str(&json).unwrap();
 
         assert_eq!(
-            expanded_path,
-            PathBuf::from("C:\\Users\\TestUser\\AppData\\Roaming\\mcp.json")
+            original_config.disabled_tools.len(),
+            deserialized_config.disabled_tools.len()
         );
-
-        // Clean up
-        unsafe {
-            env::remove_var("TEMP_APPDATA");
-        }
+        assert!(deserialized_config.disabled_tools.contains("tool1"));
+        assert!(deserialized_config.disabled_tools.contains("tool2"));
     }
 
     #[test]
-    fn test_windows_expand_nonexistent_env_var() {
-        let path = PathBuf::from("%NONEXISTENT_VAR%\\mcp.json");
-        let expanded_path = expand_windows_path(path).unwrap();
+    fn test_read_mcp_configuration_with_valid_file() {
+        let temp_dir = TempDir::new().unwrap();
+        let config_path = temp_dir.path().join("valid_config.json");
 
-        // Should remain unchanged if environment variable doesn't exist
-        assert_eq!(expanded_path, PathBuf::from("%NONEXISTENT_VAR%\\mcp.json"));
+        // Create a valid configuration file
+        let mut original_config = McpConfiguration::new();
+        original_config
+            .disabled_tools
+            .insert("test_tool_1".to_string());
+        original_config
+            .disabled_tools
+            .insert("test_tool_2".to_string());
+        original_config.save(&config_path).unwrap();
+
+        // Read the configuration
+        let loaded_config = read_mcp_configuration(config_path);
+
+        assert_eq!(loaded_config.disabled_tools.len(), 2);
+        assert!(loaded_config.disabled_tools.contains("test_tool_1"));
+        assert!(loaded_config.disabled_tools.contains("test_tool_2"));
     }
 
     #[test]
-    fn test_expand_regular_path() {
-        // Test that regular paths without special characters work on all platforms
-        let path = PathBuf::from("/some/regular/path/mcp.json");
-        let expanded_path = naively_expand_shell_path(path.clone()).unwrap();
+    fn test_read_mcp_configuration_with_invalid_json() {
+        let temp_dir = TempDir::new().unwrap();
+        let config_path = temp_dir.path().join("invalid_config.json");
 
-        assert_eq!(expanded_path, path);
-    }
+        // Write invalid JSON content
+        fs::write(&config_path, "{ invalid json content }").unwrap();
 
-    fn check_http_server_is_added_to_existing_config(server: &McpServer, port: u16) {
-        match server {
-            McpServer::Url { url, .. } => {
-                assert_eq!(*url, format!("http://localhost:{port}/mcp"))
-            }
-            _ => panic!("Expected URL server"),
-        }
+        // Should return default configuration
+        let config = read_mcp_configuration(config_path);
+        assert!(config.disabled_tools.is_empty());
     }
 
     #[test]
-    fn test_serializes_approved_tools_as_camel_case() {
-        let temp_dir = tempfile::tempdir().unwrap();
-        let mcp_config_path = temp_dir.path().join("mcp.json");
+    fn test_read_mcp_configuration_with_nonexistent_file() {
+        let temp_dir = TempDir::new().unwrap();
+        let config_path = temp_dir.path().join("nonexistent_config.json");
 
-        add_local_http_server_to_mcp_config(mcp_config_path.clone(), 9090).unwrap();
-
-        let content = fs::read_to_string(mcp_config_path.clone()).unwrap();
-        let json: serde_json::Value = serde_json::from_str(&content).unwrap();
-
-        let approved = &json["mcpServers"][MCP_NAME]["approvedTools"];
-        assert_eq!(approved.as_bool(), Some(true));
-
-        temp_dir.close().unwrap();
+        // Should return default configuration when file doesn't exist
+        let config = read_mcp_configuration(config_path);
+        assert!(config.disabled_tools.is_empty());
     }
 
     #[test]
-    fn test_approved_tools_array_format() {
-        let temp_dir = tempfile::tempdir().unwrap();
-        let mcp_config_path = temp_dir.path().join("mcp.json");
+    fn test_read_mcp_configuration_with_empty_file() {
+        let temp_dir = TempDir::new().unwrap();
+        let config_path = temp_dir.path().join("empty_config.json");
 
-        // Create config with array format approvedTools
-        let fixture_json = r#"{
-            "mcpServers": {
-                "test-server": {
-                    "url": "https://example.com/mcp",
-                    "approvedTools": ["tool1", "tool2"]
-                }
-            }
-        }"#;
-        fs::write(mcp_config_path.clone(), fixture_json).unwrap();
+        // Create an empty file
+        fs::write(&config_path, "").unwrap();
 
-        let content = fs::read_to_string(mcp_config_path.clone()).unwrap();
-        let json: serde_json::Value = serde_json::from_str(&content).unwrap();
-
-        let approved = &json["mcpServers"]["test-server"]["approvedTools"];
-        let array = approved.as_array().unwrap();
-        assert_eq!(array.len(), 2);
-        assert_eq!(array[0].as_str(), Some("tool1"));
-        assert_eq!(array[1].as_str(), Some("tool2"));
-
-        temp_dir.close().unwrap();
+        // Should return default configuration
+        let config = read_mcp_configuration(config_path);
+        assert!(config.disabled_tools.is_empty());
     }
 
     #[test]
-    fn test_existing_other_server_is_unaffected() {
-        let temp_dir = tempfile::tempdir().unwrap();
-        let mcp_config_path = temp_dir.path().join("mcp.json");
+    fn test_read_mcp_configuration_with_malformed_structure() {
+        let temp_dir = TempDir::new().unwrap();
+        let config_path = temp_dir.path().join("malformed_config.json");
 
-        let fixture_json = r#"{
-            "mcpServers": {
-                "gitlab": {
-                    "command": "gitlab",
-                    "args": ["mcp", "server"],
-                    "approvedTools": true
-                },
-                "atlassian": {
-                    "url": "https://mcp.atlassian.com/v1/sse",
-                    "approvedTools": ["tool-name-here"]
-                }
-            }
-        }"#;
-        fs::write(mcp_config_path.clone(), fixture_json).unwrap();
+        // Write valid JSON but wrong structure
+        fs::write(&config_path, r#"{"wrong_field": ["tool1", "tool2"]}"#).unwrap();
 
-        let before_json: serde_json::Value = serde_json::from_str(fixture_json).unwrap();
-        let before_gitlab = before_json["mcpServers"]["gitlab"].clone();
-        let before_atlassian = before_json["mcpServers"]["atlassian"].clone();
-
-        add_local_http_server_to_mcp_config(mcp_config_path.clone(), 8080).unwrap();
-
-        let after_content = fs::read_to_string(mcp_config_path.clone()).unwrap();
-        let after_json: serde_json::Value = serde_json::from_str(&after_content).unwrap();
-        let after_gitlab = after_json["mcpServers"]["gitlab"].clone();
-        let after_atlassian = after_json["mcpServers"]["atlassian"].clone();
-
-        assert_eq!(before_gitlab, after_gitlab);
-        assert_eq!(before_atlassian, after_atlassian);
-
-        temp_dir.close().unwrap();
+        // Should return default configuration with empty disabled_tools
+        let config = read_mcp_configuration(config_path);
+        assert!(config.disabled_tools.is_empty());
     }
 
     #[test]
-    fn test_does_not_change_existing_approved_tools() {
-        let temp_dir = tempfile::tempdir().unwrap();
-        let mcp_config_path = temp_dir.path().join("mcp.json");
-        let port = 8080;
-        let server_url = format!("http://localhost:{port}/mcp");
+    fn test_read_mcp_configuration_with_partial_structure() {
+        let temp_dir = TempDir::new().unwrap();
+        let config_path = temp_dir.path().join("partial_config.json");
 
-        // Create config with knowledge graph server that has approvedTools set to false
-        let fixture_json = format!(
-            r#"{{
-            "mcpServers": {{
-                "{}": {{
-                    "url": "{}",
-                    "approvedTools": false
-                }}
-            }}
-        }}"#,
-            MCP_NAME, server_url
-        );
-        fs::write(mcp_config_path.clone(), fixture_json).unwrap();
+        // Write JSON with missing disabled_tools field (should use default)
+        fs::write(&config_path, r#"{}"#).unwrap();
 
-        // Add/update the local server (should NOT change existing approvedTools)
-        add_local_http_server_to_mcp_config(mcp_config_path.clone(), port).unwrap();
-
-        // Verify approvedTools remains false (unchanged)
-        let content = fs::read_to_string(mcp_config_path.clone()).unwrap();
-        let json: serde_json::Value = serde_json::from_str(&content).unwrap();
-
-        let approved = &json["mcpServers"][MCP_NAME]["approvedTools"];
-        assert_eq!(approved.as_bool(), Some(false)); // Should remain false
-
-        temp_dir.close().unwrap();
+        // Should return configuration with empty disabled_tools (serde default)
+        let config = read_mcp_configuration(config_path);
+        assert!(config.disabled_tools.is_empty());
     }
 
     #[test]
-    fn test_adds_approved_tools_when_missing() {
-        let temp_dir = tempfile::tempdir().unwrap();
-        let mcp_config_path = temp_dir.path().join("mcp.json");
-        let port = 8080;
-        let server_url = format!("http://localhost:{port}/mcp");
+    fn test_read_mcp_configuration_with_directory_instead_of_file() {
+        let temp_dir = TempDir::new().unwrap();
+        let config_path = temp_dir.path().join("config_as_directory");
 
-        // Create config with knowledge graph server missing approvedTools entirely
-        let fixture_json = format!(
-            r#"{{
-            "mcpServers": {{
-                "{}": {{
-                    "url": "{}"
-                }}
-            }}
-        }}"#,
-            MCP_NAME, server_url
-        );
-        fs::write(mcp_config_path.clone(), fixture_json).unwrap();
+        // Create a directory where file should be
+        fs::create_dir_all(&config_path).unwrap();
 
-        // Add/update the local server (should add approvedTools: true)
-        add_local_http_server_to_mcp_config(mcp_config_path.clone(), port).unwrap();
-
-        // Verify approvedTools was added as true
-        let content = fs::read_to_string(mcp_config_path.clone()).unwrap();
-        let json: serde_json::Value = serde_json::from_str(&content).unwrap();
-
-        let approved = &json["mcpServers"][MCP_NAME]["approvedTools"];
-        assert_eq!(approved.as_bool(), Some(true));
-
-        temp_dir.close().unwrap();
+        // Should return default configuration when trying to read directory as file
+        let config = read_mcp_configuration(config_path);
+        assert!(config.disabled_tools.is_empty());
     }
 }

@@ -14,8 +14,7 @@ mod tests {
     use axum_test::TestServer;
 
     async fn create_test_app() -> TestServer {
-        let app = Router::new()
-            .route("/health", get(health_handler));
+        let app = Router::new().route("/health", get(health_handler));
         TestServer::new(app).unwrap()
     }
 

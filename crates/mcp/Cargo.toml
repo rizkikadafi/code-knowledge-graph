@@ -19,6 +19,8 @@ tokio = { workspace = true }
 futures = { workspace = true }
 log = { workspace = true }
 quick-xml = { workspace = true }
+regex = { workspace = true }
+ignore = { workspace = true }
 
 [dev-dependencies]
 indexer = { path = "../indexer", features = ["test-utils"] }
