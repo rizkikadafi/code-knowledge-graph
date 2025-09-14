@@ -213,12 +213,12 @@ run_full_pipeline() {
     local config_abs_path="$2"
 
     echo "Running full pipeline with config: $config_abs_path"
-    run_pipeline_step "$local_mode" "$config_abs_path" "download" ""
-    run_pipeline_step "$local_mode" "$config_abs_path" "index" ""
+    run_pipeline_step "$local_mode" "$config_abs_path" "download" "."
+    run_pipeline_step "$local_mode" "$config_abs_path" "index" "."
     start_gkg_server
-    run_pipeline_step "$local_mode" "$config_abs_path" "agent" ""
+    run_pipeline_step "$local_mode" "$config_abs_path" "agent" "."
     run_pipeline_step "$local_mode" "$config_abs_path" "evals" "../harness/SWE-bench"
-    run_pipeline_step "$local_mode" "$config_abs_path" "report" ""
+    run_pipeline_step "$local_mode" "$config_abs_path" "report" "."
 }
 
 
@@ -257,11 +257,11 @@ run_local() {
     # Handle different phases
     case "$phase" in
         noop|download|index|evals|report)
-            run_pipeline_step "$local_mode" "$config_abs_path" $phase
+            run_pipeline_step "$local_mode" "$config_abs_path" $phase "."
             ;;
         agent)
             start_gkg_server
-            run_pipeline_step "$local_mode" "$config_abs_path" $phase
+            run_pipeline_step "$local_mode" "$config_abs_path" $phase "."
             ;;
         all)
             run_full_pipeline "$local_mode" "$config_abs_path"
@@ -282,7 +282,7 @@ start_gkg_server() {
     
     # Start server in background and capture PID
     echo "Starting gkg server on port 27495..."
-    cargo run --bin gkg server start &
+    cargo run --release --bin gkg server start &
     GKG_PID=$!
 
     # Wait for server to be fully ready
@@ -299,14 +299,14 @@ start_gkg_server() {
                 echo "✓ gkg server is ready and responding (PID: $GKG_PID)"
                 break
             else
-                echo "Server process running but not ready yet... (attempt $attempt/$max_attempts)"
+                echo "GKG Server process running but not ready yet... (attempt $attempt/$max_attempts)"
             fi
         else
-            echo "Error: gkg server process not running"
+            echo "Error: gkg server process not running (it might be compiling)"
             exit 1
         fi
         
-        sleep 2
+        sleep 10
         attempt=$((attempt + 1))
     done
     

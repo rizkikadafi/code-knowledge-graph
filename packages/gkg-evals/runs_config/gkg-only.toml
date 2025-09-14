@@ -99,7 +99,7 @@ max_tokens = 8192
 
 [opencode.mcp]
 enabled = true
-tools = ["knowledge-graph*"]
+tools = ["knowledge-graph*"] # turns out we can't selectively disable tools for MCP as of opencode v0.7.9
 url = "http://localhost:27495/mcp"
 server_name = "knowledge-graph"
 
