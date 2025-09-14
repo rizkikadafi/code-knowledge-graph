@@ -24,6 +24,7 @@ def opencode_config_to_json(config: TomlOpencodeConfig):
     tool_dict = {tool: True for tool in set(config.tools)} | mcp_tools
     disabled_tools = OPENCODE_ALL_DEFAULT_TOOLS - set(config.tools)
     tool_dict = tool_dict | {tool: False for tool in disabled_tools}
+    tool_dict = tool_dict | {"task": False} # Task tool is a distraction in evals
     permission_dict = {tool: "allow" for tool in set(config.tools) if tool in OPENCODE_MUTATING_TOOLS and tool not in disabled_tools}
     permission_dict = permission_dict | {tool: "deny" for tool in disabled_tools if tool in OPENCODE_MUTATING_TOOLS}
     return json.dumps(
@@ -37,7 +38,7 @@ def opencode_config_to_json(config: TomlOpencodeConfig):
                     "prompt": config.agent_prompt,
                     "tools": tool_dict,
                     "max_tokens": config.max_tokens,
-                }
+                },
             },
             "permission": permission_dict,
             "mcp": config.mcp.to_dict(config.mcp.server_name),

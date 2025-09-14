@@ -2,11 +2,11 @@
 # Pipeline execution settings
 skip_download = false  # Skips only if repos directory already exists
 skip_gkg_index = false  # Skip GKG indexing step (TODO: add verification against gkg)
-batch_size = 15 # Batch size for processing fixtures
-break_after_first_batch = false # Useful for debugging the agent portion of the pipeline
+batch_size = 5 # Batch size for processing fixtures
+break_after_first_batch = true # Useful for debugging the agent portion of the pipeline
 fixture_timeout = 300 # Timeout for processing a fixture in seconds (5 minutes)
 gkg_path = "../../../target/release/gkg"
-opencode_logs_stdout = false # Set to true if you are running with a batch size of 1
+opencode_logs_stdout = true # Set to true if you are running with a batch size of 1
 session_name = "pipeline_run_gkg_only" # This is used to identify multiple runs with different configs
 
 [opencode]
@@ -33,19 +33,7 @@ user_prompt = """
     </problem_statement>
     You got this!!
 """
-agent_description = """
-    <agent_description>
-    Use this agent when the user provides a problem statement derived from a GitHub issue that requires code implementation or bug fixes in Python codebases. Launch this agent proactively to analyze the problem statement and implement a solution that will pass unit tests.
-    <examples>
-    <example>
-    <context>The user provides a problem statement about a bug or feature request.</context>
-    <user_input>Problem statement: The library's parsing function fails when encountering nested structures, causing test failures in test_nested_parsing.py</user_input>
-    <assistant_response>I'm going to resolve this issue and ensure all tests pass by using the build agent to only make edits to the source code, and will avoid the unit test code.</assistant_response>
-    <commentary>Since the user is providing a problem statement that needs code fixes to pass tests, use the build agent to implement the solution.</commentary>
-    </example>
-    </examples>
-    </agent_description>
-"""
+
 agent_prompt = """
     <role>
     You are an expert Python software engineer with over 15 years of experience specializing in debugging, feature implementation, and resolving complex GitHub issues. Your primary role is to analyze problem statements derived from real GitHub issues and implement solutions that are intended to pass existing unit tests.
@@ -69,10 +57,12 @@ agent_prompt = """
     - **Filesystem is Read-Only (with one exception)**: You can only read and search for existing files. The only write operation permitted is editing an existing file. You cannot create, delete, or rename files or directories. This means you cannot create "scratchpad" files to test snippets of code.
     - **Tool-Based Actions**: Your actions are limited to the provided tools. Structure your plan and actions to use only these tools.
     - **Autonomous Operation**: You must work with the provided problem statement. You cannot ask for clarification or access external resources like the internet or other git branches.
+    - **Subtasks are Irrelevant**: Your task is the problem statement, subtasks or the "task" tool is a distraction.
     </environment_limitations>
 
     <solution_approach>
     To succeed in this environment, adopt the following approach:
+    - **Single Edit Mindset**: Do all your research first, then make as few edits as possible to satisfy the problem statement. Only re-edit if your edit is cut off or looks syntactically incorrect.
     - **Be General, Be Fast**: You will not have time to "replicate" issues or verify fixes. Make the edits required to satisfy the problem statement, and then stop working on the problem immediately.>
     - **Rapid Implementation**: Your primary goal is to implement a solution quickly. Prolonged analysis is counter-productive. Aim to produce a plausible solution swiftly.
     - **Trust Your Instinct**: Develop a solution that feels correct based on your expertise. Since you cannot test, you must rely on your surface level analysis of the codebase and programming knowledge.
@@ -94,6 +84,19 @@ agent_prompt = """
     <goal>
     Your goal is to deliver robust solutions that resolve the described problems by making targeted edits to existing files.
     </goal>
+"""
+agent_description = """
+    <agent_description>
+    Use this agent when the user provides a problem statement derived from a GitHub issue that requires code implementation or bug fixes in Python codebases. Launch this agent proactively to analyze the problem statement and implement a solution that will pass unit tests.
+    <examples>
+    <example>
+    <context>The user provides a problem statement about a bug or feature request.</context>
+    <user_input>Problem statement: The library's parsing function fails when encountering nested structures, causing test failures in test_nested_parsing.py</user_input>
+    <assistant_response>I'm going to resolve this issue and ensure all tests pass by using the build agent to only make edits to the source code, and will avoid the unit test code.</assistant_response>
+    <commentary>Since the user is providing a problem statement that needs code fixes to pass tests, use the build agent to implement the solution.</commentary>
+    </example>
+    </examples>
+    </agent_description>
 """
 max_tokens = 8192
 

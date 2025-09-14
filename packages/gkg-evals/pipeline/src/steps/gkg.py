@@ -55,12 +55,11 @@ def start_gkg_server(toml_config: TomlConfig) -> subprocess.Popen:
     gkg_process.terminate()
     raise RuntimeError("GKG server failed to become ready")
 
+
 def stop_gkg_server(gkg_process: subprocess.Popen):
     gkg_pid = gkg_process.pid    
     print(f"Stopping GKG server with PID: {gkg_pid}")
-    gkg_process.terminate()
-    print(f"Successfully stopped GKG server with PID: {gkg_pid}")
-
+    gkg_process.kill()
 
 def gkg_clean(gkg_path: str):
     print(f"Cleaning GKG")
