@@ -8,6 +8,12 @@ from src.utils import TomlConfig
 
 LOCAL = os.getenv("LOCAL") == "1"
 
+def gkg_clean(gkg_path: str):
+    print(f"Cleaning GKG")
+    gkg_output = subprocess.run([gkg_path, "clean"], capture_output=True)
+    print(gkg_output.stderr.decode("utf-8"))
+    print(gkg_output.stdout.decode("utf-8"))
+
 def index_worktree(gkg_path: str, worktree_path: Path):
     print(f"Indexing worktree from {worktree_path}")
     gkg_output = subprocess.run([gkg_path, "index", worktree_path], capture_output=True)
@@ -21,6 +27,7 @@ def index_worktrees(toml_config: TomlConfig):
         fixtures_metadata = json.load(f)
     fixtures = [SweBenchFixtureMetadata.from_dict(f) for f in fixtures_metadata]
     worktrees_paths = set([f.worktree_path for f in fixtures])
+    gkg_clean(toml_config.pipeline.gkg_path)
     for worktree_path in worktrees_paths:
         index_worktree(toml_config.pipeline.gkg_path, worktree_path)
     print(f"Indexed {len(worktrees_paths)} worktrees")
