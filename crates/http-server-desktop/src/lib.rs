@@ -11,6 +11,7 @@ use crate::{
     contract::EndpointContract,
     endpoints::{
         events::{EventsEndpoint, events_handler},
+        health::health_handler,
         graph::{
             graph_initial::{GraphInitialEndpoint, graph_initial_handler},
             graph_neighbors::{GraphNeighborsEndpoint, graph_neighbors_handler},
@@ -145,6 +146,7 @@ pub async fn run(
         .with_state(state);
 
     let app = Router::new()
+        .route("/health", get(health_handler))
         .nest("/api", api_router)
         .nest_service("/mcp", mcp_http_router)
         .nest_service("/mcp/sse", mcp_sse_router)
