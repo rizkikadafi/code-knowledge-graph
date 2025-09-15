@@ -54,6 +54,7 @@ class TomlPipelineConfig:
     skip_gkg_index: bool = False
     batch_size: int = 1
     break_after_first_batch: bool = False
+    break_after_batch_n: int = 0
     fixture_timeout: int = 240
     gkg_path: str = GKG_PATH_DEBUG
     opencode_logs_stdout: bool = True

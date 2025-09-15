@@ -10,7 +10,7 @@ from src.utils import TomlConfig
 
 LOCAL = os.getenv("LOCAL") == "1"
 
-def start_gkg_server(toml_config: TomlConfig) -> int:
+def start_gkg_server(toml_config: TomlConfig) -> int | None:
     print(f"Starting GKG server")
     mcp_configuration_path = toml_config.pipeline.session_paths.mcp_configuration_path
 
@@ -19,7 +19,10 @@ def start_gkg_server(toml_config: TomlConfig) -> int:
         mcp_conf_gkg = {
             "disabled_tools": toml_config.opencode.mcp.disabled_tools
         }
-        json.dump(mcp_conf_gkg, f)
+        mcp_config_json = json.dumps(mcp_conf_gkg, indent=4)
+        f.write(mcp_config_json)
+        print(f"Wrote MCP configuration to {mcp_configuration_path}")
+        print(f"MCP configuration: {mcp_config_json}")
     
     args = [
         toml_config.pipeline.gkg_path, 
@@ -29,9 +32,15 @@ def start_gkg_server(toml_config: TomlConfig) -> int:
         "--mcp-configuration-path",
         mcp_configuration_path.absolute()
     ]
-    gkg_output = subprocess.run(args, capture_output=True)
-    parsed_output = json.loads(gkg_output.stdout.decode("utf-8"))
-    return parsed_output["port"]
+    try:
+        gkg_output = subprocess.run(args, capture_output=True)
+        parsed_output = json.loads(gkg_output.stdout.decode("utf-8"))
+        return parsed_output.get("port", None)
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        print(f"Error starting GKG server: {e}")
+        return None
 
 def gkg_server_healthy(gkg_port: int, attempts: int = 10) -> bool:
     url = f"http://localhost:{gkg_port}/health"
