@@ -10,9 +10,26 @@ from src.utils import TomlConfig
 
 LOCAL = os.getenv("LOCAL") == "1"
 
-def start_gkg_server(gkg_path: str) -> int:
+def start_gkg_server(toml_config: TomlConfig) -> int:
     print(f"Starting GKG server")
-    gkg_output = subprocess.run([gkg_path, "server", "start", "--detached"], capture_output=True)
+    mcp_configuration_path = toml_config.pipeline.session_paths.mcp_configuration_path
+
+    # Write the MCP configuration to the file
+    with open(mcp_configuration_path, "w") as f:
+        mcp_conf_gkg = {
+            "disabled_tools": toml_config.opencode.mcp.disabled_tools
+        }
+        json.dump(mcp_conf_gkg, f)
+    
+    args = [
+        toml_config.pipeline.gkg_path, 
+        "server", 
+        "start", 
+        "--detached",
+        "--mcp-configuration-path",
+        mcp_configuration_path.absolute()
+    ]
+    gkg_output = subprocess.run(args, capture_output=True)
     parsed_output = json.loads(gkg_output.stdout.decode("utf-8"))
     return parsed_output["port"]
 

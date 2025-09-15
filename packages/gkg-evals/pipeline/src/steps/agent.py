@@ -50,7 +50,7 @@ def run_agent(toml_config: TomlConfig):
         batches = batch_list(fixtures, toml_config.pipeline.batch_size)
         current_batch = 0
         for batch in batches:
-            gkg_port = start_gkg_server(toml_config.pipeline.gkg_path)
+            gkg_port = start_gkg_server(toml_config)
             if not gkg_server_healthy(gkg_port):
                 raise RuntimeError("GKG server failed to start")
             else:
@@ -73,7 +73,7 @@ def run_agent(toml_config: TomlConfig):
                 break
             current_batch += 1
             stop_gkg_server(toml_config.pipeline.gkg_path)
-        
+
         print(f"Successfully processed {len(session_data)} out of {len(fixtures)} fixtures")
 
         patches_path = toml_config.pipeline.session_paths.swe_bench_patches_path

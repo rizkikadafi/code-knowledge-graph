@@ -34,6 +34,7 @@ class TomlSessionPaths:
     swe_bench_fixtures_dir_path: Path = field(default_factory=lambda: None)
     swe_bench_patches_path: Path = field(default_factory=lambda: None)
     swe_bench_report_dir: Path = field(default_factory=lambda: None)
+    mcp_configuration_path: Path = field(default_factory=lambda: None)
 
     def pprint(self):
         print("Fixtures metadata path: ", self.fixtures_metadata_path.absolute())
@@ -45,6 +46,7 @@ class TomlSessionPaths:
         print("Swe bench fixtures dir path: ", self.swe_bench_fixtures_dir_path.absolute())
         print("Swe bench patches path: ", self.swe_bench_patches_path.absolute())
         print("Swe bench report dir: ", self.swe_bench_report_dir.absolute())
+        print("MCP configuration path: ", self.mcp_configuration_path.absolute())
 
 @dataclass
 class TomlPipelineConfig:
@@ -63,6 +65,7 @@ class TomlPipelineConfig:
 class TomlOpencodeMcpConfig:
     enabled: bool = False
     tools: list[str] = field(default_factory=list)
+    disabled_tools: list[str] = field(default_factory=list)
     url: str = "http://localhost:27495/mcp"
     server_name: str = "knowledge-graph"
     type: str = "remote"
