@@ -203,10 +203,11 @@ impl PythonAnalyzer {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn process_resolved_target(
         &self,
         resolved_target: &PythonTargetResolution,
-        file_path: &String,
+        file_path: &str,
         reference: &PythonReferenceInfo,
         source_definition: &Option<DefinitionNode>,
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
@@ -227,7 +228,7 @@ impl PythonAnalyzer {
                 let target_def_node = definition_map
                     .get(&(
                         python_fqn_to_string(&target_def_info.fqn),
-                        file_path.clone(),
+                        file_path.to_owned(),
                     ))
                     .map(|map_value| map_value.0.clone());
                 if let Some(target_def_node) = target_def_node {
@@ -332,7 +333,7 @@ impl PythonAnalyzer {
                             self.add_imported_symbol_reference_relationship(
                                 file_path,
                                 reference,
-                                &source_definition,
+                                source_definition,
                                 &target_imported_symbol_node,
                                 definition_imported_symbol_relationships,
                                 file_import_relationships,
