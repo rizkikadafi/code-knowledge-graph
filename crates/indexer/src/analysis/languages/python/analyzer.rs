@@ -2,8 +2,7 @@ use crate::analysis::languages::python::interfile::get_possible_symbol_locations
 use crate::analysis::types::{
     DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship, DefinitionType,
     FileDefinitionRelationship, FileImportedSymbolRelationship, FqnType, ImportIdentifier,
-    ImportType, ImportedSymbolDefinitionRelationship, ImportedSymbolImportedSymbolRelationship,
-    ImportedSymbolLocation, ImportedSymbolNode, OptimizedFileTree, SourceLocation,
+    ImportType, ImportedSymbolLocation, ImportedSymbolNode, OptimizedFileTree, SourceLocation,
 };
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
@@ -179,7 +178,7 @@ impl PythonAnalyzer {
                     ReferenceTarget::Ambiguous(possible_targets) => {
                         for possible_target in possible_targets {
                             self.process_resolved_target(
-                                &possible_target,
+                                possible_target,
                                 &file_path,
                                 reference,
                                 &source_definition,
@@ -233,9 +232,9 @@ impl PythonAnalyzer {
                     .map(|map_value| map_value.0.clone());
                 if let Some(target_def_node) = target_def_node {
                     self.add_definition_reference_relationship(
-                        &file_path,
-                        &reference,
-                        &source_definition,
+                        file_path,
+                        reference,
+                        source_definition,
                         &target_def_node,
                         definition_relationships,
                         file_definition_relationships,
@@ -310,12 +309,12 @@ impl PythonAnalyzer {
                     // Check imported_symbol_to_files hashmap
                     if imported_symbol_to_files.contains_key(&current_location) {
                         // Ignore and terminate search as this case is only possible for wildcard imports or partial resolutions
-                        return;
+                        todo!();
                     }
                 }
 
                 let imported_symbol_location =
-                    self.create_imported_symbol_location(target_import_info, &file_path);
+                    self.create_imported_symbol_location(target_import_info, file_path);
                 resolve_recursive(
                     imported_symbol_location.clone(),
                     imported_symbol_to_imported_symbols,
@@ -331,7 +330,7 @@ impl PythonAnalyzer {
                     match resolved_target {
                         ResolvedTarget::ImportedSymbol(target_imported_symbol_node) => {
                             self.add_imported_symbol_reference_relationship(
-                                &file_path,
+                                file_path,
                                 reference,
                                 &source_definition,
                                 &target_imported_symbol_node,
@@ -342,9 +341,9 @@ impl PythonAnalyzer {
                         }
                         ResolvedTarget::Definition(target_definition_node) => self
                             .add_definition_reference_relationship(
-                                &file_path,
+                                file_path,
                                 reference,
-                                &source_definition,
+                                source_definition,
                                 &target_definition_node,
                                 definition_relationships,
                                 file_definition_relationships,
@@ -355,7 +354,6 @@ impl PythonAnalyzer {
             }
             PythonTargetResolution::PartialResolution(_symbol_chain) => {
                 // TODO
-                return;
             }
         }
     }
