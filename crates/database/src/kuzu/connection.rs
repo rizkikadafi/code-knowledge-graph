@@ -69,15 +69,12 @@ impl<'a> KuzuConnection<'a> {
         debug!("Executing DDL: {}", query);
 
         let mut prepared = self.connection.prepare(query)?;
-        debug!("Prepared DDL: {}", query);
         let mut result = self.connection.execute(&mut prepared, vec![])?;
-        debug!("Executed DDL: {:?}", result.next());
+
         // Consume the result to ensure the query executed
         while result.next().is_some() {
             // DDL queries typically don't return data, but we consume any results
         }
-
-        debug!("DDL executed successfully");
 
         Ok(())
     }
