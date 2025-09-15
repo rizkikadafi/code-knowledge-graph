@@ -1,4 +1,5 @@
 pub mod available_tools_service;
+pub mod dependency_analysis;
 pub mod file_reader_utils;
 pub mod get_definition;
 pub mod get_references;
