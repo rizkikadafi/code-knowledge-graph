@@ -116,6 +116,9 @@ class TomlEvalsSweBenchConfig:
     namespace: str = "none"
     force_rebuild: bool = False
     report_dir: str = field(default_factory=lambda: None)
+    choose_on_split: str =  field(default_factory=lambda: None)
+    split_choose_n: int = 2
+    split_choose_seed: int = 42
 
 @dataclass
 class TomlEvalsConfig:
