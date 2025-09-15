@@ -5,7 +5,7 @@ members = [
   "crates/indexer-c-bindings",
   "crates/xtask",
   "crates/workspace-manager",
-  "crates/http-server",
+  "crates/http-server-desktop",
   "crates/mcp",
   "crates/logging",
   "crates/database",
@@ -24,7 +24,7 @@ repository = "https://gitlab.com/gitlab-org/rust/knowledge-graph"
 [workspace.dependencies]
 # use `cargo run -p xtask -- set-mode dev` to use local versions of the dependencies
 # defaults to ../crates/parser-core and ../crates/gitalisk-core
-parser-core = { git = "https://gitlab.com/gitlab-org/rust/gitlab-code-parser.git", tag = "v0.17.0" }
+parser-core = { git = "https://gitlab.com/gitlab-org/rust/gitlab-code-parser.git", tag = "v0.18.0" }
 gitalisk-core = { git = "https://gitlab.com/gitlab-org/rust/gitalisk.git", tag = "v0.6.0" }
 
 anyhow = "1.0.99"
@@ -49,6 +49,7 @@ hex = "0.4.3"
 uuid = { version = "1.18.0", features = ["v4", "serde"] }
 tokio = { version = "1.47.1", features = ["full"] }
 ctrlc = "3.4.7"
+dunce = "1.0.4"
 single-instance = "0.3.3"
 home = "0.5.11"
 axum = "0.8.4"
@@ -84,6 +85,8 @@ rayon = "1.11.0"
 rustc-hash = "2.1.1"
 smallvec = "1.15.1"
 tokio-rayon = "2.1.0"
+quick-xml = "0.38.3"
+regex = "1.11.1"
 
 # Test dependencies
 axum-test = "17.3.0"

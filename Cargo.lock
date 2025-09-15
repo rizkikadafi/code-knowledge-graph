@@ -1316,6 +1316,7 @@ version = "0.12.0"
 dependencies = [
  "anyhow",
  "arrow",
+ "dunce",
  "kuzu",
  "serde",
  "serde_json",
@@ -2012,7 +2013,7 @@ dependencies = [
  "database",
  "event-bus",
  "home",
- "http-server",
+ "http-server-desktop",
  "indexer",
  "libc",
  "logging",
@@ -2199,7 +2200,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "http-server"
+name = "http-server-desktop"
 version = "0.12.0"
 dependencies = [
  "anyhow",
@@ -2996,16 +2997,22 @@ dependencies = [
  "database",
  "event-bus",
  "futures",
+ "ignore",
  "indexer",
  "log",
  "num_cpus",
+ "quick-xml",
+ "regex",
  "rmcp",
  "serde",
  "serde_json",
  "tempfile",
  "testing",
  "tokio",
+ "tokio-test",
  "tokio-util",
+ "tracing",
+ "tracing-test",
  "workspace-manager",
 ]
 
@@ -3476,8 +3483,8 @@ dependencies = [
 
 [[package]]
 name = "parser-core"
-version = "0.17.0"
-source = "git+https://gitlab.com/gitlab-org/rust/gitlab-code-parser.git?tag=v0.17.0#b491154dd1adfad4ece52e33390d47a2ec4e5b43"
+version = "0.18.0"
+source = "git+https://gitlab.com/gitlab-org/rust/gitlab-code-parser.git?tag=v0.18.0#7eee26c3f596b300eb8787f8e497e3db25151f5d"
 dependencies = [
  "ast-grep-config",
  "ast-grep-core",
@@ -3763,6 +3770,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6e944464ec8536cd1beb0bbfd96987eb5e3b72f2ecdafdc5c769a37f1fa2ae1f"
 dependencies = [
  "cc",
+]
+
+[[package]]
+name = "quick-xml"
+version = "0.38.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "42a232e7487fc2ef313d96dde7948e7a3c05101870d8985e4fd8d26aedd27b89"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]
