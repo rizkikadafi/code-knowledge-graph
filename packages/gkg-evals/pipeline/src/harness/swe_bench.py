@@ -128,12 +128,12 @@ class SweBenchConfig:
     force_rebuild: bool = False
     report_dir: str = field(default_factory=lambda: None)
 
-    def to_subprocess_args(self, rand_run_id: bool = True):
+    def to_subprocess_args(self, split: str = None, rand_run_id: bool = True):
         run_id = self.run_id if not rand_run_id else str(uuid.uuid4())
         return [
             "--dataset_name", self.dataset_name,
             "--predictions_path", self.predictions_path,
-            "--split", self.split,
+            "--split", split if split else self.split,
             "--namespace", self.namespace,
             "--force_rebuild", str(self.force_rebuild),
             "--max_workers", str(self.max_workers),
@@ -172,6 +172,6 @@ def clone_swebench_repository(toml_config: TomlConfig):
 def run_swebench(config: SweBenchConfig, toml_config: TomlConfig):
     # https://github.com/SWE-bench/SWE-bench?tab=readme-ov-file#-usage
     cwd = toml_config.pipeline.session_paths.swe_bench_harness_location_dir.absolute().resolve().__str__()
-    command = [sys.executable, "-m", "swebench.harness.run_evaluation", *config.to_subprocess_args()]
+    command = [sys.executable, "-m", "swebench.harness.run_evaluation", *config.to_subprocess_args(split=toml_config.evals_swe_bench.split)]
     print(f"Running swebench evaluation command: {' '.join(command)}")
     subprocess.run(command, cwd=cwd)
