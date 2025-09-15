@@ -1,6 +1,8 @@
 use crate::analysis::types::{ImportType, ImportedSymbolNode};
 use parser_core::java::types::JavaImportType;
 
+// Imports
+
 /// Returns the name of the imported symbol and the full import path.
 pub fn full_import_path(import: &ImportedSymbolNode) -> (String, String) {
     let name = match import.import_type {

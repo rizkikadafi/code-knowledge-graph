@@ -1,14 +1,6 @@
 use parser_core::kotlin::types::KotlinImportType;
 
-use crate::analysis::types::{DefinitionNode, ImportType, ImportedSymbolNode};
-
-// Definitions
-
-impl DefinitionNode {
-    pub fn file_path(&self) -> String {
-        self.location.file_path.clone()
-    }
-}
+use crate::analysis::types::{ImportType, ImportedSymbolNode};
 
 // Imports
 

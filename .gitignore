@@ -8,6 +8,10 @@ output
 database.kz
 kuzu_db
 
+# Kuzu (old)
+db.kuzu
+
+
 # TypeScript test files
 test-bindings/
 
@@ -26,5 +30,24 @@ lib/
 # IDEs
 .idea/
 
-# Kuzu
-db.kuzu
+
+# Python
+__pycache__/
+.venv/
+.ruff_cache/
+
+# Environment variables
+.env
+
+# Evals
+packages/gkg-evals/data
+
+# Summarization
+git_diff_full.txt
+
+# Gemini
+/.gemini
+/.gemini-clipboard
+
+# Ignore pipeline failure logs
+pipline fail/

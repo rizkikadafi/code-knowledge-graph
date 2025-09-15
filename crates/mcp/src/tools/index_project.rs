@@ -1,23 +1,145 @@
-use std::borrow::Cow;
 use std::sync::Arc;
 use std::thread;
+use std::{borrow::Cow, collections::HashMap};
 
+use crate::tools::xml::{ToXml, XmlBuilder};
 use database::kuzu::database::KuzuDatabase;
 use event_bus::EventBus;
 use indexer::execution::{config::IndexingConfigBuilder, executor::IndexingExecutor};
-use rmcp::model::{CallToolResult, Content, ErrorCode, JsonObject, Tool};
-use serde_json::Value;
+use indexer::stats::ProjectStatistics;
+use rmcp::model::{CallToolResult, Content, ErrorCode, JsonObject, Tool, object};
+use serde::Serialize;
+use serde_json::json;
 use tokio::runtime::Builder;
 use workspace_manager::WorkspaceManager;
 
-use crate::tools::types::KnowledgeGraphTool;
+use crate::tools::types::{KnowledgeGraphTool, KnowledgeGraphToolInput};
 
 pub const INDEX_PROJECT_TOOL_NAME: &str = "index_project";
-const INDEX_PROJECT_TOOL_DESCRIPTION: &str = "Rebuilds the Knowledge Graph index for a project to reflect recent changes. Use this tool when: \
-- You have made substantial modifications to project files, structure, or content \
-- The Knowledge Graph seems outdated or missing recent changes \
-- Search results are not reflecting recent updates to the project \
-- After bulk operations like file imports, deletions, or major refactoring";
+const INDEX_PROJECT_TOOL_DESCRIPTION: &str = r#"Rebuild the Knowledge Graph index to reflect recent changes in the project.
+
+Behavior:
+- Scans the entire project and regenerates the Knowledge Graph from scratch.
+- Updates all file relationships, dependencies, and cross-references.
+
+Requirements:
+- Specify the absolute filesystem path to the project root directory.
+- The project must be indexed in the Knowledge Graph.
+
+When to use:
+- After substantial file modifications, additions, or deletions.
+- When the Knowledge Graph appears stale or incomplete.
+
+Example:
+Call:
+{ "project": "/path/to/project" }
+"#;
+
+#[derive(Serialize)]
+pub struct IndexProjectToolOutput {
+    pub stats: IndexProjectToolStatsOutput,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub system_message: Option<String>,
+}
+
+impl From<ProjectStatistics> for IndexProjectToolStatsOutput {
+    fn from(project_statistics: ProjectStatistics) -> Self {
+        Self {
+            project_path: project_statistics.project_path,
+            total_files: project_statistics.total_files,
+            total_definitions: project_statistics.total_definitions,
+            total_imported_symbols: project_statistics.total_imported_symbols,
+            total_definition_relationships: project_statistics.total_definition_relationships,
+            total_imported_symbol_relationships: project_statistics
+                .total_imported_symbol_relationships,
+            languages: project_statistics
+                .languages
+                .into_iter()
+                .map(|language| IndexProjectToolLanguageStatsOutput {
+                    language: language.language,
+                    file_count: language.file_count,
+                    definition_count: language.definitions_count,
+                    definition_type_counts: language.definition_type_counts,
+                })
+                .collect(),
+            indexing_duration_seconds: project_statistics.indexing_duration_seconds,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct IndexProjectToolStatsOutput {
+    pub project_path: String,
+    pub total_files: usize,
+    pub total_definitions: usize,
+    pub total_imported_symbols: usize,
+    pub total_definition_relationships: usize,
+    pub total_imported_symbol_relationships: usize,
+    pub languages: Vec<IndexProjectToolLanguageStatsOutput>,
+    pub indexing_duration_seconds: f64,
+}
+
+#[derive(Serialize)]
+pub struct IndexProjectToolLanguageStatsOutput {
+    pub language: String,
+    pub file_count: usize,
+    pub definition_count: usize,
+    pub definition_type_counts: HashMap<String, usize>,
+}
+
+impl ToXml for IndexProjectToolOutput {
+    fn to_xml(&self) -> Result<String, Box<dyn std::error::Error>> {
+        let mut builder = XmlBuilder::new();
+
+        builder.start_element("ToolResponse")?;
+
+        builder.start_element("stats")?;
+        builder.write_element("project-path", &self.stats.project_path)?;
+        builder.write_numeric_element("total-files", self.stats.total_files)?;
+        builder.write_numeric_element("total-definitions", self.stats.total_definitions)?;
+        builder
+            .write_numeric_element("total-imported-symbols", self.stats.total_imported_symbols)?;
+        builder.write_numeric_element(
+            "total-definition-relationships",
+            self.stats.total_definition_relationships,
+        )?;
+        builder.write_numeric_element(
+            "total-imported-symbol-relationships",
+            self.stats.total_imported_symbol_relationships,
+        )?;
+        builder.write_numeric_element(
+            "indexing-duration-seconds",
+            self.stats.indexing_duration_seconds,
+        )?;
+
+        builder.start_element("languages")?;
+        for language in &self.stats.languages {
+            builder.start_element("language")?;
+            builder.write_element("language", &language.language)?;
+            builder.write_numeric_element("file-count", language.file_count)?;
+            builder.write_numeric_element("definition-count", language.definition_count)?;
+
+            builder.start_element("definition-type-counts")?;
+            for (def_type, count) in &language.definition_type_counts {
+                builder.start_element("definition-type")?;
+                builder.write_element("type", def_type)?;
+                builder.write_numeric_element("count", *count)?;
+                builder.end_element("definition-type")?;
+            }
+            builder.end_element("definition-type-counts")?;
+
+            builder.end_element("language")?;
+        }
+        builder.end_element("languages")?;
+
+        builder.end_element("stats")?;
+
+        builder.write_optional_cdata_element("system-message", &self.system_message)?;
+
+        builder.end_element("ToolResponse")?;
+        builder.finish()
+    }
+}
 
 pub struct IndexProjectTool {
     database: Arc<KuzuDatabase>,
@@ -37,6 +159,20 @@ impl IndexProjectTool {
             event_bus,
         }
     }
+
+    fn get_system_message(&self, project_stats: &ProjectStatistics) -> Option<String> {
+        if project_stats.total_definitions == 0 {
+            let mut message = String::new();
+            message.push_str(&format!(
+                "The Knowledge Graph failed to index any definitions in the project {}.",
+                project_stats.project_path
+            ));
+            message.push_str("This means that the Knowledge Graph is unable to provide useful information for this project and using its tools will not be useful for your current task.");
+            return Some(message);
+        }
+
+        None
+    }
 }
 
 impl KnowledgeGraphTool for IndexProjectTool {
@@ -45,50 +181,30 @@ impl KnowledgeGraphTool for IndexProjectTool {
     }
 
     fn to_mcp_tool(&self) -> Tool {
-        let mut properties = JsonObject::new();
-
-        let mut project_property = JsonObject::new();
-        project_property.insert("type".to_string(), Value::String("string".to_string()));
-        project_property.insert(
-            "description".to_string(),
-            Value::String(
-                "The absolute path to the current project directory to re-index synchronously."
-                    .to_string(),
-            ),
-        );
-        properties.insert(
-            "project_absolute_path".to_string(),
-            Value::Object(project_property),
-        );
-
-        let mut input_schema = JsonObject::new();
-        input_schema.insert("type".to_string(), Value::String("object".to_string()));
-        input_schema.insert("properties".to_string(), Value::Object(properties));
-        input_schema.insert(
-            "required".to_string(),
-            Value::Array(vec![Value::String("project_absolute_path".to_string())]),
-        );
+        let input_schema = json!({
+            "type": "object",
+            "properties": {
+                "project_absolute_path": {
+                    "type": "string",
+                    "description": "Absolute filesystem path to the project root directory to re-index. You can use the list_projects tool to get the list of indexed projects.",
+                }
+            },
+            "required": ["project_absolute_path"]
+        });
 
         Tool {
             name: Cow::Borrowed(INDEX_PROJECT_TOOL_NAME),
             description: Some(Cow::Borrowed(INDEX_PROJECT_TOOL_DESCRIPTION)),
-            input_schema: Arc::new(input_schema),
+            input_schema: Arc::new(object(input_schema)),
             output_schema: None,
             annotations: None,
         }
     }
 
     fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
-        let project_absolute_path = params
-            .get("project_absolute_path")
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| {
-                rmcp::ErrorData::new(
-                    ErrorCode::INVALID_REQUEST,
-                    "Missing project_absolute_path".to_string(),
-                    None,
-                )
-            })?;
+        let input = KnowledgeGraphToolInput { params };
+
+        let project_absolute_path = input.get_string("project_absolute_path")?;
 
         // Resolve workspace for the project
         let project_info = self
@@ -147,22 +263,21 @@ impl KnowledgeGraphTool for IndexProjectTool {
             )
         })??;
 
-        let mut result = JsonObject::new();
-        result.insert("status".to_string(), Value::String("ok".to_string()));
-        result.insert(
-            "stats".to_string(),
-            serde_json::to_value(project_stats).map_err(|e| {
-                rmcp::ErrorData::new(
-                    ErrorCode::INTERNAL_ERROR,
-                    format!("Failed to serialize stats: {e}"),
-                    None,
-                )
-            })?,
-        );
+        let system_message = self.get_system_message(&project_stats);
+        let output = IndexProjectToolOutput {
+            stats: project_stats.into(),
+            system_message,
+        };
 
-        Ok(CallToolResult::success(vec![
-            Content::json(result).unwrap(),
-        ]))
+        let xml_output = output.to_xml_without_cdata().map_err(|e| {
+            rmcp::ErrorData::new(
+                rmcp::model::ErrorCode::INTERNAL_ERROR,
+                format!("Failed to convert output to XML: {}", e),
+                None,
+            )
+        })?;
+
+        Ok(CallToolResult::success(vec![Content::text(xml_output)]))
     }
 }
 
@@ -221,24 +336,27 @@ mod tests {
             .text
             .clone();
 
-        let obj: Value = serde_json::from_str(&text).unwrap();
-        assert_eq!(obj.get("status").and_then(|v| v.as_str()).unwrap(), "ok");
-
-        let stats = obj
-            .get("stats")
-            .and_then(|v| v.as_object())
-            .expect("stats should be an object");
-
-        let returned_project_path = stats
-            .get("project_path")
-            .and_then(|v| v.as_str())
-            .expect("project_path should exist");
-        assert_eq!(returned_project_path, project_path);
-
-        let total_files = stats
-            .get("total_files")
-            .and_then(|v| v.as_u64())
-            .expect("total_files should exist");
-        assert!(total_files >= 1);
+        // Parse and validate XML structure
+        assert!(
+            text.contains("<ToolResponse>"),
+            "Expected ToolResponse root element"
+        );
+        assert!(text.contains("<stats>"), "Expected stats element");
+        assert!(
+            text.contains("<project-path>"),
+            "Expected project-path element"
+        );
+        assert!(
+            text.contains(&format!("<project-path>{}</project-path>", project_path)),
+            "Expected project path in XML"
+        );
+        assert!(
+            text.contains("<total-files>"),
+            "Expected total-files element"
+        );
+        assert!(
+            text.contains("<total-definitions>"),
+            "Expected total-definitions element"
+        );
     }
 }

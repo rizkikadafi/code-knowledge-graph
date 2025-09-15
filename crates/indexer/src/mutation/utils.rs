@@ -480,8 +480,134 @@ impl<'a> GraphMapper<'a> {
 
             let relationship_type = relationship_mapping.get_type_id(def_rel.relationship_type);
 
+            let (start_byte, end_byte, start_line, end_line, start_col, end_col) =
+                if let Some(loc) = def_rel.source_location.as_ref() {
+                    (
+                        Some(loc.start_byte as usize),
+                        Some(loc.end_byte as usize),
+                        Some(loc.start_line as usize),
+                        Some(loc.end_line as usize),
+                        Some(loc.start_col as usize),
+                        Some(loc.end_col as usize),
+                    )
+                } else {
+                    (None, None, None, None, None, None)
+                };
+
             relationships
                 .definition_to_imported_symbol
+                .push(ConsolidatedRelationship {
+                    source_id: Some(source_id),
+                    target_id: Some(target_id),
+                    relationship_type,
+                    start_byte,
+                    end_byte,
+                    start_line,
+                    end_line,
+                    start_column: start_col,
+                    end_column: end_col,
+                });
+        }
+
+        // Process definition-to-imported-symbol relationships
+        for import_rel in &graph_data.imported_symbol_definition_relationships {
+            let Some(source_id) = id_generator.get_imported_symbol_id(&import_rel.source_location)
+            else {
+                debug!(
+                    "(IMPORT_DEFINITION_RELATIONSHIPS) Source imported symbol ID not found: {:?}",
+                    import_rel.source_location
+                );
+                continue;
+            };
+
+            let Some(target_id) = id_generator.get_definition_id(
+                &import_rel.target_location.file_path,
+                &import_rel.target_location.to_range(),
+            ) else {
+                warn!(
+                    "(IMPORT_DEFINITION_RELATIONSHIPS) Target definition ID not found: {:?}",
+                    import_rel.target_location
+                );
+                continue;
+            };
+
+            let relationship_type = relationship_mapping.get_type_id(import_rel.relationship_type);
+
+            relationships
+                .imported_symbol_to_definition
+                .push(ConsolidatedRelationship {
+                    source_id: Some(source_id),
+                    target_id: Some(target_id),
+                    relationship_type,
+                    start_byte: None,
+                    end_byte: None,
+                    start_line: None,
+                    end_line: None,
+                    start_column: None,
+                    end_column: None,
+                });
+        }
+
+        // Process imported-symbol-to-imported-symbol relationships
+        for import_rel in &graph_data.imported_symbol_imported_symbol_relationships {
+            let Some(source_id) = id_generator.get_imported_symbol_id(&import_rel.source_location)
+            else {
+                debug!(
+                    "(IMPORT_IMPORT_RELATIONSHIPS) Source imported symbol ID not found: {:?}",
+                    import_rel.source_location
+                );
+                continue;
+            };
+
+            let Some(target_id) = id_generator.get_imported_symbol_id(&import_rel.target_location)
+            else {
+                warn!(
+                    "(IMPORT_IMPORT_RELATIONSHIPS) Target imported symbol ID not found: {:?}",
+                    import_rel.target_location
+                );
+                continue;
+            };
+
+            let relationship_type = relationship_mapping.get_type_id(import_rel.relationship_type);
+
+            relationships
+                .imported_symbol_to_imported_symbol
+                .push(ConsolidatedRelationship {
+                    source_id: Some(source_id),
+                    target_id: Some(target_id),
+                    relationship_type,
+                    start_byte: None,
+                    end_byte: None,
+                    start_line: None,
+                    end_line: None,
+                    start_column: None,
+                    end_column: None,
+                });
+        }
+
+        // Process imported-symbol-to-file relationships
+        for import_rel in &graph_data.imported_symbol_file_relationships {
+            let Some(source_id) = id_generator.get_imported_symbol_id(&import_rel.source_location)
+            else {
+                debug!(
+                    "(IMPORT_FILE_RELATIONSHIPS) Source imported symbol ID not found: {:?}",
+                    import_rel.source_location
+                );
+                continue;
+            };
+
+            let Some(target_id) = id_generator.get_file_id(&import_rel.target_location) else {
+                warn!(
+                    "(IMPORT_FILE_RELATIONSHIPS) Target file ID not found: {:?}",
+                    import_rel.target_location
+                );
+                continue;
+            };
+
+            let relationship_type = relationship_mapping.get_type_id(import_rel.relationship_type);
+
+            relationships
+                .imported_symbol_to_file
                 .push(ConsolidatedRelationship {
                     source_id: Some(source_id),
                     target_id: Some(target_id),

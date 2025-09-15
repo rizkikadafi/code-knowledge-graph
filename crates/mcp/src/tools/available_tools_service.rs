@@ -1,16 +1,20 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::tools::ANALYZE_CODE_FILES_TOOL_NAME;
-use crate::tools::GET_SYMBOL_REFERENCES_TOOL_NAME;
+use crate::configuration::McpConfiguration;
 use crate::tools::INDEX_PROJECT_TOOL_NAME;
-use crate::tools::SEARCH_CODEBASE_TOOL_NAME;
-use crate::tools::analyze_code_files::AnalyzeCodeFilesTool;
-use crate::tools::get_symbol_references::GetSymbolReferencesTool;
+use crate::tools::SEARCH_CODEBASE_DEFINITIONS_TOOL_NAME;
+use crate::tools::SearchCodebaseDefinitionsTool;
+use crate::tools::get_definition::GetDefinitionTool;
+use crate::tools::get_definition::constants::GET_DEFINITION_TOOL_NAME;
+use crate::tools::get_references::GET_REFERENCES_TOOL_NAME;
+use crate::tools::get_references::tool::GetReferencesTool;
 use crate::tools::index_project::IndexProjectTool;
-use crate::tools::search_codebase::SearchCodebaseTool;
+use crate::tools::list_projects::{LIST_PROJECTS_TOOL_NAME, ListProjectsTool};
+use crate::tools::read_definitions::READ_DEFINITIONS_TOOL_NAME;
+use crate::tools::read_definitions::tool::ReadDefinitionsTool;
+use crate::tools::repo_map::{REPO_MAP_TOOL_NAME, RepoMapTool};
 use crate::tools::types::KnowledgeGraphTool;
-use crate::tools::workspace_tools::get_list_projects_tool;
 use database::kuzu::database::KuzuDatabase;
 use database::querying::QueryingService;
 use event_bus::EventBus;
@@ -29,49 +33,77 @@ impl AvailableToolsService {
         workspace_manager: Arc<WorkspaceManager>,
         database: Arc<KuzuDatabase>,
         event_bus: Arc<EventBus>,
+        configuration: Arc<McpConfiguration>,
     ) -> Self {
         let mut tools: HashMap<String, Box<dyn KnowledgeGraphTool>> = HashMap::new();
 
-        let list_projects_tool = get_list_projects_tool(workspace_manager.clone());
+        if configuration.is_tool_enabled(LIST_PROJECTS_TOOL_NAME) {
+            tools.insert(
+                LIST_PROJECTS_TOOL_NAME.to_string(),
+                Box::new(ListProjectsTool::new(workspace_manager.clone())),
+            );
+        }
 
-        tools.insert(
-            list_projects_tool.name().to_string(),
-            Box::new(list_projects_tool),
-        );
+        if configuration.is_tool_enabled(SEARCH_CODEBASE_DEFINITIONS_TOOL_NAME) {
+            tools.insert(
+                SEARCH_CODEBASE_DEFINITIONS_TOOL_NAME.to_string(),
+                Box::new(SearchCodebaseDefinitionsTool::new(
+                    query_service.clone(),
+                    workspace_manager.clone(),
+                )),
+            );
+        }
 
-        tools.insert(
-            SEARCH_CODEBASE_TOOL_NAME.to_string(),
-            Box::new(SearchCodebaseTool::new(
-                query_service.clone(),
-                workspace_manager.clone(),
-            )),
-        );
+        if configuration.is_tool_enabled(INDEX_PROJECT_TOOL_NAME) {
+            tools.insert(
+                INDEX_PROJECT_TOOL_NAME.to_string(),
+                Box::new(IndexProjectTool::new(
+                    database.clone(),
+                    workspace_manager.clone(),
+                    event_bus.clone(),
+                )),
+            );
+        }
 
-        tools.insert(
-            ANALYZE_CODE_FILES_TOOL_NAME.to_string(),
-            Box::new(AnalyzeCodeFilesTool::new(
-                query_service.clone(),
-                workspace_manager.clone(),
-            )),
-        );
+        if configuration.is_tool_enabled(GET_REFERENCES_TOOL_NAME) {
+            tools.insert(
+                GET_REFERENCES_TOOL_NAME.to_string(),
+                Box::new(GetReferencesTool::new(
+                    query_service.clone(),
+                    workspace_manager.clone(),
+                )),
+            );
+        }
 
-        tools.insert(
-            INDEX_PROJECT_TOOL_NAME.to_string(),
-            Box::new(IndexProjectTool::new(
-                database.clone(),
-                workspace_manager.clone(),
-                event_bus.clone(),
-            )),
-        );
+        if configuration.is_tool_enabled(GET_DEFINITION_TOOL_NAME) {
+            tools.insert(
+                GET_DEFINITION_TOOL_NAME.to_string(),
+                Box::new(GetDefinitionTool::new(
+                    database.clone(),
+                    workspace_manager.clone(),
+                )),
+            );
+        }
 
-        tools.insert(
-            GET_SYMBOL_REFERENCES_TOOL_NAME.to_string(),
-            Box::new(GetSymbolReferencesTool::new(
-                database.clone(),
-                query_service.clone(),
-                workspace_manager.clone(),
-            )),
-        );
+        if configuration.is_tool_enabled(READ_DEFINITIONS_TOOL_NAME) {
+            tools.insert(
+                READ_DEFINITIONS_TOOL_NAME.to_string(),
+                Box::new(ReadDefinitionsTool::new(
+                    query_service.clone(),
+                    workspace_manager.clone(),
+                )),
+            );
+        }
+
+        if configuration.is_tool_enabled(REPO_MAP_TOOL_NAME) {
+            tools.insert(
+                REPO_MAP_TOOL_NAME.to_string(),
+                Box::new(RepoMapTool::new(
+                    query_service.clone(),
+                    workspace_manager.clone(),
+                )),
+            );
+        }
 
         Self { tools }
     }
@@ -80,7 +112,7 @@ impl AvailableToolsService {
         self.tools.values().map(|tool| tool.to_mcp_tool()).collect()
     }
 
-    pub fn call_tool(
+    pub async fn call_tool(
         &self,
         tool_name: &str,
         params: JsonObject,
