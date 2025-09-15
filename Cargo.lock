@@ -3483,8 +3483,7 @@ dependencies = [
 
 [[package]]
 name = "parser-core"
-version = "0.18.0"
-source = "git+https://gitlab.com/gitlab-org/rust/gitlab-code-parser.git?tag=v0.18.0#7eee26c3f596b300eb8787f8e497e3db25151f5d"
+version = "0.17.0"
 dependencies = [
  "ast-grep-config",
  "ast-grep-core",
