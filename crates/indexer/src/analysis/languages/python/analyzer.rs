@@ -2,9 +2,8 @@ use crate::analysis::languages::python::interfile::get_possible_symbol_locations
 use crate::analysis::types::{
     DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship, DefinitionType,
     FileDefinitionRelationship, FileImportedSymbolRelationship, FqnType, ImportIdentifier,
-    ImportType, ImportedSymbolDefinitionRelationship,
-    ImportedSymbolImportedSymbolRelationship, ImportedSymbolLocation, ImportedSymbolNode,
-    OptimizedFileTree, SourceLocation,
+    ImportType, ImportedSymbolDefinitionRelationship, ImportedSymbolImportedSymbolRelationship,
+    ImportedSymbolLocation, ImportedSymbolNode, OptimizedFileTree, SourceLocation,
 };
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
@@ -138,9 +137,12 @@ impl PythonAnalyzer {
         definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
         file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
         file_import_relationships: &mut Vec<FileImportedSymbolRelationship>,
-        imported_symbol_to_imported_symbols: &HashMap<ImportedSymbolLocation, Vec<ImportedSymbolNode>>,
+        imported_symbol_to_imported_symbols: &HashMap<
+            ImportedSymbolLocation,
+            Vec<ImportedSymbolNode>,
+        >,
         imported_symbol_to_definitions: &HashMap<ImportedSymbolLocation, Vec<DefinitionNode>>,
-        imported_symbol_to_files: &HashMap<ImportedSymbolLocation, Vec<String>>
+        imported_symbol_to_files: &HashMap<ImportedSymbolLocation, Vec<String>>,
     ) {
         let file_path = relative_file_path.to_string();
         if let Some(references) = file_references
@@ -213,7 +215,10 @@ impl PythonAnalyzer {
         definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
         file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
         file_import_relationships: &mut Vec<FileImportedSymbolRelationship>,
-        imported_symbol_to_imported_symbols: &HashMap<ImportedSymbolLocation, Vec<ImportedSymbolNode>>,
+        imported_symbol_to_imported_symbols: &HashMap<
+            ImportedSymbolLocation,
+            Vec<ImportedSymbolNode>,
+        >,
         imported_symbol_to_definitions: &HashMap<ImportedSymbolLocation, Vec<DefinitionNode>>,
         imported_symbol_to_files: &HashMap<ImportedSymbolLocation, Vec<String>>,
         is_ambiguous: bool,
@@ -221,7 +226,10 @@ impl PythonAnalyzer {
         match resolved_target {
             PythonTargetResolution::Definition(target_def_info) => {
                 let target_def_node = definition_map
-                    .get(&(python_fqn_to_string(&target_def_info.fqn), file_path.clone()))
+                    .get(&(
+                        python_fqn_to_string(&target_def_info.fqn),
+                        file_path.clone(),
+                    ))
                     .map(|map_value| map_value.0.clone());
                 if let Some(target_def_node) = target_def_node {
                     self.add_definition_reference_relationship(
@@ -238,11 +246,17 @@ impl PythonAnalyzer {
             PythonTargetResolution::ImportedSymbol(target_import_info) => {
                 let mut results = Vec::new();
                 let mut visited = HashSet::new();
-                
+
                 fn resolve_recursive(
                     current_location: ImportedSymbolLocation,
-                    imported_symbol_to_imported_symbols: &HashMap<ImportedSymbolLocation, Vec<ImportedSymbolNode>>,
-                    imported_symbol_to_definitions: &HashMap<ImportedSymbolLocation, Vec<DefinitionNode>>,
+                    imported_symbol_to_imported_symbols: &HashMap<
+                        ImportedSymbolLocation,
+                        Vec<ImportedSymbolNode>,
+                    >,
+                    imported_symbol_to_definitions: &HashMap<
+                        ImportedSymbolLocation,
+                        Vec<DefinitionNode>,
+                    >,
                     imported_symbol_to_files: &HashMap<ImportedSymbolLocation, Vec<String>>,
                     results: &mut Vec<ResolvedTarget>,
                     visited: &mut HashSet<ImportedSymbolLocation>,
@@ -254,15 +268,22 @@ impl PythonAnalyzer {
                     visited.insert(current_location.clone());
 
                     // Check imported_symbol_to_imported_symbols hashmap
-                    if let Some(matched_imported_symbols) = imported_symbol_to_imported_symbols.get(&current_location) {
+                    if let Some(matched_imported_symbols) =
+                        imported_symbol_to_imported_symbols.get(&current_location)
+                    {
                         for matched_imported_symbol in matched_imported_symbols {
                             // Check if this is a terminal imported symbol (no further resolution)
-                            let is_terminal = !imported_symbol_to_imported_symbols.contains_key(&matched_imported_symbol.location)
-                                && !imported_symbol_to_definitions.contains_key(&matched_imported_symbol.location)
-                                && !imported_symbol_to_files.contains_key(&matched_imported_symbol.location);
+                            let is_terminal = !imported_symbol_to_imported_symbols
+                                .contains_key(&matched_imported_symbol.location)
+                                && !imported_symbol_to_definitions
+                                    .contains_key(&matched_imported_symbol.location)
+                                && !imported_symbol_to_files
+                                    .contains_key(&matched_imported_symbol.location);
 
                             if is_terminal {
-                                results.push(ResolvedTarget::ImportedSymbol(matched_imported_symbol.clone()));
+                                results.push(ResolvedTarget::ImportedSymbol(
+                                    matched_imported_symbol.clone(),
+                                ));
                             } else {
                                 // Keep recursing
                                 resolve_recursive(
@@ -278,7 +299,9 @@ impl PythonAnalyzer {
                     }
 
                     // Check imported_symbol_to_definitions hashmap
-                    if let Some(matched_definitions) = imported_symbol_to_definitions.get(&current_location) {
+                    if let Some(matched_definitions) =
+                        imported_symbol_to_definitions.get(&current_location)
+                    {
                         for matched_definition in matched_definitions {
                             results.push(ResolvedTarget::Definition(matched_definition.clone()));
                         }
@@ -291,7 +314,8 @@ impl PythonAnalyzer {
                     }
                 }
 
-                let imported_symbol_location = self.create_imported_symbol_location(target_import_info, &file_path);
+                let imported_symbol_location =
+                    self.create_imported_symbol_location(target_import_info, &file_path);
                 resolve_recursive(
                     imported_symbol_location.clone(),
                     imported_symbol_to_imported_symbols,
@@ -316,8 +340,8 @@ impl PythonAnalyzer {
                                 is_ambiguous,
                             );
                         }
-                        ResolvedTarget::Definition(target_definition_node) => {
-                            self.add_definition_reference_relationship(
+                        ResolvedTarget::Definition(target_definition_node) => self
+                            .add_definition_reference_relationship(
                                 &file_path,
                                 reference,
                                 &source_definition,
@@ -325,8 +349,7 @@ impl PythonAnalyzer {
                                 definition_relationships,
                                 file_definition_relationships,
                                 is_ambiguous,
-                            )
-                        }
+                            ),
                     }
                 }
             }
@@ -342,7 +365,10 @@ impl PythonAnalyzer {
         imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
         file_tree: &OptimizedFileTree,
-        imported_symbol_to_imported_symbols: &mut HashMap<ImportedSymbolLocation, Vec<ImportedSymbolNode>>,
+        imported_symbol_to_imported_symbols: &mut HashMap<
+            ImportedSymbolLocation,
+            Vec<ImportedSymbolNode>,
+        >,
         imported_symbol_to_definitions: &mut HashMap<ImportedSymbolLocation, Vec<DefinitionNode>>,
         imported_symbol_to_files: &mut HashMap<ImportedSymbolLocation, Vec<String>>,
     ) {
@@ -363,7 +389,10 @@ impl PythonAnalyzer {
                             // NOTE: For now, we are ignoring other possible files because it's very unlikely that there will
                             // be more than one
                             if let Some(possible_file) = possible_files.first() {
-                                imported_symbol_to_files.insert(imported_symbol_node.location.clone(), vec![possible_file.clone()]);
+                                imported_symbol_to_files.insert(
+                                    imported_symbol_node.location.clone(),
+                                    vec![possible_file.clone()],
+                                );
                             }
                         }
                         PythonImportType::WildcardImport
@@ -372,7 +401,10 @@ impl PythonAnalyzer {
                             // unresolved or partial resolutions, we will need to explore all possible files for a symbol.
                             let first_possible_file = possible_files.first();
                             if let Some(first_possible_file) = first_possible_file {
-                                imported_symbol_to_files.insert(imported_symbol_node.location.clone(), vec![first_possible_file.clone()]);
+                                imported_symbol_to_files.insert(
+                                    imported_symbol_node.location.clone(),
+                                    vec![first_possible_file.clone()],
+                                );
                             }
                         }
                         // From imports (`from A import B`, `from A import B as C`, `from . import A`, `from . import *`)
@@ -432,8 +464,14 @@ impl PythonAnalyzer {
                                     }
                                 }
 
-                                imported_symbol_to_imported_symbols.insert(imported_symbol_node.location.clone(), matched_imported_symbols);
-                                imported_symbol_to_definitions.insert(imported_symbol_node.location.clone(), matched_definitions);
+                                imported_symbol_to_imported_symbols.insert(
+                                    imported_symbol_node.location.clone(),
+                                    matched_imported_symbols,
+                                );
+                                imported_symbol_to_definitions.insert(
+                                    imported_symbol_node.location.clone(),
+                                    matched_definitions,
+                                );
                             }
                         }
                     }

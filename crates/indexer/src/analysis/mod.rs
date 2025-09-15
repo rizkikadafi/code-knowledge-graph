@@ -3,7 +3,11 @@ pub mod languages;
 pub mod types;
 
 use crate::analysis::types::{
-    DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship, DirectoryNode, DirectoryRelationship, FileDefinitionRelationship, FileImportedSymbolRelationship, FileNode, FqnType, GraphData, ImportedSymbolDefinitionRelationship, ImportedSymbolFileRelationship, ImportedSymbolImportedSymbolRelationship, ImportedSymbolLocation, ImportedSymbolNode, OptimizedFileTree
+    DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship, DirectoryNode,
+    DirectoryRelationship, FileDefinitionRelationship, FileImportedSymbolRelationship, FileNode,
+    FqnType, GraphData, ImportedSymbolDefinitionRelationship, ImportedSymbolFileRelationship,
+    ImportedSymbolImportedSymbolRelationship, ImportedSymbolLocation, ImportedSymbolNode,
+    OptimizedFileTree,
 };
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
@@ -388,11 +392,14 @@ impl AnalysisService {
         file_tree: OptimizedFileTree,
         definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
         imported_symbol_map: &mut HashMap<(String, String), Vec<ImportedSymbolNode>>,
-        imported_symbol_to_imported_symbols: &mut HashMap<ImportedSymbolLocation, Vec<ImportedSymbolNode>>,
+        imported_symbol_to_imported_symbols: &mut HashMap<
+            ImportedSymbolLocation,
+            Vec<ImportedSymbolNode>,
+        >,
         imported_symbol_to_definitions: &mut HashMap<ImportedSymbolLocation, Vec<DefinitionNode>>,
         imported_symbol_to_files: &mut HashMap<ImportedSymbolLocation, Vec<String>>,
         imported_symbol_imported_symbol_relationships: &mut Vec<
-            ImportedSymbolImportedSymbolRelationship
+            ImportedSymbolImportedSymbolRelationship,
         >,
         imported_symbol_definition_relationships: &mut Vec<ImportedSymbolDefinitionRelationship>,
         imported_symbol_file_relationships: &mut Vec<ImportedSymbolFileRelationship>,
@@ -405,16 +412,16 @@ impl AnalysisService {
                 &file_tree,
                 imported_symbol_to_imported_symbols,
                 imported_symbol_to_definitions,
-                imported_symbol_to_files
+                imported_symbol_to_files,
             );
-            
+
             // Create imported symbol -> imported symbol relationships
             for (source_location, target_imported_symbols) in imported_symbol_to_imported_symbols {
                 for target_imported_symbol in target_imported_symbols {
                     let relationship = ImportedSymbolImportedSymbolRelationship {
                         source_location: source_location.clone(),
                         target_location: target_imported_symbol.location.clone(),
-                        relationship_type: RelationshipType::ImportedSymbolToImportedSymbol
+                        relationship_type: RelationshipType::ImportedSymbolToImportedSymbol,
                     };
                     imported_symbol_imported_symbol_relationships.push(relationship);
                 }
@@ -426,7 +433,7 @@ impl AnalysisService {
                     let relationship = ImportedSymbolDefinitionRelationship {
                         source_location: source_location.clone(),
                         target_location: target_definition.location.clone(),
-                        relationship_type: RelationshipType::ImportedSymbolToDefinition
+                        relationship_type: RelationshipType::ImportedSymbolToDefinition,
                     };
                     imported_symbol_definition_relationships.push(relationship);
                 }
@@ -438,7 +445,7 @@ impl AnalysisService {
                     let relationship = ImportedSymbolFileRelationship {
                         source_location: source_location.clone(),
                         target_location: target_file.clone(),
-                        relationship_type: RelationshipType::ImportedSymbolToFile
+                        relationship_type: RelationshipType::ImportedSymbolToFile,
                     };
                     imported_symbol_file_relationships.push(relationship);
                 }
@@ -455,12 +462,17 @@ impl AnalysisService {
         definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
         file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
         file_imported_symbol_relationships: &mut Vec<FileImportedSymbolRelationship>,
-        imported_symbol_to_imported_symbols: &HashMap<ImportedSymbolLocation, Vec<ImportedSymbolNode>>,
+        imported_symbol_to_imported_symbols: &HashMap<
+            ImportedSymbolLocation,
+            Vec<ImportedSymbolNode>,
+        >,
         imported_symbol_to_definitions: &HashMap<ImportedSymbolLocation, Vec<DefinitionNode>>,
-        imported_symbol_to_files: &HashMap<ImportedSymbolLocation, Vec<String>>
+        imported_symbol_to_files: &HashMap<ImportedSymbolLocation, Vec<String>>,
     ) {
         for file_result in file_results {
-            let relative_path = self.filesystem_analyzer.get_relative_path(&file_result.file_path);
+            let relative_path = self
+                .filesystem_analyzer
+                .get_relative_path(&file_result.file_path);
 
             match language {
                 SupportedLanguage::Python => {
@@ -474,7 +486,7 @@ impl AnalysisService {
                         file_imported_symbol_relationships,
                         imported_symbol_to_imported_symbols,
                         imported_symbol_to_definitions,
-                        imported_symbol_to_files
+                        imported_symbol_to_files,
                     );
                 }
                 SupportedLanguage::Ruby | SupportedLanguage::Java => {
