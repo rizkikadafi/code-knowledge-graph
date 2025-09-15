@@ -246,77 +246,9 @@ impl PythonAnalyzer {
             PythonTargetResolution::ImportedSymbol(target_import_info) => {
                 let mut results = Vec::new();
                 let mut visited = HashSet::new();
-
-                fn resolve_recursive(
-                    current_location: ImportedSymbolLocation,
-                    imported_symbol_to_imported_symbols: &HashMap<
-                        ImportedSymbolLocation,
-                        Vec<ImportedSymbolNode>,
-                    >,
-                    imported_symbol_to_definitions: &HashMap<
-                        ImportedSymbolLocation,
-                        Vec<DefinitionNode>,
-                    >,
-                    imported_symbol_to_files: &HashMap<ImportedSymbolLocation, Vec<String>>,
-                    results: &mut Vec<ResolvedTarget>,
-                    visited: &mut HashSet<ImportedSymbolLocation>,
-                ) {
-                    // Prevent infinite recursion
-                    if visited.contains(&current_location) {
-                        return;
-                    }
-                    visited.insert(current_location.clone());
-
-                    // Check imported_symbol_to_imported_symbols hashmap
-                    if let Some(matched_imported_symbols) =
-                        imported_symbol_to_imported_symbols.get(&current_location)
-                    {
-                        for matched_imported_symbol in matched_imported_symbols {
-                            // Check if this is a terminal imported symbol (no further resolution)
-                            let is_terminal = !imported_symbol_to_imported_symbols
-                                .contains_key(&matched_imported_symbol.location)
-                                && !imported_symbol_to_definitions
-                                    .contains_key(&matched_imported_symbol.location)
-                                && !imported_symbol_to_files
-                                    .contains_key(&matched_imported_symbol.location);
-
-                            if is_terminal {
-                                results.push(ResolvedTarget::ImportedSymbol(
-                                    matched_imported_symbol.clone(),
-                                ));
-                            } else {
-                                // Keep recursing
-                                resolve_recursive(
-                                    matched_imported_symbol.location.clone(),
-                                    imported_symbol_to_imported_symbols,
-                                    imported_symbol_to_definitions,
-                                    imported_symbol_to_files,
-                                    results,
-                                    visited,
-                                );
-                            }
-                        }
-                    }
-
-                    // Check imported_symbol_to_definitions hashmap
-                    if let Some(matched_definitions) =
-                        imported_symbol_to_definitions.get(&current_location)
-                    {
-                        for matched_definition in matched_definitions {
-                            results.push(ResolvedTarget::Definition(matched_definition.clone()));
-                        }
-                    }
-
-                    // Check imported_symbol_to_files hashmap
-                    if imported_symbol_to_files.contains_key(&current_location) {
-                        // Ignore and terminate search as this case is only possible for wildcard imports or partial resolutions
-                        todo!();
-                    }
-                }
-
                 let imported_symbol_location =
-                    self.create_imported_symbol_location(target_import_info, file_path);
-                resolve_recursive(
+                    self.create_imported_symbol_location(target_import_info, &file_path);
+                self.recursively_resolve_imported_symbol(
                     imported_symbol_location.clone(),
                     imported_symbol_to_imported_symbols,
                     imported_symbol_to_definitions,
@@ -353,8 +285,56 @@ impl PythonAnalyzer {
                     }
                 }
             }
-            PythonTargetResolution::PartialResolution(_symbol_chain) => {
-                // TODO
+            PythonTargetResolution::PartialResolution(partial_resolution) => {
+                // Only imported symbols can be targets of a partial resolution
+                if let PythonTargetResolution::ImportedSymbol(target_import_info) = &*partial_resolution.target {
+                    // Check import type:
+                    // - If symbol, we resolve until a definition is reached:
+                    //   - If no definition, then we terminate
+                    //   - If definition, then we continue
+                    // - If module, we check subsequent connector:
+                    //   - If no subsequent connector, then we terminate
+                    //   - If call connector, then we terminate
+                    //   - If index connector, then we terminate
+                    //   - If attribute connector:
+                    //     - Check the file for a matching definition or imported symbol
+                    //       - If imported symbol, resolve until a definition is reached:
+                    //         - If no definition, then we terminate
+                    //         - If definition, then we continue
+                    //       - If definition, then we continue
+                    // - If star, then we terminate
+                    
+                    match target_import_info.import_type {
+                        PythonImportType::Import | PythonImportType::AliasedImport => {
+                        }
+                        PythonImportType::FromImport | PythonImportType::AliasedFromImport | PythonImportType::RelativeImport | PythonImportType::AliasedRelativeImport => {
+                            let mut results = Vec::new();
+                            let mut visited = HashSet::new();
+                            let imported_symbol_location =
+                                self.create_imported_symbol_location(target_import_info, &file_path);
+                            self.recursively_resolve_imported_symbol(
+                                imported_symbol_location.clone(),
+                                imported_symbol_to_imported_symbols,
+                                imported_symbol_to_definitions,
+                                imported_symbol_to_files,
+                                &mut results,
+                                &mut visited,
+                            );
+                            
+                            for resolved_target in results {
+                                if let ResolvedTarget::Definition(target_definition_node) = resolved_target {
+                                    // TODO:
+                                }
+                            }
+                        }
+                        _ => {
+                            // TODO: We ignore wildcard and __future__ imports
+                        }
+                    }
+                }
+         
+                for symbol in partial_resolution.symbol_chain.symbols.iter().skip(partial_resolution.index + 1) {
+                }
             }
         }
     }
@@ -527,6 +507,74 @@ impl PythonAnalyzer {
                     source_location: None,
                 });
             }
+        }
+    }
+
+    fn recursively_resolve_imported_symbol(
+        &self,
+        current_location: ImportedSymbolLocation,
+        imported_symbol_to_imported_symbols: &HashMap<
+            ImportedSymbolLocation,
+            Vec<ImportedSymbolNode>,
+        >,
+        imported_symbol_to_definitions: &HashMap<
+            ImportedSymbolLocation,
+            Vec<DefinitionNode>,
+        >,
+        imported_symbol_to_files: &HashMap<ImportedSymbolLocation, Vec<String>>,
+        results: &mut Vec<ResolvedTarget>,
+        visited: &mut HashSet<ImportedSymbolLocation>,
+    ) {
+        // Prevent infinite recursion
+        if visited.contains(&current_location) {
+            return;
+        }
+        visited.insert(current_location.clone());
+
+        // Check imported_symbol_to_imported_symbols hashmap
+        if let Some(matched_imported_symbols) =
+            imported_symbol_to_imported_symbols.get(&current_location)
+        {
+            for matched_imported_symbol in matched_imported_symbols {
+                // Check if this is a terminal imported symbol (no further resolution)
+                let is_terminal = !imported_symbol_to_imported_symbols
+                    .contains_key(&matched_imported_symbol.location)
+                    && !imported_symbol_to_definitions
+                        .contains_key(&matched_imported_symbol.location)
+                    && !imported_symbol_to_files
+                        .contains_key(&matched_imported_symbol.location);
+
+                if is_terminal {
+                    results.push(ResolvedTarget::ImportedSymbol(
+                        matched_imported_symbol.clone(),
+                    ));
+                } else {
+                    // Keep recursing
+                    self.recursively_resolve_imported_symbol(
+                        matched_imported_symbol.location.clone(),
+                        imported_symbol_to_imported_symbols,
+                        imported_symbol_to_definitions,
+                        imported_symbol_to_files,
+                        results,
+                        visited,
+                    );
+                }
+            }
+        }
+
+        // Check imported_symbol_to_definitions hashmap
+        if let Some(matched_definitions) =
+            imported_symbol_to_definitions.get(&current_location)
+        {
+            for matched_definition in matched_definitions {
+                results.push(ResolvedTarget::Definition(matched_definition.clone()));
+            }
+        }
+
+        // Check imported_symbol_to_files hashmap
+        if imported_symbol_to_files.contains_key(&current_location) {
+            // Ignore and terminate search as this case is only possible for wildcard imports or partial resolutions
+            return;
         }
     }
 
