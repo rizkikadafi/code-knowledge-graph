@@ -1,6 +1,6 @@
-use axum::{routing::get, Json, Router};
+mod endpoints;
+
 use clap::Parser;
-use serde::Serialize;
 use std::error::Error;
 use tokio::net::UnixListener;
 use tokio::signal;
@@ -9,14 +9,9 @@ use tracing::info;
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
 struct Args {
-    /// Socket file path to use
+    // Socket file path to use
     #[arg(short, long, default_value = "/tmp/gkg-indexer-http.sock")]
     socket: String,
-}
-
-#[derive(Serialize)]
-struct HealthResponse {
-    status: String,
 }
 
 #[tokio::main]
@@ -25,7 +20,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let args = Args::parse();
     let listener = UnixListener::bind(&args.socket)?;
-    let app = Router::new().route("/health", get(handle_health));
+
+    let app = endpoints::get_routes();
 
     info!("HTTP server listening on {}", args.socket);
     axum::serve(listener, app)
@@ -69,10 +65,4 @@ async fn shutdown_signal(path: String) {
 
 async fn shutdown(path: String) {
     tokio::fs::remove_file(path).await.unwrap();
-}
-
-async fn handle_health() -> Json<HealthResponse> {
-    Json(HealthResponse {
-        status: "OK".to_string(),
-    })
 }
