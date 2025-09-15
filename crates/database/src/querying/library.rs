@@ -412,7 +412,8 @@ impl QueryLibrary {
             ("target_import_alias", STRING_MAPPER),
             ("relationship_name", STRING_MAPPER),
             ("relationship_id", STRING_MAPPER),
-            ("relationship_type", RELATIONSHIP_TYPE_MAPPER),
+            ("relationship_type", STRING_MAPPER),
+            ("relationship_name", RELATIONSHIP_TYPE_MAPPER),
             ("order_priority", INT_MAPPER),
         ])
     }
@@ -573,16 +574,17 @@ impl QueryLibrary {
 
         format!(
             r#"
-            MATCH (source:{source_type})-[r:{relationship_type}]-(target:{target_type}) {where_clause}
+            MATCH (source:{source_type})-[r:{relationship_name}]-(target:{target_type}) {where_clause}
             RETURN 
                 {source_return}
                 {target_return}
-                '{relationship_type}' as relationship_type,
+                '{relationship_name}' as relationship_name,
                 id(r) as relationship_id,
+                r.type as relationship_type,
                 {priority} as order_priority
             "#,
             source_type = config.source_type,
-            relationship_type = config.relationship_name,
+            relationship_name = config.relationship_name,
             target_type = config.target_type,
             priority = config.priority,
             where_clause = where_clause,
