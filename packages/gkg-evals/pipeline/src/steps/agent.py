@@ -62,6 +62,35 @@ def process_batch(opencode: Opencode, batch: list[SweBenchFixtureMetadata], toml
 
     return batch_session_data, None
 
+def write_session_data(toml_config: TomlConfig, session_data: list[OpencodeRunSessionData]):
+    patches_path = toml_config.pipeline.session_paths.swe_bench_patches_path
+    session_data_path = toml_config.pipeline.session_paths.session_data_path
+    mutate_agent_files_mode = "w"
+
+    if patches_path.exists():
+        if toml_config.pipeline.reuse_existing_patches or toml_config.pipeline.append_after_batch:
+            mutate_agent_files_mode = "a"
+            print(f"Appending to existing patches and session data")
+
+    if mutate_agent_files_mode == "w":
+        print(f"Writing new patches to {patches_path}")
+
+    with open(patches_path, mutate_agent_files_mode) as f:
+        if mutate_agent_files_mode == "w":
+            print(f"Writing {len(session_data)} patches to {patches_path}")
+        else:
+            print(f"Appending {len(session_data)} patches to {patches_path}")
+        for session in session_data:
+            f.write(json.dumps(session.patch.to_dict()) + "\n")
+
+    with open(session_data_path, mutate_agent_files_mode) as f:
+        if mutate_agent_files_mode == "w":
+            print(f"Writing {len(session_data)} session data to {session_data_path}")
+        else:
+            print(f"Appending {len(session_data)} session data to {session_data_path}")
+        for session in session_data:
+            f.write(json.dumps(session.to_dict()) + "\n")
+
 def run_agent(toml_config: TomlConfig):
     try:
         opencode = Opencode(toml_config=toml_config)
@@ -107,6 +136,8 @@ def run_agent(toml_config: TomlConfig):
             current_batch += 1
             if error is None:
                 session_data.extend(batch_session_data)
+                if toml_config.pipeline.append_after_batch:
+                    write_session_data(toml_config, batch_session_data)
             else:
                 print(f"Error processing batch {current_batch}: {error}")
                 break
@@ -117,30 +148,8 @@ def run_agent(toml_config: TomlConfig):
 
         print(f"Successfully processed {len(session_data)} out of {len(fixtures)} fixtures")
 
-        mutate_agent_files_mode = "w"
-        if patches_path.exists() and toml_config.pipeline.reuse_existing_patches:
-            mutate_agent_files_mode = "a"
-            print(f"Appending to existing patches and session data")
-        if mutate_agent_files_mode == "w":
-            print(f"Writing new patches to {patches_path}")
-
-        patches_path = toml_config.pipeline.session_paths.swe_bench_patches_path
-        with open(patches_path, mutate_agent_files_mode) as f:
-            if mutate_agent_files_mode == "w":
-                print(f"Writing {len(session_data)} patches to {patches_path}")
-            else:
-                print(f"Appending {len(session_data)} patches to {patches_path}")
-            for session in session_data:
-               f.write(json.dumps(session.patch.to_dict()) + "\n")
-
-        session_data_path = toml_config.pipeline.session_paths.session_data_path
-        with open(session_data_path, mutate_agent_files_mode) as f:
-            if mutate_agent_files_mode == "w":
-                print(f"Writing {len(session_data)} session data to {session_data_path}")
-            else:
-                print(f"Appending {len(session_data)} session data to {session_data_path}")
-            for session in session_data:
-                f.write(json.dumps(session.to_dict()) + "\n")
+        if not toml_config.pipeline.append_after_batch:
+            write_session_data(toml_config, session_data)
 
     except Exception as e:
         print(e)

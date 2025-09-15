@@ -10,6 +10,7 @@ gkg_path = "../../../target/release/gkg"
 opencode_logs_stdout = true # Set to true if you are running with a batch size of 1
 session_name = "pipeline_run_baseline_with_gkg" # This is used to identify multiple runs with different configs
 reuse_existing_patches = true # Whether to reuse existing patches
+append_after_batch = true # Whether to append to existing patches and session data after each batch
 
 [opencode]
 model = "anthropic/claude-sonnet-4-20250514"
