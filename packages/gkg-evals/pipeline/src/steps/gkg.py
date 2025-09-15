@@ -34,12 +34,18 @@ def start_gkg_server(toml_config: TomlConfig) -> int | None:
     ]
     try:
         gkg_output = subprocess.run(args, capture_output=True)
-        parsed_output = json.loads(gkg_output.stdout.decode("utf-8"))
+        stdout = gkg_output.stdout.decode("utf-8")
+        stderr = gkg_output.stderr.decode("utf-8")
+        print(f"GKG server start --detached stderr: {stderr}")
+        print(f"GKG server start --detached stdout: {stdout}")
+        parsed_output = json.loads(stdout)
         return parsed_output.get("port", None)
     except Exception as e:
         import traceback
         traceback.print_exc()
         print(f"Error starting GKG server: {e}")
+        print(f"Attempting to stop GKG server after failed start")
+        stop_gkg_server(toml_config.pipeline.gkg_path)
         return None
 
 def gkg_server_healthy(gkg_port: int, attempts: int = 10) -> bool:
@@ -59,9 +65,10 @@ def gkg_server_healthy(gkg_port: int, attempts: int = 10) -> bool:
     return False
 
 def stop_gkg_server(gkg_path: str):
+    print(f"Stopping GKG server")
     gkg_output = subprocess.run([gkg_path, "server", "stop"], capture_output=True)
-    print(gkg_output.stderr.decode("utf-8"))
-    print(gkg_output.stdout.decode("utf-8"))
+    print(f"GKG server stop stderr: {gkg_output.stderr.decode("utf-8")}")
+    print(f"GKG server stop stdout: {gkg_output.stdout.decode("utf-8")}")
     time.sleep(3)
 
 def gkg_clean(gkg_path: str):

@@ -1,10 +1,11 @@
 import json
+import time
 from random import shuffle
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from src.utils import TomlConfig, batch_list
 from src.opencode.opencode import Opencode, OpencodeRunSessionData
-from src.harness.swe_bench import SweBenchFixtureMetadata
+from src.harness.swe_bench import SweBenchFixtureMetadata, SweBenchPatch
 from src.steps.download import create_worktree
 from src.steps.gkg import start_gkg_server, stop_gkg_server, gkg_server_healthy
 
@@ -28,6 +29,11 @@ def process_batch(opencode: Opencode, batch: list[SweBenchFixtureMetadata], toml
     # Make sure the GKG server is running
     gkg_port = start_gkg_server(toml_config)
     if gkg_port is None:
+        for i in range(3):
+            gkg_port = start_gkg_server(toml_config)
+            if gkg_port is not None:
+                break
+            time.sleep(3)
         print(f"GKG server failed to start for batch {batch_id+1}, skipping batch")
         return [], RuntimeError("GKG server failed to start")
     if not gkg_server_healthy(gkg_port):
@@ -68,6 +74,22 @@ def run_agent(toml_config: TomlConfig):
         shuffle(fixtures)
         print(f"Total fixtures to process: {len(fixtures)}")
 
+        # Check existing patches if we are have the system setting to reuse existing patches
+        patches_path = toml_config.pipeline.session_paths.swe_bench_patches_path
+        if patches_path.exists() and toml_config.pipeline.reuse_existing_patches:
+            print(f"Reusing existing patches from {patches_path}")
+            with open(patches_path, "r") as f:
+                patches = f.readlines()
+            patches = [SweBenchPatch.from_dict(json.loads(p)) for p in patches]
+            patches_instance_ids = {p.instance_id for p in patches} 
+            fixtures = [f for f in fixtures if f.instance_id not in patches_instance_ids]
+            print(f"Found {len(patches)} existing patches, running {len(fixtures)} fixtures")
+
+        if len(fixtures) == 0:
+            print(f"No fixtures to run")
+            stop_gkg_server(toml_config.pipeline.gkg_path)
+            return
+
         # In case you are re-running this after the evals phase:
         for fixture in fixtures:
             success, worktree_path = create_worktree(fixture)
@@ -95,14 +117,28 @@ def run_agent(toml_config: TomlConfig):
 
         print(f"Successfully processed {len(session_data)} out of {len(fixtures)} fixtures")
 
+        mutate_agent_files_mode = "w"
+        if patches_path.exists() and toml_config.pipeline.reuse_existing_patches:
+            mutate_agent_files_mode = "a"
+            print(f"Appending to existing patches and session data")
+        if mutate_agent_files_mode == "w":
+            print(f"Writing new patches to {patches_path}")
+
         patches_path = toml_config.pipeline.session_paths.swe_bench_patches_path
-        with open(patches_path, "w") as f:
-            print(f"Writing {len(session_data)} patches to {patches_path}")
+        with open(patches_path, mutate_agent_files_mode) as f:
+            if mutate_agent_files_mode == "w":
+                print(f"Writing {len(session_data)} patches to {patches_path}")
+            else:
+                print(f"Appending {len(session_data)} patches to {patches_path}")
             for session in session_data:
                f.write(json.dumps(session.patch.to_dict()) + "\n")
 
         session_data_path = toml_config.pipeline.session_paths.session_data_path
-        with open(session_data_path, "w") as f:
+        with open(session_data_path, mutate_agent_files_mode) as f:
+            if mutate_agent_files_mode == "w":
+                print(f"Writing {len(session_data)} session data to {session_data_path}")
+            else:
+                print(f"Appending {len(session_data)} session data to {session_data_path}")
             for session in session_data:
                 f.write(json.dumps(session.to_dict()) + "\n")
 

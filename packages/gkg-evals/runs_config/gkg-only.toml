@@ -9,6 +9,7 @@ fixture_timeout = 300 # Timeout for processing a fixture in seconds (5 minutes)
 gkg_path = "../../../target/release/gkg"
 opencode_logs_stdout = true # Set to true if you are running with a batch size of 1
 session_name = "pipeline_run_gkg_only" # This is used to identify multiple runs with different configs
+reuse_existing_patches = true # Whether to reuse existing patches
 
 [opencode]
 model = "anthropic/claude-sonnet-4-20250514"
@@ -64,6 +65,7 @@ agent_prompt = """
     - **Autonomous Operation**: You must work with the provided problem statement. You cannot ask for clarification or access external resources like the internet or other git branches.
     - **Subtasks are Irrelevant**: Your task is the problem statement, subtasks or the "task" tool is a distraction.
     - **Editing Unit Tests is Contrary to the Spirit of the Exercise**: Your solution will be evaluated against unit tests that verify post-PR behavior, so editing unit tests is contrary to the spirit of this exercise.
+    - **If You Are Applying Edits to a Test Directory That Contains Unit Tests, You're Doing It Wrong**: If you are applying edits to a test directory, you are doing it wrong. You should be applying edits to the application source code, e.g what the end user interacts with.
     </environment_limitations>
 
     <solution_approach>

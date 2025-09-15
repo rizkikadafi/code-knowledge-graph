@@ -56,6 +56,7 @@ class TomlPipelineConfig:
     break_after_first_batch: bool = False
     break_after_batch_n: int = 0
     fixture_timeout: int = 240
+    reuse_existing_patches: bool = False
     gkg_path: str = GKG_PATH_DEBUG
     opencode_logs_stdout: bool = True
     session_name: str = "default"
