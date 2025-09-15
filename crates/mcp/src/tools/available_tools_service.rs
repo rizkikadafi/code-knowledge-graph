@@ -5,6 +5,7 @@ use crate::configuration::McpConfiguration;
 use crate::tools::INDEX_PROJECT_TOOL_NAME;
 use crate::tools::SEARCH_CODEBASE_DEFINITIONS_TOOL_NAME;
 use crate::tools::SearchCodebaseDefinitionsTool;
+use crate::tools::dependency_analysis::{DEPENDENCY_ANALYSIS_TOOL_NAME, DependencyAnalysisTool};
 use crate::tools::get_definition::GetDefinitionTool;
 use crate::tools::get_definition::constants::GET_DEFINITION_TOOL_NAME;
 use crate::tools::get_references::GET_REFERENCES_TOOL_NAME;
@@ -69,6 +70,16 @@ impl AvailableToolsService {
             tools.insert(
                 GET_REFERENCES_TOOL_NAME.to_string(),
                 Box::new(GetReferencesTool::new(
+                    query_service.clone(),
+                    workspace_manager.clone(),
+                )),
+            );
+        }
+
+        if configuration.is_tool_enabled(DEPENDENCY_ANALYSIS_TOOL_NAME) {
+            tools.insert(
+                DEPENDENCY_ANALYSIS_TOOL_NAME.to_string(),
+                Box::new(DependencyAnalysisTool::new(
                     query_service.clone(),
                     workspace_manager.clone(),
                 )),
