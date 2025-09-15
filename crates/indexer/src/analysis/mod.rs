@@ -150,6 +150,13 @@ impl AnalysisService {
                 &mut definition_nodes,
                 &mut imported_symbol_nodes,
             );
+            self.add_definition_relationships(
+                language,
+                &definition_map,
+                &imported_symbol_map,
+                &mut definition_relationships,
+                &mut definition_imported_symbol_relationships,
+            );
             self.extract_import_relationships(
                 language,
                 file_tree,
@@ -166,14 +173,13 @@ impl AnalysisService {
                 language,
                 &results,
                 &definition_map,
-                &imported_symbol_map,
                 &mut definition_relationships,
                 &mut definition_imported_symbol_relationships,
                 &mut file_definition_relationships,
                 &mut file_imported_symbol_relationships,
-                &mut imported_symbol_imported_symbol_relationships,
-                &mut imported_symbol_definition_relationships,
-                &mut imported_symbol_file_relationships,
+                &imported_symbol_to_imported_symbols,
+                &imported_symbol_to_definitions,
+                &imported_symbol_to_files,
             );
         }
 
@@ -315,12 +321,6 @@ impl AnalysisService {
                     imported_symbol_map,
                     file_imported_symbol_relationships,
                 );
-                self.kotlin_analyzer.process_references(
-                    &file_result.references,
-                    &relative_path,
-                    definition_map,
-                    definition_relationships,
-                );
             }
             SupportedLanguage::Java => {
                 self.java_analyzer.process_definitions(
@@ -362,12 +362,6 @@ impl AnalysisService {
                     &relative_path,
                     imported_symbol_map,
                     file_imported_symbol_relationships,
-                );
-                self.typescript_analyzer.process_references(
-                    file_result,
-                    &relative_path,
-                    definition_relationships,
-                    file_definition_relationships,
                 );
             }
             SupportedLanguage::Rust => {
@@ -453,46 +447,38 @@ impl AnalysisService {
     }
 
     fn extract_reference_relationships(
-        &self,
+        &mut self,
         language: SupportedLanguage,
         file_results: &Vec<&FileProcessingResult>,
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
-        imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
         definition_relationships: &mut Vec<DefinitionRelationship>,
         definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
         file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
         file_imported_symbol_relationships: &mut Vec<FileImportedSymbolRelationship>,
-        imported_symbol_imported_symbol_relationships: &mut Vec<ImportedSymbolImportedSymbolRelationship>,
-        imported_symbol_definition_relationships: &mut Vec<ImportedSymbolDefinitionRelationship>,
-        imported_symbol_file_relationships: &mut Vec<ImportedSymbolFileRelationship>,
+        imported_symbol_to_imported_symbols: &HashMap<ImportedSymbolLocation, Vec<ImportedSymbolNode>>,
+        imported_symbol_to_definitions: &HashMap<ImportedSymbolLocation, Vec<DefinitionNode>>,
+        imported_symbol_to_files: &HashMap<ImportedSymbolLocation, Vec<String>>
     ) {
-        match language {
-            SupportedLanguage::Python => {
-                for file_result in file_results {
-                    let relative_path = self.filesystem_analyzer.get_relative_path(&file_result.file_path);
+        for file_result in file_results {
+            let relative_path = self.filesystem_analyzer.get_relative_path(&file_result.file_path);
+
+            match language {
+                SupportedLanguage::Python => {
                     self.python_analyzer.process_references(
                         &file_result.references,
                         &relative_path,
                         definition_map,
-                        imported_symbol_map,
                         definition_relationships,
                         definition_imported_symbol_relationships,
                         file_definition_relationships,
                         file_imported_symbol_relationships,
-                        imported_symbol_imported_symbol_relationships,
-                        imported_symbol_definition_relationships,
-                        imported_symbol_file_relationships,
+                        imported_symbol_to_imported_symbols,
+                        imported_symbol_to_definitions,
+                        imported_symbol_to_files
                     );
-                    // TODO: Handle cross-file references
                 }
-            }
-            SupportedLanguage::Ruby | SupportedLanguage::Java => {
-                for file_result in file_results {
+                SupportedLanguage::Ruby | SupportedLanguage::Java => {
                     if let Some(references) = &file_result.references {
-                        let relative_path = self
-                            .filesystem_analyzer
-                            .get_relative_path(&file_result.file_path);
-
                         if language == SupportedLanguage::Ruby {
                             self.ruby_analyzer.process_references(
                                 references,
@@ -509,8 +495,24 @@ impl AnalysisService {
                         }
                     }
                 }
+                SupportedLanguage::Kotlin => {
+                    self.kotlin_analyzer.process_references(
+                        &file_result.references,
+                        &relative_path,
+                        definition_map,
+                        definition_relationships,
+                    );
+                }
+                SupportedLanguage::TypeScript => {
+                    self.typescript_analyzer.process_references(
+                        file_result,
+                        &relative_path,
+                        definition_relationships,
+                        file_definition_relationships,
+                    );
+                }
+                _ => {}
             }
-            _ => {}
         }
     }
 
@@ -538,51 +540,51 @@ impl AnalysisService {
         );
     }
 
-    fn add_intrafile_relationships(
+    fn add_definition_relationships(
         &self,
         language: SupportedLanguage,
-        definition_map: HashMap<(String, String), (DefinitionNode, FqnType)>,
-        imported_symbol_map: HashMap<(String, String), Vec<ImportedSymbolNode>>,
+        definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
+        imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
         definition_relationships: &mut Vec<DefinitionRelationship>,
         definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
     ) {
         match language {
             SupportedLanguage::Ruby => {
                 self.ruby_analyzer
-                    .add_definition_relationships(&definition_map, definition_relationships);
+                    .add_definition_relationships(definition_map, definition_relationships);
             }
             SupportedLanguage::Python => {
                 self.python_analyzer.add_definition_relationships(
-                    &definition_map,
-                    &imported_symbol_map,
+                    definition_map,
+                    imported_symbol_map,
                     definition_relationships,
                     definition_imported_symbol_relationships,
                 );
             }
             SupportedLanguage::Kotlin => {
                 self.kotlin_analyzer
-                    .add_definition_relationships(&definition_map, definition_relationships);
+                    .add_definition_relationships(definition_map, definition_relationships);
             }
             SupportedLanguage::Java => {
                 self.java_analyzer
-                    .add_definition_relationships(&definition_map, definition_relationships);
+                    .add_definition_relationships(definition_map, definition_relationships);
             }
             SupportedLanguage::CSharp => {
                 self.csharp_analyzer
-                    .add_definition_relationships(&definition_map, definition_relationships);
+                    .add_definition_relationships(definition_map, definition_relationships);
             }
             SupportedLanguage::TypeScript => {
                 self.typescript_analyzer.add_definition_relationships(
-                    &definition_map,
-                    &imported_symbol_map,
+                    definition_map,
+                    imported_symbol_map,
                     definition_relationships,
                     definition_imported_symbol_relationships,
                 );
             }
             SupportedLanguage::Rust => {
                 self.rust_analyzer.add_definition_relationships(
-                    &definition_map,
-                    &imported_symbol_map,
+                    definition_map,
+                    imported_symbol_map,
                     definition_relationships,
                     definition_imported_symbol_relationships,
                 );
