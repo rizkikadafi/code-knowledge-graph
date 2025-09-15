@@ -27,7 +27,7 @@ use crate::{
     parsing::processor::References,
 };
 
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub(crate) struct Resolutions {
     definition_resolutions: Vec<DefinitionResolution>,
     import_resolutions: Vec<ImportResolution>,
@@ -800,6 +800,12 @@ impl KotlinExpressionResolver {
                         name: definition.name.clone(),
                         fqn: definition.fqn.clone(),
                     }));
+                } else if let Some(imported_symbol_node) =
+                    file.import_nodes.get(binding_type_import_path)
+                {
+                    return Some(ResolvedType::Import(ImportResolution {
+                        location: imported_symbol_node.location.clone(),
+                    }));
                 }
             } else {
                 for wildcard_import in file.wildcard_imports.iter() {
@@ -832,18 +838,20 @@ impl KotlinExpressionResolver {
         if let Some(import_path) = file.imported_symbols.get(name) {
             if let Some(definition) = self.definition_nodes.get(import_path) {
                 // If the definition is a property, resolve the type of the property.
+
+                let definition_file = self.files.get(&definition.file_path())?;
                 if matches!(
                     definition.definition_type,
                     DefinitionType::Kotlin(KotlinDefinitionType::Property)
                 ) {
-                    if let Some(binding) = file.constants.get(import_path) {
-                        return self.resolve_binding_type(binding, file);
+                    if let Some(binding) = definition_file.constants.get(import_path) {
+                        return self.resolve_binding_type(binding, definition_file);
                     }
                 } else if matches!(
                     definition.definition_type,
                     DefinitionType::Kotlin(KotlinDefinitionType::Function)
                 ) {
-                    if let Some(function) = file.functions.get(import_path) {
+                    if let Some(function) = definition_file.functions.get(import_path) {
                         resolutions
                             .definition_resolutions
                             .push(DefinitionResolution {
@@ -855,7 +863,7 @@ impl KotlinExpressionResolver {
                             return self.resolve_type_reference(return_type, file_path);
                         } else if let Some(init) = &function.init {
                             return self.resolve_expression(
-                                file_path,
+                                &definition_file.file_path,
                                 init,
                                 &mut Resolutions::default(),
                             );
@@ -865,19 +873,20 @@ impl KotlinExpressionResolver {
                     }
                 } else {
                     // Otherwise, resolve the definition constructor directly or the definition class itself.
-                    let potenrial_constructor_fqn = format!("{}.{}", definition.fqn, "<init>");
-                    if let Some(constructor) = self.definition_nodes.get(&potenrial_constructor_fqn)
+                    let potential_constructor_fqn = format!("{}.{}", definition.fqn, "<init>");
+                    if let Some(constructor) = self.definition_nodes.get(&potential_constructor_fqn)
                     {
                         resolutions
                             .definition_resolutions
                             .push(DefinitionResolution {
                                 name: constructor.name.clone(),
-                                fqn: potenrial_constructor_fqn.clone(),
+                                fqn: potential_constructor_fqn.clone(),
                             });
 
+                        // Resolve to the definition class itself.
                         return Some(ResolvedType::Definition(DefinitionResolution {
-                            name: constructor.name.clone(),
-                            fqn: potenrial_constructor_fqn,
+                            name: definition.name.clone(),
+                            fqn: definition.fqn.clone(),
                         }));
                     }
 
@@ -909,18 +918,19 @@ impl KotlinExpressionResolver {
             let full_import_path = format!("{}.{}", wildcard_import, name);
             if let Some(definition) = self.definition_nodes.get(&full_import_path) {
                 // If the definition is a property, resolve the type of the property.
+                let definition_file = self.files.get(&definition.file_path())?;
                 if matches!(
                     definition.definition_type,
                     DefinitionType::Kotlin(KotlinDefinitionType::Property)
                 ) {
-                    if let Some(binding) = file.constants.get(&full_import_path) {
-                        return self.resolve_binding_type(binding, file);
+                    if let Some(binding) = definition_file.constants.get(&full_import_path) {
+                        return self.resolve_binding_type(binding, definition_file);
                     }
                 } else if matches!(
                     definition.definition_type,
                     DefinitionType::Kotlin(KotlinDefinitionType::Function)
                 ) {
-                    if let Some(function) = file.functions.get(&full_import_path) {
+                    if let Some(function) = definition_file.functions.get(&full_import_path) {
                         resolutions
                             .definition_resolutions
                             .push(DefinitionResolution {
@@ -932,7 +942,7 @@ impl KotlinExpressionResolver {
                             return self.resolve_type_reference(return_type, file_path);
                         } else if let Some(init) = &function.init {
                             return self.resolve_expression(
-                                file_path,
+                                &definition_file.file_path,
                                 init,
                                 &mut Resolutions::default(),
                             );
