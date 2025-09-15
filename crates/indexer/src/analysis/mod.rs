@@ -152,7 +152,10 @@ impl AnalysisService {
             );
 
             // Process references for Ruby and Java using the new expression resolver
-            if language == SupportedLanguage::Ruby || language == SupportedLanguage::Java {
+            if language == SupportedLanguage::Ruby
+                || language == SupportedLanguage::Java
+                || language == SupportedLanguage::Kotlin
+            {
                 for file_result in &results {
                     if let Some(references) = &file_result.references {
                         let relative_path = self
@@ -168,6 +171,13 @@ impl AnalysisService {
                         } else if language == SupportedLanguage::Java {
                             self.java_analyzer.process_references(
                                 references,
+                                &relative_path,
+                                &mut definition_relationships,
+                                &mut definition_imported_symbol_relationships,
+                            );
+                        } else if language == SupportedLanguage::Kotlin {
+                            self.kotlin_analyzer.process_references(
+                                &file_result.references,
                                 &relative_path,
                                 &mut definition_relationships,
                                 &mut definition_imported_symbol_relationships,
@@ -344,12 +354,6 @@ impl AnalysisService {
                     &relative_path,
                     imported_symbol_map,
                     file_imported_symbol_relationships,
-                );
-                self.kotlin_analyzer.process_references(
-                    &file_result.references,
-                    &relative_path,
-                    definition_map,
-                    definition_relationships,
                 );
             }
             SupportedLanguage::Java => {
