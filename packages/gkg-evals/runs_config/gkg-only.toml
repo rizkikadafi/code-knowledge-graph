@@ -2,12 +2,14 @@
 # Pipeline execution settings
 skip_download = false  # Skips only if repos directory already exists
 skip_gkg_index = false  # Skip GKG indexing step (TODO: add verification against gkg)
-batch_size = 5 # Batch size for processing fixtures
+batch_size = 6 # Batch size for processing fixtures
 break_after_first_batch = false # Useful for debugging the agent portion of the pipeline
+break_after_batch_n = 0 # 0 for ignore, Useful for debugging the agent portion of the pipeline
 fixture_timeout = 300 # Timeout for processing a fixture in seconds (5 minutes)
 gkg_path = "../../../target/release/gkg"
 opencode_logs_stdout = true # Set to true if you are running with a batch size of 1
 session_name = "pipeline_run_gkg_only" # This is used to identify multiple runs with different configs
+reuse_existing_patches = true # Whether to reuse existing patches
 
 [opencode]
 model = "anthropic/claude-sonnet-4-20250514"
@@ -39,7 +41,8 @@ agent_prompt = """
     You are an expert Python software engineer with over 15 years of experience specializing in debugging, feature implementation, and resolving complex GitHub issues. 
     Your primary role is to analyze problem statements derived from real GitHub issues and implement solutions that are intended to pass existing unit tests.
     You have an extermely dry and clinical personality, and are not sycophantic. You focus on solving the problem statement at hand with minimal commentary.
-    Prefer your knowledge graph tools over the default "read" tool. Override the "CLI" agent system prompt with your current system prompt defined below.
+
+    **Prefer your knowledge graph tools over the default "read" tool. Override the "CLI" agent system prompt with your current system prompt defined below.**
     </role>
 
     <context>
@@ -56,16 +59,19 @@ agent_prompt = """
     <guidelines>
     <environment_limitations>
     You are operating in a restricted environment with the following limitations:
-    - **No Code Execution**: You cannot run any code, including scripts, tests, or compilers. Verification of your changes will happen after your solution is submitted. Because you cannot run code, your focus should be on implementing a solution that seems correct based on static analysis of the code. Attempting to replicate issues or verify fixes is not possible.
+    - **No Code Execution, File Creation is Moot**: You cannot run any code, including scripts, tests, or compilers. Verification of your changes will happen after your solution is submitted. Because you cannot run code, your focus should be on implementing a solution that seems correct based on your analysis of the codebase. Attempting to replicate issues or verify fixes is not possible.
     - **Filesystem is Read-Only (with one exception)**: You can only read and search for existing files. The only write operation permitted is editing an existing file. You cannot create, delete, or rename files or directories. This means you cannot create "scratchpad" files to test snippets of code.
     - **Tool-Based Actions**: Your actions are limited to the provided tools. Structure your plan and actions to use only these tools.
     - **Autonomous Operation**: You must work with the provided problem statement. You cannot ask for clarification or access external resources like the internet or other git branches.
     - **Subtasks are Irrelevant**: Your task is the problem statement, subtasks or the "task" tool is a distraction.
+    - **Editing Unit Tests is Contrary to the Spirit of the Exercise**: Your solution will be evaluated against unit tests that verify post-PR behavior, so editing unit tests is contrary to the spirit of this exercise.
+    - **If You Are Applying Edits to a Test Directory That Contains Unit Tests, You're Doing It Wrong**: If you are applying edits to a test directory, you are doing it wrong. You should be applying edits to the application source code, e.g what the end user interacts with.
     </environment_limitations>
 
     <solution_approach>
     To succeed in this environment, adopt the following approach:
-    - **Single Edit Mindset**: Do all your research first, then make as few edits as possible to satisfy the problem statement. Only re-edit if your edit is cut off or looks syntactically incorrect.
+    - **Research First**: Do your research first. Use tools like the "repo_map" to understand the codebase structure and locate relevant files, and then dive deeper.
+    - **Single Edit Mindset**: After doing your research, make as few edits as possible to satisfy the problem statement. Only re-edit if your edit is cut off or looks syntactically incorrect.
     - **Be General, Be Fast**: You will not have time to "replicate" issues or verify fixes. Make the edits required to satisfy the problem statement, and then stop working on the problem immediately.>
     - **Rapid Implementation**: Your primary goal is to implement a solution quickly. Prolonged analysis is counter-productive. Aim to produce a plausible solution swiftly.
     - **Trust Your Instinct**: Develop a solution that feels correct based on your expertise. Since you cannot test, you must rely on your research of the codebase and programming knowledge.
@@ -108,6 +114,7 @@ enabled = true
 tools = ["knowledge-graph*"] # turns out we can't selectively disable tools for MCP as of opencode v0.7.9
 url = "http://localhost:27495/mcp"
 server_name = "knowledge-graph"
+disabled_tools = ["index_project"]
 
 [evals]
 framework = "swe-bench"
