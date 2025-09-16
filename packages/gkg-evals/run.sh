@@ -203,7 +203,7 @@ run_local() {
     
     # Handle different phases
     case "$phase" in
-        noop|download|index|agent|report)
+        archive|noop|download|index|agent|report)
             run_pipeline_step "$local_mode" "$config_abs_path" $phase "."
             ;;
         evals)
@@ -272,7 +272,7 @@ fi
 
 # Validate phase
 case "$phase" in
-    noop|download|index|agent|evals|report|all)
+    noop|archive|sdownload|index|agent|evals|report|all)
         ;;
     *)
         echo "Error: Invalid phase '$phase'. Valid phases: noop, download, index, agent, evals, report, all"
