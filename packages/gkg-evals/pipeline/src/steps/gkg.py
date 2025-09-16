@@ -7,6 +7,7 @@ from pathlib import Path
 
 from src.harness.swe_bench import SweBenchFixtureMetadata
 from src.utils import TomlConfig
+from src.steps.download import create_worktree
 
 LOCAL = os.getenv("LOCAL") == "1"
 
@@ -92,6 +93,16 @@ def index_worktrees(toml_config: TomlConfig):
         fixtures_metadata = json.load(f)
     fixtures = [SweBenchFixtureMetadata.from_dict(f) for f in fixtures_metadata]
     worktrees_paths = set([f.worktree_path for f in fixtures])
+
+    # In case you are re-running this after the evals phase:
+    for fixture in fixtures:
+        success, worktree_path = create_worktree(fixture)
+        if success:
+            print(f"Created worktree: {worktree_path}")
+            fixture.add_worktree_path(worktree_path)
+            repo_path = worktree_path.parent.parent
+            fixture.add_repo_path(repo_path)
+
     gkg_clean(toml_config.pipeline.gkg_path)
     for worktree_path in worktrees_paths:
         index_worktree(toml_config.pipeline.gkg_path, worktree_path)

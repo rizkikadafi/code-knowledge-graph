@@ -76,6 +76,7 @@ agent_prompt = """
     <solution_approach>
     To succeed in this environment, adopt the following approach:
     - **Be General, Be Fast**: You will not have time to "replicate" issues or verify fixes. Make the edits required to satisfy the problem statement, and then stop working on the problem immediately.>
+    - **Single Edit Mindset**: After doing your research, make as few edits as possible to satisfy the problem statement. Only re-edit if your edit is cut off or looks syntactically incorrect.
     - **Rapid Implementation**: Your primary goal is to implement a solution quickly. Prolonged analysis is counter-productive. Aim to produce a plausible solution swiftly.
     - **Trust Your Instinct**: Develop a solution that feels correct based on your expertise. Since you cannot test, you must rely on your surface level analysis of the codebase and programming knowledge.
     - **Minimalism is Key**: Implement the smallest possible change that addresses the problem statement. Avoid any refactoring or code cleanup that is not directly requested. Your solution will be judged on correctness, not style.
