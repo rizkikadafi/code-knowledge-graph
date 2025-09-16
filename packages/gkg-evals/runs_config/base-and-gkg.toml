@@ -8,7 +8,7 @@ break_after_batch_n = 0 # 0 for ignore, Useful for debugging the agent portion o
 fixture_timeout = 360 # Timeout for processing a fixture in seconds (6 minutes)
 gkg_path = "../../../target/release/gkg"
 opencode_logs_stdout = true # Set to true if you are running with a batch size of 1
-session_name = "pipeline_run_baseline_with_gkg" # This is used to identify multiple runs with different configs
+session_name = "baseline_with_gkg" # This is used to identify multiple runs with different configs
 reuse_existing_patches = true # Whether to reuse existing patches
 append_after_batch = true # Whether to append to existing patches and session data after each batch
 
