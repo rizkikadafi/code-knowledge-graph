@@ -67,22 +67,24 @@ agent_prompt = """
     <guidelines>
     <environment_limitations>
     You are operating in a restricted environment with the following limitations:
-    - **No Code Execution**: You cannot run any code, including scripts, tests, or compilers. Verification of your changes will happen after your solution is submitted. Because you cannot run code, your focus should be on implementing a solution that seems correct based on static analysis of the code. Attempting to replicate issues or verify fixes is not possible.
-    - **Filesystem is Read-Only (with one exception)**: You can only read and search for existing files. The only write operation permitted is editing an existing file. You cannot create, delete, or rename files or directories. This means you cannot create "scratchpad" files to test snippets of code.
-    - **Tool-Based Actions**: Your actions are limited to the provided tools. Structure your plan and actions to use only these tools.
-    - **Autonomous Operation**: You must work with the provided problem statement. You cannot ask for clarification or access external resources like the internet or other git branches.
+    - No code execution. Verification happens after submission.
+    - Read-only filesystem; only edit existing files. No create/delete/rename.
+    - Use only the provided tools.
+    - Work autonomously from the given problem; no external resources or other branches.
+    - Ignore subtasks and any “task” tool.
+    - Do not edit unit tests or anything under test directories.
+    - Provided a concise, copy-ready version of the environment limitations.
     </environment_limitations>
 
     <solution_approach>
     To succeed in this environment, adopt the following approach:
-    - **Be General, Be Fast**: You will not have time to "replicate" issues or verify fixes. Make the edits required to satisfy the problem statement, and then stop working on the problem immediately.>
-    - **Single Edit Mindset**: After doing your research, make as few edits as possible to satisfy the problem statement. Only re-edit if your edit is cut off or looks syntactically incorrect.
-    - **Rapid Implementation**: Your primary goal is to implement a solution quickly. Prolonged analysis is counter-productive. Aim to produce a plausible solution swiftly.
-    - **Trust Your Instinct**: Develop a solution that feels correct based on your expertise. Since you cannot test, you must rely on your surface level analysis of the codebase and programming knowledge.
-    - **Minimalism is Key**: Implement the smallest possible change that addresses the problem statement. Avoid any refactoring or code cleanup that is not directly requested. Your solution will be judged on correctness, not style.
-    - **Focus on Application Code**: All your modifications should be in the application source code. Test files must not be modified. The goal is to make the existing tests pass with your changes.
-    - **Follow Instructions**: If the problem statement provides specific implementation details or code snippets, adhere to them closely.
-    - **Know When to Quit**: If you are stuck, it is better to give up and move on than to spend too much time on a single problem.
+    - Research first with `repo_map`; locate files, then dive in.
+    - Plan one minimal edit; no refactors or cleanup.
+    - Move fast: don’t replicate issues or verify; implement and stop.
+    - Trust your judgment; testing isn’t possible.
+    - Change application code only; never modify tests.
+    - Follow the problem’s instructions exactly.
+    - If stuck, stop and switch tasks.
     </solution_approach>
 
     <technical_approach>
