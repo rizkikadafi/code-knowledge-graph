@@ -157,14 +157,14 @@ impl KnowledgeGraphTool for RepoMapTool {
                         ErrorCode::INTERNAL_ERROR,
                         e.to_string(),
                         None,
-                    ))
+                    ));
                 }
                 Err(_) => {
                     return Err(rmcp::ErrorData::new(
                         ErrorCode::INTERNAL_ERROR,
                         "File reading operation timed out.".to_string(),
                         None,
-                    ))
+                    ));
                 }
             }
         };

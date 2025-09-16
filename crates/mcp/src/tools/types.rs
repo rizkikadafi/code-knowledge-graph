@@ -1,6 +1,6 @@
+use async_trait::async_trait;
 use rmcp::model::CallToolResult;
 use rmcp::model::{JsonObject, Tool};
-use async_trait::async_trait;
 
 #[async_trait]
 pub trait KnowledgeGraphTool: Send + Sync {

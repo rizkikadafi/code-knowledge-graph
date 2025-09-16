@@ -34,12 +34,9 @@ impl GetDefinitionService {
         let (abs_path, project_info, relative_file_path) =
             utils::resolve_paths(&self.workspace_manager, &input.file_path)?;
 
-        let matching_lines = find_matching_line_numbers(
-            abs_path.to_str().unwrap(),
-            &input.line,
-        )
-        .await
-        .map_err(|e| rmcp::ErrorData::new(ErrorCode::INVALID_REQUEST, e.to_string(), None))?;
+        let matching_lines = find_matching_line_numbers(abs_path.to_str().unwrap(), &input.line)
+            .await
+            .map_err(|e| rmcp::ErrorData::new(ErrorCode::INVALID_REQUEST, e.to_string(), None))?;
 
         if matching_lines.is_empty() {
             return Ok(GetDefinitionOutput {

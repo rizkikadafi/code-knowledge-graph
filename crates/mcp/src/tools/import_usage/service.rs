@@ -24,7 +24,10 @@ impl ImportUsageService {
         }
     }
 
-    pub async fn analyze(&self, input: ImportUsageInput) -> Result<ImportUsageOutput, rmcp::ErrorData> {
+    pub async fn analyze(
+        &self,
+        input: ImportUsageInput,
+    ) -> Result<ImportUsageOutput, rmcp::ErrorData> {
         let import_paths: Vec<String> = input
             .packages
             .iter()

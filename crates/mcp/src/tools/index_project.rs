@@ -329,7 +329,8 @@ mod tests {
             Value::String(project_path.clone()),
         );
 
-        let result = futures::executor::block_on(tool.call(params)).expect("tool call should succeed");
+        let result =
+            futures::executor::block_on(tool.call(params)).expect("tool call should succeed");
         let text = result.content.unwrap()[0]
             .raw
             .as_text()

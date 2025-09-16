@@ -416,12 +416,7 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
         let database_path = get_database_path(&self.workspace_manager, project_absolute_path)?;
 
         let output = self
-            .search_and_populate_content(
-                project_absolute_path,
-                &database_path,
-                &search_terms,
-                page,
-            )
+            .search_and_populate_content(project_absolute_path, &database_path, &search_terms, page)
             .await
             .map_err(rmcp::ErrorData::from)?;
 
