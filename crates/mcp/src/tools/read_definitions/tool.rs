@@ -32,6 +32,7 @@ impl ReadDefinitionsTool {
     }
 }
 
+#[async_trait::async_trait]
 impl KnowledgeGraphTool for ReadDefinitionsTool {
     fn name(&self) -> &str {
         READ_DEFINITIONS_TOOL_NAME
@@ -78,10 +79,10 @@ impl KnowledgeGraphTool for ReadDefinitionsTool {
         }
     }
 
-    fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
+    async fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
         let input = ReadDefinitionsToolInput::new(params, &self.workspace_manager)?;
 
-        let output = self.service.read_definitions(input)?;
+        let output = self.service.read_definitions(input).await?;
 
         let xml_output = output.to_xml_without_cdata().map_err(|e| {
             rmcp::ErrorData::new(

@@ -362,6 +362,7 @@ impl SearchCodebaseDefinitionsTool {
     }
 }
 
+#[async_trait::async_trait]
 impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
     fn name(&self) -> &str {
         SEARCH_CODEBASE_DEFINITIONS_TOOL_NAME
@@ -401,7 +402,7 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
         }
     }
 
-    fn call(
+    async fn call(
         &self,
         params: rmcp::model::JsonObject,
     ) -> Result<rmcp::model::CallToolResult, rmcp::ErrorData> {
@@ -414,15 +415,10 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
 
         let database_path = get_database_path(&self.workspace_manager, project_absolute_path)?;
 
-        let output = tokio::task::block_in_place(|| {
-            tokio::runtime::Handle::current().block_on(self.search_and_populate_content(
-                project_absolute_path,
-                &database_path,
-                &search_terms,
-                page,
-            ))
-        })
-        .map_err(rmcp::ErrorData::from)?;
+        let output = self
+            .search_and_populate_content(project_absolute_path, &database_path, &search_terms, page)
+            .await
+            .map_err(rmcp::ErrorData::from)?;
 
         let xml_output = output.to_xml_without_cdata().map_err(|e| {
             rmcp::ErrorData::new(

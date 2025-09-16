@@ -56,6 +56,7 @@ impl RepoMapTool {
     }
 }
 
+#[async_trait::async_trait]
 impl KnowledgeGraphTool for RepoMapTool {
     fn name(&self) -> &str {
         REPO_MAP_TOOL_NAME
@@ -71,7 +72,7 @@ impl KnowledgeGraphTool for RepoMapTool {
         }
     }
 
-    fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
+    async fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
         let service = RepoMapService {
             query_service: &*self.query_service,
             workspace_manager: &self.workspace_manager,
@@ -148,43 +149,24 @@ impl KnowledgeGraphTool for RepoMapTool {
 
         let file_contents: Vec<std::io::Result<String>> = if chunks.is_empty() {
             Vec::new()
-        } else if let Ok(handle) = tokio::runtime::Handle::try_current() {
-            tokio::task::block_in_place(|| {
-                handle.block_on(async {
-                    match timeout(Duration::from_secs(10), read_file_chunks(chunks)).await {
-                        Ok(Ok(results)) => Ok(results),
-                        Ok(Err(e)) => Err(rmcp::ErrorData::new(
-                            ErrorCode::INTERNAL_ERROR,
-                            e.to_string(),
-                            None,
-                        )),
-                        Err(_) => Err(rmcp::ErrorData::new(
-                            ErrorCode::INTERNAL_ERROR,
-                            "File reading operation timed out.".to_string(),
-                            None,
-                        )),
-                    }
-                })
-            })?
         } else {
-            let rt = tokio::runtime::Runtime::new().map_err(|e| {
-                rmcp::ErrorData::new(ErrorCode::INTERNAL_ERROR, e.to_string(), None)
-            })?;
-            rt.block_on(async {
-                match timeout(Duration::from_secs(10), read_file_chunks(chunks)).await {
-                    Ok(Ok(results)) => Ok(results),
-                    Ok(Err(e)) => Err(rmcp::ErrorData::new(
+            match timeout(Duration::from_secs(10), read_file_chunks(chunks)).await {
+                Ok(Ok(results)) => results,
+                Ok(Err(e)) => {
+                    return Err(rmcp::ErrorData::new(
                         ErrorCode::INTERNAL_ERROR,
                         e.to_string(),
                         None,
-                    )),
-                    Err(_) => Err(rmcp::ErrorData::new(
+                    ));
+                }
+                Err(_) => {
+                    return Err(rmcp::ErrorData::new(
                         ErrorCode::INTERNAL_ERROR,
                         "File reading operation timed out.".to_string(),
                         None,
-                    )),
+                    ));
                 }
-            })?
+            }
         };
 
         let mut items: Vec<RepoMapItem> = Vec::with_capacity(rows.len());
