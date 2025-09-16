@@ -13,6 +13,7 @@ DATA_DIR = Path("./../data").absolute()
 RUNS_DIR = DATA_DIR / "runs"
 RUNS_CONFIG_DIR = GKG_EVALS_DIR / "runs_config"
 ARCHIVE_DIR = GKG_EVALS_DIR / "run_artifacts"
+ASSETS_DIR = GKG_EVALS_DIR / "assets"
 
 # These paths are relative to a gkg-evals/pipeline/runs/<session_name> subdirectory
 FIXTURES_METADATA_PATH = "fixtures_metadata.json"
