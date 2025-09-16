@@ -6,6 +6,8 @@ from src.utils import load_toml_config
 from src.harness.swe_bench import clone_swebench_repository
 
 from src.steps.noop import noop
+from src.steps.archive import archive_runs
+
 from src.steps.download import download
 from src.steps.gkg import index_worktrees, stop_gkg_server
 from src.steps.agent import run_agent
@@ -70,7 +72,7 @@ class GkgEvalsPipeline:
 
     def create_pipeline_session_dir(self):
         """Create a session directory for the pipeline"""
-        session_dir = RUNS_DIR / f"session_{self.config.pipeline.session_name}"
+        session_dir = RUNS_DIR / self.config.pipeline.session_name
         session_dir.mkdir(parents=True, exist_ok=True)
         return session_dir
 
@@ -105,6 +107,12 @@ class GkgEvalsPipeline:
         print("Running noop phase...")
         noop(self.config)
         print("Noop completed successfully!")
+
+    def run_archive_phase(self):
+        """Run the archive phase"""
+        print("Running archive phase...")
+        archive_runs()
+        print("Archive completed successfully!")
     
     def run_download_phase(self):
         """Run the download phase"""
@@ -146,6 +154,8 @@ class GkgEvalsPipeline:
         """Run a specific phase of the pipeline"""
         if phase == "noop":
             self.run_noop_phase()
+        elif phase == "archive":
+            self.run_archive_phase()
         elif phase == "download":
             self.run_download_phase()
         elif phase == "index":

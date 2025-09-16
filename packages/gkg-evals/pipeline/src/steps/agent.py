@@ -63,6 +63,13 @@ def process_batch(opencode: Opencode, batch: list[SweBenchFixtureMetadata], toml
     return batch_session_data, None
 
 def write_session_data(toml_config: TomlConfig, session_data: list[OpencodeRunSessionData]):
+    # Filter out killed sessions - they should never be persisted
+    successful_session_data = [session for session in session_data if not session.killed]
+    killed_count = len(session_data) - len(successful_session_data)
+    
+    if killed_count > 0:
+        print(f"Excluding {killed_count} killed fixtures from being written to files")
+    
     patches_path = toml_config.pipeline.session_paths.swe_bench_patches_path
     session_data_path = toml_config.pipeline.session_paths.session_data_path
     mutate_agent_files_mode = "w"
@@ -77,19 +84,44 @@ def write_session_data(toml_config: TomlConfig, session_data: list[OpencodeRunSe
 
     with open(patches_path, mutate_agent_files_mode) as f:
         if mutate_agent_files_mode == "w":
-            print(f"Writing {len(session_data)} patches to {patches_path}")
+            print(f"Writing {len(successful_session_data)} patches to {patches_path}")
         else:
-            print(f"Appending {len(session_data)} patches to {patches_path}")
-        for session in session_data:
+            print(f"Appending {len(successful_session_data)} patches to {patches_path}")
+        for session in successful_session_data:
             f.write(json.dumps(session.patch.to_dict()) + "\n")
 
     with open(session_data_path, mutate_agent_files_mode) as f:
         if mutate_agent_files_mode == "w":
-            print(f"Writing {len(session_data)} session data to {session_data_path}")
+            print(f"Writing {len(successful_session_data)} session data to {session_data_path}")
         else:
-            print(f"Appending {len(session_data)} session data to {session_data_path}")
-        for session in session_data:
+            print(f"Appending {len(successful_session_data)} session data to {session_data_path}")
+        for session in successful_session_data:
             f.write(json.dumps(session.to_dict()) + "\n")
+
+def remove_killed_fixtures(toml_config: TomlConfig, killed_session_data: list[OpencodeRunSessionData]):
+    """Remove killed fixtures from existing files for backwards compatibility."""
+    session_data_path = toml_config.pipeline.session_paths.session_data_path
+
+    killed_session_data_instance_ids = {s.fixture.instance_id for s in killed_session_data}
+    with open(toml_config.pipeline.session_paths.swe_bench_patches_path, "r") as f:
+        patches = [SweBenchPatch.from_dict(json.loads(p)) for p in f.readlines()]
+        patches = [p for p in patches if p.instance_id not in killed_session_data_instance_ids]
+
+    with open(toml_config.pipeline.session_paths.swe_bench_patches_path, "w") as f:
+        f.truncate(0)
+        f.seek(0)
+        for patch in patches:
+            f.write(json.dumps(patch.to_dict()) + "\n")
+
+    with open(session_data_path, "r") as f:
+        session_data = [OpencodeRunSessionData.from_dict(json.loads(s)) for s in f.readlines()]
+        session_data = [s for s in session_data if s.fixture.instance_id not in killed_session_data_instance_ids]
+    
+    with open(session_data_path, "w") as f:
+        f.truncate(0)
+        f.seek(0)
+        for session in session_data:
+            f.write(json.dumps(session.to_dict()) + "\n")   
 
 def run_agent(toml_config: TomlConfig):
     try:
@@ -113,6 +145,18 @@ def run_agent(toml_config: TomlConfig):
             patches_instance_ids = {p.instance_id for p in patches} 
             fixtures = [f for f in fixtures if f.instance_id not in patches_instance_ids]
             print(f"Found {len(patches)} existing patches, running {len(fixtures)} fixtures")
+
+        # Clean up any existing killed fixtures from previous runs (backwards compatibility)
+        session_data_path = toml_config.pipeline.session_paths.session_data_path
+        if session_data_path.exists():
+            with open(session_data_path, "r") as f:
+                existing_session_data = [OpencodeRunSessionData.from_dict(json.loads(s)) for s in f.readlines()]
+            killed_session_data = [s for s in existing_session_data if s.killed and s.killed_reason == "error"]
+            if killed_session_data:
+                print(f"Found {len(killed_session_data)} killed fixtures from previous runs, removing them")
+                remove_killed_fixtures(toml_config, killed_session_data)
+
+        fixtures = list({ f.instance_id: f for f in fixtures }.values())
 
         if len(fixtures) == 0:
             print(f"No fixtures to run")
