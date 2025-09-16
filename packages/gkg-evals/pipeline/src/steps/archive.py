@@ -53,6 +53,12 @@ def archive_runs():
                 
                 print(f"Archiving {session_name} from {run_dir} to {archive_dir}")
                 shutil.copytree(run_dir, archive_dir, ignore=shutil.ignore_patterns(*ignore_patterns))
+                
+                # Also copy the TOML config file to the archive
+                config_archive_path = archive_dir / "config.toml"
+                shutil.copy2(config_file, config_archive_path)
+                print(f"Copied config file {config_file.name} to {config_archive_path}")
+                
                 print(f"Successfully archived {session_name} to {archive_dir}")
                             
             except Exception as e:
