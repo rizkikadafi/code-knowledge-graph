@@ -26,6 +26,7 @@ from src.constants import (
     SWEBENCH_PATCHES_PATH,
     SWEBENCH_REPORT_DIR,
     SWEBENCH_HARNESS_LOCATION_DIR,
+    MCP_CONFIGURATION_PATH,
 )
 
 # MULTISWEBENCH
@@ -84,6 +85,7 @@ class GkgEvalsPipeline:
         self.config.pipeline.session_paths.swe_bench_patches_path = self.session_dir / SWEBENCH_PATCHES_PATH
         self.config.pipeline.session_paths.swe_bench_report_dir = self.session_dir / SWEBENCH_REPORT_DIR
         self.config.pipeline.session_paths.swe_bench_harness_location_dir = self.session_dir / SWEBENCH_HARNESS_LOCATION_DIR
+        self.config.pipeline.session_paths.mcp_configuration_path = self.session_dir / MCP_CONFIGURATION_PATH
         self.config.pipeline.session_paths.pprint()
     
     def check_repos_cache(self) -> bool:

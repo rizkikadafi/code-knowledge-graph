@@ -37,6 +37,9 @@ SWEBENCH_REPORT_DIR = "swebench_report"
 GKG_PATH_RELEASE = Path("./../../../target/release/gkg").absolute()
 GKG_PATH_DEBUG = Path("./../../../target/debug/gkg").absolute()
 
+# GKG
+MCP_CONFIGURATION_PATH = "mcp_configuration.json"
+
 # OpenCode
 OPENCODE_BASE_PATH = Path("~/.local/share/opencode").expanduser().absolute()
 OPENCODE_AUTH_PATH = OPENCODE_BASE_PATH / "auth.json"
