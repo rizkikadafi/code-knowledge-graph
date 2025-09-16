@@ -1,209 +1,105 @@
 from src.utils import TomlConfig
+from src.constants import ARCHIVE_DIR, SWEBENCH_REPORT_PATH, SESSION_DATA_PATH
+from dataclasses import dataclass
+from pathlib import Path
+import json
+import math
+from src.opencode.opencode import OpencodeRunSessionData
 
-import plotly.graph_objects as go
-from plotly.subplots import make_subplots
-import base64
-import os
+PINNED_RUN = "2025-09-16--10:45:24"
 
+@dataclass
+class CrossRunMetadata:
+    run_name: str 
+    avg_duration_in_minutes: float
+    avg_tokens: float
+    tools_used: int
+    tool_proportions: dict
+    pass_rate: float
+    timeout_rate: float
+    tool_proportions_log: dict
+    sum_log_proportions: float
+    original_proportions: dict
+    tools_used_dict: dict
 
-def create_gitlab_font_css():
-    """Create CSS with embedded GitLab fonts"""
-    font_dir = os.path.join(os.path.dirname(__file__), '..', '..', 'assets', 'fonts')
-    
-    def encode_font(font_path):
-        """Encode font file to base64"""
-        if os.path.exists(font_path):
-            with open(font_path, 'rb') as font_file:
-                return base64.b64encode(font_file.read()).decode()
-        return None
+    def pprint(self):
+        print("--------------------------------")
+        print(f"{self.run_name} pass rate: {self.pass_rate}%")
+        print(f"{self.run_name} timeout rate: {self.timeout_rate}%")
+        print(f"{self.run_name} avg duration: {self.avg_duration_in_minutes} minutes")
+        print(f"{self.run_name} avg tokens: {self.avg_tokens} kTokens")
+        print(f"{self.run_name}: {self.tools_used} tools used")
+        print("Tool uses proportions (log10 scale for better visibility):")
+        print(f"{self.run_name}: {json.dumps(self.tool_proportions, indent=4)}")
+        print(f"{self.run_name}: {sum(self.tool_proportions.values())} sum log proportions")
+        print("Tool uses proportions (original %):")
+        print(f"{self.run_name}: {json.dumps(self.original_proportions, indent=4)}")
+        print("--------------------------------")
+
+def analyze_cross_run():
+    archive_path = None
+    for archive_dir in ARCHIVE_DIR.glob("*"):
+        if archive_dir.name != PINNED_RUN:
+            continue
+        archive_path = archive_dir
+        break
         
-    # Encode GitLab fonts
-    gitlab_sans = encode_font(os.path.join(font_dir, 'GitLabSans.otf'))
-    gitlab_sans_italic = encode_font(os.path.join(font_dir, 'GitLabSans-Italic.otf'))
-    gitlab_mono = encode_font(os.path.join(font_dir, 'GitLabMono.ttf'))
-    gitlab_mono_italic = encode_font(os.path.join(font_dir, 'GitLabMono-Italic.ttf'))
-    
-    css_parts = ['<style>']
-    
-    # GitLab Sans Regular
-    if gitlab_sans:
-        css_parts.append(f"""
-        @font-face {{
-            font-family: 'GitLab Sans';
-            src: url(data:font/opentype;charset=utf-8;base64,{gitlab_sans}) format('opentype');
-            font-weight: normal;
-            font-style: normal;
-            font-display: swap;
-        }}""")
-    
-    # GitLab Sans Italic
-    if gitlab_sans_italic:
-        css_parts.append(f"""
-        @font-face {{
-            font-family: 'GitLab Sans';
-            src: url(data:font/opentype;charset=utf-8;base64,{gitlab_sans_italic}) format('opentype');
-            font-weight: normal;
-            font-style: italic;
-            font-display: swap;
-        }}""")
-    
-    # GitLab Mono Regular
-    if gitlab_mono:
-        css_parts.append(f"""
-        @font-face {{
-            font-family: 'GitLab Mono';
-            src: url(data:font/truetype;charset=utf-8;base64,{gitlab_mono}) format('truetype');
-            font-weight: normal;
-            font-style: normal;
-            font-display: swap;
-        }}""")
-    
-    # GitLab Mono Italic
-    if gitlab_mono_italic:
-        css_parts.append(f"""
-        @font-face {{
-            font-family: 'GitLab Mono';
-            src: url(data:font/truetype;charset=utf-8;base64,{gitlab_mono_italic}) format('truetype');
-            font-weight: normal;
-            font-style: italic;
-            font-display: swap;
-        }}""")
-    
-    css_parts.append('</style>')
-    return '\n'.join(css_parts)
+    cross_run_metadata = {}
+    for archive_dir in archive_path.glob("*"):
+        report_path = archive_dir / SWEBENCH_REPORT_PATH
+        with open(report_path, "r") as f:
+            report = json.load(f)
+        session_data_path = archive_dir / SESSION_DATA_PATH
+        with open(session_data_path, "r") as f:
+            session_data = [json.loads(line) for line in f.readlines()]
+            session_data = [OpencodeRunSessionData.from_dict(session) for session in session_data]
+        timeout_rate = sum(1 for session in session_data if session.killed and session.killed_reason == "timeout") / len(session_data) * 100
+        timeout_rate = round(timeout_rate, 1)
+        swe_bench_internal_report = report["swe_bench_internal_report"]
+        resolved_instances = swe_bench_internal_report["resolved_instances"]
+        pass_rate = (resolved_instances / swe_bench_internal_report["total_instances"]) * 100
+        pass_rate = round(pass_rate, 1)
+        avg_stats = report["avg_stats"]
+        avg_duration_in_minutes = avg_stats["timing"]["total_duration_ms"] / 1000 / 60
+        avg_duration_in_minutes = round(avg_duration_in_minutes, 1)
+        avg_tokens = round(sum(avg_stats["tokens"].values()) / 1000, 1)
+        tools_used_dict = avg_stats["counts"]["tools_used"]
+        # drop the invalid key
+        if "invalid" in tools_used_dict:
+            tools_used_dict.pop("invalid")
+        tools_used = round(sum(tools_used_dict.values()), 1)
+        # Calculate log-based proportions for better visualization of small values
+        tool_proportions_log = {}
+        for k, v in tools_used_dict.items():
+            proportion = v / tools_used * 100
+            # Use log10(proportion + 1) to handle 0 values and compress the scale
+            log_proportion = math.log10(proportion + 1) if proportion > 0 else 0
+            tool_proportions_log[k] = round(log_proportion, 3)
+
+        sum_log_proportions = sum(tool_proportions_log.values())
+        tool_proportions = {k: round(v / sum_log_proportions * 100, 1) for k, v in tool_proportions_log.items()}
+        # Also keep original proportions for reference
+        original_proportions = {k: round(v / tools_used * 100, 1) for k, v in tools_used_dict.items()}
+
+        cross_run_metadata_item = CrossRunMetadata(
+            run_name=archive_dir.name,
+            avg_duration_in_minutes=avg_duration_in_minutes,
+            avg_tokens=avg_tokens,
+            tools_used=tools_used,
+            tools_used_dict=tools_used_dict,
+            tool_proportions=tool_proportions,
+            tool_proportions_log=tool_proportions_log,
+            sum_log_proportions=sum_log_proportions,
+            original_proportions=original_proportions,
+            timeout_rate=timeout_rate,
+            pass_rate=pass_rate,
+        )
+        cross_run_metadata_item.pprint()
+        cross_run_metadata[archive_dir.name] = cross_run_metadata_item
+
+        # timing, token usage, tool usage, etc.
+        # print(archive_dir)
+        # print(report)
 
 
-def test_plot():
-    # Create figure
-    fig = go.Figure()
-
-    # Add bars
-    models = ['Baseline Tools', 'GKG', 'GKG + Baseline Tools']
-    without_thinking = [52.8, 69.1, 30.8]
-    with_thinking = [22.1, 0, 0]  # 74.9 - 52.8
-
-    # Add stacked bars with rounded corners and better styling
-    fig.add_trace(go.Bar(
-        name='Without thinking',
-        x=models,
-        y=without_thinking,
-        marker=dict(
-            color='#E8B4CB',
-            line=dict(width=0),  # Remove borders for cleaner look
-        ),
-        text=[f'{val:.1f}' for val in without_thinking],
-        textposition='inside',
-        textfont=dict(color='white', size=12, family='GitLab Sans, Arial, sans-serif')
-    ))
-
-    fig.add_trace(go.Bar(
-        name='With thinking',
-        x=models,
-        y=with_thinking,
-        marker=dict(
-            color='#D171A3',
-            line=dict(width=0),
-        ),
-        text=[f'{val:.1f}' if val > 0 else '' for val in with_thinking],
-        textposition='inside',
-        textfont=dict(color='white', size=12, family='GitLab Sans, Arial, sans-serif')
-    ))
-
-    # Update layout with improved styling
-    fig.update_layout(
-        title={
-            'text': 'SWE-Bench-Lite (split: dev)',
-            'font': {'size': 20, 'family': 'GitLab Sans, Arial, sans-serif', 'color': '#2E2E2E'},
-            'x': 0.1,
-            'y': 0.95
-        },
-        yaxis=dict(
-            title='Accuracy (%), pass@1',
-            title_font=dict(size=14, family='GitLab Sans, Arial, sans-serif', color='#2E2E2E'),
-            tickfont=dict(size=12, family='GitLab Sans, Arial, sans-serif', color='#2E2E2E'),
-            gridcolor='#E8E8E8',
-            gridwidth=1,
-            showgrid=True,
-            zeroline=False
-        ),
-        xaxis=dict(
-            tickfont=dict(size=12, family='GitLab Sans, Arial, sans-serif', color='#2E2E2E'),
-            showgrid=False
-        ),
-        barmode='stack',
-        barcornerradius=15,
-        font=dict(size=12, family='GitLab Sans, Arial, sans-serif'),
-        plot_bgcolor='white',
-        paper_bgcolor='white',
-        width=800,
-        height=600,
-        legend=dict(
-            orientation="h",
-            yanchor="bottom",
-            y=1.02,
-            xanchor="right",
-            x=1,
-            font=dict(size=12, family='GitLab Sans, Arial, sans-serif'),
-            bgcolor='rgba(255,255,255,0.8)',
-            bordercolor='rgba(0,0,0,0.2)',
-            borderwidth=1
-        ),
-        margin=dict(l=60, r=40, t=120, b=60)
-    )
-
-    # Add total value annotations with better styling
-    for i, model in enumerate(models):
-        total = without_thinking[i] + with_thinking[i]
-        if total > 0:
-            fig.add_annotation(
-                x=model,
-                y=total + 2,
-                text=f'{total:.1f}',
-                showarrow=False,
-                font=dict(size=14, color='#2E2E2E', family='GitLab Sans, Arial, sans-serif'),
-                bgcolor='white',
-                bordercolor='#E8E8E8',
-                borderwidth=1
-            )
-
-    # # Generate GitLab font CSS and save with embedded fonts
-    # gitlab_css = create_gitlab_font_css()
-    # html_string = fig.to_html(include_plotlyjs='cdn')
-    # html_with_fonts = gitlab_css + html_string
-    
-    # # Save to file
-    # with open("academic_chart_with_gitlab_fonts.html", "w", encoding='utf-8') as f:
-    #     f.write(html_with_fonts)
-    
-    # # Also save a basic version without fonts for comparison
-    # fig.write_html("academic_chart.html")
-    
-    # Generate GitLab fonts CSS
-    gitlab_css = create_gitlab_font_css()
-    
-    # Show with embedded fonts by temporarily writing HTML and opening
-    import tempfile
-    import webbrowser
-    import os
-    
-    # Create HTML with embedded fonts
-    html_content = fig.to_html(include_plotlyjs=True)
-    html_with_fonts = gitlab_css + html_content
-    
-    # For fig.show() - create temp file and open in browser
-    with tempfile.NamedTemporaryFile(mode='w', suffix='.html', delete=False, encoding='utf-8') as temp_file:
-        temp_file.write(html_with_fonts)
-        temp_path = temp_file.name
-    
-    # Open in browser (this replaces fig.show())
-    webbrowser.open(f'file://{os.path.abspath(temp_path)}')
-    
-    # # Also save permanent version with fonts
-    # with open("academic_chart.html", "w", encoding='utf-8') as f:
-    #     f.write(html_with_fonts)
-    
-    print("Chart opened with embedded GitLab fonts!")
-    print("Saved to: academic_chart.html (with embedded fonts)")
-
-def analyze_cross_run(toml_config: TomlConfig):
-    pass
+    return cross_run_metadata
