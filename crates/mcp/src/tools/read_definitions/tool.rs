@@ -57,7 +57,7 @@ impl KnowledgeGraphTool for ReadDefinitionsTool {
                             },
                             FILE_PATH_FIELD: {
                                 "type": "string",
-                                "description": "Absolute or project-relative path to the file that contains the definitions. Example: src/main/java/com/example/User.java"
+                                "description": "Absolute path to the file that contains the definitions. Example: /Users/username/project/src/main/java/com/example/User.java"
                             }
                         },
                         "required": [NAMES_FIELD, FILE_PATH_FIELD],

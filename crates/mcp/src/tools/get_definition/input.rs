@@ -11,7 +11,7 @@ impl TryFrom<JsonObject> for GetDefinitionInput {
 
     fn try_from(params: JsonObject) -> Result<Self, Self::Error> {
         let file_path = params
-            .get("file_path")
+            .get("absolute_file_path")
             .and_then(|v| v.as_str())
             .ok_or_else(|| {
                 rmcp::ErrorData::new(

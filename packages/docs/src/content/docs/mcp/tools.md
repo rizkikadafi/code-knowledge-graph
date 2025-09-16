@@ -71,6 +71,7 @@ Output: An object containing:
     - `reference_type` (string): The type of reference (e.g., "CALLS", "PropertyReference").
     - `location` (string): File path and line number where the reference occurs.
     - `context` (string): The lines of code surrounding the reference.
+    - `call_stack` (string): ASCII tree showing the definition that contains the reference followed by its callers (up to two levels), with each frame annotated with file paths and line numbers.
 - `next_page` (integer, optional): The next page number for pagination. If this field is absent, you have reached the last page of results.
 - `system_message` (string): Additional information about the search results and suggestions for next steps.
 

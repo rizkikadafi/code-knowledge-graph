@@ -2,6 +2,7 @@ package com.example.userservice.controller;
 
 import com.example.userservice.model.User;
 import com.example.userservice.service.UserService;
+import com.example.userservice.service.AuthAuditService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
@@ -22,6 +23,9 @@ public class UserController {
     @Autowired
     private UserService userService;
     
+    @Autowired
+    private AuthAuditService authAuditService;
+    
     @GetMapping
     public ResponseEntity<List<User>> getAllUsers() {
         logger.info("Fetching all users");
@@ -38,8 +42,8 @@ public class UserController {
     
     @PostMapping
     public ResponseEntity<User> createUser(@Valid @RequestBody User user) {
-        logger.info("Creating new user: {}", user.getUsername());
         User createdUser = userService.createUser(user);
+        logger.info("Created user audit: {}", authAuditService.describeUser(createdUser));
         return ResponseEntity.ok(createdUser);
     }
     
@@ -56,5 +60,12 @@ public class UserController {
         logger.info("Deleting user with id: {}", id);
         userService.deleteUser(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{id}/audit")
+    public ResponseEntity<String> auditUser(@PathVariable Long id) {
+        return userService.getUserById(id)
+                .map(user -> ResponseEntity.ok(authAuditService.describeUser(user)))
+                .orElse(ResponseEntity.notFound().build());
     }
 }

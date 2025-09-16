@@ -48,7 +48,7 @@ impl KnowledgeGraphTool for GetReferencesTool {
                 },
                 FILE_PATH_FIELD: {
                     "type": "string",
-                    "description": "Absolute or project-relative path to the file that contains the symbol usage. Example: src/main/java/com/example/User.java"
+                    "description": "Absolute path to the file that contains the symbol usage. Example: /Users/username/project/src/main/java/com/example/User.java"
                 },
                 PAGE_FIELD: {
                     "type": "integer",
@@ -92,7 +92,9 @@ mod tests {
     use std::sync::Arc;
 
     use database::{kuzu::database::KuzuDatabase, querying::DatabaseQueryingService};
-    use indexer::analysis::languages::java::setup_java_reference_pipeline;
+    use indexer::analysis::languages::java::{
+        setup_java_pipeline_with_fixture, setup_java_reference_pipeline,
+    };
     use rmcp::model::object;
     use serde_json::json;
 
@@ -112,8 +114,6 @@ mod tests {
             Arc::new(DatabaseQueryingService::new(database)),
             Arc::new(setup.workspace_manager.clone()),
         );
-
-        let project = &setup.workspace_manager.clone().list_all_projects()[0];
 
         // Test finding references to the "bar" method in Foo.java
         let result = tool
@@ -161,10 +161,7 @@ mod tests {
             "Expected main method name"
         );
         assert!(
-            xml_str.contains(&format!(
-                "<location>{}/main/src/com/example/app/Main.java:L15-44</location>",
-                project.project_path
-            )),
+            xml_str.contains("<location>main/src/com/example/app/Main.java:L15-44</location>"),
             "Expected location element"
         );
         assert!(
@@ -186,10 +183,7 @@ mod tests {
             "Expected CALLS reference type"
         );
         assert!(
-            xml_str.contains(&format!(
-                "<location>{}/main/src/com/example/app/Main.java:L17-17</location>",
-                project.project_path
-            )),
+            xml_str.contains("<location>main/src/com/example/app/Main.java:L17</location>"),
             "Expected reference location"
         );
         assert!(
@@ -209,6 +203,17 @@ mod tests {
         assert!(
             xml_str.contains("</context>"),
             "Expected closing context element"
+        );
+        assert!(
+            xml_str.contains(&format!(
+                "com.example.app.Main.main [{}:L15-44]",
+                "main/src/com/example/app/Main.java"
+            )),
+            "Expected call stack root for main"
+        );
+        assert!(
+            xml_str.contains("<call-stack>"),
+            "Expected call-stack element"
         );
 
         setup.cleanup();
@@ -271,10 +276,7 @@ mod tests {
             "Expected bar method name"
         );
         assert!(
-            xml_str.contains(&format!(
-                "<location>{}/main/src/com/example/app/Foo.java:L6-8</location>",
-                project.project_path
-            )),
+            xml_str.contains("<location>main/src/com/example/app/Foo.java:L6-8</location>"),
             "Expected bar method location"
         );
         assert!(
@@ -292,10 +294,7 @@ mod tests {
             "Expected CALLS reference type"
         );
         assert!(
-            xml_str.contains(&format!(
-                "<location>{}/main/src/com/example/app/Foo.java:L7-7</location>",
-                project.project_path
-            )),
+            xml_str.contains("<location>main/src/com/example/app/Foo.java:L7</location>"),
             "Expected reference location"
         );
         assert!(
@@ -311,6 +310,10 @@ mod tests {
             "Expected constructor call in context"
         );
         assert!(xml_str.contains("}"), "Expected closing brace in context");
+        assert!(
+            xml_str.contains("<call-stack>"),
+            "Expected call-stack element"
+        );
 
         setup.cleanup();
     }
@@ -389,6 +392,10 @@ mod tests {
         assert!(
             !xml_str_limited.contains("<next-page>"),
             "Expected no next-page element"
+        );
+        assert!(
+            xml_str_limited.contains("<call-stack>"),
+            "Expected call-stack element with paginated results"
         );
 
         setup.cleanup();
@@ -553,6 +560,72 @@ mod tests {
         assert!(
             result_empty_definition.is_err(),
             "Should return error for empty definition_name"
+        );
+
+        setup.cleanup();
+    }
+
+    #[tracing_test::traced_test]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn test_includes_call_stack_with_callers() {
+        let database = Arc::new(KuzuDatabase::new());
+        let setup = setup_java_pipeline_with_fixture(&database, "java-user-service").await;
+
+        database
+            .get_or_create_database(&setup.database_path, None)
+            .expect("Failed to create database");
+
+        let tool: &dyn KnowledgeGraphTool = &GetReferencesTool::new(
+            Arc::new(DatabaseQueryingService::new(database)),
+            Arc::new(setup.workspace_manager.clone()),
+        );
+
+        let project = &setup.workspace_manager.clone().list_all_projects()[0];
+
+        let result = tool
+            .call(object(json!({
+                "definition_name": "mask",
+                "file_path": format!(
+                    "{}/main/java/com/example/userservice/util/CredentialExtractors.java",
+                    project.project_path
+                ),
+                "page": 1,
+            })))
+            .unwrap();
+
+        let content = result.content.expect("Expected content in result");
+        let rmcp::model::Annotated { raw, .. } = &content[0];
+        let xml_str = match raw {
+            rmcp::model::RawContent::Text(text_content) => &text_content.text,
+            _ => panic!("Expected text content"),
+        };
+
+        assert!(
+            xml_str.contains("<call-stack>"),
+            "Expected call-stack section"
+        );
+
+        assert!(
+            xml_str.contains(&format!(
+                "com.example.userservice.service.AuthAuditService.describeUser [{}:L29-35]",
+                "main/java/com/example/userservice/service/AuthAuditService.java"
+            )),
+            "Expected root frame for AuthAuditService.describeUser"
+        );
+
+        assert!(
+            xml_str.contains(&format!(
+                "├─ com.example.userservice.controller.UserController.createUser [{}:L46]",
+                "main/java/com/example/userservice/controller/UserController.java"
+            )),
+            "Expected createUser caller in call stack"
+        );
+        assert!(
+            xml_str.contains(&format!(
+                "└─ com.example.userservice.controller.UserController.auditUser [{}:L68]",
+                "main/java/com/example/userservice/controller/UserController.java"
+            )),
+            "Expected auditUser caller in call stack"
         );
 
         setup.cleanup();

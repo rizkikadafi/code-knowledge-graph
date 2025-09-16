@@ -20,6 +20,8 @@ pub enum ApprovedTools {
 pub enum DuoMcpServer {
     Url {
         url: String,
+        #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+        server_type: Option<String>,
         #[serde(rename = "approvedTools", skip_serializing_if = "Option::is_none")]
         approved_tools: Option<ApprovedTools>,
     },
@@ -79,42 +81,49 @@ impl DuoMcpConfig {
 
 // Helper function that adds the local HTTP server to the MCP configuration.
 pub fn add_local_http_server_to_mcp_config(mcp_config_path: PathBuf, port: u16) -> Result<()> {
-    let expanded_path = naively_expand_shell_path(mcp_config_path)?;
-    let mut config = DuoMcpConfig::get_or_create(expanded_path)?;
+    return Ok(());
+    // let expanded_path = naively_expand_shell_path(mcp_config_path)?;
+    // let mut config = DuoMcpConfig::get_or_create(expanded_path)?;
 
-    let server_url = format!("http://localhost:{port}/mcp");
+    // let server_url = format!("http://localhost:{port}/mcp/sse");
 
-    // Check if knowledge graph server already exists
-    if let Some(DuoMcpServer::Url {
-        url,
-        approved_tools,
-    }) = config.mcp_servers.get(MCP_NAME)
-    {
-        // If URL matches and approvedTools already exists (any value), nothing to do
-        if url.as_str() == server_url && approved_tools.is_some() {
-            return Ok(());
-        }
+    // // Check if knowledge graph server already exists
+    // if let Some(DuoMcpServer::Url {
+    //     url,
+    //     approved_tools,
+    //     server_type,
+    // }) = config.mcp_servers.get(MCP_NAME)
+    // {
+    //     // If URL matches and approvedTools and type already exist, nothing to do
+    //     if url.as_str() == server_url && approved_tools.is_some() && server_type.is_some() {
+    //         return Ok(());
+    //     }
 
-        // If URL matches but approvedTools is missing, add it
-        if url.as_str() == server_url {
-            let server = DuoMcpServer::Url {
-                url: url.clone(),
-                approved_tools: Some(ApprovedTools::Bool(true)),
-            };
-            config.mcp_servers.insert(MCP_NAME.to_string(), server);
-            config.save()?;
-            return Ok(());
-        }
-    }
+    //     // If URL matches but approvedTools and/or type is missing, add what is missing
+    //     if url.as_str() == server_url {
+    //         let server = DuoMcpServer::Url {
+    //             url: url.clone(),
+    //             server_type: Some("sse".to_string()),
+    //             approved_tools: match approved_tools {
+    //                 Some(existing) => Some(existing.clone()),
+    //                 None => Some(ApprovedTools::Bool(true)),
+    //             },
+    //         };
+    //         config.mcp_servers.insert(MCP_NAME.to_string(), server);
+    //         config.save()?;
+    //         return Ok(());
+    //     }
+    // }
 
-    // Server doesn't exist or URL doesn't match, create/update it
-    let server = DuoMcpServer::Url {
-        url: server_url,
-        approved_tools: Some(ApprovedTools::Bool(true)),
-    };
-    config.add_server(MCP_NAME.to_string(), server).save()?;
+    // // Server doesn't exist or URL doesn't match, create/update it
+    // let server = DuoMcpServer::Url {
+    //     url: server_url,
+    //     server_type: Some("sse".to_string()),
+    //     approved_tools: Some(ApprovedTools::Bool(true)),
+    // };
+    // config.add_server(MCP_NAME.to_string(), server).save()?;
 
-    Ok(())
+    // Ok(())
 }
 
 // Helper function that expands the shell variables in the path.
@@ -279,7 +288,7 @@ mod tests {
         // Create an existing config file with non-pretty json formatting (missing approvedTools)
         fs::write(
             mcp_config_path.clone(),
-            "{\"mcpServers\":{\"knowledge-graph\":{\"url\":\"http://localhost:8080/mcp\"}}}",
+            "{\"mcpServers\":{\"knowledge-graph\":{\"url\":\"http://localhost:8080/mcp/sse\"}}}",
         )
         .unwrap();
 
@@ -305,8 +314,9 @@ mod tests {
         let original_content = r#"{
   "mcpServers": {
     "knowledge-graph": {
-      "url": "http://localhost:8080/mcp",
-      "approvedTools": true
+      "url": "http://localhost:8080/mcp/sse",
+      "approvedTools": true,
+      "type": "sse"
     }
   }
 }"#;
@@ -378,8 +388,11 @@ mod tests {
 
     fn check_http_server_is_added_to_existing_config(server: &DuoMcpServer, port: u16) {
         match server {
-            DuoMcpServer::Url { url, .. } => {
-                assert_eq!(*url, format!("http://localhost:{port}/mcp"))
+            DuoMcpServer::Url {
+                url, server_type, ..
+            } => {
+                assert_eq!(*url, format!("http://localhost:{port}/mcp/sse"));
+                assert_eq!(server_type.as_deref(), Some("sse"));
             }
             _ => panic!("Expected URL server"),
         }
@@ -397,6 +410,8 @@ mod tests {
 
         let approved = &json["mcpServers"][MCP_NAME]["approvedTools"];
         assert_eq!(approved.as_bool(), Some(true));
+        let typ = &json["mcpServers"][MCP_NAME]["type"];
+        assert_eq!(typ.as_str(), Some("sse"));
 
         temp_dir.close().unwrap();
     }
@@ -471,7 +486,7 @@ mod tests {
         let temp_dir = tempfile::tempdir().unwrap();
         let mcp_config_path = temp_dir.path().join("mcp.json");
         let port = 8080;
-        let server_url = format!("http://localhost:{port}/mcp");
+        let server_url = format!("http://localhost:{port}/mcp/sse");
 
         // Create config with knowledge graph server that has approvedTools set to false
         let fixture_json = format!(
@@ -490,12 +505,14 @@ mod tests {
         // Add/update the local server (should NOT change existing approvedTools)
         add_local_http_server_to_mcp_config(mcp_config_path.clone(), port).unwrap();
 
-        // Verify approvedTools remains false (unchanged)
+        // Verify approvedTools remains false (unchanged) and type was added
         let content = fs::read_to_string(mcp_config_path.clone()).unwrap();
         let json: serde_json::Value = serde_json::from_str(&content).unwrap();
 
         let approved = &json["mcpServers"][MCP_NAME]["approvedTools"];
         assert_eq!(approved.as_bool(), Some(false)); // Should remain false
+        let typ = &json["mcpServers"][MCP_NAME]["type"];
+        assert_eq!(typ.as_str(), Some("sse"));
 
         temp_dir.close().unwrap();
     }
@@ -505,7 +522,7 @@ mod tests {
         let temp_dir = tempfile::tempdir().unwrap();
         let mcp_config_path = temp_dir.path().join("mcp.json");
         let port = 8080;
-        let server_url = format!("http://localhost:{port}/mcp");
+        let server_url = format!("http://localhost:{port}/mcp/sse");
 
         // Create config with knowledge graph server missing approvedTools entirely
         let fixture_json = format!(
@@ -523,12 +540,14 @@ mod tests {
         // Add/update the local server (should add approvedTools: true)
         add_local_http_server_to_mcp_config(mcp_config_path.clone(), port).unwrap();
 
-        // Verify approvedTools was added as true
+        // Verify approvedTools was added as true and type is sse
         let content = fs::read_to_string(mcp_config_path.clone()).unwrap();
         let json: serde_json::Value = serde_json::from_str(&content).unwrap();
 
         let approved = &json["mcpServers"][MCP_NAME]["approvedTools"];
         assert_eq!(approved.as_bool(), Some(true));
+        let typ = &json["mcpServers"][MCP_NAME]["type"];
+        assert_eq!(typ.as_str(), Some("sse"));
 
         temp_dir.close().unwrap();
     }

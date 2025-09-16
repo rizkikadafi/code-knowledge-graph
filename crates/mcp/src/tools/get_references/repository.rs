@@ -1,4 +1,4 @@
-use std::{path::Path, sync::Arc};
+use std::sync::Arc;
 
 use database::querying::QueryingService;
 use rmcp::model::ErrorCode;
@@ -12,12 +12,25 @@ pub struct ReferenceQueryResult {
     pub definition_name: String,
     pub definition_fqn: String,
     pub definition_type: String,
-    pub definition_primary_file_path: String,
+    pub definition_primary_file_relative_path: String,
     pub definition_start_line: i64,
     pub definition_end_line: i64,
     pub reference_start_line: i64,
     pub reference_end_line: i64,
     pub reference_type: u8,
+}
+
+#[derive(Debug, Clone)]
+pub struct CallEdge {
+    pub caller_fqn: String,
+    pub caller_name: String,
+    pub caller_definition_type: String,
+    pub caller_primary_file_relative_path: String,
+    pub caller_start_line: i64,
+    pub caller_end_line: i64,
+    pub callee_fqn: String,
+    pub call_start_line: Option<i64>,
+    pub call_end_line: Option<i64>,
 }
 
 pub struct GetReferencesRepository {
@@ -101,15 +114,90 @@ impl GetReferencesRepository {
                 definition_name: row.get_string_value(0).unwrap(), // target_name
                 definition_fqn: row.get_string_value(1).unwrap(),  // target_fqn
                 definition_type: row.get_string_value(2).unwrap(), // target_definition_type
-                definition_primary_file_path: Path::new(&input.project_path)
-                    .join(row.get_string_value(3).unwrap())
-                    .to_string_lossy()
-                    .to_string(), // target_primary_file_path
+                definition_primary_file_relative_path: row.get_string_value(3).unwrap(),
                 definition_start_line: row.get_int_value(4).unwrap() + 1, // target_start_line, one-indexed
                 definition_end_line: row.get_int_value(5).unwrap() + 1, // target_end_line, one-indexed
                 reference_start_line: row.get_int_value(6).unwrap() + 1, // reference_start_line, one-indexed
                 reference_end_line: row.get_int_value(7).unwrap() + 1, // reference_end_line, one-indexed
                 reference_type: row.get_uint_value(8).unwrap().try_into().unwrap(), // reference_type
+            });
+        }
+
+        Ok(results)
+    }
+
+    pub fn query_call_edges(
+        &self,
+        database_path: std::path::PathBuf,
+        target_fqns: &[String],
+    ) -> Result<Vec<CallEdge>, rmcp::ErrorData> {
+        if target_fqns.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let query = "
+            MATCH (caller:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(callee:DefinitionNode)
+            WHERE 
+                callee.fqn IN $target_fqns
+                AND r.type in $call_reference_types
+            RETURN
+                caller.fqn as caller_fqn,
+                caller.name as caller_name,
+                caller.definition_type as caller_definition_type,
+                caller.primary_file_path as caller_primary_file_path,
+                caller.start_line as caller_start_line,
+                caller.end_line as caller_end_line,
+                callee.fqn as callee_fqn,
+                r.source_start_line as call_start_line,
+                r.source_end_line as call_end_line
+        ";
+
+        let mut params = serde_json::Map::new();
+        params.insert(
+            "target_fqns".to_string(),
+            serde_json::Value::Array(
+                target_fqns
+                    .iter()
+                    .map(|value| serde_json::Value::String(value.clone()))
+                    .collect(),
+            ),
+        );
+        params.insert(
+            "call_reference_types".to_string(),
+            serde_json::Value::Array(
+                self.get_call_relationship_type_ids()
+                    .iter()
+                    .map(|id| serde_json::Value::from(*id))
+                    .collect(),
+            ),
+        );
+
+        let mut query_result = self
+            .querying_service
+            .execute_query(database_path, query.to_string(), params)
+            .map_err(|e| {
+                rmcp::ErrorData::new(
+                    ErrorCode::INVALID_REQUEST,
+                    format!("Could not execute call edges query: {e}."),
+                    None,
+                )
+            })?;
+
+        let mut results = Vec::new();
+        while let Some(row) = query_result.next() {
+            let call_start_line = row.get_int_value(7).ok().map(|value| value + 1);
+            let call_end_line = row.get_int_value(8).ok().map(|value| value + 1);
+
+            results.push(CallEdge {
+                caller_fqn: row.get_string_value(0).unwrap(),
+                caller_name: row.get_string_value(1).unwrap(),
+                caller_definition_type: row.get_string_value(2).unwrap(),
+                caller_primary_file_relative_path: row.get_string_value(3).unwrap(),
+                caller_start_line: row.get_int_value(4).unwrap() + 1,
+                caller_end_line: row.get_int_value(5).unwrap() + 1,
+                callee_fqn: row.get_string_value(6).unwrap(),
+                call_start_line,
+                call_end_line,
             });
         }
 
@@ -123,6 +211,16 @@ impl GetReferencesRepository {
         vec![
             mapping.get_type_id(RelationshipType::Calls),
             mapping.get_type_id(RelationshipType::PropertyReference),
+            mapping.get_type_id(RelationshipType::AmbiguouslyCalls),
+        ]
+    }
+
+    fn get_call_relationship_type_ids(&self) -> Vec<u8> {
+        use database::graph::{RelationshipType, RelationshipTypeMapping};
+
+        let mapping = RelationshipTypeMapping::new();
+        vec![
+            mapping.get_type_id(RelationshipType::Calls),
             mapping.get_type_id(RelationshipType::AmbiguouslyCalls),
         ]
     }

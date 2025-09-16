@@ -32,6 +32,7 @@ pub struct GetReferencesToolReferenceOutput {
     pub reference_type: String,
     pub location: String,
     pub context: String,
+    pub call_stack: String,
 }
 
 #[derive(Serialize)]
@@ -61,6 +62,7 @@ impl ToXml for GetReferencesToolOutput {
                 builder.write_element("reference-type", &reference.reference_type)?;
                 builder.write_element("location", &reference.location)?;
                 builder.write_cdata_element("context", &reference.context)?;
+                builder.write_cdata_element("call-stack", &reference.call_stack)?;
                 builder.end_element("reference")?;
             }
             builder.end_element("references")?;

@@ -9,14 +9,15 @@ use crate::indexer::{IndexingConfig, RepositoryIndexer};
 use crate::project::source::GitaliskFileSource;
 use database::kuzu::database::KuzuDatabase;
 
-fn init_java_references_repository() -> LocalGitRepository {
+fn init_java_fixture_repository(fixture_dir: &str) -> LocalGitRepository {
     let mut local_repo = LocalGitRepository::new(None);
     let fixtures_path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .unwrap()
         .parent()
         .unwrap()
-        .join("fixtures/java");
+        .join("fixtures")
+        .join(fixture_dir);
     local_repo.copy_dir(&fixtures_path);
     local_repo
         .add_all()
@@ -36,8 +37,11 @@ impl JavaReferenceTestSetup {
     }
 }
 
-pub async fn setup_java_reference_pipeline(database: &Arc<KuzuDatabase>) -> JavaReferenceTestSetup {
-    let local_repo = init_java_references_repository();
+pub async fn setup_java_pipeline_with_fixture(
+    database: &Arc<KuzuDatabase>,
+    fixture_dir: &str,
+) -> JavaReferenceTestSetup {
+    let local_repo = init_java_fixture_repository(fixture_dir);
     let repo_path_str = local_repo.path.to_str().unwrap();
     let workspace_path = local_repo.workspace_path.to_str().unwrap();
 
@@ -97,6 +101,10 @@ pub async fn setup_java_reference_pipeline(database: &Arc<KuzuDatabase>) -> Java
             .unwrap()
             .to_string(),
     }
+}
+
+pub async fn setup_java_reference_pipeline(database: &Arc<KuzuDatabase>) -> JavaReferenceTestSetup {
+    setup_java_pipeline_with_fixture(database, "java").await
 }
 
 #[cfg(test)]

@@ -26,11 +26,11 @@ Call:
   "definitions": [
     {
       "names": ["calculateTotal", "formatCurrency"],
-      "file_path": "/project/src/utils/math.js"
+      "absolute_file_path": "/project/src/utils/math.js"
     },
     {
       "names": ["UserService"], 
-      "file_path": "/project/src/services/user.js"
+      "absolute_file_path": "/project/src/services/user.js"
     }
   ]
 }
@@ -40,4 +40,4 @@ Tip: Use with `search_codebase_definitions` first to locate definitions, then us
 
 pub(in crate::tools::read_definitions) const DEFINITIONS_FIELD: &str = "definitions";
 pub(in crate::tools::read_definitions) const NAMES_FIELD: &str = "names";
-pub(in crate::tools::read_definitions) const FILE_PATH_FIELD: &str = "file_path";
+pub(in crate::tools::read_definitions) const FILE_PATH_FIELD: &str = "absolute_file_path";
