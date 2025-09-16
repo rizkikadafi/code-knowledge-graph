@@ -1,6 +1,6 @@
 [package]
 name = "gkg"
-version = "0.12.0"
+version = "0.13.0"
 edition = "2024"
 description = "GitLab Knowledge Graph CLI"
 
@@ -11,7 +11,7 @@ dev-tools = []
 [dependencies]
 indexer = { path = "../indexer" }
 workspace-manager = { path = "../workspace-manager" }
-http-server = { path = "../http-server" }
+http-server-desktop = { path = "../http-server-desktop" }
 mcp = { path = "../mcp" }
 logging = { path = "../logging" }
 event-bus = { path = "../event-bus" }

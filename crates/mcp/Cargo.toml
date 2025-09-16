@@ -1,6 +1,6 @@
 [package]
 name = "mcp"
-version = "0.12.0"
+version = "0.13.0"
 edition = "2024"
 
 [dependencies]
@@ -18,8 +18,15 @@ num_cpus = { workspace = true }
 tokio = { workspace = true }
 futures = { workspace = true }
 log = { workspace = true }
+quick-xml = { workspace = true }
+regex = { workspace = true }
+ignore = { workspace = true }
 
 [dev-dependencies]
+indexer = { path = "../indexer", features = ["test-utils"] }
 tempfile = { workspace = true }
 database = { path = "../database", features = ["test-utils"] }
 testing = { path = "../testing" }
+tracing = { workspace = true }
+tracing-test = { workspace = true }
+tokio-test = { workspace = true }

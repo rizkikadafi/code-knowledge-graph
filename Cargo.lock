@@ -1312,10 +1312,11 @@ dependencies = [
 
 [[package]]
 name = "database"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "arrow",
+ "dunce",
  "kuzu",
  "serde",
  "serde_json",
@@ -1485,7 +1486,7 @@ dependencies = [
 
 [[package]]
 name = "event-bus"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "chrono",
  "serde",
@@ -2002,7 +2003,7 @@ dependencies = [
 
 [[package]]
 name = "gkg"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -2012,7 +2013,7 @@ dependencies = [
  "database",
  "event-bus",
  "home",
- "http-server",
+ "http-server-desktop",
  "indexer",
  "libc",
  "logging",
@@ -2199,8 +2200,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "http-server"
-version = "0.12.0"
+name = "http-server-desktop"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2510,7 +2511,7 @@ dependencies = [
 
 [[package]]
 name = "indexer"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "arrow",
@@ -2548,7 +2549,7 @@ dependencies = [
 
 [[package]]
 name = "indexer-c-bindings"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "indexer",
  "tokio",
@@ -2953,7 +2954,7 @@ checksum = "13dc2df351e3202783a1fe0d44375f7295ffb4049267b0f3018346dc122a1d94"
 
 [[package]]
 name = "logging"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "file-rotate",
@@ -2989,23 +2990,29 @@ checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
 
 [[package]]
 name = "mcp"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "axum",
  "database",
  "event-bus",
  "futures",
+ "ignore",
  "indexer",
  "log",
  "num_cpus",
+ "quick-xml",
+ "regex",
  "rmcp",
  "serde",
  "serde_json",
  "tempfile",
  "testing",
  "tokio",
+ "tokio-test",
  "tokio-util",
+ "tracing",
+ "tracing-test",
  "workspace-manager",
 ]
 
@@ -3476,8 +3483,8 @@ dependencies = [
 
 [[package]]
 name = "parser-core"
-version = "0.17.0"
-source = "git+https://gitlab.com/gitlab-org/rust/gitlab-code-parser.git?tag=v0.17.0#b491154dd1adfad4ece52e33390d47a2ec4e5b43"
+version = "0.18.0"
+source = "git+https://gitlab.com/gitlab-org/rust/gitlab-code-parser.git?tag=v0.18.0#7eee26c3f596b300eb8787f8e497e3db25151f5d"
 dependencies = [
  "ast-grep-config",
  "ast-grep-core",
@@ -3763,6 +3770,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6e944464ec8536cd1beb0bbfd96987eb5e3b72f2ecdafdc5c769a37f1fa2ae1f"
 dependencies = [
  "cc",
+]
+
+[[package]]
+name = "quick-xml"
+version = "0.38.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "42a232e7487fc2ef313d96dde7948e7a3c05101870d8985e4fd8d26aedd27b89"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]
@@ -4970,7 +4986,7 @@ dependencies = [
 
 [[package]]
 name = "testing"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "reqwest",
@@ -6386,7 +6402,7 @@ dependencies = [
 
 [[package]]
 name = "workspace-manager"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "chrono",
  "dirs",
@@ -6409,7 +6425,7 @@ checksum = "ea2f10b9bb0928dfb1b42b65e1f9e36f7f54dbdf08457afefb38afcdec4fa2bb"
 
 [[package]]
 name = "xtask"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "clap",

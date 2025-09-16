@@ -451,6 +451,7 @@ impl AnalysisService {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn extract_reference_relationships(
         &mut self,
         language: SupportedLanguage,

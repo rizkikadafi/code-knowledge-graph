@@ -2,8 +2,12 @@ use crate::analysis::languages::python::interfile::get_possible_symbol_locations
 use crate::analysis::types::{
     DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship, DefinitionType,
     FileDefinitionRelationship, FileImportedSymbolRelationship, FqnType, ImportIdentifier,
+<<<<<<< HEAD
     ImportType, ImportedSymbolDefinitionRelationship, ImportedSymbolImportedSymbolRelationship,
     ImportedSymbolLocation, ImportedSymbolNode, OptimizedFileTree, SourceLocation,
+=======
+    ImportType, ImportedSymbolLocation, ImportedSymbolNode, OptimizedFileTree, SourceLocation,
+>>>>>>> origin/main
 };
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
@@ -179,7 +183,7 @@ impl PythonAnalyzer {
                     ReferenceTarget::Ambiguous(possible_targets) => {
                         for possible_target in possible_targets {
                             self.process_resolved_target(
-                                &possible_target,
+                                possible_target,
                                 &file_path,
                                 reference,
                                 &source_definition,
@@ -204,10 +208,11 @@ impl PythonAnalyzer {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn process_resolved_target(
         &self,
         resolved_target: &PythonTargetResolution,
-        file_path: &String,
+        file_path: &str,
         reference: &PythonReferenceInfo,
         source_definition: &Option<DefinitionNode>,
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
@@ -228,14 +233,14 @@ impl PythonAnalyzer {
                 let target_def_node = definition_map
                     .get(&(
                         python_fqn_to_string(&target_def_info.fqn),
-                        file_path.clone(),
+                        file_path.to_owned(),
                     ))
                     .map(|map_value| map_value.0.clone());
                 if let Some(target_def_node) = target_def_node {
                     self.add_definition_reference_relationship(
-                        &file_path,
-                        &reference,
-                        &source_definition,
+                        file_path,
+                        reference,
+                        source_definition,
                         &target_def_node,
                         definition_relationships,
                         file_definition_relationships,
@@ -263,9 +268,9 @@ impl PythonAnalyzer {
                     match resolved_target {
                         ResolvedTarget::ImportedSymbol(target_imported_symbol_node) => {
                             self.add_imported_symbol_reference_relationship(
-                                &file_path,
+                                file_path,
                                 reference,
-                                &source_definition,
+                                source_definition,
                                 &target_imported_symbol_node,
                                 definition_imported_symbol_relationships,
                                 file_import_relationships,
@@ -274,9 +279,9 @@ impl PythonAnalyzer {
                         }
                         ResolvedTarget::Definition(target_definition_node) => self
                             .add_definition_reference_relationship(
-                                &file_path,
+                                file_path,
                                 reference,
-                                &source_definition,
+                                source_definition,
                                 &target_definition_node,
                                 definition_relationships,
                                 file_definition_relationships,
