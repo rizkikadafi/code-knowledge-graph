@@ -33,6 +33,7 @@ impl GetReferencesTool {
     }
 }
 
+#[async_trait::async_trait]
 impl KnowledgeGraphTool for GetReferencesTool {
     fn name(&self) -> &str {
         GET_REFERENCES_TOOL_NAME
@@ -70,10 +71,10 @@ impl KnowledgeGraphTool for GetReferencesTool {
         }
     }
 
-    fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
+    async fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
         let input = GetReferencesToolInput::new(params, &self.workspace_manager)?;
 
-        let output = self.service.get_references(input)?;
+        let output = self.service.get_references(input).await?;
 
         let xml_output = output.to_xml_without_cdata().map_err(|e| {
             rmcp::ErrorData::new(

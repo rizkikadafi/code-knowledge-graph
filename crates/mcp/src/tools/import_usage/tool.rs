@@ -31,6 +31,7 @@ impl ImportUsageTool {
     }
 }
 
+#[async_trait::async_trait]
 impl KnowledgeGraphTool for ImportUsageTool {
     fn name(&self) -> &str {
         IMPORT_USAGE_TOOL_NAME
@@ -74,9 +75,9 @@ impl KnowledgeGraphTool for ImportUsageTool {
         }
     }
 
-    fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
+    async fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
         let input = ImportUsageInput::new(params, &self.workspace_manager)?;
-        let output = self.service.analyze(input)?;
+        let output = self.service.analyze(input).await?;
         let xml = output
             .to_xml_without_cdata()
             .map_err(|e| rmcp::ErrorData::new(ErrorCode::INTERNAL_ERROR, e.to_string(), None))?;

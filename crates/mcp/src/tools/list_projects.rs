@@ -25,6 +25,7 @@ impl ListProjectsTool {
     }
 }
 
+#[async_trait::async_trait]
 impl KnowledgeGraphTool for ListProjectsTool {
     fn name(&self) -> &str {
         LIST_PROJECTS_TOOL_NAME
@@ -46,7 +47,7 @@ impl KnowledgeGraphTool for ListProjectsTool {
         }
     }
 
-    fn call(&self, _params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
+    async fn call(&self, _params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
         let projects = self.workspace_manager.list_all_projects();
 
         let mut builder = XmlBuilder::new();
