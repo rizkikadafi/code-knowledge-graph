@@ -103,7 +103,7 @@ mod tests {
         let tool = ListProjectsTool::new(workspace_manager.clone());
 
         let empty_params = JsonObject::new();
-        let result = tool.call(empty_params).unwrap();
+        let result = futures::executor::block_on(tool.call(empty_params)).unwrap();
 
         assert!(!result.is_error.unwrap_or(false));
         let content = result.content.as_ref().unwrap();

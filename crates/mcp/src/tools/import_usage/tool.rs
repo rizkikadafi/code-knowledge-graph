@@ -140,7 +140,7 @@ mod tests {
             "project_absolute_path".to_string(),
             serde_json::Value::String(project_path.to_string()),
         );
-        let index_result = index_tool.call(index_params);
+        let index_result = index_tool.call(index_params).await;
         assert!(index_result.is_ok(), "Indexing should succeed");
     }
 
@@ -173,6 +173,7 @@ mod tests {
                     { "import_path": "org.springframework.web.bind.annotation" }
                 ]
             })))
+            .await
             .unwrap();
 
         let xml = match &result.content.unwrap()[0].raw {
@@ -205,6 +206,7 @@ mod tests {
                     { "import_path": "org.apache.logging.log4j" }
                 ]
             })))
+            .await
             .unwrap();
 
         let xml = result.content.unwrap()[0]
@@ -237,6 +239,7 @@ mod tests {
                     { "import_path": "ORG.APACHE.LOGGING.LOG4J" }
                 ]
             })))
+            .await
             .unwrap();
 
         let xml = result.content.unwrap()[0]
@@ -295,6 +298,7 @@ mod tests {
                     { "import_path": "crypto" }
                 ]
             })))
+            .await
             .unwrap();
 
         let xml = result.content.unwrap()[0]
@@ -316,6 +320,7 @@ mod tests {
                     { "import_path": "crypto", "alias": "myRandomUUID" }
                 ]
             })))
+            .await
             .unwrap();
 
         let xml = result.content.unwrap()[0]
@@ -348,6 +353,7 @@ mod tests {
                 "page": 1,
                 "page_size": 50
             })))
+            .await
             .unwrap();
 
         let xml = result.content.unwrap()[0]
@@ -380,6 +386,7 @@ mod tests {
                 "page": 1,
                 "page_size": 1
             })))
+            .await
             .unwrap();
         let xml1 = page1.content.as_ref().unwrap()[0]
             .raw
@@ -406,6 +413,7 @@ mod tests {
                 "page": 2,
                 "page_size": 1
             })))
+            .await
             .unwrap();
         let xml2 = page2.content.as_ref().unwrap()[0]
             .raw

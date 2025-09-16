@@ -295,7 +295,7 @@ mod tests {
             "project_absolute_path".to_string(),
             serde_json::Value::String(project_path.to_string()),
         );
-        let index_result = index_tool.call(index_params);
+        let index_result = index_tool.call(index_params).await;
         if let Err(e) = &index_result {
             eprintln!("INDEX_DEBUG: indexing error={:?}", e);
         }
@@ -332,6 +332,7 @@ mod tests {
                 "page": 1,
                 "page_size": 200,
             })))
+            .await
             .unwrap();
         let xml = match &result.content.unwrap()[0].raw {
             rmcp::model::RawContent::Text(t) => t.text.clone(),
@@ -369,6 +370,7 @@ mod tests {
                 "show_definitions": false,
                 "show_directories": true,
             })))
+            .await
             .unwrap();
         let xml = result.content.unwrap()[0]
             .raw
@@ -388,6 +390,7 @@ mod tests {
                 "show_definitions": true,
                 "show_directories": false,
             })))
+            .await
             .unwrap();
         let xml = result.content.unwrap()[0]
             .raw
@@ -417,6 +420,7 @@ mod tests {
                 "page": 1,
                 "page_size": 50,
             })))
+            .await
             .unwrap();
         let xml_d1 = result.content.unwrap()[0]
             .raw
@@ -435,6 +439,7 @@ mod tests {
                 "page": 1,
                 "page_size": 50,
             })))
+            .await
             .unwrap();
         let xml_d2 = result.content.unwrap()[0]
             .raw

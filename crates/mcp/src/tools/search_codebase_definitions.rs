@@ -466,6 +466,7 @@ mod tests {
                 "search_terms": ["main"],
                 "page": 1,
             })))
+            .await
             .unwrap();
 
         let content = result.content.expect("Expected content in result");
@@ -577,6 +578,7 @@ mod tests {
                 "search_terms": ["repeatedMethod"],
                 "page": 1,
             })))
+            .await
             .unwrap();
 
         let content = first_page_result
@@ -622,6 +624,7 @@ mod tests {
                 "search_terms": ["repeatedMethod"],
                 "page": 2,
             })))
+            .await
             .unwrap();
 
         let content = second_page_result
