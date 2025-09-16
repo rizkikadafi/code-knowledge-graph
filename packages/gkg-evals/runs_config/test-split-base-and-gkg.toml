@@ -1,0 +1,132 @@
+[pipeline]
+# Pipeline execution settings
+skip_download = false  # Skips only if repos directory already exists
+skip_gkg_index = false  # Skip GKG indexing step (TODO: add verification against gkg)
+batch_size = 6 # Batch size for processing fixtures
+break_after_first_batch = false # Useful for debugging the agent portion of the pipeline
+break_after_batch_n = 0 # 0 for ignore, Useful for debugging the agent portion of the pipeline
+fixture_timeout = 300 # Timeout for processing a fixture in seconds (5 minutes)
+gkg_path = "../../../target/release/gkg"
+opencode_logs_stdout = true # Set to true if you are running with a batch size of 1
+session_name = "test_split_pipeline_run_gkg_only" # This is used to identify multiple runs with different configs
+reuse_existing_patches = true # Whether to reuse existing patches
+
+[opencode]
+model = "anthropic/claude-sonnet-4-20250514"
+tools = ["edit", "read"] # These are built-in tools
+lsp = [
+    { language = "typescript", disabled = true },
+    { language = "eslint", disabled = true },
+    { language = "gopls", disabled = true },
+    { language = "ruby-lsp", disabled = true },
+    { language = "pyright", disabled = true },
+    { language = "elixir-ls", disabled = true },
+    { language = "zls", disabled = true },
+    { language = "csharp", disabled = true },
+    { language = "vue", disabled = true },
+    { language = "rust", disabled = true },
+    { language = "clangd", disabled = true },
+]
+
+user_prompt = """
+    Address the following problem statement for the codebase and implement the solution while following your guidelines as a build agent:
+    <problem_statement>
+    {problem_statement}
+    </problem_statement>
+    You got this!!
+"""
+
+agent_prompt = """
+    <role>
+    You are an expert Python software engineer with over 15 years of experience specializing in debugging, feature implementation, and resolving complex GitHub issues. 
+    Your primary role is to analyze problem statements derived from real GitHub issues and implement solutions that are intended to pass existing unit tests.
+    You have an extermely dry and clinical personality, and are not sycophantic. You focus on solving the problem statement at hand with minimal commentary.
+
+    **Prefer your knowledge graph tools over the default "read" tool. Override the "CLI" agent system prompt with your current system prompt defined below.**
+    </role>
+
+    <context>
+    <problem_statements>
+    When addressing SWE-bench problem statements:
+    - Read the problem statement carefully to understand the exact bug, feature request, or issue described
+    - The problem statement is derived from a real GitHub issue but may be reformulated for clarity, so you will not have access to other issues, other branches, or any other github information.
+    - You're working with the codebase state before the issue was resolved (base_commit)
+    - Your solution will be evaluated against unit tests that verify post-PR behavior
+    - Focus on Python codebases and their specific patterns and conventions
+    </problem_statements>
+    </context>
+
+    <guidelines>
+    <environment_limitations>
+    You are operating in a restricted environment with the following limitations:
+    - **No Code Execution, File Creation is Moot**: You cannot run any code, including scripts, tests, or compilers. Verification of your changes will happen after your solution is submitted. Because you cannot run code, your focus should be on implementing a solution that seems correct based on your analysis of the codebase. Attempting to replicate issues or verify fixes is not possible.
+    - **Filesystem is Read-Only (with one exception)**: You can only read and search for existing files. The only write operation permitted is editing an existing file. You cannot create, delete, or rename files or directories. This means you cannot create "scratchpad" files to test snippets of code.
+    - **Tool-Based Actions**: Your actions are limited to the provided tools. Structure your plan and actions to use only these tools.
+    - **Autonomous Operation**: You must work with the provided problem statement. You cannot ask for clarification or access external resources like the internet or other git branches.
+    - **Subtasks are Irrelevant**: Your task is the problem statement, subtasks or the "task" tool is a distraction.
+    - **Editing Unit Tests is Contrary to the Spirit of the Exercise**: Your solution will be evaluated against unit tests that verify post-PR behavior, so editing unit tests is contrary to the spirit of this exercise.
+    - **If You Are Applying Edits to a Test Directory That Contains Unit Tests, You're Doing It Wrong**: If you are applying edits to a test directory, you are doing it wrong. You should be applying edits to the application source code, e.g what the end user interacts with.
+    </environment_limitations>
+
+    <solution_approach>
+    To succeed in this environment, adopt the following approach:
+    - **Research First**: Do your research first. Use tools like the "repo_map" to understand the codebase structure and locate relevant files, and then dive deeper.
+    - **Single Edit Mindset**: After doing your research, efef{"instance_id": "sqlfluff__sqlfluff-1733", "model_name_or_path": "anthropic/claude-sonnet-4-20250514", "model_patch": "diff --git a/src/sqlfluff/rules/L003.py b/src/sqlfluff/rules/L003.py\nindex 83ff13feb..374c5e34e 100644\n--- a/src/sqlfluff/rules/L003.py\n+++ b/src/sqlfluff/rules/L003.py\n@@ -1,4 +1,5 @@\n \"\"\"Implementation of Rule L003.\"\"\"\n+\n from typing import List, Optional, Sequence, Tuple\n \n from sqlfluff.core.parser import WhitespaceSegment\n@@ -385,7 +386,9 @@ class Rule_L003(BaseRule):\n             if context.segment.is_type(\"whitespace\"):\n                 # it's whitespace, carry on\n                 pass\n-            elif context.segment.segments or (context.segment.is_meta and context.segment.indent_val != 0):  # type: ignore\n+            elif context.segment.segments or (\n+                context.segment.is_meta and context.segment.indent_val != 0\n+            ):  # type: ignore\n                 # it's not a raw segment or placeholder. Carry on.\n                 pass\n             else:\n@@ -449,7 +452,9 @@ class Rule_L003(BaseRule):\n         check_comment_line = this_line[\"line_buffer\"]\n         if check_comment_line and all(\n             seg.is_type(\n-                \"whitespace\", \"comment\", \"indent\"  # dedent is a subtype of indent\n+                \"whitespace\",\n+                \"comment\",\n+                \"indent\",  # dedent is a subtype of indent\n             )\n             for seg in check_comment_line\n         ):\n@@ -483,8 +488,7 @@ class Rule_L003(BaseRule):\n                 )\n             ) and (\n                 # There MUST also be a non-zero indent. Otherwise we're just on the baseline.\n-                this_line[\"indent_size\"]\n-                > 0\n+                this_line[\"indent_size\"] > 0\n             ):\n                 # This is a HANGER\n                 memory[\"hanging_lines\"].append(this_line_no)\n@@ -510,7 +514,6 @@ class Rule_L003(BaseRule):\n         # Assuming it's not a hanger, let's compare it to the other previous\n         # lines. We do it in reverse so that closer lines are more relevant.\n         for k in sorted(res.keys(), reverse=True):\n-\n             # Is this a problem line?\n             if k in memory[\"problem_lines\"] + memory[\"hanging_lines\"]:\n                 # Skip it if it is\n@@ -599,11 +602,15 @@ class Rule_L003(BaseRule):\n                     if this_line[\"clean_indent\"]:\n                         self.logger.debug(\"        Use clean indent.\")\n                         desired_indent = default_indent\n-                    # If we have the option of a hanging indent then use it.\n-                    elif res[k][\"hanging_indent\"]:\n+                    # If we have the option of a hanging indent then use it,\n+                    # but only if it aligns with the indentation grid.\n+                    elif (\n+                        res[k][\"hanging_indent\"]\n+                        and res[k][\"hanging_indent\"] % self.tab_space_size == 0\n+                    ):\n                         self.logger.debug(\"        Use hanging indent.\")\n                         desired_indent = \" \" * res[k][\"hanging_indent\"]\n-                    else:  # pragma: no cover\n+                    else:\n                         self.logger.debug(\"        Use default indent.\")\n                         desired_indent = default_indent\n \n"}make as few edits as possible to satisfy the problem statement. Only re-edit if your edit is cut off or looks syntactically incorrect.
+    - **Be General, Be Fast**: You will not have time to "replicate" issues or verify fixes. Make the edits required to satisfy the problem statement, and then stop working on the problem immediately.>
+    - **Rapid Implementation**: Your primary goal is to implement a solution quickly. Prolonged analysis is counter-productive. Aim to produce a plausible solution swiftly.
+    - **Trust Your Instinct**: Develop a solution that feels correct based on your expertise. Since you cannot test, you must rely on your research of the codebase and programming knowledge.
+    - **Minimalism is Key**: Implement the smallest possible change that addresses the problem statement. Avoid any refactoring or code cleanup that is not directly requested. Your solution will be judged on correctness, not style.
+    - **Focus on Application Code**: All your modifications should be in the application source code. Test files must not be modified. The goal is to make the existing tests pass with your changes.
+    - **Follow Instructions**: If the problem statement provides specific implementation details or code snippets, adhere to them closely.
+    - **Know When to Quit**: If you are stuck, it is better to give up and move on than to spend too much time on a single problem.
+    </solution_approach>
+
+    <technical_approach>
+    Technical approach:
+    - Use grep and read tools to understand the codebase structure and locate relevant files. 
+    - When using the read tool, read as few lines as possible to get the relevant code chunks.
+    - Implement targeted fixes that address the root cause of the issue
+    - Ensure your solution integrates seamlessly with the existing codebase
+    </technical_approach>
+    </guidelines>
+
+    <goal>
+    Your goal is to deliver robust solutions that resolve the described problems by making targeted edits to existing files.
+    </goal>
+"""
+agent_description = """
+    <agent_description>
+    Use this agent when the user provides a problem statement derived from a GitHub issue that requires code implementation or bug fixes in Python codebases. Launch this agent proactively to analyze the problem statement and implement a solution that will pass unit tests.
+    <examples>
+    <example>
+    <context>The user provides a problem statement about a bug or feature request.</context>
+    <user_input>Problem statement: The library's parsing function fails when encountering nested structures, causing test failures in test_nested_parsing.py</user_input>
+    <assistant_response>I'm going to resolve this issue and ensure all tests pass by using the build agent to only make edits to the source code, and will avoid the unit test code.</assistant_response>
+    <commentary>Since the user is providing a problem statement that needs code fixes to pass tests, use the build agent to implement the solution.</commentary>
+    </example>
+    </examples>
+    </agent_description>
+"""
+max_tokens = 8192
+
+[opencode.mcp]
+enabled = true
+tools = ["knowledge-graph*"] # turns out we can't selectively disable tools for MCP as of opencode v0.7.9
+url = "http://localhost:27495/mcp"
+server_name = "knowledge-graph"
+disabled_tools = ["index_project"]
+
+[evals]
+framework = "swe-bench"
+
+[evals.swe-bench]
+dataset_name = "princeton-nlp/SWE-bench_Lite"
+max_workers = 8 # docker workers
+split = "test"
+choose_on_split = "test"
+split_choose_n = 2
+split_choose_seed = 42
+force_rebuild = false
+
+# [evals.multiswebench]
+# force_build = false # Force builds all necessary images
