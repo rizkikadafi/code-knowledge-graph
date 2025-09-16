@@ -34,6 +34,7 @@ class TomlSessionPaths:
     swe_bench_fixtures_dir_path: Path = field(default_factory=lambda: None)
     swe_bench_patches_path: Path = field(default_factory=lambda: None)
     swe_bench_report_dir: Path = field(default_factory=lambda: None)
+    swe_bench_report_path: Path = field(default_factory=lambda: None)
     mcp_configuration_path: Path = field(default_factory=lambda: None)
 
     def pprint(self):
@@ -46,6 +47,7 @@ class TomlSessionPaths:
         print("Swe bench fixtures dir path: ", self.swe_bench_fixtures_dir_path.absolute())
         print("Swe bench patches path: ", self.swe_bench_patches_path.absolute())
         print("Swe bench report dir: ", self.swe_bench_report_dir.absolute())
+        print("Swe bench report path: ", self.swe_bench_report_path.absolute())
         print("MCP configuration path: ", self.mcp_configuration_path.absolute())
 
 @dataclass

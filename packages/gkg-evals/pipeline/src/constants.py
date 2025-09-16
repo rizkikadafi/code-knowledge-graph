@@ -35,6 +35,7 @@ BASE_REPOS_DIR_SWEBENCH = "repos/swebench"
 SWEBENCH_FIXTURES_DIR_PATH = "fixtures/swebench"
 SWEBENCH_PATCHES_PATH = "swebench_patches.jsonl"
 SWEBENCH_REPORT_DIR = "swebench_report"
+SWEBENCH_REPORT_PATH = "swebench_report.json"
 
 # Executables, relative to the gkg-evals subdirectory
 GKG_PATH_RELEASE = Path("./../../../target/release/gkg").absolute()
