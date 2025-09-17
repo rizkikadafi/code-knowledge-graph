@@ -254,7 +254,6 @@ impl JavaFile {
 
             if !self.scopes.contains_key(&scope_name) {
                 let scope = ScopeTree::new(
-                    part.node_name.clone(),
                     scope_name.clone(),
                     (
                         part.range.byte_offset.0 as u64,
