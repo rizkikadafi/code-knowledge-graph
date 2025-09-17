@@ -5,6 +5,7 @@ use crate::state_service::LocalStateService;
 use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
 use gitalisk_core::workspace_folder::gitalisk_workspace::CoreGitaliskWorkspaceFolder;
 use log::info;
+use dunce;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -138,8 +139,7 @@ impl WorkspaceManager {
         &self,
         workspace_folder_path: &Path,
     ) -> Result<WorkspaceFolderInfo> {
-        let canonical_workspace_folder_path = workspace_folder_path
-            .canonicalize()
+        let canonical_workspace_folder_path = dunce::canonicalize(workspace_folder_path)
             .map_err(WorkspaceManagerError::Io)?;
         let workspace_folder_path_str = canonical_workspace_folder_path
             .to_string_lossy()
@@ -222,8 +222,7 @@ impl WorkspaceManager {
         workspace_folder_path: &str,
         project_path: &str,
     ) -> Result<ProjectInfo> {
-        let canonical_project_path = PathBuf::from(project_path)
-            .canonicalize()
+        let canonical_project_path = dunce::canonicalize(project_path)
             .map_err(WorkspaceManagerError::Io)?;
         let project_path_str = canonical_project_path.to_string_lossy().to_string();
 
@@ -651,8 +650,7 @@ impl WorkspaceManager {
         &self,
         workspace_folder_path: &Path,
     ) -> Result<WorkspaceFolderInfo> {
-        let canonical_path = workspace_folder_path
-            .canonicalize()
+        let canonical_path = dunce::canonicalize(workspace_folder_path)
             .map_err(WorkspaceManagerError::Io)?
             .to_string_lossy()
             .to_string();
