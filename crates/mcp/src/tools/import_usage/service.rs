@@ -177,10 +177,16 @@ impl ImportUsageService {
             .collect();
         let total_files = all_files_sorted.len();
         let start_index = ((input.page - 1) * input.page_size) as usize;
-        let end_index = (start_index + input.page_size as usize).min(total_files);
-        let has_more = end_index < total_files;
+        let mut has_more = false;
+        let paginated_files: Vec<String> = if start_index >= total_files {
+            Vec::new()
+        } else {
+            let end_index = (start_index + input.page_size as usize).min(total_files);
+            has_more = end_index < total_files;
+            all_files_sorted[start_index..end_index].to_vec()
+        };
 
-        for file in all_files_sorted[start_index..end_index].iter() {
+        for file in paginated_files.iter() {
             let mut imports_text = String::new();
             let mut usages_text = String::new();
 
@@ -195,7 +201,7 @@ impl ImportUsageService {
                         .split_whitespace()
                         .collect::<Vec<_>>()
                         .join(" ");
-                    imports_text.push_str(&format!("import {} L{}-{}\n", one_line, s, e));
+                    imports_text.push_str(&format!("{} L{}-{}\n", one_line, s, e));
                 }
             }
 

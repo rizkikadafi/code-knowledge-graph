@@ -28,6 +28,9 @@ enum ResolvedTarget {
 // Handles Python-specific analysis operations
 pub struct PythonAnalyzer;
 
+#[cfg(test)]
+mod tests;
+
 impl Default for PythonAnalyzer {
     fn default() -> Self {
         Self::new()
@@ -247,6 +250,17 @@ impl PythonAnalyzer {
                 let mut results = Vec::new();
                 let mut visited = HashSet::new();
 
+                let import_location =
+                    self.create_imported_symbol_location(target_import_info, file_path);
+                let import_identifier =
+                    self.create_imported_symbol_identifier(target_import_info);
+                let original_imported_symbol_node = ImportedSymbolNode::new(
+                    ImportType::Python(target_import_info.import_type),
+                    target_import_info.import_path.clone(),
+                    import_identifier,
+                    import_location.clone(),
+                );
+
                 fn resolve_recursive(
                     current_location: ImportedSymbolLocation,
                     imported_symbol_to_imported_symbols: &HashMap<
@@ -314,10 +328,8 @@ impl PythonAnalyzer {
                     }
                 }
 
-                let imported_symbol_location =
-                    self.create_imported_symbol_location(target_import_info, file_path);
                 resolve_recursive(
-                    imported_symbol_location.clone(),
+                    import_location.clone(),
                     imported_symbol_to_imported_symbols,
                     imported_symbol_to_definitions,
                     imported_symbol_to_files,
@@ -327,6 +339,27 @@ impl PythonAnalyzer {
 
                 // Create relationships based on resolved targets
                 let is_ambiguous = results.len() > 1 || is_ambiguous;
+
+                let has_original_import = results.iter().any(|resolved| {
+                    if let ResolvedTarget::ImportedSymbol(node) = resolved {
+                        node.location == original_imported_symbol_node.location
+                    } else {
+                        false
+                    }
+                });
+
+                if !has_original_import {
+                    self.add_imported_symbol_reference_relationship(
+                        file_path,
+                        reference,
+                        source_definition,
+                        &original_imported_symbol_node,
+                        definition_imported_symbol_relationships,
+                        file_import_relationships,
+                        is_ambiguous,
+                    );
+                }
+
                 for resolved_target in results {
                     match resolved_target {
                         ResolvedTarget::ImportedSymbol(target_imported_symbol_node) => {
