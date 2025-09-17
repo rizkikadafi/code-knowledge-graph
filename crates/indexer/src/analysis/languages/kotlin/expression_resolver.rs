@@ -27,6 +27,24 @@ use crate::{
     parsing::processor::References,
 };
 
+// Standard member functions which should not be added to the function registry because they are already in every
+const STD_MEMBER_FUNCTIONS: [&str; 14] = [
+    "toString",
+    "hashCode",
+    "equals",
+    "clone",
+    "notify",
+    "notifyAll",
+    "wait",
+    "apply",
+    "let",
+    "run",
+    "with",
+    "also",
+    "takeIf",
+    "takeUnless",
+];
+
 #[derive(Default, Debug)]
 pub(crate) struct Resolutions {
     definition_resolutions: Vec<DefinitionResolution>,
@@ -56,6 +74,8 @@ pub(crate) struct KotlinExpressionResolver {
     files: FxHashMap<String, KotlinFile>,
     /// FQN -> DefinitionNode
     definition_nodes: FxHashMap<String, DefinitionNode>,
+    /// Function registry -> DefinitionNode
+    function_registry: FxHashMap<String, Vec<DefinitionNode>>,
 }
 
 impl KotlinExpressionResolver {
@@ -147,7 +167,7 @@ impl KotlinExpressionResolver {
             KotlinExpression::Identifier { name } => {
                 self.resolve_identifier_expression(file_path, expression.range, name, resolutions)
             }
-            KotlinExpression::Call { name } => {
+            KotlinExpression::Call { name, .. } => {
                 self.resolve_call_expression(file_path, expression.range, name, resolutions)
             }
             KotlinExpression::FieldAccess { target, member } => {
@@ -162,12 +182,61 @@ impl KotlinExpressionResolver {
                 None
             }
             KotlinExpression::MemberFunctionCall { target, member } => {
-                let target = self.resolve_expression(file_path, target, resolutions);
+                let target: Option<ResolvedType> =
+                    self.resolve_expression(file_path, target, resolutions);
 
                 if let Some(ResolvedType::Definition(target)) = target {
                     return self.resolve_function_type_in_class(&target.fqn, member, resolutions);
                 } else if let Some(ResolvedType::Import(import)) = target {
                     resolutions.import_resolutions.push(import);
+                }
+
+                if member == "update" {
+                    log::error!("resolving update in generics: {:?}", expression.generics);
+                }
+
+                // Look if the generics contain a type that is a definition.
+                for generic in expression.generics.clone() {
+                    if let Some(ResolvedType::Definition(resolved_class)) =
+                        self.resolve_class_name(&generic, file_path)
+                        && let Some(class_definition) =
+                            self.definition_nodes.get(&resolved_class.fqn)
+                            && let Some(resolved_function) = self.resolve_function_type_in_class(
+                                &class_definition.fqn,
+                                member,
+                                resolutions,
+                            ) {
+                                return Some(resolved_function);
+                            }
+                }
+
+                // Naively resolve the function type from the function registry.
+                if let Some(function_registry) = self.function_registry.get(member) {
+                    let file = self.files.get(file_path)?;
+                    for (_, path) in file.imported_symbols.clone() {
+                        if let Some(definition_node) = self.definition_nodes.get(&path)
+                            && let Some(definition_file) =
+                                self.files.get(&definition_node.file_path())
+                            {
+                                for function_node in function_registry {
+                                    if definition_file.functions.contains_key(&function_node.fqn) {
+                                        resolutions.definition_resolutions.push(
+                                            DefinitionResolution {
+                                                name: function_node.name.clone(),
+                                                fqn: function_node.fqn.clone(),
+                                            },
+                                        );
+
+                                        return Some(ResolvedType::Definition(
+                                            DefinitionResolution {
+                                                name: function_node.name.clone(),
+                                                fqn: function_node.fqn.clone(),
+                                            },
+                                        ));
+                                    }
+                                }
+                            }
+                    }
                 }
 
                 None
@@ -182,6 +251,23 @@ impl KotlinExpressionResolver {
                     return self.resolve_function_type_in_class(&target.fqn, member, resolutions);
                 } else if let Some(ResolvedType::Import(import)) = target {
                     resolutions.import_resolutions.push(import);
+                }
+
+                // Naively resolve the function type from the function registry.
+                if let Some(function_registry) = self.function_registry.get(member) {
+                    let file = self.files.get(file_path)?;
+                    for (_, path) in file.imported_symbols.clone() {
+                        let definition_node = self.definition_nodes.get(&path)?;
+
+                        for function_node in function_registry {
+                            if function_node.fqn == definition_node.fqn {
+                                return Some(ResolvedType::Definition(DefinitionResolution {
+                                    name: function_node.name.clone(),
+                                    fqn: function_node.fqn.clone(),
+                                }));
+                            }
+                        }
+                    }
                 }
 
                 None
@@ -1100,9 +1186,18 @@ impl KotlinExpressionResolver {
             | KotlinDefinitionType::Object
             | KotlinDefinitionType::CompanionObject
             | KotlinDefinitionType::Constructor
-            | KotlinDefinitionType::Function
             | KotlinDefinitionType::Property
             | KotlinDefinitionType::Lambda => {
+                self.definition_nodes.insert(fqn.clone(), definition_node);
+            }
+            KotlinDefinitionType::Function => {
+                if !STD_MEMBER_FUNCTIONS.contains(&definition.name.as_str()) {
+                    self.function_registry
+                        .entry(definition.name.clone())
+                        .or_default()
+                        .push(definition_node.clone());
+                }
+
                 self.definition_nodes.insert(fqn.clone(), definition_node);
             }
             _ => {}
