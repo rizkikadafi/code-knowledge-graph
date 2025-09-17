@@ -165,14 +165,9 @@ impl ExpressionResolver {
                 None
             }
             JavaExpression::MemberMethodCall { target, member } => {
-                if member == "getGroup" {
-                    println!("resolving member method call: {:?}", member);
-                }
                 let target = self.resolve_expression(file_path, range, target, resolutions);
+
                 if let Some(ResolvedType::Definition(target)) = target {
-                    if member == "getGroup" {
-                        println!("resolved target: {:?}", target);
-                    }
                     return self.resolve_method_call(&target, member, resolutions);
                 } else if let Some(ResolvedType::Import(import)) = target {
                     resolutions.import_resolutions.push(import);
@@ -333,10 +328,6 @@ impl ExpressionResolver {
 
         // Return the first super type (in Java, there's only one direct superclass)
         let super_type = class.super_types.iter().next()?;
-
-        if super_type == "InnerHelpers" {
-            println!("super_type: {}", super_type);
-        }
 
         // Try to resolve the super type
         if let Some(ResolvedType::Definition(super_class)) =
@@ -652,12 +643,13 @@ impl ExpressionResolver {
             }
 
             if let Some(parent_symbol_fqn) = parent_symbol_fqn
-                && let Some(definition) = self.definition_nodes.get(&parent_symbol_fqn) {
-                    return Some(ResolvedType::Definition(DefinitionResolution {
-                        name: definition.name.clone(),
-                        fqn: definition.fqn.clone(),
-                    }));
-                }
+                && let Some(definition) = self.definition_nodes.get(&parent_symbol_fqn)
+            {
+                return Some(ResolvedType::Definition(DefinitionResolution {
+                    name: definition.name.clone(),
+                    fqn: definition.fqn.clone(),
+                }));
+            }
         }
         // if type name first letter is a uppercase, it's a class name
         self.resolve_class_name(file_path, type_name)
@@ -677,12 +669,6 @@ impl ExpressionResolver {
 
     // ex: Map, Map.Entry, Map.Entry.Key
     fn resolve_class_name(&self, file_path: &str, type_name: &str) -> Option<ResolvedType> {
-        if type_name == "ImmutableCapability" {
-            println!(
-                "resolving class name: {:?} in file: {:?}",
-                type_name, file_path
-            );
-        }
         // All sub classes are declared in the same file. We need to find the imported symbol that contains any part of the class name, than lookup the class in the file.
         let parts = type_name.split('.').collect::<Vec<&str>>();
         let file = self.files.get(file_path)?;
