@@ -2,7 +2,6 @@ use std::path::Path;
 use std::sync::Arc;
 
 use crate::analysis::types::{DefinitionType, GraphData};
-use crate::deployed::executor::DeployedIndexingExecutor;
 use crate::execution::config::IndexingConfigBuilder;
 use crate::indexer::{IndexingConfig, RepositoryIndexer};
 use crate::parsing::changes::FileChanges;
