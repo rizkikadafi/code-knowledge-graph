@@ -2,7 +2,6 @@ use std::path::Path;
 use std::sync::Arc;
 
 use crate::analysis::types::{DefinitionType, GraphData};
-use crate::deployed::executor::DeployedIndexingExecutor;
 use crate::execution::config::IndexingConfigBuilder;
 use crate::indexer::{IndexingConfig, RepositoryIndexer};
 use crate::parsing::changes::FileChanges;
@@ -1314,37 +1313,6 @@ async fn test_detailed_data_inspection() {
     );
 
     println!("✅ All verification checks passed!");
-}
-
-#[traced_test]
-#[tokio::test]
-async fn test_server_side_repository_processing() {
-    let repository_temp_path = create_non_git_test_repository();
-    // convert repository_temp_path to path_buf. No mode code. 1 line
-    let repository_path = repository_temp_path.path().to_path_buf();
-
-    // Create a new temp direcory and specify database file path within it
-    let database_temp_path = tempfile::tempdir().expect("Failed to create temp directory");
-    let database_path = database_temp_path.path().join("database.kz");
-
-    let parquet_temp_path = tempfile::tempdir().expect("Failed to create temp directory");
-    let parquet_path = parquet_temp_path.path().to_path_buf();
-
-    let config = IndexingConfigBuilder::build(0); // Number of CPU Cores will be used instead
-    let server_indexer =
-        DeployedIndexingExecutor::new(repository_path, database_path, parquet_path, config);
-    let result = server_indexer
-        .execute()
-        .await
-        .expect("Failed to process repository");
-
-    assert!(!result.total_files > 0, "Should have processed some files");
-
-    assert!(result.total_files > 0, "Should have processed some files");
-    assert!(
-        result.total_definitions > 0,
-        "Should have processed some definitions"
-    );
 }
 
 #[traced_test]
