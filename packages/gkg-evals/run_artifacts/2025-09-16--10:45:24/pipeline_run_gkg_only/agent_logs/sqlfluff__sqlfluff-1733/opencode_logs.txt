@@ -1,0 +1,30 @@
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/session_pipeline_run_gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I need to analyze this SQLFluff indentation issue with WITH statements. Let me start by establishing the project scope and finding the relevant code.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/session_pipeline_run_gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me check the current working directory and establish the project path:
+[0m
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/session_pipeline_run_gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+I'll use the read tool to understand the project structure and then focus on the indentation rules:
+[0m
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/session_pipeline_run_gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+Let me explore the rules directory since this appears to be an indentation issue:
+[0m
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/session_pipeline_run_gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+Let me check what files exist in the rules directory:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/session_pipeline_run_gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+This is indeed the indentation rule L003. Based on the problem statement, the issue is that when a first field (`my_id`) gets moved to a new line in a WITH statement, there's an extra space being added. Let me look at the indentation logic more closely.
+
+Let me also check if there are any specific rules related to WITH statements and SELECT statements:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L036.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/session_pipeline_run_gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+This L036 rule deals with moving SELECT targets to new lines, which could be related. Let me examine a test case to better understand the current behavior:
+[0m
