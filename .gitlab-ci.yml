@@ -488,7 +488,7 @@ build:code-sign:
   script:
     - |
       if [[ "$CI_SERVER_HOST" == "gitlab.com" &&
-            "$CI_PROJECT_PATH" == "gitlab-org/rust/knowledge-graph"]]; then
+            "$CI_PROJECT_PATH" == "gitlab-org/rust/knowledge-graph" ]]; then
         echo "Signing binaries..."
         ./scripts/sign-and-repackage.sh ./gkg-windows-x86_64.tar.gz windows
         ./scripts/sign-and-repackage.sh ./gkg-darwin-aarch64.tar.gz macos
