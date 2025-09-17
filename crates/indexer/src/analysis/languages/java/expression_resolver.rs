@@ -622,7 +622,6 @@ impl ExpressionResolver {
             let file = self.files.get(file_path)?;
 
             let parts = type_name.split('.').collect::<Vec<&str>>();
-            let mut parent_symbol_fqn = None;
             if let Some(part) = parts.first()
                 && let Some(parent_scope) = file.scope_hierarchy.get(class_fqn)
             {
@@ -630,8 +629,10 @@ impl ExpressionResolver {
                 while let Some(scope) = current_scope {
                     let potential_fqn = format!("{}.{}", scope.fqn, part);
                     if let Some(class) = file.classes.get(&potential_fqn) {
-                        parent_symbol_fqn = Some(class.fqn.clone());
-                        break;
+                        return Some(ResolvedType::Definition(DefinitionResolution {
+                            name: class.name.clone(),
+                            fqn: class.fqn.clone(),
+                        }));
                     }
 
                     if let Some(parent_scope_fqn) = file.scope_hierarchy.get(&scope.fqn) {
@@ -641,16 +642,8 @@ impl ExpressionResolver {
                     }
                 }
             }
-
-            if let Some(parent_symbol_fqn) = parent_symbol_fqn
-                && let Some(definition) = self.definition_nodes.get(&parent_symbol_fqn)
-            {
-                return Some(ResolvedType::Definition(DefinitionResolution {
-                    name: definition.name.clone(),
-                    fqn: definition.fqn.clone(),
-                }));
-            }
         }
+
         // if type name first letter is a uppercase, it's a class name
         self.resolve_class_name(file_path, type_name)
     }
