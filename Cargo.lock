@@ -6629,3 +6629,11 @@ dependencies = [
  "cc",
  "pkg-config",
 ]
+
+[[patch.unused]]
+name = "gitalisk-core"
+version = "0.5.1"
+
+[[patch.unused]]
+name = "parser-core"
+version = "0.17.0"
