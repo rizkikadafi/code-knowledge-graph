@@ -279,7 +279,7 @@ mod tests {
     }
 
     #[test]
-    fn test_updates_file_to_add_approved_tools_and_typw_if_missing() {
+    fn test_updates_file_to_add_approved_tools_and_type_if_missing() {
         let temp_dir = tempfile::tempdir().unwrap();
         let mcp_config_path = temp_dir.path().join("mcp.json");
         let port = 8080;
