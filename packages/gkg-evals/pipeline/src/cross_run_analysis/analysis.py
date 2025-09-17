@@ -36,7 +36,7 @@ class CrossRunMetadata:
         print(f"{self.run_name}: {json.dumps(self.original_proportions, indent=4)}")
         print("--------------------------------")
 
-def analyze_cross_run():
+def analyze_cross_run() -> dict[str, CrossRunMetadata]:
     archive_path = None
     for archive_dir in ARCHIVE_DIR.glob("*"):
         if archive_dir.name != PINNED_RUN:

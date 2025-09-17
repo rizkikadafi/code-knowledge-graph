@@ -2,6 +2,7 @@ from src.utils import TomlConfig
 
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
+from src.cross_run_analysis.analysis import CrossRunMetadata, analyze_cross_run
 import base64
 import os
 
@@ -72,13 +73,182 @@ def create_gitlab_font_css():
     return '\n'.join(css_parts)
 
 
-def test_plot():
+def plot_cross_run_results(cross_run_metadata: dict[str, CrossRunMetadata]):
+    """Plot cross run results showing pass rates for each run"""
+    
+    # Extract and sort data by pass rate (descending)
+    data_tuples = [(key, metadata.pass_rate, metadata.avg_duration_in_minutes) 
+                   for key, metadata in cross_run_metadata.items()]
+    data_tuples.sort(key=lambda x: x[1], reverse=False)  # Sort by pass rate descending
+    
+    run_names_raw = [item[0] for item in data_tuples]
+    pass_rates = [item[1] for item in data_tuples]
+    durations = [item[2] for item in data_tuples]
+
+    name_map = {
+        "baseline": "Grep Tools",
+        "pipeline_run_gkg_only": "GKG Only",
+        "pipeline_run_baseline_with_gkg": "GKG + Grep Tools"
+    }
+    run_names = [name_map[name] for name in run_names_raw]
 
     # Create figure
     fig = go.Figure()
 
+    # Scale duration to match the visual proportions
+    # Find max duration to normalize the scale
+    max_duration = max(durations)
+    # Scale durations to be proportional (normalize to max pass rate for visual balance)
+    max_pass_rate = max(pass_rates)
+    duration_scale_factor = max_pass_rate / max_duration * 0.6  # 0.6 to keep durations reasonable
+    
+    # Bottom bars represent duration (scaled)
+    without_thinking = [duration * duration_scale_factor for duration in durations]
+    # Top bars represent the remaining pass rate
+    with_thinking = [pass_rate - duration_scaled for pass_rate, duration_scaled in zip(pass_rates, without_thinking)]
+    
+    # Add "Without thinking" bars (bottom layer)
+    for i, (name, rate) in enumerate(zip(run_names, without_thinking)):
+        if name == "GKG":
+            # Solid color for GKG
+            marker_style = dict(
+                color='#FFB366',  # Pastel orange
+                line=dict(width=0)
+            )
+        else:
+            # Hollow with border for Baseline Tools and GKG + Baseline Tools
+            marker_style = dict(
+                color='#FFB366',
+                line=dict(color='#FFB366', width=2)  # Pastel orange border
+            )
+        
+        fig.add_trace(go.Bar(
+            x=[name],
+            y=[rate],
+            name='Average Completion Time per Problem' if i == 0 else '',
+            marker=marker_style,
+            showlegend=True if i == 0 else False,
+            legendgroup='without'
+        ))
+    
+    # Add "With thinking" bars (top layer)
+    for i, (name, rate) in enumerate(zip(run_names, with_thinking)):
+        if name == "GKG":
+            # Solid orange for GKG top layer
+            marker_style = dict(
+                color='#FF8533',  # Solid orange
+                line=dict(width=0)
+            )
+        else:
+            # Hollow with border for Baseline Tools and GKG + Baseline Tools
+            marker_style = dict(
+                color='#FF8533',
+                line=dict(color='#FF8533', width=2)  # Solid orange border
+            )
+        
+        fig.add_trace(go.Bar(
+            x=[name],
+            y=[rate],
+            name='SWE-Bench Score' if i == 0 else '',
+            marker=marker_style,
+            showlegend=True if i == 0 else False,
+            legendgroup='with'
+        ))
+    
+    # Add total percentage labels on top
+    for i, (name, total_rate) in enumerate(zip(run_names, pass_rates)):
+        fig.add_annotation(
+            x=name,
+            y=total_rate + 2.5,
+            text=f'{total_rate:.1f}%',
+            showarrow=False,
+            font=dict(color='white', size=20, family='GitLab Sans, Arial, sans-serif', weight='bold')
+        )
+    
+    # Add duration labels on top of pastel bars (bottom layer)
+    for i, (name, pastel_rate, duration) in enumerate(zip(run_names, without_thinking, durations)):
+        fig.add_annotation(
+            x=name,
+            y=pastel_rate + 1.5,
+            text=f'{duration:.1f} min',
+            showarrow=False,
+            font=dict(color='#2E2E2E', size=15, family='GitLab Sans, Arial, sans-serif', weight=600)
+        )
+
+    # Update layout with improved styling
+    fig.update_layout(
+        title={
+            'text': 'SWE-Bench-Lite<br><span style="font-size: 16px; font-weight: 400;">Dev Split, No Shell Access, No LSP Context, No Embeddings</span>',
+            'font': {'size': 24, 'family': 'GitLab Sans, Arial, sans-serif', 'color': 'white', 'weight': 600},
+            'x': 0.165,
+            'y': 0.82
+        },
+        barmode='stack',
+        barcornerradius=25,
+        legend=dict(
+            orientation="h",
+            yanchor="top",
+            y=0.90,
+            xanchor="left",
+            x=0,
+            xref="paper",
+            font=dict(size=12, family='GitLab Sans, Arial, sans-serif', color='white'),
+            bgcolor='rgba(255,255,255,0)',
+            borderwidth=0,
+            itemsizing='constant'
+        ),
+        yaxis=dict(
+            title='Accuracy (%), pass@1',
+            title_font=dict(size=18, family='GitLab Sans, Arial, sans-serif', color='white', weight=500),
+            title_standoff=30,
+            showticklabels=False,
+            showgrid=False,
+            zeroline=False,
+            range=[0, max(pass_rates) * 1.5],  # Add more padding at the top
+        ),
+        xaxis=dict(
+            tickfont=dict(size=16, family='GitLab Sans, Arial, sans-serif', color='white'),
+            showgrid=False,
+        ),
+        font=dict(size=12, family='GitLab Sans, Arial, sans-serif'),
+        plot_bgcolor='#2E2E2E',
+        paper_bgcolor='#2E2E2E',
+        width=800,
+        height=600,
+        margin=dict(l=120, r=40, t=120, b=120)  # Extra left margin to match reference style
+    )
+
+    # Generate GitLab fonts CSS
+    gitlab_css = create_gitlab_font_css()
+    
+    # Show with embedded fonts by temporarily writing HTML and opening
+    import tempfile
+    import webbrowser
+    import os
+    
+    # Create HTML with embedded fonts
+    html_content = fig.to_html(include_plotlyjs=True)
+    html_with_fonts = gitlab_css + html_content
+    
+    # For fig.show() - create temp file and open in browser
+    with tempfile.NamedTemporaryFile(mode='w', suffix='.html', delete=False, encoding='utf-8') as temp_file:
+        temp_file.write(html_with_fonts)
+        temp_path = temp_file.name
+    
+    # Open in browser (this replaces fig.show())
+    webbrowser.open(f'file://{os.path.abspath(temp_path)}')
+    
+    print("Cross run chart opened with embedded GitLab fonts!")
+    print(f"Chart shows {len(run_names)} runs with pass rates ranging from {min(pass_rates):.1f}% to {max(pass_rates):.1f}%")
+
+
+def test_plot():
+    """Original test plot function"""
+    # Create figure
+    fig = go.Figure()
+
     # Add bars
-    models = ['Baseline Tools', 'GKG', 'GKG + Baseline Tools']
+    models = ['Grep Tools', 'GKG Only', 'GKG + Grep Tools']
     without_thinking = [52.8, 69.1, 30.8]
     with_thinking = [22.1, 0, 0]  # 74.9 - 52.8
 
@@ -166,18 +336,6 @@ def test_plot():
                 borderwidth=1
             )
 
-    # # Generate GitLab font CSS and save with embedded fonts
-    # gitlab_css = create_gitlab_font_css()
-    # html_string = fig.to_html(include_plotlyjs='cdn')
-    # html_with_fonts = gitlab_css + html_string
-    
-    # # Save to file
-    # with open("academic_chart_with_gitlab_fonts.html", "w", encoding='utf-8') as f:
-    #     f.write(html_with_fonts)
-    
-    # # Also save a basic version without fonts for comparison
-    # fig.write_html("academic_chart.html")
-    
     # Generate GitLab fonts CSS
     gitlab_css = create_gitlab_font_css()
     
@@ -198,12 +356,9 @@ def test_plot():
     # Open in browser (this replaces fig.show())
     webbrowser.open(f'file://{os.path.abspath(temp_path)}')
     
-    # # Also save permanent version with fonts
-    # with open("academic_chart.html", "w", encoding='utf-8') as f:
-    #     f.write(html_with_fonts)
-    
     print("Chart opened with embedded GitLab fonts!")
     print("Saved to: academic_chart.html (with embedded fonts)")
 
-def analyze_cross_run(toml_config: TomlConfig):
-    pass
+def test_cross_run_plot(cross_run_metadata: dict[str, CrossRunMetadata]):
+    """Test the cross run plotting function with actual data"""
+    plot_cross_run_results(cross_run_metadata)
