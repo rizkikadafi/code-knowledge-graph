@@ -1,11 +1,12 @@
 use crate::analysis::types::{
-    DefinitionNode, DirectoryNode, FileNode, GraphData, ImportedSymbolNode,
+    CustomEndpoint, CustomNode, CustomRelationship, DefinitionNode, DirectoryNode, FileNode,
+    GraphData, ImportedSymbolNode,
 };
 use crate::mutation::types::ConsolidatedRelationship;
 use crate::mutation::utils::{GraphMapper, NodeIdGenerator};
 use anyhow::{Context, Error, Result};
 use arrow::{
-    array::{Int32Array, Int64Array, UInt8Array, UInt32Array},
+    array::{Int32Array, Int64Array, StringArray, UInt8Array, UInt32Array},
     datatypes::{DataType, Field, Schema},
     record_batch::RecordBatch,
 };
@@ -13,7 +14,9 @@ use database::graph::RelationshipTypeMapping;
 use database::schema::init::RELATIONSHIP_TABLES;
 use database::schema::types::{ArrowBatchConverter, ToArrowBatch};
 use parquet::{arrow::ArrowWriter, basic::Compression, file::properties::WriterProperties};
+use parser_core::utils::{Position, Range};
 use std::{
+    collections::HashMap,
     fs::File,
     path::{Path, PathBuf},
     sync::Arc,
@@ -39,6 +42,8 @@ pub struct WriterResult {
     pub total_definition_relationships: usize,
     pub total_definition_imported_symbol_relationships: usize,
     pub total_imported_symbol_relationships: usize,
+    pub total_custom_nodes: usize,
+    pub total_custom_relationships: usize,
     pub writing_duration: Duration,
 }
 
@@ -271,6 +276,15 @@ impl WriterService {
             }
         }
 
+        // Write custom nodes/relationships
+        let (custom_node_files, total_custom_nodes) =
+            self.write_custom_nodes(graph_data, node_id_generator)?;
+        files_written.extend(custom_node_files);
+
+        let (custom_relationship_files, total_custom_relationships) =
+            self.write_custom_relationships(graph_data, node_id_generator)?;
+        files_written.extend(custom_relationship_files);
+
         let writing_duration = start_time.elapsed();
 
         log::info!(
@@ -296,8 +310,208 @@ impl WriterService {
             total_imported_symbol_relationships: relationships.imported_symbol_to_definition.len()
                 + relationships.imported_symbol_to_imported_symbol.len()
                 + relationships.imported_symbol_to_file.len(),
+            total_custom_nodes,
+            total_custom_relationships,
             writing_duration,
         })
+    }
+
+    fn write_custom_nodes(
+        &self,
+        graph_data: &GraphData,
+        node_id_generator: &NodeIdGenerator,
+    ) -> Result<(Vec<WrittenFile>, usize)> {
+        if graph_data.custom_nodes.is_empty() {
+            return Ok((Vec::new(), 0));
+        }
+
+        let mut groups: HashMap<String, Vec<&CustomNode>> = HashMap::new();
+        for node in &graph_data.custom_nodes {
+            groups.entry(node.label.clone()).or_default().push(node);
+        }
+
+        let mut files_written = Vec::new();
+        let mut total = 0;
+
+        for (label, nodes) in groups {
+            if nodes.is_empty() {
+                continue;
+            }
+
+            let schema = Arc::new(Schema::new(vec![
+                Field::new("id", DataType::UInt32, false),
+                Field::new("key", DataType::Utf8, false),
+                Field::new("name", DataType::Utf8, false),
+                Field::new("metadata", DataType::Utf8, false),
+            ]));
+
+            let ids: Vec<u32> = nodes
+                .iter()
+                .map(|node| node_id_generator.get_custom_node_id(&node.key).unwrap_or(0))
+                .collect();
+            let keys: Vec<&str> = nodes.iter().map(|node| node.key.as_str()).collect();
+            let names: Vec<&str> = nodes.iter().map(|node| node.name.as_str()).collect();
+            let metadata_values: Vec<String> = nodes
+                .iter()
+                .map(|node| {
+                    serde_json::to_string(&node.properties).unwrap_or_else(|_| "{}".to_string())
+                })
+                .collect();
+
+            let batch = RecordBatch::try_new(
+                schema.clone(),
+                vec![
+                    Arc::new(UInt32Array::from(ids)),
+                    Arc::new(StringArray::from(keys)),
+                    Arc::new(StringArray::from(names)),
+                    Arc::new(StringArray::from(metadata_values)),
+                ],
+            )?;
+
+            let file_name = format!("custom_nodes_{}.parquet", label);
+            let file_path = self.output_directory.join(&file_name);
+            self.write_batch_to_parquet(&file_path, schema, &batch)?;
+            files_written.push(WrittenFile {
+                file_path: file_path.clone(),
+                file_type: file_name,
+                record_count: batch.num_rows(),
+                file_size_bytes: self.get_file_size(&file_path)?,
+            });
+            total += batch.num_rows();
+        }
+
+        Ok((files_written, total))
+    }
+
+    fn resolve_endpoint(
+        &self,
+        endpoint: &CustomEndpoint,
+        node_id_generator: &NodeIdGenerator,
+    ) -> Option<(u32, String)> {
+        match endpoint {
+            CustomEndpoint::CustomNode { key, label } => node_id_generator
+                .get_custom_node_id(key)
+                .map(|id| (id, format!("CustomNode_{}", label))),
+            CustomEndpoint::Definition {
+                file_path,
+                start_byte,
+                end_byte,
+                start_line,
+                end_line,
+                start_col,
+                end_col,
+            } => {
+                let range = Range::new(
+                    Position::new(*start_line as usize, *start_col as usize),
+                    Position::new(*end_line as usize, *end_col as usize),
+                    (*start_byte as usize, *end_byte as usize),
+                );
+                node_id_generator
+                    .get_definition_id(file_path, &range)
+                    .map(|id| (id, "DefinitionNode".to_string()))
+            }
+            CustomEndpoint::File { path } => node_id_generator
+                .get_file_id(path)
+                .map(|id| (id, "FileNode".to_string())),
+            CustomEndpoint::Directory { path } => node_id_generator
+                .get_directory_id(path)
+                .map(|id| (id, "DirectoryNode".to_string())),
+        }
+    }
+
+    fn write_custom_relationships(
+        &self,
+        graph_data: &GraphData,
+        node_id_generator: &NodeIdGenerator,
+    ) -> Result<(Vec<WrittenFile>, usize)> {
+        if graph_data.custom_relationships.is_empty() {
+            return Ok((Vec::new(), 0));
+        }
+
+        let mut groups: HashMap<String, Vec<&CustomRelationship>> = HashMap::new();
+        for relationship in &graph_data.custom_relationships {
+            groups
+                .entry(relationship.label.clone())
+                .or_default()
+                .push(relationship);
+        }
+
+        let mut files_written = Vec::new();
+        let mut total = 0;
+
+        for (label, relationships) in groups {
+            if relationships.is_empty() {
+                continue;
+            }
+
+            let mut from_ids = Vec::with_capacity(relationships.len());
+            let mut to_ids = Vec::with_capacity(relationships.len());
+            let mut from_tables = Vec::with_capacity(relationships.len());
+            let mut to_tables = Vec::with_capacity(relationships.len());
+            let mut labels = Vec::with_capacity(relationships.len());
+            let mut properties = Vec::with_capacity(relationships.len());
+
+            for rel in relationships {
+                let Some((from_id, from_table)) =
+                    self.resolve_endpoint(&rel.from, node_id_generator)
+                else {
+                    log::warn!("Skipping custom relationship due to unresolved source endpoint");
+                    continue;
+                };
+                let Some((to_id, to_table)) = self.resolve_endpoint(&rel.to, node_id_generator)
+                else {
+                    log::warn!("Skipping custom relationship due to unresolved target endpoint");
+                    continue;
+                };
+
+                from_ids.push(from_id);
+                to_ids.push(to_id);
+                from_tables.push(from_table);
+                to_tables.push(to_table);
+                labels.push(rel.label.as_str());
+                properties.push(
+                    serde_json::to_string(&rel.properties).unwrap_or_else(|_| "{}".to_string()),
+                );
+            }
+
+            if from_ids.is_empty() {
+                continue;
+            }
+
+            let schema = Arc::new(Schema::new(vec![
+                Field::new("from", DataType::UInt32, false),
+                Field::new("to", DataType::UInt32, false),
+                Field::new("from_table", DataType::Utf8, false),
+                Field::new("to_table", DataType::Utf8, false),
+                Field::new("label", DataType::Utf8, false),
+                Field::new("properties", DataType::Utf8, false),
+            ]));
+
+            let batch = RecordBatch::try_new(
+                schema.clone(),
+                vec![
+                    Arc::new(UInt32Array::from(from_ids)),
+                    Arc::new(UInt32Array::from(to_ids)),
+                    Arc::new(StringArray::from(from_tables)),
+                    Arc::new(StringArray::from(to_tables)),
+                    Arc::new(StringArray::from(labels)),
+                    Arc::new(StringArray::from(properties)),
+                ],
+            )?;
+
+            let file_name = format!("custom_relationships_{}.parquet", label);
+            let file_path = self.output_directory.join(&file_name);
+            self.write_batch_to_parquet(&file_path, schema, &batch)?;
+            files_written.push(WrittenFile {
+                file_path: file_path.clone(),
+                file_type: file_name,
+                record_count: batch.num_rows(),
+                file_size_bytes: self.get_file_size(&file_path)?,
+            });
+            total += batch.num_rows();
+        }
+
+        Ok((files_written, total))
     }
 
     /// Write consolidated relationships to a Parquet file

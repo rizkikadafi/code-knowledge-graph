@@ -6,9 +6,30 @@ use crate::schema::init::{NODE_TABLES, RELATIONSHIP_TABLES};
 use crate::schema::types::{NodeTable, RelationshipTable, SchemaStats};
 use dunce;
 use kuzu::Database;
+use parquet::file::reader::{FileReader, SerializedFileReader};
+use parquet::record::RowAccessor;
+use std::fs;
+use std::fs::File;
+use std::path::Path;
 use tracing::{info, warn};
 
 /// Manages database schema creation and operations
+fn sanitize_identifier(input: &str) -> String {
+    let mut output = String::new();
+    for ch in input.chars() {
+        if ch.is_alphanumeric() || ch == '_' {
+            output.push(ch);
+        } else {
+            output.push('_');
+        }
+    }
+    if output.is_empty() {
+        "Custom".to_string()
+    } else {
+        output
+    }
+}
+
 pub struct SchemaManager<'a> {
     database: &'a Database,
     query_builder: QueryBuilder,
@@ -200,7 +221,201 @@ impl<'a> SchemaManager<'a> {
             }
         }
 
+        self.import_custom_nodes(transaction_conn, parquet_dir)?;
+
         Ok(())
+    }
+
+    fn import_custom_nodes(
+        &self,
+        transaction_conn: &KuzuConnection,
+        parquet_dir: &str,
+    ) -> Result<(), DatabaseError> {
+        let mut imported = 0;
+
+        for entry in fs::read_dir(parquet_dir).map_err(|e| {
+            DatabaseError::Io(std::io::Error::other(format!(
+                "Failed to read parquet directory {}: {}",
+                parquet_dir, e
+            )))
+        })? {
+            let entry = entry?;
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+
+            let file_name = match path.file_name().and_then(|s| s.to_str()) {
+                Some(name) => name,
+                None => continue,
+            };
+
+            if !file_name.starts_with("custom_nodes_") || !file_name.ends_with(".parquet") {
+                continue;
+            }
+
+            let label = &file_name["custom_nodes_".len()..file_name.len() - ".parquet".len()];
+            let table_name = format!("CustomNode_{}", sanitize_identifier(label));
+
+            if !transaction_conn.table_exists(&table_name)? {
+                let ddl = format!(
+                    "CREATE NODE TABLE IF NOT EXISTS {} (id UINT32 PRIMARY KEY, key STRING, name STRING, metadata STRING)",
+                    table_name
+                );
+                info!("Creating custom node table: {}", table_name);
+                transaction_conn.execute_ddl(&ddl)?;
+            }
+
+            let canonical_path = dunce::canonicalize(&path).map_err(|e| {
+                DatabaseError::Io(std::io::Error::other(format!(
+                    "Failed to canonicalize path {}: {}",
+                    path.display(),
+                    e
+                )))
+            })?;
+
+            info!(
+                "Importing custom nodes ({}) from {}",
+                table_name,
+                canonical_path.display()
+            );
+            transaction_conn
+                .copy_nodes_from_parquet(&table_name, canonical_path.to_str().unwrap())?;
+            imported += 1;
+        }
+
+        if imported > 0 {
+            info!("Imported {} custom node tables", imported);
+        }
+
+        Ok(())
+    }
+
+    fn import_custom_relationships(
+        &self,
+        transaction_conn: &KuzuConnection,
+        parquet_dir: &str,
+    ) -> Result<(), DatabaseError> {
+        let mut imported = 0;
+
+        for entry in fs::read_dir(parquet_dir).map_err(|e| {
+            DatabaseError::Io(std::io::Error::other(format!(
+                "Failed to read parquet directory {}: {}",
+                parquet_dir, e
+            )))
+        })? {
+            let entry = entry?;
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+
+            let file_name = match path.file_name().and_then(|s| s.to_str()) {
+                Some(name) => name,
+                None => continue,
+            };
+
+            if !file_name.starts_with("custom_relationships_") || !file_name.ends_with(".parquet") {
+                continue;
+            }
+
+            let label =
+                &file_name["custom_relationships_".len()..file_name.len() - ".parquet".len()];
+            let table_name = format!("CustomRelationship_{}", sanitize_identifier(label));
+
+            let canonical_path = dunce::canonicalize(&path).map_err(|e| {
+                DatabaseError::Io(std::io::Error::other(format!(
+                    "Failed to canonicalize path {}: {}",
+                    path.display(),
+                    e
+                )))
+            })?;
+
+            let Some((from_table, to_table)) =
+                self.read_relationship_tables(canonical_path.as_path())?
+            else {
+                warn!(
+                    "Skipping custom relationship import for {} due to empty file",
+                    file_name
+                );
+                continue;
+            };
+
+            if !transaction_conn.table_exists(&table_name)? {
+                let ddl = format!(
+                    "CREATE REL TABLE IF NOT EXISTS {} (FROM {} TO {}, label STRING, properties STRING, from_table STRING, to_table STRING)",
+                    table_name, from_table, to_table
+                );
+                info!("Creating custom relationship table: {}", table_name);
+                transaction_conn.execute_ddl(&ddl)?;
+            }
+
+            info!(
+                "Importing custom relationships ({}) from {}",
+                table_name,
+                canonical_path.display()
+            );
+            transaction_conn.copy_relationships_from_parquet(
+                &table_name,
+                canonical_path.to_str().unwrap(),
+                &from_table,
+                &to_table,
+            )?;
+            imported += 1;
+        }
+
+        if imported > 0 {
+            info!("Imported {} custom relationship tables", imported);
+        }
+
+        Ok(())
+    }
+
+    fn read_relationship_tables(
+        &self,
+        path: &Path,
+    ) -> Result<Option<(String, String)>, DatabaseError> {
+        let file = File::open(path).map_err(|e| {
+            DatabaseError::Io(std::io::Error::other(format!(
+                "Failed to open parquet file {}: {}",
+                path.display(),
+                e
+            )))
+        })?;
+
+        let reader = SerializedFileReader::new(file).map_err(|e| {
+            DatabaseError::Io(std::io::Error::other(format!(
+                "Failed to read parquet file {}: {}",
+                path.display(),
+                e
+            )))
+        })?;
+
+        let mut row_iter = reader.get_row_iter(None).map_err(|e| {
+            DatabaseError::Io(std::io::Error::other(format!(
+                "Failed to iterate parquet rows {}: {}",
+                path.display(),
+                e
+            )))
+        })?;
+
+        if let Some(row) = row_iter.next() {
+            let row = row.map_err(|e| {
+                DatabaseError::Io(std::io::Error::other(format!(
+                    "Failed to read parquet row {}: {}",
+                    path.display(),
+                    e
+                )))
+            })?;
+            let from_table = row.get_string(2).map(|s| s.to_string()).unwrap_or_default();
+            let to_table = row.get_string(3).map(|s| s.to_string()).unwrap_or_default();
+            if from_table.is_empty() || to_table.is_empty() {
+                return Ok(None);
+            }
+            Ok(Some((from_table, to_table)))
+        } else {
+            Ok(None)
+        }
     }
 
     /// Import consolidated relationship data from Parquet files
@@ -249,6 +464,8 @@ impl<'a> SchemaManager<'a> {
                 }
             }
         }
+
+        self.import_custom_relationships(transaction_conn, parquet_dir)?;
 
         info!("Successfully imported all available consolidated relationship data");
         Ok(())

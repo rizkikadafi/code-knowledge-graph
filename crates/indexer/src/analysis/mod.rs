@@ -1,7 +1,9 @@
+pub mod extractors;
 pub mod files;
 pub mod languages;
 pub mod types;
 
+use crate::analysis::extractors::runner::ExtractorRunner;
 use crate::analysis::types::{
     DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship, DirectoryNode,
     DirectoryRelationship, FileDefinitionRelationship, FileImportedSymbolRelationship, FileNode,
@@ -14,6 +16,7 @@ use database::graph::RelationshipType;
 use parser_core::parser::SupportedLanguage;
 use std::{
     collections::{HashMap, HashSet},
+    path::Path,
     time::{Duration, Instant},
 };
 
@@ -39,6 +42,7 @@ pub struct AnalysisService {
     csharp_analyzer: CSharpAnalyzer,
     typescript_analyzer: TypeScriptAnalyzer,
     rust_analyzer: RustAnalyzer,
+    extractor_runner: ExtractorRunner,
 }
 
 impl AnalysisService {
@@ -53,6 +57,7 @@ impl AnalysisService {
         let csharp_analyzer = CSharpAnalyzer::new();
         let typescript_analyzer = TypeScriptAnalyzer::new();
         let rust_analyzer = RustAnalyzer::new();
+        let extractor_runner = ExtractorRunner::new(Path::new(&repository_path));
 
         Self {
             repository_name,
@@ -65,6 +70,7 @@ impl AnalysisService {
             csharp_analyzer,
             typescript_analyzer,
             rust_analyzer,
+            extractor_runner,
         }
     }
 
@@ -206,7 +212,7 @@ impl AnalysisService {
                 + imported_symbol_file_relationships.len()
         );
 
-        Ok(GraphData {
+        let mut graph_data = GraphData {
             directory_nodes,
             file_nodes,
             definition_nodes,
@@ -219,7 +225,13 @@ impl AnalysisService {
             imported_symbol_imported_symbol_relationships,
             imported_symbol_definition_relationships,
             imported_symbol_file_relationships,
-        })
+            custom_nodes: Vec::new(),
+            custom_relationships: Vec::new(),
+        };
+
+        self.extractor_runner.run(&mut graph_data);
+
+        Ok(graph_data)
     }
 
     fn group_results_by_language<'a>(

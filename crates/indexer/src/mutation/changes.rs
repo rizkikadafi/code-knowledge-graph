@@ -62,6 +62,7 @@ impl<'a> KuzuChanges<'a> {
         node_id_generator.next_imported_symbol_id = max_imported_symbol_id as u32 + 1;
         node_id_generator.next_file_id = max_file_id as u32 + 1;
         node_id_generator.next_directory_id = max_dir_id as u32 + 1;
+        node_id_generator.next_custom_node_id = 1;
 
         // Clear the ID mappings to ensure new IDs are assigned
         node_id_generator.clear();

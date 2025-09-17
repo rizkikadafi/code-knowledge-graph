@@ -12,6 +12,7 @@ use database::querying::{
 };
 use event_bus::types::project_info::{TSProjectInfo, to_ts_project_info};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::sync::Arc;
 use tracing::{error, info};
 use ts_rs::TS;
@@ -182,7 +183,7 @@ pub async fn graph_search_handler(
         }
     };
 
-    let nodes = match convert_query_result_to_nodes(&mut query_result) {
+    let mut nodes = match convert_query_result_to_nodes(&mut query_result) {
         Ok(nodes) => nodes,
         Err(e) => {
             error!("Failed to convert query result to nodes: {}", e);
@@ -196,6 +197,17 @@ pub async fn graph_search_handler(
         }
     };
 
+    let mut node_ids: HashSet<String> = nodes.iter().map(|node| node.id().to_string()).collect();
+
+    append_custom_search_rows(
+        &query_service,
+        &project_info.database_path,
+        search_term,
+        limit,
+        &mut nodes,
+        &mut node_ids,
+    );
+
     (
         StatusCode::OK,
         Json(GraphSearchEndpoint::create_success_response(
@@ -204,6 +216,38 @@ pub async fn graph_search_handler(
         )),
     )
         .into_response()
+}
+
+fn append_custom_search_rows(
+    query_service: &DatabaseQueryingService,
+    database_path: &std::path::Path,
+    search_term: &str,
+    limit: i32,
+    nodes: &mut Vec<TypedGraphNode>,
+    node_ids: &mut HashSet<String>,
+) {
+    let query = QueryLibrary::get_search_custom_nodes_query();
+    let mut params = serde_json::Map::new();
+    params.insert(
+        "search_term".to_string(),
+        serde_json::Value::String(search_term.to_string()),
+    );
+    params.insert("limit".to_string(), serde_json::Value::Number(limit.into()));
+
+    match query_service.execute_query(database_path.to_path_buf(), query.query, params) {
+        Ok(mut result) => {
+            while let Some(row) = result.next() {
+                if let Ok(node_data) = extract_node_data(&*row, 0) {
+                    if node_ids.insert(node_data.id.clone()) {
+                        if let Ok(node) = create_typed_node(node_data) {
+                            nodes.push(node);
+                        }
+                    }
+                }
+            }
+        }
+        Err(err) => error!("Failed to execute custom search query: {}", err),
+    }
 }
 
 fn convert_query_result_to_nodes(
@@ -221,6 +265,7 @@ fn convert_query_result_to_nodes(
 
 #[cfg(test)]
 mod tests {
+    use crate::endpoints::graph::graph_initial::graph_initial_handler;
     use crate::testing::{build_app_state, index_data};
     use testing::repository::TestRepository;
 
@@ -265,6 +310,45 @@ mod tests {
         (app, app_state, temp_dir)
     }
 
+    async fn create_nextjs_app_with_indexed_data() -> (Router, AppState, TempDir) {
+        let temp_dir = TempDir::new().unwrap();
+
+        let workspace_folder = temp_dir.path().join("test_workspace");
+        std::fs::create_dir_all(&workspace_folder).unwrap();
+
+        let repo_path = workspace_folder.join("nextjs-project");
+        TestRepository::new(&repo_path, Some("nextjs-project"));
+
+        let (app_state, temp_dir) =
+            build_app_state(temp_dir, vec![workspace_folder], None).unwrap();
+
+        let workspace_folder_paths = app_state
+            .workspace_manager
+            .list_workspace_folders()
+            .iter()
+            .map(|w| w.workspace_folder_path.clone())
+            .collect::<Vec<_>>();
+
+        index_data(
+            &app_state,
+            workspace_folder_paths.iter().map(PathBuf::from).collect(),
+        )
+        .await;
+
+        let app = Router::new()
+            .route(
+                "/graph/initial/{workspace_folder_path}/{project_path}",
+                get(graph_initial_handler),
+            )
+            .route(
+                "/graph/search/{workspace_folder_path}/{project_path}",
+                get(graph_search_handler),
+            )
+            .with_state(app_state.clone());
+
+        (app, app_state, temp_dir)
+    }
+
     #[tokio::test]
     async fn test_graph_search_empty_project_path() {
         let (app, _app_state, _temp_dir) = create_test_app_with_indexed_data().await;
@@ -277,6 +361,40 @@ mod tests {
         response.assert_status(StatusCode::BAD_REQUEST);
         let body: StatusResponse = response.json();
         assert_eq!(body.status, "empty_project_path");
+    }
+
+    #[tokio::test]
+    async fn test_graph_search_returns_custom_nodes() {
+        let (app, app_state, _temp_dir) = create_nextjs_app_with_indexed_data().await;
+        let server = TestServer::new(app).unwrap();
+
+        let workspaces = app_state.workspace_manager.list_workspace_folders();
+        assert!(!workspaces.is_empty(), "Should have at least one workspace");
+        let workspace_info = &workspaces[0];
+        let workspace_folder_path = &workspace_info.workspace_folder_path;
+
+        let projects = app_state
+            .workspace_manager
+            .list_projects_in_workspace(workspace_folder_path);
+        assert!(!projects.is_empty(), "Should have at least one project");
+        let project_path = &projects[0].project_path;
+
+        let encoded_project_path = urlencoding::encode(project_path);
+        let encoded_workspace_folder_path = urlencoding::encode(workspace_folder_path);
+        let url_string = format!(
+            "/graph/search/{encoded_workspace_folder_path}/{encoded_project_path}?search_term=users"
+        );
+
+        let response = server.get(&url_string).await;
+        response.assert_status(StatusCode::OK);
+        let body = response.json::<GraphSearchSuccessResponse>();
+
+        assert!(
+            body.nodes
+                .iter()
+                .any(|node| matches!(node, TypedGraphNode::CustomNode { .. })),
+            "Search results should include custom endpoint nodes"
+        );
     }
 
     #[tokio::test]
@@ -371,6 +489,21 @@ mod tests {
                         label.to_lowercase().contains("main")
                             || properties.import_path.to_lowercase().contains("main"),
                         "ImportedSymbolNode should match search term"
+                    );
+                }
+                TypedGraphNode::CustomNode {
+                    label, properties, ..
+                } => {
+                    let matches_label = label.to_lowercase().contains("main");
+                    let matches_name = properties.name.to_lowercase().contains("main");
+                    let matches_props = properties
+                        .properties
+                        .values()
+                        .any(|value| value.to_string().to_lowercase().contains("main"));
+
+                    assert!(
+                        matches_label || matches_name || matches_props,
+                        "CustomNode should match search term"
                     );
                 }
             }

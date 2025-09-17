@@ -11,6 +11,8 @@ import NodeTooltip from './NodeTooltip.vue';
 import EdgeTooltip from './EdgeTooltip.vue';
 import GraphSearch from './GraphSearch.vue';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
 import { useGraphTheme } from '@/composables/useGraphTheme';
 import { type GraphData, useGraphRenderer } from '@/composables/useGraphRenderer';
 import { apiClient } from '@/api/client';
@@ -44,6 +46,8 @@ const edgeTooltip = ref({
 
 // State for tracking clicked nodes and expanded graph data
 const clickedNodes = ref(new Set<string>());
+
+type CustomGraphNode = Extract<TypedGraphNode, { node_type: 'CustomNode' }>;
 
 const currentGraphData = ref<GraphData>({
   nodes: [],
@@ -85,6 +89,37 @@ const nodeCount = computed(() => currentGraphData.value.nodes.length);
 const relationshipCount = computed(() => currentGraphData.value.relationships.length);
 const totalNodes = computed(() => graphStatsData.value?.total_nodes ?? null);
 const totalRelationships = computed(() => graphStatsData.value?.total_relationships ?? null);
+
+const isCustomNode = (node: TypedGraphNode): node is CustomGraphNode =>
+  node.node_type === 'CustomNode';
+
+const customNodeSearch = ref('');
+
+const customNodes = computed(() =>
+  currentGraphData.value.nodes.filter((node): node is CustomGraphNode => isCustomNode(node)),
+);
+
+const filteredCustomNodes = computed(() => {
+  if (!customNodeSearch.value) {
+    return customNodes.value;
+  }
+
+  const term = customNodeSearch.value.toLowerCase();
+  return customNodes.value.filter((node) => {
+    const metadata = node.properties.properties ?? {};
+    const method = String(metadata.method ?? node.properties.name).toLowerCase();
+    const route = String(metadata.route_path ?? '').toLowerCase();
+    const filePath = String(metadata.file_path ?? '').toLowerCase();
+    return method.includes(term) || route.includes(term) || filePath.includes(term);
+  });
+});
+
+const formatCustomNodeLabel = (node: CustomGraphNode) => {
+  const metadata = node.properties.properties ?? {};
+  const method = metadata.method ?? node.properties.name;
+  const route = metadata.route_path ?? '';
+  return route ? `${method} ${route}` : method;
+};
 
 // Graph event handlers
 const handleNodeHover = (node: TypedGraphNode, event: { x: number; y: number }) => {
@@ -224,6 +259,11 @@ const handleNodeSelected = async (node: TypedGraphNode) => {
   }
 };
 
+const handleCustomNodeClick = async (node: CustomGraphNode) => {
+  await handleNodeSelected(node);
+  customNodeSearch.value = '';
+};
+
 const handleReindex = async () => {
   if (!props.workspaceFolderPath) return;
   const payload: WorkspaceIndexBodyRequest = {
@@ -328,6 +368,45 @@ onUnmounted(() => {
           <span>{{ relationshipCount }} relationships ({{ totalRelationships ?? '—' }} total)</span>
         </div>
         <GraphLegend :get-node-color="getNodeColor" />
+
+        <div v-if="customNodes.length" class="mt-4 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-medium">API Endpoints</h3>
+              <p class="text-xs text-muted-foreground">
+                {{ customNodes.length }} node{{ customNodes.length === 1 ? '' : 's' }} detected via
+                GEL
+              </p>
+            </div>
+            <Input
+              v-model="customNodeSearch"
+              placeholder="Filter endpoints..."
+              class="w-full sm:w-64"
+            />
+          </div>
+
+          <div class="max-h-48 overflow-y-auto space-y-2 pr-2">
+            <div
+              v-for="node in filteredCustomNodes"
+              :key="node.id"
+              class="border rounded-lg p-3 hover:bg-accent/60 transition-colors cursor-pointer"
+              @click="handleCustomNodeClick(node)"
+            >
+              <div class="flex items-center justify-between gap-3">
+                <p class="text-sm font-medium truncate">
+                  {{ formatCustomNodeLabel(node) }}
+                </p>
+                <Badge variant="outline" class="text-xs">API Endpoint</Badge>
+              </div>
+              <p
+                v-if="node.properties.properties?.file_path"
+                class="text-xs text-muted-foreground truncate mt-1"
+              >
+                {{ node.properties.properties?.file_path }}
+              </p>
+            </div>
+          </div>
+        </div>
       </div>
     </CardContent>
   </Card>

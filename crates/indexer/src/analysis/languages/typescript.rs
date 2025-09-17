@@ -359,6 +359,9 @@ impl TypeScriptAnalyzer {
             DefinitionType::TypeScript(TypeScriptDefinitionType::NamedCallExpression) => {
                 DefinitionType::TypeScript(TypeScriptDefinitionType::Function)
             }
+            DefinitionType::TypeScript(TypeScriptDefinitionType::Variable) => {
+                DefinitionType::TypeScript(TypeScriptDefinitionType::Function)
+            }
             _ => *definition_type,
         }
     }

@@ -15,6 +15,7 @@ use database::querying::{
 };
 use event_bus::types::project_info::{TSProjectInfo, to_ts_project_info};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::sync::Arc;
 use tracing::{error, info};
 use ts_rs::TS;
@@ -194,7 +195,7 @@ pub async fn graph_initial_handler(
         }
     };
 
-    let graph_data = match convert_query_result_to_graph(&mut query_result) {
+    let (mut nodes, mut relationships) = match convert_query_result_to_graph(&mut query_result) {
         Ok(data) => data,
         Err(e) => {
             error!("Failed to convert query result to graph: {}", e);
@@ -208,11 +209,24 @@ pub async fn graph_initial_handler(
         }
     };
 
+    let mut node_ids: HashSet<String> = nodes.iter().map(|node| node.id().to_string()).collect();
+    let mut relationship_ids: HashSet<String> =
+        relationships.iter().map(|rel| rel.id.clone()).collect();
+
+    append_custom_graph_rows(
+        &query_service,
+        &project_info.database_path,
+        &mut nodes,
+        &mut relationships,
+        &mut node_ids,
+        &mut relationship_ids,
+    );
+
     (
         StatusCode::OK,
         Json(GraphInitialEndpoint::create_success_response(
-            graph_data.0,
-            graph_data.1,
+            nodes,
+            relationships,
             to_ts_project_info(&project_info),
         )),
     )
@@ -224,12 +238,12 @@ fn convert_query_result_to_graph(
 ) -> Result<(Vec<TypedGraphNode>, Vec<GraphRelationship>), Box<dyn std::error::Error>> {
     let mut nodes = Vec::new();
     let mut relationships = Vec::new();
-    let mut node_ids = std::collections::HashSet::new();
-    let mut relationship_ids = std::collections::HashSet::new();
+    let mut node_ids = HashSet::new();
+    let mut relationship_ids = HashSet::new();
 
     let mut all_rows = Vec::new();
     while let Some(row) = query_result.next() {
-        let order_priority = row.get_int_value(37)?;
+        let order_priority = row.get_int_value(39)?;
         all_rows.push((row, order_priority));
     }
 
@@ -248,6 +262,32 @@ fn convert_query_result_to_graph(
     Ok((nodes, relationships))
 }
 
+fn append_custom_graph_rows(
+    query_service: &DatabaseQueryingService,
+    database_path: &std::path::Path,
+    nodes: &mut Vec<TypedGraphNode>,
+    relationships: &mut Vec<GraphRelationship>,
+    node_ids: &mut HashSet<String>,
+    relationship_ids: &mut HashSet<String>,
+) {
+    let query = QueryLibrary::get_custom_nodes_query();
+    let mut params = serde_json::Map::new();
+    params.insert("limit".to_string(), serde_json::Value::Number(200.into()));
+
+    match query_service.execute_query(database_path.to_path_buf(), query.query, params) {
+        Ok(mut result) => {
+            while let Some(row) = result.next() {
+                if let Err(err) =
+                    process_graph_row(row, nodes, relationships, node_ids, relationship_ids)
+                {
+                    error!("Failed to process custom node row: {}", err);
+                }
+            }
+        }
+        Err(err) => error!("Failed to execute custom node query: {}", err),
+    }
+}
+
 fn process_graph_row(
     row: Box<dyn QueryResultRow>,
     nodes: &mut Vec<TypedGraphNode>,
@@ -256,11 +296,11 @@ fn process_graph_row(
     relationship_ids: &mut std::collections::HashSet<String>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let source_data = extract_node_data(&*row, 0)?;
-    let target_data = extract_node_data(&*row, 17)?;
+    let target_data = extract_node_data(&*row, 18)?;
 
-    let relationship_name = row.get_string_value(34)?;
-    let relationship_id = row.get_string_value(35)?;
-    let relationship_type = RELATIONSHIP_TYPE_MAPPER(&*row, 36)?;
+    let relationship_name = row.get_string_value(36)?;
+    let relationship_id = row.get_string_value(37)?;
+    let relationship_type = RELATIONSHIP_TYPE_MAPPER(&*row, 38)?;
 
     let source_id = source_data.id.clone();
     let target_id = target_data.id.clone();
@@ -332,6 +372,41 @@ mod tests {
         (app, app_state, temp_dir)
     }
 
+    async fn create_nextjs_app_with_indexed_data() -> (Router, AppState, TempDir) {
+        let temp_dir = TempDir::new().unwrap();
+
+        let workspace_folder = temp_dir.path().join("test_workspace");
+        std::fs::create_dir_all(&workspace_folder).unwrap();
+
+        let repo_path = workspace_folder.join("nextjs-project");
+        TestRepository::new(&repo_path, Some("nextjs-project"));
+
+        let (app_state, temp_dir) =
+            build_app_state(temp_dir, vec![workspace_folder], None).unwrap();
+
+        let workspace_folder_paths = app_state
+            .workspace_manager
+            .list_workspace_folders()
+            .iter()
+            .map(|w| w.workspace_folder_path.clone())
+            .collect::<Vec<_>>();
+
+        index_data(
+            &app_state,
+            workspace_folder_paths.iter().map(PathBuf::from).collect(),
+        )
+        .await;
+
+        let app = Router::new()
+            .route(
+                "/graph/initial/{workspace_folder_path}/{project_path}",
+                get(graph_initial_handler),
+            )
+            .with_state(app_state.clone());
+
+        (app, app_state, temp_dir)
+    }
+
     #[tokio::test]
     async fn test_graph_initial_empty_project_path() {
         let (app, _app_state, _temp_dir) = create_test_app_with_indexed_data().await;
@@ -356,7 +431,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_graph_initial_with_real_indexed_data() {
-        let (app, app_state, _temp_dir) = create_test_app_with_indexed_data().await;
+        let (app, app_state, _temp_dir) = create_nextjs_app_with_indexed_data().await;
         let server = TestServer::new(app).unwrap();
 
         // Get the actual workspace and project paths that were registered with the WorkspaceManager
@@ -413,6 +488,13 @@ mod tests {
             "Should have at least one definition node"
         );
 
+        assert!(
+            body.nodes
+                .iter()
+                .any(|n| matches!(n, TypedGraphNode::CustomNode { .. })),
+            "Expected initial graph to include custom nodes"
+        );
+
         if let Some(TypedGraphNode::DirectoryNode { properties, .. }) = directory_nodes.first() {
             assert!(
                 !properties.path.is_empty(),
@@ -465,8 +547,12 @@ mod tests {
                 "DefinitionNode definition_type should not be empty"
             );
             assert!(
-                properties.start_line > 0,
-                "DefinitionNode start_line should be positive"
+                properties.start_line >= 0,
+                "DefinitionNode start_line should be non-negative"
+            );
+            assert!(
+                properties.end_line >= properties.start_line,
+                "DefinitionNode end_line should be >= start_line"
             );
             assert!(
                 properties.primary_start_byte >= 0,

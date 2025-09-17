@@ -27,6 +27,10 @@ defineProps<Props>();
       <span>Definition</span>
     </div>
     <div class="flex items-center gap-1.5">
+      <div class="w-3 h-3 rounded-full" :style="{ backgroundColor: getNodeColor('CustomNode') }" />
+      <span>Custom</span>
+    </div>
+    <div class="flex items-center gap-1.5">
       <div
         class="w-3 h-3 rounded-full"
         :style="{ backgroundColor: getNodeColor('ImportedSymbolNode') }"

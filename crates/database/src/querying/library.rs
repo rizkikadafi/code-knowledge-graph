@@ -1,8 +1,24 @@
 use std::collections::HashMap;
 
+use once_cell::sync::Lazy;
+
 use crate::querying::mappers::{
     INT_MAPPER, QueryResultMapper, RELATIONSHIP_TYPE_MAPPER, STRING_MAPPER,
 };
+
+struct CustomNodeConfig {
+    node_label: &'static str,
+    relationship_label: &'static str,
+    relationship_name: &'static str,
+}
+
+static CUSTOM_NODE_CONFIGS: Lazy<Vec<CustomNodeConfig>> = Lazy::new(|| {
+    vec![CustomNodeConfig {
+        node_label: "CustomNode_API_ENDPOINT",
+        relationship_label: "CustomRelationship_ENDPOINT_DEFINED_BY",
+        relationship_name: "ENDPOINT_DEFINED_BY",
+    }]
+});
 
 pub struct QueryLibrary;
 
@@ -542,6 +558,7 @@ impl QueryLibrary {
             ("source_language", STRING_MAPPER),
             ("source_extension", STRING_MAPPER),
             ("source_start_line", INT_MAPPER),
+            ("source_end_line", INT_MAPPER),
             ("source_primary_start_byte", INT_MAPPER),
             ("source_primary_end_byte", INT_MAPPER),
             ("source_total_locations", INT_MAPPER),
@@ -559,6 +576,7 @@ impl QueryLibrary {
             ("target_language", STRING_MAPPER),
             ("target_extension", STRING_MAPPER),
             ("target_start_line", INT_MAPPER),
+            ("target_end_line", INT_MAPPER),
             ("target_primary_start_byte", INT_MAPPER),
             ("target_primary_end_byte", INT_MAPPER),
             ("target_total_locations", INT_MAPPER),
@@ -571,6 +589,300 @@ impl QueryLibrary {
             ("relationship_name", RELATIONSHIP_TYPE_MAPPER),
             ("order_priority", INT_MAPPER),
         ])
+    }
+
+    pub fn get_custom_nodes_query() -> Query {
+        let mut sections = Vec::new();
+
+        for config in CUSTOM_NODE_CONFIGS.iter() {
+            sections.push(format!(
+                r#"
+                MATCH (c:{node_label})-[r:{relationship_label}]->(d:DefinitionNode)
+                RETURN
+                    CAST(c.id AS STRING) AS source_id,
+                    '{node_label}' AS source_type,
+                    c.name AS source_name,
+                    '' AS source_path,
+                    '' AS source_absolute_path,
+                    '' AS source_repository_name,
+                    '' AS source_fqn,
+                    '{node_label}' AS source_definition_type,
+                    '' AS source_language,
+                    COALESCE(c.metadata, '') AS source_extension,
+                    CAST(0 AS INT64) AS source_start_line,
+                    CAST(0 AS INT64) AS source_end_line,
+                    CAST(0 AS INT64) AS source_primary_start_byte,
+                    CAST(0 AS INT64) AS source_primary_end_byte,
+                    CAST(0 AS INT64) AS source_total_locations,
+                    '' AS source_import_type,
+                    '' AS source_import_path,
+                    '' AS source_import_alias,
+                    CAST(d.id AS STRING) AS target_id,
+                    'DefinitionNode' AS target_type,
+                    d.name AS target_name,
+                    COALESCE(d.primary_file_path, '') AS target_path,
+                    '' AS target_absolute_path,
+                    '' AS target_repository_name,
+                    COALESCE(d.fqn, '') AS target_fqn,
+                    COALESCE(d.definition_type, '') AS target_definition_type,
+                    '' AS target_language,
+                    '' AS target_extension,
+                    CAST(COALESCE(d.start_line, 0) AS INT64) AS target_start_line,
+                    CAST(COALESCE(d.end_line, d.start_line, 0) AS INT64) AS target_end_line,
+                    CAST(COALESCE(d.primary_start_byte, 0) AS INT64) AS target_primary_start_byte,
+                    CAST(COALESCE(d.primary_end_byte, 0) AS INT64) AS target_primary_end_byte,
+                    CAST(COALESCE(d.total_locations, 0) AS INT64) AS target_total_locations,
+                    '' AS target_import_type,
+                    '' AS target_import_path,
+                    '' AS target_import_alias,
+                    '{relationship_name}' AS relationship_name,
+                    CAST(id(r) AS STRING) AS relationship_id,
+                    CAST(0 AS UINT8) AS relationship_type,
+                    4 AS order_priority
+                "#,
+                node_label = config.node_label,
+                relationship_label = config.relationship_label,
+                relationship_name = config.relationship_name,
+            ));
+        }
+
+        let union_query = if sections.is_empty() {
+            "MATCH (n) WHERE false\n                RETURN\n                    '' AS source_id,\n                    '' AS source_type,\n                    '' AS source_name,\n                    '' AS source_path,\n                    '' AS source_absolute_path,\n                    '' AS source_repository_name,\n                    '' AS source_fqn,\n                    '' AS source_definition_type,\n                    '' AS source_language,\n                    '' AS source_extension,\n                    CAST(0 AS INT64) AS source_start_line,\n                    CAST(0 AS INT64) AS source_end_line,\n                    CAST(0 AS INT64) AS source_primary_start_byte,\n                    CAST(0 AS INT64) AS source_primary_end_byte,\n                    CAST(0 AS INT64) AS source_total_locations,\n                    '' AS source_import_type,\n                    '' AS source_import_path,\n                    '' AS source_import_alias,\n                    '' AS target_id,\n                    '' AS target_type,\n                    '' AS target_name,\n                    '' AS target_path,\n                    '' AS target_absolute_path,\n                    '' AS target_repository_name,\n                    '' AS target_fqn,\n                    '' AS target_definition_type,\n                    '' AS target_language,\n                    '' AS target_extension,\n                    CAST(0 AS INT64) AS target_start_line,\n                    CAST(0 AS INT64) AS target_end_line,\n                    CAST(0 AS INT64) AS target_primary_start_byte,\n                    CAST(0 AS INT64) AS target_primary_end_byte,\n                    CAST(0 AS INT64) AS target_total_locations,\n                    '' AS target_import_type,\n                    '' AS target_import_path,\n                    '' AS target_import_alias,\n                    '' AS relationship_name,\n                    '' AS relationship_id,\n                    CAST(0 AS UINT8) AS relationship_type,\n                    CAST(0 AS INT64) AS order_priority\n                LIMIT $limit".to_string()
+        } else {
+            format!("{} LIMIT $limit", sections.join("\nUNION ALL\n"))
+        };
+
+        Query {
+            query: union_query,
+            parameters: HashMap::from([(
+                "limit",
+                QueryParameter {
+                    name: "limit",
+                    definition: QueryParameterDefinition::Int(Some(200)),
+                },
+            )]),
+            result: Self::get_graph_result_mappers(),
+        }
+    }
+
+    pub fn get_custom_neighbors_query() -> Query {
+        let mut sections = Vec::new();
+
+        for config in CUSTOM_NODE_CONFIGS.iter() {
+            // Custom node as the source
+            sections.push(format!(
+                r#"
+                MATCH (source:{node_label})-[r:{relationship_label}]-(target:DefinitionNode)
+                WHERE source.id = CAST($node_id AS UINT32)
+                RETURN
+                    CAST(source.id AS STRING) AS source_id,
+                    '{node_label}' AS source_type,
+                    source.name AS source_name,
+                    '' AS source_path,
+                    '' AS source_absolute_path,
+                    '' AS source_repository_name,
+                    '' AS source_fqn,
+                    '{node_label}' AS source_definition_type,
+                    '' AS source_language,
+                    COALESCE(source.metadata, '') AS source_extension,
+                    CAST(0 AS INT64) AS source_start_line,
+                    CAST(0 AS INT64) AS source_end_line,
+                    CAST(0 AS INT64) AS source_primary_start_byte,
+                    CAST(0 AS INT64) AS source_primary_end_byte,
+                    CAST(0 AS INT64) AS source_total_locations,
+                    '' AS source_import_type,
+                    '' AS source_import_path,
+                    '' AS source_import_alias,
+                    CAST(target.id AS STRING) AS target_id,
+                    'DefinitionNode' AS target_type,
+                    target.name AS target_name,
+                    COALESCE(target.primary_file_path, '') AS target_path,
+                    '' AS target_absolute_path,
+                    '' AS target_repository_name,
+                    COALESCE(target.fqn, '') AS target_fqn,
+                    COALESCE(target.definition_type, '') AS target_definition_type,
+                    '' AS target_language,
+                    '' AS target_extension,
+                    CAST(COALESCE(target.start_line, 0) AS INT64) AS target_start_line,
+                    CAST(COALESCE(target.end_line, target.start_line, 0) AS INT64) AS target_end_line,
+                    CAST(COALESCE(target.primary_start_byte, 0) AS INT64) AS target_primary_start_byte,
+                    CAST(COALESCE(target.primary_end_byte, 0) AS INT64) AS target_primary_end_byte,
+                    CAST(COALESCE(target.total_locations, 0) AS INT64) AS target_total_locations,
+                    '' AS target_import_type,
+                    '' AS target_import_path,
+                    '' AS target_import_alias,
+                    '{relationship_name}' AS relationship_name,
+                    CAST(id(r) AS STRING) AS relationship_id,
+                    CAST(0 AS UINT8) AS relationship_type,
+                    4 AS order_priority
+                "#,
+                node_label = config.node_label,
+                relationship_label = config.relationship_label,
+                relationship_name = config.relationship_name,
+            ));
+
+            // Definition node as the source
+            sections.push(format!(
+                r#"
+                MATCH (source:DefinitionNode)-[r:{relationship_label}]-(target:{node_label})
+                WHERE source.id = CAST($node_id AS UINT32)
+                RETURN
+                    CAST(source.id AS STRING) AS source_id,
+                    'DefinitionNode' AS source_type,
+                    source.name AS source_name,
+                    COALESCE(source.primary_file_path, '') AS source_path,
+                    '' AS source_absolute_path,
+                    '' AS source_repository_name,
+                    COALESCE(source.fqn, '') AS source_fqn,
+                    COALESCE(source.definition_type, '') AS source_definition_type,
+                    '' AS source_language,
+                    '' AS source_extension,
+                    CAST(COALESCE(source.start_line, 0) AS INT64) AS source_start_line,
+                    CAST(COALESCE(source.end_line, source.start_line, 0) AS INT64) AS source_end_line,
+                    CAST(COALESCE(source.primary_start_byte, 0) AS INT64) AS source_primary_start_byte,
+                    CAST(COALESCE(source.primary_end_byte, 0) AS INT64) AS source_primary_end_byte,
+                    CAST(COALESCE(source.total_locations, 0) AS INT64) AS source_total_locations,
+                    '' AS source_import_type,
+                    '' AS source_import_path,
+                    '' AS source_import_alias,
+                    CAST(target.id AS STRING) AS target_id,
+                    '{node_label}' AS target_type,
+                    target.name AS target_name,
+                    '' AS target_path,
+                    '' AS target_absolute_path,
+                    '' AS target_repository_name,
+                    '' AS target_fqn,
+                    '{node_label}' AS target_definition_type,
+                    '' AS target_language,
+                    COALESCE(target.metadata, '') AS target_extension,
+                    CAST(0 AS INT64) AS target_start_line,
+                    CAST(0 AS INT64) AS target_end_line,
+                    CAST(0 AS INT64) AS target_primary_start_byte,
+                    CAST(0 AS INT64) AS target_primary_end_byte,
+                    CAST(0 AS INT64) AS target_total_locations,
+                    '' AS target_import_type,
+                    '' AS target_import_path,
+                    '' AS target_import_alias,
+                    '{relationship_name}' AS relationship_name,
+                    CAST(id(r) AS STRING) AS relationship_id,
+                    CAST(0 AS UINT8) AS relationship_type,
+                    4 AS order_priority
+                "#,
+                node_label = config.node_label,
+                relationship_label = config.relationship_label,
+                relationship_name = config.relationship_name,
+            ));
+        }
+
+        let union_query = if sections.is_empty() {
+            "MATCH (n) WHERE false\n                RETURN\n                    '' AS source_id,\n                    '' AS source_type,\n                    '' AS source_name,\n                    '' AS source_path,\n                    '' AS source_absolute_path,\n                    '' AS source_repository_name,\n                    '' AS source_fqn,\n                    '' AS source_definition_type,\n                    '' AS source_language,\n                    '' AS source_extension,\n                    CAST(0 AS INT64) AS source_start_line,\n                    CAST(0 AS INT64) AS source_end_line,\n                    CAST(0 AS INT64) AS source_primary_start_byte,\n                    CAST(0 AS INT64) AS source_primary_end_byte,\n                    CAST(0 AS INT64) AS source_total_locations,\n                    '' AS source_import_type,\n                    '' AS source_import_path,\n                    '' AS source_import_alias,\n                    '' AS target_id,\n                    '' AS target_type,\n                    '' AS target_name,\n                    '' AS target_path,\n                    '' AS target_absolute_path,\n                    '' AS target_repository_name,\n                    '' AS target_fqn,\n                    '' AS target_definition_type,\n                    '' AS target_language,\n                    '' AS target_extension,\n                    CAST(0 AS INT64) AS target_start_line,\n                    CAST(0 AS INT64) AS target_end_line,\n                    CAST(0 AS INT64) AS target_primary_start_byte,\n                    CAST(0 AS INT64) AS target_primary_end_byte,\n                    CAST(0 AS INT64) AS target_total_locations,\n                    '' AS target_import_type,\n                    '' AS target_import_path,\n                    '' AS target_import_alias,\n                    '' AS relationship_name,\n                    '' AS relationship_id,\n                    CAST(0 AS UINT8) AS relationship_type,\n                    CAST(0 AS INT64) AS order_priority\n                LIMIT $limit".to_string()
+        } else {
+            format!("{} LIMIT $limit", sections.join("\nUNION ALL\n"))
+        };
+
+        Query {
+            query: union_query,
+            parameters: HashMap::from([
+                (
+                    "node_id",
+                    QueryParameter {
+                        name: "node_id",
+                        definition: QueryParameterDefinition::Int(None),
+                    },
+                ),
+                (
+                    "limit",
+                    QueryParameter {
+                        name: "limit",
+                        definition: QueryParameterDefinition::Int(Some(200)),
+                    },
+                ),
+            ]),
+            result: Self::get_graph_result_mappers(),
+        }
+    }
+
+    pub fn get_search_custom_nodes_query() -> Query {
+        let mut sections = Vec::new();
+
+        for config in CUSTOM_NODE_CONFIGS.iter() {
+            sections.push(format!(
+                r#"
+                MATCH (c:{node_label})
+                WHERE toLower(c.name) CONTAINS toLower($search_term)
+                   OR toLower(COALESCE(c.metadata, '')) CONTAINS toLower($search_term)
+                RETURN
+                    CAST(c.id AS STRING) AS source_id,
+                    '{node_label}' AS source_type,
+                    c.name AS source_name,
+                    '' AS source_path,
+                    '' AS source_absolute_path,
+                    '' AS source_repository_name,
+                    '' AS source_fqn,
+                    '{node_label}' AS source_definition_type,
+                    '' AS source_language,
+                    COALESCE(c.metadata, '') AS source_extension,
+                    CAST(0 AS INT64) AS source_start_line,
+                    CAST(0 AS INT64) AS source_end_line,
+                    CAST(0 AS INT64) AS source_primary_start_byte,
+                    CAST(0 AS INT64) AS source_primary_end_byte,
+                    CAST(0 AS INT64) AS source_total_locations,
+                    '' AS source_import_type,
+                    '' AS source_import_path,
+                    '' AS source_import_alias,
+                    CAST(c.id AS STRING) AS target_id,
+                    '{node_label}' AS target_type,
+                    c.name AS target_name,
+                    '' AS target_path,
+                    '' AS target_absolute_path,
+                    '' AS target_repository_name,
+                    '' AS target_fqn,
+                    '{node_label}' AS target_definition_type,
+                    '' AS target_language,
+                    COALESCE(c.metadata, '') AS target_extension,
+                    CAST(0 AS INT64) AS target_start_line,
+                    CAST(0 AS INT64) AS target_end_line,
+                    CAST(0 AS INT64) AS target_primary_start_byte,
+                    CAST(0 AS INT64) AS target_primary_end_byte,
+                    CAST(0 AS INT64) AS target_total_locations,
+                    '' AS target_import_type,
+                    '' AS target_import_path,
+                    '' AS target_import_alias,
+                    'CUSTOM_MATCH' AS relationship_name,
+                    CAST(c.id AS STRING) AS relationship_id,
+                    CAST(0 AS UINT8) AS relationship_type,
+                    4 AS order_priority
+                "#,
+                node_label = config.node_label,
+            ));
+        }
+
+        let union_query = if sections.is_empty() {
+            "MATCH (n) WHERE false\n                RETURN\n                    '' AS source_id,\n                    '' AS source_type,\n                    '' AS source_name,\n                    '' AS source_path,\n                    '' AS source_absolute_path,\n                    '' AS source_repository_name,\n                    '' AS source_fqn,\n                    '' AS source_definition_type,\n                    '' AS source_language,\n                    '' AS source_extension,\n                    CAST(0 AS INT64) AS source_start_line,\n                    CAST(0 AS INT64) AS source_end_line,\n                    CAST(0 AS INT64) AS source_primary_start_byte,\n                    CAST(0 AS INT64) AS source_primary_end_byte,\n                    CAST(0 AS INT64) AS source_total_locations,\n                    '' AS source_import_type,\n                    '' AS source_import_path,\n                    '' AS source_import_alias,\n                    '' AS target_id,\n                    '' AS target_type,\n                    '' AS target_name,\n                    '' AS target_path,\n                    '' AS target_absolute_path,\n                    '' AS target_repository_name,\n                    '' AS target_fqn,\n                    '' AS target_definition_type,\n                    '' AS target_language,\n                    '' AS target_extension,\n                    CAST(0 AS INT64) AS target_start_line,\n                    CAST(0 AS INT64) AS target_end_line,\n                    CAST(0 AS INT64) AS target_primary_start_byte,\n                    CAST(0 AS INT64) AS target_primary_end_byte,\n                    CAST(0 AS INT64) AS target_total_locations,\n                    '' AS target_import_type,\n                    '' AS target_import_path,\n                    '' AS target_import_alias,\n                    '' AS relationship_name,\n                    '' AS relationship_id,\n                    CAST(0 AS UINT8) AS relationship_type,\n                    CAST(0 AS INT64) AS order_priority\n                LIMIT $limit".to_string()
+        } else {
+            format!("{} LIMIT $limit", sections.join("\nUNION ALL\n"))
+        };
+
+        Query {
+            query: union_query,
+            parameters: HashMap::from([
+                (
+                    "search_term",
+                    QueryParameter {
+                        name: "search_term",
+                        definition: QueryParameterDefinition::String(None),
+                    },
+                ),
+                (
+                    "limit",
+                    QueryParameter {
+                        name: "limit",
+                        definition: QueryParameterDefinition::Int(Some(200)),
+                    },
+                ),
+            ]),
+            result: Self::get_graph_result_mappers(),
+        }
     }
 
     fn get_node_neighbors_return_values(node_type: &str, alias: &str) -> String {
@@ -588,6 +900,7 @@ impl QueryLibrary {
                 '' as {alias}_language,
                 '' as {alias}_extension,
                 CAST(0 AS INT64) as {alias}_start_line,
+                CAST(0 AS INT64) as {alias}_end_line,
                 CAST(0 AS INT64) as {alias}_primary_start_byte,
                 CAST(0 AS INT64) as {alias}_primary_end_byte,
                 CAST(0 AS INT64) as {alias}_total_locations,
@@ -609,6 +922,7 @@ impl QueryLibrary {
                     {alias}.language as {alias}_language,
                     {alias}.extension as {alias}_extension,
                     CAST(0 AS INT64) as {alias}_start_line,
+                    CAST(0 AS INT64) as {alias}_end_line,
                     CAST(0 AS INT64) as {alias}_primary_start_byte,
                     CAST(0 AS INT64) as {alias}_primary_end_byte,
                     CAST(0 AS INT64) as {alias}_total_locations,
@@ -630,6 +944,7 @@ impl QueryLibrary {
                     '' as {alias}_language,
                     '' as {alias}_extension,
                     CAST({alias}.start_line AS INT64) as {alias}_start_line,
+                    CAST({alias}.end_line AS INT64) as {alias}_end_line,
                     {alias}.primary_start_byte as {alias}_primary_start_byte,
                     {alias}.primary_end_byte as {alias}_primary_end_byte,
                     CAST({alias}.total_locations AS INT64) as {alias}_total_locations,
@@ -651,6 +966,7 @@ impl QueryLibrary {
                     '' as {alias}_language,
                     '' as {alias}_extension,
                     CAST({alias}.start_line AS INT64) as {alias}_start_line,
+                    CAST({alias}.end_line AS INT64) as {alias}_end_line,
                     {alias}.start_byte as {alias}_primary_start_byte,
                     {alias}.end_byte as {alias}_primary_end_byte,
                     CAST(0 AS INT64) as {alias}_total_locations,
@@ -802,6 +1118,7 @@ impl QueryLibrary {
                     '' as language,
                     '' as extension,
                     CAST(0 AS INT64) as start_line,
+                    CAST(0 AS INT64) as end_line,
                     CAST(0 AS INT64) as primary_start_byte,
                     CAST(0 AS INT64) as primary_end_byte,
                     CAST(0 AS INT64) as total_locations,
@@ -824,6 +1141,7 @@ impl QueryLibrary {
                     f.language as language,
                     f.extension as extension,
                     CAST(0 AS INT64) as start_line,
+                    CAST(0 AS INT64) as end_line,
                     CAST(0 AS INT64) as primary_start_byte,
                     CAST(0 AS INT64) as primary_end_byte,
                     CAST(0 AS INT64) as total_locations,
@@ -846,6 +1164,7 @@ impl QueryLibrary {
                     '' as language,
                     '' as extension,
                     CAST(def.start_line AS INT64) as start_line,
+                    CAST(def.end_line AS INT64) as end_line,
                     def.primary_start_byte as primary_start_byte,
                     def.primary_end_byte as primary_end_byte,
                     CAST(def.total_locations AS INT64) as total_locations,
@@ -869,6 +1188,7 @@ impl QueryLibrary {
                     '' as language,
                     '' as extension,
                     CAST(imp.start_line AS INT64) as start_line,
+                    CAST(imp.end_line AS INT64) as end_line,
                     imp.start_byte as primary_start_byte,
                     imp.end_byte as primary_end_byte,
                     CAST(0 AS INT64) as total_locations,

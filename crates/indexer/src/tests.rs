@@ -1,7 +1,8 @@
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::analysis::types::{DefinitionType, GraphData};
+use crate::analysis::types::{CustomEndpoint, DefinitionType, GraphData};
 use crate::deployed::executor::DeployedIndexingExecutor;
 use crate::execution::config::IndexingConfigBuilder;
 use crate::indexer::{IndexingConfig, RepositoryIndexer};
@@ -43,6 +44,19 @@ fn init_local_git_repository(language: SupportedLanguage) -> LocalGitRepository 
             .join("fixtures/typescript/test-repo");
         local_repo.copy_dir(&fixtures_path);
     }
+    local_repo.add_all().commit("Initial commit");
+    local_repo
+}
+
+fn init_nextjs_repository() -> LocalGitRepository {
+    let mut local_repo = LocalGitRepository::new(None);
+    let fixtures_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join("fixtures/nextjs-project");
+    local_repo.copy_dir(&fixtures_path);
     local_repo.add_all().commit("Initial commit");
     local_repo
 }
@@ -248,8 +262,8 @@ async fn setup_reindexing_pipeline(
         );
     } else if language == SupportedLanguage::TypeScript {
         assert_eq!(
-            all_definition_count, 84,
-            "Should have 84 definitions globally after initial indexing (with mandatory FQN)"
+            all_definition_count, 117,
+            "Should have 117 definitions globally after initial indexing (with mandatory FQN and variable tracking)"
         );
     }
     // file_paths: ["app/models/user_model.rb", "app/models/base_model.rb"]
@@ -272,7 +286,6 @@ async fn setup_reindexing_pipeline(
             &file_paths,
         )
         .unwrap();
-
     if language == SupportedLanguage::Ruby {
         assert_eq!(
             definition_count, 33,
@@ -280,8 +293,8 @@ async fn setup_reindexing_pipeline(
         );
     } else if language == SupportedLanguage::TypeScript {
         assert_eq!(
-            definition_count, 32,
-            "Should have 32 definitions after initial indexing (user_model.ts and base_model.ts, with mandatory FQN)"
+            definition_count, 44,
+            "Should have 44 definitions after initial indexing (user_model.ts and base_model.ts, with mandatory FQN)"
         );
     }
 
@@ -454,10 +467,9 @@ async fn test_full_reindexing_pipeline_git_status_typescript() {
 
     let definition_count = node_database_service.count_nodes::<DefinitionNodeFromKuzu>();
     println!("definition_count: {definition_count}");
-    println!("definition_count: {definition_count}");
     assert_eq!(
-        definition_count, 84,
-        "Should have 84 definitions globally after reindexing (with mandatory FQN)"
+        definition_count, 117,
+        "Should have 117 definitions globally after reindexing (with mandatory FQN and variable tracking)"
     );
 
     let file_paths = vec![
@@ -472,8 +484,8 @@ async fn test_full_reindexing_pipeline_git_status_typescript() {
         )
         .unwrap();
     assert_eq!(
-        definition_count, 32,
-        "Should have 32 definitions after reindexing (user_model.ts and base_model.ts, with mandatory FQN)"
+        definition_count, 44,
+        "Should have 44 definitions after reindexing (user_model.ts and base_model.ts, with mandatory FQN)"
     );
 
     let mut imported_symbols = node_database_service
@@ -829,6 +841,180 @@ async fn test_full_indexing_pipeline() {
     println!(
         "  🏗️  Definition relationships: {}",
         rel_counts.definition_relationships
+    );
+}
+
+#[traced_test]
+#[tokio::test]
+async fn test_nextjs_extractor_captures_api_endpoints() {
+    let temp_repo = init_nextjs_repository();
+    let repo_path = temp_repo.path.to_str().unwrap();
+
+    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), repo_path.to_string());
+    let indexer = RepositoryIndexer::new("nextjs-project".to_string(), repo_path.to_string());
+    let file_source = GitaliskFileSource::new(gitalisk_repo);
+
+    let config = IndexingConfig {
+        worker_threads: 1,
+        max_file_size: 5_000_000,
+        respect_gitignore: false,
+    };
+
+    let output_dir = temp_repo.workspace_path.join("output");
+    let output_path = output_dir.to_str().unwrap();
+    let database_path = temp_repo.workspace_path.join("database.kz");
+    let database_path_str = database_path.to_str().unwrap();
+
+    let database = Arc::new(KuzuDatabase::new());
+    let result = indexer
+        .process_files_full_with_database(
+            &database,
+            file_source,
+            &config,
+            output_path,
+            database_path_str,
+        )
+        .await
+        .expect("Failed to process repository");
+
+    let graph_data: GraphData = result.graph_data.expect("Should have graph data");
+
+    let exported_defs: Vec<_> = graph_data
+        .definition_nodes
+        .iter()
+        .filter(|def| def.location.file_path.contains("app/api"))
+        .map(|def| {
+            (
+                def.name.clone(),
+                def.definition_type.as_str().to_string(),
+                def.location.file_path.clone(),
+            )
+        })
+        .collect();
+    println!("Definitions found: {exported_defs:?}");
+
+    assert!(
+        exported_defs
+            .iter()
+            .any(|(name, def_type, _)| name == "POST" && def_type == "Variable"),
+        "Expected exported const POST to be captured as a Variable definition"
+    );
+
+    assert!(
+        !graph_data.custom_nodes.is_empty(),
+        "Expected extractor to produce custom nodes, found 0. Definitions observed: {:?}",
+        exported_defs
+    );
+
+    let debug_custom_nodes: Vec<_> = graph_data
+        .custom_nodes
+        .iter()
+        .map(|node| {
+            (
+                node.label.clone(),
+                node.properties
+                    .get("route_path")
+                    .and_then(|val| val.as_str())
+                    .map(|s| s.to_string()),
+                node.properties
+                    .get("method")
+                    .and_then(|val| val.as_str())
+                    .map(|s| s.to_string()),
+            )
+        })
+        .collect();
+    println!("Custom nodes captured: {debug_custom_nodes:?}");
+
+    let endpoint_nodes: Vec<_> = graph_data
+        .custom_nodes
+        .iter()
+        .filter(|node| node.label == "API_ENDPOINT")
+        .collect();
+
+    assert!(
+        endpoint_nodes.len() >= 5,
+        "Expected multiple API endpoint nodes"
+    );
+
+    let mut route_to_methods: std::collections::HashMap<String, HashSet<String>> =
+        std::collections::HashMap::new();
+    for node in &endpoint_nodes {
+        let method = node
+            .properties
+            .get("method")
+            .and_then(|value| value.as_str())
+            .unwrap_or_default()
+            .to_string();
+        let route = node
+            .properties
+            .get("route_path")
+            .and_then(|value| value.as_str())
+            .unwrap_or_default()
+            .to_string();
+        assert!(
+            route.starts_with("/api/"),
+            "Route should start with /api/, found {route}"
+        );
+        assert!(!method.is_empty(), "HTTP method should be present");
+        route_to_methods.entry(route).or_default().insert(method);
+    }
+
+    assert!(
+        route_to_methods.contains_key("/api/users"),
+        "Expected base users route to be indexed"
+    );
+    assert!(
+        route_to_methods.contains_key("/api/users/[id]"),
+        "Expected users/[id] route to be indexed"
+    );
+
+    let users_methods = route_to_methods.get("/api/users").unwrap();
+    assert!(
+        users_methods.contains("GET")
+            || users_methods.contains("POST")
+            || users_methods.contains("PUT")
+            || users_methods.contains("DELETE"),
+        "Expected users route to include at least one CRUD method"
+    );
+
+    let users_id_methods = route_to_methods.get("/api/users/[id]").unwrap();
+    assert!(
+        users_id_methods.contains("GET")
+            || users_id_methods.contains("PATCH")
+            || users_id_methods.contains("DELETE"),
+        "Expected users/[id] route to include REST methods"
+    );
+
+    let endpoint_relationships: Vec<_> = graph_data
+        .custom_relationships
+        .iter()
+        .filter(|rel| rel.label == "ENDPOINT_DEFINED_BY")
+        .collect();
+
+    assert!(
+        !endpoint_relationships.is_empty(),
+        "Expected relationships linking endpoints to definitions"
+    );
+
+    for rel in &endpoint_relationships {
+        match rel.from {
+            CustomEndpoint::CustomNode { .. } => {}
+            _ => panic!("Relationship source should be a custom node"),
+        }
+        match rel.to {
+            CustomEndpoint::Definition { .. } => {}
+            _ => panic!("Relationship target should be a definition"),
+        }
+    }
+
+    let writer_result = result.writer_result.expect("Should have writer result");
+    assert!(
+        writer_result.total_custom_nodes >= endpoint_nodes.len(),
+        "Writer result should account for custom nodes"
+    );
+    assert!(
+        writer_result.total_custom_relationships >= endpoint_relationships.len(),
+        "Writer result should account for custom relationships"
     );
 }
 

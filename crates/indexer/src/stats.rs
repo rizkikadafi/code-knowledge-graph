@@ -82,6 +82,8 @@ pub fn finalize_project_statistics(
         total_imported_symbols: writer_result.total_imported_symbols,
         total_definition_relationships: writer_result.total_definition_relationships,
         total_imported_symbol_relationships: writer_result.total_imported_symbol_relationships,
+        total_custom_nodes: writer_result.total_custom_nodes,
+        total_custom_relationships: writer_result.total_custom_relationships,
         languages: language_statistics,
         indexing_duration_seconds: duration.as_secs_f64(),
     }
@@ -112,6 +114,8 @@ pub struct ProjectStatistics {
     pub total_imported_symbols: usize,
     pub total_definition_relationships: usize,
     pub total_imported_symbol_relationships: usize,
+    pub total_custom_nodes: usize,
+    pub total_custom_relationships: usize,
 
     pub languages: Vec<LanguageStatistics>,
     pub indexing_duration_seconds: f64,
@@ -126,6 +130,8 @@ pub struct WorkspaceStatistics {
     pub total_imported_symbols: usize,
     pub total_definition_relationships: usize,
     pub total_imported_symbol_relationships: usize,
+    pub total_custom_nodes: usize,
+    pub total_custom_relationships: usize,
 
     pub total_languages: HashMap<String, LanguageSummary>,
     pub projects: Vec<ProjectStatistics>,
@@ -153,6 +159,8 @@ impl WorkspaceStatistics {
             total_imported_symbols: 0,
             total_definition_relationships: 0,
             total_imported_symbol_relationships: 0,
+            total_custom_nodes: 0,
+            total_custom_relationships: 0,
 
             total_languages: HashMap::new(),
             projects: Vec::new(),
@@ -166,6 +174,8 @@ impl WorkspaceStatistics {
         self.total_definition_relationships += project_stats.total_definition_relationships;
         self.total_imported_symbol_relationships +=
             project_stats.total_imported_symbol_relationships;
+        self.total_custom_nodes += project_stats.total_custom_nodes;
+        self.total_custom_relationships += project_stats.total_custom_relationships;
 
         for lang_stats in &project_stats.languages {
             let lang_summary = self

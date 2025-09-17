@@ -97,6 +97,26 @@ const formatRelationshipType = (relationshipType: string) => {
     .replace(/\b\w/g, (char) => char.toUpperCase())
     .replace(/"/g, '');
 };
+
+const getNodeDisplayPath = (node: TypedGraphNode) => {
+  switch (node.node_type) {
+    case 'DirectoryNode':
+    case 'FileNode':
+      return node.properties.path;
+    case 'DefinitionNode':
+      return node.properties.path || node.properties.fqn;
+    case 'ImportedSymbolNode':
+      return node.properties.path;
+    case 'CustomNode':
+      return (
+        node.properties.properties?.route_path ||
+        node.properties.properties?.file_path ||
+        node.label
+      );
+    default:
+      return '';
+  }
+};
 </script>
 
 <template>
@@ -146,10 +166,7 @@ const formatRelationshipType = (relationshipType: string) => {
                 </Badge>
               </div>
               <div class="text-xs text-muted-foreground break-words">
-                {{
-                  sourceNode.properties.path ||
-                  (sourceNode.node_type === 'DefinitionNode' ? sourceNode.properties.fqn : '')
-                }}
+                {{ getNodeDisplayPath(sourceNode) }}
               </div>
             </div>
           </div>
@@ -176,10 +193,7 @@ const formatRelationshipType = (relationshipType: string) => {
                 </Badge>
               </div>
               <div class="text-xs text-muted-foreground break-words">
-                {{
-                  targetNode.properties.path ||
-                  (targetNode.node_type === 'DefinitionNode' ? targetNode.properties.fqn : '')
-                }}
+                {{ getNodeDisplayPath(targetNode) }}
               </div>
             </div>
           </div>

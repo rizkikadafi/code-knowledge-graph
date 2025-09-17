@@ -15,6 +15,7 @@ use database::querying::{
 };
 use event_bus::types::project_info::{TSProjectInfo, to_ts_project_info};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::sync::Arc;
 use tracing::error;
 use ts_rs::TS;
@@ -168,8 +169,50 @@ pub async fn graph_neighbors_handler(
     };
 
     let query = QueryLibrary::get_node_neighbors_query(input_node_type.as_str());
+    let query_service = DatabaseQueryingService::new(Arc::clone(&state.database));
 
-    if query.is_none() {
+    let (mut nodes, mut relationships) = if let Some(query) = query {
+        let mut query_params = serde_json::Map::new();
+        query_params.insert(
+            "node_id".to_string(),
+            serde_json::Value::String(input_node_id.clone()),
+        );
+        query_params.insert("limit".to_string(), serde_json::Value::Number(limit.into()));
+
+        let mut query_result = match query_service.execute_query(
+            project_info.database_path.clone(),
+            query.query.clone(),
+            query_params,
+        ) {
+            Ok(result) => result,
+            Err(e) => {
+                error!("Failed to execute neighbors query: {}", e);
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(GraphNeighborsEndpoint::create_error_response(format!(
+                        "Failed to execute graph query: {e}"
+                    ))),
+                )
+                    .into_response();
+            }
+        };
+
+        match convert_query_result_to_graph(&mut query_result) {
+            Ok(data) => data,
+            Err(e) => {
+                error!("Failed to convert query result to graph: {}", e);
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(GraphNeighborsEndpoint::create_error_response(format!(
+                        "Failed to process graph data: {e}"
+                    ))),
+                )
+                    .into_response();
+            }
+        }
+    } else if input_node_type.starts_with("CustomNode") {
+        (Vec::new(), Vec::new())
+    } else {
         return (
             StatusCode::BAD_REQUEST,
             Json(GraphNeighborsEndpoint::create_error_response(
@@ -177,55 +220,28 @@ pub async fn graph_neighbors_handler(
             )),
         )
             .into_response();
-    }
+    };
 
-    let query = query.unwrap();
-    let mut query_params = serde_json::Map::new();
-    query_params.insert(
-        "node_id".to_string(),
-        serde_json::Value::String(input_node_id.clone()),
+    let mut node_ids: HashSet<String> = nodes.iter().map(|node| node.id().to_string()).collect();
+    let mut relationship_ids: HashSet<String> =
+        relationships.iter().map(|rel| rel.id.clone()).collect();
+
+    append_custom_neighbor_rows(
+        &query_service,
+        &project_info.database_path,
+        &input_node_id,
+        limit,
+        &mut nodes,
+        &mut relationships,
+        &mut node_ids,
+        &mut relationship_ids,
     );
-    query_params.insert("limit".to_string(), serde_json::Value::Number(limit.into()));
-
-    let query_service = DatabaseQueryingService::new(Arc::clone(&state.database));
-
-    let mut query_result = match query_service.execute_query(
-        project_info.database_path.clone(),
-        query.query.clone(),
-        query_params,
-    ) {
-        Ok(result) => result,
-        Err(e) => {
-            error!("Failed to execute neighbors query: {}", e);
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(GraphNeighborsEndpoint::create_error_response(format!(
-                    "Failed to execute graph query: {e}"
-                ))),
-            )
-                .into_response();
-        }
-    };
-
-    let graph_data = match convert_query_result_to_graph(&mut query_result) {
-        Ok(data) => data,
-        Err(e) => {
-            error!("Failed to convert query result to graph: {}", e);
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(GraphNeighborsEndpoint::create_error_response(format!(
-                    "Failed to process graph data: {e}"
-                ))),
-            )
-                .into_response();
-        }
-    };
 
     (
         StatusCode::OK,
         Json(GraphNeighborsEndpoint::create_success_response(
-            graph_data.0,
-            graph_data.1,
+            nodes,
+            relationships,
             to_ts_project_info(&project_info),
         )),
     )
@@ -237,8 +253,8 @@ fn convert_query_result_to_graph(
 ) -> Result<(Vec<TypedGraphNode>, Vec<GraphRelationship>), Box<dyn std::error::Error>> {
     let mut nodes = Vec::new();
     let mut relationships = Vec::new();
-    let mut node_ids = std::collections::HashSet::new();
-    let mut relationship_ids = std::collections::HashSet::new();
+    let mut node_ids = HashSet::new();
+    let mut relationship_ids = HashSet::new();
 
     let mut all_rows = Vec::new();
     while let Some(row) = query_result.next() {
@@ -258,6 +274,84 @@ fn convert_query_result_to_graph(
     Ok((nodes, relationships))
 }
 
+fn append_custom_neighbor_rows(
+    query_service: &DatabaseQueryingService,
+    database_path: &std::path::Path,
+    node_id: &str,
+    limit: i32,
+    nodes: &mut Vec<TypedGraphNode>,
+    relationships: &mut Vec<GraphRelationship>,
+    node_ids: &mut HashSet<String>,
+    relationship_ids: &mut HashSet<String>,
+) {
+    let parsed_node_id = match node_id.parse::<u32>() {
+        Ok(value) => value,
+        Err(_) => {
+            error!("Failed to parse node_id '{node_id}' as u32 for custom neighbor query");
+            return;
+        }
+    };
+
+    let query = QueryLibrary::get_custom_neighbors_query();
+    let mut params = serde_json::Map::new();
+    params.insert(
+        "node_id".to_string(),
+        serde_json::Value::Number(serde_json::Number::from(parsed_node_id)),
+    );
+    params.insert("limit".to_string(), serde_json::Value::Number(limit.into()));
+
+    match query_service.execute_query(database_path.to_path_buf(), query.query, params) {
+        Ok(mut result) => {
+            while let Some(row) = result.next() {
+                if let Err(err) =
+                    process_neighbor_row(row, nodes, relationships, node_ids, relationship_ids)
+                {
+                    error!("Failed to process custom neighbor row: {}", err);
+                }
+            }
+        }
+        Err(err) => error!("Failed to execute custom neighbors query: {}", err),
+    }
+}
+
+fn process_neighbor_row(
+    row: Box<dyn QueryResultRow>,
+    nodes: &mut Vec<TypedGraphNode>,
+    relationships: &mut Vec<GraphRelationship>,
+    node_ids: &mut HashSet<String>,
+    relationship_ids: &mut HashSet<String>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let source_data = extract_node_data(&*row, 0)?;
+    let target_data = extract_node_data(&*row, 18)?;
+
+    let relationship_name = row.get_string_value(36)?;
+    let relationship_id = row.get_string_value(37)?;
+    let relationship_type = RELATIONSHIP_TYPE_MAPPER(&*row, 38)?;
+
+    let source_id = source_data.id.clone();
+    let target_id = target_data.id.clone();
+
+    if node_ids.insert(source_id.clone()) {
+        nodes.push(create_typed_node(source_data)?);
+    }
+
+    if node_ids.insert(target_id.clone()) {
+        nodes.push(create_typed_node(target_data)?);
+    }
+
+    if relationship_ids.insert(relationship_id.clone()) {
+        relationships.push(GraphRelationship {
+            id: relationship_id,
+            source: source_id,
+            target: target_id,
+            relationship_name,
+            relationship_type: relationship_type.to_string(),
+        });
+    }
+
+    Ok(())
+}
+
 fn process_neighbors_row(
     row: Box<dyn QueryResultRow>,
     nodes: &mut Vec<TypedGraphNode>,
@@ -266,11 +360,11 @@ fn process_neighbors_row(
     relationship_ids: &mut std::collections::HashSet<String>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let source_data = extract_node_data(&*row, 0)?;
-    let target_data = extract_node_data(&*row, 17)?;
+    let target_data = extract_node_data(&*row, 18)?;
 
-    let relationship_name = row.get_string_value(34)?;
-    let relationship_id = row.get_string_value(35)?;
-    let relationship_type = RELATIONSHIP_TYPE_MAPPER(&*row, 36)?;
+    let relationship_name = row.get_string_value(36)?;
+    let relationship_id = row.get_string_value(37)?;
+    let relationship_type = RELATIONSHIP_TYPE_MAPPER(&*row, 38)?;
 
     let source_id = source_data.id.clone();
     let target_id = target_data.id.clone();
@@ -298,6 +392,8 @@ fn process_neighbors_row(
 
 #[cfg(test)]
 mod tests {
+    use crate::endpoints::graph::graph_initial::graph_initial_handler;
+    use crate::endpoints::graph::graph_search::{GraphSearchSuccessResponse, graph_search_handler};
     use crate::testing::{build_app_state, index_data};
     use testing::repository::TestRepository;
 
@@ -314,6 +410,7 @@ mod tests {
                 TypedGraphNode::FileNode { label, .. } => label,
                 TypedGraphNode::DefinitionNode { label, .. } => label,
                 TypedGraphNode::ImportedSymbolNode { label, .. } => label,
+                TypedGraphNode::CustomNode { label, .. } => label,
             }
         }
 
@@ -323,6 +420,7 @@ mod tests {
                 TypedGraphNode::FileNode { .. } => "FileNode",
                 TypedGraphNode::DefinitionNode { .. } => "DefinitionNode",
                 TypedGraphNode::ImportedSymbolNode { .. } => "ImportedSymbolNode",
+                TypedGraphNode::CustomNode { .. } => "CustomNode",
             }
         }
     }
@@ -354,8 +452,55 @@ mod tests {
 
         let app = Router::new()
             .route(
+                "/graph/initial/{workspace_folder_path}/{project_path}",
+                get(graph_initial_handler),
+            )
+            .route(
+                "/graph/search/{workspace_folder_path}/{project_path}",
+                get(graph_search_handler),
+            )
+            .route(
                 "/graph/neighbors/{workspace_folder_path}/{project_path}/{node_type}/{node_id}",
                 get(graph_neighbors_handler),
+            )
+            .with_state(app_state.clone());
+
+        (app, app_state, temp_dir)
+    }
+
+    async fn create_nextjs_app_with_indexed_data() -> (Router, AppState, TempDir) {
+        let temp_dir = TempDir::new().unwrap();
+
+        let workspace_folder = temp_dir.path().join("test_workspace");
+        std::fs::create_dir_all(&workspace_folder).unwrap();
+
+        let repo_path = workspace_folder.join("nextjs-project");
+        TestRepository::new(&repo_path, Some("nextjs-project"));
+
+        let (app_state, temp_dir) =
+            build_app_state(temp_dir, vec![workspace_folder], None).unwrap();
+
+        let workspace_folder_paths = app_state
+            .workspace_manager
+            .list_workspace_folders()
+            .iter()
+            .map(|w| w.workspace_folder_path.clone())
+            .collect::<Vec<_>>();
+
+        index_data(
+            &app_state,
+            workspace_folder_paths.iter().map(PathBuf::from).collect(),
+        )
+        .await;
+
+        let app = Router::new()
+            .route(
+                "/graph/neighbors/{workspace_folder_path}/{project_path}/{node_type}/{node_id}",
+                get(graph_neighbors_handler),
+            )
+            .route(
+                "/graph/search/{workspace_folder_path}/{project_path}",
+                get(graph_search_handler),
             )
             .with_state(app_state.clone());
 
@@ -374,6 +519,71 @@ mod tests {
         response.assert_status(StatusCode::BAD_REQUEST);
         let body: StatusResponse = response.json();
         assert_eq!(body.status, "empty_project_path");
+    }
+
+    #[tokio::test]
+    async fn test_graph_neighbors_for_custom_node() {
+        let (app, app_state, _temp_dir) = create_nextjs_app_with_indexed_data().await;
+        let server = TestServer::new(app).unwrap();
+
+        let workspaces = app_state.workspace_manager.list_workspace_folders();
+        assert!(!workspaces.is_empty(), "Should have at least one workspace");
+        let workspace_info = &workspaces[0];
+        let workspace_folder_path = &workspace_info.workspace_folder_path;
+
+        let projects = app_state
+            .workspace_manager
+            .list_projects_in_workspace(workspace_folder_path);
+        assert!(!projects.is_empty(), "Should have at least one project");
+        let project_path = &projects[0].project_path;
+
+        let encoded_project_path = urlencoding::encode(project_path);
+        let encoded_workspace_folder_path = urlencoding::encode(workspace_folder_path);
+        let search_url = format!(
+            "/graph/search/{encoded_workspace_folder_path}/{encoded_project_path}?search_term=users"
+        );
+
+        let search_response = server.get(&search_url).await;
+        search_response.assert_status(StatusCode::OK);
+        let search_body = search_response.json::<GraphSearchSuccessResponse>();
+
+        let (node_id, custom_node_type) = search_body
+            .nodes
+            .iter()
+            .find_map(|node| match node {
+                TypedGraphNode::CustomNode {
+                    node_id,
+                    properties,
+                    ..
+                } => Some((node_id.clone(), properties.custom_node_type.clone())),
+                _ => None,
+            })
+            .expect("Expected search results to contain custom node");
+
+        let encoded_node_type = urlencoding::encode(&custom_node_type);
+        let neighbors_url = format!(
+            "/graph/neighbors/{encoded_workspace_folder_path}/{encoded_project_path}/{encoded_node_type}/{node_id}"
+        );
+
+        let neighbors_response = server.get(&neighbors_url).await;
+        neighbors_response.assert_status(StatusCode::OK);
+        let neighbors_body = neighbors_response.json::<GraphNeighborsSuccessResponse>();
+
+        assert!(
+            neighbors_body
+                .nodes
+                .iter()
+                .any(|node| matches!(node, TypedGraphNode::DefinitionNode { .. })),
+            "Custom node should have definition neighbors"
+        );
+
+        assert!(
+            neighbors_body
+                .relationships
+                .iter()
+                .any(|rel| rel.relationship_name == "ENDPOINT_DEFINED_BY"),
+            "Expected ENDPOINT_DEFINED_BY relationship from custom node"
+        );
     }
 
     #[tokio::test]

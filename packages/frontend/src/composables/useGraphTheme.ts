@@ -7,6 +7,7 @@ export interface GraphTheme {
     FileNode: string;
     DefinitionNode: string;
     ImportedSymbolNode: string;
+    CustomNode: string;
     default: string;
   };
   edge: string;
@@ -29,6 +30,7 @@ export const useGraphTheme = () => {
         FileNode: '#34d399', // Brighter emerald for files
         DefinitionNode: '#a78bfa', // Brighter violet for definitions
         ImportedSymbolNode: '#3b82f6', // Brighter blue for imported symbols
+        CustomNode: '#f87171', // Bright red for custom nodes
         default: '#9ca3af',
       },
       edge: '#6b7280', // Much brighter gray for visibility
@@ -44,6 +46,7 @@ export const useGraphTheme = () => {
         FileNode: '#10b981', // Standard emerald
         DefinitionNode: '#8b5cf6', // Standard violet
         ImportedSymbolNode: '#3b82f6', // Standard blue
+        CustomNode: '#ef4444', // Standard red for custom nodes
         default: '#6b7280',
       },
       edge: '#9ca3af', // Better visibility in light mode
@@ -74,6 +77,8 @@ export const useGraphTheme = () => {
         return 4;
       case 'ImportedSymbolNode':
         return 3;
+      case 'CustomNode':
+        return 7;
       default:
         return 5;
     }

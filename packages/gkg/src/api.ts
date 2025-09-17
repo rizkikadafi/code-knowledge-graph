@@ -4,7 +4,9 @@ import type { TSWorkspaceFolderInfo } from "./workspace_folder";
 
 export type ApiContract = { info: InfoEndpointDef, workspace_index: WorkspaceIndexEndpointDef, workspace_list: WorkspaceListEndpointDef, workspace_delete: WorkspaceDeleteEndpointDef, index: WorkspaceIndexEndpointDef, events: EventsEndpointDef, graph_initial: GraphInitialEndpointDef, graph_neighbors: GraphNeighborsEndpointDef, graph_search: GraphSearchEndpointDef, graph_stats: GraphStatsEndpointDef, };
 
-export type DefinitionNodeProperties = { path: string, fqn: string, definition_type: string, start_line: number, primary_start_byte: bigint, primary_end_byte: bigint, total_locations: number, };
+export type CustomNodeProperties = { custom_node_type: string, name: string, properties: Record<string, any>, };
+
+export type DefinitionNodeProperties = { path: string, fqn: string, definition_type: string, start_line: number, end_line: number, primary_start_byte: bigint, primary_end_byte: bigint, total_locations: number, };
 
 export type DirectoryNodeProperties = { path: string, absolute_path: string, repository_name: string, };
 
@@ -62,7 +64,7 @@ export type GraphStatsSuccessResponse = { total_nodes: number, total_relationshi
 
 export type HttpMethod = "GET" | "POST" | "DELETE";
 
-export type ImportedSymbolNodeProperties = { path: string, start_line: number, primary_start_byte: bigint, primary_end_byte: bigint, import_type: string, import_path: string, import_alias: string, };
+export type ImportedSymbolNodeProperties = { path: string, start_line: number, end_line: number, primary_start_byte: bigint, primary_end_byte: bigint, import_type: string, import_path: string, import_alias: string, };
 
 export type InfoEndpointDef = { method: HttpMethod, path: "/api/info", path_request: EmptyRequest, body_request: EmptyRequest, query_request: EmptyRequest, responses: InfoResponses, };
 
@@ -92,7 +94,7 @@ export type ServerInfoResponse = { port: number, version: string, };
 
 export type StatusResponse = { status: string, };
 
-export type TypedGraphNode = { "node_type": "DirectoryNode", id: string, node_id: string, label: string, properties: DirectoryNodeProperties, } | { "node_type": "FileNode", id: string, node_id: string, label: string, properties: FileNodeProperties, } | { "node_type": "DefinitionNode", id: string, node_id: string, label: string, properties: DefinitionNodeProperties, } | { "node_type": "ImportedSymbolNode", id: string, node_id: string, label: string, properties: ImportedSymbolNodeProperties, };
+export type TypedGraphNode = { "node_type": "DirectoryNode", id: string, node_id: string, label: string, properties: DirectoryNodeProperties, } | { "node_type": "FileNode", id: string, node_id: string, label: string, properties: FileNodeProperties, } | { "node_type": "DefinitionNode", id: string, node_id: string, label: string, properties: DefinitionNodeProperties, } | { "node_type": "ImportedSymbolNode", id: string, node_id: string, label: string, properties: ImportedSymbolNodeProperties, } | { "node_type": "CustomNode", id: string, node_id: string, label: string, properties: CustomNodeProperties, };
 
 export type WorkspaceDeleteBodyRequest = { workspace_folder_path: string, };
 

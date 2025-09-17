@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
-import { Search, X, Folder, File, Code, Loader2, Import } from 'lucide-vue-next';
+import { Search, X, Folder, File, Code, Loader2, Import, Network } from 'lucide-vue-next';
 import type { TypedGraphNode } from '@gitlab-org/gkg';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -21,6 +21,23 @@ const emit = defineEmits<{
   (e: 'close'): void;
   (e: 'nodeSelected', node: TypedGraphNode): void;
 }>();
+
+type CustomGraphNode = Extract<TypedGraphNode, { node_type: 'CustomNode' }>;
+
+const isCustomNode = (node: TypedGraphNode): node is CustomGraphNode =>
+  node.node_type === 'CustomNode';
+
+const formatLineRange = (start: number, end: number) => {
+  if (!Number.isFinite(start) || !Number.isFinite(end)) {
+    return '';
+  }
+
+  if (end <= start) {
+    return `Line ${start}`;
+  }
+
+  return `Lines ${start}–${end}`;
+};
 
 const searchTerm = ref('');
 const debouncedSearchTerm = ref('');
@@ -73,6 +90,8 @@ const getNodeIcon = (nodeType: string) => {
       return Code;
     case 'ImportedSymbolNode':
       return Import;
+    case 'CustomNode':
+      return Network;
     default:
       return File;
   }
@@ -88,6 +107,8 @@ const getNodeColor = (nodeType: string) => {
       return 'text-violet-500';
     case 'ImportedSymbolNode':
       return 'text-blue-500';
+    case 'CustomNode':
+      return 'text-rose-500';
     default:
       return 'text-muted-foreground';
   }
@@ -103,6 +124,8 @@ const getBadgeVariant = (nodeType: string) => {
       return 'outline';
     case 'ImportedSymbolNode':
       return 'outline';
+    case 'CustomNode':
+      return 'secondary';
     default:
       return 'outline';
   }
@@ -279,7 +302,9 @@ const highlightSearchTerm = (text: string, term: string) => {
                           {{ node.properties.definition_type }}
                         </Badge>
                         <span class="text-xs text-muted-foreground">
-                          Line {{ node.properties.start_line }}
+                          {{
+                            formatLineRange(node.properties.start_line, node.properties.end_line)
+                          }}
                         </span>
                       </div>
                     </div>
@@ -299,9 +324,39 @@ const highlightSearchTerm = (text: string, term: string) => {
                           {{ node.properties.import_type }}
                         </Badge>
                         <span class="text-xs text-muted-foreground">
-                          Line {{ node.properties.start_line }}
+                          {{
+                            formatLineRange(node.properties.start_line, node.properties.end_line)
+                          }}
                         </span>
                       </div>
+                    </div>
+
+                    <!-- Custom Node -->
+                    <div v-else-if="isCustomNode(node)" class="space-y-1">
+                      <div class="flex items-center gap-2">
+                        <Badge variant="outline" class="text-xs">
+                          {{ node.properties.properties?.method ?? node.properties.name }}
+                        </Badge>
+                      </div>
+                      <p
+                        v-if="node.properties.properties?.route_path"
+                        class="text-xs text-muted-foreground truncate font-mono"
+                        v-html="
+                          highlightSearchTerm(
+                            node.properties.properties.route_path,
+                            debouncedSearchTerm,
+                          )
+                        "
+                      />
+                      <p
+                        class="text-xs text-muted-foreground truncate"
+                        v-html="
+                          highlightSearchTerm(
+                            node.properties.properties?.file_path ?? '',
+                            debouncedSearchTerm,
+                          )
+                        "
+                      />
                     </div>
                   </div>
                 </div>
