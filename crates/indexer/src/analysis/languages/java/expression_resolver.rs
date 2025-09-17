@@ -415,7 +415,7 @@ impl ExpressionResolver {
             }
         }
 
-        self.resolve_type(file.file_path.as_str(), Some(&class.fqn), member)
+        None
     }
 
     pub fn resolve_identifier_expression(
