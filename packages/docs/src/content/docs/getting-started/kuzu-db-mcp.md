@@ -9,7 +9,7 @@ Under some circumstances you may wish to directly access the data stored in the 
 
 ## Workspace files
 
-For workspace that have been indexed, their configuration is stored in `~/.gkg/gkg_manifest.json`. This file contains each indexed workspace and the `data_directory_name`.
+For workspaces that have been indexed, their configuration is stored in `~/.gkg/gkg_manifest.json`. This file contains each indexed workspace and the `data_directory_name`.
 
 An example would be:
 
