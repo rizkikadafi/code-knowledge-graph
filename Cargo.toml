@@ -6,6 +6,7 @@ members = [
   "crates/xtask",
   "crates/workspace-manager",
   "crates/http-server-desktop",
+  "crates/http-server-deployed",
   "crates/mcp",
   "crates/logging",
   "crates/database",
@@ -15,7 +16,7 @@ members = [
 resolver = "2"
 
 [workspace.package]
-version = "0.12.0"
+version = "0.14.0"
 license = "MIT"
 authors = ["GitLab Inc."]
 description = "A framework to create a structured, queryable graph database from code repositories to power AI features and enhance developer productivity."
@@ -87,6 +88,7 @@ smallvec = "1.15.1"
 tokio-rayon = "2.1.0"
 quick-xml = "0.38.3"
 regex = "1.11.1"
+async-trait = "0.1.83"
 
 # Test dependencies
 axum-test = "17.3.0"

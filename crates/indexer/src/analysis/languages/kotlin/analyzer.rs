@@ -136,19 +136,17 @@ impl KotlinAnalyzer {
 
     pub fn process_references(
         &self,
-        file_references: &Option<References>,
+        file_references: &References,
         relative_file_path: &str,
         definition_relationships: &mut Vec<DefinitionRelationship>,
         definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
     ) {
-        if let Some(references) = file_references {
-            self.expression_resolver.resolve_expressions(
-                relative_file_path,
-                references,
-                definition_relationships,
-                definition_imported_symbol_relationships,
-            );
-        }
+        self.expression_resolver.resolve_expressions(
+            relative_file_path,
+            file_references,
+            definition_relationships,
+            definition_imported_symbol_relationships,
+        );
     }
 
     pub fn add_definition_relationships(

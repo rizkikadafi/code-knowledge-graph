@@ -201,13 +201,14 @@ impl KotlinExpressionResolver {
                         self.resolve_class_name(&generic, file_path)
                         && let Some(class_definition) =
                             self.definition_nodes.get(&resolved_class.fqn)
-                            && let Some(resolved_function) = self.resolve_function_type_in_class(
-                                &class_definition.fqn,
-                                member,
-                                resolutions,
-                            ) {
-                                return Some(resolved_function);
-                            }
+                        && let Some(resolved_function) = self.resolve_function_type_in_class(
+                            &class_definition.fqn,
+                            member,
+                            resolutions,
+                        )
+                    {
+                        return Some(resolved_function);
+                    }
                 }
 
                 // Naively resolve the function type from the function registry.
@@ -217,25 +218,23 @@ impl KotlinExpressionResolver {
                         if let Some(definition_node) = self.definition_nodes.get(&path)
                             && let Some(definition_file) =
                                 self.files.get(&definition_node.file_path())
-                            {
-                                for function_node in function_registry {
-                                    if definition_file.functions.contains_key(&function_node.fqn) {
-                                        resolutions.definition_resolutions.push(
-                                            DefinitionResolution {
-                                                name: function_node.name.clone(),
-                                                fqn: function_node.fqn.clone(),
-                                            },
-                                        );
+                        {
+                            for function_node in function_registry {
+                                if definition_file.functions.contains_key(&function_node.fqn) {
+                                    resolutions
+                                        .definition_resolutions
+                                        .push(DefinitionResolution {
+                                            name: function_node.name.clone(),
+                                            fqn: function_node.fqn.clone(),
+                                        });
 
-                                        return Some(ResolvedType::Definition(
-                                            DefinitionResolution {
-                                                name: function_node.name.clone(),
-                                                fqn: function_node.fqn.clone(),
-                                            },
-                                        ));
-                                    }
+                                    return Some(ResolvedType::Definition(DefinitionResolution {
+                                        name: function_node.name.clone(),
+                                        fqn: function_node.fqn.clone(),
+                                    }));
                                 }
                             }
+                        }
                     }
                 }
 
