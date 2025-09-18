@@ -239,14 +239,14 @@ def plot_cross_run_results(cross_run_metadata: dict[str, CrossRunMetadata]):
     # Open in browser (this replaces fig.show())
     webbrowser.open(f'file://{os.path.abspath(temp_path)}')
     
-    # Export high-resolution PNG
-    try:
-        output_path = "swebench_chart_4k.png"
-        fig.write_image(output_path, width=3840, height=2160, scale=1)
-        print(f"High-resolution chart saved to: {output_path}")
-    except Exception as e:
-        print(f"Note: To save high-res images, install kaleido: pip install kaleido")
-        print(f"Error: {e}")
+    # # Export high-resolution PNG
+    # try:
+    #     output_path = "swebench_chart_4k.png"
+    #     fig.write_image(output_path, width=3840, height=2160, scale=1)
+    #     print(f"High-resolution chart saved to: {output_path}")
+    # except Exception as e:
+    #     print(f"Note: To save high-res images, install kaleido: pip install kaleido")
+    #     print(f"Error: {e}")
     
     print("Cross run chart opened with embedded GitLab fonts!")
     print(f"Chart shows {len(run_names)} runs with pass rates ranging from {min(pass_rates):.1f}% to {max(pass_rates):.1f}%")
