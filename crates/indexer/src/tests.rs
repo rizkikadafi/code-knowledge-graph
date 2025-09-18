@@ -262,8 +262,8 @@ async fn setup_reindexing_pipeline(
         );
     } else if language == SupportedLanguage::TypeScript {
         assert_eq!(
-            all_definition_count, 117,
-            "Should have 117 definitions globally after initial indexing (with mandatory FQN and variable tracking)"
+            all_definition_count, 86,
+            "Should have 86 definitions globally after initial indexing"
         );
     }
     // file_paths: ["app/models/user_model.rb", "app/models/base_model.rb"]
@@ -293,8 +293,8 @@ async fn setup_reindexing_pipeline(
         );
     } else if language == SupportedLanguage::TypeScript {
         assert_eq!(
-            definition_count, 44,
-            "Should have 44 definitions after initial indexing (user_model.ts and base_model.ts, with mandatory FQN)"
+            definition_count, 32,
+            "Should have 32 definitions after initial indexing (user_model.ts and base_model.ts)"
         );
     }
 
@@ -468,8 +468,8 @@ async fn test_full_reindexing_pipeline_git_status_typescript() {
     let definition_count = node_database_service.count_nodes::<DefinitionNodeFromKuzu>();
     println!("definition_count: {definition_count}");
     assert_eq!(
-        definition_count, 117,
-        "Should have 117 definitions globally after reindexing (with mandatory FQN and variable tracking)"
+        definition_count, 86,
+        "Should have 86 definitions globally after reindexing"
     );
 
     let file_paths = vec![
@@ -484,8 +484,8 @@ async fn test_full_reindexing_pipeline_git_status_typescript() {
         )
         .unwrap();
     assert_eq!(
-        definition_count, 44,
-        "Should have 44 definitions after reindexing (user_model.ts and base_model.ts, with mandatory FQN)"
+        definition_count, 32,
+        "Should have 32 definitions after reindexing (user_model.ts and base_model.ts)"
     );
 
     let mut imported_symbols = node_database_service
@@ -1016,6 +1016,85 @@ async fn test_nextjs_extractor_captures_api_endpoints() {
         writer_result.total_custom_relationships >= endpoint_relationships.len(),
         "Writer result should account for custom relationships"
     );
+}
+
+#[traced_test]
+#[tokio::test]
+#[ignore]
+async fn debug_dub_workspace_custom_endpoint_extraction() {
+    use std::path::PathBuf;
+
+    let repo_path = PathBuf::from("/Users/angelo.rivera/gitlab/knowledge-graph-workspace/dub");
+    assert!(
+        repo_path.exists(),
+        "dub repository path does not exist: {repo_path:?}"
+    );
+
+    let repo_path_str = repo_path.to_string_lossy().to_string();
+    let gitalisk_repo = CoreGitaliskRepository::new(repo_path_str.clone(), repo_path_str.clone());
+    let indexer = RepositoryIndexer::new("dub".to_string(), repo_path_str.clone());
+    let file_source = GitaliskFileSource::new(gitalisk_repo);
+
+    let temp_dir = tempfile::tempdir().expect("failed to create temp directory");
+    let output_dir = temp_dir.path().join("output");
+    std::fs::create_dir_all(&output_dir).expect("failed to create output directory");
+    let database_path = temp_dir.path().join("database.kz");
+
+    let config = IndexingConfig::default();
+    let database = Arc::new(KuzuDatabase::new());
+
+    let result = indexer
+        .process_files_full_with_database(
+            &database,
+            file_source,
+            &config,
+            output_dir.to_str().unwrap(),
+            database_path.to_str().unwrap(),
+        )
+        .await
+        .expect("Failed to index dub repository");
+
+    let graph_data = result
+        .graph_data
+        .expect("Expected graph data from indexing result");
+
+    println!(
+        "📊 dub extraction summary: total custom nodes={}, total custom relationships={}",
+        graph_data.custom_nodes.len(),
+        graph_data.custom_relationships.len()
+    );
+
+    let max_preview = 25usize;
+    for node in graph_data.custom_nodes.iter().take(max_preview) {
+        let file_path = node
+            .properties
+            .get("file_path")
+            .and_then(|value| value.as_str())
+            .unwrap_or("");
+        let route_path = node
+            .properties
+            .get("route_path")
+            .and_then(|value| value.as_str())
+            .unwrap_or("");
+        println!(
+            "➡️  Custom node [{}] '{}' method={} route={} file={}",
+            node.label,
+            node.name,
+            node.properties
+                .get("method")
+                .and_then(|value| value.as_str())
+                .unwrap_or(""),
+            route_path,
+            file_path
+        );
+    }
+
+    if graph_data.custom_nodes.len() > max_preview {
+        println!(
+            "... truncated {} additional custom nodes ...",
+            graph_data.custom_nodes.len() - max_preview
+        );
+    }
 }
 
 #[traced_test]

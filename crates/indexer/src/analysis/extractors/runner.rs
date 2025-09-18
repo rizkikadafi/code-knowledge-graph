@@ -297,7 +297,10 @@ impl ExtractorRunner {
                     continue;
                 }
             }
-            let node_key = format!("{}::{}", rule.create.label, snapshot.fqn);
+            let node_key = format!(
+                "{}::{}::{}",
+                rule.create.label, snapshot.location.file_path, snapshot.fqn
+            );
             if !existing_keys.insert(node_key.clone()) {
                 continue;
             }

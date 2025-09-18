@@ -11,6 +11,7 @@ use crate::tools::get_references::GET_REFERENCES_TOOL_NAME;
 use crate::tools::get_references::tool::GetReferencesTool;
 use crate::tools::import_usage::{IMPORT_USAGE_TOOL_NAME, ImportUsageTool};
 use crate::tools::index_project::IndexProjectTool;
+use crate::tools::list_api_endpoints::{LIST_API_ENDPOINTS_TOOL_NAME, ListApiEndpointsTool};
 use crate::tools::list_projects::{LIST_PROJECTS_TOOL_NAME, ListProjectsTool};
 use crate::tools::read_definitions::READ_DEFINITIONS_TOOL_NAME;
 use crate::tools::read_definitions::tool::ReadDefinitionsTool;
@@ -49,6 +50,16 @@ impl AvailableToolsService {
             tools.insert(
                 SEARCH_CODEBASE_DEFINITIONS_TOOL_NAME.to_string(),
                 Box::new(SearchCodebaseDefinitionsTool::new(
+                    query_service.clone(),
+                    workspace_manager.clone(),
+                )),
+            );
+        }
+
+        if configuration.is_tool_enabled(LIST_API_ENDPOINTS_TOOL_NAME) {
+            tools.insert(
+                LIST_API_ENDPOINTS_TOOL_NAME.to_string(),
+                Box::new(ListApiEndpointsTool::new(
                     query_service.clone(),
                     workspace_manager.clone(),
                 )),

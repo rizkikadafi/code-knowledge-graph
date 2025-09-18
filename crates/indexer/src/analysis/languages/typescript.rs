@@ -41,7 +41,12 @@ impl TypeScriptAnalyzer {
         file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
     ) {
         if let Some(defs) = file_result.definitions.iter_typescript() {
+            let mut definition_summaries = Vec::new();
+
             for definition in defs {
+                definition_summaries
+                    .push((definition.name.clone(), definition.definition_type.clone()));
+
                 if definition.definition_type == TypeScriptDefinitionType::Namespace {
                     continue;
                 }
@@ -72,6 +77,15 @@ impl TypeScriptAnalyzer {
                         (definition_node.clone(), FqnType::TypeScript(fqn.clone())),
                     );
                 }
+            }
+
+            if relative_file_path.contains("route.ts") {
+                println!(
+                    "[TypeScriptAnalyzer] {} definitions in {} -> {:?}",
+                    definition_summaries.len(),
+                    relative_file_path,
+                    definition_summaries
+                );
             }
         }
     }

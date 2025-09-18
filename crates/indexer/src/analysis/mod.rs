@@ -230,6 +230,11 @@ impl AnalysisService {
         };
 
         self.extractor_runner.run(&mut graph_data);
+        log::info!(
+            "Extractor generated {} custom nodes and {} custom relationships",
+            graph_data.custom_nodes.len(),
+            graph_data.custom_relationships.len()
+        );
 
         Ok(graph_data)
     }
