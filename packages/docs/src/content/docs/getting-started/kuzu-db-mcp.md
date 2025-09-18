@@ -9,9 +9,10 @@ Under some circumstances you may wish to directly access the data stored in the 
 
 ## Workspace files
 
-For applications that have been indexed, their configuration is stored in `~/.gkg/gkg_manifest.json`. This file contains each indexed application and the `data_directory_name`. 
+For applications that have been indexed, their configuration is stored in `~/.gkg/gkg_manifest.json`. This file contains each indexed application and the `data_directory_name`.
 
 An example would be:
+
 ```json
 {
   "workspace_folders": {
@@ -37,7 +38,7 @@ The database file for each project is stored inside of their unique `data_direct
 
 ## KuzuDB explorer
 
-Kuzu provides the [Kuzu Explorer](https://github.com/kuzudb/explorer) docker container that allows you to query and visualize the database files. 
+Kuzu provides the [Kuzu Explorer](https://github.com/kuzudb/explorer) docker container that allows you to query and visualize the database files.
 
 Assuming docker has been installed, you can run:
 
@@ -49,7 +50,6 @@ You can now explore the database with your own queries:
 
 ![Kuzu Explorer](../../../assets/kuzudb-explorer.png)
 
-
 ## KuzuDB MCP with Claude and Claude Code
 
 You may wish to connect an LLM directly to the database using Kuzu's official [MCP server](https://github.com/kuzudb/kuzu-mcp-server).
@@ -60,28 +60,27 @@ On macOS the Claude Desktop configuration file is stored in ~/Library/Applicatio
 
 To connect, use the kuzudb/mcp-server docker image and add this to the mcpServers object:
 {
-  "mcpServers": {
-      "kuzu": {
-          "command": "docker",
-          "args": [
-              "run",
-              "-v",
-              "{Path to the directory containing Kuzu database file}:/database",
-              "-e",
-              "KUZU_DB_FILE={Kuzu database file name}",
-              "--rm",
-              "-i",
-              "kuzudb/mcp-server"
-          ]
-      }
-  }
+"mcpServers": {
+"kuzu": {
+"command": "docker",
+"args": [
+"run",
+"-v",
+"{Path to the directory containing Kuzu database file}:/database",
+"-e",
+"KUZU_DB_FILE={Kuzu database file name}",
+"--rm",
+"-i",
+"kuzudb/mcp-server"
+]
+}
+}
 }
 
 Change the {Path to the directory containing Kuzu database file} to the actual path
- and then restart Claude Desktop.
+and then restart Claude Desktop.
 
-
-### Claude Code 
+### Claude Code
 
 To configure claude code, use the mcp add command:
 
@@ -90,8 +89,7 @@ claude mcp add kuzudb --scope user -- docker run -v {Path to the directory conta
 ```
 
 Change the {Path to the directory containing Kuzu database file} to the actual path
- and then start `claude`.
-
+and then start `claude`.
 
 ## Troubleshooting
 
