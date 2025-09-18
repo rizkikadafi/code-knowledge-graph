@@ -60,7 +60,7 @@ On macOS the Claude Desktop configuration file is stored in ~/Library/Applicatio
 
 To connect, use the kuzudb/mcp-server docker image and add this to the mcpServers object:
 
-```
+```json
 {
   "mcpServers": {
     "kuzu": {
