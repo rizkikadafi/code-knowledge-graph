@@ -112,14 +112,14 @@ def plot_cross_run_results(cross_run_metadata: dict[str, CrossRunMetadata]):
         if name == "GKG":
             # Solid color for GKG
             marker_style = dict(
-                color='#FFB366',  # Pastel orange
+                color='#FCA326',  # Pastel orange
                 line=dict(width=0)
             )
         else:
             # Hollow with border for Baseline Tools and GKG + Baseline Tools
             marker_style = dict(
-                color='#FFB366',
-                line=dict(color='#FFB366', width=2)  # Pastel orange border
+                color='#FCA326',
+                line=dict(color='#FCA326', width=2)  # Pastel orange border
             )
         
         fig.add_trace(go.Bar(
@@ -136,14 +136,14 @@ def plot_cross_run_results(cross_run_metadata: dict[str, CrossRunMetadata]):
         if name == "GKG":
             # Solid orange for GKG top layer
             marker_style = dict(
-                color='#FF8533',  # Solid orange
+                color='#FC6D26',  # Solid orange
                 line=dict(width=0)
             )
         else:
             # Hollow with border for Baseline Tools and GKG + Baseline Tools
             marker_style = dict(
-                color='#FF8533',
-                line=dict(color='#FF8533', width=2)  # Solid orange border
+                color='#FC6D26',
+                line=dict(color='#FC6D26', width=2)  # Solid orange border
             )
         
         fig.add_trace(go.Bar(
@@ -162,7 +162,7 @@ def plot_cross_run_results(cross_run_metadata: dict[str, CrossRunMetadata]):
             y=total_rate + 2.5,
             text=f'{total_rate:.1f}%',
             showarrow=False,
-            font=dict(color='white', size=20, family='GitLab Sans, Arial, sans-serif', weight='bold')
+            font=dict(color='white', size=84, family='GitLab Sans, Arial, sans-serif', weight='bold')
         )
     
     # Add duration labels on top of pastel bars (bottom layer)
@@ -172,50 +172,51 @@ def plot_cross_run_results(cross_run_metadata: dict[str, CrossRunMetadata]):
             y=pastel_rate + 1.5,
             text=f'{duration:.1f} min',
             showarrow=False,
-            font=dict(color='#2E2E2E', size=15, family='GitLab Sans, Arial, sans-serif', weight=600)
+            font=dict(color='#171321', size=63, family='GitLab Sans, Arial, sans-serif', weight=600)
         )
 
     # Update layout with improved styling
     fig.update_layout(
         title={
-            'text': 'SWE-Bench-Lite<br><span style="font-size: 16px; font-weight: 400;">Dev Split, No Shell Access, No LSP Context, No Embeddings</span>',
-            'font': {'size': 24, 'family': 'GitLab Sans, Arial, sans-serif', 'color': 'white', 'weight': 600},
-            'x': 0.165,
-            'y': 0.82
+            'text': 'SWE-Bench-Lite<br><span style="font-size: 67px; font-weight: 400;">Dev Split, No Shell Access, No LSP Context, No Embeddings</span>',
+            'font': {'size': 101, 'family': 'GitLab Sans, Arial, sans-serif', 'color': 'white', 'weight': 600},
+            'x': 0.155,
+            'y': 0.9
         },
         barmode='stack',
-        barcornerradius=25,
+        barcornerradius=105,
         legend=dict(
             orientation="h",
             yanchor="top",
-            y=0.90,
+            y=1.1,
             xanchor="left",
             x=0,
             xref="paper",
-            font=dict(size=12, family='GitLab Sans, Arial, sans-serif', color='white'),
+            font=dict(size=50, family='GitLab Sans, Arial, sans-serif', color='white'),
             bgcolor='rgba(255,255,255,0)',
             borderwidth=0,
-            itemsizing='constant'
+            itemwidth=150,
+            # itemsizing='constant'
         ),
         yaxis=dict(
             title='Accuracy (%), pass@1',
-            title_font=dict(size=18, family='GitLab Sans, Arial, sans-serif', color='white', weight=500),
-            title_standoff=30,
+            title_font=dict(size=76, family='GitLab Sans, Arial, sans-serif', color='white', weight=500),
+            title_standoff=75,
             showticklabels=False,
             showgrid=False,
             zeroline=False,
-            range=[0, max(pass_rates) * 1.5],  # Add more padding at the top
+            range=[0, max(pass_rates) * 1.1],  # Add more vertical padding between bars and title
         ),
         xaxis=dict(
-            tickfont=dict(size=16, family='GitLab Sans, Arial, sans-serif', color='white'),
+            tickfont=dict(size=67, family='GitLab Sans, Arial, sans-serif', color='white'),
             showgrid=False,
         ),
-        font=dict(size=12, family='GitLab Sans, Arial, sans-serif'),
-        plot_bgcolor='#2E2E2E',
-        paper_bgcolor='#2E2E2E',
-        width=800,
-        height=600,
-        margin=dict(l=120, r=40, t=120, b=120)  # Extra left margin to match reference style
+        font=dict(size=50, family='GitLab Sans, Arial, sans-serif'),
+        plot_bgcolor='#171321',
+        paper_bgcolor='#171321',
+        width=3840,
+        height=2160,
+        margin=dict(l=504, r=168, t=504, b=504)  # Extra left margin to match reference style
     )
 
     # Generate GitLab fonts CSS
@@ -237,6 +238,15 @@ def plot_cross_run_results(cross_run_metadata: dict[str, CrossRunMetadata]):
     
     # Open in browser (this replaces fig.show())
     webbrowser.open(f'file://{os.path.abspath(temp_path)}')
+    
+    # Export high-resolution PNG
+    try:
+        output_path = "swebench_chart_4k.png"
+        fig.write_image(output_path, width=3840, height=2160, scale=1)
+        print(f"High-resolution chart saved to: {output_path}")
+    except Exception as e:
+        print(f"Note: To save high-res images, install kaleido: pip install kaleido")
+        print(f"Error: {e}")
     
     print("Cross run chart opened with embedded GitLab fonts!")
     print(f"Chart shows {len(run_names)} runs with pass rates ranging from {min(pass_rates):.1f}% to {max(pass_rates):.1f}%")
