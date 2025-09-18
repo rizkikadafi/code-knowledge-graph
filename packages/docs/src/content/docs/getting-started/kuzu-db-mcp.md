@@ -9,19 +9,19 @@ Under some circumstances you may wish to directly access the data stored in the 
 
 ## Workspace files
 
-For applications that have been indexed, their configuration is stored in `~/.gkg/gkg_manifest.json`. This file contains each indexed application and the `data_directory_name`.
+For workspace that have been indexed, their configuration is stored in `~/.gkg/gkg_manifest.json`. This file contains each indexed workspace and the `data_directory_name`.
 
 An example would be:
 
 ```json
 {
   "workspace_folders": {
-    "/Users/user/work/gitlab": {
+    "user/work/gitlab": {
       "data_directory_name": "3f86676f935f1266",
       "last_indexed_at": "2025-09-17T23:47:37.040320Z",
       "status": "indexed",
       "projects": {
-        "/Users/user/work/gitlab": {
+        "user/work/gitlab": {
           "project_hash": "3f86676f935f1266",
           "last_indexed_at": "2025-09-17T23:47:37.040320Z",
           "status": "indexed",
