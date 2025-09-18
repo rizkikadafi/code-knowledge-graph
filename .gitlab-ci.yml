@@ -334,15 +334,12 @@ gkg-benchmark-analyze:
   extends: .rust-job-template
 
 start-release:
-  ## readd this when MR is tested
-  # when: manual
+  when: manual
   allow_failure: false
   image: node:22.17.0
   stage: prepare-release
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-    ## remove this when MR is tested
-    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   script:
     - npm ci
     - npm run semantic-release -- --dry-run
@@ -355,8 +352,6 @@ cargo-update:
   stage: build-release
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-    ## remove this when MR is tested
-    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   needs:
     - start-release
   extends: .rust-job-template
@@ -378,8 +373,6 @@ cargo-update:
   stage: build-release
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-    ## remove this when MR is tested
-    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   needs:
     - frontend-build
     - cargo-update
@@ -405,8 +398,6 @@ cargo-update:
   stage: build-release
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-    ## remove this when MR is tested
-    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   needs:
     - frontend-build
     - cargo-update
@@ -455,8 +446,6 @@ build:windows-x86_64:
   stage: build-release
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-    ## remove this when MR is tested
-    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   needs:
     - frontend-build
     - cargo-update
@@ -479,8 +468,6 @@ build:code-sign:
   stage: build-release
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-    ## remove this when MR is tested
-    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   needs:
     - build:windows-x86_64
     - build:darwin-aarch64
@@ -488,7 +475,8 @@ build:code-sign:
   script:
     - |
       if [[ "$CI_SERVER_HOST" == "gitlab.com" &&
-            "$CI_PROJECT_PATH" == "gitlab-org/rust/knowledge-graph" ]]; then
+            "$CI_PROJECT_PATH" == "gitlab-org/rust/knowledge-graph" &&
+            "$CI_COMMIT_BRANCH" == "$CI_DEFAULT_BRANCH" ]]; then
         echo "Signing binaries..."
         ./scripts/sign-and-repackage.sh ./gkg-windows-x86_64.tar.gz windows
         ./scripts/sign-and-repackage.sh ./gkg-darwin-aarch64.tar.gz macos
