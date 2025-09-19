@@ -1,6 +1,6 @@
 {
   "name": "@gitlab-org/knowledge-graph",
-  "version": "0.13.0",
+  "version": "0.15.0",
   "description": "A framework to create a structured, queryable graph database from code repositories to power AI features and enhance developer productivity.",
   "workspaces": [
     "packages/*"
@@ -11,7 +11,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@gitlab.com/gitlab-org/rust/knowledge-graph.git"
+    "url": "https://gitlab.com/gitlab-org/rust/knowledge-graph.git"
   },
   "keywords": [
     "gitlab",

@@ -1312,7 +1312,7 @@ dependencies = [
 
 [[package]]
 name = "database"
-version = "0.13.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "arrow",
@@ -1486,7 +1486,7 @@ dependencies = [
 
 [[package]]
 name = "event-bus"
-version = "0.13.0"
+version = "0.15.0"
 dependencies = [
  "chrono",
  "serde",
@@ -2003,7 +2003,7 @@ dependencies = [
 
 [[package]]
 name = "gkg"
-version = "0.13.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -2201,7 +2201,7 @@ dependencies = [
 
 [[package]]
 name = "http-server-deployed"
-version = "0.1.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -2223,7 +2223,7 @@ dependencies = [
 
 [[package]]
 name = "http-server-desktop"
-version = "0.13.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2533,7 +2533,7 @@ dependencies = [
 
 [[package]]
 name = "indexer"
-version = "0.13.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "arrow",
@@ -2571,7 +2571,7 @@ dependencies = [
 
 [[package]]
 name = "indexer-c-bindings"
-version = "0.13.0"
+version = "0.15.0"
 dependencies = [
  "indexer",
  "tokio",
@@ -2976,7 +2976,7 @@ checksum = "13dc2df351e3202783a1fe0d44375f7295ffb4049267b0f3018346dc122a1d94"
 
 [[package]]
 name = "logging"
-version = "0.13.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "file-rotate",
@@ -3012,9 +3012,10 @@ checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
 
 [[package]]
 name = "mcp"
-version = "0.13.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
+ "async-trait",
  "axum",
  "database",
  "event-bus",
@@ -3505,8 +3506,8 @@ dependencies = [
 
 [[package]]
 name = "parser-core"
-version = "0.18.0"
-source = "git+https://gitlab.com/gitlab-org/rust/gitlab-code-parser.git?tag=v0.18.0#7eee26c3f596b300eb8787f8e497e3db25151f5d"
+version = "0.18.1"
+source = "git+https://gitlab.com/gitlab-org/rust/gitlab-code-parser.git?tag=v0.18.1#44b9569ca7a98f0228f2a5cb7c5e236f34a96e17"
 dependencies = [
  "ast-grep-config",
  "ast-grep-core",
@@ -5008,7 +5009,7 @@ dependencies = [
 
 [[package]]
 name = "testing"
-version = "0.13.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "reqwest",
@@ -6424,10 +6425,11 @@ dependencies = [
 
 [[package]]
 name = "workspace-manager"
-version = "0.13.0"
+version = "0.15.0"
 dependencies = [
  "chrono",
  "dirs",
+ "dunce",
  "gitalisk-core",
  "hex",
  "ignore",
@@ -6447,7 +6449,7 @@ checksum = "ea2f10b9bb0928dfb1b42b65e1f9e36f7f54dbdf08457afefb38afcdec4fa2bb"
 
 [[package]]
 name = "xtask"
-version = "0.13.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "clap",
