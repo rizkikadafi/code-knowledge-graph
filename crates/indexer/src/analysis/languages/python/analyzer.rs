@@ -354,7 +354,7 @@ impl PythonAnalyzer {
                         }
                     }
 
-                    // Resolve each possible initial target 
+                    // Resolve each possible initial target
                     for target in targets {
                         let mut curr_target = target;
                         let mut right_pointer = partial_resolution.index + 1;
