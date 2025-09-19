@@ -184,8 +184,7 @@ impl KotlinExpressionResolver {
                 None
             }
             KotlinExpression::MemberFunctionCall { target, member } => {
-                let target: Option<ResolvedType> =
-                    self.resolve_expression(file_path, target, resolutions);
+                let target = self.resolve_expression(file_path, target, resolutions);
 
                 if let Some(ResolvedType::Definition(target)) = target {
                     return self.resolve_function_type_in_class(&target.fqn, member, resolutions);
@@ -597,7 +596,7 @@ impl KotlinExpressionResolver {
                         resolutions,
                     ),
                 ScopeContext::Class => {
-                    self.resolve_function_type_in_class_hierarchy(scope, name, file, resolutions)
+                    self.resolve_function_type_in_class(&scope.fqn, name, resolutions)
                 }
                 _ => None,
             };
@@ -619,41 +618,6 @@ impl KotlinExpressionResolver {
         }
 
         self.resolve_type_from_imports(file_path, name, resolutions)
-    }
-
-    fn resolve_function_type_in_class_hierarchy(
-        &self,
-        scope: &KotlinScopeTree,
-        name: &str,
-        file: &KotlinFile,
-        resolutions: &mut Resolutions,
-    ) -> Option<ResolvedType> {
-        let class = file.classes.get(&scope.fqn)?;
-        if let Some(companion_name) = &class.companion {
-            let companion_fqn = format!("{}.{}", scope.fqn, companion_name);
-            if file.classes.contains_key(&companion_fqn) {
-                return self.resolve_function_type_in_class(&companion_fqn, name, resolutions);
-            }
-
-            if let Some(super_class) = &class.super_class {
-                return self.resolve_function_type_in_super_type(
-                    super_class,
-                    name,
-                    file,
-                    resolutions,
-                );
-            }
-
-            for interface in &class.super_interfaces {
-                if let Some(resolved) =
-                    self.resolve_function_type_in_super_type(interface, name, file, resolutions)
-                {
-                    return Some(resolved);
-                }
-            }
-        }
-
-        None
     }
 
     fn resolve_function_type_in_super_type(
@@ -698,6 +662,15 @@ impl KotlinExpressionResolver {
             }
 
             return None; // The function returns Unit.
+        }
+
+        if let Some(companion) = &class.companion {
+            let companion_fqn = format!("{}.{}", class_fqn, companion);
+            if let Some(resolved) =
+                self.resolve_function_type_in_class(&companion_fqn, name, resolutions)
+            {
+                return Some(resolved);
+            }
         }
 
         if let Some(super_class) = &class.super_class {

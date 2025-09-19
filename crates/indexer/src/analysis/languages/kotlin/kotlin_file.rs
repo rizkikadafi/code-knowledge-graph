@@ -114,9 +114,11 @@ impl KotlinFile {
 
     fn index_companion_object(&mut self, definition: &KotlinDefinitionInfo) {
         let mut parent_class_fqn = "".to_string();
-        for i in 0..definition.fqn.len() - 2 {
+        for i in 0..definition.fqn.len() - 1 {
+            if i != 0 {
+                parent_class_fqn.push('.');
+            }
             parent_class_fqn.push_str(&definition.fqn[i].node_name);
-            parent_class_fqn.push('.');
         }
 
         if let Some(parent_class) = self.classes.get_mut(&parent_class_fqn) {
