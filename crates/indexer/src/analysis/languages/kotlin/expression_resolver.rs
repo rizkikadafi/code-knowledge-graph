@@ -70,6 +70,8 @@ pub(crate) struct ImportResolution {
 
 #[derive(Default)]
 pub(crate) struct KotlinExpressionResolver {
+    /// Package name -> file path
+    package_files: FxHashMap<String, Vec<String>>,
     /// Relative file path -> file
     files: FxHashMap<String, KotlinFile>,
     /// FQN -> DefinitionNode
@@ -191,51 +193,15 @@ impl KotlinExpressionResolver {
                     resolutions.import_resolutions.push(import);
                 }
 
-                if member == "update" {
-                    log::error!("resolving update in generics: {:?}", expression.generics);
-                }
-
-                // Look if the generics contain a type that is a definition.
-                for generic in expression.generics.clone() {
-                    if let Some(ResolvedType::Definition(resolved_class)) =
-                        self.resolve_class_name(&generic, file_path)
-                        && let Some(class_definition) =
-                            self.definition_nodes.get(&resolved_class.fqn)
-                        && let Some(resolved_function) = self.resolve_function_type_in_class(
-                            &class_definition.fqn,
-                            member,
-                            resolutions,
-                        )
-                    {
-                        return Some(resolved_function);
-                    }
-                }
-
-                // Naively resolve the function type from the function registry.
-                if let Some(function_registry) = self.function_registry.get(member) {
-                    let file = self.files.get(file_path)?;
-                    for (_, path) in file.imported_symbols.clone() {
-                        if let Some(definition_node) = self.definition_nodes.get(&path)
-                            && let Some(definition_file) =
-                                self.files.get(&definition_node.file_path())
-                        {
-                            for function_node in function_registry {
-                                if definition_file.functions.contains_key(&function_node.fqn) {
-                                    resolutions
-                                        .definition_resolutions
-                                        .push(DefinitionResolution {
-                                            name: function_node.name.clone(),
-                                            fqn: function_node.fqn.clone(),
-                                        });
-
-                                    return Some(ResolvedType::Definition(DefinitionResolution {
-                                        name: function_node.name.clone(),
-                                        fqn: function_node.fqn.clone(),
-                                    }));
-                                }
-                            }
-                        }
-                    }
+                if let Some(ResolvedType::Definition(target)) = self
+                    .resolve_member_type_from_context(
+                        file_path,
+                        &expression.generics,
+                        member,
+                        resolutions,
+                    )
+                {
+                    return Some(ResolvedType::Definition(target));
                 }
 
                 None
@@ -397,6 +363,125 @@ impl KotlinExpressionResolver {
             }
             KotlinExpression::Literal => None,
         }
+    }
+
+    // If we can't resolve the member type, we can naively resolve it by looking at the generics and the function registry.
+    fn resolve_member_type_from_context(
+        &self,
+        file_path: &str,
+        generics: &Vec<String>,
+        function: &str,
+        resolutions: &mut Resolutions,
+    ) -> Option<ResolvedType> {
+        // First, look if any of the generics contain the function.
+        for generic in generics {
+            if let Some(resolved_type) = self.resolve_type_reference(generic, file_path)
+                && let ResolvedType::Definition(definition) = resolved_type {
+                    let potential_fqn = format!("{}.{}", definition.fqn, function);
+                    if let Some(definition) = self.definition_nodes.get(&potential_fqn) {
+                        resolutions
+                            .definition_resolutions
+                            .push(DefinitionResolution {
+                                name: definition.name.clone(),
+                                fqn: definition.fqn.clone(),
+                            });
+
+                        return Some(ResolvedType::Definition(DefinitionResolution {
+                            name: definition.name.clone(),
+                            fqn: definition.fqn.clone(),
+                        }));
+                    }
+                }
+        }
+
+        // Then, look if any of the functions in the function registry contain the function.
+        if let Some(function_registry) = self.function_registry.get(function) {
+            let file = self.files.get(file_path)?;
+            for function_node in function_registry {
+                // Check all the imported files and look if the function is in there.
+                for (_symbol, path) in file.imported_symbols.clone() {
+                    if let Some(file_path) = self.package_files.get(&path).unwrap_or(&vec![]).iter().next() {
+                        let file = self.files.get(file_path)?;
+                        if let Some(function) = file.functions.get(&function_node.fqn) {
+                            resolutions
+                                .definition_resolutions
+                                .push(DefinitionResolution {
+                                    name: function.name.clone(),
+                                    fqn: function.fqn.clone(),
+                                });
+
+                            if let Some(return_type) = &function.return_type {
+                                return self.resolve_type_reference(return_type, file_path);
+                            } else if let Some(init) = &function.init {
+                                return self.resolve_expression(
+                                    file_path,
+                                    init,
+                                    &mut Resolutions::default(),
+                                );
+                            }
+                        }
+
+                        return None;
+                    }
+                }
+
+                for path in file.wildcard_imports.clone() {
+                    for file_path in self.package_files.get(&path).unwrap_or(&vec![]) {
+                        let file = self.files.get(file_path)?;
+                        if let Some(function) = file.functions.get(&function_node.fqn) {
+                            resolutions
+                                .definition_resolutions
+                                .push(DefinitionResolution {
+                                    name: function.name.clone(),
+                                    fqn: function.fqn.clone(),
+                                });
+
+                            if let Some(return_type) = &function.return_type {
+                                return self.resolve_type_reference(return_type, file_path);
+                            } else if let Some(init) = &function.init {
+                                return self.resolve_expression(
+                                    file_path,
+                                    init,
+                                    &mut Resolutions::default(),
+                                );
+                            }
+
+                            return None;
+                        }
+                    }
+                }
+
+                // Check all the files in the same package.
+                for file_path in self
+                    .package_files
+                    .get(&file.package_name)
+                    .unwrap_or(&vec![])
+                {
+                    let file = self.files.get(file_path)?;
+                    if let Some(function) = file.functions.get(&function_node.fqn) {
+                        resolutions
+                            .definition_resolutions
+                            .push(DefinitionResolution {
+                                name: function.name.clone(),
+                                fqn: function.fqn.clone(),
+                            });
+
+                        if let Some(return_type) = &function.return_type {
+                            return self.resolve_type_reference(return_type, file_path);
+                        } else if let Some(init) = &function.init {
+                            return self.resolve_expression(
+                                file_path,
+                                init,
+                                &mut Resolutions::default(),
+                            );
+                        }
+
+                        return None;
+                    }
+                }
+            }
+        }
+        None
     }
 
     fn resolve_this_expression(
