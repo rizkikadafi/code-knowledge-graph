@@ -218,23 +218,6 @@ impl KotlinExpressionResolver {
                     resolutions.import_resolutions.push(import);
                 }
 
-                // Naively resolve the function type from the function registry.
-                if let Some(function_registry) = self.function_registry.get(member) {
-                    let file = self.files.get(file_path)?;
-                    for (_, path) in file.imported_symbols.clone() {
-                        let definition_node = self.definition_nodes.get(&path)?;
-
-                        for function_node in function_registry {
-                            if function_node.fqn == definition_node.fqn {
-                                return Some(ResolvedType::Definition(DefinitionResolution {
-                                    name: function_node.name.clone(),
-                                    fqn: function_node.fqn.clone(),
-                                }));
-                            }
-                        }
-                    }
-                }
-
                 None
             }
             KotlinExpression::Annotation { name } => {
@@ -376,22 +359,23 @@ impl KotlinExpressionResolver {
         // First, look if any of the generics contain the function.
         for generic in generics {
             if let Some(resolved_type) = self.resolve_type_reference(generic, file_path)
-                && let ResolvedType::Definition(definition) = resolved_type {
-                    let potential_fqn = format!("{}.{}", definition.fqn, function);
-                    if let Some(definition) = self.definition_nodes.get(&potential_fqn) {
-                        resolutions
-                            .definition_resolutions
-                            .push(DefinitionResolution {
-                                name: definition.name.clone(),
-                                fqn: definition.fqn.clone(),
-                            });
-
-                        return Some(ResolvedType::Definition(DefinitionResolution {
+                && let ResolvedType::Definition(definition) = resolved_type
+            {
+                let potential_fqn = format!("{}.{}", definition.fqn, function);
+                if let Some(definition) = self.definition_nodes.get(&potential_fqn) {
+                    resolutions
+                        .definition_resolutions
+                        .push(DefinitionResolution {
                             name: definition.name.clone(),
                             fqn: definition.fqn.clone(),
-                        }));
-                    }
+                        });
+
+                    return Some(ResolvedType::Definition(DefinitionResolution {
+                        name: definition.name.clone(),
+                        fqn: definition.fqn.clone(),
+                    }));
                 }
+            }
         }
 
         // Then, look if any of the functions in the function registry contain the function.
@@ -400,7 +384,13 @@ impl KotlinExpressionResolver {
             for function_node in function_registry {
                 // Check all the imported files and look if the function is in there.
                 for (_symbol, path) in file.imported_symbols.clone() {
-                    if let Some(file_path) = self.package_files.get(&path).unwrap_or(&vec![]).iter().next() {
+                    if let Some(file_path) = self
+                        .package_files
+                        .get(&path)
+                        .unwrap_or(&vec![])
+                        .iter()
+                        .next()
+                    {
                         let file = self.files.get(file_path)?;
                         if let Some(function) = file.functions.get(&function_node.fqn) {
                             resolutions
