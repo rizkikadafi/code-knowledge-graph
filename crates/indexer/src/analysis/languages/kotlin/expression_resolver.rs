@@ -1233,6 +1233,11 @@ impl KotlinExpressionResolver {
         } else {
             self.files.get_mut(&file_path).unwrap().package_name = package_name.clone();
         }
+
+        self.package_files
+            .entry(package_name.clone())
+            .or_default()
+            .push(file_path.clone());
     }
 
     pub fn add_definition(
