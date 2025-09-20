@@ -265,6 +265,7 @@ gkg-benchmark-linux:
       - SCENARIO: [gkg_index_gdk_release_4_threads]
 
 gkg-benchmark-macos:
+  when: manual
   extends: .gkg-benchmark-template
   tags:
     - saas-macos-medium-m1
@@ -284,8 +285,9 @@ gkg-benchmark-macos:
 gkg-benchmark-analyze:
   stage: benchmark
   needs:
-    - gkg-benchmark-linux
-    - gkg-benchmark-macos
+    - job: gkg-benchmark-linux
+    - job: gkg-benchmark-macos
+      optional: true
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   interruptible: true
