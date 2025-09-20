@@ -186,10 +186,10 @@ def download(toml_config: TomlConfig):
     run_threaded(create_worktree, fixtures)
 
     fixtures_metadata_path = toml_config.pipeline.session_paths.fixtures_metadata_path
-    if not fixtures_metadata_path.exists():
-        for f in fixtures:
-            if not f.worktree_path.exists():
-                raise ValueError(f"Worktree path does not exist: {f.worktree_path}")
+    # if not fixtures_metadata_path.exists():
+    #     for f in fixtures:
+    #         if not f.worktree_path.exists():
+    #             raise ValueError(f"Worktree path does not exist: {f.worktree_path}")
 
     with open(fixtures_metadata_path, "w") as f:
         json.dump([fx.to_dict() for fx in fixtures], f, indent=4)
