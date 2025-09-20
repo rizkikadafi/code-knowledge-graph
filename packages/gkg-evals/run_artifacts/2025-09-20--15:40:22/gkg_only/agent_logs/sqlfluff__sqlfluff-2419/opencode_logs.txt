@@ -1,0 +1,119 @@
+ERROR 2025-09-20T22:22:54 +380ms service=default e=ENOENT: no such file or directory, open '/Users/michaelusachenko/.local/share/opencode/snapshot' rejection
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I'll help you implement the solution to make rule L060 give specific error messages. Let me start by exploring the codebase to understand the current implementation.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me explore the SQLFluff project structure to locate rule L060:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["L060","Rule_L060"],"project_absolute_path":"/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1"}
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! I found the L060 rule. Let me read its implementation to understand the current logic:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["Rule_L060"],"file_path":"src/sqlfluff/rules/L060.py"}]}
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me also check the complete file to understand how error messages are constructed:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-2419_f1dba0e1/src/sqlfluff/rules/L060.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I can see the issue. The rule currently uses the class docstring (line 12: `"""Use ``COALESCE`` instead of ``IFNULL`` or ``NVL``."""`) as the error message. To provide specific error messages, I need to understand how LintResult works and how to provide custom messages.
+
+Let me look at the LintResult class to understand how error messages are handled:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["LintResult"],"project_absolute_path":"/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1"}
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["LintResult"],"file_path":"src/sqlfluff/core/rules/base.py"}]}
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! I can see that `LintResult` has a `description` parameter that can override the rule's description. The key line is:
+
+```python
+description = self.description or rule.description
+```
+
+This means I can pass a custom `description` parameter to `LintResult` to provide specific error messages instead of the generic one.
+
+Now let me implement the fix. I need to modify the `_eval` method in Rule_L060 to provide specific error messages based on which function was found:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/sqlfluff__sqlfluff-2419_f1dba0e1/src/sqlfluff/rules/L060.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me verify the change was applied correctly:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-2419_f1dba0e1/src/sqlfluff/rules/L060.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-2419_f1dba0e1/src/sqlfluff/rules/L060.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! The implementation has been successfully updated. Let me summarize the changes made:
+
+## Summary
+
+I successfully implemented the solution to make rule L060 provide specific error messages instead of the generic one. The changes made:
+
+1. **Problem Identified**: Rule L060 was showing a generic message `"Use 'COALESCE' instead of 'IFNULL' or 'NVL'."` regardless of which specific function was found.
+
+2. **Solution Implemented**: Modified the `_eval` method in the `Rule_L060` class to:
+   - Extract the specific function name found (`IFNULL` or `NVL`)
+   - Generate a specific error message using that function name
+   - Pass the custom description to the `LintResult` constructor
+
+3. **Key Changes**:
+   - Added: `function_name = context.segment.raw_upper`
+   - Added: `description = f"Use 'COALESCE' instead of '{function_name}'."`
+   - Modified: `LintResult` constructor to include `description=description`
+
+Now instead of the generic message:
+```
+L:  21 | P:   9 | L060 | Use 'COALESCE' instead of 'IFNULL' or 'NVL'.
+```
+
+The rule will show specific messages like:
+```
+L:  21 | P:   9 | L060 | Use 'COALESCE' instead of 'IFNULL'.
+```
+or:
+```
+L:  21 | P:   9 | L060 | Use 'COALESCE' instead of 'NVL'.
+```
+
+This implementation leverages the existing `description` parameter of `LintResult` that overrides the rule's default description, providing users with more precise and actionable error messages.
+[0m
+Perfect! The implementation has been successfully updated. Let me summarize the changes made:
+
+## Summary
+
+I successfully implemented the solution to make rule L060 provide specific error messages instead of the generic one. The changes made:
+
+1. **Problem Identified**: Rule L060 was showing a generic message `"Use 'COALESCE' instead of 'IFNULL' or 'NVL'."` regardless of which specific function was found.
+
+2. **Solution Implemented**: Modified the `_eval` method in the `Rule_L060` class to:
+   - Extract the specific function name found (`IFNULL` or `NVL`)
+   - Generate a specific error message using that function name
+   - Pass the custom description to the `LintResult` constructor
+
+3. **Key Changes**:
+   - Added: `function_name = context.segment.raw_upper`
+   - Added: `description = f"Use 'COALESCE' instead of '{function_name}'."`
+   - Modified: `LintResult` constructor to include `description=description`
+
+Now instead of the generic message:
+```
+L:  21 | P:   9 | L060 | Use 'COALESCE' instead of 'IFNULL' or 'NVL'.
+```
+
+The rule will show specific messages like:
+```
+L:  21 | P:   9 | L060 | Use 'COALESCE' instead of 'IFNULL'.
+```
+or:
+```
+L:  21 | P:   9 | L060 | Use 'COALESCE' instead of 'NVL'.
+```
+
+This implementation leverages the existing `description` parameter of `LintResult` that overrides the rule's default description, providing users with more precise and actionable error messages.INFO  2025-09-20T22:23:43 +2ms service=bus type=session.idle publishing

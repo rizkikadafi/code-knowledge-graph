@@ -1,0 +1,79 @@
+ERROR 2025-09-20T22:33:14 +338ms service=default e=ENOENT: no such file or directory, open '/Users/michaelusachenko/.local/share/opencode/snapshot' rejection
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1978_0c9ab0fe git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I need to address the deprecation warnings from numpy that are occurring in astroid's raw_building.py. Let me start by exploring the project structure to understand the issue.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1978_0c9ab0fe git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I can see the current project is `/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1978_0c9ab0fe`. Let me examine the raw_building.py file which is mentioned in the error.
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1978_0c9ab0fe/astroid/raw_building.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1978_0c9ab0fe git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I see the problematic line is 474: `getattr(sys.modules[modname], name)`. The issue is that when `modname` is "numpy" and `name` is "long", this causes numpy to emit deprecation warnings about `np.long`. Let me look for where this function is used and understand the context better.
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1978_0c9ab0fe/astroid/raw_building.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1978_0c9ab0fe git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I need to search for where numpy-related attributes might be causing issues. Let me search for usage of numpy or long in the codebase.
+[0m
+[94m[1m| [0m[90m Grep     [0mnp\.long|numpy.*long
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1978_0c9ab0fe git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me search for numpy-related brain modules or any references to numpy attributes:
+[0m
+[94m[1m| [0m[90m Grep     [0mnumpy
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1978_0c9ab0fe git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me check specifically the numpy brain modules to understand how they're structured:
+[0m
+[94m[1m| [0m[90m Glob     [0mworktrees/pylint-dev__astroid-1978_0c9ab0fe
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1978_0c9ab0fe git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me check the numpy core numerictypes module since that's likely where `long` would be referenced:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1978_0c9ab0fe/astroid/brain/brain_numpy_core_numerictypes.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1978_0c9ab0fe git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I can see on line 235: `long = int32` - this is defining `long` as an alias for `int32`. The issue occurs in `raw_building.py` at line 474 where `getattr(sys.modules[modname], name)` is called, and when `modname` is "numpy" and `name` is "long", this triggers the numpy deprecation warning.
+
+The solution is to suppress numpy's deprecation warnings when calling `getattr` in this specific context. Let me check if there are existing imports for warnings in the raw_building.py file:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1978_0c9ab0fe/astroid/raw_building.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1978_0c9ab0fe git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Great! I can see that `warnings` is already imported on line 16. Now I need to modify the problematic `getattr` call to suppress numpy's FutureWarning. Let me implement the fix:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/pylint-dev__astroid-1978_0c9ab0fe/astroid/raw_building.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1978_0c9ab0fe git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now let me verify the change was applied correctly:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1978_0c9ab0fe/astroid/raw_building.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1978_0c9ab0fe git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Perfect! The fix has been applied correctly. Let me run a quick test to make sure there are no syntax errors by checking if there are any similar patterns in the codebase that might need the same fix:
+[0m
+[94m[1m| [0m[90m Grep     [0mgetattr\(sys\.modules
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1978_0c9ab0fe git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Good, there's only one occurrence and I've already fixed it. The solution I've implemented:
+
+1. **Identified the root cause**: The deprecation warning is triggered when astroid tries to validate that a module attribute exists by calling `getattr(sys.modules[modname], name)` in the `imported_member` method of the `AstroidBuilder` class.
+
+2. **Applied a targeted fix**: I wrapped the `getattr` call in a `warnings.catch_warnings()` context manager that suppresses `FutureWarning`s during this specific operation. This prevents numpy's deprecation warnings from being displayed while still allowing astroid to perform its validation check.
+
+3. **Preserved functionality**: The fix doesn't change the logic or functionality of the code - it only suppresses the noisy deprecation warnings that are not relevant to astroid users.
+
+The fix is minimal and targeted, addressing exactly the issue described in the problem statement where numpy emits FutureWarnings about `np.long` when astroid processes code that imports numpy. The warnings are suppressed only during the specific `getattr` call that was causing the issue, ensuring that other legitimate warnings are not affected.
+[0m
+Good, there's only one occurrence and I've already fixed it. The solution I've implemented:
+
+1. **Identified the root cause**: The deprecation warning is triggered when astroid tries to validate that a module attribute exists by calling `getattr(sys.modules[modname], name)` in the `imported_member` method of the `AstroidBuilder` class.
+
+2. **Applied a targeted fix**: I wrapped the `getattr` call in a `warnings.catch_warnings()` context manager that suppresses `FutureWarning`s during this specific operation. This prevents numpy's deprecation warnings from being displayed while still allowing astroid to perform its validation check.
+
+3. **Preserved functionality**: The fix doesn't change the logic or functionality of the code - it only suppresses the noisy deprecation warnings that are not relevant to astroid users.
+
+The fix is minimal and targeted, addressing exactly the issue described in the problem statement where numpy emits FutureWarnings about `np.long` when astroid processes code that imports numpy. The warnings are suppressed only during the specific `getattr` call that was causing the issue, ensuring that other legitimate warnings are not affected.INFO  2025-09-20T22:34:14 +2ms service=bus type=session.idle publishing
