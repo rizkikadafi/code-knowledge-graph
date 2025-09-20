@@ -2,10 +2,10 @@
 # Pipeline execution settings
 skip_download = false  # Skips only if repos directory already exists
 skip_gkg_index = false  # Skip GKG indexing step (TODO: add verification against gkg)
-batch_size = 6 # Batch size for processing fixtures
+batch_size = 12 # Batch size for processing fixtures
 break_after_first_batch = false # Useful for debugging the agent portion of the pipeline
 break_after_batch_n = 0 # 0 for ignore, Useful for debugging the agent portion of the pipeline
-fixture_timeout = 300 # Timeout for processing a fixture in seconds (5 minutes)
+fixture_timeout = 360 # Timeout for processing a fixture in seconds (6 minutes)
 gkg_path = "../../../target/release/gkg"
 opencode_logs_stdout = true # Set to true if you are running with a batch size of 1
 session_name = "gkg_only" # This is used to identify multiple runs with different configs
