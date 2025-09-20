@@ -285,9 +285,7 @@ gkg-benchmark-macos:
 gkg-benchmark-analyze:
   stage: benchmark
   needs:
-    - job: gkg-benchmark-linux
-    - job: gkg-benchmark-macos
-      optional: true
+    - gkg-benchmark-linux
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   interruptible: true
