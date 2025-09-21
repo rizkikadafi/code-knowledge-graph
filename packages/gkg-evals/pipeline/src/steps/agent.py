@@ -26,20 +26,22 @@ def process_fixture(opencode: Opencode, fixture: SweBenchFixtureMetadata) -> tup
         return None, e
 
 def process_batch(opencode: Opencode, batch: list[SweBenchFixtureMetadata], toml_config: TomlConfig, batch_id: int) -> list[OpencodeRunSessionData]:
-    # Make sure the GKG server is running
-    gkg_port = start_gkg_server(toml_config)
-    if gkg_port is None:
-        for i in range(3):
-            gkg_port = start_gkg_server(toml_config)
-            if gkg_port is not None:
-                break
-            time.sleep(3)
-        print(f"GKG server failed to start for batch {batch_id+1}, skipping batch")
-        return [], RuntimeError("GKG server failed to start")
-    if not gkg_server_healthy(gkg_port):
-        return [], RuntimeError("GKG server failed to start")
-    else:
-        print(f"GKG server started on port {gkg_port} for batch {batch_id+1}")
+    # Make sure the GKG server is running if it's configured for this run
+    mcp_conf = opencode.toml_config.opencode.mcp
+    if mcp_conf.enabled and mcp_conf.server_name == "knowledge-graph":
+        gkg_port = start_gkg_server(toml_config)
+        if gkg_port is None:
+            for i in range(3):
+                gkg_port = start_gkg_server(toml_config)
+                if gkg_port is not None:
+                    break
+                time.sleep(3)
+            print(f"GKG server failed to start for batch {batch_id+1}, skipping batch")
+            return [], RuntimeError("GKG server failed to start")
+        if not gkg_server_healthy(gkg_port):
+            return [], RuntimeError("GKG server failed to start")
+        else:
+            print(f"GKG server started on port {gkg_port} for batch {batch_id+1}")
 
     # Process the batch
     batch_session_data: list[OpencodeRunSessionData] = []
@@ -123,40 +125,45 @@ def remove_killed_fixtures(toml_config: TomlConfig, killed_session_data: list[Op
         for session in session_data:
             f.write(json.dumps(session.to_dict()) + "\n")   
 
-def run_agent(toml_config: TomlConfig):
+
+# NOTE: This mutates pipeline state
+def get_fixtures_to_process(toml_config: TomlConfig) -> list[SweBenchFixtureMetadata]:
+    fixtures_metadata_path = toml_config.pipeline.session_paths.fixtures_metadata_path
+    with open(fixtures_metadata_path, "r") as f:
+        fixtures_metadata = json.load(f)
+    fixtures = [SweBenchFixtureMetadata.from_dict(f) for f in fixtures_metadata]
+    shuffle(fixtures)
+    print(f"Total fixtures to process: {len(fixtures)}")
+
+    # Check existing patches if we are have the system setting to reuse existing patches
+    patches_path = toml_config.pipeline.session_paths.swe_bench_patches_path
+    if patches_path.exists() and toml_config.pipeline.reuse_existing_patches:
+        print(f"Reusing existing patches from {patches_path}")
+        with open(patches_path, "r") as f:
+            patches = f.readlines()
+        patches = [SweBenchPatch.from_dict(json.loads(p)) for p in patches]
+        patches_instance_ids = {p.instance_id for p in patches} 
+        fixtures = [f for f in fixtures if f.instance_id not in patches_instance_ids]
+        print(f"Found {len(patches)} existing patches, running {len(fixtures)} fixtures")
+
+    # Clean up any existing killed fixtures from previous runs (backwards compatibility)
+    session_data_path = toml_config.pipeline.session_paths.session_data_path
+    if session_data_path.exists():
+        with open(session_data_path, "r") as f:
+            existing_session_data = [OpencodeRunSessionData.from_dict(json.loads(s)) for s in f.readlines()]
+        killed_session_data = [s for s in existing_session_data if s.killed and s.killed_reason == "error"]
+        if killed_session_data:
+            print(f"Found {len(killed_session_data)} killed fixtures from previous runs, removing them")
+            remove_killed_fixtures(toml_config, killed_session_data)
+
+    fixtures = list({ f.instance_id: f for f in fixtures }.values())
+    return fixtures
+
+def process_fixtures_with_agent(toml_config: TomlConfig):
     try:
         opencode = Opencode(toml_config=toml_config)
         session_data: list[OpencodeRunSessionData] = []
-        
-        fixtures_metadata_path = toml_config.pipeline.session_paths.fixtures_metadata_path
-        with open(fixtures_metadata_path, "r") as f:
-            fixtures_metadata = json.load(f)
-        fixtures = [SweBenchFixtureMetadata.from_dict(f) for f in fixtures_metadata]
-        shuffle(fixtures)
-        print(f"Total fixtures to process: {len(fixtures)}")
-
-        # Check existing patches if we are have the system setting to reuse existing patches
-        patches_path = toml_config.pipeline.session_paths.swe_bench_patches_path
-        if patches_path.exists() and toml_config.pipeline.reuse_existing_patches:
-            print(f"Reusing existing patches from {patches_path}")
-            with open(patches_path, "r") as f:
-                patches = f.readlines()
-            patches = [SweBenchPatch.from_dict(json.loads(p)) for p in patches]
-            patches_instance_ids = {p.instance_id for p in patches} 
-            fixtures = [f for f in fixtures if f.instance_id not in patches_instance_ids]
-            print(f"Found {len(patches)} existing patches, running {len(fixtures)} fixtures")
-
-        # Clean up any existing killed fixtures from previous runs (backwards compatibility)
-        session_data_path = toml_config.pipeline.session_paths.session_data_path
-        if session_data_path.exists():
-            with open(session_data_path, "r") as f:
-                existing_session_data = [OpencodeRunSessionData.from_dict(json.loads(s)) for s in f.readlines()]
-            killed_session_data = [s for s in existing_session_data if s.killed and s.killed_reason == "error"]
-            if killed_session_data:
-                print(f"Found {len(killed_session_data)} killed fixtures from previous runs, removing them")
-                remove_killed_fixtures(toml_config, killed_session_data)
-
-        fixtures = list({ f.instance_id: f for f in fixtures }.values())
+        fixtures = get_fixtures_to_process(toml_config)
 
         if len(fixtures) == 0:
             print(f"No fixtures to run")
@@ -198,3 +205,16 @@ def run_agent(toml_config: TomlConfig):
     except Exception as e:
         print(e)
 
+def run_agent(toml_config: TomlConfig):
+    """Retry the agent phase if there are any fixtures to run
+    This will retry any killed fixtures and/or empty patches
+    """
+    retry_limit = toml_config.pipeline.retry_limit_agent_phase
+    for i in range(retry_limit):
+        process_fixtures_with_agent(toml_config)
+        fixtures = get_fixtures_to_process(toml_config)
+        if len(fixtures) == 0 and i > 0:
+            print(f"No fixtures to run after retry {i}")
+            break
+        else:
+            print(f"Total fixtures to process after retry {i}: {len(fixtures)}")

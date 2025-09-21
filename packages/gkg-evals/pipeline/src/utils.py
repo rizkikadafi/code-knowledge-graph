@@ -65,6 +65,8 @@ class TomlPipelineConfig:
     session_name: str = "default"
     session_dir: str = field(default_factory=lambda: None)
     session_paths: TomlSessionPaths = field(default_factory=TomlSessionPaths)
+    retry_limit_bad_worktree_creation: int = 5
+    retry_limit_agent_phase: int = 5
 
 @dataclass
 class TomlOpencodeMcpConfig:
