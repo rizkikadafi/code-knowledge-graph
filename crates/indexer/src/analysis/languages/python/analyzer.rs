@@ -11,8 +11,8 @@ use parser_core::python::types::{Connector, PythonImportType, Symbol};
 use parser_core::python::{
     fqn::python_fqn_to_string,
     types::{
-        PartialResolution, PythonDefinitionInfo, PythonDefinitionType, PythonFqn, PythonImportedSymbolInfo,
-        PythonTargetResolution,
+        PartialResolution, PythonDefinitionInfo, PythonDefinitionType, PythonFqn,
+        PythonImportedSymbolInfo, PythonTargetResolution,
     },
 };
 use parser_core::references::ReferenceTarget;
