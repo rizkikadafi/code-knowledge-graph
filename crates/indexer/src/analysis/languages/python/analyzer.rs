@@ -11,7 +11,7 @@ use parser_core::python::types::{Connector, PythonImportType, Symbol};
 use parser_core::python::{
     fqn::python_fqn_to_string,
     types::{
-        PythonDefinitionInfo, PythonDefinitionType, PythonFqn, PythonImportedSymbolInfo,
+        PartialResolution, PythonDefinitionInfo, PythonDefinitionType, PythonFqn, PythonImportedSymbolInfo,
         PythonTargetResolution,
     },
 };
@@ -201,7 +201,6 @@ impl PythonAnalyzer {
                         }
                     }
                     ReferenceTarget::Unresolved() => {
-                        // TODO: Handle references to symbols brought in via wildcard imports
                         continue;
                     }
                 }
@@ -255,6 +254,7 @@ impl PythonAnalyzer {
                 let mut visited = HashSet::new();
                 let imported_symbol_location =
                     self.create_imported_symbol_location(target_import_info, file_path);
+
                 self.recursively_resolve_imported_symbol(
                     imported_symbol_location.clone(),
                     imported_symbol_to_imported_symbols,
@@ -341,10 +341,17 @@ impl PythonAnalyzer {
                                     ResolvedTarget::Definition(_) => {
                                         targets.push(resolved_target);
                                     }
-                                    ResolvedTarget::ImportedSymbol(_) => {
-                                        // Non-local imported symbol
-                                        // TODO: Create a relationship
-                                        return;
+                                    ResolvedTarget::ImportedSymbol(imported_symbol_node) => {
+                                        // Non-local imported symbol - create a relationship
+                                        self.add_imported_symbol_reference_relationship(
+                                            file_path,
+                                            reference,
+                                            source_definition,
+                                            imported_symbol_node,
+                                            definition_imported_symbol_relationships,
+                                            file_import_relationships,
+                                            is_ambiguous,
+                                        );
                                     }
                                     _ => {}
                                 }
@@ -356,229 +363,295 @@ impl PythonAnalyzer {
                         }
                     }
 
-                    // Resolve each possible initial target
+                    // Process each possible initial target by creating branches for multiple matches
                     for target in targets {
-                        let mut curr_target = target;
-                        let mut right_pointer = partial_resolution.index + 1;
+                        self.process_partial_resolution_branch(
+                            target,
+                            partial_resolution,
+                            file_path,
+                            reference,
+                            source_definition,
+                            definition_map,
+                            imported_symbol_map,
+                            definition_relationships,
+                            definition_imported_symbol_relationships,
+                            file_definition_relationships,
+                            file_import_relationships,
+                            imported_symbol_to_imported_symbols,
+                            imported_symbol_to_definitions,
+                            imported_symbol_to_files,
+                            is_ambiguous,
+                        );
+                    }
+                }
+            }
+        }
+    }
 
-                        // Expand the symbol chain
-                        let mut is_terminated = false;
-                        while right_pointer < partial_resolution.symbol_chain.symbols.len() {
-                            let prev_symbol =
-                                &partial_resolution.symbol_chain.symbols[right_pointer - 1];
-                            let curr_symbol =
-                                &partial_resolution.symbol_chain.symbols[right_pointer];
+    #[allow(clippy::too_many_arguments)]
+    fn process_partial_resolution_branch(
+        &self,
+        initial_target: ResolvedTarget,
+        partial_resolution: &PartialResolution,
+        file_path: &str,
+        reference: &PythonReferenceInfo,
+        source_definition: &Option<DefinitionNode>,
+        definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
+        imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
+        definition_relationships: &mut Vec<DefinitionRelationship>,
+        definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
+        file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
+        file_import_relationships: &mut Vec<FileImportedSymbolRelationship>,
+        imported_symbol_to_imported_symbols: &HashMap<
+            ImportedSymbolLocation,
+            Vec<ImportedSymbolNode>,
+        >,
+        imported_symbol_to_definitions: &HashMap<ImportedSymbolLocation, Vec<DefinitionNode>>,
+        imported_symbol_to_files: &HashMap<ImportedSymbolLocation, Vec<String>>,
+        is_ambiguous: bool,
+    ) {
+        let mut curr_target = initial_target;
+        let mut right_pointer = partial_resolution.index + 1;
 
-                            match curr_symbol {
-                                Symbol::Identifier(identifier) => {
-                                    // If identifier following identifier, then we break
-                                    if let Symbol::Identifier(_) = prev_symbol {
-                                        is_terminated = true;
-                                        break;
-                                    }
+        // Expand the symbol chain
+        let mut is_terminated = false;
+        while right_pointer < partial_resolution.symbol_chain.symbols.len() {
+            let prev_symbol = &partial_resolution.symbol_chain.symbols[right_pointer - 1];
+            let curr_symbol = &partial_resolution.symbol_chain.symbols[right_pointer];
 
-                                    match &curr_target {
-                                        ResolvedTarget::File(curr_target_file) => {
-                                            // Check if identifier is attribute of file
-                                            if let Symbol::Connector(connector) = prev_symbol
-                                                && *connector == Connector::Attribute
-                                            {
-                                                if let Some(matched_target) = self
-                                                    .get_matching_definition_or_imported_symbol(
-                                                        definition_map,
-                                                        imported_symbol_map,
-                                                        identifier,
-                                                        curr_target_file,
-                                                    )
-                                                {
-                                                    match matched_target {
-                                                        ResolvedTarget::ImportedSymbol(
-                                                            imported_symbol_node,
-                                                        ) => {
-                                                            let mut results = Vec::new();
-                                                            let mut visited = HashSet::new();
+            match curr_symbol {
+                Symbol::Identifier(identifier) => {
+                    // If identifier following identifier, then we break
+                    if let Symbol::Identifier(_) = prev_symbol {
+                        is_terminated = true;
+                        break;
+                    }
 
-                                                            self.recursively_resolve_imported_symbol(
-                                                                imported_symbol_node.location.clone(),
-                                                                imported_symbol_to_imported_symbols,
-                                                                imported_symbol_to_definitions,
-                                                                imported_symbol_to_files,
-                                                                &mut results,
-                                                                &mut visited,
-                                                            );
+                    match &curr_target {
+                        ResolvedTarget::File(curr_target_file) => {
+                            // Check if identifier is attribute of file
+                            if let Symbol::Connector(connector) = prev_symbol
+                                && *connector == Connector::Attribute
+                            {
+                                if let Some(matched_target) = self
+                                    .get_matching_definition_or_imported_symbol(
+                                        definition_map,
+                                        imported_symbol_map,
+                                        &identifier,
+                                        curr_target_file,
+                                    )
+                                {
+                                    match matched_target {
+                                        ResolvedTarget::ImportedSymbol(imported_symbol_node) => {
+                                            let mut results = Vec::new();
+                                            let mut visited = HashSet::new();
 
-                                                            for resolved_match in results {
-                                                                curr_target = resolved_match;
-                                                                break; // TODO: Handle multiple matches
-                                                            }
-                                                        }
-                                                        ResolvedTarget::Definition(_) => {
-                                                            curr_target = matched_target;
-                                                        }
-                                                        _ => {}
-                                                    }
-                                                } else {
-                                                    // No match found, terminate search
-                                                    is_terminated = true;
-                                                    break;
-                                                }
-                                            }
-                                        }
-                                        ResolvedTarget::Definition(definition_node) => {
-                                            let fqn =
-                                                format!("{}.{}", definition_node.fqn, &identifier);
-                                            if let Some(matched_target) = self
-                                                .get_matching_definition_or_imported_symbol(
+                                            self.recursively_resolve_imported_symbol(
+                                                imported_symbol_node.location.clone(),
+                                                imported_symbol_to_imported_symbols,
+                                                imported_symbol_to_definitions,
+                                                imported_symbol_to_files,
+                                                &mut results,
+                                                &mut visited,
+                                            );
+
+                                            // Create branches for each resolved match
+                                            for resolved_match in results {
+                                                self.process_partial_resolution_branch(
+                                                    resolved_match,
+                                                    partial_resolution,
+                                                    file_path,
+                                                    reference,
+                                                    source_definition,
                                                     definition_map,
                                                     imported_symbol_map,
-                                                    &fqn,
-                                                    &definition_node.location.file_path,
-                                                )
-                                            {
-                                                match matched_target {
-                                                    ResolvedTarget::ImportedSymbol(
-                                                        imported_symbol_node,
-                                                    ) => {
-                                                        let mut results = Vec::new();
-                                                        let mut visited = HashSet::new();
-
-                                                        self.recursively_resolve_imported_symbol(
-                                                            imported_symbol_node.location.clone(),
-                                                            imported_symbol_to_imported_symbols,
-                                                            imported_symbol_to_definitions,
-                                                            imported_symbol_to_files,
-                                                            &mut results,
-                                                            &mut visited,
-                                                        );
-
-                                                        for resolved_match in results {
-                                                            curr_target = resolved_match;
-                                                            break; // TODO: Handle multiple matches
-                                                        }
-                                                    }
-                                                    ResolvedTarget::Definition(_) => {
-                                                        curr_target = matched_target;
-                                                    }
-                                                    _ => {}
-                                                }
-                                            } else {
-                                                is_terminated = true;
-                                                break;
+                                                    definition_relationships,
+                                                    definition_imported_symbol_relationships,
+                                                    file_definition_relationships,
+                                                    file_import_relationships,
+                                                    imported_symbol_to_imported_symbols,
+                                                    imported_symbol_to_definitions,
+                                                    imported_symbol_to_files,
+                                                    is_ambiguous,
+                                                );
                                             }
+                                            return; // Exit this branch since we've created sub-branches
                                         }
-                                        ResolvedTarget::ImportedSymbol(_) => {
-                                            is_terminated = true;
-                                            break;
-                                        }
-                                    }
-                                }
-                                // Decides whether to terminate the search
-                                Symbol::Connector(connector) => {
-                                    match connector {
-                                        Connector::Index => {
-                                            is_terminated = true;
-                                            break;
-                                        }
-                                        Connector::Call => {
-                                            // If call following call, then we break
-                                            if let Symbol::Connector(prev_connector) = prev_symbol
-                                                && *prev_connector == Connector::Call
-                                            {
-                                                is_terminated = true;
-                                                break;
-                                            }
+                                        ResolvedTarget::Definition(_) => {
+                                            curr_target = matched_target;
                                         }
                                         _ => {}
                                     }
-
-                                    match &curr_target {
-                                        ResolvedTarget::Definition(definition_node) => {
-                                            if let DefinitionType::Python(definition_type) =
-                                                definition_node.definition_type
-                                            {
-                                                // Special handling for function definitions, since we don't track function outputs (for now)
-                                                if !(definition_type == PythonDefinitionType::Class
-                                                    || definition_type
-                                                        == PythonDefinitionType::DecoratedClass)
-                                                {
-                                                    // If not a function call, we terminate search
-                                                    if *connector != Connector::Call {
-                                                        is_terminated = true;
-                                                        break;
-                                                    }
-                                                }
-                                            } else {
-                                                // Non-Python definition, terminate search (shouldn't happen)
-                                                is_terminated = true;
-                                                break;
-                                            }
-                                        }
-                                        ResolvedTarget::File(_) => {
-                                            if let Symbol::Identifier(_) = prev_symbol
-                                                && *connector != Connector::Attribute
-                                            {
-                                                is_terminated = true;
-                                                break;
-                                            }
-                                        }
-                                        ResolvedTarget::ImportedSymbol(_) => {
-                                            // Terminate search for attributes of non-local imported symbols
-                                            if *connector != Connector::Call {
-                                                is_terminated = true;
-                                                break;
-                                            } else if let Symbol::Connector(prev_connector) =
-                                                prev_symbol
-                                                && *prev_connector == Connector::Call
-                                            {
-                                                is_terminated = true;
-                                                break;
-                                            }
-                                        }
-                                    }
-                                }
-                                Symbol::Receiver() => {
-                                    // We ignore receivers until cross-file inheritance is implemented
+                                } else {
+                                    // No match found, terminate search
                                     is_terminated = true;
                                     break;
                                 }
                             }
-
-                            right_pointer += 1;
                         }
+                        ResolvedTarget::Definition(definition_node) => {
+                            let fqn = format!("{}.{}", definition_node.fqn, &identifier);
+                            if let Some(matched_target) = self
+                                .get_matching_definition_or_imported_symbol(
+                                    definition_map,
+                                    imported_symbol_map,
+                                    &fqn,
+                                    &definition_node.location.file_path,
+                                )
+                            {
+                                match matched_target {
+                                    ResolvedTarget::ImportedSymbol(imported_symbol_node) => {
+                                        let mut results = Vec::new();
+                                        let mut visited = HashSet::new();
 
-                        if is_terminated {
-                            continue;
+                                        self.recursively_resolve_imported_symbol(
+                                            imported_symbol_node.location.clone(),
+                                            imported_symbol_to_imported_symbols,
+                                            imported_symbol_to_definitions,
+                                            imported_symbol_to_files,
+                                            &mut results,
+                                            &mut visited,
+                                        );
+
+                                        // Create branches for each resolved match
+                                        for resolved_match in results {
+                                            self.process_partial_resolution_branch(
+                                                resolved_match,
+                                                partial_resolution,
+                                                file_path,
+                                                reference,
+                                                source_definition,
+                                                definition_map,
+                                                imported_symbol_map,
+                                                definition_relationships,
+                                                definition_imported_symbol_relationships,
+                                                file_definition_relationships,
+                                                file_import_relationships,
+                                                imported_symbol_to_imported_symbols,
+                                                imported_symbol_to_definitions,
+                                                imported_symbol_to_files,
+                                                is_ambiguous,
+                                            );
+                                        }
+                                        return; // Exit this branch since we've created sub-branches
+                                    }
+                                    ResolvedTarget::Definition(_) => {
+                                        curr_target = matched_target;
+                                    }
+                                    _ => {}
+                                }
+                            } else {
+                                is_terminated = true;
+                                break;
+                            }
                         }
-
-                        // Create a relationship
-                        match &curr_target {
-                            ResolvedTarget::Definition(definition_node) => {
-                                self.add_definition_reference_relationship(
-                                    file_path,
-                                    reference,
-                                    source_definition,
-                                    definition_node,
-                                    definition_relationships,
-                                    file_definition_relationships,
-                                    is_ambiguous,
-                                );
-                            }
-                            ResolvedTarget::ImportedSymbol(imported_symbol_node) => {
-                                self.add_imported_symbol_reference_relationship(
-                                    file_path,
-                                    reference,
-                                    source_definition,
-                                    imported_symbol_node,
-                                    definition_imported_symbol_relationships,
-                                    file_import_relationships,
-                                    is_ambiguous,
-                                );
-                            }
-                            _ => {}
+                        ResolvedTarget::ImportedSymbol(_) => {
+                            is_terminated = true;
+                            break;
                         }
                     }
                 }
+                // Decides whether to terminate the search
+                Symbol::Connector(connector) => {
+                    match connector {
+                        Connector::Index => {
+                            is_terminated = true;
+                            break;
+                        }
+                        Connector::Call => {
+                            // If call following call, then we break
+                            if let Symbol::Connector(prev_connector) = prev_symbol
+                                && *prev_connector == Connector::Call
+                            {
+                                is_terminated = true;
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+
+                    match &curr_target {
+                        ResolvedTarget::Definition(definition_node) => {
+                            if let DefinitionType::Python(definition_type) =
+                                definition_node.definition_type
+                            {
+                                // Special handling for function definitions, since we don't track function outputs (for now)
+                                if !(definition_type == PythonDefinitionType::Class
+                                    || definition_type == PythonDefinitionType::DecoratedClass)
+                                {
+                                    // If not a function call, we terminate search
+                                    if *connector != Connector::Call {
+                                        is_terminated = true;
+                                        break;
+                                    }
+                                }
+                            } else {
+                                // Non-Python definition, terminate search (shouldn't happen)
+                                is_terminated = true;
+                                break;
+                            }
+                        }
+                        ResolvedTarget::File(_) => {
+                            if let Symbol::Identifier(_) = prev_symbol
+                                && *connector != Connector::Attribute
+                            {
+                                is_terminated = true;
+                                break;
+                            }
+                        }
+                        ResolvedTarget::ImportedSymbol(_) => {
+                            // Terminate search for attributes of non-local imported symbols
+                            if *connector != Connector::Call {
+                                is_terminated = true;
+                                break;
+                            } else if let Symbol::Connector(prev_connector) = prev_symbol
+                                && *prev_connector == Connector::Call
+                            {
+                                is_terminated = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                Symbol::Receiver() => {
+                    // We ignore receivers until cross-file inheritance is implemented
+                    is_terminated = true;
+                    break;
+                }
             }
+
+            right_pointer += 1;
+        }
+
+        if is_terminated {
+            return;
+        }
+
+        // Create a relationship
+        match &curr_target {
+            ResolvedTarget::Definition(definition_node) => {
+                self.add_definition_reference_relationship(
+                    file_path,
+                    reference,
+                    source_definition,
+                    definition_node,
+                    definition_relationships,
+                    file_definition_relationships,
+                    is_ambiguous,
+                );
+            }
+            ResolvedTarget::ImportedSymbol(imported_symbol_node) => {
+                self.add_imported_symbol_reference_relationship(
+                    file_path,
+                    reference,
+                    source_definition,
+                    imported_symbol_node,
+                    definition_imported_symbol_relationships,
+                    file_import_relationships,
+                    is_ambiguous,
+                );
+            }
+            _ => {}
         }
     }
 
