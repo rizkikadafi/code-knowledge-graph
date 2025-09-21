@@ -98,6 +98,7 @@ impl CSharpAnalyzer {
                     file_path: relative_file_path.to_string(),
                     import_location: location.clone(),
                     relationship_type: RelationshipType::FileImports,
+                    source_location: None,
                 });
             }
         }

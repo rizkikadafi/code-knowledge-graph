@@ -433,6 +433,8 @@ pub struct FileImportedSymbolRelationship {
     pub import_location: ImportedSymbolLocation,
     /// Type of relationship (import, or a reference)
     pub relationship_type: RelationshipType,
+    /// Optional location where imported symbol is used (e.g., Call edges)
+    pub source_location: Option<SourceLocation>,
 }
 
 /// Represents a hierarchical relationship between definitions
