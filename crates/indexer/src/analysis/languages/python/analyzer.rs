@@ -252,7 +252,7 @@ impl PythonAnalyzer {
                 let mut results = Vec::new();
                 let mut visited = HashSet::new();
                 let imported_symbol_location =
-                    self.create_imported_symbol_location(target_import_info, &file_path);
+                    self.create_imported_symbol_location(target_import_info, file_path);
                 self.recursively_resolve_imported_symbol(
                     imported_symbol_location.clone(),
                     imported_symbol_to_imported_symbols,
@@ -302,8 +302,8 @@ impl PythonAnalyzer {
                         PythonImportType::Import | PythonImportType::AliasedImport => {
                             let mut results = Vec::new();
                             let mut visited = HashSet::new();
-                            let imported_symbol_location = self
-                                .create_imported_symbol_location(target_import_info, &file_path);
+                            let imported_symbol_location =
+                                self.create_imported_symbol_location(target_import_info, file_path);
 
                             self.recursively_resolve_imported_symbol(
                                 imported_symbol_location.clone(),
@@ -322,8 +322,8 @@ impl PythonAnalyzer {
                         | PythonImportType::AliasedRelativeImport => {
                             let mut results = Vec::new();
                             let mut visited = HashSet::new();
-                            let imported_symbol_location = self
-                                .create_imported_symbol_location(target_import_info, &file_path);
+                            let imported_symbol_location =
+                                self.create_imported_symbol_location(target_import_info, file_path);
 
                             self.recursively_resolve_imported_symbol(
                                 imported_symbol_location.clone(),
@@ -385,8 +385,8 @@ impl PythonAnalyzer {
                                                     .get_matching_definition_or_imported_symbol(
                                                         definition_map,
                                                         imported_symbol_map,
-                                                        &identifier,
-                                                        &curr_target_file,
+                                                        identifier,
+                                                        curr_target_file,
                                                     )
                                                 {
                                                     match matched_target {
@@ -512,11 +512,11 @@ impl PythonAnalyzer {
                                             }
                                         }
                                         ResolvedTarget::File(_) => {
-                                            if let Symbol::Identifier(_) = prev_symbol {
-                                                if *connector != Connector::Attribute {
-                                                    is_terminated = true;
-                                                    break;
-                                                }
+                                            if let Symbol::Identifier(_) = prev_symbol
+                                                && *connector != Connector::Attribute
+                                            {
+                                                is_terminated = true;
+                                                break;
                                             }
                                         }
                                         ResolvedTarget::ImportedSymbol(_) => {
@@ -555,7 +555,7 @@ impl PythonAnalyzer {
                                     file_path,
                                     reference,
                                     source_definition,
-                                    &definition_node,
+                                    definition_node,
                                     definition_relationships,
                                     file_definition_relationships,
                                     is_ambiguous,
@@ -566,7 +566,7 @@ impl PythonAnalyzer {
                                     file_path,
                                     reference,
                                     source_definition,
-                                    &imported_symbol_node,
+                                    imported_symbol_node,
                                     definition_imported_symbol_relationships,
                                     file_import_relationships,
                                     is_ambiguous,
@@ -794,14 +794,14 @@ impl PythonAnalyzer {
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
         imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
         name: &String,
-        file_path: &String,
+        file_path: &str,
     ) -> Option<ResolvedTarget> {
         // Get matching definition and imported symbol (if either exist)
         let matched_definition_node = definition_map
-            .get(&(name.clone(), file_path.clone()))
+            .get(&(name.clone(), file_path.to_owned()))
             .map(|(definition_node, _)| definition_node.clone());
         let matched_imported_symbol_node = if let Some(imported_symbol_nodes) =
-            imported_symbol_map.get(&("".to_string(), file_path.clone()))
+            imported_symbol_map.get(&("".to_string(), file_path.to_owned()))
         {
             imported_symbol_nodes
                 .iter()
@@ -825,20 +825,14 @@ impl PythonAnalyzer {
         match (matched_definition_node, matched_imported_symbol_node) {
             (Some(def_node), Some(imp_node)) => {
                 if imp_node.location.start_byte > def_node.location.start_byte {
-                    return Some(ResolvedTarget::ImportedSymbol(imp_node.clone()));
+                    Some(ResolvedTarget::ImportedSymbol(imp_node.clone()))
                 } else {
-                    return Some(ResolvedTarget::Definition(def_node.clone()));
+                    Some(ResolvedTarget::Definition(def_node.clone()))
                 }
             }
-            (Some(def_node), None) => {
-                return Some(ResolvedTarget::Definition(def_node.clone()));
-            }
-            (None, Some(imp_node)) => {
-                return Some(ResolvedTarget::ImportedSymbol(imp_node.clone()));
-            }
-            (None, None) => {
-                return None;
-            }
+            (Some(def_node), None) => Some(ResolvedTarget::Definition(def_node.clone())),
+            (None, Some(imp_node)) => Some(ResolvedTarget::ImportedSymbol(imp_node.clone())),
+            (None, None) => None,
         }
     }
 
