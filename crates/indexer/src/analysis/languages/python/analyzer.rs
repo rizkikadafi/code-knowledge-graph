@@ -68,6 +68,7 @@ impl PythonAnalyzer {
                             definition_fqn: fqn_string.clone(),
                             relationship_type: RelationshipType::FileDefines,
                             definition_location: location.clone(),
+                            source_location: None,
                         });
                     }
 
@@ -847,6 +848,16 @@ impl PythonAnalyzer {
         file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
         is_ambiguous: bool,
     ) {
+        let source_location = Some(SourceLocation {
+            file_path: file_path.to_string(),
+            start_byte: reference.range.byte_offset.0 as i64,
+            end_byte: reference.range.byte_offset.1 as i64,
+            start_line: reference.range.start.line as i32,
+            end_line: reference.range.end.line as i32,
+            start_col: reference.range.start.column as i32,
+            end_col: reference.range.end.column as i32,
+        });
+
         if source_definition.is_none() {
             let relationship = FileDefinitionRelationship {
                 file_path: file_path.to_string(),
@@ -857,8 +868,8 @@ impl PythonAnalyzer {
                     RelationshipType::Calls
                 },
                 definition_location: target_definition_node.location.clone(),
+                source_location,
             };
-            // TODO: Add source location
             file_definition_relationships.push(relationship);
         } else {
             let source_definition = source_definition.as_ref().unwrap();
@@ -874,15 +885,7 @@ impl PythonAnalyzer {
                 } else {
                     RelationshipType::Calls
                 },
-                source_location: Some(SourceLocation {
-                    file_path: file_path.to_string(),
-                    start_byte: reference.range.byte_offset.0 as i64,
-                    end_byte: reference.range.byte_offset.1 as i64,
-                    start_line: reference.range.start.line as i32,
-                    end_line: reference.range.end.line as i32,
-                    start_col: reference.range.start.column as i32,
-                    end_col: reference.range.end.column as i32,
-                }),
+                source_location,
             };
             definition_relationships.push(relationship);
         }

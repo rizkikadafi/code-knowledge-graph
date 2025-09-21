@@ -80,6 +80,7 @@ impl JavaAnalyzer {
                             definition_fqn: fqn_string.clone(),
                             relationship_type: RelationshipType::FileDefines,
                             definition_location: location.clone(),
+                            source_location: None,
                         });
                     }
 

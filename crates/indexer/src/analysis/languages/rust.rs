@@ -67,6 +67,7 @@ impl RustAnalyzer {
                         definition_fqn: definition_node.fqn.clone(),
                         relationship_type: RelationshipType::FileDefines,
                         definition_location: location.clone(),
+                        source_location: None,
                     });
                 }
             }

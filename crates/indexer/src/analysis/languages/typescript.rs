@@ -64,6 +64,7 @@ impl TypeScriptAnalyzer {
                             definition_fqn: fqn_string.clone(),
                             relationship_type: RelationshipType::FileDefines,
                             definition_location: location.clone(),
+                            source_location: None,
                         });
                     }
 
@@ -178,6 +179,7 @@ impl TypeScriptAnalyzer {
                             definition_fqn: from_definition_fqn.clone(),
                             relationship_type: RelationshipType::Calls,
                             definition_location: from_location.clone(),
+                            source_location: None,
                         });
                         continue;
                     };
