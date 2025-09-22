@@ -8,6 +8,28 @@ import os
 DEFAULT_PLOT_WIDTH = 3840
 DEFAULT_PLOT_HEIGHT = 2160
 
+# Name mapping for cleaner display
+NAME_MAP = {
+    "baseline": "Grep Tools",
+    "gkg_only": "GKG Only", 
+    "baseline_with_gkg": "GKG + Grep Tools"
+}
+
+# Tool name mapping for cleaner display
+TOOL_NAME_MAP = {
+    "read": "Read File",
+    "grep": "Grep Search", 
+    "edit": "Edit File",
+    "todowrite": "Todo Write",
+    "knowledge-graph_search_codebase_definitions": "KG: Search Definitions",
+    "knowledge-graph_read_definitions": "KG: Read Definitions",
+    "knowledge-graph_list_projects": "KG: List Projects",
+    "knowledge-graph_repo_map": "KG: Repo Map",
+    "knowledge-graph_get_references": "KG: Get References",
+    "glob": "Glob Search",
+    "codebase_search": "Codebase Search"
+}
+
 def create_gitlab_font_css():
     """Create CSS with embedded GitLab fonts"""
     font_dir = os.path.join(os.path.dirname(__file__), '..', '..', 'assets', 'fonts')
@@ -117,13 +139,7 @@ def plot_cross_run_results(cross_run_metadata: dict[str, CrossRunMetadata]):
     run_names_raw = [item[0] for item in data_tuples]
     pass_rates = [item[1] for item in data_tuples]
     durations = [item[2] for item in data_tuples]
-
-    name_map = {
-        "baseline": "Grep Tools",
-        "gkg_only": "GKG Only",
-        "baseline_with_gkg": "GKG + Grep Tools"
-    }
-    run_names = [name_map[name] for name in run_names_raw]
+    run_names = [NAME_MAP[name] for name in run_names_raw]
 
     # Create figure
     fig = go.Figure()
@@ -256,28 +272,6 @@ def plot_cross_run_results(cross_run_metadata: dict[str, CrossRunMetadata]):
 def tool_usage_comparison_chart(cross_run_metadata: dict[str, CrossRunMetadata]):
     """Create a horizontal stacked bar chart comparing tool usage across runs"""
     
-    # Name mapping for cleaner display
-    name_map = {
-        "baseline": "Grep Tools",
-        "gkg_only": "GKG Only", 
-        "baseline_with_gkg": "GKG + Grep Tools"
-    }
-    
-    # Tool name mapping for cleaner display
-    tool_name_map = {
-        "read": "Read File",
-        "grep": "Grep Search", 
-        "edit": "Edit File",
-        "todowrite": "Todo Write",
-        "knowledge-graph_search_codebase_definitions": "KG: Search Definitions",
-        "knowledge-graph_read_definitions": "KG: Read Definitions",
-        "knowledge-graph_list_projects": "KG: List Projects",
-        "knowledge-graph_repo_map": "KG: Repo Map",
-        "knowledge-graph_get_references": "KG: Get References",
-        "glob": "Glob Search",
-        "codebase_search": "Codebase Search"
-    }
-    
     # Collect all unique tools across runs
     all_tools = set()
     for metadata in cross_run_metadata.values():
@@ -311,7 +305,7 @@ def tool_usage_comparison_chart(cross_run_metadata: dict[str, CrossRunMetadata])
     fig = go.Figure()
     
     # Create horizontal stacked bars
-    y_labels = [name_map.get(name, name.replace('_', ' ').title()) for name in cross_run_metadata.keys()]
+    y_labels = [NAME_MAP.get(name, name.replace('_', ' ').title()) for name in cross_run_metadata.keys()]
     
     for i, tool in enumerate(sorted_tools):
         values = []
@@ -321,7 +315,7 @@ def tool_usage_comparison_chart(cross_run_metadata: dict[str, CrossRunMetadata])
         
         # Only show tools that have at least 1% usage in at least one run
         if max(values) >= 1.0:
-            clean_tool_name = tool_name_map.get(tool, tool.replace('_', ' ').replace('-', ' ').title())
+            clean_tool_name = TOOL_NAME_MAP.get(tool, tool.replace('_', ' ').replace('-', ' ').title())
             
             fig.add_trace(go.Bar(
                 name=clean_tool_name,
@@ -387,9 +381,126 @@ def tool_usage_comparison_chart(cross_run_metadata: dict[str, CrossRunMetadata])
     # Print summary statistics
     print("Tool Usage Comparison Chart created!")
     for run_name, metadata in cross_run_metadata.items():
-        clean_name = name_map.get(run_name, run_name)
+        clean_name = NAME_MAP.get(run_name, run_name)
         print(f"\n{clean_name}:")
         print(f"  Total tools used: {metadata.total_tools_used}")
         print(f"  Average tools per session: {metadata.avg_tools_used:.1f}")
         top_tools = sorted(metadata.original_proportions.items(), key=lambda x: x[1], reverse=True)[:3]
-        print(f"  Top 3 tools: {', '.join([f'{tool_name_map.get(tool, tool)}({pct:.1f}%)' for tool, pct in top_tools])}")
+        print(f"  Top 3 tools: {', '.join([f'{TOOL_NAME_MAP.get(tool, tool)}({pct:.1f}%)' for tool, pct in top_tools])}")
+
+def fixture_passes_chart(cross_run_metadata: dict[str, CrossRunMetadata]):
+    """Create a stacked bar chart showing fixture passes per run"""
+    
+    # Collect all unique fixtures across all runs
+    all_fixtures = set()
+    for metadata in cross_run_metadata.values():
+        all_fixtures.update(metadata.resolved_instances_counts.keys())
+    
+    # Sort fixtures alphabetically for consistent ordering
+    sorted_fixtures = sorted(all_fixtures)
+    
+    # Color palette for different runs
+    colors = {
+        'baseline': '#FCA326',      # Orange 01p
+        'gkg_only': '#FC6D26',      # Orange 02p
+        'baseline_with_gkg': '#E24329'  # Orange 03p
+    }
+    
+    fig = go.Figure()
+    
+    # Create stacked bars for each fixture
+    for run_name, metadata in cross_run_metadata.items():
+        clean_run_name = NAME_MAP.get(run_name, run_name.replace('_', ' ').title())
+        
+        # Get pass counts for each fixture (0 if fixture not resolved in this run)
+        pass_counts = [metadata.resolved_instances_counts.get(fixture, 0) for fixture in sorted_fixtures]
+        
+        fig.add_trace(go.Bar(
+            name=clean_run_name,
+            x=sorted_fixtures,
+            y=pass_counts,
+            marker=dict(
+                color=colors.get(run_name, '#9C9C9C'),  # Default gray for unknown runs
+                line=dict(color='#171321', width=1)
+            ),
+            text=[str(count) if count > 0 else '' for count in pass_counts],  # Show count if > 0
+            textposition='inside',
+            textfont=dict(size=32, family='GitLab Sans, Arial, sans-serif', color='white', weight='bold'),
+            hovertemplate='<b>%{fullData.name}</b><br>%{x}<br>Passes: %{y}<extra></extra>'
+        ))
+    
+    # Clean up fixture names for x-axis labels
+    clean_fixture_names = []
+    for fixture in sorted_fixtures:
+        # Extract just the repository and issue number for cleaner display
+        # e.g., "pydicom__pydicom-1694" -> "pydicom-1694"
+        if '__' in fixture:
+            parts = fixture.split('__')
+            if len(parts) >= 2:
+                repo_part = parts[1]  # Take the part after '__'
+                clean_fixture_names.append(repo_part)
+            else:
+                clean_fixture_names.append(fixture)
+        else:
+            clean_fixture_names.append(fixture)
+    
+    # Update layout
+    fig.update_layout(
+        title={
+            'text': 'Fixture Passes by Run<br><span style="font-size: 67px; font-weight: 400;">Number of Successful Resolutions per SWE-Bench Instance</span>',
+            'font': {'size': 101, 'family': 'GitLab Sans, Arial, sans-serif', 'color': 'white', 'weight': 600},
+            'x': 0.5,
+            'y': 0.95
+        },
+        barmode='stack',
+        barcornerradius=8,
+        xaxis=dict(
+            title='SWE-Bench Fixtures',
+            title_font=dict(size=76, family='GitLab Sans, Arial, sans-serif', color='white', weight=500),
+            title_standoff=75,
+            tickfont=dict(size=42, family='GitLab Sans, Arial, sans-serif', color='white'),
+            tickangle=45,  # Angle the labels for better readability
+            showgrid=False,
+            ticktext=clean_fixture_names,
+            tickvals=sorted_fixtures
+        ),
+        yaxis=dict(
+            title='Number of Passes',
+            title_font=dict(size=76, family='GitLab Sans, Arial, sans-serif', color='white', weight=500),
+            title_standoff=75,
+            tickfont=dict(size=56, family='GitLab Sans, Arial, sans-serif', color='white'),
+            showgrid=True,
+            gridcolor='rgba(255,255,255,0.1)',
+            dtick=1  # Show integer ticks only
+        ),
+        legend=dict(
+            orientation="v",
+            yanchor="top",
+            y=0.98,
+            xanchor="left", 
+            x=1.02,
+            font=dict(size=56, family='GitLab Sans, Arial, sans-serif', color='white'),
+            bgcolor='rgba(255,255,255,0)',
+            borderwidth=0,
+            itemwidth=30
+        ),
+        font=dict(size=50, family='GitLab Sans, Arial, sans-serif'),
+        plot_bgcolor='#171321',
+        paper_bgcolor='#171321',
+        width=DEFAULT_PLOT_WIDTH,
+        height=DEFAULT_PLOT_HEIGHT,
+        margin=dict(l=504, r=800, t=420, b=300)  # Extra bottom margin for angled labels
+    )
+    
+    export_plot(fig, show=True, export_path=None)
+    
+    # Print summary statistics
+    print("Fixture Passes Chart created!")
+    for run_name, metadata in cross_run_metadata.items():
+        clean_name = NAME_MAP.get(run_name, run_name)
+        total_passes = sum(metadata.resolved_instances_counts.values())
+        unique_fixtures = len([count for count in metadata.resolved_instances_counts.values() if count > 0])
+        print(f"\n{clean_name}:")
+        print(f"  Total fixture passes: {total_passes}")
+        print(f"  Unique fixtures resolved: {unique_fixtures}")
+        print(f"  Pass rate: {metadata.pass_rate}%")

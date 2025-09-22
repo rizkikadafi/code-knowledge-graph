@@ -13,6 +13,7 @@ from src.constants import ARCHIVE_DIR, SWEBENCH_REPORT_PATH, SESSION_DATA_PATH
 class CrossRunMetadata:
     run_name: str 
     avg_duration_in_minutes: float
+    resolved_instances_counts: dict[str, int]
     total_tools_used: int
     avg_tokens: float
     avg_tools_used: int
@@ -23,6 +24,7 @@ class CrossRunMetadata:
     sum_log_proportions: float
     original_proportions: dict
     tools_used_dict: dict
+    is_agg: bool = False
 
     def pprint(self):
         print("--------------------------------")
@@ -31,6 +33,7 @@ class CrossRunMetadata:
         print(f"{self.run_name} avg duration: {self.avg_duration_in_minutes} minutes")
         print(f"{self.run_name} avg tokens: {self.avg_tokens} kTokens")
         print(f"{self.run_name} total tools used: {self.total_tools_used}")
+        print(f"{self.run_name} resolved instances counts: {json.dumps(self.resolved_instances_counts, indent=4)}")
         print(f"{self.run_name}: {self.avg_tools_used} avg tools used")
         print("Tool uses proportions (log10 scale for better visibility):")
         print(f"{self.run_name}: {json.dumps(self.tool_proportions, indent=4)}")
@@ -49,16 +52,22 @@ class CrossRunMetadata:
         all_tool_proportion_log_keys = set()
         all_original_proportion_keys = set()
         all_tools_used_dict_keys = set()
+        all_resolved_instances_counts_keys = set()
         
         for item in cross_run_metadata:
             all_tool_proportion_keys.update(item.tool_proportions.keys())
             all_tool_proportion_log_keys.update(item.tool_proportions_log.keys())
             all_original_proportion_keys.update(item.original_proportions.keys())
             all_tools_used_dict_keys.update(item.tools_used_dict.keys())
+            all_resolved_instances_counts_keys.update(item.resolved_instances_counts.keys())
+
+        # Sum the resolved instances counts
+        resolved_instances_counts = {k: sum(item.resolved_instances_counts.get(k, 0) for item in cross_run_metadata) for k in all_resolved_instances_counts_keys}
 
         return cls(
             run_name=head.run_name,
             avg_duration_in_minutes=sum(item.avg_duration_in_minutes for item in cross_run_metadata) / len(cross_run_metadata),
+            resolved_instances_counts=resolved_instances_counts,
             total_tools_used=sum(item.total_tools_used for item in cross_run_metadata),
             avg_tokens=sum(item.avg_tokens for item in cross_run_metadata) / len(cross_run_metadata),
             avg_tools_used=sum(item.avg_tools_used for item in cross_run_metadata) / len(cross_run_metadata),
@@ -69,7 +78,12 @@ class CrossRunMetadata:
             tools_used_dict={k: sum(item.tools_used_dict.get(k, 0) for item in cross_run_metadata) / len(cross_run_metadata) for k in all_tools_used_dict_keys},
             timeout_rate=sum(item.timeout_rate for item in cross_run_metadata) / len(cross_run_metadata),
             pass_rate=sum(item.pass_rate for item in cross_run_metadata) / len(cross_run_metadata),
+            is_agg=True,
         )
+
+    def venn(self):
+        pass
+        
 
 def parse_session_data(session_data: list[OpencodeRunSessionData]):
     pass
@@ -98,6 +112,7 @@ def analyze_cross_run(pinned_run: str = None) -> dict[str, CrossRunMetadata]:
         with open(session_data_path, "r") as f:
             session_data = [json.loads(line) for line in f.readlines()]
             session_data = [OpencodeRunSessionData.from_dict(session) for session in session_data]
+        _parsed_session_data = parse_session_data(session_data)
         timeout_rate = sum(1 for session in session_data if session.killed and session.killed_reason == "timeout") / len(session_data) * 100
         timeout_rate = round(timeout_rate, 1)
 
@@ -114,6 +129,8 @@ def analyze_cross_run(pinned_run: str = None) -> dict[str, CrossRunMetadata]:
         
         swe_bench_internal_report = report["swe_bench_internal_report"]
         resolved_instances = swe_bench_internal_report["resolved_instances"]
+        resolved_ids = swe_bench_internal_report["resolved_ids"]
+        resolved_instances_counts = {k: 1 for k in resolved_ids}
         pass_rate = (resolved_instances / swe_bench_internal_report["total_instances"]) * 100
         pass_rate = round(pass_rate, 1)
         avg_stats = report["avg_stats"]
@@ -141,6 +158,7 @@ def analyze_cross_run(pinned_run: str = None) -> dict[str, CrossRunMetadata]:
         cross_run_metadata_item = CrossRunMetadata(
             run_name=path.name,
             avg_duration_in_minutes=avg_duration_in_minutes,
+            resolved_instances_counts=resolved_instances_counts,
             avg_tokens=avg_tokens,
             total_tools_used=total_tools_used,
             avg_tools_used=tools_used,
