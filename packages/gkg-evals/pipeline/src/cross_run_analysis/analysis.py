@@ -6,7 +6,7 @@ import json
 import math
 from src.opencode.opencode import OpencodeRunSessionData
 
-PINNED_RUN = "2025-09-16--10:45:24"
+PINNED_RUN = "2025-09-20--20:21:26"
 
 @dataclass
 class CrossRunMetadata:
