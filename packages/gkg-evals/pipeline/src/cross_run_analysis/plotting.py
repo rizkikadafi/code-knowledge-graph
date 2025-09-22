@@ -169,7 +169,7 @@ def plot_cross_run_results(cross_run_metadata: dict[str, CrossRunMetadata]):
     for i, (name, pastel_rate, duration) in enumerate(zip(run_names, without_thinking, durations)):
         fig.add_annotation(
             x=name,
-            y=pastel_rate - 2.5,
+            y=pastel_rate + 1.5,
             text=f'{duration:.1f} min',
             showarrow=False,
             font=dict(color='#171321', size=63, family='GitLab Sans, Arial, sans-serif', weight=600)
@@ -199,7 +199,7 @@ def plot_cross_run_results(cross_run_metadata: dict[str, CrossRunMetadata]):
             # itemsizing='constant'
         ),
         yaxis=dict(
-            title='Accuracy (%)',
+            title='Accuracy (%), pass@1',
             title_font=dict(size=76, family='GitLab Sans, Arial, sans-serif', color='white', weight=500),
             title_standoff=75,
             showticklabels=False,
