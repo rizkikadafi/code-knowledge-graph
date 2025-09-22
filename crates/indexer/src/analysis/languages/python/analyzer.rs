@@ -255,7 +255,7 @@ impl PythonAnalyzer {
                 let imported_symbol_location =
                     self.create_imported_symbol_location(target_import_info, file_path);
 
-                self.recursively_resolve_imported_symbol(
+                Self::recursively_resolve_imported_symbol(
                     imported_symbol_location.clone(),
                     imported_symbol_to_imported_symbols,
                     imported_symbol_to_definitions,
@@ -307,7 +307,7 @@ impl PythonAnalyzer {
                             let imported_symbol_location =
                                 self.create_imported_symbol_location(target_import_info, file_path);
 
-                            self.recursively_resolve_imported_symbol(
+                            Self::recursively_resolve_imported_symbol(
                                 imported_symbol_location.clone(),
                                 imported_symbol_to_imported_symbols,
                                 imported_symbol_to_definitions,
@@ -327,7 +327,7 @@ impl PythonAnalyzer {
                             let imported_symbol_location =
                                 self.create_imported_symbol_location(target_import_info, file_path);
 
-                            self.recursively_resolve_imported_symbol(
+                            Self::recursively_resolve_imported_symbol(
                                 imported_symbol_location.clone(),
                                 imported_symbol_to_imported_symbols,
                                 imported_symbol_to_definitions,
@@ -437,7 +437,7 @@ impl PythonAnalyzer {
                                     .get_matching_definition_or_imported_symbol(
                                         definition_map,
                                         imported_symbol_map,
-                                        &identifier,
+                                        identifier,
                                         curr_target_file,
                                     )
                                 {
@@ -446,7 +446,7 @@ impl PythonAnalyzer {
                                             let mut results = Vec::new();
                                             let mut visited = HashSet::new();
 
-                                            self.recursively_resolve_imported_symbol(
+                                            Self::recursively_resolve_imported_symbol(
                                                 imported_symbol_node.location.clone(),
                                                 imported_symbol_to_imported_symbols,
                                                 imported_symbol_to_definitions,
@@ -504,7 +504,7 @@ impl PythonAnalyzer {
                                         let mut results = Vec::new();
                                         let mut visited = HashSet::new();
 
-                                        self.recursively_resolve_imported_symbol(
+                                        Self::recursively_resolve_imported_symbol(
                                             imported_symbol_node.location.clone(),
                                             imported_symbol_to_imported_symbols,
                                             imported_symbol_to_definitions,
@@ -800,7 +800,6 @@ impl PythonAnalyzer {
     }
 
     fn recursively_resolve_imported_symbol(
-        &self,
         current_location: ImportedSymbolLocation,
         imported_symbol_to_imported_symbols: &HashMap<
             ImportedSymbolLocation,
@@ -835,7 +834,7 @@ impl PythonAnalyzer {
                     ));
                 } else {
                     // Keep recursing
-                    self.recursively_resolve_imported_symbol(
+                    Self::recursively_resolve_imported_symbol(
                         matched_imported_symbol.location.clone(),
                         imported_symbol_to_imported_symbols,
                         imported_symbol_to_definitions,
