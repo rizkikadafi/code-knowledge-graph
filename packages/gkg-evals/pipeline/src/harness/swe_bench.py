@@ -141,6 +141,29 @@ class SweBenchConfig:
             "--report_dir", self.report_dir,
         ]
 
+
+@dataclass
+class SweBenchCorrectPatch:
+    instance_id: str
+    patch: str
+
+    def to_dict(self):
+        return {
+            "instance_id": self.instance_id,
+            "patch": self.patch,
+        }
+
+def get_reference_patches(toml_config: TomlConfig) -> list[SweBenchCorrectPatch]:
+    ds = get_swebench_lite_dataset(toml_config)
+    correct_patches = []
+    for fixture in ds:
+        correct_patches.append(SweBenchCorrectPatch(
+            instance_id=fixture["instance_id"],
+            patch=fixture["patch"],
+        ))
+    return correct_patches
+
+
 def prepare_swebench_images(swebench_config: SweBenchConfig, toml_config: TomlConfig):
     cwd = toml_config.pipeline.session_paths.swe_bench_harness_location_dir.absolute().resolve().__str__()
     # TODO:Latest tag is the default tag, but might eventually be problematic for reproducibility reasons

@@ -87,8 +87,8 @@ def plot_cross_run_results(cross_run_metadata: dict[str, CrossRunMetadata]):
 
     name_map = {
         "baseline": "Grep Tools",
-        "pipeline_run_gkg_only": "GKG Only",
-        "pipeline_run_baseline_with_gkg": "GKG + Grep Tools"
+        "gkg_only": "GKG Only",
+        "baseline_with_gkg": "GKG + Grep Tools"
     }
     run_names = [name_map[name] for name in run_names_raw]
 
