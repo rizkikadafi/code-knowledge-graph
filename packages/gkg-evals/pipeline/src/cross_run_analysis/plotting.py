@@ -1,10 +1,12 @@
 from src.utils import TomlConfig
-
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
-from src.cross_run_analysis.analysis import CrossRunMetadata, analyze_cross_run
+from src.cross_run_analysis.analysis import CrossRunMetadata
 import base64
 import os
+
+DEFAULT_PLOT_WIDTH = 3840
+DEFAULT_PLOT_HEIGHT = 2160
 
 def create_gitlab_font_css():
     """Create CSS with embedded GitLab fonts"""
@@ -71,6 +73,37 @@ def create_gitlab_font_css():
     
     css_parts.append('</style>')
     return '\n'.join(css_parts)
+
+def export_plot(fig: go.Figure, show: bool = True, export_path: str = None):
+    # Generate GitLab fonts CSS
+    gitlab_css = create_gitlab_font_css()
+    
+    # Show with embedded fonts by temporarily writing HTML and opening
+    import tempfile
+    import webbrowser
+    import os
+    
+    # Create HTML with embedded fonts
+    html_content = fig.to_html(include_plotlyjs=True)
+    html_with_fonts = gitlab_css + html_content
+    
+    # For fig.show() - create temp file and open in browser
+    with tempfile.NamedTemporaryFile(mode='w', suffix='.html', delete=False, encoding='utf-8') as temp_file:
+        temp_file.write(html_with_fonts)
+        temp_path = temp_file.name
+    
+    # Open in browser (this replaces fig.show())
+    webbrowser.open(f'file://{os.path.abspath(temp_path)}')
+    
+    # # Export high-resolution PNG
+    # try:
+    #     output_path = "swebench_chart_4k.png"
+    #     fig.write_image(output_path, width=3840, height=2160, scale=1)
+    #     print(f"High-resolution chart saved to: {output_path}")
+    # except Exception as e:
+    #     print(f"Note: To save high-res images, install kaleido: pip install kaleido")
+    #     print(f"Error: {e}")
+    print("Cross run chart opened with embedded GitLab fonts!")
 
 
 def plot_cross_run_results(cross_run_metadata: dict[str, CrossRunMetadata]):
@@ -214,40 +247,149 @@ def plot_cross_run_results(cross_run_metadata: dict[str, CrossRunMetadata]):
         font=dict(size=50, family='GitLab Sans, Arial, sans-serif'),
         plot_bgcolor='#171321',
         paper_bgcolor='#171321',
-        width=3840,
-        height=2160,
+        width=DEFAULT_PLOT_WIDTH,
+        height=DEFAULT_PLOT_HEIGHT,
         margin=dict(l=504, r=168, t=504, b=504)  # Extra left margin to match reference style
     )
+    export_plot(fig, show=True, export_path=None)
 
-    # Generate GitLab fonts CSS
-    gitlab_css = create_gitlab_font_css()
+def tool_usage_comparison_chart(cross_run_metadata: dict[str, CrossRunMetadata]):
+    """Create a horizontal stacked bar chart comparing tool usage across runs"""
     
-    # Show with embedded fonts by temporarily writing HTML and opening
-    import tempfile
-    import webbrowser
-    import os
+    # Name mapping for cleaner display
+    name_map = {
+        "baseline": "Grep Tools",
+        "gkg_only": "GKG Only", 
+        "baseline_with_gkg": "GKG + Grep Tools"
+    }
     
-    # Create HTML with embedded fonts
-    html_content = fig.to_html(include_plotlyjs=True)
-    html_with_fonts = gitlab_css + html_content
+    # Tool name mapping for cleaner display
+    tool_name_map = {
+        "read": "Read File",
+        "grep": "Grep Search", 
+        "edit": "Edit File",
+        "todowrite": "Todo Write",
+        "knowledge-graph_search_codebase_definitions": "KG: Search Definitions",
+        "knowledge-graph_read_definitions": "KG: Read Definitions",
+        "knowledge-graph_list_projects": "KG: List Projects",
+        "knowledge-graph_repo_map": "KG: Repo Map",
+        "knowledge-graph_get_references": "KG: Get References",
+        "glob": "Glob Search",
+        "codebase_search": "Codebase Search"
+    }
     
-    # For fig.show() - create temp file and open in browser
-    with tempfile.NamedTemporaryFile(mode='w', suffix='.html', delete=False, encoding='utf-8') as temp_file:
-        temp_file.write(html_with_fonts)
-        temp_path = temp_file.name
+    # Collect all unique tools across runs
+    all_tools = set()
+    for metadata in cross_run_metadata.values():
+        all_tools.update(metadata.original_proportions.keys())
     
-    # Open in browser (this replaces fig.show())
-    webbrowser.open(f'file://{os.path.abspath(temp_path)}')
+    # Sort tools by maximum usage across all runs for better ordering
+    tool_max_usage = {}
+    for tool in all_tools:
+        max_usage = max(metadata.original_proportions.get(tool, 0) 
+                       for metadata in cross_run_metadata.values())
+        tool_max_usage[tool] = max_usage
     
-    # # Export high-resolution PNG
-    # try:
-    #     output_path = "swebench_chart_4k.png"
-    #     fig.write_image(output_path, width=3840, height=2160, scale=1)
-    #     print(f"High-resolution chart saved to: {output_path}")
-    # except Exception as e:
-    #     print(f"Note: To save high-res images, install kaleido: pip install kaleido")
-    #     print(f"Error: {e}")
+    sorted_tools = sorted(all_tools, key=lambda x: tool_max_usage[x], reverse=True)
     
-    print("Cross run chart opened with embedded GitLab fonts!")
-    print(f"Chart shows {len(run_names)} runs with pass rates ranging from {min(pass_rates):.1f}% to {max(pass_rates):.1f}%")
-
+    # Color palette for different tools
+    colors = [
+        '#FC6D26',  # GitLab Orange
+        '#6E49CB',  # GitLab Purple  
+        '#1F75CB',  # GitLab Blue
+        '#108548',  # GitLab Green
+        '#C17D10',  # GitLab Yellow
+        '#DD2B0E',  # GitLab Red
+        '#5C4FE1',  # Light Purple
+        '#428FDB',  # Light Blue
+        '#37B24D',  # Light Green
+        '#F59E0B',  # Light Orange
+        '#E11D48',  # Light Red
+        '#9C9C9C',  # Gray
+    ]
+    
+    fig = go.Figure()
+    
+    # Create horizontal stacked bars
+    y_labels = [name_map.get(name, name.replace('_', ' ').title()) for name in cross_run_metadata.keys()]
+    
+    for i, tool in enumerate(sorted_tools):
+        values = []
+        for run_name in cross_run_metadata.keys():
+            value = cross_run_metadata[run_name].original_proportions.get(tool, 0)
+            values.append(value)
+        
+        # Only show tools that have at least 1% usage in at least one run
+        if max(values) >= 1.0:
+            clean_tool_name = tool_name_map.get(tool, tool.replace('_', ' ').replace('-', ' ').title())
+            
+            fig.add_trace(go.Bar(
+                name=clean_tool_name,
+                y=y_labels,
+                x=values,
+                orientation='h',
+                marker=dict(
+                    color=colors[i % len(colors)],
+                    line=dict(color='#171321', width=2)
+                ),
+                text=[f'{v:.1f}%' if v >= 3 else '' for v in values],  # Only show text for larger segments
+                textposition='inside',
+                textfont=dict(size=42, family='GitLab Sans, Arial, sans-serif', color='white', weight='bold'),
+                hovertemplate='<b>%{fullData.name}</b><br>%{x:.1f}%<extra></extra>'
+            ))
+    
+    # Update layout
+    fig.update_layout(
+        title={
+            'text': 'Tool Usage Distribution Across Runs',
+            'font': {'size': 101, 'family': 'GitLab Sans, Arial, sans-serif', 'color': 'white', 'weight': 600},
+            'x': 0.5,
+            'y': 0.95
+        },
+        barmode='stack',
+        barcornerradius=15,
+        xaxis=dict(
+            title='Percentage of Tool Usage (%)',
+            title_font=dict(size=76, family='GitLab Sans, Arial, sans-serif', color='white', weight=500),
+            title_standoff=75,
+            tickfont=dict(size=56, family='GitLab Sans, Arial, sans-serif', color='white'),
+            showgrid=True,
+            gridcolor='rgba(255,255,255,0.1)',
+            range=[0, 100]
+        ),
+        yaxis=dict(
+            tickfont=dict(size=67, family='GitLab Sans, Arial, sans-serif', color='white'),
+            showgrid=False,
+            categoryorder='array',
+            categoryarray=y_labels[::-1]  # Reverse order so baseline is at top
+        ),
+        legend=dict(
+            orientation="v",
+            yanchor="top",
+            y=0.98,
+            xanchor="left", 
+            x=1.02,
+            font=dict(size=48, family='GitLab Sans, Arial, sans-serif', color='white'),
+            bgcolor='rgba(255,255,255,0)',
+            borderwidth=0,
+            itemwidth=30
+        ),
+        font=dict(size=50, family='GitLab Sans, Arial, sans-serif'),
+        plot_bgcolor='#171321',
+        paper_bgcolor='#171321',
+        width=DEFAULT_PLOT_WIDTH,
+        height=DEFAULT_PLOT_HEIGHT,
+        margin=dict(l=504, r=800, t=320, b=200)  # Extra right margin for legend
+    )
+    
+    export_plot(fig, show=True, export_path=None)
+    
+    # Print summary statistics
+    print("Tool Usage Comparison Chart created!")
+    for run_name, metadata in cross_run_metadata.items():
+        clean_name = name_map.get(run_name, run_name)
+        print(f"\n{clean_name}:")
+        print(f"  Total tools used: {metadata.total_tools_used}")
+        print(f"  Average tools per session: {metadata.avg_tools_used:.1f}")
+        top_tools = sorted(metadata.original_proportions.items(), key=lambda x: x[1], reverse=True)[:3]
+        print(f"  Top 3 tools: {', '.join([f'{tool_name_map.get(tool, tool)}({pct:.1f}%)' for tool, pct in top_tools])}")

@@ -112,7 +112,6 @@ def analyze_cross_run(pinned_run: str = None) -> dict[str, CrossRunMetadata]:
             """
             # print("TEST_-----------------")
         
-
         swe_bench_internal_report = report["swe_bench_internal_report"]
         resolved_instances = swe_bench_internal_report["resolved_instances"]
         pass_rate = (resolved_instances / swe_bench_internal_report["total_instances"]) * 100
