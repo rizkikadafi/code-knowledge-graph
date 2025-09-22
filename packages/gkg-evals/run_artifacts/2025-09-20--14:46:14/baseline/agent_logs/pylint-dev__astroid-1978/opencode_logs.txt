@@ -1,0 +1,72 @@
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1978_0c9ab0fe git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I need to investigate the deprecation warnings from numpy in the astroid codebase. The warnings are coming from `raw_building.py` at line 470, related to `np.long`. Let me first examine the codebase to understand the structure and locate the issue.
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1978_0c9ab0fe/astroid/raw_building.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1978_0c9ab0fe git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I found line 470, but it seems to be in a different context than expected. Let me search more specifically for `np.long` references in the codebase to understand where this warning is coming from.
+[0m
+[94m[1m| [0m[90m Grep     [0mnp\.long
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1978_0c9ab0fe git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[94m[1m| [0m[90m Grep     [0mlong
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1978_0c9ab0fe git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I found something interesting! In `/astroid/brain/brain_numpy_core_numerictypes.py`, there's a line with `long = int32` at line 235. This is likely where the numpy deprecation warning is coming from. Let me examine this file more closely:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1978_0c9ab0fe/astroid/brain/brain_numpy_core_numerictypes.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1978_0c9ab0fe git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now I can see the issue! On line 235, there's a line `long = int32` which is causing the NumPy deprecation warning. The warning message mentions that `np.long` will be defined as the corresponding NumPy scalar in the future. This is a deprecation in NumPy where `np.long` is being deprecated.
+
+Let me also check if `np.long` is mentioned in the raw_building.py file to understand the full context:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1978_0c9ab0fe/astroid/raw_building.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1978_0c9ab0fe git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+The line 474 in raw_building.py with `getattr(sys.modules[modname], name)` is likely where the warning is triggered when it tries to access `np.long` from the numpy module. This happens when astroid is processing the numpy module and encounters the `long` alias.
+
+The issue is that `np.long` is deprecated in newer versions of NumPy. According to the NumPy documentation, `np.long` has been deprecated and should be replaced with `np.int_` or just `int`.
+
+Let me check the current NumPy version and what the recommended replacement should be:
+[0m
+[93m[1m| [0m[90m Todo     [0m1 todos
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1978_0c9ab0fe git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[93m[1m| [0m[90m Todo     [0m1 todos
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1978_0c9ab0fe git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now I'll fix the issue by removing the deprecated `long = int32` line from the numpy brain module. This will prevent astroid from trying to access `np.long` which causes the deprecation warning:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/pylint-dev__astroid-1978_0c9ab0fe/astroid/brain/brain_numpy_core_numerictypes.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1978_0c9ab0fe git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[93m[1m| [0m[90m Todo     [0m0 todos
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1978_0c9ab0fe git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me verify the change was applied correctly:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1978_0c9ab0fe/astroid/brain/brain_numpy_core_numerictypes.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1978_0c9ab0fe git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Perfect! The `long = int32` line has been successfully removed from line 235. This should resolve the NumPy deprecation warning because astroid will no longer try to create a mapping for the deprecated `np.long` attribute.
+
+The solution addresses the root cause of the problem:
+
+1. **Root Cause**: The deprecation warning was triggered because astroid's numpy brain module was trying to define an alias `long = int32` for the deprecated `np.long` attribute in NumPy.
+
+2. **Solution**: Removed the deprecated `long = int32` line from the numpy brain module. This prevents astroid from attempting to access or define the deprecated `np.long` attribute, thus eliminating the FutureWarning.
+
+3. **Why this works**: The `np.long` alias was deprecated in NumPy because it was redundant with `np.int_` and caused confusion. By removing this alias from astroid's numpy brain module, we align with NumPy's deprecation and prevent the warning from being triggered during static analysis.
+
+The fix is minimal and targeted, addressing exactly the issue described in the problem statement where running pylint on code that imports numpy was generating FutureWarning messages about `np.long`.
+[0m
+Perfect! The `long = int32` line has been successfully removed from line 235. This should resolve the NumPy deprecation warning because astroid will no longer try to create a mapping for the deprecated `np.long` attribute.
+
+The solution addresses the root cause of the problem:
+
+1. **Root Cause**: The deprecation warning was triggered because astroid's numpy brain module was trying to define an alias `long = int32` for the deprecated `np.long` attribute in NumPy.
+
+2. **Solution**: Removed the deprecated `long = int32` line from the numpy brain module. This prevents astroid from attempting to access or define the deprecated `np.long` attribute, thus eliminating the FutureWarning.
+
+3. **Why this works**: The `np.long` alias was deprecated in NumPy because it was redundant with `np.int_` and caused confusion. By removing this alias from astroid's numpy brain module, we align with NumPy's deprecation and prevent the warning from being triggered during static analysis.
+
+The fix is minimal and targeted, addressing exactly the issue described in the problem statement where running pylint on code that imports numpy was generating FutureWarning messages about `np.long`.INFO  2025-09-20T20:57:16 +1ms service=bus type=session.idle publishing
