@@ -226,4 +226,82 @@ mod integration_tests {
 
         setup.cleanup();
     }
+
+    #[traced_test]
+    #[tokio::test]
+    async fn test_kotlin_type_inference_from_when_expression() {
+        let database = Arc::new(KuzuDatabase::new());
+        let setup = setup_kotlin_reference_pipeline(&database).await;
+
+        let database_instance = database
+            .get_or_create_database(&setup.database_path, None)
+            .expect("Failed to create database");
+        let node_database_service = NodeDatabaseService::new(&database_instance);
+
+        // When.whenTypeInference -> Person.getName()
+        let callers_to_get_name = node_database_service
+            .find_calls_to_method("com.example.entites.Person.getName")
+            .unwrap_or_default();
+
+        assert!(
+            callers_to_get_name
+                .iter()
+                .any(|c| c.ends_with("com.example.when.whenTypeInference")),
+            "When.whenTypeInference should call Person.getName()"
+        );
+
+        setup.cleanup();
+    }
+
+    #[traced_test]
+    #[tokio::test]
+    async fn test_kotlin_type_inference_from_if_expression() {
+        let database = Arc::new(KuzuDatabase::new());
+        let setup = setup_kotlin_reference_pipeline(&database).await;
+
+        let database_instance = database
+            .get_or_create_database(&setup.database_path, None)
+            .expect("Failed to create database");
+        let node_database_service = NodeDatabaseService::new(&database_instance);
+
+        // If.ifTypeInference -> Person.getName()
+        let callers_to_get_name = node_database_service
+            .find_calls_to_method("com.example.entites.Person.getName")
+            .unwrap_or_default();
+
+        assert!(
+            callers_to_get_name
+                .iter()
+                .any(|c| c.ends_with("com.example.if.usageOfIfTypeInference")),
+            "If.ifTypeInference should call Person.getName()"
+        );
+
+        setup.cleanup();
+    }
+
+    #[traced_test]
+    #[tokio::test]
+    async fn test_kotlin_type_inference_from_try_catch() {
+        let database = Arc::new(KuzuDatabase::new());
+        let setup = setup_kotlin_reference_pipeline(&database).await;
+
+        let database_instance = database
+            .get_or_create_database(&setup.database_path, None)
+            .expect("Failed to create database");
+        let node_database_service = NodeDatabaseService::new(&database_instance);
+
+        // Try.tryTypeInference -> Person.getName()
+        let callers_to_get_name = node_database_service
+            .find_calls_to_method("com.example.entites.Person.getName")
+            .unwrap_or_default();
+
+        assert!(
+            callers_to_get_name
+                .iter()
+                .any(|c| c.ends_with("com.example.try.tryTypeInference")),
+            "Try.tryTypeInference should call Person.getName()"
+        );
+
+        setup.cleanup();
+    }
 }
