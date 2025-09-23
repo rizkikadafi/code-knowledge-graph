@@ -1,0 +1,66 @@
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I'll start by getting the project path and understanding the codebase structure to locate the issue mentioned in the traceback.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I can see the relevant astroid project path. Now let me examine the specific file mentioned in the traceback - `brain_builtin_inference.py`.
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["_infer_str_format_call","format_template","pos_values","keyword_values"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0","page":1}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me read the implementation of the `_infer_str_format_call` function to understand the issue better.
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["_infer_str_format_call"],"file_path":"astroid/brain/brain_builtin_inference.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me use the read tool to directly examine the brain_builtin_inference.py file around line 956 where the error occurs.
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now I can see the issue! The problem is on line 937 where `format_template = value.value` is executed. The `value` variable can be `None` (when `helpers.safe_infer` returns `None`) but the code doesn't handle this case.
+
+Looking at lines 932-937, the issue is:
+1. `value: nodes.Const = helpers.safe_infer(node.func.expr)` on line 933 can return `None`
+2. Then `format_template = value.value` on line 937 tries to access `.value` on `None`
+
+The code needs to check if `value` is `None` or not a `Const` node before accessing its `.value` attribute. Let me read a bit more context to understand the expected behavior better.
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I can see that there's a similar pattern in the `_is_str_format_call` function (lines 914-924) where it properly checks if the inferred `value` is a `Const` instance before accessing its `.value` attribute. However, the `_infer_str_format_call` function (line 927+) doesn't have this check.
+
+The fix is to add a check similar to what's done in `_is_str_format_call` - we need to verify that `value` is a `Const` node before accessing its `.value` attribute. If it's not, we should return `util.Uninferable`.
+
+Let me implement the fix:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+The fix is now implemented. Let me verify the change was applied correctly:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Perfect! The fix has been implemented correctly. 
+
+## Summary
+
+The issue was in the `_infer_str_format_call` function in `astroid/brain/brain_builtin_inference.py`. The function was trying to access the `.value` attribute on a potentially `None` object returned by `helpers.safe_infer()`.
+
+The fix adds a proper validation check (lines 937-938) to ensure that `value` is a `Const` node and contains a string before attempting to access its `.value` attribute. If not, the function returns `util.Uninferable` instead of crashing with a `TypeError`.
+
+This matches the pattern used in the related `_is_str_format_call` function and follows the established error handling approach in the codebase where type inference operations return `Uninferable` when they cannot determine the result rather than raising exceptions.
+[0m
+Perfect! The fix has been implemented correctly. 
+
+## Summary
+
+The issue was in the `_infer_str_format_call` function in `astroid/brain/brain_builtin_inference.py`. The function was trying to access the `.value` attribute on a potentially `None` object returned by `helpers.safe_infer()`.
+
+The fix adds a proper validation check (lines 937-938) to ensure that `value` is a `Const` node and contains a string before attempting to access its `.value` attribute. If not, the function returns `util.Uninferable` instead of crashing with a `TypeError`.
+
+This matches the pattern used in the related `_is_str_format_call` function and follows the established error handling approach in the codebase where type inference operations return `Uninferable` when they cannot determine the result rather than raising exceptions.INFO  2025-09-21T02:23:15 +1ms service=bus type=session.idle publishing

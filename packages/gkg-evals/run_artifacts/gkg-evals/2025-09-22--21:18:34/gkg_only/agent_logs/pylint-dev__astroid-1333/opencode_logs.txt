@@ -1,0 +1,238 @@
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I'll start by establishing the project scope to understand the codebase structure and then locate the relevant code for this issue.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I can see the current project is `/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7`. Let me get a high-level view of the repository structure to understand where the issue might be occurring.
+[0m
+[94m[1m| [0m[90m knowledge-graph_repo_map  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7","relative_paths":["astroid"],"depth":2,"show_directories":true,"show_definitions":true,"page_size":50}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Based on the problem statement, the issue is about astroid 2.9.1 breaking pylint when there's a missing `__init__.py` file. The error is "F0010: error while code parsing: Unable to load file __init__.py". Let me search for code related to file loading, import handling, and module discovery.
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["load","import","module","file","init"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7","page":1}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me search for more specific terms related to the issue - particularly around file loading and module discovery that might be causing the "__init__.py" loading error:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["file_from_modpath","modpath_from_file","load_module","find_module"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7","page":1}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Perfect! The issue seems to be related to module discovery and file loading. Let me examine the key functions that might be causing the issue. Let me read the implementations of the key functions:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["file_from_modpath","modpath_from_file","modpath_from_file_with_callback"],"file_path":"astroid/modutils.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I can see that `modpath_from_file` uses a callback function `check_modpath_has_init`. This is likely the key function that's causing the issue. Let me search for this function:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["check_modpath_has_init"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7","page":1}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now let me read the full implementation of this function, which seems to be the core issue:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["check_modpath_has_init"],"file_path":"astroid/modutils.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Great! This function calls `_has_init` and `util.is_namespace`. Let me read these functions too:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["_has_init","is_namespace"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7","page":1}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me read both `_has_init` and `is_namespace` functions:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["_has_init","is_namespace"],"file_path":"astroid/modutils.py"},{"names":["is_namespace"],"file_path":"astroid/interpreter/_import/util.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now I need to understand how the util.is_namespace is imported in the check_modpath_has_init function. Let me look at the imports in modutils.py:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1333_d2a5b3c7/astroid/modutils.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1333_d2a5b3c7/astroid/modutils.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Perfect! Now I can see that the issue is in the `check_modpath_has_init` function. Looking at the problem statement, the issue occurs in astroid 2.9.1 when there's a missing `__init__.py` file. The error "Unable to load file __init__.py" suggests that the code is trying to load a non-existent `__init__.py` file.
+
+Let me look at the current check_modpath_has_init function again more carefully:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1333_d2a5b3c7/astroid/modutils.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+The issue seems to be that in the current codebase, when a directory doesn't have `__init__.py`, the function calls `util.is_namespace()` which may be causing the issue. Let me search for recent changes or variations of this function:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["file_info_from_modpath","_get_relative_base_path"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7","page":1}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me read the `file_info_from_modpath` function which is the one called by `file_from_modpath`:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["file_info_from_modpath"],"file_path":"astroid/modutils.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now let me find `_spec_from_modpath` which is the core function:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["_spec_from_modpath"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7","page":1}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["_spec_from_modpath"],"file_path":"astroid/modutils.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now let me check the spec.find_spec function which is critical to understanding the issue:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["find_spec"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7","page":1}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["find_spec"],"file_path":"astroid/interpreter/_import/spec.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now I'm getting closer to understanding the issue. Based on the problem statement and code analysis, the issue is in `_spec_from_modpath` function at line that handles `PKG_DIRECTORY` type:
+
+```python
+elif found_spec.type == spec.ModuleType.PKG_DIRECTORY:
+    assert found_spec.location is not None
+    location = _has_init(found_spec.location)
+    return found_spec._replace(location=location, type=spec.ModuleType.PY_SOURCE)
+```
+
+When a directory is found without `__init__.py`, `_has_init()` returns `None`, but the code is still returning a spec with `location=None`. This is likely causing pylint to try to load a non-existent `__init__.py` file.
+
+Let me examine the problem more carefully. Let me check what the actual version differences are by looking at similar functions or recent changes. Let me search for the issue directly by looking for namespace-related handling:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["PKG_DIRECTORY","PY_NAMESPACE","ModuleType"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7","page":1}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me check the spec.py file directly to understand the ModuleType enum:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1333_d2a5b3c7/astroid/interpreter/_import/spec.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Perfect! Now I can see the ModuleType enum includes `PY_NAMESPACE`. The issue is that when a directory doesn't have an `__init__.py` file, the code in `_spec_from_modpath` is trying to handle it as a `PKG_DIRECTORY` and look for an `__init__.py` file, but it should check if it's a namespace package instead.
+
+Let me look at how the ImportlibFinder.find_module works to understand where the PKG_DIRECTORY type comes from:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["find_module"],"file_path":"astroid/interpreter/_import/spec.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now I can see the issue clearly! Look at the `ImportlibFinder.find_module` method:
+
+1. It checks for `__init__.py` files in the package directory and returns `ModuleType.PKG_DIRECTORY` if found.
+2. However, it does NOT check for namespace packages (directories without `__init__.py`).
+3. When a directory exists but has no `__init__.py`, this finder returns `None`.
+
+But there's also an `ExplicitNamespacePackageFinder.find_module` that handles namespace packages, but it only works if the module is already in `sys.modules`.
+
+The problem is in `_spec_from_modpath` where it handles `PKG_DIRECTORY`:
+
+```python
+elif found_spec.type == spec.ModuleType.PKG_DIRECTORY:
+    assert found_spec.location is not None
+    location = _has_init(found_spec.location)
+    return found_spec._replace(location=location, type=spec.ModuleType.PY_SOURCE)
+```
+
+When `_has_init()` returns `None` (no `__init__.py` file found), the function still creates a spec with `location=None`. This causes pylint to try to load a non-existent `__init__.py` file.
+
+The fix should check if it's a namespace package when `_has_init()` returns `None`. Let me examine what the fix should look like:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1333_d2a5b3c7/astroid/modutils.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now I can see the exact issue! In lines 629-631, when `found_spec.type == spec.ModuleType.PKG_DIRECTORY`, the code:
+
+1. Calls `_has_init(found_spec.location)` to get the init file location
+2. Returns a spec with that location and type `PY_SOURCE`
+
+But if `_has_init()` returns `None` (no `__init__.py` found), the code creates a spec with `location=None` and `type=PY_SOURCE`, which is incorrect.
+
+The fix should check if the directory is a namespace package when `_has_init()` returns `None`. Here's what I need to implement:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/pylint-dev__astroid-1333_d2a5b3c7/astroid/modutils.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now I need to verify that the fix is correct by understanding the context. Let me check if there are any tests that validate this behavior:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["test_modpath","test_namespace","test_init"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7","page":1}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me check the test for namespace packages to understand the expected behavior better:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["test_namespace_package"],"file_path":"tests/unittest_inference.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me also check what the ImportError should be by looking at existing error patterns:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["ImportError","No module named"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7","page":1}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me check how other parts of the code handle similar ImportError cases:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1333_d2a5b3c7/astroid/modutils.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me check the end of the `modpath_from_file_with_callback` function:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1333_d2a5b3c7/astroid/modutils.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Perfect! Now I can see the pattern for ImportError messages. Let me also check if my fix needs some adjustment. Looking at my implementation again, I think it should work fine, but let me double-check by running a mental test.
+
+Based on the problem statement:
+1. User has `root_dir/src/project/` with no `__init__.py` but with a `file.py`
+2. Running `pylint src/project` triggers the issue
+3. The error is "Unable to load file src\project\__init__.py"
+
+My fix:
+1. When `found_spec.type == spec.ModuleType.PKG_DIRECTORY` (directory found)
+2. Call `_has_init()` and if it returns `None` (no `__init__.py`)
+3. Check if it's a namespace package using `util.is_namespace()`
+4. If it is a namespace package, return the proper namespace spec
+5. If it's not a namespace package, raise an ImportError
+
+This should fix the issue because:
+- If the directory is a valid namespace package, it will be handled correctly
+- If the directory is not a valid package (no `__init__.py` and not a namespace), it will fail with a proper ImportError instead of trying to load a non-existent `__init__.py` file
+
+However, looking at the problem statement more carefully, the issue might be that the directories in question (like `root_dir/src/project/`) ARE intended to be treated as namespace packages in modern Python, but the old code was trying to load `__init__.py` anyway.
+
+The fix looks correct. Let me run a quick verification on the logic and see if there are any edge cases I should consider.
+
+Actually, let me verify the fix by checking if it's consistent with how namespace packages are supposed to work. Let me see if the function should return an error or handle it as a namespace package:
+
+Based on PEP 420 (Implicit Namespace Packages), a directory without `__init__.py` should be treated as a namespace package if it contains Python modules. The problem in the original code was that it was still trying to create a `PY_SOURCE` spec with `location=None` instead of properly handling it as a namespace package.
+
+My fix looks correct, but let me make sure about one thing - I should check if my error case is correct. Let me see what happens if a directory exists but has no Python files and no `__init__.py` - should it be an error or should it still be a namespace package?
+
+According to PEP 420, a namespace package is a package that can have modules across multiple directories, so even an empty directory can be a namespace package. However, the `util.is_namespace()` function should handle that logic.
+
+The fix looks good. Let me also double check the imports and make sure everything is imported properly:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1333_d2a5b3c7/astroid/modutils.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Good, `util` is already imported, so my fix should work correctly.
+
+The solution I implemented should resolve the issue described in the problem statement:
+
+1. **Root Cause**: The original code in `_spec_from_modpath()` was handling `PKG_DIRECTORY` type specs by calling `_has_init()` and then always returning a `PY_SOURCE` spec, even when `_has_init()` returned `None` (no `__init__.py` found).
+
+2. **Problem**: This resulted in a spec with `location=None` and `type=PY_SOURCE`, causing pylint to try to load a non-existent `__init__.py` file and fail with "Unable to load file __init__.py".
+
+3. **Solution**: My fix adds proper handling for directories without `__init__.py` by:
+   - Checking if the directory is a namespace package when `_has_init()` returns `None`
+   - If it is a namespace package, return a proper `PY_NAMESPACE` spec
+   - If it's not a namespace package, raise an appropriate ImportError instead of creating an invalid spec
+
+This should fix the issue in astroid 2.9.1 where directories without `__init__.py` were causing pylint to fail.
+[0m
+Good, `util` is already imported, so my fix should work correctly.
+
+The solution I implemented should resolve the issue described in the problem statement:
+
+1. **Root Cause**: The original code in `_spec_from_modpath()` was handling `PKG_DIRECTORY` type specs by calling `_has_init()` and then always returning a `PY_SOURCE` spec, even when `_has_init()` returned `None` (no `__init__.py` found).
+
+2. **Problem**: This resulted in a spec with `location=None` and `type=PY_SOURCE`, causing pylint to try to load a non-existent `__init__.py` file and fail with "Unable to load file __init__.py".
+
+3. **Solution**: My fix adds proper handling for directories without `__init__.py` by:
+   - Checking if the directory is a namespace package when `_has_init()` returns `None`
+   - If it is a namespace package, return a proper `PY_NAMESPACE` spec
+   - If it's not a namespace package, raise an appropriate ImportError instead of creating an invalid spec
+
+This should fix the issue in astroid 2.9.1 where directories without `__init__.py` were causing pylint to fail.INFO  2025-09-22T18:37:49 +1ms service=bus type=session.idle publishing

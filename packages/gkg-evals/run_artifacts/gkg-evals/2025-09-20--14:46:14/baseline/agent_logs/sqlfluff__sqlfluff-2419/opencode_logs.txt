@@ -1,0 +1,80 @@
+ERROR 2025-09-20T20:56:24 +137ms service=default e=ENOENT: no such file or directory, open '/Users/michaelusachenko/.local/share/opencode/snapshot' rejection
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I need to understand the current implementation of rule L060 and how it generates error messages. Let me start by exploring the codebase to find this rule.
+[0m
+[94m[1m| [0m[90m Grep     [0mL060
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-2419_f1dba0e1/src/sqlfluff/rules/L060.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now I can see the current implementation. The rule correctly identifies `IFNULL` or `NVL` functions and creates a fix to replace them with `COALESCE`. However, the current error message is generic and doesn't specify which function was actually found.
+
+Let me check how other rules generate specific error messages and look at the `LintResult` class to understand how to customize the message:
+[0m
+[94m[1m| [0m[90m Grep     [0mLintResult.*description
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-2419_f1dba0e1/src/sqlfluff/rules/L007.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me search for more examples of custom descriptions:
+[0m
+[94m[1m| [0m[90m Grep     [0mdescription=
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! I can see that rules can pass a `description` parameter to `LintResult` to provide specific error messages. Let me look at a simple example like L059 to understand the pattern:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-2419_f1dba0e1/src/sqlfluff/rules/L059.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now I understand the pattern. I need to create a specific description based on which function was found. Let me create a todo list to track the implementation:
+[0m
+[93m[1m| [0m[90m Todo     [0m1 todos
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[93m[1m| [0m[90m Todo     [0m1 todos
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now I'll implement the solution by modifying the L060 rule to include a specific description based on which function was found:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/sqlfluff__sqlfluff-2419_f1dba0e1/src/sqlfluff/rules/L060.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me verify the change was made correctly:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-2419_f1dba0e1/src/sqlfluff/rules/L060.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-2419_f1dba0e1/src/sqlfluff/rules/L060.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! The change has been implemented correctly. Let me mark the todo as completed:
+[0m
+[93m[1m| [0m[90m Todo     [0m0 todos
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/michaelusachenko/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+## Summary
+
+I've successfully implemented the requested improvement to rule L060. The change modifies the error message to be specific about which function was actually found instead of showing a generic message that mentions both possibilities.
+
+**What was changed:**
+- Modified the `LintResult` in `/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1/src/sqlfluff/rules/L060.py` to include a `description` parameter
+- The description now dynamically shows the specific function that was found using `f"Use 'COALESCE' instead of '{context.segment.raw_upper}'."`
+
+**Results:**
+- When `IFNULL` is found, the error message will be: `Use 'COALESCE' instead of 'IFNULL'.`
+- When `NVL` is found, the error message will be: `Use 'COALESCE' instead of 'NVL'.`
+
+This matches exactly what was requested in the problem statement and follows the same pattern used by other rules in the codebase that provide specific, contextual error messages.
+[0m
+## Summary
+
+I've successfully implemented the requested improvement to rule L060. The change modifies the error message to be specific about which function was actually found instead of showing a generic message that mentions both possibilities.
+
+**What was changed:**
+- Modified the `LintResult` in `/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1/src/sqlfluff/rules/L060.py` to include a `description` parameter
+- The description now dynamically shows the specific function that was found using `f"Use 'COALESCE' instead of '{context.segment.raw_upper}'."`
+
+**Results:**
+- When `IFNULL` is found, the error message will be: `Use 'COALESCE' instead of 'IFNULL'.`
+- When `NVL` is found, the error message will be: `Use 'COALESCE' instead of 'NVL'.`
+
+This matches exactly what was requested in the problem statement and follows the same pattern used by other rules in the codebase that provide specific, contextual error messages.INFO  2025-09-20T20:57:20 +1ms service=bus type=session.idle publishing

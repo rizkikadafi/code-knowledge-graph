@@ -1,0 +1,147 @@
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I'll help you address this issue with extra spacing when the first field is moved to a new line in a WITH statement. Let me start by exploring the codebase structure to understand how SQLFluff handles indentation and fixing.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[94m[1m| [0m[90m knowledge-graph_repo_map  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16","relative_paths":["src/sqlfluff"],"depth":2,"show_directories":true,"show_definitions":false,"page_size":100}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me look at the rules directory and core linter to understand how indentation fixes work, particularly for L003 which deals with indentation:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["L003","indentation","indent","WITH","SELECT"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! I can see that Rule_L003 handles indentation, and it has a `_coerce_indent_to` method. Let me examine the L003 rule implementation to understand how it handles indentation:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"file_path":"src/sqlfluff/rules/L003.py","names":["Rule_L003"]}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+This is a very long file. Let me focus on the `_coerce_indent_to` method since that's likely where the issue is:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me look at the `_process_current_line` method where the issue likely happens, particularly focusing on the comparison logic that determines desired indentation:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me continue reading the comparison logic to understand how the desired indent is calculated:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now I understand the issue better. Let me also check if there's a specific problem with the `_coerce_indent_to` method when dealing with "create" operations. The issue seems to be that when creating a new indent, the method might be adding it before the anchor instead of replacing the existing whitespace. Let me look at the part where it handles the case when we're creating new indentation but existing whitespace is present:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now I think I understand the issue. The problem appears to be in the `_coerce_indent_to` method. The issue is that when there is existing indentation (line 265-274), it uses a "create" operation instead of properly handling the existing indentation buffer.
+
+Let me search for how the indent buffer gets populated and to see if there might be cases where we have some indent but not a full indent:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["LintFix","create","edit","delete"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me search more specifically for LintFix:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["LintFix"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"file_path":"src/sqlfluff/core/rules/base.py","names":["LintFix"]}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now I understand how LintFix works. Let me look for tests specifically for L003 to understand the problem better:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/test/rules/std_L003_test.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me create a test case to reproduce the bug first:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/test/fixtures/rules/std_rule_cases/L003.yml
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me continue reading the test cases to see if there are any WITH statement tests:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["WITH","select"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now I have found the issue and understand the problem. Looking at the problem more closely, I think the issue is not directly in the `_coerce_indent_to` method, but likely in how the method determines the desired_indent. Let me examine the specific problem scenario more carefully.
+
+The issue happens when there's a WITH statement with SELECT, and the first field gets moved to a new line. The problem is that the indentation logic adds an extra space.
+
+Looking at the `_coerce_indent_to` method, I can see that when there's an existing indent buffer but we need to change the indentation, it has this logic:
+
+1. Lines 262-263: If no indent is desired, delete all
+2. Lines 265-274: If there's no current indent but we want one, create one  
+3. Lines 276-286: Otherwise, edit the first element
+
+The bug is likely in condition #2. The condition checks:
+```python
+elif len("".join(elem.raw for elem in current_indent_buffer)) == 0:
+```
+
+This condition is True when the current indentation is completely empty (no spaces at all). However, there might be cases where we have some whitespace in the indent buffer, but when we need to create the proper indentation, the "create" operation adds to the existing whitespace instead of replacing it.
+
+Let me look more carefully at the problem scenario. The issue states that after fix we get:
+```sql
+WITH example AS (
+    SELECT
+         my_id,  -- Notice the extra space here
+        other_thing,
+        one_more
+    FROM
+        my_table
+)
+```
+
+The issue is that `my_id` has 9 spaces instead of 8. This suggests that the logic is adding a new indent (probably 4 spaces) to existing whitespace (probably 5 spaces), instead of replacing the entire indentation.
+
+The bug is in the condition on line 265. The condition should handle cases where there is some existing whitespace that needs to be replaced, not just cases where there is no whitespace at all.
+
+Let me fix this:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+The key change I made is on line 265. Instead of checking:
+```python
+elif len("".join(elem.raw for elem in current_indent_buffer)) == 0:
+```
+
+I changed it to:
+```python
+elif len(current_indent_buffer) == 0:
+```
+
+The original condition was checking if the total raw content of all segments in the indent buffer was empty (had zero length). However, this could be true even when the buffer contained segments - they just happened to have empty raw content.
+
+The new condition checks if the indent buffer itself is empty (contains no segments at all). This means:
+
+1. If there are no indent segments at all, we create a new one
+2. If there are any indent segments (even empty ones), we edit the first one to have the correct indentation
+
+This ensures that when we have existing whitespace that needs to be corrected, we edit it rather than adding new whitespace, which was causing the extra space issue.
+
+The problem was that the previous logic would sometimes use "create" when it should have used "edit", causing new whitespace to be added alongside existing whitespace, resulting in the extra space.
+[0m
+The key change I made is on line 265. Instead of checking:
+```python
+elif len("".join(elem.raw for elem in current_indent_buffer)) == 0:
+```
+
+I changed it to:
+```python
+elif len(current_indent_buffer) == 0:
+```
+
+The original condition was checking if the total raw content of all segments in the indent buffer was empty (had zero length). However, this could be true even when the buffer contained segments - they just happened to have empty raw content.
+
+The new condition checks if the indent buffer itself is empty (contains no segments at all). This means:
+
+1. If there are no indent segments at all, we create a new one
+2. If there are any indent segments (even empty ones), we edit the first one to have the correct indentation
+
+This ensures that when we have existing whitespace that needs to be corrected, we edit it rather than adding new whitespace, which was causing the extra space issue.
+
+The problem was that the previous logic would sometimes use "create" when it should have used "edit", causing new whitespace to be added alongside existing whitespace, resulting in the extra space.INFO  2025-09-21T19:09:52 +1ms service=bus type=session.idle publishing

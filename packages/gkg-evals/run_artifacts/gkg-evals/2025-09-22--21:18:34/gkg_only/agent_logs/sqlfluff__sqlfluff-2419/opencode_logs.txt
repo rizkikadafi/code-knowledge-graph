@@ -1,0 +1,76 @@
+ERROR 2025-09-22T18:38:48 +285ms service=default e=ENOENT: no such file or directory, open '/Users/angelo/.local/share/opencode/snapshot' rejection
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I'll help you address the problem statement to improve Rule L060's error message specificity. Let me start by exploring the codebase structure to understand how rules are organized and locate the L060 rule implementation.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me explore the SQLFluff project structure to locate rule L060:
+[0m
+[94m[1m| [0m[90m knowledge-graph_repo_map  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1","relative_paths":["src/sqlfluff/rules"],"depth":1,"show_directories":true,"show_definitions":false,"page_size":100}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me search for the L060 rule specifically:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["L060","Rule_L060"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! I found Rule_L060. Now let me read its implementation to understand how the error message is currently generated:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["Rule_L060"],"file_path":"src/sqlfluff/rules/L060.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now I can see the issue. The current implementation doesn't provide a specific error message - it uses the default class docstring for all cases. Looking at the code, I can see that `context.segment.raw_upper` contains the actual function name (`"IFNULL"` or `"NVL"`), so I can use this to create a specific error message.
+
+Let me also check how other rules handle similar specific error messages by looking at the BaseRule class and LintResult:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["BaseRule","LintResult"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me read the LintResult definition to understand how to pass a custom message:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["LintResult"],"file_path":"src/sqlfluff/core/rules/base.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! I can see that the `LintResult` constructor accepts a `description` parameter that overrides the rule's default description. Now I understand how to implement the specific error message.
+
+Let me read the current L060.py file to confirm the exact implementation:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-2419_f1dba0e1/src/sqlfluff/rules/L060.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now I can see the exact implementation. The issue is on line 62 where `LintResult` is created without a `description` parameter. I need to add a specific description based on the actual function name found. Let me implement the fix:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/sqlfluff__sqlfluff-2419_f1dba0e1/src/sqlfluff/rules/L060.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! I've implemented the solution. The changes I made are:
+
+1. **Added a specific description**: Instead of using the generic rule description, I now generate a specific error message that mentions exactly which function was found (`IFNULL` or `NVL`).
+
+2. **Used the actual function name**: The code now uses `context.segment.raw_upper` (which contains the actual function name found in the code) to create a targeted message like "Use 'COALESCE' instead of 'IFNULL'." or "Use 'COALESCE' instead of 'NVL'."
+
+3. **Passed the description to LintResult**: I added the `description` parameter to the `LintResult` constructor call, which will override the default rule description with the specific one.
+
+This solution addresses the problem statement exactly as requested:
+- Instead of the generic message "Use 'COALESCE' instead of 'IFNULL' or 'NVL'."
+- It now shows specific messages like "Use 'COALESCE' instead of 'IFNULL'." when `IFNULL` is detected
+- Or "Use 'COALESCE' instead of 'NVL'." when `NVL` is detected
+
+The implementation is minimal, targeted, and follows the existing codebase patterns without requiring any structural changes.
+[0m
+Perfect! I've implemented the solution. The changes I made are:
+
+1. **Added a specific description**: Instead of using the generic rule description, I now generate a specific error message that mentions exactly which function was found (`IFNULL` or `NVL`).
+
+2. **Used the actual function name**: The code now uses `context.segment.raw_upper` (which contains the actual function name found in the code) to create a targeted message like "Use 'COALESCE' instead of 'IFNULL'." or "Use 'COALESCE' instead of 'NVL'."
+
+3. **Passed the description to LintResult**: I added the `description` parameter to the `LintResult` constructor call, which will override the default rule description with the specific one.
+
+This solution addresses the problem statement exactly as requested:
+- Instead of the generic message "Use 'COALESCE' instead of 'IFNULL' or 'NVL'."
+- It now shows specific messages like "Use 'COALESCE' instead of 'IFNULL'." when `IFNULL` is detected
+- Or "Use 'COALESCE' instead of 'NVL'." when `NVL` is detected
+
+The implementation is minimal, targeted, and follows the existing codebase patterns without requiring any structural changes.INFO  2025-09-22T18:39:29 +1ms service=bus type=session.idle publishing
