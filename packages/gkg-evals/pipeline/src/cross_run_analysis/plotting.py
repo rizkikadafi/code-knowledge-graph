@@ -132,43 +132,51 @@ def plot_cross_run_results(cross_run_metadata: dict[str, CrossRunMetadata]):
     """Plot cross run results showing pass rates for each run"""
     
     # Extract and sort data by pass rate (descending)
-    data_tuples = [(key, metadata.pass_rate, metadata.avg_duration_in_minutes) 
+    data_tuples = [(key, metadata.pass_rate, metadata.avg_duration_in_minutes, metadata.avg_tokens) 
                    for key, metadata in cross_run_metadata.items()]
     data_tuples.sort(key=lambda x: x[1], reverse=False)  # Sort by pass rate descending
     
     run_names_raw = [item[0] for item in data_tuples]
     pass_rates = [item[1] for item in data_tuples]
     durations = [item[2] for item in data_tuples]
+    token_usage = [item[3] for item in data_tuples]  # Token usage in kTokens
     run_names = [NAME_MAP[name] for name in run_names_raw]
 
     # Create figure
     fig = go.Figure()
 
-    # Scale duration to match the visual proportions
-    # Find max duration to normalize the scale
+    # Scale duration and token usage to match the visual proportions
+    # Find max values to normalize the scales
     max_duration = max(durations)
-    # Scale durations to be proportional (normalize to max pass rate for visual balance)
+    max_tokens = max(token_usage)
     max_pass_rate = max(pass_rates)
-    duration_scale_factor = max_pass_rate / max_duration * 0.6  # 0.6 to keep durations reasonable
+    
+    # Scale factors to keep proportions reasonable
+    duration_scale_factor = max_pass_rate / max_duration * 0.4  # Reduced to 0.4 to make room for tokens
+    token_scale_factor = max_pass_rate / max_tokens * 0.3  # 0.3 for token usage
     
     # Bottom bars represent duration (scaled)
-    without_thinking = [duration * duration_scale_factor for duration in durations]
+    duration_bars = [duration * duration_scale_factor for duration in durations]
+    # Middle bars represent token usage (scaled)
+    token_bars = [tokens * token_scale_factor for tokens in token_usage]
     # Top bars represent the remaining pass rate
-    with_thinking = [pass_rate - duration_scaled for pass_rate, duration_scaled in zip(pass_rates, without_thinking)]
+    pass_rate_bars = [pass_rate - duration_scaled - token_scaled 
+                      for pass_rate, duration_scaled, token_scaled 
+                      in zip(pass_rates, duration_bars, token_bars)]
     
-    # Add "Without thinking" bars (bottom layer)
-    for i, (name, rate) in enumerate(zip(run_names, without_thinking)):
+    # Add duration bars (bottom layer)
+    for i, (name, rate) in enumerate(zip(run_names, duration_bars)):
         if name == "GKG":
             # Solid color for GKG
             marker_style = dict(
-                color='#FCA326',  # Pastel orange
+                color='#FCA326',  # GitLab orange
                 line=dict(width=0)
             )
         else:
             # Hollow with border for Baseline Tools and GKG + Baseline Tools
             marker_style = dict(
                 color='#FCA326',
-                line=dict(color='#FCA326', width=2)  # Pastel orange border
+                line=dict(color='#FCA326', width=2)  # GitLab orange border
             )
         
         fig.add_trace(go.Bar(
@@ -177,22 +185,46 @@ def plot_cross_run_results(cross_run_metadata: dict[str, CrossRunMetadata]):
             name='Average Completion Time per Problem' if i == 0 else '',
             marker=marker_style,
             showlegend=True if i == 0 else False,
-            legendgroup='without'
+            legendgroup='duration'
         ))
     
-    # Add "With thinking" bars (top layer)
-    for i, (name, rate) in enumerate(zip(run_names, with_thinking)):
+    # Add token usage bars (middle layer)
+    for i, (name, rate) in enumerate(zip(run_names, token_bars)):
         if name == "GKG":
-            # Solid orange for GKG top layer
+            # Solid light orange for GKG
             marker_style = dict(
-                color='#FC6D26',  # Solid orange
+                color='#FDBC5C',  # GitLab light orange
+                line=dict(width=0)
+            )
+        else:
+            # Hollow with border for Baseline Tools and GKG + Baseline Tools
+            marker_style = dict(
+                color='#FDBC5C',
+                line=dict(color='#FDBC5C', width=2)  # GitLab light orange border
+            )
+        
+        fig.add_trace(go.Bar(
+            x=[name],
+            y=[rate],
+            name='Average Token Usage (kTokens)' if i == 0 else '',
+            marker=marker_style,
+            showlegend=True if i == 0 else False,
+            legendgroup='tokens'
+        ))
+    
+    # Add pass rate bars (top layer)
+    for i, (name, rate) in enumerate(zip(run_names, pass_rate_bars)):
+        if name == "GKG":
+            # Solid dark orange for GKG top layer
+            marker_style = dict(
+                color='#FC6D26',  # GitLab dark orange
                 line=dict(width=0)
             )
         else:
             # Hollow with border for Baseline Tools and GKG + Baseline Tools
             marker_style = dict(
                 color='#FC6D26',
-                line=dict(color='#FC6D26', width=2)  # Solid orange border
+                line=dict(color='#FC6D26', width=2)  # GitLab dark orange border
             )
         
         fig.add_trace(go.Bar(
@@ -201,7 +233,7 @@ def plot_cross_run_results(cross_run_metadata: dict[str, CrossRunMetadata]):
             name='SWE-Bench Score' if i == 0 else '',
             marker=marker_style,
             showlegend=True if i == 0 else False,
-            legendgroup='with'
+            legendgroup='pass_rate'
         ))
     
     # Add total percentage labels on top
@@ -214,12 +246,22 @@ def plot_cross_run_results(cross_run_metadata: dict[str, CrossRunMetadata]):
             font=dict(color='white', size=84, family='GitLab Sans, Arial, sans-serif', weight='bold')
         )
     
-    # Add duration labels on top of pastel bars (bottom layer)
-    for i, (name, pastel_rate, duration) in enumerate(zip(run_names, without_thinking, durations)):
+    # Add duration labels on duration bars (bottom layer)
+    for i, (name, duration_rate, duration) in enumerate(zip(run_names, duration_bars, durations)):
         fig.add_annotation(
             x=name,
-            y=pastel_rate - 2.5,
+            y=duration_rate / 2,  # Center the label in the duration bar
             text=f'{duration:.1f} min',
+            showarrow=False,
+            font=dict(color='#171321', size=63, family='GitLab Sans, Arial, sans-serif', weight=600)
+        )
+    
+    # Add token usage labels on token bars (middle layer)
+    for i, (name, token_rate, tokens) in enumerate(zip(run_names, token_bars, token_usage)):
+        fig.add_annotation(
+            x=name,
+            y=duration_bars[i] + token_rate / 2,  # Center the label in the token bar
+            text=f'{tokens:.1f}k tokens',
             showarrow=False,
             font=dict(color='#171321', size=63, family='GitLab Sans, Arial, sans-serif', weight=600)
         )
@@ -335,7 +377,7 @@ def tool_usage_comparison_chart(cross_run_metadata: dict[str, CrossRunMetadata])
     # Update layout
     fig.update_layout(
         title={
-            'text': 'Tool Usage Distribution Across Runs',
+            'text': 'Tool Usage Distribution Across Runs (log weighted)',
             'font': {'size': 101, 'family': 'GitLab Sans, Arial, sans-serif', 'color': 'white', 'weight': 600},
             'x': 0.5,
             'y': 0.95
@@ -447,7 +489,7 @@ def fixture_passes_chart(cross_run_metadata: dict[str, CrossRunMetadata]):
     # Update layout
     fig.update_layout(
         title={
-            'text': 'Fixture Passes by Run<br><span style="font-size: 67px; font-weight: 400;">Number of Successful Resolutions per SWE-Bench Instance</span>',
+            'text': 'Fixture Passes by Run<br><span style="font-size: 67px; font-weight: 400;">Number of Successful Resolutions per Fixture</span>',
             'font': {'size': 101, 'family': 'GitLab Sans, Arial, sans-serif', 'color': 'white', 'weight': 600},
             'x': 0.5,
             'y': 0.95
@@ -455,7 +497,7 @@ def fixture_passes_chart(cross_run_metadata: dict[str, CrossRunMetadata]):
         barmode='stack',
         barcornerradius=8,
         xaxis=dict(
-            title='SWE-Bench Fixtures',
+            title='',
             title_font=dict(size=76, family='GitLab Sans, Arial, sans-serif', color='white', weight=500),
             title_standoff=75,
             tickfont=dict(size=42, family='GitLab Sans, Arial, sans-serif', color='white'),
@@ -465,13 +507,12 @@ def fixture_passes_chart(cross_run_metadata: dict[str, CrossRunMetadata]):
             tickvals=sorted_fixtures
         ),
         yaxis=dict(
-            title='Number of Passes',
+            title='# of Passes',
             title_font=dict(size=76, family='GitLab Sans, Arial, sans-serif', color='white', weight=500),
             title_standoff=75,
             tickfont=dict(size=56, family='GitLab Sans, Arial, sans-serif', color='white'),
             showgrid=True,
-            gridcolor='rgba(255,255,255,0.1)',
-            dtick=1  # Show integer ticks only
+            gridcolor='rgba(255,255,255,0.1)'
         ),
         legend=dict(
             orientation="v",

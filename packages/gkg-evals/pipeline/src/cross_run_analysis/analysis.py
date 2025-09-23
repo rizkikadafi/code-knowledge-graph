@@ -212,7 +212,10 @@ def analyze_cross_run(pinned_run: str = None) -> dict[str, CrossRunMetadata]:
     archive_paths : list[Path] = []
     for archive_path in archive_dirs:
         for archive_dir in archive_path:
-            archive_paths.append(archive_dir)
+            if archive_dir.is_dir():
+                for sub_dir in archive_dir.iterdir():
+                    if sub_dir.is_dir():
+                        archive_paths.append(sub_dir)
 
     for p in archive_paths:
         print(p)
