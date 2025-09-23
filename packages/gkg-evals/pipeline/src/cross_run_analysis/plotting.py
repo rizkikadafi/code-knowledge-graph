@@ -504,3 +504,184 @@ def fixture_passes_chart(cross_run_metadata: dict[str, CrossRunMetadata]):
         print(f"  Total fixture passes: {total_passes}")
         print(f"  Unique fixtures resolved: {unique_fixtures}")
         print(f"  Pass rate: {metadata.pass_rate}%")
+
+def file_access_timeline_chart(cross_run_metadata: dict[str, CrossRunMetadata]):
+    """Create line charts showing file access patterns over time with patch file highlights"""
+    
+    # Create subplots for each pipeline type
+    fig = make_subplots(
+        rows=3, cols=1,
+        subplot_titles=[NAME_MAP.get(name, name.replace('_', ' ').title()) for name in cross_run_metadata.keys()],
+        vertical_spacing=0.08,
+        shared_xaxes=True
+    )
+    
+    colors = {
+        'baseline': '#FCA326',
+        'gkg_only': '#FC6D26', 
+        'baseline_with_gkg': '#E24329'
+    }
+    
+    row_idx = 1
+    for run_name, metadata in cross_run_metadata.items():
+        clean_run_name = NAME_MAP.get(run_name, run_name.replace('_', ' ').title())
+        
+        print(f"DEBUG: {run_name} has {len(metadata.session_data)} sessions")
+        
+        # Process each session (which represents a fixture/problem)
+        for session_idx, session in enumerate(metadata.session_data):
+            # Extract fixture name from session data
+            fixture_name = session.fixture.instance_id if hasattr(session, 'fixture') and hasattr(session.fixture, 'instance_id') else f'Session {session_idx + 1}'
+            
+            print(f"DEBUG: Processing {fixture_name} with {len(session.file_access_order)} file accesses")
+            
+            # Skip sessions with no file accesses
+            if len(session.file_access_order) == 0:
+                continue
+                
+            # Create timeline showing efficiency: normalize by percentage of total session
+            max_files = len(session.file_access_order)
+            tool_call_numbers = [(i+1)/max_files * 100 for i in range(max_files)]  # Percentage through session
+            file_counts = list(range(1, max_files + 1))
+            
+            # Find patch file access points
+            patch_access_points = []
+            for i, file_path in enumerate(session.file_access_order):
+                if file_path in session.patch_paths:
+                    x_coord = (i+1)/max_files * 100  # Percentage through session
+                    y_coord = i + 1  # Cumulative files accessed
+                    patch_access_points.append((x_coord, y_coord))
+            
+            # Vary the color slightly for each session to see multiple lines
+            base_color = colors.get(run_name, '#9C9C9C')
+            # Create slight variations in the color
+            import colorsys
+            rgb = tuple(int(base_color[i:i+2], 16) for i in (1, 3, 5))
+            hsv = colorsys.rgb_to_hsv(rgb[0]/255, rgb[1]/255, rgb[2]/255)
+            # Vary hue slightly based on session index
+            new_hsv = (hsv[0] + (session_idx * 0.02) % 1, hsv[1], hsv[2])
+            new_rgb = colorsys.hsv_to_rgb(*new_hsv)
+            line_color = f"rgb({int(new_rgb[0]*255)},{int(new_rgb[1]*255)},{int(new_rgb[2]*255)})"
+            
+            # Add main line for this fixture
+            fig.add_trace(
+                go.Scatter(
+                    x=tool_call_numbers,
+                    y=file_counts,
+                    mode='lines+markers',
+                    name=f'{clean_run_name} - {fixture_name}',
+                    line=dict(color=line_color, width=2),
+                    marker=dict(size=3, color=line_color),
+                    opacity=0.7,
+                    showlegend=False,  # Don't show individual fixture lines in legend
+                    legendgroup=run_name,
+                    hovertemplate=f'<b>Fixture:</b> {fixture_name}<br><b>Progress:</b> %{{x:.1f}}%<br><b>Files Accessed:</b> %{{y}}<extra></extra>'
+                ),
+                row=row_idx, col=1
+            )
+            
+            # Add patch file highlights
+            if patch_access_points:
+                patch_x = [point[0] for point in patch_access_points]
+                patch_y = [point[1] for point in patch_access_points] 
+                
+                fig.add_trace(
+                    go.Scatter(
+                        x=patch_x,
+                        y=patch_y,
+                        mode='markers',
+                        name='Patch File Access' if session_idx == 0 and row_idx == 1 else '',
+                        marker=dict(
+                            size=8,
+                            color='#DD2B0E',  # GitLab Red
+                            symbol='star',
+                            line=dict(width=1, color='white')
+                        ),
+                        showlegend=session_idx == 0 and row_idx == 1,
+                        hovertemplate=f'<b>Patch File Accessed!</b><br><b>Fixture:</b> {fixture_name}<br><b>Progress:</b> %{{x:.1f}}%<br><b>Files Accessed:</b> %{{y}}<extra></extra>'
+                    ),
+                    row=row_idx, col=1
+                )
+        
+        # Add a dummy trace for legend
+        fig.add_trace(
+            go.Scatter(
+                x=[None],
+                y=[None],
+                mode='lines',
+                name=clean_run_name,
+                line=dict(color=colors.get(run_name, '#9C9C9C'), width=4),
+                showlegend=True,
+                legendgroup=run_name
+            ),
+            row=row_idx, col=1
+        )
+        
+        row_idx += 1
+    
+    # Update layout
+    fig.update_layout(
+        title={
+            'text': 'File Access Efficiency by Pipeline Type<br><span style="font-size: 67px; font-weight: 400;">File Access Patterns vs Session Progress with Patch File Highlights</span>',
+            'font': {'size': 101, 'family': 'GitLab Sans, Arial, sans-serif', 'color': 'white', 'weight': 600},
+            'x': 0.5,
+            'y': 0.95
+        },
+        legend=dict(
+            orientation="v",
+            yanchor="top",
+            y=0.98,
+            xanchor="left",
+            x=1.02,
+            font=dict(size=48, family='GitLab Sans, Arial, sans-serif', color='white'),
+            bgcolor='rgba(255,255,255,0)',
+            borderwidth=0,
+            itemwidth=30
+        ),
+        font=dict(size=50, family='GitLab Sans, Arial, sans-serif'),
+        plot_bgcolor='#171321',
+        paper_bgcolor='#171321',
+        width=DEFAULT_PLOT_WIDTH,
+        height=DEFAULT_PLOT_HEIGHT,
+        margin=dict(l=504, r=800, t=420, b=200)
+    )
+    
+    # Update x and y axis labels for all subplots
+    for i in range(1, 4):
+        fig.update_xaxes(
+            title_text='Progress Through Session (%)' if i == 3 else '',
+            title_font=dict(size=76, family='GitLab Sans, Arial, sans-serif', color='white', weight=500),
+            title_standoff=75,
+            tickfont=dict(size=56, family='GitLab Sans, Arial, sans-serif', color='white'),
+            showgrid=True,
+            gridcolor='rgba(255,255,255,0.1)',
+            range=[0, 100],
+            row=i, col=1
+        )
+        
+        fig.update_yaxes(
+            title_text='',  # Remove the messy title
+            tickfont=dict(size=48, family='GitLab Sans, Arial, sans-serif', color='white'),
+            showgrid=True,
+            gridcolor='rgba(255,255,255,0.1)',
+            type='log',
+            dtick=1,  # Show every power of 10 (1, 10, 100, etc.)
+            row=i, col=1
+        )
+    
+    # Update subplot titles
+    for i, annotation in enumerate(fig['layout']['annotations']):
+        annotation['font'] = dict(size=84, family='GitLab Sans, Arial, sans-serif', color='white', weight=600)
+    
+    export_plot(fig, show=True, export_path=None)
+    
+    # Print summary statistics
+    print("File Access Timeline Chart created!")
+    for run_name, metadata in cross_run_metadata.items():
+        clean_name = NAME_MAP.get(run_name, run_name)
+        avg_files_accessed = sum(len(session.file_access_order) for session in metadata.session_data) / len(metadata.session_data)
+        avg_patch_accesses = sum(len([f for f in session.file_access_order if f in session.patch_paths]) for session in metadata.session_data) / len(metadata.session_data)
+        print(f"\n{clean_name}:")
+        print(f"  Average files accessed per session: {avg_files_accessed:.1f}")
+        print(f"  Average patch file accesses per session: {avg_patch_accesses:.1f}")
+        print(f"  Sessions with patch access: {sum(1 for session in metadata.session_data if any(f in session.patch_paths for f in session.file_access_order))}/{len(metadata.session_data)}")

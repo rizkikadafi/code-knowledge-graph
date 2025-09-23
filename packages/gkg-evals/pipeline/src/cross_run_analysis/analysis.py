@@ -1,12 +1,89 @@
 import json
 import math
+import re
 from pathlib import Path
 from dataclasses import dataclass
 from collections import defaultdict
+from typing import List, Set
 
 from src.opencode.opencode import OpencodeRunSessionData
+from src.harness.swe_bench import SweBenchCorrectPatch
+from src.opencode.models import extract_tool_calls, ToolStateCompleted
 
 from src.constants import ARCHIVE_DIR, SWEBENCH_REPORT_PATH, SESSION_DATA_PATH
+
+WORKTREES_PATH_PATTERN = r'.*\/worktrees\/.*'
+
+def flatten(l: list) -> list:
+    return [item for sublist in l for item in sublist]
+
+def parse_diff_file_paths(diff_content: str) -> List[str]:
+    """
+    Parse file paths from git diff format.
+    
+    Args:
+        diff_content: The diff content in git format
+        
+    Returns:
+        List of file paths found in the diff
+    """
+    file_paths = []
+    
+    # Look for lines starting with "diff --git", "+++", or "---"
+    # Format: diff --git a/path/to/file b/path/to/file
+    # Format: +++ b/path/to/file
+    # Format: --- a/path/to/file
+    
+    diff_patterns = [
+        r'^diff --git a/(.+?) b/(.+?)$',  # Extract both a/ and b/ paths
+        r'^\+\+\+ b/(.+?)$',  # New file path
+        r'^--- a/(.+?)$',     # Old file path
+    ]
+    
+    for line in diff_content.split('\n'):
+        line = line.strip()
+        for pattern in diff_patterns:
+            match = re.match(pattern, line)
+            if match:
+                if pattern.startswith(r'^\+\+\+') or pattern.startswith(r'^---'):
+                    # Single path patterns
+                    file_paths.append(match.group(1))
+                else:
+                    # diff --git pattern with two paths
+                    file_paths.extend([match.group(1), match.group(2)])
+    
+    # Remove duplicates while preserving order
+    seen = set()
+    unique_paths = []
+    for path in file_paths:
+        if path not in seen:
+            seen.add(path)
+            unique_paths.append(path)
+    
+    return unique_paths
+
+
+def find_matching_worktree_paths(diff_paths: List[str], file_access_order: List[str]) -> List[str]:
+    """
+    Find worktree paths in file_access_order that match the diff paths.
+    
+    Args:
+        diff_paths: List of file paths from the diff
+        file_access_order: List of accessed file paths (may contain worktree paths)
+        
+    Returns:
+        List of matching worktree paths
+    """
+    matching_paths = []
+    
+    for diff_path in diff_paths:
+        # Look for file_access_order entries that end with the diff_path
+        for access_path in file_access_order:
+            if '/worktrees/' in access_path and access_path.endswith(diff_path):
+                matching_paths.append(access_path)
+                break  # Only take the first match for each diff_path
+    
+    return matching_paths
 
 
 @dataclass
@@ -24,6 +101,7 @@ class CrossRunMetadata:
     sum_log_proportions: float
     original_proportions: dict
     tools_used_dict: dict
+    session_data: list[OpencodeRunSessionData]
     is_agg: bool = False
 
     def pprint(self):
@@ -78,15 +156,51 @@ class CrossRunMetadata:
             tools_used_dict={k: sum(item.tools_used_dict.get(k, 0) for item in cross_run_metadata) / len(cross_run_metadata) for k in all_tools_used_dict_keys},
             timeout_rate=sum(item.timeout_rate for item in cross_run_metadata) / len(cross_run_metadata),
             pass_rate=sum(item.pass_rate for item in cross_run_metadata) / len(cross_run_metadata),
+            session_data = flatten([sd.session_data for sd in cross_run_metadata]),
             is_agg=True,
-        )
 
-    def venn(self):
-        pass
+        )
         
 
-def parse_session_data(session_data: list[OpencodeRunSessionData]):
-    pass
+def parse_data(path: Path) -> tuple[dict, list[OpencodeRunSessionData], float]:
+    report_path = path / SWEBENCH_REPORT_PATH
+    with open(report_path, "r") as f:
+        report = json.load(f)
+    session_data_path = path / SESSION_DATA_PATH
+    with open(session_data_path, "r") as f:
+        session_data = [json.loads(line) for line in f.readlines()]
+        session_data = [OpencodeRunSessionData.from_dict(session) for session in session_data]
+    
+    for session in session_data:
+        tool_calls = extract_tool_calls(session.messages)
+        for tool_call in tool_calls:
+            match tool_call.tool:
+                case "read" | "edit" | "grep" | "glob":
+                    input_keys = set([k for k in tool_call.state.input.keys()])
+                    for word in input_keys:
+                        for path_word in ["path", "paths", "file", "files"]:
+                            if path_word in word.lower():
+                                session.file_access_order.append(tool_call.state.input[word])
+                                break
+                case "knowledge-graph_list_projects" | "knowledge-graph_index_project":
+                    continue
+                case _:
+                    # Filter to only include paths that actually contain /worktrees/
+                    extracted_paths = re.findall(WORKTREES_PATH_PATTERN, tool_call.state.output)
+                    if extracted_paths:
+                        session.file_access_order.extend(extracted_paths)
+
+        # Parse file paths from the diff and match them with worktree paths
+        diff_paths = parse_diff_file_paths(session.patch.model_patch)
+        matching_worktree_paths = find_matching_worktree_paths(diff_paths, session.file_access_order)
+        session.patch_paths.extend(matching_worktree_paths)
+
+    # for session in session_data:
+    #     print(f"session: {session.session_id}, file access order: {session.file_access_order}")
+    #     print(f"session: {session.session_id}, patch paths: {session.patch_paths}")
+    #     print("--------------------------------")
+
+    return report, session_data
 
 def analyze_cross_run(pinned_run: str = None) -> dict[str, CrossRunMetadata]:
     archive_dirs = []
@@ -105,14 +219,7 @@ def analyze_cross_run(pinned_run: str = None) -> dict[str, CrossRunMetadata]:
         
     cross_run_metadata = defaultdict(list)
     for path in archive_paths:
-        report_path = path / SWEBENCH_REPORT_PATH
-        with open(report_path, "r") as f:
-            report = json.load(f)
-        session_data_path = path / SESSION_DATA_PATH
-        with open(session_data_path, "r") as f:
-            session_data = [json.loads(line) for line in f.readlines()]
-            session_data = [OpencodeRunSessionData.from_dict(session) for session in session_data]
-        _parsed_session_data = parse_session_data(session_data)
+        report, session_data = parse_data(path)
         timeout_rate = sum(1 for session in session_data if session.killed and session.killed_reason == "timeout") / len(session_data) * 100
         timeout_rate = round(timeout_rate, 1)
 
@@ -169,13 +276,9 @@ def analyze_cross_run(pinned_run: str = None) -> dict[str, CrossRunMetadata]:
             original_proportions=original_proportions,
             timeout_rate=timeout_rate,
             pass_rate=pass_rate,
+            session_data=session_data,
         )
-        # cross_run_metadata_item.pprint()
         cross_run_metadata[path.name].append(cross_run_metadata_item)
-
-        # timing, token usage, tool usage, etc.
-        # print(archive_dir)
-        # print(report)
 
     if not pinned_run:
         for k, v in cross_run_metadata.items():
