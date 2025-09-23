@@ -1,0 +1,96 @@
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I'll start by exploring the project to understand the structure and locate the relevant code for this TypeError issue.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now I'll work with the relevant astroid project and explore the area where the error occurs - the brain_builtin_inference.py file.
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["_infer_str_format_call","format_template","brain_builtin_inference"],"project_absolute_path":"/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0"}
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me read the implementation of this function to understand the issue:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["_infer_str_format_call"],"file_path":"astroid/brain/brain_builtin_inference.py"}]}
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now I can see the issue. The error occurs on line 956 when calling `format_template.format()`. The problem is that `format_template` can be `None` when `value.value` is `None`. The function doesn't handle the case where `value` might be `None` or `value.value` might be `None`.
+
+Let me check the current code to see exactly what the error handling looks like:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I can now see the issue clearly. The problem is on line 937 where `format_template = value.value` is assigned without checking if `value` is None or if `value.value` is None. When `helpers.safe_infer()` returns `None` on line 933, accessing `value.value` will cause `format_template` to be `None`, and then calling `format_template.format()` on line 956 will cause the TypeError.
+
+The fix is to add a check to ensure both `value` is not None and that it's a `nodes.Const` before accessing `value.value`. Let me implement this fix:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now I need to add an additional check to handle the case where `format_template` itself might be None:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me verify the changes look correct by reading the updated function:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Perfect! The changes look correct. Let me also add a TypeError to the exception handling in the try-catch block to be more comprehensive about format-related errors:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now let me verify the final implementation:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/michaelusachenko/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Perfect! The fix is now complete. Here's a summary of what I've implemented:
+
+## Solution Summary
+
+The issue was in the `_infer_str_format_call` function in `astroid/brain/brain_builtin_inference.py`. The function was attempting to call `.format()` on `format_template` without checking if it could be `None`, which led to the `TypeError: unsupported format string passed to NoneType.__format__` error.
+
+### Changes Made:
+
+1. **Added null check for `value`**: Added `if not isinstance(value, nodes.Const):` to ensure we have a valid Const node before accessing its value.
+
+2. **Added null check for `format_template`**: Added `if format_template is None:` to handle cases where the template value itself is None.
+
+3. **Enhanced exception handling**: Added `TypeError` to the existing `IndexError, KeyError` exception handling to catch format-related errors gracefully.
+
+### Key Improvements:
+
+- **Prevents the TypeError**: The function now returns `util.Uninferable` instead of crashing when encountering None values.
+- **Maintains backward compatibility**: The function behavior is unchanged for valid cases.
+- **Better error handling**: More comprehensive exception handling for format-related issues.
+- **Defensive programming**: Multiple layers of validation before attempting string formatting operations.
+
+This fix addresses the root cause of the issue while maintaining the existing behavior for valid inputs and gracefully handling edge cases that previously caused crashes.
+[0m
+Perfect! The fix is now complete. Here's a summary of what I've implemented:
+
+## Solution Summary
+
+The issue was in the `_infer_str_format_call` function in `astroid/brain/brain_builtin_inference.py`. The function was attempting to call `.format()` on `format_template` without checking if it could be `None`, which led to the `TypeError: unsupported format string passed to NoneType.__format__` error.
+
+### Changes Made:
+
+1. **Added null check for `value`**: Added `if not isinstance(value, nodes.Const):` to ensure we have a valid Const node before accessing its value.
+
+2. **Added null check for `format_template`**: Added `if format_template is None:` to handle cases where the template value itself is None.
+
+3. **Enhanced exception handling**: Added `TypeError` to the existing `IndexError, KeyError` exception handling to catch format-related errors gracefully.
+
+### Key Improvements:
+
+- **Prevents the TypeError**: The function now returns `util.Uninferable` instead of crashing when encountering None values.
+- **Maintains backward compatibility**: The function behavior is unchanged for valid cases.
+- **Better error handling**: More comprehensive exception handling for format-related issues.
+- **Defensive programming**: Multiple layers of validation before attempting string formatting operations.
+
+This fix addresses the root cause of the issue while maintaining the existing behavior for valid inputs and gracefully handling edge cases that previously caused crashes.INFO  2025-09-20T22:31:42 +2ms service=bus type=session.idle publishing
