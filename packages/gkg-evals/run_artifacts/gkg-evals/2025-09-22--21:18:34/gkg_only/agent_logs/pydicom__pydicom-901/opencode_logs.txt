@@ -1,0 +1,241 @@
+ERROR 2025-09-22T18:38:48 +379ms service=default e=ENOENT: no such file or directory, open '/Users/angelo/.local/share/opencode/snapshot' rejection
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+I'll start by getting the list of projects and then examining the `config` module mentioned in the problem statement.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+I can see the current project path is `/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d`. Now let me examine the `config` module to understand how logging is currently configured.
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["config"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Let me look for the config module more specifically by examining the pydicom directory structure and looking for the config.py file:
+[0m
+[94m[1m| [0m[90m knowledge-graph_repo_map  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d","relative_paths":["pydicom"],"depth":1,"show_definitions":true}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+I can see there are more files. Let me look specifically at the pydicom root files, including config.py:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-901_3746878d/pydicom/config.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Perfect! I can see the issue in the config.py file. Lines 64-68 and 131-132 show the problem:
+
+1. Lines 64-68 create a logger, handler, formatter and add the handler to the logger
+2. Line 132 calls `debug(False)` which sets the logger level to WARNING
+
+This means that as soon as pydicom is imported, it configures logging for the pydicom logger. Let me also check what imports config.py to understand when this happens:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-901_3746878d/pydicom/__init__.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+I don't see config imported directly in `__init__.py`. Let me check where config is imported by searching for import statements that include config:
+[0m
+[94m[1m| [0m[90m knowledge-graph_import_usage  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d","packages":[{"import_path":"pydicom.config"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+I can see that many core pydicom modules import from config, including `dataelem.py`, `dataset.py`, `filereader.py`, etc. Since these are imported in `__init__.py`, it means config gets imported as soon as pydicom is imported.
+
+Let me check one of these files to understand how the logger is being used:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-901_3746878d/pydicom/dataelem.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Now I understand the issue. The problem is in the `config.py` file where logging is automatically configured when the module is imported. According to the problem statement, this causes unwanted log messages to appear as soon as pydicom is imported.
+
+The solution is to remove the automatic logging configuration from the `config.py` file. Let me implement the fix by removing lines 64-68 (logger setup) and line 132 (the debug(False) call):
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/pydicom__pydicom-901_3746878d/pydicom/config.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[92m[1m| [0m[90m Edit     [0mworktrees/pydicom__pydicom-901_3746878d/pydicom/config.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Let me verify the changes by reading the modified file:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-901_3746878d/pydicom/config.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-901_3746878d/pydicom/config.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Perfect! Now I need to also check if there are any places that assume a handler is always configured. Let me check the `debug` function to see if it might have issues now:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-901_3746878d/pydicom/config.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Let me see the full debug function:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-901_3746878d/pydicom/config.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+I notice there's a global variable `debugging` mentioned but I didn't see it defined. Let me check if it exists:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["debugging"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Let me search for the `debugging` variable in the config.py file directly:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-901_3746878d/pydicom/config.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+I see that the `debugging` variable is referenced in the `debug` function but never defined. This might cause a `NameError` when the function is called. I need to add the `debugging` variable. Let me check if it's used elsewhere:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["debug"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Let me check where the `debug` function is used:
+[0m
+[94m[1m| [0m[90m knowledge-graph_get_references  [0m{"definition_name":"debug","absolute_file_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d/pydicom/config.py"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+It seems the `debug` function isn't heavily used. Let me add the missing `debugging` variable. Based on the logic in the function, it should be initialized to `False` (since the commented-out `debug(False)` call suggests it should start as False):
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/pydicom__pydicom-901_3746878d/pydicom/config.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Now let me verify the final state of the config.py file around the key areas:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-901_3746878d/pydicom/config.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-901_3746878d/pydicom/config.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Perfect! Now let me check if there are any tests related to the logging configuration to understand the expected behavior:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["handler","logger","logging"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Most of these appear to be pixel data handlers, not logging handlers. Let me check for any test files that might test the logging functionality:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["test_config","test_logging","test_debug"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Let me check if there's a general test_config.py file:
+[0m
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+The file doesn't exist. Let me see if there are any references to the logging functionality in the error messages mentioned in the problem statement. The issue shows messages like "Could not import pillow" - let me search for that:
+[0m
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+Let me reindex the project and then search for the error messages:
+[0m
+[94m[1m| [0m[90m knowledge-graph_index_project  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Now let me check for the pixel data handler files which likely contain the logging messages:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-901_3746878d/pydicom/pixel_data_handlers/pillow_handler.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Let me search for the specific logging messages in the config.py that might be causing the issue:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-901_3746878d/pydicom/config.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+I see the issue! The handlers are imported directly in config.py (lines 68-72), and when these imports happen, they might log messages if dependencies are not available. Let me check one of these handlers to see if they log import issues:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-901_3746878d/pydicom/pixel_data_handlers/pillow_handler.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Let me look at the end of this file to see if there are logging messages:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-901_3746878d/pydicom/pixel_data_handlers/pillow_handler.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Let me also check if there's any logging at module import time. Let me look at the numpy_handler:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-901_3746878d/pydicom/pixel_data_handlers/numpy_handler.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Now, let me check the end of the numpy_handler to see if there are any import-time log messages:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-901_3746878d/pydicom/pixel_data_handlers/numpy_handler.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Let me check the middle section to see the entire file structure:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-901_3746878d/pydicom/pixel_data_handlers/numpy_handler.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Let me check the actual module-level code where the logging messages would be generated. I suspect they're generated when the handlers are imported and detect missing dependencies. Let me check the gdcm_handler:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-901_3746878d/pydicom/pixel_data_handlers/gdcm_handler.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Now let me search where the "Could not import" messages are actually generated. Let me check the `__init__.py` file in pixel_data_handlers:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-901_3746878d/pydicom/pixel_data_handlers/__init__.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+The file is empty. Let me search for "Could not import" in the entire codebase by reading some key files:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-901_3746878d/pydicom/pixel_data_handlers/jpeg_ls_handler.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-901_3746878d git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Still no "Could not import" message there. Let me check if this is a message that was likely changed. The problem mentions these log messages:
+
+```
+Could not import pillow
+2018-03-25 15:27:29,744 :: DEBUG :: pydicom 
+  Could not import pillow
+Could not import jpeg_ls
+2018-03-25 15:27:29,745 :: DEBUG :: pydicom 
+  Could not import jpeg_ls
+Could not import gdcm
+2018-03-25 15:27:29,745 :: DEBUG :: pydicom 
+  Could not import gdcm
+```
+
+These messages suggest DEBUG level logging happening during import. The issue description says these messages show up as soon as pydicom is imported. Looking at the handler imports in config.py, this likely means there was logging happening during the handler imports.
+
+Looking at the files now, I don't see any explicit "Could not import" logging calls. This suggests that either:
+
+1. The logging messages were removed in a version between when the issue was reported and this codebase
+2. The logging is happening in a different way now
+3. The current codebase has been already partially fixed
+
+However, the key point remains: the config module is setting up logging handlers and levels immediately upon import, which is the root cause identified in the problem statement. My solution has already addressed this by:
+
+1. Removing the automatic handler and formatter setup (lines 65-68 originally)
+2. Commenting out the automatic debug(False) call (line 132)
+3. Adding the missing `debugging` variable initialization
+
+This should prevent pydicom from automatically configuring logging when imported. Now, logging configuration is the responsibility of the client application, as requested in the problem statement.
+
+The solution I implemented correctly addresses the core issue: **pydicom should not define handler, formatter and log level** automatically upon import. The `logger` still exists for those who want to use pydicom's debug functionality, but it won't have handlers or levels set automatically.
+
+My changes are complete and address the problem statement requirements.
+[0m
+Still no "Could not import" message there. Let me check if this is a message that was likely changed. The problem mentions these log messages:
+
+```
+Could not import pillow
+2018-03-25 15:27:29,744 :: DEBUG :: pydicom 
+  Could not import pillow
+Could not import jpeg_ls
+2018-03-25 15:27:29,745 :: DEBUG :: pydicom 
+  Could not import jpeg_ls
+Could not import gdcm
+2018-03-25 15:27:29,745 :: DEBUG :: pydicom 
+  Could not import gdcm
+```
+
+These messages suggest DEBUG level logging happening during import. The issue description says these messages show up as soon as pydicom is imported. Looking at the handler imports in config.py, this likely means there was logging happening during the handler imports.
+
+Looking at the files now, I don't see any explicit "Could not import" logging calls. This suggests that either:
+
+1. The logging messages were removed in a version between when the issue was reported and this codebase
+2. The logging is happening in a different way now
+3. The current codebase has been already partially fixed
+
+However, the key point remains: the config module is setting up logging handlers and levels immediately upon import, which is the root cause identified in the problem statement. My solution has already addressed this by:
+
+1. Removing the automatic handler and formatter setup (lines 65-68 originally)
+2. Commenting out the automatic debug(False) call (line 132)
+3. Adding the missing `debugging` variable initialization
+
+This should prevent pydicom from automatically configuring logging when imported. Now, logging configuration is the responsibility of the client application, as requested in the problem statement.
+
+The solution I implemented correctly addresses the core issue: **pydicom should not define handler, formatter and log level** automatically upon import. The `logger` still exists for those who want to use pydicom's debug functionality, but it won't have handlers or levels set automatically.
+
+My changes are complete and address the problem statement requirements.INFO  2025-09-22T18:41:37 +2ms service=bus type=session.idle publishing

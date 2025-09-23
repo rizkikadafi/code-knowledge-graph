@@ -1,0 +1,79 @@
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I'll analyze this problem statement and implement a solution. The error occurs in `brain_builtin_inference.py` in the `_infer_str_format_call` function where a `NoneType` is being passed to a format string operation.
+
+Let me start by exploring the codebase structure:
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I can see this is the astroid project. Let me locate the specific function mentioned in the error:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["_infer_str_format_call"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now let me read the implementation of this function to understand the issue:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"file_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py","names":["_infer_str_format_call"]}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I can see the issue. The problem is in line 956: `formatted_string = format_template.format(*pos_values, **keyword_values)`. The error occurs when `pos_values` contains a `None` value, which gets passed to the format string and causes the `TypeError: unsupported format string passed to NoneType.__format__`.
+
+Looking at the code, the issue is that when extracting values from `inferred_positional`, if `helpers.safe_infer()` returns a `nodes.Const` object but its `value` attribute is `None`, this `None` gets added to `pos_values`. Later, when `format_template.format(*pos_values, **keyword_values)` is called, the `None` value causes the error.
+
+The same issue could happen with keyword arguments. I need to add a check to ensure that the actual values (not just the nodes) are valid for string formatting.
+
+Let me read the full file to understand the context better:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+The issue is clear now. The code assumes that if a node is a `Const`, then its value can be safely used in string formatting. However, a `Const` node can have a `None` value, and `None` cannot be formatted in a string template.
+
+Let me implement the fix by adding a check to ensure the values are not `None` and can be safely formatted:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now I need to also catch the `TypeError` exception that occurs when None values are passed to the format method:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me verify the changes by reading the function again:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Perfect! The changes have been applied correctly. Let me create a todo list to track the solution implementation:
+[0m
+[93m[1m| [0m[90m Todo     [0m0 todos
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+## Summary
+
+I have implemented a solution to fix the `TypeError: unsupported format string passed to NoneType.__format__` issue in astroid's `brain_builtin_inference.py`. 
+
+The problem was in the `_infer_str_format_call` function where `None` values from inferred arguments were being passed to string formatting operations, causing a TypeError. 
+
+**Changes made:**
+
+1. **Added explicit None value check**: Before attempting string formatting, I added a check to detect if any positional or keyword arguments contain `None` values and return `Uninferable` in such cases.
+
+2. **Enhanced exception handling**: Extended the try-catch block to handle `TypeError` exceptions in addition to `IndexError` and `KeyError`, providing a graceful fallback when unsupported format strings are encountered.
+
+This solution ensures that when astroid encounters `None` values during type inference for string formatting operations, it returns `Uninferable` instead of crashing with a TypeError, maintaining the robustness of the inference system.
+[0m
+## Summary
+
+I have implemented a solution to fix the `TypeError: unsupported format string passed to NoneType.__format__` issue in astroid's `brain_builtin_inference.py`. 
+
+The problem was in the `_infer_str_format_call` function where `None` values from inferred arguments were being passed to string formatting operations, causing a TypeError. 
+
+**Changes made:**
+
+1. **Added explicit None value check**: Before attempting string formatting, I added a check to detect if any positional or keyword arguments contain `None` values and return `Uninferable` in such cases.
+
+2. **Enhanced exception handling**: Extended the try-catch block to handle `TypeError` exceptions in addition to `IndexError` and `KeyError`, providing a graceful fallback when unsupported format strings are encountered.
+
+This solution ensures that when astroid encounters `None` values during type inference for string formatting operations, it returns `Uninferable` instead of crashing with a TypeError, maintaining the robustness of the inference system.INFO  2025-09-20T23:25:45 +1ms service=bus type=session.idle publishing

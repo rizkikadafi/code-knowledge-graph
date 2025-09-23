@@ -1,0 +1,1239 @@
+{
+    "stats": [
+        {
+            "session_id": "ses_695eea3e4ffeVMGKO7d8wkwdXK",
+            "counts": {
+                "total_items": 27,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 25,
+                "parts_by_type": {
+                    "text": 6,
+                    "tool": 5,
+                    "step-start": 6,
+                    "patch": 2,
+                    "step-finish": 6
+                },
+                "tools_used": {
+                    "knowledge-graph_read_definitions": 1,
+                    "knowledge-graph_list_projects": 1,
+                    "read": 1,
+                    "knowledge-graph_search_codebase_definitions": 1,
+                    "edit": 1
+                }
+            },
+            "cost": {
+                "total": 0.18741390000000002,
+                "per_message": 0.18741390000000002
+            },
+            "tokens": {
+                "input": 16,
+                "output": 1407,
+                "reasoning": 0,
+                "cache_read": 75044,
+                "cache_write": 15696,
+                "total": 1423
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_96a115c910017sgXpel9zO0BKo",
+                        "created": 1758421146769,
+                        "completed": 1758421174602,
+                        "duration_ms": 27833
+                    }
+                ],
+                "total_duration_ms": 27833
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_695eea361ffe29Ied5uk0Ygc6I",
+            "counts": {
+                "total_items": 28,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 26,
+                "parts_by_type": {
+                    "text": 7,
+                    "step-start": 6,
+                    "patch": 2,
+                    "tool": 5,
+                    "step-finish": 6
+                },
+                "tools_used": {
+                    "knowledge-graph_search_codebase_definitions": 1,
+                    "knowledge-graph_read_definitions": 1,
+                    "read": 1,
+                    "knowledge-graph_list_projects": 1,
+                    "edit": 1
+                }
+            },
+            "cost": {
+                "total": 0.1705269,
+                "per_message": 0.1705269
+            },
+            "tokens": {
+                "input": 16,
+                "output": 1674,
+                "reasoning": 0,
+                "cache_read": 64235,
+                "cache_write": 13255,
+                "total": 1690
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_96a115ce9001Zos3FXf5ZOmIcx",
+                        "created": 1758421146857,
+                        "completed": 1758421181652,
+                        "duration_ms": 34795
+                    }
+                ],
+                "total_duration_ms": 34795
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_695eea336ffeNClwsUPBDSJ0vF",
+            "counts": {
+                "total_items": 36,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 34,
+                "parts_by_type": {
+                    "text": 9,
+                    "step-start": 8,
+                    "step-finish": 8,
+                    "tool": 7,
+                    "patch": 2
+                },
+                "tools_used": {
+                    "knowledge-graph_search_codebase_definitions": 3,
+                    "edit": 1,
+                    "knowledge-graph_list_projects": 1,
+                    "knowledge-graph_read_definitions": 1,
+                    "read": 1
+                }
+            },
+            "cost": {
+                "total": 0.2600961,
+                "per_message": 0.2600961
+            },
+            "tokens": {
+                "input": 14,
+                "output": 2486,
+                "reasoning": 0,
+                "cache_read": 104134,
+                "cache_write": 19577,
+                "total": 2500
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_96a115d07001VMizJpAVDuSicS",
+                        "created": 1758421146887,
+                        "completed": 1758421197434,
+                        "duration_ms": 50547
+                    }
+                ],
+                "total_duration_ms": 50547
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_695eea405ffeubf7muywCCbftp",
+            "counts": {
+                "total_items": 65,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 63,
+                "parts_by_type": {
+                    "text": 14,
+                    "step-start": 14,
+                    "patch": 8,
+                    "step-finish": 14,
+                    "tool": 13
+                },
+                "tools_used": {
+                    "edit": 3,
+                    "read": 7,
+                    "knowledge-graph_list_projects": 1,
+                    "knowledge-graph_search_codebase_definitions": 1,
+                    "knowledge-graph_read_definitions": 1
+                }
+            },
+            "cost": {
+                "total": 0.57636,
+                "per_message": 0.57636
+            },
+            "tokens": {
+                "input": 15,
+                "output": 4698,
+                "reasoning": 0,
+                "cache_read": 332020,
+                "cache_write": 36251,
+                "total": 4713
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_96a115c56001zX7eKzpfKdRIKw",
+                        "created": 1758421146711,
+                        "completed": 1758421243485,
+                        "duration_ms": 96774
+                    }
+                ],
+                "total_duration_ms": 96774
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_695eea399ffebORre0giVcJSCc",
+            "counts": {
+                "total_items": 78,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 76,
+                "parts_by_type": {
+                    "text": 17,
+                    "step-finish": 17,
+                    "tool": 16,
+                    "step-start": 17,
+                    "patch": 9
+                },
+                "tools_used": {
+                    "edit": 2,
+                    "read": 7,
+                    "knowledge-graph_read_definitions": 1,
+                    "knowledge-graph_search_codebase_definitions": 5,
+                    "knowledge-graph_list_projects": 1
+                }
+            },
+            "cost": {
+                "total": 0.6838049999999999,
+                "per_message": 0.6838049999999999
+            },
+            "tokens": {
+                "input": 15,
+                "output": 5812,
+                "reasoning": 0,
+                "cache_read": 438128,
+                "cache_write": 41778,
+                "total": 5827
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_96a115cc50015kamrD6mPqmLi4",
+                        "created": 1758421146821,
+                        "completed": 1758421252719,
+                        "duration_ms": 105898
+                    }
+                ],
+                "total_duration_ms": 105898
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_695eea3adffe3e9aXqEpNhKglZ",
+            "counts": {
+                "total_items": 104,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 102,
+                "parts_by_type": {
+                    "text": 23,
+                    "step-finish": 24,
+                    "step-start": 24,
+                    "patch": 8,
+                    "tool": 23
+                },
+                "tools_used": {
+                    "read": 13,
+                    "edit": 2,
+                    "knowledge-graph_list_projects": 1,
+                    "knowledge-graph_search_codebase_definitions": 3,
+                    "knowledge-graph_import_usage": 1,
+                    "invalid": 1,
+                    "knowledge-graph_read_definitions": 1,
+                    "knowledge-graph_repo_map": 1
+                }
+            },
+            "cost": {
+                "total": 0.6706400999999999,
+                "per_message": 0.6706400999999999
+            },
+            "tokens": {
+                "input": 14,
+                "output": 5151,
+                "reasoning": 0,
+                "cache_read": 509719,
+                "cache_write": 33146,
+                "total": 5165
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_96a115cb2001hW6Ia7ZpzVxOkn",
+                        "created": 1758421146802,
+                        "completed": 1758421263632,
+                        "duration_ms": 116830
+                    }
+                ],
+                "total_duration_ms": 116830
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_695eea360ffeDN9S4R35hFgPRI",
+            "counts": {
+                "total_items": 95,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 93,
+                "parts_by_type": {
+                    "step-start": 22,
+                    "text": 22,
+                    "tool": 21,
+                    "step-finish": 22,
+                    "patch": 6
+                },
+                "tools_used": {
+                    "knowledge-graph_list_projects": 1,
+                    "knowledge-graph_search_codebase_definitions": 4,
+                    "knowledge-graph_read_definitions": 2,
+                    "read": 11,
+                    "knowledge-graph_repo_map": 1,
+                    "edit": 1,
+                    "invalid": 1
+                }
+            },
+            "cost": {
+                "total": 1.0584663,
+                "per_message": 1.0584663
+            },
+            "tokens": {
+                "input": 13,
+                "output": 5078,
+                "reasoning": 0,
+                "cache_read": 833241,
+                "cache_write": 60287,
+                "total": 5091
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_96a115ce6001pO8wuQcKqWlXdY",
+                        "created": 1758421146854,
+                        "completed": 1758421268022,
+                        "duration_ms": 121168
+                    }
+                ],
+                "total_duration_ms": 121168
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_695eea3a3ffeuL6yPbGK8Fk5j5",
+            "counts": {
+                "total_items": 106,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 104,
+                "parts_by_type": {
+                    "text": 25,
+                    "step-finish": 25,
+                    "step-start": 25,
+                    "tool": 24,
+                    "patch": 5
+                },
+                "tools_used": {
+                    "read": 15,
+                    "knowledge-graph_search_codebase_definitions": 3,
+                    "knowledge-graph_list_projects": 1,
+                    "edit": 3,
+                    "knowledge-graph_repo_map": 1,
+                    "knowledge-graph_get_references": 1
+                }
+            },
+            "cost": {
+                "total": 0.6320013000000002,
+                "per_message": 0.6320013000000002
+            },
+            "tokens": {
+                "input": 16,
+                "output": 5483,
+                "reasoning": 0,
+                "cache_read": 483079,
+                "cache_write": 28090,
+                "total": 5499
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_96a115cb2001UvabF1R2VoY3Ld",
+                        "created": 1758421146802,
+                        "completed": 1758421273602,
+                        "duration_ms": 126800
+                    }
+                ],
+                "total_duration_ms": 126800
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_695eea328ffetK6669GO8aj7dH",
+            "counts": {
+                "total_items": 122,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 120,
+                "parts_by_type": {
+                    "text": 20,
+                    "step-finish": 27,
+                    "tool": 26,
+                    "step-start": 27,
+                    "patch": 20
+                },
+                "tools_used": {
+                    "knowledge-graph_read_definitions": 3,
+                    "edit": 9,
+                    "read": 7,
+                    "knowledge-graph_search_codebase_definitions": 5,
+                    "knowledge-graph_list_projects": 1,
+                    "knowledge-graph_repo_map": 1
+                }
+            },
+            "cost": {
+                "total": 0.9457416000000002,
+                "per_message": 0.9457416000000002
+            },
+            "tokens": {
+                "input": 21,
+                "output": 7945,
+                "reasoning": 0,
+                "cache_read": 676948,
+                "cache_write": 46671,
+                "total": 7966
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_96a115d11001PmDv94PEZrEaDx",
+                        "created": 1758421146897,
+                        "completed": 1758421303907,
+                        "duration_ms": 157010
+                    }
+                ],
+                "total_duration_ms": 157010
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_695eea2a5ffeuiqrH7SbXcMkUF",
+            "counts": {
+                "total_items": 108,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 106,
+                "parts_by_type": {
+                    "step-finish": 24,
+                    "text": 24,
+                    "tool": 23,
+                    "patch": 11,
+                    "step-start": 24
+                },
+                "tools_used": {
+                    "knowledge-graph_repo_map": 2,
+                    "read": 11,
+                    "edit": 5,
+                    "knowledge-graph_read_definitions": 2,
+                    "knowledge-graph_search_codebase_definitions": 2,
+                    "knowledge-graph_list_projects": 1
+                }
+            },
+            "cost": {
+                "total": 1.2959319,
+                "per_message": 1.2959319
+            },
+            "tokens": {
+                "input": 20,
+                "output": 8386,
+                "reasoning": 0,
+                "cache_read": 1064939,
+                "cache_write": 61037,
+                "total": 8406
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_96a115d9100117Dvnsckx2klV7",
+                        "created": 1758421147025,
+                        "completed": 1758421318858,
+                        "duration_ms": 171833
+                    }
+                ],
+                "total_duration_ms": 171833
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_695eea14cffenGa2S4RtLQ4Uvq",
+            "counts": {
+                "total_items": 160,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 158,
+                "parts_by_type": {
+                    "tool": 39,
+                    "step-finish": 40,
+                    "step-start": 40,
+                    "text": 37,
+                    "patch": 2
+                },
+                "tools_used": {
+                    "read": 24,
+                    "knowledge-graph_search_codebase_definitions": 8,
+                    "edit": 1,
+                    "knowledge-graph_read_definitions": 3,
+                    "knowledge-graph_repo_map": 2,
+                    "knowledge-graph_list_projects": 1
+                }
+            },
+            "cost": {
+                "total": 1.6276988999999997,
+                "per_message": 1.6276988999999997
+            },
+            "tokens": {
+                "input": 17,
+                "output": 8056,
+                "reasoning": 0,
+                "cache_read": 1558501,
+                "cache_write": 67133,
+                "total": 8073
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_96a115ee6001lrXDyBG3xcjxxs",
+                        "created": 1758421147366,
+                        "completed": 1758421337245,
+                        "duration_ms": 189879
+                    }
+                ],
+                "total_duration_ms": 189879
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_695eea3dbffersje6ZlcTr0rig",
+            "counts": {
+                "total_items": 136,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 134,
+                "parts_by_type": {
+                    "text": 31,
+                    "step-finish": 34,
+                    "patch": 2,
+                    "tool": 33,
+                    "step-start": 34
+                },
+                "tools_used": {
+                    "read": 9,
+                    "knowledge-graph_read_definitions": 8,
+                    "knowledge-graph_search_codebase_definitions": 10,
+                    "knowledge-graph_get_references": 2,
+                    "edit": 1,
+                    "knowledge-graph_list_projects": 1,
+                    "knowledge-graph_repo_map": 1,
+                    "knowledge-graph_index_project": 1
+                }
+            },
+            "cost": {
+                "total": 1.3758462,
+                "per_message": 1.3758462
+            },
+            "tokens": {
+                "input": 14,
+                "output": 8505,
+                "reasoning": 0,
+                "cache_read": 1213551,
+                "cache_write": 58929,
+                "total": 8519
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_96a115c8a001WboZ5sWxZkDNKy",
+                        "created": 1758421146762,
+                        "completed": 1758421345780,
+                        "duration_ms": 199018
+                    }
+                ],
+                "total_duration_ms": 199018
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_695eb7ceeffev0gApIcgB64SLO",
+            "counts": {
+                "total_items": 37,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 35,
+                "parts_by_type": {
+                    "text": 9,
+                    "step-start": 8,
+                    "patch": 3,
+                    "tool": 7,
+                    "step-finish": 8
+                },
+                "tools_used": {
+                    "read": 3,
+                    "knowledge-graph_search_codebase_definitions": 1,
+                    "knowledge-graph_read_definitions": 1,
+                    "edit": 1,
+                    "knowledge-graph_list_projects": 1
+                }
+            },
+            "cost": {
+                "total": 0.21327390000000002,
+                "per_message": 0.21327390000000002
+            },
+            "tokens": {
+                "input": 13,
+                "output": 2152,
+                "reasoning": 0,
+                "cache_read": 92183,
+                "cache_write": 14926,
+                "total": 2165
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_96a148353001bFeRWIBEBH1jRw",
+                        "created": 1758421353299,
+                        "completed": 1758421395106,
+                        "duration_ms": 41807
+                    }
+                ],
+                "total_duration_ms": 41807
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_695eb7cc9ffea103uhFlK5EZjg",
+            "counts": {
+                "total_items": 38,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 36,
+                "parts_by_type": {
+                    "step-start": 8,
+                    "step-finish": 8,
+                    "text": 9,
+                    "patch": 4,
+                    "tool": 7
+                },
+                "tools_used": {
+                    "read": 3,
+                    "knowledge-graph_search_codebase_definitions": 1,
+                    "knowledge-graph_read_definitions": 1,
+                    "edit": 1,
+                    "knowledge-graph_list_projects": 1
+                }
+            },
+            "cost": {
+                "total": 0.2151711,
+                "per_message": 0.2151711
+            },
+            "tokens": {
+                "input": 14,
+                "output": 2249,
+                "reasoning": 0,
+                "cache_read": 94378,
+                "cache_write": 14816,
+                "total": 2263
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_96a148374001n8T7MAGky0tpRA",
+                        "created": 1758421353332,
+                        "completed": 1758421399303,
+                        "duration_ms": 45971
+                    }
+                ],
+                "total_duration_ms": 45971
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_695eb7d1cffeMa3Sose8n67e4B",
+            "counts": {
+                "total_items": 41,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 39,
+                "parts_by_type": {
+                    "text": 10,
+                    "step-finish": 9,
+                    "tool": 8,
+                    "step-start": 9,
+                    "patch": 3
+                },
+                "tools_used": {
+                    "knowledge-graph_search_codebase_definitions": 1,
+                    "read": 3,
+                    "edit": 1,
+                    "knowledge-graph_read_definitions": 2,
+                    "knowledge-graph_list_projects": 1
+                }
+            },
+            "cost": {
+                "total": 0.2943288,
+                "per_message": 0.2943288
+            },
+            "tokens": {
+                "input": 13,
+                "output": 1937,
+                "reasoning": 0,
+                "cache_read": 153986,
+                "cache_write": 22138,
+                "total": 1950
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_96a14832f001Ol7hcZfRv9jMH9",
+                        "created": 1758421353263,
+                        "completed": 1758421400963,
+                        "duration_ms": 47700
+                    }
+                ],
+                "total_duration_ms": 47700
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_695eb7ca9ffefqy2HTwSSEsSxl",
+            "counts": {
+                "total_items": 49,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 47,
+                "parts_by_type": {
+                    "step-start": 11,
+                    "patch": 5,
+                    "text": 10,
+                    "tool": 10,
+                    "step-finish": 11
+                },
+                "tools_used": {
+                    "read": 4,
+                    "knowledge-graph_search_codebase_definitions": 2,
+                    "knowledge-graph_read_definitions": 2,
+                    "knowledge-graph_list_projects": 1,
+                    "edit": 1
+                }
+            },
+            "cost": {
+                "total": 0.2423784,
+                "per_message": 0.2423784
+            },
+            "tokens": {
+                "input": 13,
+                "output": 2181,
+                "reasoning": 0,
+                "cache_read": 134135,
+                "cache_write": 15525,
+                "total": 2194
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_96a148398001k7mV7zAPQC3gNK",
+                        "created": 1758421353368,
+                        "completed": 1758421403519,
+                        "duration_ms": 50151
+                    }
+                ],
+                "total_duration_ms": 50151
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_695eb7c87ffelgRk1wkrxgrwl3",
+            "counts": {
+                "total_items": 40,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 38,
+                "parts_by_type": {
+                    "text": 10,
+                    "tool": 8,
+                    "step-finish": 9,
+                    "step-start": 9,
+                    "patch": 2
+                },
+                "tools_used": {
+                    "read": 4,
+                    "knowledge-graph_search_codebase_definitions": 1,
+                    "knowledge-graph_read_definitions": 1,
+                    "knowledge-graph_list_projects": 1,
+                    "edit": 1
+                }
+            },
+            "cost": {
+                "total": 0.48152579999999995,
+                "per_message": 0.48152579999999995
+            },
+            "tokens": {
+                "input": 14,
+                "output": 2528,
+                "reasoning": 0,
+                "cache_read": 255243,
+                "cache_write": 38375,
+                "total": 2542
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_96a1483b00012e4tjzydO4d02g",
+                        "created": 1758421353392,
+                        "completed": 1758421406972,
+                        "duration_ms": 53580
+                    }
+                ],
+                "total_duration_ms": 53580
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_695eb7d2effeDdKXGh7tuTMkOb",
+            "counts": {
+                "total_items": 45,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 43,
+                "parts_by_type": {
+                    "text": 11,
+                    "tool": 9,
+                    "step-finish": 10,
+                    "step-start": 10,
+                    "patch": 3
+                },
+                "tools_used": {
+                    "knowledge-graph_read_definitions": 2,
+                    "read": 2,
+                    "edit": 1,
+                    "knowledge-graph_search_codebase_definitions": 2,
+                    "knowledge-graph_repo_map": 1,
+                    "knowledge-graph_list_projects": 1
+                }
+            },
+            "cost": {
+                "total": 0.3859041,
+                "per_message": 0.3859041
+            },
+            "tokens": {
+                "input": 13,
+                "output": 2613,
+                "reasoning": 0,
+                "cache_read": 207220,
+                "cache_write": 27955,
+                "total": 2626
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_96a148314001b6Fszdkp7m3aLd",
+                        "created": 1758421353236,
+                        "completed": 1758421410973,
+                        "duration_ms": 57737
+                    }
+                ],
+                "total_duration_ms": 57737
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_695eb7d1cffeEtVuTMc1NJhtqq",
+            "counts": {
+                "total_items": 57,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 55,
+                "parts_by_type": {
+                    "text": 14,
+                    "tool": 12,
+                    "patch": 3,
+                    "step-start": 13,
+                    "step-finish": 13
+                },
+                "tools_used": {
+                    "read": 8,
+                    "knowledge-graph_search_codebase_definitions": 1,
+                    "edit": 1,
+                    "knowledge-graph_list_projects": 1,
+                    "knowledge-graph_repo_map": 1
+                }
+            },
+            "cost": {
+                "total": 0.4612775999999999,
+                "per_message": 0.4612775999999999
+            },
+            "tokens": {
+                "input": 13,
+                "output": 2939,
+                "reasoning": 0,
+                "cache_read": 291689,
+                "cache_write": 29968,
+                "total": 2952
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_96a14832f001e3shQAydbMMDkQ",
+                        "created": 1758421353264,
+                        "completed": 1758421421219,
+                        "duration_ms": 67955
+                    }
+                ],
+                "total_duration_ms": 67955
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_695eb7cfaffeT619Ts3kMgvZOo",
+            "counts": {
+                "total_items": 65,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 63,
+                "parts_by_type": {
+                    "text": 15,
+                    "patch": 4,
+                    "step-finish": 15,
+                    "tool": 14,
+                    "step-start": 15
+                },
+                "tools_used": {
+                    "read": 4,
+                    "invalid": 1,
+                    "knowledge-graph_get_references": 1,
+                    "knowledge-graph_read_definitions": 1,
+                    "knowledge-graph_import_usage": 1,
+                    "knowledge-graph_search_codebase_definitions": 3,
+                    "knowledge-graph_list_projects": 1,
+                    "edit": 1,
+                    "knowledge-graph_repo_map": 1
+                }
+            },
+            "cost": {
+                "total": 0.3884997,
+                "per_message": 0.3884997
+            },
+            "tokens": {
+                "input": 13,
+                "output": 3296,
+                "reasoning": 0,
+                "cache_read": 246167,
+                "cache_write": 22188,
+                "total": 3309
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_96a14834c001vE3VHWm37MCaOv",
+                        "created": 1758421353292,
+                        "completed": 1758421425245,
+                        "duration_ms": 71953
+                    }
+                ],
+                "total_duration_ms": 71953
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_695eb7d77ffeRfuEWqqenbUXXv",
+            "counts": {
+                "total_items": 52,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 50,
+                "parts_by_type": {
+                    "text": 13,
+                    "step-start": 12,
+                    "tool": 11,
+                    "step-finish": 12,
+                    "patch": 2
+                },
+                "tools_used": {
+                    "knowledge-graph_search_codebase_definitions": 1,
+                    "knowledge-graph_list_projects": 1,
+                    "knowledge-graph_read_definitions": 1,
+                    "read": 6,
+                    "knowledge-graph_repo_map": 1,
+                    "edit": 1
+                }
+            },
+            "cost": {
+                "total": 0.47717430000000005,
+                "per_message": 0.47717430000000005
+            },
+            "tokens": {
+                "input": 14,
+                "output": 3919,
+                "reasoning": 0,
+                "cache_read": 264705,
+                "cache_write": 31386,
+                "total": 3933
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_96a1482d2001iIcOQkBc4ltYOa",
+                        "created": 1758421353170,
+                        "completed": 1758421427592,
+                        "duration_ms": 74422
+                    }
+                ],
+                "total_duration_ms": 74422
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_695eb7cc8ffevK1GbTkyixGCqf",
+            "counts": {
+                "total_items": 130,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 128,
+                "parts_by_type": {
+                    "text": 25,
+                    "patch": 20,
+                    "step-start": 28,
+                    "tool": 27,
+                    "step-finish": 28
+                },
+                "tools_used": {
+                    "read": 17,
+                    "knowledge-graph_read_definitions": 2,
+                    "knowledge-graph_search_codebase_definitions": 1,
+                    "edit": 6,
+                    "knowledge-graph_list_projects": 1
+                }
+            },
+            "cost": {
+                "total": 0.8730519,
+                "per_message": 0.8730519
+            },
+            "tokens": {
+                "input": 19,
+                "output": 8430,
+                "reasoning": 0,
+                "cache_read": 675851,
+                "cache_write": 33015,
+                "total": 8449
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_96a148374001ANi5goB5hr2rLs",
+                        "created": 1758421353332,
+                        "completed": 1758421513912,
+                        "duration_ms": 160580
+                    }
+                ],
+                "total_duration_ms": 160580
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_695eb7cb1ffe2a2r2KGg9XpAjM",
+            "counts": {
+                "total_items": 156,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 154,
+                "parts_by_type": {
+                    "text": 31,
+                    "step-start": 36,
+                    "step-finish": 36,
+                    "patch": 16,
+                    "tool": 35
+                },
+                "tools_used": {
+                    "knowledge-graph_search_codebase_definitions": 14,
+                    "knowledge-graph_list_projects": 1,
+                    "read": 10,
+                    "knowledge-graph_read_definitions": 8,
+                    "edit": 1,
+                    "knowledge-graph_repo_map": 1
+                }
+            },
+            "cost": {
+                "total": 1.8243140999999998,
+                "per_message": 1.8243140999999998
+            },
+            "tokens": {
+                "input": 14,
+                "output": 7697,
+                "reasoning": 0,
+                "cache_read": 1851020,
+                "cache_write": 72258,
+                "total": 7711
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_96a148391001Jb3gFOwPwmR9hL",
+                        "created": 1758421353361,
+                        "completed": 1758421534181,
+                        "duration_ms": 180820
+                    }
+                ],
+                "total_duration_ms": 180820
+            },
+            "is_agg": false
+        }
+    ],
+    "avg_stats": {
+        "session_id": "gkg_only",
+        "counts": {
+            "total_items": 77.17391304347827,
+            "assistant_messages": 1.0,
+            "user_messages": 1.0,
+            "message_parts": 75.17391304347827,
+            "parts_by_type": {
+                "patch": 6.173913043478261,
+                "step-finish": 17.652173913043477,
+                "step-start": 17.652173913043477,
+                "text": 17.043478260869566,
+                "tool": 16.652173913043477
+            },
+            "tools_used": {
+                "edit": 2.0,
+                "knowledge-graph_search_codebase_definitions": 3.217391304347826,
+                "knowledge-graph_repo_map": 0.6086956521739131,
+                "knowledge-graph_get_references": 0.17391304347826086,
+                "knowledge-graph_index_project": 0.043478260869565216,
+                "invalid": 0.13043478260869565,
+                "read": 7.434782608695652,
+                "knowledge-graph_list_projects": 1.0,
+                "knowledge-graph_read_definitions": 1.9565217391304348,
+                "knowledge-graph_import_usage": 0.08695652173913043
+            }
+        },
+        "cost": {
+            "total": 0.667018604347826,
+            "per_message": 0.667018604347826
+        },
+        "tokens": {
+            "input": 14.956521739130435,
+            "output": 4548.782608695652,
+            "reasoning": 0.0,
+            "cache_read": 505222.4347826087,
+            "cache_write": 34973.913043478264,
+            "total": 4563.739130434783
+        },
+        "timing": {
+            "assistant_messages_with_timing": [],
+            "total_duration_ms": 97872.21739130435
+        },
+        "is_agg": true
+    },
+    "swe_bench_internal_report": {
+        "total_instances": 23,
+        "submitted_instances": 23,
+        "completed_instances": 23,
+        "resolved_instances": 6,
+        "unresolved_instances": 17,
+        "empty_patch_instances": 0,
+        "error_instances": 0,
+        "completed_ids": [
+            "marshmallow-code__marshmallow-1343",
+            "marshmallow-code__marshmallow-1359",
+            "pvlib__pvlib-python-1072",
+            "pvlib__pvlib-python-1154",
+            "pvlib__pvlib-python-1606",
+            "pvlib__pvlib-python-1707",
+            "pvlib__pvlib-python-1854",
+            "pydicom__pydicom-1139",
+            "pydicom__pydicom-1256",
+            "pydicom__pydicom-1413",
+            "pydicom__pydicom-1694",
+            "pydicom__pydicom-901",
+            "pylint-dev__astroid-1196",
+            "pylint-dev__astroid-1268",
+            "pylint-dev__astroid-1333",
+            "pylint-dev__astroid-1866",
+            "pylint-dev__astroid-1978",
+            "pyvista__pyvista-4315",
+            "sqlfluff__sqlfluff-1517",
+            "sqlfluff__sqlfluff-1625",
+            "sqlfluff__sqlfluff-1733",
+            "sqlfluff__sqlfluff-1763",
+            "sqlfluff__sqlfluff-2419"
+        ],
+        "incomplete_ids": [],
+        "empty_patch_ids": [],
+        "submitted_ids": [
+            "marshmallow-code__marshmallow-1343",
+            "marshmallow-code__marshmallow-1359",
+            "pvlib__pvlib-python-1072",
+            "pvlib__pvlib-python-1154",
+            "pvlib__pvlib-python-1606",
+            "pvlib__pvlib-python-1707",
+            "pvlib__pvlib-python-1854",
+            "pydicom__pydicom-1139",
+            "pydicom__pydicom-1256",
+            "pydicom__pydicom-1413",
+            "pydicom__pydicom-1694",
+            "pydicom__pydicom-901",
+            "pylint-dev__astroid-1196",
+            "pylint-dev__astroid-1268",
+            "pylint-dev__astroid-1333",
+            "pylint-dev__astroid-1866",
+            "pylint-dev__astroid-1978",
+            "pyvista__pyvista-4315",
+            "sqlfluff__sqlfluff-1517",
+            "sqlfluff__sqlfluff-1625",
+            "sqlfluff__sqlfluff-1733",
+            "sqlfluff__sqlfluff-1763",
+            "sqlfluff__sqlfluff-2419"
+        ],
+        "resolved_ids": [
+            "marshmallow-code__marshmallow-1343",
+            "pydicom__pydicom-1256",
+            "pydicom__pydicom-1694",
+            "pylint-dev__astroid-1196",
+            "pylint-dev__astroid-1268",
+            "sqlfluff__sqlfluff-2419"
+        ],
+        "unresolved_ids": [
+            "marshmallow-code__marshmallow-1359",
+            "pvlib__pvlib-python-1072",
+            "pvlib__pvlib-python-1154",
+            "pvlib__pvlib-python-1606",
+            "pvlib__pvlib-python-1707",
+            "pvlib__pvlib-python-1854",
+            "pydicom__pydicom-1139",
+            "pydicom__pydicom-1413",
+            "pydicom__pydicom-901",
+            "pylint-dev__astroid-1333",
+            "pylint-dev__astroid-1866",
+            "pylint-dev__astroid-1978",
+            "pyvista__pyvista-4315",
+            "sqlfluff__sqlfluff-1517",
+            "sqlfluff__sqlfluff-1625",
+            "sqlfluff__sqlfluff-1733",
+            "sqlfluff__sqlfluff-1763"
+        ],
+        "error_ids": [],
+        "schema_version": 2
+    }
+}

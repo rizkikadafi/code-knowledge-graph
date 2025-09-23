@@ -1,0 +1,88 @@
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I'll analyze this problem step by step. The error is a TypeError occurring in the string format inference logic within astroid's brain module. Let me start by examining the codebase structure and locating the relevant files.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I can see the current project path is `/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0`. Based on the error traceback, the issue is in `brain_builtin_inference.py` in the `_infer_str_format_call` function. Let me examine this specific function and the surrounding code.
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["_infer_str_format_call"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now let me read the implementation of this function to understand the exact issue:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["_infer_str_format_call"],"file_path":"astroid/brain/brain_builtin_inference.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+The issue is clear now. In line 947 of the function, there's a call to `format_template.format(*pos_values, **keyword_values)`, but the code doesn't properly handle the case where some of the values in `pos_values` or `keyword_values` could be `None`. The TypeError occurs because Python's string formatting doesn't support `None` values being passed to `__format__` method.
+
+Looking at the code, I can see that at lines 941-942 and 946-947, the code extracts values from `nodes.Const` objects:
+- `pos_values: list[str] = [i.value for i in inferred_positional]`  
+- `keyword_values: dict[str, str] = {k: v.value for k, v in inferred_keyword.items()}`
+
+The problem is that `i.value` or `v.value` could be `None`, but the code assumes they are strings (note the type hints). The exception handling catches many exceptions but the `TypeError: unsupported format string passed to NoneType.__format__` occurs when `None` values are passed to the format method.
+
+Let me check if there are any similar patterns or related functions that handle this case properly:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["format","safe_infer","Const"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me examine the `_infer_old_style_string_formatting` function to see how it handles similar issues:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["_infer_old_style_string_formatting"],"file_path":"astroid/inference.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now let me examine the current state of the file to get the full context around the `_infer_str_format_call` function:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now I understand the issue clearly. The problem is in the exception handling on lines 957-959. The current code only catches `IndexError` and `KeyError`, but the error message shows a `TypeError: unsupported format string passed to NoneType.__format__`, which happens when `None` values are included in the `pos_values` or `keyword_values`.
+
+The issue is that even though the code checks if all inferred values are `nodes.Const` instances (lines 943 and 951), it doesn't check if the actual `.value` attributes of these `Const` nodes are `None`. A `Const` node can have `None` as its value, and when `None` gets passed to Python's string formatting, it triggers the `TypeError`.
+
+Looking at the old-style string formatting function `_infer_old_style_string_formatting`, it already handles `TypeError` in its exception block (line 672), which is the correct approach.
+
+Let me implement the fix:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now let me verify that the fix is properly in place by reading that section of the file again:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Perfect! The fix has been applied successfully. Let me also check that the existing comment about the exception handling matches the traceback in the problem statement by looking at the original function once more:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+The fix is complete and correctly implemented. Let me also check that this matches the exception handling pattern used in the related `_infer_old_style_string_formatting` function to ensure consistency:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me find the correct line numbers for the old-style formatting function:
+[0m
+[94m[1m| [0m[90m Grep     [0mexcept.*TypeError.*KeyError.*ValueError
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Perfect! My fix is consistent with the existing pattern. The old-style string formatting function handles `TypeError`, `KeyError`, and `ValueError`, and my fix includes the same exceptions plus `AttributeError` and `IndexError` which are mentioned in the original comments.
+
+## Summary
+
+The issue was that the `_infer_str_format_call` function in `astroid/brain/brain_builtin_inference.py` was not properly handling all the exceptions that can occur during string formatting. Specifically, when `None` values were passed to Python's string format method, a `TypeError: unsupported format string passed to NoneType.__format__` was raised, but the function was only catching `IndexError` and `KeyError`.
+
+The fix adds `AttributeError`, `TypeError`, and `ValueError` to the exception handling, which matches the comprehensive approach used in the similar `_infer_old_style_string_formatting` function in `astroid/inference.py`. This ensures that when any of these formatting errors occur (including the specific `TypeError` mentioned in the problem statement), the function gracefully returns `util.Uninferable` instead of letting the exception propagate and crash pylint.
+[0m
+Perfect! My fix is consistent with the existing pattern. The old-style string formatting function handles `TypeError`, `KeyError`, and `ValueError`, and my fix includes the same exceptions plus `AttributeError` and `IndexError` which are mentioned in the original comments.
+
+## Summary
+
+The issue was that the `_infer_str_format_call` function in `astroid/brain/brain_builtin_inference.py` was not properly handling all the exceptions that can occur during string formatting. Specifically, when `None` values were passed to Python's string format method, a `TypeError: unsupported format string passed to NoneType.__format__` was raised, but the function was only catching `IndexError` and `KeyError`.
+
+The fix adds `AttributeError`, `TypeError`, and `ValueError` to the exception handling, which matches the comprehensive approach used in the similar `_infer_old_style_string_formatting` function in `astroid/inference.py`. This ensures that when any of these formatting errors occur (including the specific `TypeError` mentioned in the problem statement), the function gracefully returns `util.Uninferable` instead of letting the exception propagate and crash pylint.INFO  2025-09-21T14:11:01 +2ms service=bus type=session.idle publishing

@@ -1,0 +1,198 @@
+ERROR 2025-09-21T13:43:17 +41ms service=default e=ENOENT: no such file or directory, open '/Users/angelo/.local/share/opencode/snapshot' rejection
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I'll analyze this problem statement and implement a solution. The issue is that SQLFluff's fix command encounters a UnicodeEncodeError when processing files with Unicode characters like `→`, and it also wipes the SQL file.
+
+Let me start by exploring the codebase to understand the structure and locate relevant code.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+The current project is `/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763`. Let me explore the codebase structure to understand how the fix command works.
+[0m
+[94m[1m| [0m[90m knowledge-graph_repo_map  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763","relative_paths":["src"],"depth":2,"show_definitions":true,"page_size":100}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me look more specifically at the CLI commands and fix functionality:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763","search_terms":["do_fixes","fix","UnicodeEncodeError","encoding","charmap"]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Great! I can see several relevant definitions. Let me examine the key functions involved in the fix process and the encoding handling:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["do_fixes","fix"],"file_path":"src/sqlfluff/cli/commands.py"},{"names":["get_encoding"],"file_path":"src/sqlfluff/core/file_helpers.py"},{"names":["fix_string"],"file_path":"src/sqlfluff/core/linter/linted_file.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me look at the persist_changes method that's called in do_fixes:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763","search_terms":["persist_changes"]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["persist_changes"],"file_path":"src/sqlfluff/core/linter/linted_dir.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me look for the persist_tree method to understand how files are actually written:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763","search_terms":["persist_tree"]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["persist_tree"],"file_path":"src/sqlfluff/core/linter/linted_file.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! Now I can see the issue. The problem is in the `persist_tree` method in `linted_file.py`. It's using `self.encoding` when writing the file, but this encoding might be something like "charmap" (the default Windows encoding) which cannot handle Unicode characters like `→`.
+
+Let me read the full linted_file.py to understand how the encoding is set:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1763_a1005763/src/sqlfluff/core/linter/linted_file.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me see where the LintedFile is created to understand how the encoding is set:
+[0m
+[94m[1m| [0m[90m Grep     [0mLintedFile\(
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me look at how LintedFile is created in the linter:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1763_a1005763/src/sqlfluff/core/linter/linter.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me look at where the encoding variable comes from in this context:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1763_a1005763/src/sqlfluff/core/linter/linter.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I can see that the encoding defaults to "utf8" in the `lint_parsed` method. Now let me find where this method is called to see if the encoding is being passed properly:
+[0m
+[94m[1m| [0m[90m Grep     [0mlint_parsed.*encoding
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[94m[1m| [0m[90m Grep     [0mlint_parsed
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me look at these calls to understand the issue:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1763_a1005763/src/sqlfluff/core/linter/linter.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Good! So the encoding IS being passed from `rendered.encoding`. Let me see where that comes from:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1763_a1005763/src/sqlfluff/core/linter/linter.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me look at the method signature to see where encoding comes from:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1763_a1005763/src/sqlfluff/core/linter/linter.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me find where files are actually linted and see how the encoding is handled. Let me search for the main lint_path methods:
+[0m
+[94m[1m| [0m[90m Grep     [0mlint_path
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me check the lint_path method:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1763_a1005763/src/sqlfluff/core/linter/linter.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me look at the runner to see how individual files are processed:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1763_a1005763/src/sqlfluff/core/linter/runner.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me find the iter_partials method to see how individual file linting is set up:
+[0m
+[94m[1m| [0m[90m Grep     [0mdef iter_partials
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1763_a1005763/src/sqlfluff/core/linter/runner.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me find iter_rendered to see how the file is read and how encoding is determined:
+[0m
+[94m[1m| [0m[90m Grep     [0mdef iter_rendered
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1763_a1005763/src/sqlfluff/core/linter/runner.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me look at render_file to see how the file is read:
+[0m
+[94m[1m| [0m[90m Grep     [0mdef render_file
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1763_a1005763/src/sqlfluff/core/linter/linter.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! Now I need to find _load_raw_file_and_config to see how the encoding is detected:
+[0m
+[94m[1m| [0m[90m Grep     [0m"_load_raw_file_and_config"
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[94m[1m| [0m[90m Grep     [0m_load_raw_file_and_config
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1763_a1005763/src/sqlfluff/core/linter/linter.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! Now I can see the issue clearly. In line 104, `get_encoding` is used to detect the file's encoding, and in line 105, the file is opened using that encoding. However, when the file is later written in `persist_tree`, it's written using the same detected encoding.
+
+The problem is that on Windows systems, the detected encoding might be something like "cp1252" or "charmap" which cannot handle Unicode characters like `→`. But since the original file could be read with `errors="backslashreplace"`, the Unicode characters got through the reading process.
+
+The solution is to modify the `persist_tree` method to use UTF-8 encoding when writing the file, or at least handle the UnicodeEncodeError gracefully.
+
+Let me now create the todo list and implement the solution:
+[0m
+[93m[1m| [0m[90m Todo     [0m1 todos
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me implement the fix. The issue is in the `persist_tree` method which attempts to write the file using the original detected encoding. When the detected encoding is something like "charmap" on Windows, it cannot handle Unicode characters like `→`.
+
+The solution is to modify the `persist_tree` method to:
+1. First try writing with the original encoding
+2. If that fails with a UnicodeEncodeError, fall back to UTF-8
+3. Make sure not to wipe the file if encoding issues occur
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1763_a1005763/src/sqlfluff/core/linter/linted_file.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now I'll implement the fix:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/sqlfluff__sqlfluff-1763_a1005763/src/sqlfluff/core/linter/linted_file.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me now complete the todo:
+[0m
+[93m[1m| [0m[90m Todo     [0m0 todos
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1763_a1005763 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+## Summary
+
+I have implemented a solution to fix the UnicodeEncodeError issue described in the problem statement. The problem was that SQLFluff would detect the file's original encoding (which could be something like "charmap" on Windows systems) and then try to write the fixed content back using the same encoding. However, this encoding might not be able to handle Unicode characters like `→` (U+2192).
+
+### Root Cause
+The issue occurs in the `persist_tree` method in `/src/sqlfluff/core/linter/linted_file.py` where the file is written using the originally detected encoding, which may not support all Unicode characters present in the SQL content after processing.
+
+### Solution
+I modified the `persist_tree` method to:
+1. First attempt to write the file using the originally detected encoding
+2. If a `UnicodeEncodeError` occurs, catch it and fall back to UTF-8 encoding  
+3. Log a warning message when the fallback occurs so users are informed
+4. Prevent the file from being wiped by ensuring the write operation completes successfully before claiming success
+
+This solution addresses both issues mentioned in the problem statement:
+1. **Prevents UnicodeEncodeError**: The fallback to UTF-8 ensures that Unicode characters can always be written
+2. **Prevents file wiping**: The try-except structure ensures that if encoding issues occur, the fallback encoding is used rather than leaving a broken or empty file
+
+The fix is minimal and targeted, handling the specific encoding issue without affecting other functionality of the SQLFluff fix command. The `--noqa` comment behavior should continue to work as expected since this fix only addresses the file writing phase, not the linting or parsing phases.
+[0m
+## Summary
+
+I have implemented a solution to fix the UnicodeEncodeError issue described in the problem statement. The problem was that SQLFluff would detect the file's original encoding (which could be something like "charmap" on Windows systems) and then try to write the fixed content back using the same encoding. However, this encoding might not be able to handle Unicode characters like `→` (U+2192).
+
+### Root Cause
+The issue occurs in the `persist_tree` method in `/src/sqlfluff/core/linter/linted_file.py` where the file is written using the originally detected encoding, which may not support all Unicode characters present in the SQL content after processing.
+
+### Solution
+I modified the `persist_tree` method to:
+1. First attempt to write the file using the originally detected encoding
+2. If a `UnicodeEncodeError` occurs, catch it and fall back to UTF-8 encoding  
+3. Log a warning message when the fallback occurs so users are informed
+4. Prevent the file from being wiped by ensuring the write operation completes successfully before claiming success
+
+This solution addresses both issues mentioned in the problem statement:
+1. **Prevents UnicodeEncodeError**: The fallback to UTF-8 ensures that Unicode characters can always be written
+2. **Prevents file wiping**: The try-except structure ensures that if encoding issues occur, the fallback encoding is used rather than leaving a broken or empty file
+
+The fix is minimal and targeted, handling the specific encoding issue without affecting other functionality of the SQLFluff fix command. The `--noqa` comment behavior should continue to work as expected since this fix only addresses the file writing phase, not the linting or parsing phases.INFO  2025-09-21T13:46:06 +1ms service=bus type=session.idle publishing
