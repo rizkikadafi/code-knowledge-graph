@@ -47,6 +47,7 @@ def create_worktree(fixture: SweBenchFixtureMetadata) -> tuple[bool, Path]:
 
     if worktree_path.exists() and (worktree_path / ".git").exists():
         print(f"Worktree already exists with git files: {repo_key}/{worktree_name}")
+        fixture.add_worktree_path(worktree_path)
         return True, worktree_path
 
     try:
