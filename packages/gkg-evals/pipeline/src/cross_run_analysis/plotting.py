@@ -290,7 +290,7 @@ def plot_cross_run_results(cross_run_metadata: dict[str, CrossRunMetadata]):
             # itemsizing='constant'
         ),
         yaxis=dict(
-            title='Accuracy (%)',
+            title='Average Accuracy (%)',
             title_font=dict(size=76, family='GitLab Sans, Arial, sans-serif', color='white', weight=500),
             title_standoff=75,
             showticklabels=False,
@@ -317,12 +317,12 @@ def tool_usage_comparison_chart(cross_run_metadata: dict[str, CrossRunMetadata])
     # Collect all unique tools across runs
     all_tools = set()
     for metadata in cross_run_metadata.values():
-        all_tools.update(metadata.original_proportions.keys())
+        all_tools.update(metadata.tools_used_dict.keys())
     
     # Sort tools by maximum usage across all runs for better ordering
     tool_max_usage = {}
     for tool in all_tools:
-        max_usage = max(metadata.original_proportions.get(tool, 0) 
+        max_usage = max(metadata.tools_used_dict.get(tool, 0) 
                        for metadata in cross_run_metadata.values())
         tool_max_usage[tool] = max_usage
     
@@ -352,11 +352,11 @@ def tool_usage_comparison_chart(cross_run_metadata: dict[str, CrossRunMetadata])
     for i, tool in enumerate(sorted_tools):
         values = []
         for run_name in cross_run_metadata.keys():
-            value = cross_run_metadata[run_name].original_proportions.get(tool, 0)
+            value = cross_run_metadata[run_name].tools_used_dict.get(tool, 0)
             values.append(value)
         
-        # Only show tools that have at least 1% usage in at least one run
-        if max(values) >= 1.0:
+        # Only show tools that have at least 1 usage in at least one run
+        if max(values) >= 0.05:
             clean_tool_name = TOOL_NAME_MAP.get(tool, tool.replace('_', ' ').replace('-', ' ').title())
             
             fig.add_trace(go.Bar(
@@ -368,16 +368,16 @@ def tool_usage_comparison_chart(cross_run_metadata: dict[str, CrossRunMetadata])
                     color=colors[i % len(colors)],
                     line=dict(color='#171321', width=2)
                 ),
-                text=[f'{v:.1f}%' if v >= 3 else '' for v in values],  # Only show text for larger segments
-                textposition='inside',
-                textfont=dict(size=42, family='GitLab Sans, Arial, sans-serif', color='white', weight='bold'),
-                hovertemplate='<b>%{fullData.name}</b><br>%{x:.1f}%<extra></extra>'
+                text=[f'{v:.1f}' if v >= 0.5 else '' for v in values],  # Only show text for segments >= 0.8
+                textposition=['inside' if v >= 2.0 else 'outside' for v in values],
+                textfont=dict(size=32, family='GitLab Sans, Arial, sans-serif', color='white', weight='bold'),
+                hovertemplate='<b>%{fullData.name}</b><br>Avg per fixture: %{x:.2f}<extra></extra>'
             ))
     
     # Update layout
     fig.update_layout(
         title={
-            'text': 'Tool Usage Distribution Across Runs (log weighted)',
+            'text': 'Average Tool Calls Per Fixture, Across Runs',
             'font': {'size': 101, 'family': 'GitLab Sans, Arial, sans-serif', 'color': 'white', 'weight': 600},
             'x': 0.5,
             'y': 0.95
@@ -385,13 +385,12 @@ def tool_usage_comparison_chart(cross_run_metadata: dict[str, CrossRunMetadata])
         barmode='stack',
         barcornerradius=15,
         xaxis=dict(
-            title='Percentage of Tool Usage (%)',
-            title_font=dict(size=76, family='GitLab Sans, Arial, sans-serif', color='white', weight=500),
+            title='# of Tool Calls',
+            title_font=dict(size=66, family='GitLab Sans, Arial, sans-serif', color='white', weight=500),
             title_standoff=75,
             tickfont=dict(size=56, family='GitLab Sans, Arial, sans-serif', color='white'),
             showgrid=True,
-            gridcolor='rgba(255,255,255,0.1)',
-            range=[0, 100]
+            gridcolor='rgba(255,255,255,0.1)'
         ),
         yaxis=dict(
             tickfont=dict(size=67, family='GitLab Sans, Arial, sans-serif', color='white'),
@@ -399,6 +398,7 @@ def tool_usage_comparison_chart(cross_run_metadata: dict[str, CrossRunMetadata])
             categoryorder='array',
             categoryarray=y_labels[::-1]  # Reverse order so baseline is at top
         ),
+        bargap=0.5,  # Increase space between bars (0-1, where 1 = maximum space)
         legend=dict(
             orientation="v",
             yanchor="top",
@@ -427,8 +427,9 @@ def tool_usage_comparison_chart(cross_run_metadata: dict[str, CrossRunMetadata])
         print(f"\n{clean_name}:")
         print(f"  Total tools used: {metadata.total_tools_used}")
         print(f"  Average tools per session: {metadata.avg_tools_used:.1f}")
-        top_tools = sorted(metadata.original_proportions.items(), key=lambda x: x[1], reverse=True)[:3]
-        print(f"  Top 3 tools: {', '.join([f'{TOOL_NAME_MAP.get(tool, tool)}({pct:.1f}%)' for tool, pct in top_tools])}")
+        # Get top tools by raw count for this run
+        top_tools = sorted(metadata.tools_used_dict.items(), key=lambda x: x[1], reverse=True)[:3]
+        print(f"  Top 3 tools: {', '.join([f'{TOOL_NAME_MAP.get(tool, tool)}({count:.1f})' for tool, count in top_tools])}")
 
 def fixture_passes_chart(cross_run_metadata: dict[str, CrossRunMetadata]):
     """Create a stacked bar chart showing fixture passes per run"""
@@ -574,7 +575,7 @@ def file_access_timeline_chart(cross_run_metadata: dict[str, CrossRunMetadata]):
             # Extract fixture name from session data
             fixture_name = session.fixture.instance_id if hasattr(session, 'fixture') and hasattr(session.fixture, 'instance_id') else f'Session {session_idx + 1}'
             
-            print(f"DEBUG: Processing {fixture_name} with {len(session.file_access_order)} file accesses")
+            # print(f"DEBUG: Processing {fixture_name} with {len(session.file_access_order)} file accesses")
             
             # Skip sessions with no file accesses
             if len(session.file_access_order) == 0:

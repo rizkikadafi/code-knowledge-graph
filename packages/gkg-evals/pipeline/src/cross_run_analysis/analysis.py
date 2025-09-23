@@ -158,7 +158,6 @@ class CrossRunMetadata:
             pass_rate=sum(item.pass_rate for item in cross_run_metadata) / len(cross_run_metadata),
             session_data = flatten([sd.session_data for sd in cross_run_metadata]),
             is_agg=True,
-
         )
         
 
@@ -182,7 +181,7 @@ def parse_data(path: Path) -> tuple[dict, list[OpencodeRunSessionData], float]:
                             if path_word in word.lower():
                                 session.file_access_order.append(tool_call.state.input[word])
                                 break
-                case "knowledge-graph_list_projects" | "knowledge-graph_index_project":
+                case "knowledge-graph_list_projects" | "knowledge-graph_index_project" | "knowledge-graph_repo_map":
                     continue
                 case _:
                     # Filter to only include paths that actually contain /worktrees/
@@ -252,6 +251,7 @@ def analyze_cross_run(pinned_run: str = None) -> dict[str, CrossRunMetadata]:
         if "invalid" in tools_used_dict:
             tools_used_dict.pop("invalid")
         tools_used = round(sum(tools_used_dict.values()), 1)
+
         # Calculate log-based proportions for better visualization of small values
         tool_proportions_log = {}
         for k, v in tools_used_dict.items():
