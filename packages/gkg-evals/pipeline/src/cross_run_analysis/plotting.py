@@ -547,6 +547,159 @@ def fixture_passes_chart(cross_run_metadata: dict[str, CrossRunMetadata]):
         print(f"  Unique fixtures resolved: {unique_fixtures}")
         print(f"  Pass rate: {metadata.pass_rate}%")
 
+def file_access_metrics_chart(cross_run_metadata: dict[str, CrossRunMetadata]):
+    """Create a stacked bar chart showing file access metrics similar to the accuracy chart"""
+    
+    # Extract and sort data by avg files accessed (ascending for consistency)
+    data_tuples = []
+    for key, metadata in cross_run_metadata.items():
+        avg_files_accessed = sum(len(session.file_access_order) for session in metadata.session_data) / len(metadata.session_data)
+        avg_patch_accesses = sum(len([f for f in session.file_access_order if f in session.patch_paths]) for session in metadata.session_data) / len(metadata.session_data)
+        patch_access_rate = sum(1 for session in metadata.session_data if any(f in session.patch_paths for f in session.file_access_order)) / len(metadata.session_data) * 100
+        data_tuples.append((key, avg_files_accessed, avg_patch_accesses, patch_access_rate))
+    
+    data_tuples.sort(key=lambda x: x[1], reverse=False)  # Sort by patch access success rate ascending
+    
+    run_names_raw = [item[0] for item in data_tuples]
+    avg_files = [item[1] for item in data_tuples]
+    avg_patches = [item[2] for item in data_tuples]
+    patch_rates = [item[3] for item in data_tuples]
+    run_names = [NAME_MAP[name] for name in run_names_raw]
+
+    # Create figure
+    fig = go.Figure()
+
+    # Simple two-bar approach: patch files (bottom) and total files (top)
+    patches_bars = avg_patches  
+    files_bars = avg_files
+    
+    # Add patch files bars (bottom layer)
+    for i, (name, patches) in enumerate(zip(run_names, patches_bars)):
+        if name == "GKG Only":
+            # Solid color for GKG Only
+            marker_style = dict(
+                color='#FDBC5C',  # GitLab light orange
+                line=dict(width=0)
+            )
+        else:
+            # Hollow with border for others
+            marker_style = dict(
+                color='#FDBC5C',
+                line=dict(color='#FDBC5C', width=2)  # GitLab light orange border
+            )
+        
+        fig.add_trace(go.Bar(
+            x=[name],
+            y=[patches],
+            name='Avg Patch Files Accessed per Session' if i == 0 else '',
+            marker=marker_style,
+            showlegend=True if i == 0 else False,
+            legendgroup='patches'
+        ))
+    
+    # Add files accessed bars (top layer)
+    for i, (name, files) in enumerate(zip(run_names, files_bars)):
+        if name == "GKG Only":
+            # Solid dark orange for GKG Only top layer
+            marker_style = dict(
+                color='#FC6D26',  # GitLab dark orange
+                line=dict(width=0)
+            )
+        else:
+            # Hollow with border for others
+            marker_style = dict(
+                color='#FC6D26',
+                line=dict(color='#FC6D26', width=2)  # GitLab dark orange border
+            )
+        
+        fig.add_trace(go.Bar(
+            x=[name],
+            y=[files],
+            name='Avg Files Accessed per Session' if i == 0 else '',
+            marker=marker_style,
+            showlegend=True if i == 0 else False,
+            legendgroup='files'
+        ))
+    
+    # Add total file count labels on top
+    for i, (name, total_height) in enumerate(zip(run_names, [pa + fi for pa, fi in zip(patches_bars, files_bars)])):
+        fig.add_annotation(
+            x=name,
+            y=total_height + 4.5,
+            text=f'{avg_files[i]:.1f} files',
+            showarrow=False,
+            font=dict(color='white', size=84, family='GitLab Sans, Arial, sans-serif', weight='bold')
+        )
+    
+    # Add patch files labels on patch bars (bottom layer)
+    for i, (name, patches) in enumerate(zip(run_names, patches_bars)):
+        fig.add_annotation(
+            x=name,
+            y=patches / 2,
+            text=f'{patches:.1f} patches',
+            showarrow=False,
+            font=dict(color='#171321', size=63, family='GitLab Sans, Arial, sans-serif', weight=600)
+        )
+    
+    # # Add files accessed labels on files bars (top layer)
+    # for i, (name, files) in enumerate(zip(run_names, files_bars)):
+    #     fig.add_annotation(
+    #         x=name,
+    #         y=patches_bars[i] + files / 2,
+    #         text=f'{files:.1f} files',
+    #         showarrow=False,
+    #         font=dict(color='#171321', size=63, family='GitLab Sans, Arial, sans-serif', weight=600)
+    #     )
+
+    # Update layout with improved styling
+    fig.update_layout(
+        title={
+            'text': 'Precision, Across Runs<br><span style="font-size: 67px; font-weight: 400;"></span>',
+            'font': {'size': 101, 'family': 'GitLab Sans, Arial, sans-serif', 'color': 'white', 'weight': 600},
+            'x': 0.155,
+            'y': 0.9
+        },
+        barmode='stack',
+        barcornerradius=15,
+        bargap=0.3,  # Add spacing between bars
+        legend=dict(
+            orientation="h",
+            yanchor="top",
+            y=1.2,
+            xanchor="left",
+            x=0,
+            xref="paper",
+            font=dict(size=50, family='GitLab Sans, Arial, sans-serif', color='white'),
+            bgcolor='rgba(255,255,255,0)',
+            borderwidth=0,
+            itemwidth=150,
+        ),
+        yaxis=dict(
+            title='# of Files Accessed',
+            title_font=dict(size=76, family='GitLab Sans, Arial, sans-serif', color='white', weight=500),
+            title_standoff=75,
+            showticklabels=False,
+            showgrid=False,
+            zeroline=False,
+            range=[0, max([pa + fi for pa, fi in zip(patches_bars, files_bars)]) * 1.2],
+        ),
+        xaxis=dict(
+            tickfont=dict(size=67, family='GitLab Sans, Arial, sans-serif', color='white'),
+            showgrid=False,
+        ),
+        font=dict(size=50, family='GitLab Sans, Arial, sans-serif'),
+        plot_bgcolor='#171321',
+        paper_bgcolor='#171321',
+        width=DEFAULT_PLOT_WIDTH,
+        height=DEFAULT_PLOT_HEIGHT,
+        margin=dict(l=504, r=168, t=504, b=504)  # Extra left margin to match reference style
+    )
+
+    for (name, rate, avg_file, avg_patch) in zip(run_names, patch_rates, avg_files, avg_patches):
+        print(f"{name}: patch rate {rate:.1f}% avg files {avg_file:.1f} avg patches {avg_patch:.1f}")
+    export_plot(fig, show=True, export_path=None)
+
+
 def file_access_timeline_chart(cross_run_metadata: dict[str, CrossRunMetadata]):
     """Create line charts showing file access patterns over time with patch file highlights"""
     
