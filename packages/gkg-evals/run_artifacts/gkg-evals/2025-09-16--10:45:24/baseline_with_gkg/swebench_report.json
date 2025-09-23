@@ -1127,7 +1127,7 @@
         }
     ],
     "avg_stats": {
-        "session_id": "pipeline_run_baseline_with_gkg",
+        "session_id": "baseline_with_gkg",
         "counts": {
             "total_items": 87.82608695652173,
             "assistant_messages": 1.0,
