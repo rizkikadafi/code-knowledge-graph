@@ -304,4 +304,84 @@ mod integration_tests {
 
         setup.cleanup();
     }
+
+    #[traced_test]
+    #[tokio::test]
+    async fn test_kotlin_reference_resolution_logger_calls() {
+        let database = Arc::new(KuzuDatabase::new());
+        let setup = setup_kotlin_reference_pipeline(&database).await;
+
+        let database_instance = database
+            .get_or_create_database(&setup.database_path, None)
+            .expect("Failed to create database");
+        let node_database_service = NodeDatabaseService::new(&database_instance);
+
+        // Main.main -> logger.info("Hello, World!")
+        let callers_to_logger_info = node_database_service
+            .find_calls_to_imported_symbol("org.slf4j", "Logger")
+            .unwrap_or_default();
+
+        assert!(
+            callers_to_logger_info
+                .iter()
+                .any(|c| c.ends_with("com.example.main")),
+            "Main.main should call logger.info(\"Hello, World!\")"
+        );
+
+        setup.cleanup();
+    }
+
+    #[traced_test]
+    #[tokio::test]
+    async fn test_kotlin_reference_resolution_nested_class_of_same_name() {
+        let database = Arc::new(KuzuDatabase::new());
+        let setup = setup_kotlin_reference_pipeline(&database).await;
+
+        let database_instance = database
+            .get_or_create_database(&setup.database_path, None)
+            .expect("Failed to create database");
+        let node_database_service = NodeDatabaseService::new(&database_instance);
+
+        // Parent.Child.GrandChild.greet()
+        let callers_to_greet = node_database_service
+            .find_calls_to_method("com.example.nestedclasses.Parent.Child.GrandChild.greet")
+            .unwrap_or_default();
+
+        assert!(
+            callers_to_greet
+                .iter()
+                .any(|c| c.ends_with("com.example.nestedclasses.Parent.GrandChild.greet")),
+            "Parent.GrandChild.greet should call Parent.Child.GrandChild.greet"
+        );
+
+        setup.cleanup();
+    }
+
+    #[traced_test]
+    #[tokio::test]
+    async fn test_kotlin_reference_resolution_inheritance_of_classs_of_same_name() {
+        let database = Arc::new(KuzuDatabase::new());
+        let setup = setup_kotlin_reference_pipeline(&database).await;
+
+        let database_instance = database
+            .get_or_create_database(&setup.database_path, None)
+            .expect("Failed to create database");
+        let node_database_service = NodeDatabaseService::new(&database_instance);
+
+        // ServerFilter.Filter -> Filter
+        let callers_to_filter_filter = node_database_service
+            .find_calls_to_method("com.example.edgecases.filter.Filter.filter")
+            .unwrap_or_default();
+
+        println!("callers_to_filter_filter: {:?}", callers_to_filter_filter);
+
+        assert!(
+            callers_to_filter_filter
+                .iter()
+                .any(|c| c.ends_with("com.example.edgecases.filter.ServerFilter.filter")),
+            "ServerFilter.Filter.filter should call Filter.filter"
+        );
+
+        setup.cleanup();
+    }
 }
