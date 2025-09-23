@@ -1,0 +1,1196 @@
+{
+    "stats": [
+        {
+            "session_id": "ses_696173189ffe2WZoVDVmApj6ms",
+            "counts": {
+                "total_items": 41,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 39,
+                "parts_by_type": {
+                    "step-start": 10,
+                    "tool": 9,
+                    "step-finish": 10,
+                    "text": 7,
+                    "patch": 3
+                },
+                "tools_used": {
+                    "todowrite": 5,
+                    "read": 2,
+                    "grep": 1,
+                    "edit": 1
+                }
+            },
+            "cost": {
+                "total": 0.5561514000000001,
+                "per_message": 0.5561514000000001
+            },
+            "tokens": {
+                "input": 50,
+                "output": 3365,
+                "reasoning": 0,
+                "cache_read": 299037,
+                "cache_write": 42113,
+                "total": 3415
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_969e8ceb5001oxHvCLHUu97bQz",
+                        "created": 1758418489013,
+                        "completed": 1758418554567,
+                        "duration_ms": 65554
+                    }
+                ],
+                "total_duration_ms": 65554
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_696173231ffeL4Ooxalku8lMLB",
+            "counts": {
+                "total_items": 70,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 68,
+                "parts_by_type": {
+                    "text": 14,
+                    "step-finish": 17,
+                    "tool": 16,
+                    "step-start": 17,
+                    "patch": 4
+                },
+                "tools_used": {
+                    "read": 8,
+                    "grep": 1,
+                    "todowrite": 6,
+                    "edit": 1
+                }
+            },
+            "cost": {
+                "total": 0.32221800000000006,
+                "per_message": 0.32221800000000006
+            },
+            "tokens": {
+                "input": 39,
+                "output": 4165,
+                "reasoning": 0,
+                "cache_read": 175853,
+                "cache_write": 14807,
+                "total": 4204
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_969e8ce21001fGOrroc8nzWipe",
+                        "created": 1758418488865,
+                        "completed": 1758418572375,
+                        "duration_ms": 83510
+                    }
+                ],
+                "total_duration_ms": 83510
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_6961731b1ffezrmRvJuv3CsxkW",
+            "counts": {
+                "total_items": 63,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 61,
+                "parts_by_type": {
+                    "patch": 9,
+                    "step-finish": 14,
+                    "tool": 13,
+                    "step-start": 14,
+                    "text": 11
+                },
+                "tools_used": {
+                    "edit": 2,
+                    "read": 4,
+                    "todowrite": 6,
+                    "grep": 1
+                }
+            },
+            "cost": {
+                "total": 0.43414319999999995,
+                "per_message": 0.43414319999999995
+            },
+            "tokens": {
+                "input": 55,
+                "output": 4220,
+                "reasoning": 0,
+                "cache_read": 255654,
+                "cache_write": 24302,
+                "total": 4275
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_969e8ce980011y4Mp3otWhCs9X",
+                        "created": 1758418488984,
+                        "completed": 1758418573322,
+                        "duration_ms": 84338
+                    }
+                ],
+                "total_duration_ms": 84338
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_6961730f9ffeTxMbmq3plubhxO",
+            "counts": {
+                "total_items": 68,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 66,
+                "parts_by_type": {
+                    "tool": 15,
+                    "step-finish": 16,
+                    "text": 12,
+                    "step-start": 16,
+                    "patch": 7
+                },
+                "tools_used": {
+                    "read": 5,
+                    "grep": 2,
+                    "todowrite": 5,
+                    "edit": 2,
+                    "glob": 1
+                }
+            },
+            "cost": {
+                "total": 0.4223700000000002,
+                "per_message": 0.4223700000000002
+            },
+            "tokens": {
+                "input": 45,
+                "output": 5327,
+                "reasoning": 0,
+                "cache_read": 229179,
+                "cache_write": 20529,
+                "total": 5372
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_969e8cf40001bazB8X0K6fkO89",
+                        "created": 1758418489152,
+                        "completed": 1758418590359,
+                        "duration_ms": 101207
+                    }
+                ],
+                "total_duration_ms": 101207
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_6961731a6ffe41slV3ctIdtcS7",
+            "counts": {
+                "total_items": 65,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 63,
+                "parts_by_type": {
+                    "text": 11,
+                    "patch": 5,
+                    "step-finish": 16,
+                    "tool": 15,
+                    "step-start": 16
+                },
+                "tools_used": {
+                    "edit": 1,
+                    "todowrite": 7,
+                    "read": 5,
+                    "grep": 2
+                }
+            },
+            "cost": {
+                "total": 0.6039696000000001,
+                "per_message": 0.6039696000000001
+            },
+            "tokens": {
+                "input": 59,
+                "output": 4984,
+                "reasoning": 0,
+                "cache_read": 389057,
+                "cache_write": 34307,
+                "total": 5043
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_969e8ceab001yiBJkP3JZkZRTR",
+                        "created": 1758418489003,
+                        "completed": 1758418593879,
+                        "duration_ms": 104876
+                    }
+                ],
+                "total_duration_ms": 104876
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_696173182ffeUIcvnHC8QaSCHA",
+            "counts": {
+                "total_items": 85,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 83,
+                "parts_by_type": {
+                    "tool": 18,
+                    "step-finish": 19,
+                    "step-start": 19,
+                    "text": 17,
+                    "patch": 10
+                },
+                "tools_used": {
+                    "read": 8,
+                    "todowrite": 6,
+                    "grep": 3,
+                    "edit": 1
+                }
+            },
+            "cost": {
+                "total": 0.8402181000000001,
+                "per_message": 0.8402181000000001
+            },
+            "tokens": {
+                "input": 41,
+                "output": 5074,
+                "reasoning": 0,
+                "cache_read": 664139,
+                "cache_write": 44351,
+                "total": 5115
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_969e8cebb001iZPNQFXY13sGPa",
+                        "created": 1758418489019,
+                        "completed": 1758418601564,
+                        "duration_ms": 112545
+                    }
+                ],
+                "total_duration_ms": 112545
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_696173143ffeeOleDIkePgJ2jO",
+            "counts": {
+                "total_items": 93,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 91,
+                "parts_by_type": {
+                    "text": 15,
+                    "step-finish": 23,
+                    "step-start": 23,
+                    "tool": 22,
+                    "patch": 8
+                },
+                "tools_used": {
+                    "todowrite": 6,
+                    "grep": 9,
+                    "read": 6,
+                    "edit": 1
+                }
+            },
+            "cost": {
+                "total": 0.8073422999999998,
+                "per_message": 0.8073422999999998
+            },
+            "tokens": {
+                "input": 73,
+                "output": 4884,
+                "reasoning": 0,
+                "cache_read": 633400,
+                "cache_write": 43197,
+                "total": 4957
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_969e8cefa001T3X2TKl0hYSHRX",
+                        "created": 1758418489082,
+                        "completed": 1758418609565,
+                        "duration_ms": 120483
+                    }
+                ],
+                "total_duration_ms": 120483
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_6961731c3ffe05gMdv8nSe2N2t",
+            "counts": {
+                "total_items": 81,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 79,
+                "parts_by_type": {
+                    "text": 13,
+                    "patch": 10,
+                    "step-finish": 19,
+                    "tool": 18,
+                    "step-start": 19
+                },
+                "tools_used": {
+                    "grep": 1,
+                    "todowrite": 6,
+                    "read": 6,
+                    "edit": 5
+                }
+            },
+            "cost": {
+                "total": 0.5786324999999999,
+                "per_message": 0.5786324999999999
+            },
+            "tokens": {
+                "input": 60,
+                "output": 7118,
+                "reasoning": 0,
+                "cache_read": 345756,
+                "cache_write": 25391,
+                "total": 7178
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_969e8ce8e001bS6OCFl6inefsK",
+                        "created": 1758418488975,
+                        "completed": 1758418624244,
+                        "duration_ms": 135269
+                    }
+                ],
+                "total_duration_ms": 135269
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_6961731c6ffe2bfH8cITAzZijh",
+            "counts": {
+                "total_items": 133,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 131,
+                "parts_by_type": {
+                    "step-finish": 32,
+                    "tool": 31,
+                    "text": 29,
+                    "step-start": 32,
+                    "patch": 7
+                },
+                "tools_used": {
+                    "read": 13,
+                    "grep": 12,
+                    "todowrite": 4,
+                    "edit": 2
+                }
+            },
+            "cost": {
+                "total": 0.762126,
+                "per_message": 0.762126
+            },
+            "tokens": {
+                "input": 26,
+                "output": 6463,
+                "reasoning": 0,
+                "cache_read": 645421,
+                "cache_write": 28022,
+                "total": 6489
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_969e8ce8e0013aGarg9rYbAIlR",
+                        "created": 1758418488974,
+                        "completed": 1758418637683,
+                        "duration_ms": 148709
+                    }
+                ],
+                "total_duration_ms": 148709
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_6961731e7ffeKZX2as1RhuiFjc",
+            "counts": {
+                "total_items": 148,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 146,
+                "parts_by_type": {
+                    "step-start": 39,
+                    "patch": 5,
+                    "step-finish": 39,
+                    "text": 25,
+                    "tool": 38
+                },
+                "tools_used": {
+                    "grep": 17,
+                    "read": 15,
+                    "edit": 2,
+                    "todowrite": 4
+                }
+            },
+            "cost": {
+                "total": 0.7225221000000002,
+                "per_message": 0.7225221000000002
+            },
+            "tokens": {
+                "input": 38,
+                "output": 6809,
+                "reasoning": 0,
+                "cache_read": 601784,
+                "cache_write": 24857,
+                "total": 6847
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_969e8ce72001EurVLt9Oj93Wr1",
+                        "created": 1758418488946,
+                        "completed": 1758418655831,
+                        "duration_ms": 166885
+                    }
+                ],
+                "total_duration_ms": 166885
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_696173164ffewvTZA35fPghSm3",
+            "counts": {
+                "total_items": 131,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 129,
+                "parts_by_type": {
+                    "text": 25,
+                    "step-start": 34,
+                    "step-finish": 34,
+                    "tool": 33,
+                    "patch": 3
+                },
+                "tools_used": {
+                    "grep": 9,
+                    "read": 16,
+                    "todowrite": 6,
+                    "edit": 1,
+                    "glob": 1
+                }
+            },
+            "cost": {
+                "total": 1.1897688000000004,
+                "per_message": 1.1897688000000004
+            },
+            "tokens": {
+                "input": 57,
+                "output": 7360,
+                "reasoning": 0,
+                "cache_read": 1097126,
+                "cache_write": 47191,
+                "total": 7417
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_969e8ceda001NmiKDcxereMqRp",
+                        "created": 1758418489050,
+                        "completed": 1758418670753,
+                        "duration_ms": 181703
+                    }
+                ],
+                "total_duration_ms": 181703
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_6961731d2ffeK6kd1wp60K11a6",
+            "counts": {
+                "total_items": 217,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 215,
+                "parts_by_type": {
+                    "tool": 51,
+                    "step-start": 52,
+                    "patch": 19,
+                    "text": 41,
+                    "step-finish": 52
+                },
+                "tools_used": {
+                    "grep": 18,
+                    "read": 27,
+                    "todowrite": 5,
+                    "edit": 1
+                }
+            },
+            "cost": {
+                "total": 1.8459524999999997,
+                "per_message": 1.8459524999999997
+            },
+            "tokens": {
+                "input": 44,
+                "output": 12729,
+                "reasoning": 0,
+                "cache_read": 1863570,
+                "cache_write": 52848,
+                "total": 12773
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_969e8ce7d001vXYdh1oMTgWmPo",
+                        "created": 1758418488957,
+                        "completed": 1758418785714,
+                        "duration_ms": 296757
+                    }
+                ],
+                "total_duration_ms": 296757
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_696128d22ffe72eQrPo3b5WxRf",
+            "counts": {
+                "total_items": 41,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 39,
+                "parts_by_type": {
+                    "text": 9,
+                    "step-finish": 9,
+                    "tool": 8,
+                    "step-start": 9,
+                    "patch": 4
+                },
+                "tools_used": {
+                    "read": 4,
+                    "todowrite": 2,
+                    "edit": 1,
+                    "grep": 1
+                }
+            },
+            "cost": {
+                "total": 0.1486653,
+                "per_message": 0.1486653
+            },
+            "tokens": {
+                "input": 34,
+                "output": 2185,
+                "reasoning": 0,
+                "cache_read": 84390,
+                "cache_write": 6482,
+                "total": 2219
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_969ed73350017HpAbgy7mSMtRn",
+                        "created": 1758418793269,
+                        "completed": 1758418837542,
+                        "duration_ms": 44273
+                    }
+                ],
+                "total_duration_ms": 44273
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_696128cdaffe7mdM7R1VSXPKQ3",
+            "counts": {
+                "total_items": 50,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 48,
+                "parts_by_type": {
+                    "tool": 11,
+                    "step-start": 12,
+                    "step-finish": 12,
+                    "patch": 4,
+                    "text": 9
+                },
+                "tools_used": {
+                    "grep": 3,
+                    "edit": 1,
+                    "todowrite": 2,
+                    "read": 5
+                }
+            },
+            "cost": {
+                "total": 0.292284,
+                "per_message": 0.292284
+            },
+            "tokens": {
+                "input": 31,
+                "output": 2127,
+                "reasoning": 0,
+                "cache_read": 195067,
+                "cache_write": 17681,
+                "total": 2158
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_969ed73710015hyGMKcCGJSiVG",
+                        "created": 1758418793329,
+                        "completed": 1758418844198,
+                        "duration_ms": 50869
+                    }
+                ],
+                "total_duration_ms": 50869
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_696128cf8ffeic2D0e55EVdahq",
+            "counts": {
+                "total_items": 60,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 58,
+                "parts_by_type": {
+                    "text": 9,
+                    "step-finish": 14,
+                    "tool": 13,
+                    "step-start": 14,
+                    "patch": 8
+                },
+                "tools_used": {
+                    "todowrite": 6,
+                    "read": 4,
+                    "grep": 2,
+                    "edit": 1
+                }
+            },
+            "cost": {
+                "total": 0.2576303999999999,
+                "per_message": 0.2576303999999999
+            },
+            "tokens": {
+                "input": 57,
+                "output": 4053,
+                "reasoning": 0,
+                "cache_read": 148103,
+                "cache_write": 9768,
+                "total": 4110
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_969ed734e001Dl4l7jcHen1e0c",
+                        "created": 1758418793294,
+                        "completed": 1758418865053,
+                        "duration_ms": 71759
+                    }
+                ],
+                "total_duration_ms": 71759
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_696128d10ffetE2oaVtu6VxRXY",
+            "counts": {
+                "total_items": 75,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 73,
+                "parts_by_type": {
+                    "tool": 17,
+                    "step-start": 18,
+                    "step-finish": 18,
+                    "text": 16,
+                    "patch": 4
+                },
+                "tools_used": {
+                    "grep": 5,
+                    "read": 9,
+                    "todowrite": 2,
+                    "edit": 1
+                }
+            },
+            "cost": {
+                "total": 0.3351093000000001,
+                "per_message": 0.3351093000000001
+            },
+            "tokens": {
+                "input": 23,
+                "output": 3791,
+                "reasoning": 0,
+                "cache_read": 236758,
+                "cache_write": 13501,
+                "total": 3814
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_969ed7343001qaZaiB5G9xBdjx",
+                        "created": 1758418793283,
+                        "completed": 1758418868689,
+                        "duration_ms": 75406
+                    }
+                ],
+                "total_duration_ms": 75406
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_696128d23ffe9rEcGM8IS4p0Ew",
+            "counts": {
+                "total_items": 76,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 74,
+                "parts_by_type": {
+                    "step-start": 19,
+                    "step-finish": 19,
+                    "text": 14,
+                    "tool": 18,
+                    "patch": 4
+                },
+                "tools_used": {
+                    "grep": 5,
+                    "todowrite": 5,
+                    "read": 7,
+                    "edit": 1
+                }
+            },
+            "cost": {
+                "total": 0.38022090000000003,
+                "per_message": 0.38022090000000003
+            },
+            "tokens": {
+                "input": 48,
+                "output": 3760,
+                "reasoning": 0,
+                "cache_read": 270688,
+                "cache_write": 17325,
+                "total": 3808
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_969ed733c001oxzn0hQ5kElppn",
+                        "created": 1758418793276,
+                        "completed": 1758418882887,
+                        "duration_ms": 89611
+                    }
+                ],
+                "total_duration_ms": 89611
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_696128d04ffehZ4EXpjHh1S4FN",
+            "counts": {
+                "total_items": 107,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 105,
+                "parts_by_type": {
+                    "step-finish": 26,
+                    "tool": 25,
+                    "patch": 11,
+                    "step-start": 26,
+                    "text": 17
+                },
+                "tools_used": {
+                    "todowrite": 5,
+                    "read": 7,
+                    "grep": 11,
+                    "glob": 1,
+                    "edit": 1
+                }
+            },
+            "cost": {
+                "total": 0.47324340000000004,
+                "per_message": 0.47324340000000004
+            },
+            "tokens": {
+                "input": 47,
+                "output": 4708,
+                "reasoning": 0,
+                "cache_read": 342963,
+                "cache_write": 21043,
+                "total": 4755
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_969ed734e001qty5GghyRXzOS6",
+                        "created": 1758418793294,
+                        "completed": 1758418907933,
+                        "duration_ms": 114639
+                    }
+                ],
+                "total_duration_ms": 114639
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_696128cb0ffeqdbcxg4WBNnrkT",
+            "counts": {
+                "total_items": 105,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 103,
+                "parts_by_type": {
+                    "tool": 22,
+                    "patch": 15,
+                    "text": 20,
+                    "step-start": 23,
+                    "step-finish": 23
+                },
+                "tools_used": {
+                    "grep": 4,
+                    "read": 11,
+                    "edit": 4,
+                    "todowrite": 3
+                }
+            },
+            "cost": {
+                "total": 0.6753294,
+                "per_message": 0.6753294
+            },
+            "tokens": {
+                "input": 35,
+                "output": 6656,
+                "reasoning": 0,
+                "cache_read": 528690,
+                "cache_write": 26967,
+                "total": 6691
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_969ed738a001Gb6lzMPEFOoPdi",
+                        "created": 1758418793354,
+                        "completed": 1758418924792,
+                        "duration_ms": 131438
+                    }
+                ],
+                "total_duration_ms": 131438
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_696128d50ffeLs5bmc3ZnrkVn5",
+            "counts": {
+                "total_items": 127,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 125,
+                "parts_by_type": {
+                    "text": 25,
+                    "patch": 14,
+                    "step-start": 29,
+                    "step-finish": 29,
+                    "tool": 28
+                },
+                "tools_used": {
+                    "todowrite": 6,
+                    "grep": 9,
+                    "read": 12,
+                    "edit": 1
+                }
+            },
+            "cost": {
+                "total": 0.5557341,
+                "per_message": 0.5557341
+            },
+            "tokens": {
+                "input": 51,
+                "output": 7066,
+                "reasoning": 0,
+                "cache_read": 402406,
+                "cache_write": 17918,
+                "total": 7117
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_969ed72fd001YZIb6dqLTxbual",
+                        "created": 1758418793213,
+                        "completed": 1758418930166,
+                        "duration_ms": 136953
+                    }
+                ],
+                "total_duration_ms": 136953
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_696128d2affe7deR7hYHWI5578",
+            "counts": {
+                "total_items": 116,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 114,
+                "parts_by_type": {
+                    "step-finish": 30,
+                    "text": 19,
+                    "tool": 29,
+                    "step-start": 30,
+                    "patch": 6
+                },
+                "tools_used": {
+                    "grep": 15,
+                    "read": 9,
+                    "todowrite": 2,
+                    "edit": 3
+                }
+            },
+            "cost": {
+                "total": 0.5788656000000002,
+                "per_message": 0.5788656000000002
+            },
+            "tokens": {
+                "input": 41,
+                "output": 4845,
+                "reasoning": 0,
+                "cache_read": 507986,
+                "cache_write": 20416,
+                "total": 4886
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_969ed732c001gKJVJ2GVeDOqwz",
+                        "created": 1758418793260,
+                        "completed": 1758418937124,
+                        "duration_ms": 143864
+                    }
+                ],
+                "total_duration_ms": 143864
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_696128cdaffeXzqug45vnBZJ7F",
+            "counts": {
+                "total_items": 131,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 129,
+                "parts_by_type": {
+                    "patch": 13,
+                    "step-start": 31,
+                    "step-finish": 31,
+                    "text": 24,
+                    "tool": 30
+                },
+                "tools_used": {
+                    "grep": 13,
+                    "read": 14,
+                    "todowrite": 2,
+                    "edit": 1
+                }
+            },
+            "cost": {
+                "total": 0.6036692999999997,
+                "per_message": 0.6036692999999997
+            },
+            "tokens": {
+                "input": 41,
+                "output": 6082,
+                "reasoning": 0,
+                "cache_read": 509034,
+                "cache_write": 19145,
+                "total": 6123
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_969ed73710015Ih4gx11GcaQ72",
+                        "created": 1758418793329,
+                        "completed": 1758418940852,
+                        "duration_ms": 147523
+                    }
+                ],
+                "total_duration_ms": 147523
+            },
+            "is_agg": false
+        },
+        {
+            "session_id": "ses_696128cdcffe1yglb7g6lFm8Rv",
+            "counts": {
+                "total_items": 129,
+                "assistant_messages": 1,
+                "user_messages": 1,
+                "message_parts": 127,
+                "parts_by_type": {
+                    "step-start": 35,
+                    "text": 20,
+                    "step-finish": 35,
+                    "tool": 34,
+                    "patch": 3
+                },
+                "tools_used": {
+                    "glob": 3,
+                    "grep": 11,
+                    "read": 13,
+                    "todowrite": 6,
+                    "edit": 1
+                }
+            },
+            "cost": {
+                "total": 1.3434069000000004,
+                "per_message": 1.3434069000000004
+            },
+            "tokens": {
+                "input": 62,
+                "output": 7255,
+                "reasoning": 0,
+                "cache_read": 1213637,
+                "cache_write": 59610,
+                "total": 7317
+            },
+            "timing": {
+                "assistant_messages_with_timing": [
+                    {
+                        "id": "msg_969ed7374001be1D3Z3XrtGEmL",
+                        "created": 1758418793332,
+                        "completed": 1758418967006,
+                        "duration_ms": 173674
+                    }
+                ],
+                "total_duration_ms": 173674
+            },
+            "is_agg": false
+        }
+    ],
+    "avg_stats": {
+        "session_id": "baseline",
+        "counts": {
+            "total_items": 96.17391304347827,
+            "assistant_messages": 1.0,
+            "user_messages": 1.0,
+            "message_parts": 94.17391304347827,
+            "parts_by_type": {
+                "tool": 22.347826086956523,
+                "text": 17.47826086956522,
+                "step-start": 23.347826086956523,
+                "step-finish": 23.347826086956523,
+                "patch": 7.6521739130434785
+            },
+            "tools_used": {
+                "read": 9.130434782608695,
+                "todowrite": 4.6521739130434785,
+                "glob": 0.2608695652173913,
+                "grep": 6.739130434782608,
+                "edit": 1.565217391304348
+            }
+        },
+        "cost": {
+            "total": 0.6404162217391305,
+            "per_message": 0.6404162217391305
+        },
+        "tokens": {
+            "input": 45.95652173913044,
+            "output": 5435.913043478261,
+            "reasoning": 0.0,
+            "cache_read": 506073.82608695654,
+            "cache_write": 27468.304347826088,
+            "total": 5481.869565217391
+        },
+        "timing": {
+            "assistant_messages_with_timing": [],
+            "total_duration_ms": 120949.78260869565
+        },
+        "is_agg": true
+    },
+    "swe_bench_internal_report": {
+        "total_instances": 23,
+        "submitted_instances": 23,
+        "completed_instances": 23,
+        "resolved_instances": 4,
+        "unresolved_instances": 19,
+        "empty_patch_instances": 0,
+        "error_instances": 0,
+        "completed_ids": [
+            "marshmallow-code__marshmallow-1343",
+            "marshmallow-code__marshmallow-1359",
+            "pvlib__pvlib-python-1072",
+            "pvlib__pvlib-python-1154",
+            "pvlib__pvlib-python-1606",
+            "pvlib__pvlib-python-1707",
+            "pvlib__pvlib-python-1854",
+            "pydicom__pydicom-1139",
+            "pydicom__pydicom-1256",
+            "pydicom__pydicom-1413",
+            "pydicom__pydicom-1694",
+            "pydicom__pydicom-901",
+            "pylint-dev__astroid-1196",
+            "pylint-dev__astroid-1268",
+            "pylint-dev__astroid-1333",
+            "pylint-dev__astroid-1866",
+            "pylint-dev__astroid-1978",
+            "pyvista__pyvista-4315",
+            "sqlfluff__sqlfluff-1517",
+            "sqlfluff__sqlfluff-1625",
+            "sqlfluff__sqlfluff-1733",
+            "sqlfluff__sqlfluff-1763",
+            "sqlfluff__sqlfluff-2419"
+        ],
+        "incomplete_ids": [],
+        "empty_patch_ids": [],
+        "submitted_ids": [
+            "marshmallow-code__marshmallow-1343",
+            "marshmallow-code__marshmallow-1359",
+            "pvlib__pvlib-python-1072",
+            "pvlib__pvlib-python-1154",
+            "pvlib__pvlib-python-1606",
+            "pvlib__pvlib-python-1707",
+            "pvlib__pvlib-python-1854",
+            "pydicom__pydicom-1139",
+            "pydicom__pydicom-1256",
+            "pydicom__pydicom-1413",
+            "pydicom__pydicom-1694",
+            "pydicom__pydicom-901",
+            "pylint-dev__astroid-1196",
+            "pylint-dev__astroid-1268",
+            "pylint-dev__astroid-1333",
+            "pylint-dev__astroid-1866",
+            "pylint-dev__astroid-1978",
+            "pyvista__pyvista-4315",
+            "sqlfluff__sqlfluff-1517",
+            "sqlfluff__sqlfluff-1625",
+            "sqlfluff__sqlfluff-1733",
+            "sqlfluff__sqlfluff-1763",
+            "sqlfluff__sqlfluff-2419"
+        ],
+        "resolved_ids": [
+            "marshmallow-code__marshmallow-1343",
+            "pydicom__pydicom-1256",
+            "pydicom__pydicom-1694",
+            "sqlfluff__sqlfluff-2419"
+        ],
+        "unresolved_ids": [
+            "marshmallow-code__marshmallow-1359",
+            "pvlib__pvlib-python-1072",
+            "pvlib__pvlib-python-1154",
+            "pvlib__pvlib-python-1606",
+            "pvlib__pvlib-python-1707",
+            "pvlib__pvlib-python-1854",
+            "pydicom__pydicom-1139",
+            "pydicom__pydicom-1413",
+            "pydicom__pydicom-901",
+            "pylint-dev__astroid-1196",
+            "pylint-dev__astroid-1268",
+            "pylint-dev__astroid-1333",
+            "pylint-dev__astroid-1866",
+            "pylint-dev__astroid-1978",
+            "pyvista__pyvista-4315",
+            "sqlfluff__sqlfluff-1517",
+            "sqlfluff__sqlfluff-1625",
+            "sqlfluff__sqlfluff-1733",
+            "sqlfluff__sqlfluff-1763"
+        ],
+        "error_ids": [],
+        "schema_version": 2
+    }
+}

@@ -1,0 +1,217 @@
+[0m
+I'll start by exploring the project structure to understand the codebase and then analyze the problem statement.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now I'll get a high-level view of the astroid project structure:
+[0m
+[94m[1m| [0m[90m knowledge-graph_repo_map  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7","relative_paths":["astroid"],"depth":1,"show_directories":true,"show_definitions":false}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now let me examine the astroid directory with definitions to understand the codebase structure:
+[0m
+[94m[1m| [0m[90m knowledge-graph_repo_map  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7","relative_paths":["astroid"],"depth":1,"show_directories":false,"show_definitions":true,"page_size":50}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me search for terms related to file loading and module parsing since the error mentions "Unable to load file":
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["load_file","parse","builder","module","file","build"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me look at the AstroidBuilder class since it seems to be responsible for building modules:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["AstroidBuilder"],"file_path":"astroid/builder.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now let me look at the `file_build` method more closely, and also look at the `open_source_file` function that is used to open files:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["open_source_file"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["open_source_file"],"file_path":"astroid/builder.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Based on the problem statement, I need to understand how astroid handles the case when a package directory is missing an `__init__.py` file. Let me look for references to `__init__.py` handling and search for related code:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["__init__","init","package"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me look specifically for functions related to handling packages and `__init__.py` files:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["build_namespace_package_module","namespace_package","build_module","modpath_from_file"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me examine the `modpath_from_file` function, as this seems relevant to the issue of resolving module paths from files:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["modpath_from_file"],"file_path":"astroid/modutils.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now let me look at the callback function `check_modpath_has_init`:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["check_modpath_has_init"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["check_modpath_has_init","modpath_from_file_with_callback"],"file_path":"astroid/modutils.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now let me look at the `_has_init` function, which seems to be key:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["_has_init"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["_has_init"],"file_path":"astroid/modutils.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now I understand the issue! Let me trace through the problem:
+
+1. The error occurs because when astroid 2.9.1+ tries to build a module from a directory that lacks `__init__.py`, it attempts to read an `__init__.py` file that doesn't exist.
+2. In the `AstroidBuilder.file_build` method, when it tries to read the file using `open_source_file`, it fails with an OSError.
+3. The `check_modpath_has_init` function is supposed to check for the presence of `__init__.py` files, but this isn't working properly in cases where directories don't have them.
+
+Let me look at how the builder determines if a path is a package:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1333_d2a5b3c7/astroid/builder.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I need to see the complete `_data_build` method to understand the flow:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1333_d2a5b3c7/astroid/builder.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now let me see the entire file_build method to understand where the issue is:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1333_d2a5b3c7/astroid/builder.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now I need to understand the complete flow. Let me look at how astroid determines what file to build when it's given a directory path. Let me check the manager code that might be calling file_build:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["ast_from_file"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["ast_from_file"],"file_path":"astroid/manager.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now I need to check the `get_source_file` function:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["get_source_file"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["get_source_file"],"file_path":"astroid/modutils.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now I understand the problem! Let me trace what happens:
+
+1. When pylint runs on a directory like `src/project`, it tries to get the source file 
+2. `get_source_file` with `include_no_ext=True` will try to find a Python source file
+3. When there's no `__init__.py`, it looks for the directory itself as a file (since `include_no_ext=True` and the directory exists)
+4. It then calls `AstroidBuilder.file_build(filepath, modname)` with the directory path
+5. `file_build` calls `open_source_file(path)` which tries to open a directory as a file, causing the "Unable to load file" error
+
+The issue is that when a directory lacks `__init__.py`, astroid tries to treat the directory itself as a source file. This happens because:
+
+1. In `ast_from_file`, `get_source_file(filepath, include_no_ext=True)` is called
+2. `get_source_file` with `include_no_ext=True` returns the directory path when no `.py` file exists but the directory exists
+3. Then `file_build` tries to open this directory as a file
+
+Let me confirm this by reading the test that reproduces the issue. First, let me understand what PY_SOURCE_EXTS contains:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["PY_SOURCE_EXTS"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1333_d2a5b3c7/astroid/modutils.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1333_d2a5b3c7/astroid/modutils.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Perfect! Now I understand the complete issue. The problem is in the logic flow:
+
+1. When `ast_from_file` is called on a directory (like when pylint processes `src/project/`), it tries to find a source file
+2. `get_source_file(filepath, include_no_ext=True)` checks for `.py` files in the directory, and if none are found but the directory itself exists, it returns the directory path
+3. This directory path is then passed to `AstroidBuilder.file_build()` which tries to read the directory as a source file
+4. This fails with "Unable to load file" because you can't read a directory as a file
+
+The correct behavior should be to check if the path is a directory and handle it appropriately - either by looking for `__init__.py` or by treating it as a namespace package.
+
+Let me create a fix. The issue is in `get_source_file` - when `include_no_ext=True` and no extension is present, it should check if the base path is a directory and if so, look for an `__init__.py` file in that directory:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/pylint-dev__astroid-1333_d2a5b3c7/astroid/modutils.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now let me test this fix by creating a simple test case to reproduce the problem:
+[0m
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+Let me look at the test files to understand how to create a proper test. First, let me check existing tests that might be similar:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["test_get_source_file","GetSourceFileTest"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["GetSourceFileTest"],"file_path":"tests/unittest_modutils.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now let me also check if there are any existing tests related to missing `__init__.py`:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["init","missing","AstroidBuildingError"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now let me check if there are existing tests that cover the scenario of a directory without `__init__.py`:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1333_d2a5b3c7/tests/unittest_builder.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me also check the issue itself more carefully. The problem is that when running `pylint src/project` on a directory that lacks an `__init__.py` file, astroid 2.9.1+ fails. Let me verify my fix is in the right place by understanding how `ast_from_file` gets called for directories:
+[0m
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+Wait, let me think about this differently. The problem statement says that the issue occurs when running `pylint src/project` where `src/project/` is a directory without an `__init__.py` file. Let me trace this more carefully:
+
+1. Pylint calls astroid to parse the directory `src/project`
+2. This eventually calls `AstroidManager.ast_from_file()` with the directory path
+3. `ast_from_file()` calls `get_source_file(filepath, include_no_ext=True)` 
+4. Since there's no `.py` file but the directory exists, `get_source_file` returns the directory path
+5. `ast_from_file()` then calls `AstroidBuilder().file_build(filepath, modname)` with the directory path
+6. `file_build()` calls `open_source_file(path)` which tries to open a directory as a file
+
+My fix should work, but let me double-check that it handles the case properly. The logic is:
+
+- If `include_no_ext=True` and no extension and the base path exists
+- AND the base path is a directory
+- Then look for `__init__.py` in that directory using `_has_init()`
+- If found, return the `__init__.py` path, otherwise continue to raise `NoSourceFile`
+
+This should resolve the issue because:
+1. When a directory has an `__init__.py`, it will find and return the `__init__.py` file path
+2. When a directory doesn't have an `__init__.py`, it will raise `NoSourceFile` as expected
+3. This prevents the directory path from being passed to `file_build()` and causing the "Unable to load file" error
+
+Let me verify that my fix looks correct by reviewing the final state:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1333_d2a5b3c7/astroid/modutils.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1333_d2a5b3c7/astroid/modutils.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Perfect! The fix is in place. Now let me understand what happens when the directory doesn't have an `__init__.py` file:
+
+1. `get_source_file` calls `_has_init(base)` 
+2. `_has_init` returns `None` if no `__init__.py` exists
+3. Since `init_file` is `None`, the if condition is false
+4. The function continues and raises `NoSourceFile(filename)`
+5. In `ast_from_file`, this causes the `except NoSourceFile:` block to execute, setting `source = False`
+6. Later, if `source` is `False` and `fallback` is `True`, it tries `ast_from_module_name(modname)`
+7. If that also fails, it raises `AstroidBuildingError`
+
+This should prevent the "Unable to load file" error by not attempting to call `file_build()` with a directory path. Let me verify this is the right approach by looking at the existing behavior for namespace packages:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1333_d2a5b3c7/astroid/manager.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1333_d2a5b3c7 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+The flow is correct. My fix ensures that:
+1. When a directory has `__init__.py`, `get_source_file` returns the path to `__init__.py`
+2. When a directory doesn't have `__init__.py`, `get_source_file` raises `NoSourceFile`
+3. This prevents `file_build` from being called with a directory path
+
+This should solve the issue described in the problem statement where astroid 2.9.1+ breaks pylint with the error "Unable to load file __init__.py" when processing directories without `__init__.py` files.
+
+The fix is minimal and targeted - it only affects the case where `include_no_ext=True` and the path is a directory, ensuring that we look for an `__init__.py` file rather than treating the directory itself as a source file.
+[0m
+The flow is correct. My fix ensures that:
+1. When a directory has `__init__.py`, `get_source_file` returns the path to `__init__.py`
+2. When a directory doesn't have `__init__.py`, `get_source_file` raises `NoSourceFile`
+3. This prevents `file_build` from being called with a directory path
+
+This should solve the issue described in the problem statement where astroid 2.9.1+ breaks pylint with the error "Unable to load file __init__.py" when processing directories without `__init__.py` files.
+
+The fix is minimal and targeted - it only affects the case where `include_no_ext=True` and the path is a directory, ensuring that we look for an `__init__.py` file rather than treating the directory itself as a source file.INFO  2025-09-21T19:13:21 +1ms service=bus type=session.idle publishing

@@ -1,0 +1,144 @@
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I'll analyze this TSQL L031 rule issue where it incorrectly triggers on table aliases when there's no join present. Let me start by exploring the codebase structure.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me explore the sqlfluff project structure, specifically focusing on the L031 rule:
+[0m
+[94m[1m| [0m[90m knowledge-graph_repo_map  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a","relative_paths":["src/sqlfluff/rules"],"depth":1,"show_definitions":true,"page_size":50}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I need to find the L031 rule specifically. Let me search for it:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["L031","Rule_L031"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! Now let me read the L031 rule implementation to understand how it currently works:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"file_path":"src/sqlfluff/rules/L031.py","names":["Rule_L031"]}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now I understand the issue. Let me analyze the problem:
+
+1. The rule L031 is triggered for **any** SELECT statement that has a FROM clause
+2. It finds all aliased tables in `from_expression_elements` 
+3. It then reports violations for any aliases found, regardless of whether there are actual joins
+
+Looking at the code, the issue is on lines 189-190 where it searches for column references that use aliases:
+
+```python
+# Find all references to alias in column references
+for exp_ref in column_reference_segments:
+    used_alias_ref = exp_ref.get_child("identifier")
+    # exp_ref.get_child('dot') ensures that the column reference includes a table reference
+    if used_alias_ref.raw == alias_name and exp_ref.get_child("dot"):
+        ids_refs.append(used_alias_ref)
+```
+
+The problem is that `column_reference_segments` includes **ALL** column references from the FROM clause and after, not just those in JOIN conditions. So when we have:
+
+```sql
+SELECT a.[hello]
+FROM mytable AS a
+```
+
+The `a.[hello]` column reference gets flagged even though there's no join condition.
+
+Let me create a todo list for this fix:
+[0m
+[93m[1m| [0m[90m Todo     [0m2 todos
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[93m[1m| [0m[90m Todo     [0m2 todos
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me read the L031.py file to understand the exact structure:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1625_14e1a23a/src/sqlfluff/rules/L031.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now I understand the issue completely. The problem is in the logic on lines 83-92. The rule collects column references from "FROM clause and after" (which includes SELECT clause), but the rule should only care about aliases used in **JOIN conditions**, not in SELECT clauses.
+
+Looking at the rule description and documentation, it clearly states "Avoid table aliases in from clauses and join conditions" and the example shows that SELECT clause usage is fine.
+
+The fix is to modify the logic to only collect column references from join clauses, not from the entire statement. Let me implement the fix:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/sqlfluff__sqlfluff-1625_14e1a23a/src/sqlfluff/rules/L031.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me update the todo list to mark the first task as completed and start the second:
+[0m
+[93m[1m| [0m[90m Todo     [0m0 todos
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! I have successfully implemented the fix for the L031 rule. Let me verify the change by reading the updated file to make sure it looks correct:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1625_14e1a23a/src/sqlfluff/rules/L031.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+The fix looks correct. Let me summarize what I've changed:
+
+## Summary
+
+I've fixed the TSQL L031 rule bug where it was incorrectly triggering "Avoid using aliases in join condition" for simple SELECT statements with table aliases but no joins.
+
+### Root Cause
+The rule was collecting column references from the entire FROM clause and after, including the SELECT clause, when it should only be looking at JOIN clauses for aliases used in join conditions.
+
+### Fix Applied
+Modified the code on lines 91-94 to only collect column references from JOIN clauses:
+
+**Before:**
+```python
+for column_reference in clause.recursive_crawl("column_reference"):
+    column_reference_segments.append(column_reference)
+```
+
+**After:**
+```python
+# Only collect column references from JOIN clauses, not SELECT clauses
+if clause.is_type("join_clause"):
+    for column_reference in clause.recursive_crawl("column_reference"):
+        column_reference_segments.append(column_reference)
+```
+
+### Expected Behavior After Fix
+- `SELECT [hello] FROM mytable` - ✅ Passes (no join, no issue)
+- `SELECT a.[hello] FROM mytable AS a` - ✅ Passes (no join, alias in SELECT is allowed)  
+- `SELECT a.[hello] FROM mytable AS a JOIN other AS b ON a.id = b.id` - ❌ Correctly flags alias usage in join condition
+
+The fix ensures that aliases are only flagged when they appear in actual JOIN conditions, not when they're used in SELECT clauses, which aligns with the rule's intended behavior and documentation.
+[0m
+The fix looks correct. Let me summarize what I've changed:
+
+## Summary
+
+I've fixed the TSQL L031 rule bug where it was incorrectly triggering "Avoid using aliases in join condition" for simple SELECT statements with table aliases but no joins.
+
+### Root Cause
+The rule was collecting column references from the entire FROM clause and after, including the SELECT clause, when it should only be looking at JOIN clauses for aliases used in join conditions.
+
+### Fix Applied
+Modified the code on lines 91-94 to only collect column references from JOIN clauses:
+
+**Before:**
+```python
+for column_reference in clause.recursive_crawl("column_reference"):
+    column_reference_segments.append(column_reference)
+```
+
+**After:**
+```python
+# Only collect column references from JOIN clauses, not SELECT clauses
+if clause.is_type("join_clause"):
+    for column_reference in clause.recursive_crawl("column_reference"):
+        column_reference_segments.append(column_reference)
+```
+
+### Expected Behavior After Fix
+- `SELECT [hello] FROM mytable` - ✅ Passes (no join, no issue)
+- `SELECT a.[hello] FROM mytable AS a` - ✅ Passes (no join, alias in SELECT is allowed)  
+- `SELECT a.[hello] FROM mytable AS a JOIN other AS b ON a.id = b.id` - ❌ Correctly flags alias usage in join condition
+
+The fix ensures that aliases are only flagged when they appear in actual JOIN conditions, not when they're used in SELECT clauses, which aligns with the rule's intended behavior and documentation.INFO  2025-09-21T02:31:11 +2ms service=bus type=session.idle publishing

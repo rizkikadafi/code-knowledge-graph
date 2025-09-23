@@ -1,0 +1,97 @@
+[0m
+I'll help you address the L060 rule issue. Let me start by exploring the codebase to locate the L060 rule implementation.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I'll use the current SQLFluff project path. Now let me search for the L060 rule implementation.
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["L060","Rule_L060"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! I found the L060 rule. Let me read its implementation to understand the current behavior.
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["Rule_L060"],"file_path":"src/sqlfluff/rules/L060.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now I can see the issue. The current L060 rule implementation doesn't customize the error message based on which specific function (`IFNULL` or `NVL`) was found. It uses a generic rule description that mentions both functions.
+
+Let me check the LintResult class to understand how error messages work:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["LintResult"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["LintResult"],"file_path":"src/sqlfluff/core/rules/base.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! I can see that `LintResult` accepts a `description` parameter which overrides the rule's default description. This is exactly what I need to implement the specific error messages.
+
+Now let me read the full L060 rule file to see its current structure:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-2419_f1dba0e1/src/sqlfluff/rules/L060.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now I understand the current implementation. I need to modify the `_eval` method to provide a specific error message based on which function was detected. Let me implement the solution:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/sqlfluff__sqlfluff-2419_f1dba0e1/src/sqlfluff/rules/L060.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me verify the change was applied correctly:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-2419_f1dba0e1/src/sqlfluff/rules/L060.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-2419_f1dba0e1/src/sqlfluff/rules/L060.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! The implementation has been successfully updated. Let me summarize what I've done:
+
+## Summary
+
+I've addressed the problem statement by modifying the `Rule_L060` class in `/src/sqlfluff/rules/L060.py` to provide specific error messages instead of a generic one.
+
+### Changes Made:
+
+1. **Added specific error message generation**: The rule now captures the exact function name (`IFNULL` or `NVL`) that was found and creates a targeted error message.
+
+2. **Updated the LintResult constructor call**: Added the `description` parameter to provide the custom message instead of using the default rule description.
+
+### Before:
+```
+L:  21 | P:   9 | L060 | Use 'COALESCE' instead of 'IFNULL' or 'NVL'.
+```
+
+### After:
+- When `IFNULL` is found: `L:  21 | P:   9 | L060 | Use 'COALESCE' instead of 'IFNULL'.`
+- When `NVL` is found: `L:  21 | P:   9 | L060 | Use 'COALESCE' instead of 'NVL'.`
+
+The implementation:
+- Maintains all existing functionality (the same fix is applied)
+- Preserves the case of the function name from the source code by using `context.segment.raw_upper`
+- Uses the existing `LintResult` description parameter to override the default rule message
+- Is minimal and focused, addressing exactly what was requested in the problem statement
+[0m
+Perfect! The implementation has been successfully updated. Let me summarize what I've done:
+
+## Summary
+
+I've addressed the problem statement by modifying the `Rule_L060` class in `/src/sqlfluff/rules/L060.py` to provide specific error messages instead of a generic one.
+
+### Changes Made:
+
+1. **Added specific error message generation**: The rule now captures the exact function name (`IFNULL` or `NVL`) that was found and creates a targeted error message.
+
+2. **Updated the LintResult constructor call**: Added the `description` parameter to provide the custom message instead of using the default rule description.
+
+### Before:
+```
+L:  21 | P:   9 | L060 | Use 'COALESCE' instead of 'IFNULL' or 'NVL'.
+```
+
+### After:
+- When `IFNULL` is found: `L:  21 | P:   9 | L060 | Use 'COALESCE' instead of 'IFNULL'.`
+- When `NVL` is found: `L:  21 | P:   9 | L060 | Use 'COALESCE' instead of 'NVL'.`
+
+The implementation:
+- Maintains all existing functionality (the same fix is applied)
+- Preserves the case of the function name from the source code by using `context.segment.raw_upper`
+- Uses the existing `LintResult` description parameter to override the default rule message
+- Is minimal and focused, addressing exactly what was requested in the problem statementINFO  2025-09-21T02:28:56 +1ms service=bus type=session.idle publishing

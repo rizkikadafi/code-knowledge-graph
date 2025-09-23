@@ -1,0 +1,86 @@
+ERROR 2025-09-21T01:39:53 +0ms service=default e=ENOENT: no such file or directory, open '/Users/angelo/.local/share/opencode/snapshot' rejection
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I'll analyze this problem step by step. The issue is related to a TypeError in the string format inference code when dealing with NoneType values.
+
+Let me start by exploring the codebase structure and understanding the issue:
+[0m
+[94m[1m| [0m[90m Grep     [0m_infer_str_format_call
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now let me see the full context around the problematic line:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I need to understand the issue better. The error suggests that when `format_template.format(*pos_values, **keyword_values)` is called, one of the values in `pos_values` or `keyword_values` is `None`, and when Python tries to format it, it fails because `None.__format__()` doesn't support format strings.
+
+Let me examine how the values are extracted:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+The problem is clear now. The code assumes that `pos_values` should be a list of strings (line 945 has the type annotation `list[str]`) and `keyword_values` should be a dictionary with string values (line 953 has the type annotation `dict[str, str]`). However, the actual values extracted from `nodes.Const` objects can be `None` or other types.
+
+The issue occurs when:
+1. The inferred values are `nodes.Const` objects (passing the `isinstance` check)
+2. But their `.value` attribute is `None` (or another non-string type)
+3. When `format()` is called, it tries to format `None`, which causes the TypeError
+
+Let me create a todo list to track this fix:
+[0m
+[93m[1m| [0m[90m Todo     [0m1 todos
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now I need to fix the issue by adding proper TypeError handling in the try-except block. The solution is to catch the `TypeError` that occurs when trying to format `None` or other unsupported types.
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me verify the fix by reading the modified code:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Perfect! Now let me mark the task as complete:
+[0m
+[93m[1m| [0m[90m Todo     [0m0 todos
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+## Summary
+
+I've successfully fixed the TypeError issue in the string format inference code. The problem was occurring in the `_infer_str_format_call` function in `/astroid/brain/brain_builtin_inference.py` when:
+
+1. The code was trying to format strings using `format_template.format(*pos_values, **keyword_values)`
+2. Some of the values in `pos_values` or `keyword_values` were `None` or other types that don't support format strings
+3. When Python's string formatting tried to call `None.__format__()`, it raised a TypeError
+
+**The fix:** Added `TypeError` to the existing exception handling block that already caught `IndexError` and `KeyError`. Now when a TypeError occurs during formatting (such as when trying to format `None`), the function returns `util.Uninferable` instead of crashing.
+
+This is a minimal, targeted fix that:
+- Addresses the exact error described in the problem statement
+- Maintains the existing behavior for valid cases
+- Follows the established pattern in the codebase of returning `Uninferable` when inference cannot be completed reliably
+- Is backward compatible and doesn't change the API
+
+The fix ensures that pylint won't crash with this specific TypeError when running type inference on code that contains None values in string formatting operations.
+[0m
+## Summary
+
+I've successfully fixed the TypeError issue in the string format inference code. The problem was occurring in the `_infer_str_format_call` function in `/astroid/brain/brain_builtin_inference.py` when:
+
+1. The code was trying to format strings using `format_template.format(*pos_values, **keyword_values)`
+2. Some of the values in `pos_values` or `keyword_values` were `None` or other types that don't support format strings
+3. When Python's string formatting tried to call `None.__format__()`, it raised a TypeError
+
+**The fix:** Added `TypeError` to the existing exception handling block that already caught `IndexError` and `KeyError`. Now when a TypeError occurs during formatting (such as when trying to format `None`), the function returns `util.Uninferable` instead of crashing.
+
+This is a minimal, targeted fix that:
+- Addresses the exact error described in the problem statement
+- Maintains the existing behavior for valid cases
+- Follows the established pattern in the codebase of returning `Uninferable` when inference cannot be completed reliably
+- Is backward compatible and doesn't change the API
+
+The fix ensures that pylint won't crash with this specific TypeError when running type inference on code that contains None values in string formatting operations.INFO  2025-09-21T01:40:37 +0ms service=bus type=session.idle publishing
