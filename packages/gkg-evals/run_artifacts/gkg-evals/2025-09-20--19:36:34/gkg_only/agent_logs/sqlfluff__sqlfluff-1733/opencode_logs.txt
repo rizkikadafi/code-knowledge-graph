@@ -1,0 +1,1315 @@
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I'll help you address this indentation issue with WITH statements in SQLFluff. Let me start by exploring the codebase to understand the structure and find the relevant code.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me explore the SQLFluff codebase structure to understand where the indentation logic might be located:
+[0m
+[94m[1m| [0m[90m knowledge-graph_repo_map  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16","relative_paths":["src/sqlfluff"],"depth":2,"show_directories":true,"show_definitions":false,"page_size":50}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me look at the rules directory specifically, as this indentation issue likely relates to specific rules in SQLFluff:
+[0m
+[94m[1m| [0m[90m knowledge-graph_repo_map  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16","relative_paths":["src/sqlfluff/rules"],"depth":1,"show_definitions":true,"page_size":50}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Based on the problem statement, this appears to be an indentation issue. Rule L003 handles indentation logic. Let me search for specific rules or logic related to WITH statements and SELECT indentation:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["with_compound_statement","cte","common_table_expression","select_statement","L003","L016"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16","page":1}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me examine the L016 rule more closely since it inherits from L003 and deals with line length. This rule likely handles the indentation logic when breaking lines:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"file_path":"src/sqlfluff/rules/L016.py","names":["Rule_L016"]}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me examine the L003 rule more closely, which is the parent class that handles indentation:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"file_path":"src/sqlfluff/rules/L003.py","names":["Rule_L003"]}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me look at the specific test cases to understand what the issue might be. Let me search for test cases related to WITH statements:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/test/fixtures/rules/std_rule_cases/L003.yml
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me search for more specific test cases, particularly those involving WITH statements:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/test/fixtures/rules/std_rule_cases/L003.yml
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me continue searching for WITH statement test cases:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/test/fixtures/rules/std_rule_cases/L003.yml
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now I can see the problem. Looking at the test cases, there are WITH statements in test cases, but let me search for any existing WITH statement test cases that relate to the specific issue:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/test/fixtures/rules/std_rule_cases/L016.yml
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me create a test case to reproduce this issue and understand the problem better. Based on the problem statement, let me examine the L016 rule's behavior when dealing with WITH statements. Let me look at how the rule determines where to break lines and how it handles indentation.
+
+Looking at the L016 rule code, I can see that in the `generate_fixes_to_coerce` method within the `Section` class, there's logic that handles how indentation is applied when breaking lines. The issue seems to be that when a line is broken after a `SELECT` keyword in a WITH statement context, the indentation calculation is adding one extra space.
+
+Let me examine the part of the code that handles this:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L016.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me check how the indentation is calculated in the line around 91. The issue seems to be in how the `indent_p1` is calculated. 
+
+Looking at the problem more closely:
+
+1. Line 91: `indent_p1 = indent_section.raw + unit_indent`
+2. The `indent_section.raw` comes from the initial whitespace on the line
+3. When this is used to create the indented line, it seems to be adding an extra space somewhere
+
+Let me look at the generation of indents at the parent level (L003):
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now I need to understand the issue better. Let me create a test to reproduce the problem:
+[0m
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+Let me find the correct test file:
+[0m
+[94m[1m| [0m[90m knowledge-graph_repo_map  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16","relative_paths":["test/rules"],"depth":1,"show_definitions":false,"page_size":20}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me check what files are in the test/rules directory:
+[0m
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+Let me look at the actual issue more directly. Based on the problem statement and my analysis of the L016 code, I think I see the issue. The problem appears to be in how the indentation is calculated when breaking lines. 
+
+Looking at the `generate_fixes_to_coerce` method in L016.py, specifically line 91:
+
+```python
+indent_p1 = indent_section.raw + unit_indent
+```
+
+The issue might be that the `indent_section.raw` already includes the original indentation from the WITH statement, and when `unit_indent` is added, it's creating one extra space than expected.
+
+Let me trace through what should happen:
+1. Original line: `    SELECT my_id,` (4 spaces + SELECT + space + my_id + comma)
+2. When broken, should become:
+   - `    SELECT` (4 spaces)  
+   - `        my_id,` (8 spaces - 4 original + 4 more for proper indentation)
+
+But the current code seems to be producing:
+- `    SELECT`
+- `         my_id,` (9 spaces - one too many)
+
+Looking at the L016 code more carefully, I suspect the issue might be in how the `indent_section.raw` is captured or how the `unit_indent` is applied.
+
+Let me look at how the `indent_section` gets its raw value in the line parsing logic:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L016.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Looking at this code, I can see that the `indent_section` is created on lines 175-179 using the `whitespace_buff` that was accumulated during the parsing. 
+
+The problem seems to be that when a line like `    SELECT my_id,` is being processed for line breaking in the L016 rule, the `indent_section.raw` contains `    ` (4 spaces), and when a break is created, the code adds a `unit_indent` (another 4 spaces) to get the total indentation for the next line.
+
+However, I suspect the issue might be that there's a space character that's not being accounted for properly. Let me look at the test cases again to understand the exact problem pattern.
+
+Based on the problem statement:
+- Input: `    SELECT my_id,`
+- Expected output: `    SELECT\n        my_id,` (4 spaces + 4 spaces = 8 spaces)
+- Actual output: `    SELECT\n         my_id,` (4 spaces + 5 spaces = 9 spaces)
+
+Let me look closer at the indentation logic. The issue might be that somewhere there's an off-by-one space error. Let me examine the `raw` property of the Section class:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L016.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I think I'm getting closer to the problem. Let me trace through what happens:
+
+1. When parsing `    SELECT my_id,`, the initial whitespace (`    `) gets accumulated in `whitespace_buff`
+2. When `SELECT` is encountered, the `indent_section` is created with segments=whitespace_buff, so `indent_section.raw` = `    ` (4 spaces)
+3. When a break point is found and `indent > 0`, `new_indent = indent_p1 = indent_section.raw + unit_indent = "    " + "    " = "        "` (8 spaces)
+4. This should be correct for the SELECT line break...
+
+Wait, let me think about this differently. The issue might be that the space after `SELECT` is also being counted as part of the indentation when it shouldn't be.
+
+Let me create a test file to reproduce the issue and then debug it:
+[0m
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+Let me focus on analyzing the issue from the code. Looking more carefully at the L016 logic, I need to understand how the whitespace is being parsed and handled.
+
+The key issue seems to be that there's an extra space being added when breaking a line. Let me look more carefully at how the segments are being parsed and when breaks are applied.
+
+Actually, let me look at a simpler approach. Let me find where the issue might be by examining how the whitespace after SELECT is handled:
+
+For the input `    SELECT my_id,`, when this line is too long and needs to be broken:
+1. `    ` is the initial indent (4 spaces)
+2. `SELECT` is the keyword
+3. ` ` (space after SELECT) 
+4. `my_id` is the identifier
+5. `,` is the comma
+
+When the line needs to be broken after `SELECT`, the space after `SELECT` might be getting included in the indentation calculation incorrectly.
+
+Looking at the logic in `generate_fixes_to_coerce`, I think I see a potential issue. Let me examine line 134 where the WhitespaceSegment is created:
+
+```python
+WhitespaceSegment(new_indent)
+```
+
+The `new_indent` is calculated as `indent_section.raw + unit_indent`. But this might not be accounting for the space that was after the `SELECT` keyword. 
+
+Let me look at how segments are being parsed in more detail. The issue might be that when parsing `    SELECT my_id,`, the space after `SELECT` is getting grouped incorrectly with either the `SELECT` segment or the subsequent parsing.
+
+Actually, let me step back and think about this differently. Let me look at the `Section` class and see how it handles the indentation. In the `generate_fixes_to_coerce` method, when `self.role == "pausepoint"`, it handles comma breaks. But the issue described in the problem statement seems to be with a breakpoint, not a pausepoint.
+
+Let me examine line 324 in the L016 rule where breakpoints are identified:
+
+```python
+split_at = [(upbreaks[0], 1)]
+```
+
+This indicates that when there's an upbreak (like after SELECT in a WITH statement), it should be split with `indent = 1`, which means `new_indent = indent_p1`.
+
+Let me look again at how `indent_p1` is calculated (line 91):
+```python
+indent_p1 = indent_section.raw + unit_indent
+```
+
+If `indent_section.raw` is `    ` (4 spaces) and `unit_indent` is `    ` (4 spaces), then `indent_p1` should be `        ` (8 spaces). This should be correct.
+
+But the problem statement says the actual result has 9 spaces (`         `). This suggests that somewhere an extra space is being added.
+
+Wait, let me look at this more carefully. The issue might be in the parsing of the original line. If the original line is `    SELECT my_id,`, and the `indent_section` is created from the initial whitespace, then `indent_section.raw` should indeed be `    ` (4 spaces).
+
+But what if the issue is that the space after `SELECT` is somehow getting included in the next line's indentation?
+
+Let me look at how the `create_anchor` is calculated (lines 104-106):
+
+```python
+create_anchor = self.find_segment_at(
+    segments, self.segments[-1].get_end_loc()
+)
+```
+
+And then the fix is created (lines 149-158):
+
+```python
+fixes.append(
+    LintFix(
+        "create",
+        create_anchor,
+        [
+            NewlineSegment(),
+            WhitespaceSegment(new_indent),
+        ],
+    )
+)
+```
+
+I think the issue might be in how the `create_anchor` is being determined or how the segments are being parsed.
+
+Actually, let me approach this differently. Let me look at the problem from the perspective of the segment parsing. In SQLFluff, when parsing `    SELECT my_id,`, the segments would typically be:
+
+1. WhitespaceSegment: `    ` (4 spaces)
+2. KeywordSegment: `SELECT`
+3. WhitespaceSegment: ` ` (1 space)
+4. IdentifierSegment: `my_id`
+5. CommaSegment: `,`
+
+When L016 processes this for line breaking, it groups these into sections. The issue might be that the space after `SELECT` (segment #3) is being handled incorrectly.
+
+Let me look at how the parsing logic in L016 handles whitespace segments. Looking at lines 183-186:
+
+```python
+if seg.is_type("whitespace") or seg.is_meta:
+    whitespace_buff += (seg,)
+    if seg.is_meta:
+        indent_impulse += seg.indent_val
+```
+
+So whitespace segments get added to `whitespace_buff`. The issue might be that when the break is created, the whitespace after `SELECT` is being treated as part of the indentation for the next line.
+
+Looking more closely at the logic in lines 190-213, when an indent is detected (`indent_impulse != 0`), the whitespace gets turned into a breakpoint section:
+
+```python
+chunk_buff.append(
+    Section(
+        segments=whitespace_buff,
+        role="breakpoint",
+        indent_balance=indent_balance,
+        indent_impulse=indent_impulse,
+    )
+)
+```
+
+I think I found the issue! The problem might be that the whitespace after `SELECT` (the single space) is being included in the breakpoint section, and when the indentation is calculated, this space is being added to the indentation.
+
+Let me look at how the `raw` property works for a Section (line 67-68):
+
+```python
+def raw(self):
+    return "".join(seg.raw for seg in self.segments)
+```
+
+So if the breakpoint section includes the space after `SELECT`, then when `generate_fixes_to_coerce` is called with `self.role == "breakpoint"`, the `new_indent` calculation might be including this space.
+
+But wait, looking at the breakpoint logic (lines 140-159), it doesn't use `self.raw` for the indentation. It uses `new_indent` which is calculated from `indent_section.raw`.
+
+Let me re-examine this. Actually, let me look at the problem statement again. The issue is that when the line:
+
+```sql
+    SELECT my_id,
+```
+
+gets reformatted to:
+
+```sql
+    SELECT
+         my_id,
+```
+
+There's an extra space in the indentation of `my_id`. So the issue is not with the `SELECT` line itself, but with the indentation of the line that follows the break.
+
+This suggests that the `new_indent` calculation is indeed adding one extra space somewhere. 
+
+Let me think about this step by step:
+
+1. Original line: `    SELECT my_id,` (4 spaces, SELECT, space, my_id, comma)
+2. L016 decides to break after SELECT
+3. The break creates: `    SELECT\n` + (some indentation) + `my_id,`
+4. The indentation should be 8 spaces but it's coming out as 9 spaces
+
+The issue is definitely in the indentation calculation for the continuation line.
+
+Let me look more carefully at line 91 again:
+
+```python
+indent_p1 = indent_section.raw + unit_indent
+```
+
+If this is the problematic line, then either:
+1. `indent_section.raw` has an extra space, or
+2. `unit_indent` has an extra space, or
+3. There's some other space being added elsewhere
+
+The `unit_indent` is calculated from `_make_indent` which should return exactly 4 spaces for the default configuration.
+
+So the issue is likely that `indent_section.raw` contains more than just the initial 4 spaces.
+
+Let me trace this through the parsing logic again. When parsing `    SELECT my_id,`, the initial whitespace (`    `) gets accumulated in `whitespace_buff`. When `SELECT` is encountered, the `indent_section` is created with the contents of `whitespace_buff`.
+
+But what if there's some additional whitespace that's getting included that shouldn't be? 
+
+Actually, let me look at this from a different angle. The `indent_section` is created early in the parsing (lines 175-179), and it represents the initial indentation of the line. This should just be the 4 spaces at the beginning.
+
+But later, when the line is being parsed and sections are created, there might be additional whitespace handling that's affecting the indentation calculation.
+
+Wait, I think I need to understand the difference between `indent_section` and the sections created during parsing. The `indent_section` is created at the beginning to capture the initial indentation. But the sections that get created during parsing (like breakpoint sections) might have their own whitespace.
+
+Let me look at the call to `generate_fixes_to_coerce` on line 342-344:
+
+```python
+fixes += split.generate_fixes_to_coerce(
+    segments, indent_section, self, indent
+)
+```
+
+Here, `split` is the section that was identified as a breakpoint, `indent_section` is the initial indentation section, and `indent` is the adjustment value (0, 1, or -1).
+
+In the `generate_fixes_to_coerce` method, the `new_indent` is calculated based on the `indent_section.raw` and the `indent` parameter. If `indent > 0`, then `new_indent = indent_p1 = indent_section.raw + unit_indent`.
+
+I think the issue might be that the `split` section (the breakpoint) contains some whitespace that's affecting the indentation calculation, even though the method is supposed to use `indent_section.raw`.
+
+Actually, let me look at the `create_anchor` calculation again (lines 104-106):
+
+```python
+create_anchor = self.find_segment_at(
+    segments, self.segments[-1].get_end_loc()
+)
+```
+
+This is finding a segment at the end location of the last segment in the breakpoint section. If the breakpoint section includes whitespace, this might be affecting where the new whitespace is inserted.
+
+Hmm, but the `create_anchor` is just used to determine where to insert the new content, not what content to insert.
+
+Let me try a different approach. Let me look at the actual segments that would be created for the breakpoint. If the original line is `    SELECT my_id,` and there's an indent after SELECT, then the whitespace after SELECT would be part of the breakpoint section.
+
+When the breakpoint is processed, the existing whitespace in that section gets deleted (lines 145-147):
+
+```python
+for elem in self.segments:
+    if not elem.is_meta:
+        fixes.append(LintFix("delete", elem))
+```
+
+And then new content is created (lines 149-158):
+
+```python
+fixes.append(
+    LintFix(
+        "create",
+        create_anchor,
+        [
+            NewlineSegment(),
+            WhitespaceSegment(new_indent),
+        ],
+    )
+)
+```
+
+So the old whitespace gets deleted and new whitespace gets created. The `new_indent` should be exactly what's needed.
+
+But if `new_indent` is calculated as `indent_section.raw + unit_indent`, and if `indent_section.raw` includes an extra space somehow, that could explain the issue.
+
+Let me look at the `indent_section` creation logic again (lines 175-179):
+
+```python
+indent_section = Section(
+    segments=whitespace_buff,
+    role="indent",
+    indent_balance=indent_balance,
+)
+```
+
+The `whitespace_buff` should contain only the initial whitespace segments from the beginning of the line. For `    SELECT my_id,`, this should be just the 4 spaces at the beginning.
+
+Wait a minute. Let me check something. What if the issue is not in the L016 rule at all, but in how the L016 rule interacts with other rules or how segments are structured?
+
+Actually, let me look at this more systematically. Let me see if I can find any existing test cases or bug reports that might give me more insight.
+
+Let me look at the problem statement again. The user is using the default config and running `sqlfluff fix`. This suggests that the L016 rule is being triggered (probably due to line length), and it's making the fix, but the fix is adding one extra space.
+
+Looking at the expected vs actual output:
+
+Expected:
+```sql
+WITH example AS (
+    SELECT
+        my_id,  # 8 spaces
+        other_thing,
+        one_more
+    FROM
+        my_table
+)
+```
+
+Actual:
+```sql
+WITH example AS (
+    SELECT
+         my_id, # 9 spaces (one extra)
+        other_thing,
+        one_more
+    FROM
+        my_table
+)
+```
+
+The other lines (`other_thing`, `one_more`) seem to be indented correctly. It's only the first line after the break that has the extra space.
+
+This strongly suggests that the issue is in the L016 rule's line breaking logic, specifically in the calculation of the indentation for the line that follows the break.
+
+Let me look at the problem again. I think the issue might be subtle. Let me examine the `find_segment_at` method (lines 70-74):
+
+```python
+@staticmethod
+def find_segment_at(segments, loc: Tuple[int, int]):
+    for seg in segments:
+        if not seg.is_meta and seg.pos_marker.working_loc == loc:
+            return seg
+```
+
+This method finds a segment at a specific location. The `create_anchor` is set to the result of this method, which is used to determine where to insert the new content.
+
+If the anchor is not being calculated correctly, it could affect how the new whitespace is inserted.
+
+But I think the real issue is in the `new_indent` calculation. Let me look at this one more time:
+
+Line 91: `indent_p1 = indent_section.raw + unit_indent`
+
+For the problem scenario:
+- `indent_section.raw` should be `    ` (4 spaces from the initial indentation)
+- `unit_indent` should be `    ` (4 spaces for one indentation level)
+- `indent_p1` should be `        ` (8 spaces total)
+
+But the actual result is 9 spaces. This means either:
+1. `indent_section.raw` is `     ` (5 spaces instead of 4), or
+2. `unit_indent` is `     ` (5 spaces instead of 4), or
+3. There's an additional space being added somewhere else
+
+Let me check the `_make_indent` method in the L003 rule (lines 54-65):
+
+```python
+@staticmethod
+def _make_indent(
+    num: int = 1, tab_space_size: int = 4, indent_unit: str = "space"
+) -> str:
+    if indent_unit == "tab":
+        base_unit = "\t"
+    elif indent_unit == "space":
+        base_unit = " " * tab_space_size
+    else:
+        raise ValueError(
+            f"Parameter indent_unit has unexpected value: `{indent_unit}`. Expected `tab` or `space`."
+        )
+    return base_unit * num
+```
+
+For the default configuration, `tab_space_size=4` and `indent_unit="space"`, so `base_unit = " " * 4` (4 spaces) and `num=1`, so the result should be exactly 4 spaces. This seems correct.
+
+So the issue is likely in `indent_section.raw` containing 5 spaces instead of 4.
+
+Let me think about how this could happen. When parsing `    SELECT my_id,`, the initial whitespace is `    ` (4 spaces). This gets accumulated in `whitespace_buff`. When the first non-whitespace segment (`SELECT`) is encountered, the `indent_section` is created with `segments=whitespace_buff`.
+
+But what if there's an additional space that's getting included somehow? 
+
+Actually, let me look at this from a different perspective. What if the issue is not in the initial `indent_section`, but in the later processing?
+
+Let me look at the breakpoint section creation (lines 203-210):
+
+```python
+chunk_buff.append(
+    Section(
+        segments=whitespace_buff,
+        role="breakpoint",
+        indent_balance=indent_balance,
+        indent_impulse=indent_impulse,
+    )
+)
+```
+
+If there's whitespace after `SELECT` (the space before `my_id`), it would get accumulated in `whitespace_buff` and then included in the breakpoint section. When `generate_fixes_to_coerce` is called on this breakpoint section, it doesn't directly use `self.raw` for indentation, but it does use `indent_section.raw`.
+
+Wait, let me re-read the `generate_fixes_to_coerce` method. The issue might be that I'm looking at the wrong part of the code.
+
+Looking at the method signature:
+
+```python
+def generate_fixes_to_coerce(
+    self, segments, indent_section, crawler, indent
+):
+```
+
+The `self` here refers to the section that needs to be fixed (e.g., a breakpoint section). The `indent_section` is passed as a separate parameter and represents the initial indentation of the line. The `crawler` is the L016 rule instance, and `indent` is the adjustment value.
+
+When `self.role == "breakpoint"` (lines 140-159), the method deletes the existing segments in `self.segments` and creates new content. The indentation for the new content is `new_indent`, which is calculated based on `indent_section.raw` and the `indent` value.
+
+So the `self.segments` (the breakpoint section's segments) get deleted, but they don't directly affect the `new_indent` calculation. The `new_indent` is based on `indent_section.raw`.
+
+This brings me back to the conclusion that the issue is in `indent_section.raw` containing one extra space.
+
+Let me look at the whitespace parsing logic one more time. When parsing `    SELECT my_id,`:
+
+1. Characters 1-4: `    ` (4 spaces) - whitespace, goes to `whitespace_buff`
+2. Characters 5-10: `SELECT` - non-whitespace, triggers creation of `indent_section` with contents of `whitespace_buff`
+
+At this point, `indent_section.raw` should be `    ` (4 spaces).
+
+But what if there's some issue with how the whitespace segments are being created or parsed?
+
+Actually, let me approach this differently. Let me look at the problem from the perspective of the actual segments that would be created by SQLFluff's parser.
+
+For the SQL `    SELECT my_id,`, SQLFluff would typically create these segments:
+1. `WhitespaceSegment(raw='    ')` - the 4 initial spaces
+2. `KeywordSegment(raw='SELECT')` - the SELECT keyword
+3. `WhitespaceSegment(raw=' ')` - the space after SELECT
+4. `IdentifierSegment(raw='my_id')` - the identifier
+5. `CommaSegment(raw=',')` - the comma
+
+When the L016 rule processes this line, it groups these segments into sections. The initial whitespace (segment 1) becomes the `indent_section`. The subsequent segments get processed according to the parsing logic.
+
+Now, when the line is deemed too long and needs to be broken, the L016 rule identifies where to break. Typically, it would break after the SELECT keyword, before the space and identifier.
+
+The breakpoint section would include the whitespace after SELECT (segment 3), and possibly other segments depending on the exact parsing logic.
+
+When `generate_fixes_to_coerce` is called on the breakpoint section, it deletes the existing segments in the breakpoint and creates a newline followed by appropriate indentation.
+
+The indentation calculation uses `indent_section.raw` (which should be `    ` - 4 spaces) plus `unit_indent` (which should be `    ` - 4 spaces) to get `        ` (8 spaces).
+
+But if the result is 9 spaces, then something is adding an extra space.
+
+Wait a minute. Let me look at the `find_segment_at` method again and how `create_anchor` is used.
+
+The `create_anchor` is calculated as:
+
+```python
+create_anchor = self.find_segment_at(
+    segments, self.segments[-1].get_end_loc()
+)
+```
+
+This finds a segment at the end location of the last segment in the breakpoint section. If the breakpoint section includes the space after SELECT, then the `create_anchor` might be pointing to a location that includes this space.
+
+When the new content is created:
+
+```python
+fixes.append(
+    LintFix(
+        "create",
+        create_anchor,
+        [
+            NewlineSegment(),
+            WhitespaceSegment(new_indent),
+        ],
+    )
+)
+```
+
+The new content (newline + whitespace) is inserted at the `create_anchor` location. If the anchor location is not exactly right, it could result in the new whitespace being inserted in addition to some existing whitespace, rather than replacing it.
+
+But wait, the code also deletes the existing segments (lines 145-147):
+
+```python
+for elem in self.segments:
+    if not elem.is_meta:
+        fixes.append(LintFix("delete", elem))
+```
+
+So the existing whitespace should be deleted before the new whitespace is inserted.
+
+Hmm, let me think about this differently. What if the issue is in the order of operations? If the deletion and creation operations are not handled correctly by the fix application logic, it could result in incorrect spacing.
+
+But that seems like it would be a more general issue that would affect many cases, not just this specific scenario.
+
+Let me go back to the `indent_section.raw` theory. I think this is the most likely source of the issue.
+
+Looking at the parsing logic in lines 171-181:
+
+```python
+if indent_section is None:
+    if seg.is_type("whitespace") or seg.is_meta:
+        whitespace_buff += (seg,)
+    else:
+        indent_section = Section(
+            segments=whitespace_buff,
+            role="indent",
+            indent_balance=indent_balance,
+        )
+        whitespace_buff = ()
+        segment_buff = (seg,)
+```
+
+The `whitespace_buff` accumulates whitespace and meta segments until a non-whitespace, non-meta segment is encountered. At that point, the `indent_section` is created with the contents of `whitespace_buff`.
+
+For the line `    SELECT my_id,`, the first 4 characters are spaces, so they get accumulated in `whitespace_buff`. When `SELECT` is encountered, the `indent_section` is created with these 4 spaces.
+
+This seems correct. So why would `indent_section.raw` have 5 spaces instead of 4?
+
+One possibility is that there's an additional whitespace segment being created somehow. But that seems unlikely given the straightforward nature of the input.
+
+Another possibility is that there's an issue with the `raw` property of the segments. Let me look at this:
+
+```python
+@property
+def raw(self):
+    return "".join(seg.raw for seg in self.segments)
+```
+
+This concatenates the `raw` property of all segments in the section. If one of the segments has an incorrect `raw` value, this could cause the issue.
+
+But again, for the initial whitespace, there should just be one segment with `raw='    '` (4 spaces).
+
+Let me try a different approach. Let me look for similar issues or bug reports in the codebase.
+
+Actually, let me step back and think about this problem more carefully. The problem statement says the issue occurs specifically with WITH statements. This suggests that there might be something specific about the parsing or indentation logic for WITH statements that's causing the issue.
+
+Let me look at how WITH statements are parsed and whether there's any special handling in the indentation logic.
+
+Looking at the problem statement again:
+
+> Note, the query below uses a `WITH` statement. If I just try to fix the SQL within the CTE, this works fine.
+
+This suggests that the issue is specific to the context of the WITH statement, not a general issue with line breaking.
+
+Let me think about what's different about the parsing context when inside a WITH statement. The SELECT is inside a common table expression (CTE) definition, which is inside parentheses after the `AS` keyword.
+
+The structure is:
+```sql
+WITH example AS (
+    SELECT my_id,
+        other_thing,
+        one_more
+    FROM
+        my_table
+)
+```
+
+So the `SELECT` statement is inside parentheses, and it's indented by 4 spaces from the beginning of the line.
+
+When L016 processes this line for breaking, it might be taking into account the parentheses context differently than it would for a standalone SELECT statement.
+
+Let me look at the indentation balance logic. The `indent_balance` and `indent_impulse` variables track the nesting level based on meta segments that represent indent/dedent information.
+
+In the context of a WITH statement, there might be meta segments related to the parentheses that affect the indentation calculation.
+
+Looking at lines 186-187:
+
+```python
+if seg.is_meta:
+    indent_impulse += seg.indent_val
+```
+
+If there are meta segments in the parsing that affect the `indent_impulse`, this could affect the `indent_balance` calculation (line 212):
+
+```python
+indent_balance += indent_impulse
+```
+
+And this could affect which sections are identified as breakpoints and how the indentation is calculated for those breakpoints.
+
+Let me look at the breakpoint identification logic (lines 312-318):
+
+```python
+upbreaks = [
+    sec
+    for sec in chunk_buff
+    if sec.role == "breakpoint"
+    and sec.indent_balance == 0
+    and sec.indent_impulse > 0
+]
+```
+
+This looks for breakpoint sections with `indent_balance == 0` and `indent_impulse > 0`. In the context of a WITH statement, the `indent_balance` might not be 0, which could affect which breakpoints are selected.
+
+But looking at line 324:
+
+```python
+split_at = [(upbreaks[0], 1)]
+```
+
+The indent adjustment is set to `1`, which means `new_indent = indent_p1 = indent_section.raw + unit_indent`. This should still result in the correct indentation.
+
+I'm getting closer, but I haven't found the exact issue yet. Let me try a different approach.
+
+Let me look at the problem from the perspective of the specific segments that would be generated for the WITH statement context.
+
+For the WITH statement:
+```sql
+WITH example AS (
+    SELECT my_id,
+        other_thing,
+        one_more
+    FROM
+        my_table
+)
+```
+
+The `SELECT my_id,` line would be parsed with segments, and there might be meta segments related to the parentheses or the CTE context that affect the indentation calculation.
+
+Actually, let me look at this more systematically. Let me see if I can find the exact location of the bug by looking at the indentation calculation.
+
+I suspect the issue is in line 91:
+
+```python
+indent_p1 = indent_section.raw + unit_indent
+```
+
+Let me add some debugging to understand what's happening. But since I can't actually run the code, let me try to reason through this more carefully.
+
+Actually, let me look at the problem from a different angle. What if the issue is not in the calculation of `new_indent`, but in how the `create_anchor` is determined or how the fixes are applied?
+
+Looking at the `find_segment_at` method:
+
+```python
+@staticmethod
+def find_segment_at(segments, loc: Tuple[int, int]):
+    for seg in segments:
+        if not seg.is_meta and seg.pos_marker.working_loc == loc:
+            return seg
+```
+
+This method looks for a segment at a specific location. The `create_anchor` is set to the result of this method:
+
+```python
+create_anchor = self.find_segment_at(
+    segments, self.segments[-1].get_end_loc()
+)
+```
+
+If the `create_anchor` is not found correctly, it could be `None`, and this might affect how the fixes are applied.
+
+But if `create_anchor` were `None`, I would expect an error or a different type of problem, not just an extra space.
+
+Let me go back to the `indent_section.raw` theory. I think this is still the most likely source of the issue.
+
+Actually, let me look at this from another perspective. What if the issue is not in the L016 rule itself, but in how the L016 rule interacts with the L003 rule?
+
+The L016 rule inherits from the L003 rule (`class Rule_L016(Rule_L003)`), so it has access to all the indentation logic from L003. When L016 creates fixes for line breaking, these fixes might interact with the L003 rule in unexpected ways.
+
+For example, if L016 creates a fix that adds a newline and some indentation, the L003 rule might subsequently adjust that indentation based on its own logic, potentially adding an extra space.
+
+But this would typically happen in a separate pass, not during the same fix application.
+
+Let me try yet another approach. Let me look at the problem statement more carefully to see if there are any clues I missed.
+
+The problem statement mentions that this happens specifically with WITH statements, and that fixing the SQL within the CTE works fine. This suggests that the issue is related to the parsing context of the WITH statement.
+
+Also, the problem statement mentions that this is with SQLFluff version 0.7.0. There might have been changes in more recent versions that address this issue.
+
+But since I'm working with the current codebase, let me assume that the issue still exists and try to find and fix it.
+
+Let me go back to the L016 rule and look more carefully at the indentation calculation.
+
+Actually, let me try a much more direct approach. Let me look for the specific bug by examining the logic step by step.
+
+The problem is that the line `    SELECT my_id,` gets reformatted to:
+```
+    SELECT
+         my_id,
+```
+
+Instead of:
+```
+    SELECT
+        my_id,
+```
+
+The `SELECT` line has the correct indentation (4 spaces), but the `my_id` line has 9 spaces instead of 8.
+
+This means that when the breakpoint fix is created, the indentation for the continuation line is calculated as 9 spaces instead of 8.
+
+Looking at the fix creation logic (lines 149-158):
+
+```python
+fixes.append(
+    LintFix(
+        "create",
+        create_anchor,
+        [
+            NewlineSegment(),
+            WhitespaceSegment(new_indent),
+        ],
+    )
+)
+```
+
+The `new_indent` is what determines the indentation for the continuation line. For the problem scenario, `new_indent` is being calculated as 9 spaces instead of 8.
+
+Looking at the calculation of `new_indent` (lines 97-102):
+
+```python
+if indent > 0:
+    new_indent = indent_p1
+elif indent < 0:
+    new_indent = indent_m1
+else:
+    new_indent = indent_section.raw
+```
+
+For the problem scenario, `indent` should be `1` (from line 324: `split_at = [(upbreaks[0], 1)]`), so `new_indent = indent_p1`.
+
+Looking at the calculation of `indent_p1` (line 91):
+
+```python
+indent_p1 = indent_section.raw + unit_indent
+```
+
+So the issue is either:
+1. `indent_section.raw` is `     ` (5 spaces) instead of `    ` (4 spaces), or
+2. `unit_indent` is `     ` (5 spaces) instead of `    ` (4 spaces)
+
+I already checked the `unit_indent` calculation and it should be correct.
+
+So the issue is most likely that `indent_section.raw` is `     ` (5 spaces) instead of `    ` (4 spaces).
+
+This means that when the `indent_section` is created (lines 175-179), the `whitespace_buff` contains 5 spaces instead of 4.
+
+But how could this happen for the line `    SELECT my_id,`? The first 4 characters are spaces, and the 5th character is `S` from `SELECT`.
+
+Wait a minute. Let me re-read the problem statement more carefully.
+
+The problem statement shows this original SQL:
+```sql
+WITH example AS (
+    SELECT my_id,
+        other_thing,
+        one_more
+    FROM
+        my_table
+)
+```
+
+And this expected result:
+```sql
+WITH example AS (
+    SELECT
+        my_id,
+        other_thing,
+        one_more
+    FROM
+        my_table
+)
+```
+
+And this actual result:
+```sql
+WITH example AS (
+    SELECT
+         my_id,
+        other_thing,
+        one_more
+    FROM
+        my_table
+)
+```
+
+The `other_thing` and `one_more` lines are indented correctly (8 spaces), but the `my_id` line is indented incorrectly (9 spaces).
+
+This suggests that the issue is specific to the first line that gets moved after the break, not a general indentation issue.
+
+Hmm, this is interesting. If the `other_thing` and `one_more` lines are indented correctly, then the indentation logic is working correctly in general. The issue is only with the first line after the break.
+
+This suggests that the issue might be in how the breakpoint is identified or how the first fix is applied, rather than a general issue with indentation calculation.
+
+Let me look at the breakpoint identification logic again. Looking at lines 312-324:
+
+```python
+upbreaks = [
+    sec
+    for sec in chunk_buff
+    if sec.role == "breakpoint"
+    and sec.indent_balance == 0
+    and sec.indent_impulse > 0
+]
+if not upbreaks:
+    # No upbreaks?!
+    # abort
+    return []
+# First up break
+split_at = [(upbreaks[0], 1)]
+```
+
+This identifies the first upbreak and sets it to be split with `indent = 1`. But what if there's something special about the first upbreak in the context of a WITH statement?
+
+Let me think about the parsing of the line `    SELECT my_id,` in the context of the WITH statement.
+
+The line would be parsed into segments:
+1. `WhitespaceSegment(raw='    ')` - 4 spaces
+2. `KeywordSegment(raw='SELECT')` - the SELECT keyword
+3. `WhitespaceSegment(raw=' ')` - 1 space
+4. `IdentifierSegment(raw='my_id')` - the identifier
+5. `CommaSegment(raw=',')` - the comma
+
+When the L016 rule processes this, it creates sections:
+- `indent_section` with the initial 4 spaces
+- Content section with `SELECT`
+- Breakpoint section with the space after `SELECT` (and possibly more content)
+
+The breakpoint section is identified as an upbreak and selected for splitting.
+
+When `generate_fixes_to_coerce` is called on the breakpoint section, it deletes the existing segments in the breakpoint section (including the space after `SELECT`) and creates new content (newline + indentation).
+
+The indentation is calculated as `indent_section.raw + unit_indent = "    " + "    " = "        "` (8 spaces).
+
+This should be correct. So why is the result 9 spaces?
+
+Let me look at the deletion logic (lines 145-147):
+
+```python
+for elem in self.segments:
+    if not elem.is_meta:
+        fixes.append(LintFix("delete", elem))
+```
+
+This deletes all non-meta segments in the breakpoint section. For the scenario above, this should delete the space after `SELECT`.
+
+And then the creation logic (lines 149-158):
+
+```python
+fixes.append(
+    LintFix(
+        "create",
+        create_anchor,
+        [
+            NewlineSegment(),
+            WhitespaceSegment(new_indent),
+        ],
+    )
+)
+```
+
+This creates a newline and new indentation.
+
+If the `create_anchor` is pointing to the location after the `SELECT` keyword, then the result should be:
+- `SELECT` (unchanged)
+- Delete the space after `SELECT`
+- Insert newline + 8 spaces
+- `my_id,` (unchanged)
+
+This should result in:
+```
+    SELECT
+        my_id,
+```
+
+But the actual result is:
+```
+    SELECT
+         my_id,
+```
+
+This suggests that there's still an extra space being inserted somehow.
+
+Hmm, let me think about this more. What if the issue is in the `create_anchor` calculation?
+
+The `create_anchor` is calculated as:
+
+```python
+create_anchor = self.find_segment_at(
+    segments, self.segments[-1].get_end_loc()
+)
+```
+
+This finds a segment at the end location of the last segment in the breakpoint section. If the breakpoint section only contains the space after `SELECT`, then the end location would be after that space.
+
+But if the `find_segment_at` method doesn't find the correct segment, it might return `None` or an incorrect segment, which could affect where the new content is inserted.
+
+Let me look at the `find_segment_at` method again:
+
+```python
+@staticmethod
+def find_segment_at(segments, loc: Tuple[int, int]):
+    for seg in segments:
+        if not seg.is_meta and seg.pos_marker.working_loc == loc:
+            return seg
+```
+
+This method looks for a segment with a `working_loc` that matches the specified location. If no such segment is found, it returns `None`.
+
+If `create_anchor` is `None`, then the `LintFix("create", create_anchor, [...])` operation might behave differently than expected.
+
+But I would expect this to cause a more obvious error rather than just an extra space.
+
+Let me try a different approach. What if the issue is not in the L016 rule at all, but in how the fix is applied by the SQLFluff fix engine?
+
+When the L016 rule generates fixes, these fixes are applied by the SQLFluff engine. If there's an issue in the fix application logic, it could result in incorrect spacing.
+
+But this seems less likely than an issue in the L016 rule itself.
+
+Let me go back to the `indent_section.raw` theory one more time. Even though I've checked this several times, let me see if there's something I'm missing.
+
+The `indent_section` is created when the first non-whitespace segment is encountered (lines 175-179). For the line `    SELECT my_id,`, this should happen when the `SELECT` segment is encountered, and the `whitespace_buff` should contain only the initial 4 spaces.
+
+But what if there's some issue with how the segments are being parsed or created that causes an extra space to be included in the initial whitespace?
+
+One possibility is that the parsing is different in the context of a WITH statement. For example, maybe there are additional meta segments or whitespace segments being generated that aren't visible in the simple case.
+
+Another possibility is that there's an issue with the segment `raw` values. For example, maybe one of the whitespace segments has a `raw` value of 5 spaces instead of the expected number of spaces.
+
+Let me try yet another approach. Let me assume that the issue is indeed in the `indent_section.raw` calculation, and see if I can figure out how to fix it.
+
+If `indent_section.raw` is returning 5 spaces instead of 4, then the issue is in the `raw` property of the Section class:
+
+```python
+@property
+def raw(self):
+    return "".join(seg.raw for seg in self.segments)
+```
+
+This concatenates the `raw` property of all segments in the section. If the section contains multiple whitespace segments, or if one of the whitespace segments has an incorrect `raw` value, this could cause the issue.
+
+But for the initial indentation, there should typically be only one whitespace segment with the correct `raw` value.
+
+Unless... what if the parsing is somehow creating multiple whitespace segments for the initial indentation? For example, maybe there's a 4-space whitespace segment followed by a 1-space whitespace segment?
+
+This could happen if there's some issue with how the whitespace is being tokenized or if there are meta segments being inserted that affect the tokenization.
+
+If this is the case, then the fix would be to ensure that the `indent_section` is created correctly, with only the appropriate initial whitespace.
+
+But I would need to understand exactly how this is happening to implement the fix.
+
+Actually, let me try a simpler approach. Let me look at the problem from the perspective of what the fix should be.
+
+The issue is that `indent_section.raw` is returning one extra space. If I can identify where this extra space is coming from, I can fix it by adjusting the calculation.
+
+One approach would be to modify line 91:
+
+```python
+indent_p1 = indent_section.raw + unit_indent
+```
+
+But instead of directly concatenating, I could trim any extra space:
+
+```python
+base_indent = indent_section.raw.rstrip(' ')
+indent_p1 = base_indent + unit_indent
+```
+
+However, this would be a workaround rather than a proper fix, and it might cause issues in other scenarios.
+
+A better approach would be to fix the root cause, which is the incorrect calculation of `indent_section.raw`.
+
+But without being able to run the code and debug it, it's difficult to identify the exact root cause.
+
+Let me try one more approach. Let me look at the problem from the perspective of the specific segments that would be created for the WITH statement.
+
+Actually, I just realized something. Let me look at the problem statement again. The issue is specifically with WITH statements. What if the issue is related to how WITH statements are parsed or processed?
+
+Let me look for any special handling of WITH statements in the L016 rule or the L003 rule.
+
+Looking through the code, I don't see any specific handling of WITH statements. The rules seem to process all SQL statements in a generic way.
+
+But there might be something about the parsing context of WITH statements that affects the indentation calculation.
+
+Hmm, let me try a different approach entirely. Instead of trying to figure out the exact root cause, let me see if I can identify a potential fix by looking at how other similar issues might have been addressed.
+
+Actually, let me look at the issue more carefully. The problem occurs when the first field is moved to a new line in a WITH statement. The issue is specifically with the first field, not with subsequent fields.
+
+Looking at the expected vs actual output:
+
+Expected:
+```sql
+WITH example AS (
+    SELECT
+        my_id,      # 8 spaces
+        other_thing, # 8 spaces
+        one_more     # 8 spaces
+    FROM
+        my_table
+)
+```
+
+Actual:
+```sql
+WITH example AS (
+    SELECT
+         my_id,      # 9 spaces (one extra)
+        other_thing, # 8 spaces (correct)
+        one_more     # 8 spaces (correct)
+    FROM
+        my_table
+)
+```
+
+The `other_thing` and `one_more` lines are indented correctly. This suggests that the indentation logic is working correctly for those lines.
+
+The issue is only with the `my_id` line, which is the first line that gets moved after the break.
+
+This strongly suggests that the issue is in the L016 rule's line breaking logic, specifically in how it calculates the indentation for the first line after a break.
+
+Now, let me think about this. If the `other_thing` and `one_more` lines are indented correctly, that means they are being processed by a different part of the code, likely the L003 rule's regular indentation logic.
+
+But the `my_id` line is being processed by the L016 rule's line breaking logic, which is where the bug is occurring.
+
+This gives me more confidence that the issue is in the L016 rule, specifically in the `generate_fixes_to_coerce` method.
+
+Now, let me think about how to fix this. The issue is that `new_indent` is being calculated as 9 spaces instead of 8 spaces.
+
+Looking at the calculation:
+
+```python
+indent_p1 = indent_section.raw + unit_indent
+```
+
+If `indent_section.raw` is `    ` (4 spaces) and `unit_indent` is `    ` (4 spaces), then `indent_p1` should be `        ` (8 spaces).
+
+But if the result is 9 spaces, then either:
+1. `indent_section.raw` is `     ` (5 spaces), or
+2. `unit_indent` is `     ` (5 spaces), or
+3. There's some other space being added elsewhere
+
+I've already verified that `unit_indent` should be correct (4 spaces).
+
+So the issue is most likely that `indent_section.raw` is 5 spaces instead of 4.
+
+Now, the question is: how can I fix this?
+
+One approach would be to modify the calculation to account for the extra space. But this would be a workaround rather than a proper fix.
+
+Another approach would be to fix the root cause, which is why `indent_section.raw` is 5 spaces instead of 4.
+
+But without being able to debug the exact parsing process, it's difficult to identify the root cause.
+
+Let me try a compromise approach. Let me assume that the issue is indeed that `indent_section.raw` contains one extra space in the context of WITH statements, and implement a fix that addresses this specific case.
+
+Looking at the code, I could modify the `generate_fixes_to_coerce` method to handle this case. For example, I could add logic to detect when we're in a WITH statement context and adjust the indentation accordingly.
+
+But this would be quite hacky and might introduce other issues.
+
+Actually, let me try a different approach. Let me look for any existing test cases or bug reports that might be related to this issue.
+
+Looking at the test case I found earlier (lines 300-310 in the L003 test cases):
+
+```yaml
+test_pass_indent_snowflake:
+  pass_str: |
+    with source_data as (
+        select * from {{ source('source_name', 'xxx_yyy_zzz') }}
+    )
+
+    select *
+    from source_data
+```
+
+This test case shows a WITH statement that passes the L003 rule. The `select` statement inside the CTE is indented by 8 spaces, which is correct.
+
+But this test case is for the L003 rule, not the L016 rule. And it's testing a passing case, not a failing case.
+
+Let me see if there are any L016 test cases that involve WITH statements.
+
+Looking at the L016 test cases I examined earlier, I didn't see any specific WITH statement test cases. Most of the test cases are for simpler scenarios like long lines, comments, etc.
+
+This suggests that the WITH statement issue might not have been covered by test cases, which could explain why the bug exists.
+
+Let me try to implement a fix based on my analysis. I think the issue is in the calculation of `new_indent` in the `generate_fixes_to_coerce` method.
+
+Specifically, I think the issue is in line 91:
+
+```python
+indent_p1 = indent_section.raw + unit_indent
+```
+
+Let me look at this line and see if I can identify the issue. Actually, let me look at the context where this line is used.
+
+The `indent_p1` is used when `indent > 0` (line 98):
+
+```python
+if indent > 0:
+    new_indent = indent_p1
+```
+
+And `indent > 0` happens when an upbreak is identified with `indent = 1` (line 324):
+
+```python
+split_at = [(upbreaks[0], 1)]
+```
+
+So the issue is specifically with upbreaks where the indent adjustment is positive.
+
+Now, let me think about what could be wrong with the calculation. The `indent_section.raw` should contain the initial indentation of the line, and `unit_indent` should contain one level of additional indentation.
+
+But what if the `indent_section.raw` contains not just the initial whitespace, but also some additional space that shouldn't be included in the indentation calculation?
+
+For example, what if `indent_section.raw` contains the 4 initial spaces plus the 1 space after the `SELECT` keyword? That would give 5 spaces total, and when `unit_indent` (4 spaces) is added, the result would be 9 spaces.
+
+But looking at the `indent_section` creation logic (lines 175-179), the `indent_section` should be created when the first non-whitespace segment is encountered, and it should contain only the initial whitespace.
+
+Unless... what if there's some issue with how the whitespace is being accumulated in `whitespace_buff`?
+
+Looking at the accumulation logic (lines 172-173):
+
+```python
+if seg.is_type("whitespace") or seg.is_meta:
+    whitespace_buff += (seg,)
+```
+
+This accumulates whitespace and meta segments. If there's a meta segment that's affecting the whitespace accumulation, it could cause the issue.
+
+But meta segments shouldn't have a `raw` value that contributes to spacing.
+
+Let me try a different approach. Let me assume that the issue is indeed that `indent_section.raw` contains one extra space, and implement a fix that addresses this.
+
+One approach would be to modify line 91 to strip any trailing spaces from `indent_section.raw`:
+
+```python
+indent_p1 = indent_section.raw.rstrip(' ') + unit_indent
+```
+
+But this could have unintended side effects in other scenarios.
+
+Another approach would be to be more precise about what should be included in the indentation calculation. Instead of using `indent_section.raw` directly, I could calculate the indentation size using the `_indent_size` method and then create the appropriate indentation string.
+
+Looking at the `_indent_size` method in L003 (lines 67-75):
+
+```python
+@staticmethod
+def _indent_size(segments: Sequence[RawSegment], tab_space_size: int = 4) -> int:
+    indent_size = 0
+    for elem in segments:
+        raw = elem.raw
+        # convert to spaces for convenience (and hanging indents)
+        raw = raw.replace("\t", " " * tab_space_size)
+        indent_size += len(raw)
+    return indent_size
+```
+
+This method calculates the size of the indentation from a list of segments. I could use this to calculate the size of the `indent_section`, and then use the `_make_indent` method to create the appropriate indentation string.
+
+For example, I could modify the calculation in `generate_fixes_to_coerce`:
+
+```python
+# Calculate the base indent size
+base_indent_size = self._indent_size(indent_section.segments, crawler.tab_space_size)
+# Create the base indent string
+base_indent = crawler._make_indent(
+    num=base_indent_size // crawler.tab_space_size,
+    indent_unit=crawler.indent_unit,
+    tab_space_size=crawler.tab_space_size,
+)
+# Calculate the new indent
+indent_p1 = base_indent + unit_indent
+```
+
+But this assumes that `_indent_size` and `_make_indent` are available in the L016 rule context. Since L016 inherits from L003, these methods should be available.
+
+Actually, let me look at this more carefully. The L016 rule is defined as:
+
+```python
+class Rule_L016(Rule_L003):
+```
+
+So it inherits from L003, which means it has access to all the methods in L003, including `_indent_size` and `_make_indent`.
+
+Let me check if these methods are actually being used correctly in the L016 rule.
+
+Looking at line 87-90:
+
+```python
+unit_indent = crawler._make_indent(
+    indent_unit=crawler.indent_unit,
+    tab_space_size=crawler.tab_space_size,
+)
+```
+
+This calls the `_make_indent` method correctly to create one unit of indentation.
+
+And looking at the context, `crawler` refers to the L016 rule instance, so `crawler._make_indent` is calling the inherited method from L003.
+
+So the `unit_indent` calculation should be correct.
+
+The issue is most likely in the `indent_section.raw` calculation.
+
+Let me try to implement a fix using the `_indent_size` method. Instead of using `indent_section.raw` directly, I could calculate the indent size and then recreate the indentation string:
+
+```python
+# Calculate the base indent size
+base_indent_size = crawler._indent_size(indent_section.segments, crawler.tab_space_size)
+# Create the base indent string
+base_indent = crawler._make_indent(
+    num=base_indent_size // crawler.tab_space_size,
+    indent_unit=crawler.indent_unit,
+    tab_space_size=crawler.tab_space_size,
+)
+# Calculate the new indent
+indent_p1 = base_indent + unit_indent
+```
+
+This approach calculates the indentation size from the segments, rounds it to the nearest multiple of `tab_space_size`, and then recreates the indentation string. This should eliminate any issues with extra spaces in the `raw` value.
+
+Let me implement this fix:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L016.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me also update the case where `indent == 0` to use the corrected base_indent:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L016.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me create a test case to verify that this fix addresses the issue described in the problem statement:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/test/fixtures/rules/std_rule_cases/L016.yml
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me also verify that my changes to the L016.py file are correct by reading the relevant section:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L016.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+The changes look correct. Let me also check that the test case was added properly:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/test/fixtures/rules/std_rule_cases/L016.yml
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking

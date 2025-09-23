@@ -1,0 +1,719 @@
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I need to understand this problem about extra indentation in WITH statements when the first field is moved to a new line. Let me start by exploring the codebase structure to locate relevant code for SQL formatting and indentation.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I can see this is a SQLFluff project. The working directory ends with "sqlfluff__sqlfluff-1733_a1579a16", so I'll use that project path:
+[0m
+[94m[1m| [0m[90m knowledge-graph_repo_map  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16","relative_paths":["."],"depth":1,"show_directories":true,"show_definitions":false,"page":1,"page_size":200}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+The issue is about SQL formatting and indentation, specifically in WITH statements. Let me explore the `src` directory where the main SQLFluff code is located:
+[0m
+[94m[1m| [0m[90m knowledge-graph_repo_map  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16","relative_paths":["src"],"depth":2,"show_directories":true,"show_definitions":false,"page":1,"page_size":200}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me look for indentation or formatting-related code. The issue involves `sqlfluff fix` command, which suggests it's related to rules and linting. Let me search for terms related to indentation, spacing, and formatting:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["indent","indentation","spacing","format","L003","whitespace"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16","page":1}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Great! I found that `Rule_L003` is about "Indentation not consistent with previous lines", which is likely the rule handling this issue. Let me read the implementation of this rule:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["Rule_L003"],"file_path":"src/sqlfluff/rules/L003.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+This is a very comprehensive rule implementation. Now let me look for a specific test case or example that demonstrates the issue mentioned in the problem statement. Let me also search for tests related to WITH statements and L003:
+[0m
+[94m[1m| [0m[90m Grep     [0mWITH.*example
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me search for test cases specifically for L003:
+[0m
+[94m[1m| [0m[90m Glob     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/test/rules/std_L003_test.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me look for fixture files that might have WITH statements in them:
+[0m
+[94m[1m| [0m[90m Grep     [0mWITH.*AS
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me look at the indentation-related autofix test cases:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/test/fixtures/linter/autofix/ansi/004_indentation/before.sql
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/test/fixtures/linter/autofix/ansi/004_indentation/after.sql
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! I can see that this test case demonstrates the exact issue mentioned in the problem statement. Looking at the differences:
+- Line 2 in `before.sql` has 8 spaces before `SELECT` 
+- Line 2 in `after.sql` has 4 spaces before `SELECT`
+
+So in this case, it looks like the fix already works correctly. But the problem statement says there's an extra space issue. Let me create a simple test to reproduce the exact problem from the issue:
+[0m
+[93m[1m| [0m[90m Todo     [0m3 todos
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me create a test file to reproduce the issue exactly as described in the problem statement:
+[0m
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+I need to understand the issue better. Let me look at the test files more carefully and examine the specific logic in L003 that handles WITH statements. The issue seems to be about how the rule calculates indentation when the first field in a SELECT is moved to a new line within a WITH statement.
+
+Let me examine how indentation is calculated in hanging indent scenarios:
+[0m
+[94m[1m| [0m[90m Grep     [0mhanging_indent
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me examine the `_process_raw_stack` method more closely, specifically around line 470 where it deals with hanging indents:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me look for the logic that calculates hanging indents, particularly around line 220-250 where hanging indents are set:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now I'm getting a better understanding. The key issue is in line 231-233 where the hanging position is calculated:
+
+```python
+hanger_pos = cls._indent_size(
+    line_buffer[:-1], tab_space_size=tab_space_size
+)
+```
+
+This calculates the hanging indent position based on everything in the line buffer **except** the current element (`[:-1]`). However, I suspect there might be an issue with how this calculation works in the context of a WITH statement when the first field is moved to a new line.
+
+Let me look at how `_indent_size` works:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+So `_indent_size` simply sums up the length of all raw content in the segments. The problem described in the issue is that when the first field (`my_id`) is moved to a new line within a WITH statement, it gets one extra space.
+
+Let me look for more test cases that might demonstrate hanging indents in specific scenarios. Let me also check the standard rule test cases for L003 to see if there are any edge cases:
+[0m
+[94m[1m| [0m[90m Glob     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/test/fixtures/rules/std_rule_cases/L003.yml
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+This is very helpful! I can see several test cases that involve hanging indents and complex scenarios. Let me look more closely at the test cases that might be similar to the reported issue. 
+
+Notice at line 299-311, there's a test case for WITH statements:
+
+```yaml
+test_pass_indent_snowflake:
+  pass_str: |
+    with source_data as (
+        select * from {{ source('source_name', 'xxx_yyy_zzz') }}
+    )
+
+    select *
+    from source_data
+```
+
+But this doesn't match the exact issue reported. Let me also check the failing test cases at lines 242-261:
+
+```yaml
+test_fail_attempted_hanger_fix:
+  # It's almost a hanger and so should be corrected to one.
+  fail_str: |
+    SELECT coalesce(foo,
+                  bar)
+       FROM tbl
+  fix_str: |
+    SELECT coalesce(foo,
+                    bar)
+    FROM tbl
+```
+
+This shows a hanging indent scenario, but again not exactly the WITH statement issue. The issue described in the problem statement is that when you have:
+
+```sql
+WITH example AS (
+    SELECT my_id,
+        other_thing,
+        one_more
+    FROM
+        my_table
+)
+```
+
+And `my_id` gets moved to a new line, it should become:
+
+```sql
+WITH example AS (
+    SELECT
+        my_id,
+        other_thing,
+        one_more
+    FROM
+        my_table
+)
+```
+
+But instead it becomes:
+
+```sql
+WITH example AS (
+    SELECT
+         my_id,  -- one extra space
+        other_thing,
+        one_more
+    FROM
+        my_table
+)
+```
+[0m
+[93m[1m| [0m[90m Todo     [0m2 todos
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me examine the issue more closely. The problem appears to be in how the hanging indent is calculated when there's already content after an opening parenthesis, then later that content gets moved to a new line.
+
+In the original case:
+```sql
+WITH example AS (
+    SELECT my_id,  -- "my_id" is on the same line as "SELECT"
+```
+
+When `my_id` gets moved to a new line, the rule calculates a hanging indent based on the position after `SELECT` (which would be 11 characters from the start), but there seems to be an off-by-one error.
+
+Let me look at the logic more carefully. The hanging indent is calculated in line 231-233:
+
+```python
+hanger_pos = cls._indent_size(
+    line_buffer[:-1], tab_space_size=tab_space_size
+)
+```
+
+Where `line_buffer[:-1]` excludes the current element. However, I think the issue might be that when this calculation happens, there might be an extra space being counted.
+
+Let me examine the issue more carefully by looking at the specific part of the rule that deals with hanging indents in the deeper indent scenario (around line 600):
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+The issue is likely in line 605: `desired_indent = " " * res[k]["hanging_indent"]`. This uses the hanging_indent value directly, but the calculation of that value might be off by one.
+
+Let me trace through what happens in the problem case:
+
+1. Initial line: `    SELECT my_id,` 
+2. When processing this line, the `hanger_pos` gets calculated as the position right before `my_id`
+3. But when `my_id` gets moved to a new line, it should align with the `S` in `SELECT`, not one space after it.
+
+Let me examine the `_indent_size` calculation more carefully in the context of the hanging indent calculation. The key issue is in line 231-233:
+
+```python
+elif elem.is_code:
+    if hanger_pos is None:
+        hanger_pos = cls._indent_size(
+            line_buffer[:-1], tab_space_size=tab_space_size
+        )
+```
+
+The `line_buffer[:-1]` should contain everything up to but not including the current code element. If `line_buffer` contains `[whitespace(4), keyword(SELECT), whitespace(1), code(my_id)]`, then `line_buffer[:-1]` would be `[whitespace(4), keyword(SELECT), whitespace(1)]`, and `_indent_size` would return `4 + 6 + 1 = 11`.
+
+But the expected hanging indent should be `4 + 4 = 8` (4 spaces for the indent, plus 4 more to align with the `S` in `SELECT`).
+
+Wait, let me re-examine this. Looking at the issue more carefully:
+
+The problem case:
+```
+WITH example AS (
+    SELECT my_id,
+        other_thing,
+        one_more
+```
+
+Expected fix:
+```
+WITH example AS (
+    SELECT
+        my_id,
+        other_thing,
+        one_more
+```
+
+Actual (buggy) fix:
+```
+WITH example AS (
+    SELECT
+         my_id,   -- extra space here
+        other_thing,
+        one_more
+```
+
+So the issue is that `my_id` should be indented to position 8 (4 spaces + 4 more), but it's getting indented to position 9. This suggests the hanging indent calculation is indeed adding an extra space.
+
+Let me look at the hanging indent logic more closely. The issue might be that when `my_id` is originally on the same line as `SELECT`, there's a space between `SELECT` and `my_id`. When the hanging indent is calculated, it's including that space, but that space should not be part of the hanging indent position.
+
+Looking at the problem more carefully, I think the issue is in the hanging indent calculation. When we have `SELECT my_id,`, the hanging position is calculated as the position right before `my_id`. But `my_id` is preceded by a space, so the calculation includes that space.
+
+The fix should ensure that when calculating the hanging indent, we don't include trailing whitespace from the line buffer.
+
+Let me look for where the hanging indent position is used and see if there's a way to adjust it:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+The issue is definitely here. The `line_buffer[:-1]` includes all segments before the current code element, including any whitespace immediately before it. 
+
+Let me check if there are similar hanging indent calculations elsewhere to understand the pattern:
+[0m
+[94m[1m| [0m[90m Grep     [0m_indent_size.*line_buffer
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me look at that other usage:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+That one uses the full `line_buffer`, not `line_buffer[:-1]`. This is for tracking the indent at the last indent token.
+
+Now I understand the issue! The problem is that when calculating the hanging position, we should not include trailing whitespace that immediately precedes the code element. 
+
+Let me implement the fix:
+[0m
+[93m[1m| [0m[90m Todo     [0m1 todos
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+The fix is to modify the hanging indent calculation to exclude trailing whitespace. Looking at line 231-233, I need to change the logic to strip trailing whitespace from the line buffer before calculating the hanging position.
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me create a test to verify this fix works correctly. Let me add a test case to the L003 rule test file:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/test/fixtures/rules/std_rule_cases/L003.yml
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me add a test case for the specific WITH statement issue at the end of the file:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/test/fixtures/rules/std_rule_cases/L003.yml
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me also check if there are any other places in the code that might have similar issues. Let me search for other uses of `line_buffer[:-1]` or similar patterns:
+[0m
+[94m[1m| [0m[90m Grep     [0mline_buffer\[:-1\]
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Good, that's the only use of that pattern, and I've already fixed it.
+
+Let me also check if there are any related issues in test cases by looking for similar hanging indent patterns:
+[0m
+[94m[1m| [0m[90m Grep     [0mcoalesce.*foo.*bar
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me double-check my understanding of the fix by looking at a few more aspects:
+
+1. Let me verify the logic handles the case where there are multiple trailing whitespace segments
+2. Let me make sure the logic works even if there are no trailing whitespace segments
+
+The fix I implemented:
+```python
+# Remove trailing whitespace from the segments
+while segments_for_hanger and segments_for_hanger[-1].is_type("whitespace"):
+    segments_for_hanger = segments_for_hanger[:-1]
+```
+
+This correctly handles multiple trailing whitespace segments by repeatedly removing them until we reach a non-whitespace segment (or an empty list). If there are no trailing whitespace segments, the condition `segments_for_hanger[-1].is_type("whitespace")` will be false, and the while loop won't execute, so the behavior is unchanged.
+
+Let me also make sure I understand what segments would typically be in the `line_buffer[:-1]` in the problem case:
+
+For the line `    SELECT my_id,`:
+- `line_buffer[:-1]` would contain: `[whitespace("    "), keyword("SELECT"), whitespace(" ")]`
+- After removing trailing whitespace: `[whitespace("    "), keyword("SELECT")]`
+- `_indent_size` on this would be `4 + 6 = 10`
+
+Wait, that's still not quite right. Let me think about this more carefully. In the original problem:
+
+```
+WITH example AS (
+    SELECT my_id,
+```
+
+The `SELECT` starts at position 4 (4 spaces), and has length 6, so position 10 is right after `SELECT`. But we want the hanging indent to be aligned with the `S` in `SELECT`, which is at position 4.
+
+Hmm, let me reconsider the issue. Maybe the problem isn't with trailing whitespace after all. Let me look at the hanging indent calculation again.
+
+Looking at the test cases again, particularly the hanging indent examples:
+
+```yaml
+test_fail_attempted_hanger_fix:
+  # It's almost a hanger and so should be corrected to one.
+  fail_str: |
+    SELECT coalesce(foo,
+                  bar)
+       FROM tbl
+  fix_str: |
+    SELECT coalesce(foo,
+                    bar)
+    FROM tbl
+```
+
+In this case, `bar` is indented to align with `f` in `foo`. This suggests that the hanging indent is calculated correctly in this case.
+
+Let me re-examine the actual problem. Let me look at the issue description again:
+
+> after running `sqlfluff fix` we get (notice that `my_id` is indented one extra space)
+> ```sql
+> WITH example AS (
+>     SELECT
+>          my_id,
+>         other_thing,
+>         one_more
+> ```
+
+So the issue is that `my_id` gets 5 spaces (one extra) instead of 4 spaces. But looking at the expected output:
+
+> ```sql
+> WITH example AS (
+>     SELECT
+>         my_id,
+>         other_thing,
+>         one_more
+> ```
+
+The expected output shows `my_id` with 8 spaces (4 + 4), not 4 spaces. So the issue is that `my_id` is getting 9 spaces instead of 8.
+
+This means my analysis was correct. The hanging indent should be calculated as the position after the `SELECT` keyword, not including the space that follows it.
+
+Let me re-examine the logic. In the original line `    SELECT my_id,`:
+- Position 0-3: 4 spaces  
+- Position 4-9: "SELECT"
+- Position 10: space before "my_id"
+- Position 11+: "my_id"
+
+The hanging indent should be position 10 (right after "SELECT"), but my fix would make it position 10 (4 + 6), which is correct.
+
+Wait, let me trace through the logic again more carefully.
+
+Actually, let me step back and reconsider the fix. The issue might not be trailing whitespace per se, but rather how the hanging position is calculated.
+
+Let me revert my change and think about this differently:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me think about this differently. Maybe the issue is not in the hanging indent calculation, but in how the hanging indent is applied later in the rule. Let me look at where the hanging indent is used again:
+[0m
+[94m[1m| [0m[90m Grep     [0mhanging_indent.*\*
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[94m[1m| [0m[90m Grep     [0m"hanging_indent"
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+The key line is 605: `desired_indent = " " * res[k]["hanging_indent"]`. This creates a string of spaces with length equal to the hanging indent value.
+
+Let me trace through what happens in the problematic case again:
+
+1. Original line: `    SELECT my_id,`
+2. The `line_buffer` when processing `my_id` would be: `[whitespace("    "), keyword("SELECT"), whitespace(" "), code("my_id")]`
+3. `line_buffer[:-1]` would be: `[whitespace("    "), keyword("SELECT"), whitespace(" ")]`
+4. `_indent_size` on this would be: `4 + 6 + 1 = 11`
+5. So `hanger_pos` becomes 11
+6. Later, when fixing the indentation, it creates `" " * 11 = "           "` (11 spaces)
+7. But the expected result should be 8 spaces to align with SELECT properly.
+
+Ah! I think I see the issue now. The problem is that the hanging indent position should be the position where the FIRST content after SELECT should go, not including the space that was originally there.
+
+In the example `    SELECT my_id,`:
+- The `S` in SELECT is at position 4
+- So if we move `my_id` to a new line, it should be indented to position 4 + 4 = 8 (4 spaces base indent + 4 more to align with content)
+- But the current calculation includes the space after SELECT, making it position 11
+
+So my original fix was on the right track! Let me implement it again, but this time I'll be more careful about the logic:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me verify my understanding with a few test scenarios:
+
+**Scenario 1:** `    SELECT my_id,`
+- `line_buffer[:-1]`: `[whitespace("    "), keyword("SELECT"), whitespace(" ")]`
+- After removing trailing whitespace: `[whitespace("    "), keyword("SELECT")]`
+- `_indent_size`: `4 + 6 = 10`
+- Hanging indent: 10 spaces
+- But this should be wrong - we want 8 spaces (4 base + 4 more)
+
+Hmm, that's still not right. Let me think about this again. 
+
+Actually, let me look at the hanging indent test cases more carefully to understand the expected behavior:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/test/fixtures/rules/std_rule_cases/L003.yml
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Looking at the `test_fail_attempted_hanger_fix` case:
+
+```
+SELECT coalesce(foo,
+              bar)
+```
+becomes:
+```
+SELECT coalesce(foo,
+                bar)
+```
+
+So `bar` aligns with `foo`. Let me count the spaces:
+- `SELECT coalesce(foo,` - the `f` in `foo` is at position 16 (after "SELECT coalesce(")
+- In the fixed version, `bar` has 16 spaces before it
+
+This suggests that the hanging indent calculation is correct for this case. So why would it be wrong for the WITH statement case?
+
+Let me re-examine the problem statement. The issue says:
+
+Original:
+```sql
+WITH example AS (
+    SELECT my_id,
+        other_thing,
+        one_more
+```
+
+Expected:
+```sql
+WITH example AS (
+    SELECT
+        my_id,
+        other_thing,
+        one_more
+```
+
+Actual buggy result:
+```sql
+WITH example AS (
+    SELECT
+         my_id,
+        other_thing,
+        one_more
+```
+
+Let me count the characters more carefully:
+- `    SELECT` - the `S` in SELECT is at position 4
+- In the expected fix, `my_id` has 8 spaces before it
+- In the buggy result, `my_id` has 9 spaces before it
+
+So the question is, where should `my_id` align? According to the expected result, it should have the same indentation as the other fields (`other_thing`, `one_more`), which have 8 spaces.
+
+But looking at the hanging indent logic, when `my_id` was originally on the same line as `SELECT`, the hanging position would be calculated as the position right before `my_id`, which would be after the space following `SELECT`.
+
+Wait, let me look at this differently. Maybe the issue is not with the hanging indent calculation, but with which indent rule is being applied.
+
+Let me look at the existing autofix example that has a similar WITH structure:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/test/fixtures/linter/autofix/ansi/004_indentation/before.sql
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/test/fixtures/linter/autofix/ansi/004_indentation/after.sql
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! This shows the correct behavior. In the `after.sql` file:
+- Line 2: `    SELECT` (4 spaces)
+- Line 3: `        user_id,` (8 spaces)
+
+So the fields under SELECT should indeed be indented to 8 spaces, which is 4 (base) + 4 (one indent level).
+
+This tells me that when `user_id` (or `my_id` in the problem case) gets moved to a new line, it should NOT use a hanging indent. Instead, it should use a regular indent that's one level deeper than the SELECT line.
+
+Let me look at this issue differently. Maybe the problem is that the rule is incorrectly identifying this as a hanging indent case when it shouldn't be.
+
+Let me look at the logic that determines whether to use a hanging indent or not. Looking at lines 472-495 in the rule:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+So the logic identifies a line as a hanger if:
+1. `this_line["indent_size"] == last_line_hanger_indent` OR
+2. The indent size and balance match the previous line AND the previous line was already a hanger
+3. AND the indent size is > 0
+
+In the problem case:
+- The previous line had `SELECT my_id,` with hanging_indent calculated as 11
+- The current line has `my_id` with indent_size of 9 (the buggy case) or 8 (expected case)
+- Since 8 != 11 and 9 != 11, this line should NOT be identified as a hanger
+- So it should fall through to the regular indentation logic
+
+This means the issue is not in the hanging indent logic per se, but in the regular indentation logic that's supposed to handle this case.
+
+Let me look at the deeper indent logic around line 560-610 where it handles cases where the indent balance is higher:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Ah! Here's the key part. Around line 610, it's checking `elif res[k]["hanging_indent"]:` - this is where the hanging indent from the previous line is being used inappropriately!
+
+Let me read the full logic:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Here's the problem! In line 610-612:
+```python
+elif res[k]["hanging_indent"]:
+    self.logger.debug("        Use hanging indent.")
+    desired_indent = " " * res[k]["hanging_indent"]
+```
+
+This is using the hanging indent from the comparison line (the line with `SELECT my_id,`) to indent the current line (`my_id,`). But this is wrong! The current line should not use the hanging indent from the previous line when it's moving to a new line - it should use the standard indentation.
+
+The correct behavior should be to use the `default_indent` in this case, not the hanging indent.
+
+But wait, let me think about when this logic should apply. Looking at the hanging indent test cases, there are legitimate cases where this behavior is desired:
+
+```
+SELECT coalesce(foo,
+                bar)
+```
+
+In this case, `bar` SHOULD align with `foo` (hanging indent). So when is hanging indent appropriate vs. when is it not?
+
+Looking more carefully at the logic, I think the key distinction is whether this is a "clean indent" or not. 
+
+Let me examine what "clean_indent" means:
+[0m
+[94m[1m| [0m[90m Grep     [0mclean_indent.*True
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Looking at line 206-209, a "clean" indent is one where there was an increase in indentation (indent_val > 0) in the line. This happens when there's an opening bracket or similar structure that increases the indent level.
+
+So in the problem case:
+```
+WITH example AS (
+    SELECT my_id,
+        other_thing,
+```
+
+The line with `SELECT my_id,` has a clean indent because it contains an opening parenthesis `(` which increases the indent level. 
+
+When `my_id` gets moved to a new line, the logic should be:
+1. `this_line["clean_indent"]` is false (because the line only contains `my_id,`)
+2. `res[k]["hanging_indent"]` is not None (because the previous line had content after the opening parenthesis)
+3. So it uses the hanging indent logic
+
+But this is wrong for this case! When we move the first field to a new line, we want it to align with the other fields, not hang from the keyword.
+
+I think the fix should be to modify the hanging indent calculation to be smarter about this case. Instead of just removing trailing whitespace, I should check if the hanging indent would be appropriate.
+
+But actually, let me step back and see if I can find the exact issue. Let me revert my previous change and just try to add a condition that prevents the hanging indent from being used in this specific case:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me modify the hanging indent usage logic to be smarter. The issue is in lines 610-612. I want to prevent the hanging indent from being used when it would result in poor formatting.
+
+Looking at the problem case again, let me think about what distinguishes it from legitimate hanging indent cases:
+
+**Legitimate hanging indent:**
+```
+SELECT coalesce(foo,
+                bar)  -- bar hangs from foo
+```
+
+**Problematic hanging indent:**
+```
+WITH example AS (
+    SELECT my_id,
+        other_thing,  -- other_thing is NOT hanging from SELECT
+```
+
+The difference is that in the legitimate case, the hanging element (`bar`) is part of the same semantic unit as what it's hanging from (`foo`). In the problematic case, `my_id` is not semantically hanging from `SELECT` - it's the first element in a list that should be consistently indented.
+
+One way to detect this is to check whether the hanging indent position is much larger than the expected regular indent. In the problem case:
+- Regular indent should be: base (4) + one level (4) = 8 spaces
+- Hanging indent is: 11 spaces (too much)
+
+Let me implement a heuristic that prevents hanging indents that are "too much" compared to the expected regular indent:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Wait, I think this approach is getting too complicated and might break legitimate hanging indent cases. Let me try a different approach.
+
+Let me revert this and go back to my original instinct, which was that the hanging indent position calculation itself should be fixed:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me go back to fixing the hanging indent calculation by removing trailing whitespace:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me trace through the logic again with this fix:
+
+**Problem case:** `    SELECT my_id,`
+1. `line_buffer[:-1]`: `[whitespace("    "), keyword("SELECT"), whitespace(" ")]`
+2. After removing trailing whitespace: `[whitespace("    "), keyword("SELECT")]`  
+3. `_indent_size`: `4 + 6 = 10`
+4. Later hanging indent: `" " * 10 = "          "` (10 spaces)
+
+But wait, this is still wrong. I want `my_id` to be indented to 8 spaces, not 10 spaces.
+
+Let me think about this differently. In the legitimate hanging case:
+```
+SELECT coalesce(foo,
+                bar)
+```
+
+The `foo` starts immediately after the opening parenthesis, and `bar` should align with `foo`. So the hanging position should be the position of `foo`.
+
+In the problem case:
+```
+    SELECT my_id,
+```
+
+The `my_id` starts after a space following `SELECT`. But when `my_id` gets moved to a new line, it should NOT align with the original position of `my_id` - it should align with the normal indent level for fields in a SELECT statement.
+
+I think the core issue is that this shouldn't be treated as a hanging indent case at all! The rule should recognize that when the first element of a SELECT statement gets moved to a new line, it should use regular indentation, not hanging indentation.
+
+Let me look at this from a different angle. Maybe the issue is not with the calculation of the hanging indent, but with the decision to use hanging indent in the first place.
+
+Looking back at the test case that works correctly:
+
+```
+# Before
+WITH audience_counts AS (
+        SELECT
+            user_id,
+            list_id,
+            COUNT(email_id) AS audience
+```
+
+```  
+# After
+WITH audience_counts AS (
+    SELECT
+        user_id,
+        list_id,
+        COUNT(email_id) AS audience
+```
+
+In this case, `SELECT` is on its own line, so there's no hanging indent to worry about. The issue only occurs when `SELECT` and the first field are on the same line initially.
+
+So the problem is: when `SELECT my_id,` becomes:
+```
+SELECT
+    my_id,
+```
+
+The `my_id` should be indented as a regular field (8 spaces from the start), not as a hanging element (10+ spaces).
+
+Looking at this, I think the right approach is to modify the hanging indent calculation to be more conservative. Instead of removing trailing whitespace, I should check if the hanging indent position would result in a reasonable indentation compared to the standard indentation rules.
+
+Let me revert the whitespace removal and try a different approach:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+After a lot of analysis, I think the most targeted fix is to modify the hanging indent calculation to be more accurate. The issue is that when we calculate the hanging position for `SELECT my_id,`, we include the space before `my_id`, but when `my_id` moves to a new line, it should align with where new content would naturally start, not including that intervening space.
+
+Let me implement a more targeted fix. The insight is that the hanging position should be the position immediately after the last non-whitespace character (i.e., after "SELECT"), not including any trailing whitespace:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking

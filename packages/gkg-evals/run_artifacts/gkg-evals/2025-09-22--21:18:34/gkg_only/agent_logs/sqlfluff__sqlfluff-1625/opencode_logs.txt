@@ -1,0 +1,146 @@
+ERROR 2025-09-22T18:38:48 +284ms service=default e=ENOENT: no such file or directory, open '/Users/angelo/.local/share/opencode/snapshot' rejection
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I need to understand the issue with L031 rule triggering incorrectly for TSQL. Let me start by exploring the codebase structure and finding the relevant rule.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I can see the current project path. Let me search for the L031 rule to understand the issue.
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["L031"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! I found the L031 rule. Let me read its implementation to understand the bug.
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["Rule_L031"],"file_path":"src/sqlfluff/rules/L031.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now I can see the issue! The problem is in the `_lint_aliases_in_join` method. The rule is checking for all column references that use an alias, even when there's no actual join in the query. Let me examine the logic more carefully.
+
+Looking at the code, the issue is in this section:
+1. The rule collects all `table_expression_segments` from the FROM clause and beyond (including any joins)
+2. It then checks for aliases in those table expressions
+3. When it finds aliases, it reports them as violations, but the error message says "Avoid using aliases in join condition" even when there's no join
+
+The problem is that the rule is designed to avoid aliases in join conditions, but it's triggering even for simple SELECT statements with aliases in the FROM clause without any joins.
+
+Let me look at how table expressions are being collected to understand the root cause better. The issue seems to be that the rule is treating any aliased table as if it's in a join condition.
+
+Let me read the current file to understand the exact implementation:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1625_14e1a23a/src/sqlfluff/rules/L031.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I can see the issue now! The problem is that the rule is collecting all `from_expression_element` segments from the FROM clause and beyond (line 83-92), but it doesn't distinguish between the base table in the FROM clause and tables that are actually in join conditions.
+
+Looking at the rule description and anti-pattern, the rule is supposed to "Avoid table aliases in from clauses and join conditions" but the error message at line 214 says "Avoid using aliases in join condition" - this is misleading when there's no join.
+
+The core issue is that the rule should differentiate between:
+1. Aliases in the base FROM clause (which according to the anti-pattern, should also be flagged)
+2. Aliases in actual JOIN conditions
+
+But the error message incorrectly says "join condition" for both cases.
+
+However, looking at the problem statement more carefully, it seems like the user expects the rule NOT to trigger for simple FROM clause aliases when there's no JOIN. But the rule documentation shows that aliases in FROM clauses should be flagged too.
+
+Let me check if there are any tests to understand the expected behavior:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["L031","test"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me look for test files specifically related to L031:
+[0m
+[94m[1m| [0m[90m knowledge-graph_repo_map  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a","relative_paths":["test/fixtures/rules/std_rule_cases"],"show_definitions":false,"depth":2}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me read the test cases directory to see what L031 test cases exist:
+[0m
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+Let me try looking for L031 test files:
+[0m
+[94m[1m| [0m[90m knowledge-graph_repo_map  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a","relative_paths":["test/fixtures/rules"],"show_definitions":false,"depth":1}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me check if this is a directory by looking at the project files list:
+[0m
+[94m[1m| [0m[90m knowledge-graph_repo_map  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a","relative_paths":["test/fixtures/rules/std_rule_cases"],"show_definitions":false,"depth":1}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me look for L031 test files directly:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["L031.yml","L031.yaml"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me examine the issue more carefully. Based on the current code analysis, I can see the problem:
+
+1. The rule is supposed to flag aliases in both FROM clauses and join conditions
+2. However, the error message always says "Avoid using aliases in join condition" even when there's no join
+3. The issue statement says both queries should pass, but looking at the rule documentation, it clearly states "Avoid table aliases in from clauses and join conditions" - so aliases in FROM clauses should be flagged too
+
+But looking more carefully at the problem statement, the user says "Both of these queries should pass" - implying that the rule should NOT trigger for simple FROM clause aliases when there's no join. This suggests there might be a configuration or expected behavior issue.
+
+Let me re-examine the rule description more carefully. The anti-pattern example shows a JOIN, and the "best practice" shows both non-aliased tables AND a comment about self-join not raising an issue. This suggests the rule might be intended primarily for join conditions, not simple FROM clauses.
+
+Looking at this more carefully, I think the issue is that the current implementation is overly broad - it flags ALL aliases, even in simple FROM clauses without joins, but the error message specifically mentions "join condition" which is misleading.
+
+Let me check if there are any join-related segments in the query to determine if this is actually a join scenario. The fix should be:
+
+1. Either change the error message to be more accurate
+2. Or modify the logic to only flag aliases when there are actual joins
+
+Based on the problem statement and the rule name/description mentioning both FROM clauses and joins, I believe the correct fix is to update the error message to be more accurate. The rule should still flag FROM clause aliases, but the message should reflect that.
+
+However, looking at the problem statement again: "Both of these queries should pass" - this suggests the user expects the second query (with alias in FROM clause) to NOT trigger the rule. 
+
+Let me check if there are any join-related segments to understand the logic better:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/sqlfluff__sqlfluff-1625_14e1a23a/src/sqlfluff/rules/L031.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Wait, I need to reconsider this. Looking at the problem statement again: "Both of these queries should pass" suggests the user believes the rule should NOT trigger for simple FROM clause aliases when there are no joins.
+
+But looking at the rule documentation, it clearly states it should "Avoid table aliases in from clauses and join conditions." The anti-pattern shows a query with both FROM alias and JOIN, and the best practice removes both.
+
+However, the self-join example in the documentation shows that aliases ARE allowed for self-joins. This suggests the rule might be more nuanced than I initially thought.
+
+Let me re-read the problem statement more carefully. The user says both queries should pass, but the current implementation fails the second one with "Avoid using aliases in join condition" when there's no join.
+
+I think the issue is that the current logic doesn't distinguish between different scenarios properly. Looking at the code more carefully:
+
+1. The rule collects ALL `from_expression_element` segments from the FROM clause and beyond
+2. This includes both the base table in FROM and any tables in JOINs
+3. It then processes all of them the same way
+4. But the error message always says "join condition"
+
+I believe the fix should be to only flag aliases when there are actual JOINs present, since the error message specifically mentions "join condition". Let me update the logic to check if there are actually joins:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/sqlfluff__sqlfluff-1625_14e1a23a/src/sqlfluff/rules/L031.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1625_14e1a23a git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now I've implemented the fix. The key changes are:
+
+1. **Check for joins first**: Added code to detect if there are any `join_clause` segments in the query
+2. **Early return**: If no joins are present, the method returns `None` immediately, so no violations are reported
+3. **Keep original error message**: Since the rule now only triggers when there are actual joins, the error message "Avoid using aliases in join condition" is now accurate
+
+This fix addresses the core issue in the problem statement:
+- Query 1 (no alias): Will pass (no violations)
+- Query 2 (with alias but no joins): Will now pass (early return when no joins detected)
+- Queries with actual joins and aliases: Will still be flagged appropriately
+
+The solution respects the original intent of the rule (avoiding aliases in join conditions) while fixing the bug where it incorrectly triggered on simple SELECT statements with FROM clause aliases when no joins are present.
+[0m
+Now I've implemented the fix. The key changes are:
+
+1. **Check for joins first**: Added code to detect if there are any `join_clause` segments in the query
+2. **Early return**: If no joins are present, the method returns `None` immediately, so no violations are reported
+3. **Keep original error message**: Since the rule now only triggers when there are actual joins, the error message "Avoid using aliases in join condition" is now accurate
+
+This fix addresses the core issue in the problem statement:
+- Query 1 (no alias): Will pass (no violations)
+- Query 2 (with alias but no joins): Will now pass (early return when no joins detected)
+- Queries with actual joins and aliases: Will still be flagged appropriately
+
+The solution respects the original intent of the rule (avoiding aliases in join conditions) while fixing the bug where it incorrectly triggered on simple SELECT statements with FROM clause aliases when no joins are present.INFO  2025-09-22T18:40:49 +2ms service=bus type=session.idle publishing

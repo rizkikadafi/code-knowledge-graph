@@ -1,0 +1,50 @@
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1154_0b8f24c2 git=/Users/michaelusachenko/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+I'll start by establishing the project path and then locate the `reindl` function to understand the issue with NaN generation when GHI = 0.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1154_0b8f24c2 git=/Users/michaelusachenko/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Based on the working directory, I'll use the first pvlib project path. Now let me search for the `reindl` function to understand the issue.
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["reindl"],"project_absolute_path":"/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1154_0b8f24c2","page":1}
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1154_0b8f24c2 git=/Users/michaelusachenko/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Perfect! I found the `reindl` function in `pvlib/irradiance.py`. Let me read its implementation to understand the issue with the division by GHI that causes NaNs.
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["reindl"],"file_path":"pvlib/irradiance.py"}]}
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1154_0b8f24c2 git=/Users/michaelusachenko/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Now I can see the issue! On line `term3 = 1 + np.sqrt(HB / ghi) * (tools.sind(0.5 * surface_tilt) ** 3)`, there's division by `ghi`. When `ghi` is 0, this causes division by zero, resulting in NaN or Inf values.
+
+Let me examine the file to see the exact line numbers and implement a fix:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pvlib__pvlib-python-1154_0b8f24c2/pvlib/irradiance.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1154_0b8f24c2 git=/Users/michaelusachenko/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Perfect! I can see the problematic line is line 889: `term3 = 1 + np.sqrt(HB / ghi) * (tools.sind(0.5 * surface_tilt) ** 3)`
+
+The issue is that when `ghi` is 0, the division `HB / ghi` results in NaN or Inf. According to the problem statement, when GHI = 0, the function should return zero sky diffuse.
+
+The logical fix is to handle the case where `ghi` is 0 (or very small) by avoiding the division. When GHI = 0, the ratio `HB / ghi` should be treated as 0 for the purpose of this calculation, since there's no global horizontal irradiance.
+
+Let me implement the fix:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/pvlib__pvlib-python-1154_0b8f24c2/pvlib/irradiance.py
+ cwd=/Users/michaelusachenko/Desktop/Code/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1154_0b8f24c2 git=/Users/michaelusachenko/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+The fix I implemented uses `np.maximum(ghi, 1e-8)` instead of just `ghi` in the division. This ensures that:
+
+1. When `ghi` is 0 or very close to 0, we use a very small positive number (1e-8) instead, avoiding division by zero
+2. When `ghi` is positive and normal, it remains unchanged
+3. The very small number (1e-8) effectively makes `HB / ghi` approach 0 when `ghi` is 0, which is the correct physical behavior since there's no horizontal irradiance to compare against
+
+This approach maintains the mathematical integrity of the equation while preventing NaN/Inf values when GHI = 0. When GHI = 0, the term `np.sqrt(HB / ghi)` will approach 0, making `term3` approach 1, which is the baseline value for the anisotropy correction term.
+[0m
+The fix I implemented uses `np.maximum(ghi, 1e-8)` instead of just `ghi` in the division. This ensures that:
+
+1. When `ghi` is 0 or very close to 0, we use a very small positive number (1e-8) instead, avoiding division by zero
+2. When `ghi` is positive and normal, it remains unchanged
+3. The very small number (1e-8) effectively makes `HB / ghi` approach 0 when `ghi` is 0, which is the correct physical behavior since there's no horizontal irradiance to compare against
+
+This approach maintains the mathematical integrity of the equation while preventing NaN/Inf values when GHI = 0. When GHI = 0, the term `np.sqrt(HB / ghi)` will approach 0, making `term3` approach 1, which is the baseline value for the anisotropy correction term.INFO  2025-09-20T22:17:47 +1ms service=bus type=session.idle publishing

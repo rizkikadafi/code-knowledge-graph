@@ -1,0 +1,53 @@
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I'll start by getting the project information and understanding the codebase structure to address this TypeError issue in astroid's type inference.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+The working directory matches the project path for issue 1866. Now let me examine the specific area mentioned in the error - the brain_builtin_inference.py file where the TypeError is occurring.
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["_infer_str_format_call"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Perfect! I found the function where the error occurs. Let me read its implementation to understand the issue.
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["_infer_str_format_call"],"file_path":"astroid/brain/brain_builtin_inference.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me read the file directly to understand the issue:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now I can see the issue! The problem is on line 956 where `format_template.format(*pos_values, **keyword_values)` is called, but the error indicates that one of the values being passed to format is `None`. Looking at the code, I can see that:
+
+1. `pos_values` is built from `inferred_positional` where each item is the `.value` attribute of a `nodes.Const`
+2. `keyword_values` is built from `inferred_keyword` where each item is the `.value` attribute of a `nodes.Const`
+
+The issue is that even though the code checks that all inferred values are `nodes.Const` instances, it doesn't check if their `.value` attribute is `None`. A `nodes.Const` can have `None` as its value, and when `None` is passed to the string format method, it triggers the TypeError.
+
+Let me check the `except` block to see what exceptions are already being caught:
+
+The current code only catches `IndexError` and `KeyError`, but it needs to also catch `TypeError` for the case when `None` values are passed to the format method.
+
+Let me implement the fix:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Perfect! I've fixed the issue by adding `TypeError` to the exception handling in the `_infer_str_format_call` function. This addresses the root cause of the problem described in the issue:
+
+The error "TypeError: unsupported format string passed to NoneType.__format__" was occurring when the format template contained placeholders that were being filled with `None` values. While the code was correctly checking that all inferred values were `Const` nodes, it wasn't accounting for the fact that `Const` nodes can have `None` as their value.
+
+When Python's `str.format()` method encounters a `None` value in the arguments, it tries to call `None.__format__()`, which raises a `TypeError` because `NoneType` doesn't support formatting.
+
+The fix catches this `TypeError` and returns `Uninferable` (just like it does for `IndexError` and `KeyError`), which prevents the crash and allows the inference to continue gracefully by indicating that the result cannot be determined statically.
+[0m
+Perfect! I've fixed the issue by adding `TypeError` to the exception handling in the `_infer_str_format_call` function. This addresses the root cause of the problem described in the issue:
+
+The error "TypeError: unsupported format string passed to NoneType.__format__" was occurring when the format template contained placeholders that were being filled with `None` values. While the code was correctly checking that all inferred values were `Const` nodes, it wasn't accounting for the fact that `Const` nodes can have `None` as their value.
+
+When Python's `str.format()` method encounters a `None` value in the arguments, it tries to call `None.__format__()`, which raises a `TypeError` because `NoneType` doesn't support formatting.
+
+The fix catches this `TypeError` and returns `Uninferable` (just like it does for `IndexError` and `KeyError`), which prevents the crash and allows the inference to continue gracefully by indicating that the result cannot be determined statically.INFO  2025-09-20T23:05:16 +1ms service=bus type=session.idle publishing
