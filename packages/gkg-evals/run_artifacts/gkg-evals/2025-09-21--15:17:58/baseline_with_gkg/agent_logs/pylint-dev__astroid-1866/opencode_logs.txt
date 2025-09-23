@@ -1,0 +1,115 @@
+ERROR 2025-09-21T13:43:17 +33ms service=default e=ENOENT: no such file or directory, open '/Users/angelo/.local/share/opencode/snapshot' rejection
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I'll analyze this problem systematically. The error occurs in `brain_builtin_inference.py` when handling string formatting, where a `NoneType` is being passed to `__format__`. Let me start by exploring the codebase structure.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Based on the working directory, I'm working with the astroid project:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["_infer_str_format_call","brain_builtin_inference","format_template","format"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Perfect! I found the exact function mentioned in the error traceback: `_infer_str_format_call`. Let me examine its implementation:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["_infer_str_format_call"],"file_path":"astroid/brain/brain_builtin_inference.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now I can see the issue! The error occurs on line 956 in the traceback:
+
+```python
+formatted_string = format_template.format(*pos_values, **keyword_values)
+```
+
+The problem is that when `helpers.safe_infer()` returns `None` for one of the positional or keyword arguments, the code still proceeds to create `pos_values` and `keyword_values` lists/dicts that contain `None` values. Then when these `None` values are passed to the `format()` method, Python tries to call `NoneType.__format__()`, which causes the `TypeError`.
+
+Let me examine the current file to understand the exact code structure:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I can see that the code in the repository is slightly different from what was shown in the knowledge graph result. The current version has a narrower exception handling on lines 957-958, while the version in the error traceback has broader exception handling covering `(AttributeError, IndexError, KeyError, TypeError, ValueError)`.
+
+The problem is clear: when `helpers.safe_infer()` returns `None` (which it can do), the condition checks on lines 943 and 951 should catch this and return `Uninferable`, but there might be a case where `None` slips through.
+
+Let me check what `helpers.safe_infer()` returns exactly:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["safe_infer"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["safe_infer"],"file_path":"astroid/helpers.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Perfect! Now I understand the issue completely. The `safe_infer()` function can return `None` in various cases. The problem is in the `_infer_str_format_call` function:
+
+1. `safe_infer()` returns `None` for some arguments
+2. The check `isinstance(i, nodes.Const)` returns `False` when `i` is `None`
+3. BUT, if all arguments are inferred but some return `None`, the `all()` check passes the first time, then `None` values get into the `pos_values` or `keyword_values` 
+4. When calling `format_template.format(*pos_values, **keyword_values)`, Python tries to format `None` values, calling `NoneType.__format__()`
+
+Wait, let me re-examine the logic. Let me trace through this more carefully:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Actually, the logic looks correct. If `safe_infer()` returns `None`, then `isinstance(None, nodes.Const)` returns `False`, and `all(isinstance(i, nodes.Const) for i in inferred_positional)` would return `False`, causing the function to return `util.Uninferable` early.
+
+But the error is happening anyway, which means that somehow `None` values are getting through to the `pos_values` or `keyword_values` collections and then being passed to the `format()` method.
+
+Let me check if there might be another issue. Let me look at the error handling:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+There's the issue! The exception handling on lines 957-958 only catches `(IndexError, KeyError)` but the error we're seeing is a `TypeError: unsupported format string passed to NoneType.__format__`. The `TypeError` is not being caught!
+
+Looking back at the original traceback from the problem statement, this confirms the issue. The error is:
+```
+TypeError: unsupported format string passed to NoneType.__format__
+```
+
+This suggests that somehow `None` values are making it through to the format string, but let me think about this more. The logic should prevent `None` from getting there...
+
+Wait, let me check if the issue might be that `safe_infer()` is returning something that is `isinstance(x, nodes.Const)` but still has a `None` value attribute.
+
+Let me check what a `nodes.Const` looks like and what its `value` attribute can be:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["Const"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now I understand! The issue is clear: `nodes.Const` can represent any constant value, including `None`. From the class docstring: "Class representing any constant including num, str, bool, None, bytes."
+
+So a `nodes.Const` object representing the Python value `None` would have `isinstance(const_node, nodes.Const)` return `True`, but `const_node.value` would be `None`.
+
+The bug is that the function checks if the inferred values are `nodes.Const` instances (which includes constants that are `None`), but then extracts their `.value` attributes without checking if those values are themselves `None`.
+
+Here's what happens:
+1. Some argument infers to a `nodes.Const` representing Python `None`
+2. `isinstance(const_node, nodes.Const)` returns `True` 
+3. `const_node.value` is `None`
+4. `None` gets added to `pos_values` or `keyword_values`
+5. When `format_template.format(*pos_values, **keyword_values)` is called, Python tries to format the `None` value
+6. This calls `None.__format__()` which raises the `TypeError`
+
+The fix is to add a check that the `.value` attributes are not `None` before proceeding with formatting. The current exception handling doesn't catch `TypeError`, but it should.
+
+Let me implement the fix:
+[0m
+[93m[1m| [0m[90m Todo     [0m1 todos
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[92m[1m| [0m[90m Edit     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[93m[1m| [0m[90m Todo     [0m0 todos
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+The fix is now implemented. The issue was that the exception handling in the `_infer_str_format_call` function was only catching `(IndexError, KeyError)` but not `TypeError`. When `None` values were passed to the format string (which can happen when `nodes.Const` objects have `None` as their `.value`), Python tries to call `NoneType.__format__()`, resulting in the `TypeError: unsupported format string passed to NoneType.__format__`.
+
+By adding `TypeError` to the exception handling, the function will now properly catch this error and return `util.Uninferable` instead of letting the exception bubble up and crash pylint.
+
+The fix is minimal and targeted, addressing exactly the issue described in the problem statement without changing the overall logic or behavior of the function. When the `TypeError` occurs, it will be treated the same way as other formatting errors and the inference will return `Uninferable`, allowing pylint to continue processing.
+[0m
+The fix is now implemented. The issue was that the exception handling in the `_infer_str_format_call` function was only catching `(IndexError, KeyError)` but not `TypeError`. When `None` values were passed to the format string (which can happen when `nodes.Const` objects have `None` as their `.value`), Python tries to call `NoneType.__format__()`, resulting in the `TypeError: unsupported format string passed to NoneType.__format__`.
+
+By adding `TypeError` to the exception handling, the function will now properly catch this error and return `util.Uninferable` instead of letting the exception bubble up and crash pylint.
+
+The fix is minimal and targeted, addressing exactly the issue described in the problem statement without changing the overall logic or behavior of the function. When the `TypeError` occurs, it will be treated the same way as other formatting errors and the inference will return `Uninferable`, allowing pylint to continue processing.INFO  2025-09-21T13:44:37 +2ms service=bus type=session.idle publishing

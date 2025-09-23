@@ -1,0 +1,61 @@
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I'll address this problem step by step. First, let me get the project path and understand the codebase structure.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I can see the astroid project path. Based on the error traceback, the issue is in `/astroid/brain/brain_builtin_inference.py` in the `_infer_str_format_call` function at line 956. Let me examine this code.
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["_infer_str_format_call"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me read the implementation of this function to understand the issue:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["_infer_str_format_call"],"file_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now I can see the issue. The error occurs on line 956 (which should be the `format_template.format(*pos_values, **keyword_values)` call) because `format_template` is `None`. This happens when `value.value` is `None`, likely when `helpers.safe_infer(node.func.expr)` returns a node with a `None` value.
+
+The issue is that the code doesn't check if `format_template` is `None` before trying to use it in the `.format()` call. When `format_template` is `None`, calling `.format()` on it results in the `TypeError: unsupported format string passed to NoneType.__format__`.
+
+Let me check the current implementation by reading the file:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+The issue is clear. The problem is that `format_template` can be `None` when `value.value` is `None`, but the code doesn't handle this case. We need to add a check to ensure `format_template` is not `None` before calling `.format()` on it.
+
+Looking at the code:
+1. Line 937: `format_template = value.value` - This can be `None` 
+2. Line 956: `formatted_string = format_template.format(...)` - This fails when `format_template` is `None`
+
+The fix is to add a check for `format_template` being `None` and return `Uninferable` in that case, similar to the other checks in the function.
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now let me verify the change by reading the modified section:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Perfect! The fix has been applied successfully. The solution adds a simple check that returns `Uninferable` when `format_template` is `None`, preventing the `TypeError` that occurs when trying to call `.format()` on a `None` value.
+
+**Summary of the fix:**
+
+The issue was that `_infer_str_format_call` function in `astroid/brain/brain_builtin_inference.py` didn't handle the case where `format_template` could be `None`. When `helpers.safe_infer()` returns a node with a `None` value, the subsequent call to `format_template.format()` fails with `TypeError: unsupported format string passed to NoneType.__format__`.
+
+The fix adds a null check after line 937 where `format_template = value.value` is assigned. If `format_template` is `None`, the function now returns `iter([util.Uninferable])` instead of attempting to call `.format()` on `None`, which matches the pattern used elsewhere in the function for handling cases where inference cannot proceed.
+
+This resolves the TypeError and allows astroid to gracefully handle cases where the format template cannot be inferred, returning `Uninferable` instead of crashing.
+[0m
+Perfect! The fix has been applied successfully. The solution adds a simple check that returns `Uninferable` when `format_template` is `None`, preventing the `TypeError` that occurs when trying to call `.format()` on a `None` value.
+
+**Summary of the fix:**
+
+The issue was that `_infer_str_format_call` function in `astroid/brain/brain_builtin_inference.py` didn't handle the case where `format_template` could be `None`. When `helpers.safe_infer()` returns a node with a `None` value, the subsequent call to `format_template.format()` fails with `TypeError: unsupported format string passed to NoneType.__format__`.
+
+The fix adds a null check after line 937 where `format_template = value.value` is assigned. If `format_template` is `None`, the function now returns `iter([util.Uninferable])` instead of attempting to call `.format()` on `None`, which matches the pattern used elsewhere in the function for handling cases where inference cannot proceed.
+
+This resolves the TypeError and allows astroid to gracefully handle cases where the format template cannot be inferred, returning `Uninferable` instead of crashing.INFO  2025-09-21T14:01:08 +1ms service=bus type=session.idle publishing

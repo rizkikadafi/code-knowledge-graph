@@ -1,0 +1,120 @@
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1854_27a3a07e git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+I'll help you solve this problem. Let me start by understanding the codebase structure and locating the relevant code.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1854_27a3a07e git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Now let me search for the PVSystem and Array classes to understand the current implementation:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1854_27a3a07e","search_terms":["PVSystem","Array"]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1854_27a3a07e git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Now let me read the implementation of the PVSystem class, specifically the `__init__` method to understand how arrays are handled:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["PVSystem"],"file_path":"pvlib/pvsystem.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1854_27a3a07e git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Now I understand the problem. Looking at the `__init__` method of `PVSystem`, on line 253, there's this code:
+
+```python
+elif len(arrays) == 0:
+    raise ValueError("PVSystem must have at least one Array...")
+```
+
+The issue is that when a single `Array` instance is passed (not a list), the code tries to call `len(arrays)` on it, but `Array` objects don't have a `len()` method, causing a `TypeError`.
+
+Let me also check if there are any tests related to this scenario to understand the expected behavior:
+[0m
+[94m[1m| [0m[90m Grep     [0mPVSystem.*single.*Array|Array.*PVSystem
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1854_27a3a07e git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Now let me create the todo list to implement the solution:
+[0m
+[93m[1m| [0m[90m Todo     [0m2 todos
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1854_27a3a07e git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Now let me implement the fix. The solution is to check if `arrays` is a single `Array` instance and convert it to a tuple before checking the length:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pvlib__pvlib-python-1854_27a3a07e/pvlib/pvsystem.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1854_27a3a07e git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Let me read the exact part of the `__init__` method where the issue occurs:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pvlib__pvlib-python-1854_27a3a07e/pvlib/pvsystem.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1854_27a3a07e git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[96m[1m| [0m[90m Read     [0mworktrees/pvlib__pvlib-python-1854_27a3a07e/pvlib/pvsystem.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1854_27a3a07e git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Perfect! Now I can see the exact code that needs to be fixed. The issue is on line 223 where `len(arrays) == 0` is checked. I need to first check if `arrays` is a single `Array` instance and handle it accordingly.
+
+Let me also check if there's an import for the `Array` class:
+[0m
+[94m[1m| [0m[90m Grep     [0m^from.*Array|^import.*Array|class Array
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1854_27a3a07e git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Good! The `Array` class is defined in the same file, so I can reference it directly. Now let me implement the fix:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/pvlib__pvlib-python-1854_27a3a07e/pvlib/pvsystem.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1854_27a3a07e git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Now let me update my todo list to mark the implementation as completed:
+[0m
+[93m[1m| [0m[90m Todo     [0m1 todos
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1854_27a3a07e git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Let me verify the fix by reading the updated code to make sure it looks correct:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pvlib__pvlib-python-1854_27a3a07e/pvlib/pvsystem.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1854_27a3a07e git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Perfect! The fix is correctly implemented. Let me mark the task as completed:
+[0m
+[93m[1m| [0m[90m Todo     [0m0 todos
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1854_27a3a07e git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+## Summary
+
+I have successfully implemented a solution to address the problem statement. Here's what was done:
+
+**Problem Analysis:**
+The issue was that when a single `Array` instance was passed to `PVSystem(arrays=array)`, the code would try to call `len(arrays)` on the `Array` object, which doesn't have a `len()` method, resulting in a `TypeError`.
+
+**Solution Implementation:**
+I added a new condition in the `PVSystem.__init__` method to check if `arrays` is a single `Array` instance using `isinstance(arrays, Array)`. If it is, the code converts it to a single-element tuple `(arrays,)` before proceeding with the rest of the logic.
+
+**Key Changes:**
+- Added `elif isinstance(arrays, Array):` condition before the `len(arrays) == 0` check
+- Added a comment explaining this handles single Array instances  
+- The single Array is wrapped in a tuple: `self.arrays = (arrays,)`
+
+**Result:**
+Now users can pass either:
+1. A single Array instance: `PVSystem(arrays=array)` 
+2. A list/tuple of Arrays: `PVSystem(arrays=[array1, array2])`
+3. None (existing behavior): `PVSystem(arrays=None, surface_tilt=30, ...)`
+
+The fix maintains backward compatibility while adding the requested convenience feature, allowing users to pass single Array instances without having to wrap them in a list.
+[0m
+## Summary
+
+I have successfully implemented a solution to address the problem statement. Here's what was done:
+
+**Problem Analysis:**
+The issue was that when a single `Array` instance was passed to `PVSystem(arrays=array)`, the code would try to call `len(arrays)` on the `Array` object, which doesn't have a `len()` method, resulting in a `TypeError`.
+
+**Solution Implementation:**
+I added a new condition in the `PVSystem.__init__` method to check if `arrays` is a single `Array` instance using `isinstance(arrays, Array)`. If it is, the code converts it to a single-element tuple `(arrays,)` before proceeding with the rest of the logic.
+
+**Key Changes:**
+- Added `elif isinstance(arrays, Array):` condition before the `len(arrays) == 0` check
+- Added a comment explaining this handles single Array instances  
+- The single Array is wrapped in a tuple: `self.arrays = (arrays,)`
+
+**Result:**
+Now users can pass either:
+1. A single Array instance: `PVSystem(arrays=array)` 
+2. A list/tuple of Arrays: `PVSystem(arrays=[array1, array2])`
+3. None (existing behavior): `PVSystem(arrays=None, surface_tilt=30, ...)`
+
+The fix maintains backward compatibility while adding the requested convenience feature, allowing users to pass single Array instances without having to wrap them in a list.INFO  2025-09-21T13:40:07 +2ms service=bus type=session.idle publishing

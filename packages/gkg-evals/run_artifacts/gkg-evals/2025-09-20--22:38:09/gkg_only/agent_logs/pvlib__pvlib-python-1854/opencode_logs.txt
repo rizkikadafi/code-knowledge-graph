@@ -1,0 +1,81 @@
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1854_27a3a07e git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+I'll start by getting the project path and then analyzing the PVSystem class to understand the issue with single Array handling.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1854_27a3a07e git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Based on my working directory, I need to use the pvlib project path. Let me search for PVSystem to understand its structure.
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["PVSystem","Array"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1854_27a3a07e"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1854_27a3a07e git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Now I need to examine the PVSystem class initialization to understand how the `arrays` parameter is handled. Let me read the PVSystem definition:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["PVSystem"],"file_path":"pvlib/pvsystem.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1854_27a3a07e git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Perfect! Now I can see the issue. In the `__init__` method of the `PVSystem` class, there's a problem with how it handles single Array instances. Looking at line 253 in the problematic code:
+
+```python
+elif len(arrays) == 0:
+```
+
+The issue is that when someone passes a single `Array` instance (not a list/tuple), the code tries to call `len()` on the Array object, which doesn't have a `__len__` method, causing the TypeError.
+
+The fix is to check if `arrays` is an instance of `Array` first, and if so, wrap it in a tuple. Let me read the current file to see the exact structure:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pvlib__pvlib-python-1854_27a3a07e/pvlib/pvsystem.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1854_27a3a07e git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+I need to see the constructor part specifically:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pvlib__pvlib-python-1854_27a3a07e/pvlib/pvsystem.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1854_27a3a07e git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Perfect! Now I can see the problem clearly. Line 223 calls `len(arrays)` without checking if `arrays` is an iterable with a `len()` method. When someone passes a single `Array` instance, this fails because `Array` objects don't have a `__len__` method.
+
+I need to check what type `Array` is to handle it correctly. Let me look at the Array class import:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pvlib__pvlib-python-1854_27a3a07e/pvlib/pvsystem.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1854_27a3a07e git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Let me find where Array is defined in the same file:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pvlib__pvlib-python-1854_27a3a07e/pvlib/pvsystem.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1854_27a3a07e git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Great! Now I understand the structure. The `Array` class is defined in the same file after the `PVSystem` class. The fix is to modify the constructor to handle the case where a single `Array` instance is passed instead of a list/tuple.
+
+Here's my solution:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/pvlib__pvlib-python-1854_27a3a07e/pvlib/pvsystem.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1854_27a3a07e git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Perfect! I've fixed the issue by adding a check for when `arrays` is a single `Array` instance. The fix:
+
+1. **Added an `isinstance(arrays, Array)` check** - This handles the case when someone passes a single `Array` object directly
+2. **Wraps the single Array in a tuple** - This ensures consistency with the expected data structure
+3. **Placed it before the `len(arrays)` check** - This prevents the TypeError from occurring
+
+The solution addresses the exact problem described in the issue: when a user tries to create a PVSystem with `arrays=array` (where `array` is an Array instance), instead of getting a TypeError, the code will now properly wrap the single Array in a tuple.
+
+This change allows both usage patterns:
+- `pv = pvlib.pvsystem.PVSystem(arrays=array)` (single Array instance)
+- `pv = pvlib.pvsystem.PVSystem(arrays=[array])` (list containing Array instance)
+
+The fix is minimal and targeted, maintaining backward compatibility while adding the requested convenience functionality.
+[0m
+Perfect! I've fixed the issue by adding a check for when `arrays` is a single `Array` instance. The fix:
+
+1. **Added an `isinstance(arrays, Array)` check** - This handles the case when someone passes a single `Array` object directly
+2. **Wraps the single Array in a tuple** - This ensures consistency with the expected data structure
+3. **Placed it before the `len(arrays)` check** - This prevents the TypeError from occurring
+
+The solution addresses the exact problem described in the issue: when a user tries to create a PVSystem with `arrays=array` (where `array` is an Array instance), instead of getting a TypeError, the code will now properly wrap the single Array in a tuple.
+
+This change allows both usage patterns:
+- `pv = pvlib.pvsystem.PVSystem(arrays=array)` (single Array instance)
+- `pv = pvlib.pvsystem.PVSystem(arrays=[array])` (list containing Array instance)
+
+The fix is minimal and targeted, maintaining backward compatibility while adding the requested convenience functionality.INFO  2025-09-21T02:23:26 +2ms service=bus type=session.idle publishing

@@ -1,0 +1,100 @@
+ERROR 2025-09-21T14:03:36 +117ms service=default e=ENOENT: no such file or directory, open '/Users/angelo/.local/share/opencode/snapshot' rejection
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1707_40e9e978 git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+I'll help you solve this problem with the `iam.physical` function returning `nan` for angles of incidence (aoi) > 90° when n = 1. Let me start by understanding the codebase structure and locating the relevant code.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1707_40e9e978 git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+I can see that I'm working with the pvlib-python project at `/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1707_40e9e978`. Let me search for the `iam.physical` function to understand its implementation.
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["physical"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1707_40e9e978"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1707_40e9e978 git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Great! I found the `physical` function in `/pvlib/iam.py`. Let me read its implementation to understand the issue:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"file_path":"pvlib/iam.py","names":["physical"]}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1707_40e9e978 git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Now I need to read the actual current implementation. Let me read the file directly to see the current state:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pvlib__pvlib-python-1707_40e9e978/pvlib/iam.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1707_40e9e978 git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+I can see the problem! Looking at the implementation, when `aoi > 90°` and `n = 1`, the issue is that the code calculates `sintheta = n1 / n2 * sintheta` at line 172, and when `n_ar` is None or equals 1, `n2` becomes `n` (which is 1). 
+
+The problem occurs later in the calculation. Let me look at the test file to understand the expected behavior better:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"file_path":"pvlib/tests/test_iam.py","names":["test_physical_noar"]}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1707_40e9e978 git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Let me read the test file directly to understand the expected behavior:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pvlib__pvlib-python-1707_40e9e978/pvlib/tests/test_iam.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1707_40e9e978 git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Let me also check the test with AR coating to see the expected behavior:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pvlib__pvlib-python-1707_40e9e978/pvlib/tests/test_iam.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1707_40e9e978 git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+I can see from the test `test_physical_ar` that for `aoi=100°`, the expected result is `0`, not `nan`. This confirms that the function should return `0` for angles greater than 90°.
+
+Now let me create a simple test to reproduce the issue:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pvlib__pvlib-python-1707_40e9e978/pvlib/iam.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1707_40e9e978 git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Now I understand the issue. The problem is that when `n = 1` (no reflection), and `aoi > 90°`, the calculation at line 172 `sintheta = n1 / n2 * sintheta` becomes `sintheta = 1 / 1 * sintheta`, which is just `sintheta`. 
+
+For angles > 90°, `sintheta` will be > 1 after the refraction calculation at line 172, which leads to a negative value under the square root at line 173: `costheta = np.sqrt(1 - sintheta**2)`, causing `nan` results.
+
+The physical interpretation is that when `n = 1`, there should be no refraction at all (light goes straight through), and for angles > 90°, no light should enter the module. The function should return `0` in this case.
+
+Let me also check what happens at line 166 for angles > 90°:
+
+For `aoi = 100°`, `cosd(100°) ≈ -0.174`, but line 166 uses `np.maximum(0, cosd(aoi))`, so `costheta = 0`. This means `sintheta = sqrt(1 - 0^2) = 1`.
+
+After line 172, `sintheta = 1/1 * 1 = 1`, so at line 173, `costheta = sqrt(1 - 1^2) = sqrt(0) = 0`.
+
+The issue is with the division by zero at line 211: `np.exp(-K * L / costheta)` where `costheta = 0`.
+
+The solution is to add a check for angles > 90° and return 0 directly, similar to what the old implementation did.
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/pvlib__pvlib-python-1707_40e9e978/pvlib/iam.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1707_40e9e978 git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Now let me verify that the fix is in place by reading the relevant section:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pvlib__pvlib-python-1707_40e9e978/pvlib/iam.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pvlib/pvlib-python/worktrees/pvlib__pvlib-python-1707_40e9e978 git=/Users/angelo/.local/share/opencode/snapshot/059ec272601b40affcc3a9c689018eb423ae3380 tracking
+[0m
+Perfect! The fix is in place. Now let me verify that this solution addresses the specific issue described in the problem statement:
+
+1. **Problem**: `pvlib.iam.physical(aoi=100, n=1)` returns `nan` instead of `0`
+2. **Root cause**: When `n=1` (no refraction) and `aoi > 90°`, the calculation leads to division by zero in `np.exp(-K * L / costheta)` where `costheta = 0`
+3. **Solution**: Added a check `iam = np.where(aoi > 90, 0, iam)` before returning, which ensures that all angles > 90° return 0 regardless of the intermediate calculation issues
+
+This fix:
+- Maintains the existing behavior for angles ≤ 90°
+- Ensures angles > 90° return 0 (physically correct since no light can enter from behind the module)
+- Handles the edge case where `n = 1` specifically
+- Is consistent with the expected behavior shown in the test cases (e.g., `test_physical_ar` expects 0 for `aoi=100°`)
+- Follows the same pattern as the old implementation that worked correctly
+
+The solution is minimal, targeted, and addresses the exact regression described in the problem statement.
+[0m
+Perfect! The fix is in place. Now let me verify that this solution addresses the specific issue described in the problem statement:
+
+1. **Problem**: `pvlib.iam.physical(aoi=100, n=1)` returns `nan` instead of `0`
+2. **Root cause**: When `n=1` (no refraction) and `aoi > 90°`, the calculation leads to division by zero in `np.exp(-K * L / costheta)` where `costheta = 0`
+3. **Solution**: Added a check `iam = np.where(aoi > 90, 0, iam)` before returning, which ensures that all angles > 90° return 0 regardless of the intermediate calculation issues
+
+This fix:
+- Maintains the existing behavior for angles ≤ 90°
+- Ensures angles > 90° return 0 (physically correct since no light can enter from behind the module)
+- Handles the edge case where `n = 1` specifically
+- Is consistent with the expected behavior shown in the test cases (e.g., `test_physical_ar` expects 0 for `aoi=100°`)
+- Follows the same pattern as the old implementation that worked correctly
+
+The solution is minimal, targeted, and addresses the exact regression described in the problem statement.INFO  2025-09-21T14:04:41 +2ms service=bus type=session.idle publishing

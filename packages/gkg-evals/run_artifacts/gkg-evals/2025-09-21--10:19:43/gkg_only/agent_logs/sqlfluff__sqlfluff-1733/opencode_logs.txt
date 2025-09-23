@@ -1,0 +1,300 @@
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I'll help you address this indentation issue with WITH statements in SQLFluff. Let me start by exploring the codebase structure to understand how SQLFluff handles indentation and fixing.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me explore the SQLFluff project structure to understand how indentation and fixing is handled:
+[0m
+[94m[1m| [0m[90m knowledge-graph_repo_map  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16","relative_paths":["src/sqlfluff"],"depth":1,"show_directories":true,"show_definitions":false,"page_size":50}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me look at the rules and core directories, as they likely contain the indentation logic:
+[0m
+[94m[1m| [0m[90m knowledge-graph_repo_map  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16","relative_paths":["src/sqlfluff/core","src/sqlfluff/rules"],"depth":2,"show_directories":true,"show_definitions":true,"page_size":100}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me search for indentation-related code and rules that might handle this issue:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["indentation","indent","L003","fix","format","newline"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! I can see that Rule_L003 is the indentation rule. Let me read the implementation of this rule to understand how it handles indentation:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["Rule_L003","_coerce_indent_to","_indent_size","_make_indent"],"file_path":"src/sqlfluff/rules/L003.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me look at the implementation to understand how it handles indentation. Let me also check for rules related to SELECT statements and see if there are other relevant rules:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["SELECT","WithCompoundStatementSegment","with","comma"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I found `WithCompoundStatementSegment` which looks relevant. Let me examine it and check how the SELECT clause is handled within WITH statements:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["WithCompoundStatementSegment"],"file_path":"src/sqlfluff/dialects/dialect_ansi.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me look at the `CTEDefinitionSegment` and `SelectClauseSegment` to understand the structure better:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["CTEDefinitionSegment"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["CTEDefinitionSegment","SelectClauseSegment"],"file_path":"src/sqlfluff/dialects/dialect_ansi.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me find the `SelectClauseSegmentGrammar` to understand how SELECT elements are parsed:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["SelectClauseSegmentGrammar"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me look more specifically at the dialects file to find this grammar:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/dialects/dialect_ansi.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me search for the grammar definition earlier in the file:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/dialects/dialect_ansi.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me search for the grammar definitions more systematically:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/dialects/dialect_ansi.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me search for the grammar definitions that are added to the dialect:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/dialects/dialect_ansi.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me look for the SelectClauseSegmentGrammar:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/dialects/dialect_ansi.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me continue searching for the SelectClauseSegmentGrammar:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/dialects/dialect_ansi.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me search for where SelectClauseSegmentGrammar is defined:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/dialects/dialect_ansi.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! Now I can see the issue. The `SelectClauseSegmentGrammar` is defined at lines 415-426, and it has an `Indent` segment at line 418, followed by `Delimited(Ref("SelectClauseElementSegment"), allow_trailing=True)` at lines 419-422.
+
+Now let me check what rules are applied to the handling of the first element after SELECT. Let me look at some test files to understand the issue better:
+[0m
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+Let me look at what's in that directory:
+[0m
+[94m[1m| [0m[90m knowledge-graph_repo_map  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16","relative_paths":["test/fixtures/rules/std_rule_cases"],"depth":1,"show_definitions":false}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me look at some test files to understand the issue better:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/test/fixtures/rules/std_rule_cases/L003.yml
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me search for tests related to WITH statements and check for similar issues:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/test/fixtures/rules/std_rule_cases/L003.yml
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me look for WITH statement test cases in the L003 file:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/test/fixtures/rules/std_rule_cases/L003.yml
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me create a simple test case to reproduce the issue and understand how it's being handled. Let me examine the implementation more deeply.
+
+Based on my analysis of the code, I can see that the issue is in the `_coerce_indent_to` method in Rule_L003. The problem appears to be in how the indentation is calculated when the first field is moved to a new line.
+
+Looking at the `SelectClauseSegmentGrammar` at lines 415-426 in `dialect_ansi.py`, I can see there is an `Indent` segment that gets added when parsing SELECT clauses. The issue seems to be that when the rule processes indentation for WITH statements, it's not properly accounting for the interaction between the WITH clause indentation context and the SELECT clause indentation.
+
+Let me analyze the problem more specifically by looking at what happens during the indentation process:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me look at the specific logic for creating fixes to understand where the extra space is being added:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me look for the section that handles the specific case where there's a deeper indent:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I think I need to understand the issue better. The problem is in the logic that determines what the correct indentation should be. Looking at the default_indent calculation around line 590-596, the issue appears to be in how the desired indentation is calculated.
+
+Let me examine the case where the line has the same indent balance and search for the relevant fix logic:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now I need to understand the problem better by examining what happens when we fix the first line with the SELECT statement. The issue seems to be in the calculation of the default_indent. Let me look at the key calculation again:
+
+Looking at lines 590-596, the `default_indent` is calculated by joining the indent_buffer from the comparison line plus creating additional indentation. But the issue seems to be in how this interacts with WITH statements.
+
+Let me look at a specific case. When we have this original code:
+```sql
+WITH example AS (
+    SELECT my_id,
+        other_thing,
+        one_more
+    FROM
+        my_table
+)
+```
+
+And the fixer tries to move `my_id` to a new line, it's supposed to create:
+```sql
+WITH example AS (
+    SELECT
+        my_id,
+        other_thing,
+        one_more
+    FROM
+        my_table
+)
+```
+
+But it's creating:
+```sql
+WITH example AS (
+    SELECT
+         my_id,
+        other_thing,
+        one_more
+    FROM
+        my_table
+)
+```
+
+The issue seems to be in the calculation of the desired indent when there's a deeper indent balance. Looking at the logic starting at line 588-596, this seems to be the problem area.
+
+Let me check the exact problem by looking at how the indent is added during fixes. The issue appears to be that when calculating the `default_indent`, it takes the current line's indent buffer and adds additional indentation, but it's not accounting correctly for the SELECT keyword positioning.
+
+Looking at the problem, I suspect the issue is in lines 590-596. The calculation is:
+
+```python
+default_indent = "".join(elem.raw for elem in res[k]["indent_buffer"]) + self._make_indent(...)
+```
+
+This takes the comparison line's indent and adds more. But I think the issue is that when we have a `WITH` statement context, the comparison line might have a different indentation context than expected.
+
+Let me check how the hanging indent logic works, as that might be the actual cause:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I think I've found the core issue. Let me inspect the `_coerce_indent_to` method again to see exactly how it handles the case when there's already some indentation that needs to be edited:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now I see the issue! The problem is in the logic that calculates the `desired_indent` when we have a deeper indentation level. Looking at the logic around lines 588-608, specifically this part:
+
+```python
+# The default indent is the one just reconstructs it from the indent size.
+default_indent = "".join(elem.raw for elem in res[k]["indent_buffer"]) + self._make_indent(
+    indent_unit=self.indent_unit,
+    tab_space_size=self.tab_space_size,
+    num=indent_diff,
+)
+```
+
+The problem is that this is reconstructing the indent by taking the previous line's indent buffer and adding more indentation. However, when we have a SELECT statement inside a WITH clause, and we're moving the first field down to a new line, the `res[k]["indent_buffer"]` might contain the indentation that includes some positioning relative to the SELECT keyword, not just the base indentation.
+
+But wait, let me verify this by looking more carefully at the `hanging_indent` logic, because that might be the key to fixing this issue.
+
+Looking at line 603-605:
+```python
+elif res[k]["hanging_indent"]:
+    self.logger.debug("        Use hanging indent.")
+    desired_indent = " " * res[k]["hanging_indent"]
+```
+
+This suggests that when there's a hanging indent available, it should use that instead of the default indent logic. The issue might be that the hanging indent is not being calculated correctly in this specific case.
+
+Let me examine the `_process_raw_stack` method to see how `hanging_indent` is calculated:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I see the calculation for `hanger_pos` at lines 230-233:
+```python
+elif elem.is_code:
+    if hanger_pos is None:
+        hanger_pos = cls._indent_size(
+            line_buffer[:-1], tab_space_size=tab_space_size
+        )
+```
+
+So the hanging indent is calculated as the indent size up to (but not including) the current code element. This should give us the position where hanging elements should be aligned.
+
+Now I think I understand the issue. The problem is likely in the logic at lines 588-608. When we have a WITH statement like:
+
+```sql
+WITH example AS (
+    SELECT my_id,
+        other_thing,
+```
+
+The line with `SELECT my_id,` has some indentation, and when the rule processes the next line with `other_thing,`, it tries to match them up. But when we fix the first line to move `my_id` to a new line, the calculation of the correct indentation is off by one space.
+
+Looking more closely, I believe the issue is in the calculation of `default_indent`. The calculation is reconstructing the indent by combining the previous line's buffer with additional indentation. However, the hanging indent calculation should be used instead of the default when available.
+
+Let me create a targeted fix. The issue appears to be that when the hanging indent logic is used, it's not being properly applied in all cases. Looking at the logic at lines 603-605, the hanging indent should be used when available, but there might be a case where it's not being calculated correctly.
+
+Actually, let me look at this differently. Let me examine whether the issue is in the original comparison line selection. Looking at the loop at line 512:
+
+```python
+for k in sorted(res.keys(), reverse=True):
+```
+
+This looks at lines in reverse order (most recent first). The issue might be that it's comparing to the wrong line when making the indentation decision.
+
+Looking more carefully at the problem statement and thinking through the logic, I suspect the actual issue is in the calculation of the `default_indent` at lines 590-596. The problem is that it's taking the comparison line's indent buffer and adding more indent, but it's not taking into account that the comparison line might have been indented in a context (like after a SELECT keyword) that should be reset for the new line structure.
+
+Let me examine this more carefully. In the original broken case:
+
+```sql
+WITH example AS (
+    SELECT my_id,
+        other_thing,
+```
+
+When processing `my_id` after it gets moved to a new line, the previous line is `SELECT` (with 4 spaces). The indent calculation might be taking that 4-space indent and adding one more level (another 4 spaces), giving 8 spaces, but then there's some off-by-one error giving 5 spaces instead of 4.
+
+I think the actual problem is more subtle. Let me check if there's an issue with how the whitespace is being handled when a line gets moved.
+
+Based on my analysis, I believe the issue is in the `default_indent` calculation around lines 590-596. The problem is that when we have a SELECT statement inside a WITH clause, the indentation calculation is including some extra space that shouldn't be there.
+
+Let me implement a fix:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/sqlfluff__sqlfluff-1733_a1579a16/src/sqlfluff/rules/L003.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1733_a1579a16 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+This fix changes how the `default_indent` is calculated. Instead of reconstructing it from the raw buffer (which can include inconsistent spacing), it calculates the correct indentation by:
+
+1. Taking the base indent size from the comparison line
+2. Adding the appropriate number of indent levels based on the indent difference
+3. Using the standard `_make_indent` method to create consistent indentation
+
+This should fix the issue where an extra space was being added when moving the first field to a new line in a WITH statement.
+
+The problem was that the original code was reconstructing the indent by concatenating the raw buffer from the comparison line with additional indentation. However, the raw buffer could contain inconsistent spacing that was not aligned with the standard indentation rules. By calculating the indent based on the actual indent size and using the standard indentation method, we ensure consistent spacing.
+[0m
+This fix changes how the `default_indent` is calculated. Instead of reconstructing it from the raw buffer (which can include inconsistent spacing), it calculates the correct indentation by:
+
+1. Taking the base indent size from the comparison line
+2. Adding the appropriate number of indent levels based on the indent difference
+3. Using the standard `_make_indent` method to create consistent indentation
+
+This should fix the issue where an extra space was being added when moving the first field to a new line in a WITH statement.
+
+The problem was that the original code was reconstructing the indent by concatenating the raw buffer from the comparison line with additional indentation. However, the raw buffer could contain inconsistent spacing that was not aligned with the standard indentation rules. By calculating the indent based on the actual indent size and using the standard indentation method, we ensure consistent spacing.INFO  2025-09-21T14:03:29 +2ms service=bus type=session.idle publishing

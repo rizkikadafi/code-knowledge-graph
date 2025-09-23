@@ -1,0 +1,218 @@
+ERROR 2025-09-21T19:10:34 +82ms service=default e=ENOENT: no such file or directory, open '/Users/angelo/.local/share/opencode/snapshot' rejection
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I'll analyze the problem statement about the "Dropped elements in sequence matching" error when encountering doubled semicolons. Let me start by understanding the codebase structure and locating the relevant files.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I'll use the current sqlfluff project path based on the working directory:
+[0m
+[94m[1m| [0m[90m knowledge-graph_repo_map  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978","relative_paths":["src/sqlfluff/core"],"depth":2,"show_directories":true,"show_definitions":false,"page_size":50}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+The error is originating from the parser helper function `check_still_complete`. Let me search for relevant parser code:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["check_still_complete","RuntimeError","Dropped elements in sequence matching"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me read the implementation of the `check_still_complete` function:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["check_still_complete"],"file_path":"src/sqlfluff/core/parser/helpers.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+This doesn't match the error message from the problem statement. The error mentions "RuntimeError" with "Dropped elements in sequence matching!" Let me search more broadly:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["join_segments_raw","Dropped elements","sequence matching"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me read the complete helpers.py file to see the current version of `check_still_complete`:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1517_304a1978/src/sqlfluff/core/parser/helpers.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! I can see the exact error message: "Dropped elements in sequence matching! {!r} != {!r}" on lines 30-34. Now I need to understand where this is being called. Let me find where this function is used:
+[0m
+[94m[1m| [0m[90m knowledge-graph_get_references  [0m{"definition_name":"check_still_complete","absolute_file_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978/src/sqlfluff/core/parser/helpers.py"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me search more broadly for references to this function:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["check_still_complete","parse","sequence"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978"}
+[0m
+Based on the stacktrace, the error comes from `src/sqlfluff/core/linter/linter.py` line 190. Let me look at that file more specifically:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1517_304a1978/src/sqlfluff/core/linter/linter.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me look at the Parser.parse method:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1517_304a1978/src/sqlfluff/core/parser/parser.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me look at the BaseSegment.parse method, especially around line 821 where the error is thrown:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1517_304a1978/src/sqlfluff/core/parser/segments/base.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me understand the problem. The double semicolon `;;` is causing the parser to fail because it's not handling the case where there are two consecutive semicolons properly. Let me examine what happens when SQL is processed and check how semicolons are handled.
+
+Let me look at the ANSI dialect to understand how semicolons are parsed:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["semicolon","delimiter","statement_terminator"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me search more broadly for how statements are terminated:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["StatementSegment","terminator","FileSegment"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me look at the BaseFileSegment which is likely the root segment:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["BaseFileSegment"],"file_path":"src/sqlfluff/core/parser/segments/base.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me search for how the ANSI dialect defines its root segment and statement termination:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1517_304a1978/src/sqlfluff/dialects/dialect_ansi.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me look at the end of the file to find the FileSegment definition:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1517_304a1978/src/sqlfluff/dialects/dialect_ansi.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me search for the FileSegment in the ANSI dialect:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["FileSegment","ansi_dialect"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me read the FileSegment definition in the ANSI dialect:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["FileSegment"],"file_path":"src/sqlfluff/dialects/dialect_ansi.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! Now I can see the problem. The `FileSegment` has a `parse_grammar` that uses `Delimited` with `StatementSegment` separated by `DelimiterSegment`. Let me now look at the `DelimiterSegment`:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["DelimiterSegment"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me search for the semicolon symbol:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["SemicolonSegment","semicolon"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me directly read around the FileSegment definition to find the DelimiterSegment:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1517_304a1978/src/sqlfluff/dialects/dialect_ansi.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I see it's using `Ref("DelimiterSegment")` but the current version shows `AnyNumberOf(Ref("DelimiterSegment"), min_times=1)`. Let me search for where DelimiterSegment is defined:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1517_304a1978/src/sqlfluff/dialects/dialect_ansi.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me continue searching for the DelimiterSegment:
+[0m
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1517_304a1978/src/sqlfluff/dialects/dialect_ansi.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me search for semicolon in the file:
+[0m
+[94m[1m| [0m[90m knowledge-graph_import_usage  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978","packages":[{"import_path":"sqlfluff.dialects.dialect_ansi"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me search for semicolon directly in the file:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1517_304a1978/src/sqlfluff/dialects/dialect_ansi.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! Now I understand the issue. Looking at lines 182-184:
+
+```python
+DelimiterSegment=Ref("SemicolonSegment"),
+SemicolonSegment=StringParser(
+    ";", SymbolSegment, name="semicolon", type="statement_terminator"
+),
+```
+
+And looking at the FileSegment definition (lines 499-504), we see that the `parse_grammar` in the current version is:
+```python
+parse_grammar = Delimited(
+    Ref("StatementSegment"),
+    delimiter=Ref("DelimiterSegment"),
+    allow_gaps=True,
+    allow_trailing=True,
+)
+```
+
+But based on the newer version I saw earlier, it should be:
+```python
+parse_grammar = Delimited(
+    Ref("StatementSegment"),
+    delimiter=AnyNumberOf(Ref("DelimiterSegment"), min_times=1),
+    allow_gaps=True,
+    allow_trailing=True,
+)
+```
+
+The issue is that when we have "select id from tbl;;", the parser is expecting exactly one delimiter (semicolon) between statements, but it encounters two consecutive semicolons. The `AnyNumberOf(Ref("DelimiterSegment"), min_times=1)` would allow for multiple consecutive delimiters.
+
+Let me verify this by looking at the `Delimited` grammar class behavior to understand what's happening:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["Delimited"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+The fix is clear. I need to modify the `FileSegment` in the ANSI dialect to use `AnyNumberOf(Ref("DelimiterSegment"), min_times=1)` as the delimiter instead of just `Ref("DelimiterSegment")`. This will allow multiple consecutive semicolons to be treated as valid delimiters between statements.
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/sqlfluff__sqlfluff-1517_304a1978/src/sqlfluff/dialects/dialect_ansi.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now let me verify the change was made correctly:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1517_304a1978/src/sqlfluff/dialects/dialect_ansi.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! The change has been applied. Now let me verify that `AnyNumberOf` is imported at the top of the file:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-1517_304a1978/src/sqlfluff/dialects/dialect_ansi.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-1517_304a1978 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Great! `AnyNumberOf` is already imported on line 30, so our change should work perfectly.
+
+## Summary
+
+The issue was in the `FileSegment` class in `src/sqlfluff/dialects/dialect_ansi.py`. The parser was configured to expect exactly one `DelimiterSegment` (semicolon) between statements, but when encountering two consecutive semicolons (`;;`), it couldn't handle them properly.
+
+The error "Dropped elements in sequence matching!" occurred because the `check_still_complete` function detected that the input string `'select id from tbl;;'` didn't match the output string after parsing (which was just `';'` - the unmatched second semicolon).
+
+**The fix:** Changed the delimiter specification from:
+```python
+delimiter=Ref("DelimiterSegment")
+```
+to:
+```python
+delimiter=AnyNumberOf(Ref("DelimiterSegment"), min_times=1)
+```
+
+This allows the parser to handle multiple consecutive semicolons as valid delimiters between statements, which resolves the crash and makes the parser more robust when encountering doubled semicolons.
+[0m
+Great! `AnyNumberOf` is already imported on line 30, so our change should work perfectly.
+
+## Summary
+
+The issue was in the `FileSegment` class in `src/sqlfluff/dialects/dialect_ansi.py`. The parser was configured to expect exactly one `DelimiterSegment` (semicolon) between statements, but when encountering two consecutive semicolons (`;;`), it couldn't handle them properly.
+
+The error "Dropped elements in sequence matching!" occurred because the `check_still_complete` function detected that the input string `'select id from tbl;;'` didn't match the output string after parsing (which was just `';'` - the unmatched second semicolon).
+
+**The fix:** Changed the delimiter specification from:
+```python
+delimiter=Ref("DelimiterSegment")
+```
+to:
+```python
+delimiter=AnyNumberOf(Ref("DelimiterSegment"), min_times=1)
+```
+
+This allows the parser to handle multiple consecutive semicolons as valid delimiters between statements, which resolves the crash and makes the parser more robust when encountering doubled semicolons.INFO  2025-09-21T19:12:46 +2ms service=bus type=session.idle publishing

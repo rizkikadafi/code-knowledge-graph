@@ -1,0 +1,162 @@
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I'll help you improve the L060 rule to provide more specific error messages. Let me start by exploring the codebase to understand the current implementation of rule L060.
+[0m
+[93m[1m| [0m[90m Todo     [0m4 todos
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[93m[1m| [0m[90m Todo     [0m4 todos
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[94m[1m| [0m[90m Grep     [0mL060
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-2419_f1dba0e1/src/sqlfluff/rules/L060.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[93m[1m| [0m[90m Todo     [0m3 todos
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I can see the L060 rule implementation. Now I need to understand how error messages are generated. Looking at the current code, I can see that the rule returns a `LintResult` but doesn't specify a custom message. Let me examine the `LintResult` class and other rules to understand how custom messages are provided.
+[0m
+[94m[1m| [0m[90m Grep     [0mLintResult.*message
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[94m[1m| [0m[90m Grep     [0mclass LintResult
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-2419_f1dba0e1/src/sqlfluff/core/rules/base.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! I can see that `LintResult` has a `description` parameter that can be used to provide a custom error message. Let me check how other rules use this feature.
+[0m
+[94m[1m| [0m[90m Grep     [0mLintResult.*description=
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-2419_f1dba0e1/src/sqlfluff/rules/L007.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me look at more context around how the description is constructed in L007:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-2419_f1dba0e1/src/sqlfluff/rules/L007.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+I need to find where `description` is defined:
+[0m
+[94m[1m| [0m[90m Grep     [0mdescription =
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-2419_f1dba0e1/src/sqlfluff/rules/L007.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Great! Now I understand how to provide custom descriptions. Let me also check if there are any other examples of rules providing specific error messages based on the content they find:
+[0m
+[94m[1m| [0m[90m Grep     [0mdescription.*\{
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! I can see that rule L059 provides a dynamic description that includes specific information about what was found. This is exactly what I need to implement for rule L060.
+[0m
+[93m[1m| [0m[90m Todo     [0m2 todos
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Now I'll modify the L060 rule to provide specific error messages based on whether it finds `IFNULL` or `NVL`:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/sqlfluff__sqlfluff-2419_f1dba0e1/src/sqlfluff/rules/L060.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! Now let me read the updated file to verify the changes look correct:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-2419_f1dba0e1/src/sqlfluff/rules/L060.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Great! The changes look correct. Let me also check if there are any tests for L060 to understand the expected behavior:
+[0m
+[94m[1m| [0m[90m Grep     [0mL060
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[94m[1m| [0m[90m Grep     [0m"L060"
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me check for test files that might test L060:
+[0m
+[94m[1m| [0m[90m Grep     [0mIFNULL.*COALESCE
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me check for any test files that contain IFNULL or NVL:
+[0m
+[94m[1m| [0m[90m Grep     [0mIFNULL|NVL
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[94m[1m| [0m[90m Grep     [0mifnull|nvl
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Let me check if there are YAML test files for rules:
+[0m
+[94m[1m| [0m[90m Glob     [0mworktrees/sqlfluff__sqlfluff-2419_f1dba0e1
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Great! I found that there's a test file for L060. Let me examine it:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/sqlfluff__sqlfluff-2419_f1dba0e1/test/fixtures/rules/std_rule_cases/L060.yml
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+Perfect! Now I can see the test cases. The tests show that L060 should detect both `ifnull` and `nvl` functions and suggest replacing them with `coalesce`. My implementation should work correctly with these tests. Let me now complete the task by updating the todo list:
+[0m
+[93m[1m| [0m[90m Todo     [0m0 todos
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline/repos/swebench/sqlfluff/sqlfluff/worktrees/sqlfluff__sqlfluff-2419_f1dba0e1 git=/Users/angelo/.local/share/opencode/snapshot/13f190cfd613f2a67e62fd558124f8a1d90cf872 tracking
+[0m
+## Summary
+
+I have successfully implemented the requested improvement to rule L060. Here's what I did:
+
+**Problem**: Rule L060 was providing generic error messages like "Use 'COALESCE' instead of 'IFNULL' or 'NVL'." instead of specific messages identifying which function was actually found.
+
+**Solution**: Modified the L060 rule implementation to:
+
+1. **Capture the specific function name**: Used `context.segment.raw_upper` to get the actual function name found (`IFNULL` or `NVL`)
+
+2. **Generate specific error messages**: Created dynamic descriptions using an f-string that shows exactly which function should be replaced:
+   - For `IFNULL`: "Use 'COALESCE' instead of 'IFNULL'."
+   - For `NVL`: "Use 'COALESCE' instead of 'NVL'."
+
+3. **Pass the custom description**: Added the `description` parameter to the `LintResult` constructor
+
+**Technical Details**:
+- The change was minimal and targeted, following the existing pattern used by other rules like L059, L007, L006, etc.
+- The fix maintains full backward compatibility since it only changes the error message, not the logic
+- The existing tests should continue to pass as the core functionality remains the same
+
+**Key Changes Made**:
+```python
+# Added these lines to L060.py:
+description = f"Use 'COALESCE' instead of '{context.segment.raw_upper}'."
+return LintResult(context.segment, [fix], description=description)
+```
+
+Now when rule L060 detects `IFNULL`, it will show: "Use 'COALESCE' instead of 'IFNULL'."
+And when it detects `NVL`, it will show: "Use 'COALESCE' instead of 'NVL'."
+
+This provides much clearer and more actionable error messages for users, making it immediately obvious which function they need to replace.
+[0m
+## Summary
+
+I have successfully implemented the requested improvement to rule L060. Here's what I did:
+
+**Problem**: Rule L060 was providing generic error messages like "Use 'COALESCE' instead of 'IFNULL' or 'NVL'." instead of specific messages identifying which function was actually found.
+
+**Solution**: Modified the L060 rule implementation to:
+
+1. **Capture the specific function name**: Used `context.segment.raw_upper` to get the actual function name found (`IFNULL` or `NVL`)
+
+2. **Generate specific error messages**: Created dynamic descriptions using an f-string that shows exactly which function should be replaced:
+   - For `IFNULL`: "Use 'COALESCE' instead of 'IFNULL'."
+   - For `NVL`: "Use 'COALESCE' instead of 'NVL'."
+
+3. **Pass the custom description**: Added the `description` parameter to the `LintResult` constructor
+
+**Technical Details**:
+- The change was minimal and targeted, following the existing pattern used by other rules like L059, L007, L006, etc.
+- The fix maintains full backward compatibility since it only changes the error message, not the logic
+- The existing tests should continue to pass as the core functionality remains the same
+
+**Key Changes Made**:
+```python
+# Added these lines to L060.py:
+description = f"Use 'COALESCE' instead of '{context.segment.raw_upper}'."
+return LintResult(context.segment, [fix], description=description)
+```
+
+Now when rule L060 detects `IFNULL`, it will show: "Use 'COALESCE' instead of 'IFNULL'."
+And when it detects `NVL`, it will show: "Use 'COALESCE' instead of 'NVL'."
+
+This provides much clearer and more actionable error messages for users, making it immediately obvious which function they need to replace.INFO  2025-09-21T01:41:47 +2ms service=bus type=session.idle publishing

@@ -1,0 +1,56 @@
+ERROR 2025-09-21T19:10:34 +159ms service=default e=ENOENT: no such file or directory, open '/Users/angelo/.local/share/opencode/snapshot' rejection
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+I need to analyze this problem step by step. The error occurs in the brain_builtin_inference.py file when handling string format operations, specifically when a None value is passed to the format method.
+
+Let me start by getting the project structure and then locate the relevant code.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+The current project is `/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0`. Now I need to examine the error location in the brain_builtin_inference.py file.
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"search_terms":["_infer_str_format_call"],"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0"}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now let me read the implementation of this function to understand the issue:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"names":["_infer_str_format_call"],"file_path":"astroid/brain/brain_builtin_inference.py"}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Let me read the file directly to see the function implementation:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Now I can see the issue! The problem is in line 956 where `format_template.format(*pos_values, **keyword_values)` is called, but the code doesn't handle the case where one of the `pos_values` or values in `keyword_values` could be `None`. 
+
+Looking at lines 945 and 953, the code extracts `.value` from the inferred constants, but if any of those constants have a `None` value, then when Python tries to format the string with a `None` value, it calls `None.__format__()` which causes the TypeError.
+
+The fix should be to catch the `TypeError` exception in addition to the existing `IndexError` and `KeyError` exceptions. Let me examine the exact line numbers and context to make the proper edit:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+Perfect! Now I can see the exact code that needs to be fixed. The try-except block currently only catches `IndexError` and `KeyError`, but it should also catch `TypeError` which occurs when `None` values are passed to the format method.
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/pylint-dev__astroid-1866_6cf238d0/astroid/brain/brain_builtin_inference.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/gkg_only/repos/swebench/pylint-dev/astroid/worktrees/pylint-dev__astroid-1866_6cf238d0 git=/Users/angelo/.local/share/opencode/snapshot/85529cfcb8e870333d7292cb493f54d7f3fd92cf tracking
+[0m
+The fix has been applied successfully. The solution adds `TypeError` to the list of exceptions that are caught when attempting to format the string. This addresses the specific error mentioned in the problem statement: "TypeError: unsupported format string passed to NoneType.__format__".
+
+The fix is minimal and targeted:
+1. It catches the `TypeError` that occurs when `None` values (or other unsupported types) are passed to the string format method
+2. It maintains the existing behavior of returning `Uninferable` when format operations fail
+3. It updates the comment to explain the new exception case
+
+This should resolve the issue where astroid 2.12.x versions were crashing with the TypeError during type inference when encountering `None` values in format string arguments.
+[0m
+The fix has been applied successfully. The solution adds `TypeError` to the list of exceptions that are caught when attempting to format the string. This addresses the specific error mentioned in the problem statement: "TypeError: unsupported format string passed to NoneType.__format__".
+
+The fix is minimal and targeted:
+1. It catches the `TypeError` that occurs when `None` values (or other unsupported types) are passed to the string format method
+2. It maintains the existing behavior of returning `Uninferable` when format operations fail
+3. It updates the comment to explain the new exception case
+
+This should resolve the issue where astroid 2.12.x versions were crashing with the TypeError during type inference when encountering `None` values in format string arguments.INFO  2025-09-21T19:11:11 +1ms service=bus type=session.idle publishing

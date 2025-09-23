@@ -1,0 +1,210 @@
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+I need to understand this codebase to address the TypeError with MultiValue when using VR type "OL". Let me start by exploring the project structure.
+[0m
+[94m[1m| [0m[90m knowledge-graph_list_projects  [0mUnknown
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+I can see the current project is `/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e`. Let me explore the pydicom codebase structure to understand how VR types and MultiValue are handled.
+[0m
+[94m[1m| [0m[90m knowledge-graph_repo_map  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e","relative_paths":["pydicom"],"depth":1,"show_directories":true,"show_definitions":false}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Now let me search for relevant code related to VR types, MultiValue, and the add_new method that's mentioned in the error.
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e","search_terms":["add_new","MultiValue","OL","bytes","VR"]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+I found the key information! I can see that there's a `Dataset.add_new` method that's causing the issue. Let me read the definition of the `add_new` method and the `MultiValue` class to understand what's happening.
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"file_path":"pydicom/dataset.py","names":["add_new"]},{"file_path":"pydicom/multival.py","names":["MultiValue"]}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Now I need to understand how `DataElement` is created and processed. The issue seems to be in the `DataElement` constructor. Let me search for the `DataElement` class:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e","search_terms":["DataElement","__init__"]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Perfect! Now I need to read the `DataElement.__init__` method to understand how it handles values and where the issue with MultiValue occurs:
+[0m
+[94m[1m| [0m[90m knowledge-graph_read_definitions  [0m{"definitions":[{"file_path":"pydicom/dataelem.py","names":["__init__"]}]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+The issue is clearly in the value property setter. Let me search for the value property in DataElement:
+[0m
+[94m[1m| [0m[90m knowledge-graph_search_codebase_definitions  [0m{"project_absolute_path":"/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e","search_terms":["value","@value.setter","property"]}
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Let me find the value property in DataElement more directly:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-1413_f909c76e/pydicom/dataelem.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Let me find the value property setter:
+[0m
+[94m[1m| [0m[90m Grep     [0m@.*\.setter|def value|@property
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Perfect! Now let me read the value property and setter:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-1413_f909c76e/pydicom/dataelem.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Now let me find the `_convert_value` method:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-1413_f909c76e/pydicom/dataelem.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Let me see the rest of the `_convert` method to understand how it handles OL:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-1413_f909c76e/pydicom/dataelem.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Now I understand the issue! The problem is in the `_convert_value` method at line 515. When a value is a list-like object (which includes bytes from `array.array('H', data).tostring()`), it creates a `MultiValue` object. However, for binary VR types like "OL", this is not appropriate - the bytes should be treated as a single value, not as multiple values.
+
+Let me also check what VRs are supposed to be binary by looking at the filewriter logic:
+[0m
+[94m[1m| [0m[90m Grep     [0m"OL"|'OL'
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Perfect! I can see that "OL" is indeed a binary VR type, and it's listed in the `extra_length_VRs` in `valuerep.py` and in `BINARY_VR_VALUES` in `jsonrep.py`. Now let me see the exact condition in the value setter that excludes binary VRs:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-1413_f909c76e/pydicom/dataelem.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Now I can see the problem clearly! The issue is in the `_convert_value` method (lines 509-515). The method doesn't check if the VR is a binary type before deciding to create a `MultiValue`. For binary VRs like "OL", the value should be treated as a single binary object, not as multiple values.
+
+Looking at the logic:
+1. The value setter properly excludes binary VRs like 'OB', 'OW', 'OF' from being split on backslashes (line 440-441), BUT 'OL' is missing from this list!
+2. Even if that were fixed, the `_convert_value` method (line 515) would still wrap any list-like value in a `MultiValue` object, which is inappropriate for binary VRs.
+
+I need to fix both issues:
+
+1. Add 'OL' to the list of VRs that shouldn't be split on backslashes in the value setter
+2. Modify `_convert_value` to not wrap binary VRs in `MultiValue`
+
+Let me create a todo list and implement the fix:
+[0m
+[93m[1m| [0m[90m Todo     [0m2 todos
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[93m[1m| [0m[90m Todo     [0m2 todos
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+First, let me add 'OL' to the exclusion list in the value setter:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/pydicom__pydicom-1413_f909c76e/pydicom/dataelem.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[93m[1m| [0m[90m Todo     [0m1 todos
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Now I need to modify the `_convert_value` method to not wrap binary VRs in `MultiValue`. Let me check what binary VRs are defined in the codebase:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-1413_f909c76e/pydicom/jsonrep.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Perfect! I can see that there's already a `BINARY_VR_VALUES` list in `jsonrep.py` that includes 'OL'. Now let me modify the `_convert_value` method to not wrap binary VRs in `MultiValue`:
+[0m
+[92m[1m| [0m[90m Edit     [0mworktrees/pydicom__pydicom-1413_f909c76e/pydicom/dataelem.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[93m[1m| [0m[90m Todo     [0m0 todos
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Now let me verify my changes by reading back the modified sections to ensure they look correct:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-1413_f909c76e/pydicom/dataelem.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-1413_f909c76e/pydicom/dataelem.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Perfect! Both changes look good. Let me also check if there are any tests that should validate this behavior to understand the expected result:
+[0m
+[94m[1m| [0m[90m Grep     [0m"OL.*add_new|add_new.*OL"
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[94m[1m| [0m[90m Grep     [0m"OL"
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[94m[1m| [0m[90m Grep     [0mOL
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Let me check that test to understand the expected behavior:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-1413_f909c76e/pydicom/tests/test_dataelem.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Let me see the function this test is in:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-1413_f909c76e/pydicom/tests/test_dataelem.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+This test checks that empty binary values are handled correctly. It's not directly related to the issue at hand, which is about non-empty values being incorrectly wrapped in `MultiValue`.
+
+Let me also check if there are any existing tests that use OL with bytes data:
+[0m
+[94m[1m| [0m[90m Grep     [0m"OL.*bytes|bytes.*OL"
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Let me look at that test:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-1413_f909c76e/pydicom/tests/test_valuerep.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Let me find what test this is part of:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-1413_f909c76e/pydicom/tests/test_valuerep.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Let me find the test method that uses this data:
+[0m
+[94m[1m| [0m[90m Grep     [0m@pytest.mark.parametrize.*VR.*Python|test.*VR.*value
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[94m[1m| [0m[90m Grep     [0m1491|1490|1492
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Let me look for the parametrized test that uses this data:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-1413_f909c76e/pydicom/tests/test_valuerep.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-1413_f909c76e/pydicom/tests/test_valuerep.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-1413_f909c76e/pydicom/tests/test_valuerep.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Perfect! This test shows that for VRs starting with 'O' (which includes 'OL'), VM > 1 (multiple values) testing is skipped (line 1539-1540). This confirms that binary VRs like 'OL' are not supposed to be treated as multi-value data.
+
+Now let me check if there are any related tests in the filewriter tests:
+[0m
+[96m[1m| [0m[90m Read     [0mworktrees/pydicom__pydicom-1413_f909c76e/pydicom/tests/test_filewriter.py
+ cwd=/Users/angelo/developer/knowledge-graph/packages/gkg-evals/data/runs/baseline_with_gkg/repos/swebench/pydicom/pydicom/worktrees/pydicom__pydicom-1413_f909c76e git=/Users/angelo/.local/share/opencode/snapshot/db01c5781680aa66a89b1f9485105f58396aa3e6 tracking
+[0m
+Excellent! This test at line 528 shows that it's expected for OL elements to be created with bytes data directly, and it should work properly. This confirms that my fix should resolve the issue.
+
+The changes I made:
+
+1. **Added 'OL' to the exclusion list in the value setter** (line 440): This prevents bytes values from being split on backslashes when VR is 'OL'.
+
+2. **Modified `_convert_value` to not wrap binary VRs in `MultiValue`** (lines 509-512): This ensures that binary VRs like 'OL' are treated as single values, not as multiple values.
+
+These changes should fix the TypeError that was occurring when trying to use bytes data with VR "OL". The error was happening because the system was trying to create a `MultiValue` object from bytes data, but `MultiValue` expects to be able to iterate over individual values, not treat the entire bytes object as a single value.
+
+The solution ensures that:
+1. Binary data for 'OL' VR is not split on backslashes 
+2. Binary data for 'OL' VR is not wrapped in a `MultiValue` object
+3. The bytes data is passed directly to the `_convert` method, which returns it as-is for binary VRs
+
+This should resolve the issue described in the problem statement where `add_new(0x00660040, 'OL', data)` was failing with "TypeError: a bytes-like object is required, not 'MultiValue'".
+[0m
+Excellent! This test at line 528 shows that it's expected for OL elements to be created with bytes data directly, and it should work properly. This confirms that my fix should resolve the issue.
+
+The changes I made:
+
+1. **Added 'OL' to the exclusion list in the value setter** (line 440): This prevents bytes values from being split on backslashes when VR is 'OL'.
+
+2. **Modified `_convert_value` to not wrap binary VRs in `MultiValue`** (lines 509-512): This ensures that binary VRs like 'OL' are treated as single values, not as multiple values.
+
+These changes should fix the TypeError that was occurring when trying to use bytes data with VR "OL". The error was happening because the system was trying to create a `MultiValue` object from bytes data, but `MultiValue` expects to be able to iterate over individual values, not treat the entire bytes object as a single value.
+
+The solution ensures that:
+1. Binary data for 'OL' VR is not split on backslashes 
+2. Binary data for 'OL' VR is not wrapped in a `MultiValue` object
+3. The bytes data is passed directly to the `_convert` method, which returns it as-is for binary VRs
+
+This should resolve the issue described in the problem statement where `add_new(0x00660040, 'OL', data)` was failing with "TypeError: a bytes-like object is required, not 'MultiValue'".INFO  2025-09-20T23:28:03 +2ms service=bus type=session.idle publishing
