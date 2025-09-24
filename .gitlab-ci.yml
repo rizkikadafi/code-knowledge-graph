@@ -44,7 +44,7 @@ rust-fmt-check:
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   script:
-    - cargo fmt --check
+    - ./scripts/rust-fmt-check.sh
   extends: .rust-job-template
 
 rust-lint-check:
@@ -52,7 +52,7 @@ rust-lint-check:
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   script:
-    - cargo clippy --all-targets --all-features --features no-frontend -- -D warnings
+    - ./scripts/rust-clippy-check.sh
   extends: .rust-job-template
 
 xtasks-verify-newlines:
@@ -61,7 +61,7 @@ xtasks-verify-newlines:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   script:
     - *install-gitlab-xtasks
-    - gitlab-xtasks lint verify-newlines --file-extensions rs,md,yml,yaml,toml,astro,js,ts,json,mdx,vue,rb,css,mjs --directory .
+    - ./scripts/verify-newlines.sh
   extends: .rust-job-template
 
 frontend-build:
@@ -159,7 +159,7 @@ rust-unit-test-report:
   variables:
     RUST_BACKTRACE: 1
   script:
-    - cargo test export_bindings_ && cargo nextest run --profile ci
+    - ./scripts/rust-test.sh
   extends: .rust-job-template
   artifacts:
     when: always
