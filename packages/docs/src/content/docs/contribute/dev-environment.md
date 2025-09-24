@@ -91,20 +91,19 @@ The hooks will automatically fix issues where possible, making your development 
 - **Rust tests** - Runs the full test suite
 - **Frontend build** - Validates frontend can build successfully
 
-#### Shared scripts
+#### Shared commands via mise
 
-The git hooks use shared scripts in `./scripts/` that are also used by CI, ensuring consistency between local development and the CI pipeline:
+The git hooks and CI use shared mise tasks, ensuring consistency between local development and the CI pipeline:
 
-- `rust-fmt-check.sh` - Rust formatting (supports `--auto-fix`)
-- `rust-clippy-check.sh` - Rust linting (supports `--auto-fix`)
-- `verify-newlines.sh` - Newline validation (supports `--auto-fix`)
-- `rust-test.sh` - Test execution
-- `frontend-build.sh` - Frontend build
-- `frontend-lint.sh` - Frontend linting (supports `--auto-fix`)
-- `docs-lint.sh` - Documentation linting (supports `--auto-fix`)
-- `check-gitlab-ci.sh` - CI configuration validation
+- `mise run rust-fmt` / `mise run rust-fmt:fix` - Rust formatting (check/auto-fix)
+- `mise run rust-clippy` / `mise run rust-clippy:fix` - Rust linting (check/auto-fix)
+- `mise run newlines-check` / `mise run newlines-check:fix` - Newline validation (check/auto-fix)
+- `mise run rust-test` - Test execution
+- `mise run frontend-build` - Frontend build
+- `mise run frontend-lint:fix` - Frontend linting (auto-fix)
+- `mise run docs-lint` / `mise run docs-lint:fix` - Documentation linting (check/auto-fix)
 
-Scripts with `--auto-fix` support will automatically apply fixes when run locally via lefthook, while CI uses the same scripts in validation-only mode.
+The hooks use `:fix` variants to automatically apply fixes, while CI uses the validation-only variants. You can run any of these commands locally to match exactly what runs in CI.
 
 #### Skipping hooks
 

@@ -22,6 +22,16 @@ include:
 .install-gitlab-xtasks: &install-gitlab-xtasks |
   cargo install --git https://gitlab.com/gitlab-org/rust/gitlab-xtasks --tag v${GITLAB_XTASKS_VERSION} --force
 
+.install-mise: &install-mise |
+  if ! command -v mise >/dev/null 2>&1; then
+    echo "Installing mise..."
+    curl https://mise.run | sh
+    export PATH="$HOME/.local/bin:$PATH"
+  fi
+  # Skip tool installation in CI - use pre-installed tools from the image
+  export MISE_SKIP_TOOLS=1
+  mise --version
+
 .rust-job-template:
   tags:
     - saas-linux-large-amd64
@@ -43,25 +53,31 @@ rust-fmt-check:
   stage: lint
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+  before_script:
+    - *install-mise
   script:
-    - ./scripts/rust-fmt-check.sh
+    - mise run rust-fmt
   extends: .rust-job-template
 
 rust-lint-check:
   stage: lint
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+  before_script:
+    - *install-mise
   script:
-    - ./scripts/rust-clippy-check.sh
+    - mise run rust-clippy
   extends: .rust-job-template
 
 xtasks-verify-newlines:
   stage: lint
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
-  script:
+  before_script:
     - *install-gitlab-xtasks
-    - ./scripts/verify-newlines.sh
+    - *install-mise
+  script:
+    - mise run newlines-check
   extends: .rust-job-template
 
 frontend-build:
@@ -96,7 +112,8 @@ docs-build:
         PAGES_PREFIX: "$CI_COMMIT_REF_SLUG"
   before_script:
     - npm ci
-    - ./scripts/docs-lint.sh
+    - *install-mise
+    - mise run docs-lint
   script:
     - npm run build --workspace=docs
     - echo "Pages accessible through ${CI_PAGES_URL}"
@@ -158,8 +175,10 @@ rust-unit-test-report:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   variables:
     RUST_BACKTRACE: 1
+  before_script:
+    - *install-mise
   script:
-    - ./scripts/rust-test.sh
+    - mise run rust-test
   extends: .rust-job-template
   artifacts:
     when: always
