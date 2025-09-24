@@ -41,3 +41,80 @@ Manual setup (alternative):
 
 - Install the latest [Rust](https://www.rust-lang.org/tools/install) and [Node.js](https://nodejs.org/).
   Ensure `cargo` and `npm` are available in the PATH.
+
+### Git Hooks with Lefthook
+
+The project uses [lefthook](https://github.com/evilmartians/lefthook) to run pre-commit and pre-push git hooks that ensure code quality and catch issues early.
+
+#### Installation
+
+Install lefthook using one of these methods:
+
+```bash
+# Using homebrew (macOS)
+brew install lefthook
+
+# Using npm
+npm install -g lefthook
+
+# Using go
+go install github.com/evilmartians/lefthook@latest
+
+# Or download from releases
+# https://github.com/evilmartians/lefthook/releases
+```
+
+#### Setup
+
+After installing lefthook, set up the git hooks:
+
+```bash
+lefthook install
+```
+
+#### What the hooks do
+
+**Pre-commit hooks** (run when you `git commit`):
+
+- **Rust formatting check** - Ensures code follows `rustfmt` standards
+- **Rust linting** - Runs `clippy` to catch common issues
+- **Newline verification** - Ensures files end with proper newlines
+- **Frontend linting** - Lints frontend code
+- **Docs linting** - Lints documentation using `npm run lint --workspace=docs`
+- **GitLab CI validation** - Validates `.gitlab-ci.yml` syntax using `glab`
+
+**Pre-push hooks** (run when you `git push`):
+
+- All pre-commit checks (for changed files since `main`)
+- **Rust tests** - Runs the full test suite
+- **Frontend build** - Validates frontend can build successfully
+
+#### Shared scripts
+
+The git hooks use shared scripts in `./scripts/` that are also used by CI, ensuring consistency between local development and the CI pipeline:
+
+- `rust-fmt-check.sh` - Formatting validation
+- `rust-clippy-check.sh` - Lint checking
+- `verify-newlines.sh` - Newline validation
+- `rust-test.sh` - Test execution
+- `frontend-build.sh` - Frontend build
+- `frontend-lint.sh` - Frontend linting
+- `docs-lint.sh` - Documentation linting
+- `check-gitlab-ci.sh` - CI configuration validation
+
+#### Skipping hooks
+
+If you need to bypass hooks (not recommended), use:
+
+```bash
+# Skip pre-commit hooks
+git commit --no-verify
+
+# Skip pre-push hooks
+git push --no-verify
+```
+
+#### Optional dependencies
+
+- **[glab](https://gitlab.com/gitlab-org/cli)** - GitLab CI validation (install for full GitLab CI syntax checking)
+- **[gitlab-xtasks](https://gitlab.com/gitlab-org/rust/gitlab-xtasks)** - File newline verification
