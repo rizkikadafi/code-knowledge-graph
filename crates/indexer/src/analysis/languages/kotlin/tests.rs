@@ -373,8 +373,6 @@ mod integration_tests {
             .find_calls_to_method("com.example.edgecases.filter.Filter.filter")
             .unwrap_or_default();
 
-        println!("callers_to_filter_filter: {:?}", callers_to_filter_filter);
-
         assert!(
             callers_to_filter_filter
                 .iter()
