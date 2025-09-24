@@ -11,10 +11,16 @@ val logger: Logger = LoggerFactory.getLogger(Main::class.java)
 fun main() {
     val foo = Foo()
     
+    // Resolve simple function call
     foo.foo()
+
+    // Resolve companion object function call
     foo.companionFoo()
+
+    // Resolve parent function call
     foo.baz()
 
+    // Resolve imported type
     logger.info("Hello, World!")
 
     // Inferred nested type resolution

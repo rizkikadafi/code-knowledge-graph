@@ -401,4 +401,42 @@ mod integration_tests {
 
         setup.cleanup();
     }
+
+    #[traced_test]
+    #[tokio::test]
+    async fn test_kotlin_reference_to_operator_functions() {
+        let database = Arc::new(KuzuDatabase::new());
+        let setup = setup_kotlin_reference_pipeline(&database).await;
+
+        let database_instance = database
+            .get_or_create_database(&setup.database_path, None)
+            .expect("Failed to create database");
+        let node_database_service = NodeDatabaseService::new(&database_instance);
+
+        // AnimalList.Companion.of -> AnimalList.plus
+        let callers_to_plus = node_database_service
+            .find_calls_to_method("com.example.operator.AnimalList.plus")
+            .unwrap_or_default();
+
+        assert!(
+            callers_to_plus
+                .iter()
+                .any(|c| c.ends_with("com.example.operator.AnimalList.Companion.of")),
+            "AnimalList.of should call AnimalList.plus"
+        );
+
+        // AnimalList.Companion.of -> AnimalList.display
+        let callers_to_display = node_database_service
+            .find_calls_to_method("com.example.operator.AnimalList.display")
+            .unwrap_or_default();
+
+        assert!(
+            callers_to_display
+                .iter()
+                .any(|c| c.ends_with("com.example.operator.AnimalList.Companion.of")),
+            "AnimalList.of should call AnimalList.display"
+        );
+
+        setup.cleanup();
+    }
 }

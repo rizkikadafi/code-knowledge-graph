@@ -780,7 +780,7 @@ impl KotlinExpressionResolver {
         }
 
         let potential_fqn = format!("{}.{}", class_fqn, name);
-        if let Some(definition) = self.definition_nodes.get(&potential_fqn) {
+        if let Some(definition) = file.classes.get(&potential_fqn) {
             resolutions
                 .definition_resolutions
                 .push(DefinitionResolution {
@@ -794,13 +794,12 @@ impl KotlinExpressionResolver {
             }));
         }
 
-        let potential_function_fqn = format!("{}.{}", class_fqn, name);
-        if let Some(function) = file.functions.get(&potential_function_fqn) {
+        if let Some(function) = file.functions.get(&potential_fqn) {
             resolutions
                 .definition_resolutions
                 .push(DefinitionResolution {
                     name: function.name.clone(),
-                    fqn: potential_function_fqn,
+                    fqn: potential_fqn,
                 });
 
             if let Some(return_type) = &function.return_type {
