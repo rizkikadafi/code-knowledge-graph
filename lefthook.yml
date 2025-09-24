@@ -5,27 +5,27 @@ pre-commit:
       tags: format
       files: git diff --name-only --diff-filter=d --staged
       glob: "*.rs"
-      run: ./scripts/rust-fmt-check.sh
+      run: ./scripts/rust-fmt-check.sh --auto-fix
     rust-clippy: &rust-clippy
       tags: lint
       files: git diff --name-only --diff-filter=d --staged
       glob: "*.rs"
-      run: ./scripts/rust-clippy-check.sh
+      run: ./scripts/rust-clippy-check.sh --auto-fix
     verify-newlines: &verify-newlines
       tags: lint
       files: git diff --name-only --diff-filter=d --staged
       glob: "*.{rs,md,yml,yaml,toml,astro,js,ts,json,mdx,vue,rb,css,mjs}"
-      run: ./scripts/verify-newlines.sh
+      run: ./scripts/verify-newlines.sh --auto-fix
     frontend-lint:
       tags: lint
       files: git diff --name-only --diff-filter=d --staged
       glob: "packages/frontend/**/*.{js,ts,vue,json}"
-      run: ./scripts/frontend-lint.sh
+      run: ./scripts/frontend-lint.sh --auto-fix
     docs-lint: &docs-lint
       tags: lint
       files: git diff --name-only --diff-filter=d --staged
       glob: "packages/docs/src/**/*.{md,mdx,astro,js,ts,json}"
-      run: ./scripts/docs-lint.sh
+      run: ./scripts/docs-lint.sh --auto-fix
     gitlab-ci: &gitlab-ci
       tags: lint
       files: git diff --name-only --diff-filter=d --staged
