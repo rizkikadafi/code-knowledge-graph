@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.foo.Foo
+import com.example.nestedclasses.Parent
 
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -15,4 +16,12 @@ fun main() {
     foo.baz()
 
     logger.info("Hello, World!")
+
+    // Inferred nested type resolution
+    val inferedGrandChild = Parent.Child.GrandChild()
+    inferedGrandChild.greet()
+
+    // Types nested type resolution
+    val typedGrandChild: Parent.GrandChild = Parent.GrandChild()
+    typedGrandChild.greet()
 }

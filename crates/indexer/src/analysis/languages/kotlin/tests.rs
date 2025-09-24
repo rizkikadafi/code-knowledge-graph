@@ -333,7 +333,7 @@ mod integration_tests {
 
     #[traced_test]
     #[tokio::test]
-    async fn test_kotlin_reference_resolution_nested_class_of_same_name() {
+    async fn test_kotlin_reference_resolution_to_nested_classes() {
         let database = Arc::new(KuzuDatabase::new());
         let setup = setup_kotlin_reference_pipeline(&database).await;
 
@@ -352,6 +352,25 @@ mod integration_tests {
                 .iter()
                 .any(|c| c.ends_with("com.example.nestedclasses.Parent.GrandChild.greet")),
             "Parent.GrandChild.greet should call Parent.Child.GrandChild.greet"
+        );
+
+        assert!(
+            callers_to_greet
+                .iter()
+                .any(|c| c.ends_with("com.example.main")),
+            "main should call Parent.Child.GrandChild.greet()"
+        );
+
+        // Parent.GrandChild.greet()
+        let callers_to_greet_2 = node_database_service
+            .find_calls_to_method("com.example.nestedclasses.Parent.GrandChild.greet")
+            .unwrap_or_default();
+
+        assert!(
+            callers_to_greet_2
+                .iter()
+                .any(|c| c.ends_with("com.example.main")),
+            "main should call Parent.Child.GrandChild.greet"
         );
 
         setup.cleanup();
