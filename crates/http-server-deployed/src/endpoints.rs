@@ -1,5 +1,6 @@
 pub mod health;
 pub mod indexer;
+pub mod metrics;
 pub mod webserver;
 
 use axum::Router;
@@ -7,13 +8,14 @@ use axum::Router;
 pub fn get_routes(mode: String) -> Router {
     // routes from all endpoints should be merged here
     let router = Router::new()
-        // health endpoint is used in all modes
+        // Public endpoints available in all modes
         .merge(health::get_routes())
+        .merge(metrics::get_routes())
         .merge(match mode.as_str() {
             "indexer" => indexer::get_routes(),
             "webserver" => webserver::get_routes(),
             _ => {
-                println!("unknown mode {}", mode);
+                println!("unknown mode {mode}");
                 Router::new()
             }
         });
