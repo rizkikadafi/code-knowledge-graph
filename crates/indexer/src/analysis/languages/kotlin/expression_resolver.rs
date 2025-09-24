@@ -873,7 +873,12 @@ impl KotlinExpressionResolver {
         let mut current_scope = file.get_scope_at_offset(range.byte_offset.0);
         while let Some(scope) = current_scope {
             if let Some(binding) = scope.definition_map.unique_definitions.get(name) {
-                return self.resolve_binding_type(binding, Some(scope.fqn.as_str()), file);
+                let current_class_fqn = match file.get_scope_context(scope) {
+                    ScopeContext::Class => Some(scope.fqn.as_str()),
+                    _ => None,
+                };
+
+                return self.resolve_binding_type(binding, current_class_fqn, file);
             }
 
             // Then check duplicated definitions with range matching
@@ -882,7 +887,12 @@ impl KotlinExpressionResolver {
                     if binding.range.0 <= range.byte_offset.0
                         && binding.range.1 >= range.byte_offset.1
                     {
-                        return self.resolve_binding_type(binding, Some(scope.fqn.as_str()), file);
+                        let current_class_fqn = match file.get_scope_context(scope) {
+                            ScopeContext::Class => Some(scope.fqn.as_str()),
+                            _ => None,
+                        };
+
+                        return self.resolve_binding_type(binding, current_class_fqn, file);
                     }
                 }
             }
@@ -1019,7 +1029,12 @@ impl KotlinExpressionResolver {
         if let Some(scope) = target_file.scopes.get(type_fqn) {
             // Check unique definitions
             if let Some(binding) = scope.definition_map.unique_definitions.get(name) {
-                return self.resolve_binding_type(binding, Some(scope.fqn.as_str()), target_file);
+                let current_class_fqn = match target_file.get_scope_context(scope) {
+                    ScopeContext::Class => Some(scope.fqn.as_str()),
+                    _ => None,
+                };
+
+                return self.resolve_binding_type(binding, current_class_fqn, target_file);
             }
 
             // Not there, let's check the super types
