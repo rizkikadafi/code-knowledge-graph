@@ -6,6 +6,8 @@ import com.example.nestedclasses.Parent
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
+import com.example.enums.Enum
+
 val logger: Logger = LoggerFactory.getLogger(Main::class.java)
 
 fun main() {
@@ -30,4 +32,10 @@ fun main() {
     // Types nested type resolution
     val typedGrandChild: Parent.GrandChild = Parent.GrandChild()
     typedGrandChild.greet()
+
+    // Enum type resolution
+    Enum.ENUM_VALUE_1.enumMethod()
+
+    val enumValue = Enum.ENUM_VALUE_2
+    enumValue.enumMethod2()
 }

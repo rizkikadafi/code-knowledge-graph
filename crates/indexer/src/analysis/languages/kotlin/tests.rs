@@ -439,4 +439,41 @@ mod integration_tests {
 
         setup.cleanup();
     }
+
+    #[traced_test]
+    #[tokio::test]
+    async fn test_kotlin_reference_to_enum_constants() {
+        let database = Arc::new(KuzuDatabase::new());
+        let setup = setup_kotlin_reference_pipeline(&database).await;
+
+        let database_instance = database
+            .get_or_create_database(&setup.database_path, None)
+            .expect("Failed to create database");
+        let node_database_service = NodeDatabaseService::new(&database_instance);
+
+        // Enum.ENUM_VALUE_1.enumMethod()
+        let callers_to_enum_value_1_enum_method = node_database_service
+            .find_calls_to_method("com.example.enums.Enum.enumMethod")
+            .unwrap_or_default();
+
+        assert!(
+            callers_to_enum_value_1_enum_method
+                .iter()
+                .any(|c| c.ends_with("com.example.main")),
+            "Main.main should call Enum.ENUM_VALUE_1.enumMethod()"
+        );
+
+        let callers_to_enum_value_2_enum_method_2 = node_database_service
+            .find_calls_to_method("com.example.enums.Enum.enumMethod2")
+            .unwrap_or_default();
+
+        assert!(
+            callers_to_enum_value_2_enum_method_2
+                .iter()
+                .any(|c| c.ends_with("com.example.main")),
+            "Main.main should call Enum.ENUM_VALUE_2.enumMethod2()"
+        );
+
+        setup.cleanup();
+    }
 }

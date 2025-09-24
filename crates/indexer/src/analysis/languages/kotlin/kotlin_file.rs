@@ -54,6 +54,8 @@ pub(crate) struct KotlinFile {
     pub functions: FxHashMap<String, KotlinFunction>,
     /// FQN -> constants
     pub constants: FxHashMap<String, KotlinBinding>,
+    /// FQN -> enum FQN
+    pub enum_entries_by_enum: FxHashMap<String, String>,
     /// FQN -> Scope
     pub scopes: FxHashMap<String, KotlinScopeTree>,
     /// FQN -> parent_scope
@@ -71,6 +73,7 @@ impl KotlinFile {
             classes: FxHashMap::default(),
             functions: FxHashMap::default(),
             constants: FxHashMap::default(),
+            enum_entries_by_enum: FxHashMap::default(),
             scopes: FxHashMap::default(),
             scope_hierarchy: FxHashMap::default(),
         }
@@ -86,6 +89,7 @@ impl KotlinFile {
             classes: FxHashMap::default(),
             functions: FxHashMap::default(),
             constants: FxHashMap::default(),
+            enum_entries_by_enum: FxHashMap::default(),
             scopes: FxHashMap::default(),
             scope_hierarchy: FxHashMap::default(),
         }
@@ -99,8 +103,8 @@ impl KotlinFile {
             | KotlinDefinitionType::Object
             | KotlinDefinitionType::Interface
             | KotlinDefinitionType::AnnotationClass
-            | KotlinDefinitionType::ValueClass
-            | KotlinDefinitionType::EnumEntry => self.index_class(definition),
+            | KotlinDefinitionType::ValueClass => self.index_class(definition),
+            KotlinDefinitionType::EnumEntry => self.index_enum_entry(definition),
             KotlinDefinitionType::CompanionObject => self.index_companion_object(definition),
             KotlinDefinitionType::Function
             | KotlinDefinitionType::Constructor
@@ -110,6 +114,20 @@ impl KotlinFile {
             | KotlinDefinitionType::Parameter => self.index_binding(definition),
             _ => (),
         }
+    }
+
+    fn index_enum_entry(&mut self, definition: &KotlinDefinitionInfo) {
+        let mut parent_class_fqn = "".to_string();
+        for i in 0..definition.fqn.len() - 1 {
+            if i != 0 {
+                parent_class_fqn.push('.');
+            }
+            parent_class_fqn.push_str(&definition.fqn[i].node_name);
+        }
+
+        self.enum_entries_by_enum
+            .insert(kotlin_fqn_to_string(&definition.fqn), parent_class_fqn);
+        self.index_scope(definition.fqn.clone(), false);
     }
 
     fn index_companion_object(&mut self, definition: &KotlinDefinitionInfo) {
