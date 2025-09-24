@@ -76,12 +76,14 @@ lefthook install
 
 **Pre-commit hooks** (run when you `git commit`):
 
-- **Rust formatting check** - Ensures code follows `rustfmt` standards
-- **Rust linting** - Runs `clippy` to catch common issues
-- **Newline verification** - Ensures files end with proper newlines
-- **Frontend linting** - Lints frontend code
-- **Docs linting** - Lints documentation using `npm run lint --workspace=docs`
+- **Rust formatting** - Automatically applies `rustfmt` formatting to Rust code
+- **Rust linting** - Automatically applies `clippy` fixes to Rust code
+- **Newline verification** - Automatically fixes files to end with proper newlines
+- **Frontend linting** - Automatically fixes frontend linting issues
+- **Docs linting** - Automatically fixes documentation linting issues
 - **GitLab CI validation** - Validates `.gitlab-ci.yml` syntax using `glab`
+
+The hooks will automatically fix issues where possible, making your development workflow smoother. You can review and stage the fixed files before committing.
 
 **Pre-push hooks** (run when you `git push`):
 
@@ -93,14 +95,16 @@ lefthook install
 
 The git hooks use shared scripts in `./scripts/` that are also used by CI, ensuring consistency between local development and the CI pipeline:
 
-- `rust-fmt-check.sh` - Formatting validation
-- `rust-clippy-check.sh` - Lint checking
-- `verify-newlines.sh` - Newline validation
+- `rust-fmt-check.sh` - Rust formatting (supports `--auto-fix`)
+- `rust-clippy-check.sh` - Rust linting (supports `--auto-fix`)
+- `verify-newlines.sh` - Newline validation (supports `--auto-fix`)
 - `rust-test.sh` - Test execution
 - `frontend-build.sh` - Frontend build
-- `frontend-lint.sh` - Frontend linting
-- `docs-lint.sh` - Documentation linting
+- `frontend-lint.sh` - Frontend linting (supports `--auto-fix`)
+- `docs-lint.sh` - Documentation linting (supports `--auto-fix`)
 - `check-gitlab-ci.sh` - CI configuration validation
+
+Scripts with `--auto-fix` support will automatically apply fixes when run locally via lefthook, while CI uses the same scripts in validation-only mode.
 
 #### Skipping hooks
 
