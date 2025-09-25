@@ -5,27 +5,27 @@ pre-commit:
       tags: format
       files: git diff --name-only --diff-filter=d --staged
       glob: "*.rs"
-      run: ./scripts/rust-fmt-check.sh --auto-fix
+      run: mise run rust-fmt:fix
     rust-clippy: &rust-clippy
       tags: lint
       files: git diff --name-only --diff-filter=d --staged
       glob: "*.rs"
-      run: ./scripts/rust-clippy-check.sh --auto-fix
+      run: mise run rust-clippy:fix
     verify-newlines: &verify-newlines
       tags: lint
       files: git diff --name-only --diff-filter=d --staged
       glob: "*.{rs,md,yml,yaml,toml,astro,js,ts,json,mdx,vue,rb,css,mjs}"
-      run: ./scripts/verify-newlines.sh --auto-fix
+      run: mise run newlines-check:fix
     frontend-lint:
       tags: lint
       files: git diff --name-only --diff-filter=d --staged
       glob: "packages/frontend/**/*.{js,ts,vue,json}"
-      run: ./scripts/frontend-lint.sh --auto-fix
+      run: mise run frontend-lint:fix
     docs-lint: &docs-lint
       tags: lint
       files: git diff --name-only --diff-filter=d --staged
       glob: "packages/docs/src/**/*.{md,mdx,astro,js,ts,json}"
-      run: ./scripts/docs-lint.sh --auto-fix
+      run: mise run docs-lint:fix
     gitlab-ci: &gitlab-ci
       tags: lint
       files: git diff --name-only --diff-filter=d --staged
@@ -48,12 +48,12 @@ pre-push:
       tags: test
       files: git diff --name-only --diff-filter=d $(git merge-base origin/main HEAD)..HEAD
       glob: "*.rs"
-      run: ./scripts/rust-test.sh
+      run: mise run rust-test
     frontend-build:
       tags: build
       files: git diff --name-only --diff-filter=d $(git merge-base origin/main HEAD)..HEAD
       glob: "packages/**/*.{js,ts,astro,vue,json}"
-      run: ./scripts/frontend-build.sh
+      run: mise run frontend-build
     docs-lint:
       <<: *docs-lint
       files: git diff --name-only --diff-filter=d $(git merge-base origin/main HEAD)..HEAD
