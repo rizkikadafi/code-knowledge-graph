@@ -55,15 +55,18 @@ pub(crate) struct Resolutions {
 pub(crate) enum ResolvedType {
     Definition(DefinitionResolution),
     Import(ImportResolution),
+    Unit,
 }
 
 #[derive(Debug, Clone)]
 pub(crate) struct DefinitionResolution {
+    pub name: String,
     pub fqn: String,
 }
 
 #[derive(Debug, Clone)]
 pub(crate) struct ImportResolution {
+    pub name: Option<String>,
     pub location: ImportedSymbolLocation,
 }
 
@@ -179,9 +182,29 @@ impl KotlinExpressionResolver {
                 let target = self.resolve_expression(file_path, target, resolutions);
 
                 if let Some(ResolvedType::Definition(target)) = target {
-                    return self.resolve_member_type_in_class(&target.fqn, member);
+                    if let Some(resolved) = self.resolve_member_type_in_class(&target.fqn, member) {
+                        return Some(resolved);
+                    } else if let Some(resolved) = self.resolve_extension_field(
+                        file_path,
+                        &target.name,
+                        member,
+                        expression.range,
+                    ) {
+                        return Some(resolved);
+                    }
                 } else if let Some(ResolvedType::Import(import)) = target {
-                    resolutions.import_resolutions.push(import);
+                    if let Some(imported_symbol_name) = import.name.clone()
+                        && let Some(resolved) = self.resolve_extension_field(
+                            file_path,
+                            &imported_symbol_name,
+                            member,
+                            expression.range,
+                        )
+                    {
+                        return Some(resolved);
+                    } else {
+                        resolutions.import_resolutions.push(import);
+                    }
                 }
 
                 None
@@ -199,9 +222,33 @@ impl KotlinExpressionResolver {
                 let target = self.resolve_expression(file_path, target, resolutions);
 
                 if let Some(ResolvedType::Definition(target)) = target {
-                    return self.resolve_function_type_in_class(&target.fqn, member, resolutions);
+                    if let Some(resolved) =
+                        self.resolve_function_type_in_class(&target.fqn, member, resolutions)
+                    {
+                        return Some(resolved);
+                    } else if let Some(resolved) = self.resolve_extension_function(
+                        file_path,
+                        &target.name,
+                        member,
+                        expression.range,
+                        resolutions,
+                    ) {
+                        return Some(resolved);
+                    }
                 } else if let Some(ResolvedType::Import(import)) = target {
-                    resolutions.import_resolutions.push(import);
+                    if let Some(imported_symbol_name) = import.name.clone()
+                        && let Some(resolved) = self.resolve_extension_function(
+                            file_path,
+                            &imported_symbol_name,
+                            member,
+                            expression.range,
+                            resolutions,
+                        )
+                    {
+                        return Some(resolved);
+                    } else {
+                        resolutions.import_resolutions.push(import);
+                    }
                 }
 
                 if let Some(ResolvedType::Definition(target)) = self
@@ -252,6 +299,9 @@ impl KotlinExpressionResolver {
                         }
                         ResolvedType::Import(import) => {
                             resolutions.import_resolutions.push(import);
+                            return None;
+                        }
+                        ResolvedType::Unit => {
                             return None;
                         }
                     }
@@ -393,10 +443,12 @@ impl KotlinExpressionResolver {
                     resolutions
                         .definition_resolutions
                         .push(DefinitionResolution {
+                            name: definition.name.clone(),
                             fqn: definition.fqn.clone(),
                         });
 
                     return Some(ResolvedType::Definition(DefinitionResolution {
+                        name: definition.name.clone(),
                         fqn: definition.fqn.clone(),
                     }));
                 }
@@ -420,6 +472,7 @@ impl KotlinExpressionResolver {
                             resolutions
                                 .definition_resolutions
                                 .push(DefinitionResolution {
+                                    name: function.name.clone(),
                                     fqn: function.fqn.clone(),
                                 });
 
@@ -449,6 +502,7 @@ impl KotlinExpressionResolver {
                             resolutions
                                 .definition_resolutions
                                 .push(DefinitionResolution {
+                                    name: function.name.clone(),
                                     fqn: function.fqn.clone(),
                                 });
 
@@ -482,6 +536,7 @@ impl KotlinExpressionResolver {
                         resolutions
                             .definition_resolutions
                             .push(DefinitionResolution {
+                                name: function.name.clone(),
                                 fqn: function.fqn.clone(),
                             });
 
@@ -539,6 +594,7 @@ impl KotlinExpressionResolver {
                 }
 
                 return Some(ResolvedType::Definition(DefinitionResolution {
+                    name: class.name.clone(),
                     fqn: class.fqn.clone(),
                 }));
             }
@@ -647,7 +703,10 @@ impl KotlinExpressionResolver {
             if let Some(function) = file.functions.get(&potential_fqn) {
                 resolutions
                     .definition_resolutions
-                    .push(DefinitionResolution { fqn: potential_fqn });
+                    .push(DefinitionResolution {
+                        name: function.name.clone(),
+                        fqn: potential_fqn,
+                    });
 
                 if let Some(return_type) = &function.return_type {
                     return self.resolve_type_reference(
@@ -667,11 +726,13 @@ impl KotlinExpressionResolver {
                     resolutions
                         .definition_resolutions
                         .push(DefinitionResolution {
+                            name: constructor.name.clone(),
                             fqn: constructor.fqn.clone(),
                         });
 
                     return Some(ResolvedType::Definition(DefinitionResolution {
-                        fqn: constructor.fqn.clone(),
+                        name: class.name.clone(),
+                        fqn: class.fqn.clone(),
                     }));
                 }
 
@@ -679,10 +740,12 @@ impl KotlinExpressionResolver {
                 resolutions
                     .definition_resolutions
                     .push(DefinitionResolution {
+                        name: class.name.clone(),
                         fqn: class.fqn.clone(),
                     });
 
                 return Some(ResolvedType::Definition(DefinitionResolution {
+                    name: class.name.clone(),
                     fqn: class.fqn.clone(),
                 }));
             }
@@ -713,6 +776,7 @@ impl KotlinExpressionResolver {
         let potential_package_fqn = format!("{}.{}", file.package_name, name);
         if let Some(definition) = self.definition_nodes.get(&potential_package_fqn) {
             return Some(ResolvedType::Definition(DefinitionResolution {
+                name: definition.name.clone(),
                 fqn: definition.fqn.clone(),
             }));
         }
@@ -754,10 +818,12 @@ impl KotlinExpressionResolver {
             resolutions
                 .definition_resolutions
                 .push(DefinitionResolution {
+                    name: init.name.clone(),
                     fqn: init.fqn.clone(),
                 });
 
             return Some(ResolvedType::Definition(DefinitionResolution {
+                name: init.name.clone(),
                 fqn: init.fqn.clone(),
             }));
         }
@@ -767,10 +833,12 @@ impl KotlinExpressionResolver {
             resolutions
                 .definition_resolutions
                 .push(DefinitionResolution {
+                    name: definition.name.clone(),
                     fqn: definition.fqn.clone(),
                 });
 
             return Some(ResolvedType::Definition(DefinitionResolution {
+                name: definition.name.clone(),
                 fqn: definition.fqn.clone(),
             }));
         }
@@ -778,7 +846,10 @@ impl KotlinExpressionResolver {
         if let Some(function) = file.functions.get(&potential_fqn) {
             resolutions
                 .definition_resolutions
-                .push(DefinitionResolution { fqn: potential_fqn });
+                .push(DefinitionResolution {
+                    name: function.name.clone(),
+                    fqn: potential_fqn,
+                });
 
             if let Some(return_type) = &function.return_type {
                 return self.resolve_type_reference(return_type, Some(&function.fqn), &file_path);
@@ -786,7 +857,7 @@ impl KotlinExpressionResolver {
                 return self.resolve_expression(&file_path, init, &mut Resolutions::default());
             }
 
-            return None; // The function returns Unit.
+            return Some(ResolvedType::Unit); // The function returns Unit.
         }
 
         if let Some(companion) = &class.companion {
@@ -817,6 +888,137 @@ impl KotlinExpressionResolver {
                 resolutions,
             ) {
                 return Some(resolved);
+            }
+        }
+
+        None
+    }
+
+    fn resolve_extension_field(
+        &self,
+        file_path: &str,
+        class_name: &str,
+        field_name: &str,
+        range: Range,
+    ) -> Option<ResolvedType> {
+        let file = self.files.get(file_path)?;
+
+        // Look if the field is a constant in the package
+        let potential_fqn = format!("{}.{}", file.package_name, field_name);
+        if let Some(definition) = self.definition_nodes.get(&potential_fqn) {
+            let definition_file = self.files.get(&definition.file_path())?;
+            let field_declaration = definition_file.constants.get(&definition.fqn)?;
+
+            if field_declaration.is_extension_field(class_name) {
+                if let Some(return_type) = &field_declaration.binding_type {
+                    return self.resolve_type_reference(
+                        return_type,
+                        Some(&definition.fqn),
+                        file_path,
+                    );
+                } else if let Some(init) = &field_declaration.init {
+                    return self.resolve_expression(file_path, init, &mut Resolutions::default());
+                }
+            }
+        }
+
+        let mut current_scope = file.get_scope_at_offset(range.byte_offset.0);
+        while let Some(scope) = current_scope {
+            if let Some(binding) = scope.definition_map.unique_definitions.get(field_name) {
+                return self.resolve_binding_type(binding, Some(class_name), file);
+            } else if let Some(bindings) =
+                scope.definition_map.duplicated_definitions.get(field_name)
+            {
+                for binding in bindings {
+                    if binding.range.0 <= range.byte_offset.0
+                        && binding.range.1 >= range.byte_offset.1
+                    {
+                        return self.resolve_binding_type(binding, Some(class_name), file);
+                    }
+                }
+            }
+
+            current_scope = file.get_parent_scope(scope);
+        }
+
+        // Look for the field in the imports
+        if let Some(resolved) =
+            self.resolve_type_from_imports(file_path, field_name, &mut Resolutions::default())
+        {
+            return Some(resolved);
+        }
+
+        None
+    }
+
+    fn resolve_extension_function(
+        &self,
+        file_path: &str,
+        class_name: &str,
+        function_name: &str,
+        range: Range,
+        resolutions: &mut Resolutions,
+    ) -> Option<ResolvedType> {
+        let file = self.files.get(file_path)?;
+
+        // Look for the function in the scope hierarchy
+        let mut current_scope = file.get_scope_at_offset(range.byte_offset.0);
+        while let Some(scope) = current_scope {
+            let potential_fqn = format!("{}.{}", scope.fqn, function_name);
+            if let Some(function) = file.functions.get(&potential_fqn)
+                && function.is_extension_function(class_name)
+            {
+                resolutions
+                    .definition_resolutions
+                    .push(DefinitionResolution {
+                        name: function.name.clone(),
+                        fqn: potential_fqn,
+                    });
+
+                if let Some(return_type) = &function.return_type {
+                    return self.resolve_type_reference(
+                        return_type,
+                        Some(&function.fqn),
+                        file_path,
+                    );
+                } else if let Some(init) = &function.init {
+                    return self.resolve_expression(file_path, init, &mut Resolutions::default());
+                }
+            }
+
+            current_scope = file.get_parent_scope(scope);
+        }
+
+        // Look for the function in the imports
+        if let Some(resolved) =
+            self.resolve_type_from_imports(file_path, function_name, resolutions)
+        {
+            return Some(resolved);
+        }
+
+        // Look for the function in the current package
+        let potential_package_fqn = format!("{}.{}", file.package_name, function_name);
+        if let Some(definition) = self.definition_nodes.get(&potential_package_fqn) {
+            let definition_file = self.files.get(&definition.file_path())?;
+            let function = definition_file.functions.get(&definition.fqn)?;
+
+            if function.is_extension_function(class_name) {
+                resolutions
+                    .definition_resolutions
+                    .push(DefinitionResolution {
+                        name: definition.name.clone(),
+                        fqn: definition.fqn.clone(),
+                    });
+
+                if let Some(return_type) = &function.return_type {
+                    return self.resolve_type_reference(
+                        return_type,
+                        Some(&function.fqn),
+                        file_path,
+                    );
+                } else if let Some(init) = &function.init {
+                    return self.resolve_expression(file_path, init, &mut Resolutions::default());
+                }
             }
         }
 
@@ -996,14 +1198,18 @@ impl KotlinExpressionResolver {
         // First check if the member is an enum entry
         let potential_fqn = format!("{}.{}", type_fqn, name);
         if let Some(enum_fqn) = target_file.enum_entries_by_enum.get(potential_fqn.as_str()) {
+            let enum_class = target_file.classes.get(enum_fqn)?;
+
             return Some(ResolvedType::Definition(DefinitionResolution {
-                fqn: enum_fqn.clone(),
+                name: enum_class.name.clone(),
+                fqn: enum_class.fqn.clone(),
             }));
         }
 
         // Then check if the member is child class of the type
         if let Some(definition) = self.definition_nodes.get(&potential_fqn) {
             return Some(ResolvedType::Definition(DefinitionResolution {
+                name: definition.name.clone(),
                 fqn: definition.fqn.clone(),
             }));
         }
@@ -1072,6 +1278,7 @@ impl KotlinExpressionResolver {
                     let potential_fqn = format!("{}.{}", scope.fqn, type_name);
                     if let Some(class) = file.classes.get(&potential_fqn) {
                         return Some(ResolvedType::Definition(DefinitionResolution {
+                            name: class.name.clone(),
                             fqn: class.fqn.clone(),
                         }));
                     }
@@ -1093,6 +1300,7 @@ impl KotlinExpressionResolver {
     fn resolve_fully_qualified_type(&self, type_name: &str) -> Option<ResolvedType> {
         if let Some(definition) = self.definition_nodes.get(type_name) {
             return Some(ResolvedType::Definition(DefinitionResolution {
+                name: definition.name.clone(),
                 fqn: definition.fqn.clone(),
             }));
         }
@@ -1122,6 +1330,10 @@ impl KotlinExpressionResolver {
                 } else {
                     if let Some(imported_symbol_node) = file.import_nodes.get(import_path) {
                         return Some(ResolvedType::Import(ImportResolution {
+                            name: imported_symbol_node
+                                .identifier
+                                .as_ref()
+                                .map(|id| id.name.clone()),
                             location: imported_symbol_node.location.clone(),
                         }));
                     }
@@ -1143,6 +1355,7 @@ impl KotlinExpressionResolver {
             let potential_fqn = format!("{}.{}", parent_symbol_file.package_name, type_name);
             if let Some(definition) = self.definition_nodes.get(&potential_fqn) {
                 return Some(ResolvedType::Definition(DefinitionResolution {
+                    name: definition.name.clone(),
                     fqn: definition.fqn.clone(),
                 }));
             }
@@ -1198,6 +1411,7 @@ impl KotlinExpressionResolver {
                         resolutions
                             .definition_resolutions
                             .push(DefinitionResolution {
+                                name: function.name.clone(),
                                 fqn: function.fqn.clone(),
                             });
 
@@ -1225,11 +1439,13 @@ impl KotlinExpressionResolver {
                         resolutions
                             .definition_resolutions
                             .push(DefinitionResolution {
-                                fqn: potential_constructor_fqn.clone(),
+                                name: constructor.name.clone(),
+                                fqn: constructor.fqn.clone(),
                             });
 
                         // Resolve to the definition class itself.
                         return Some(ResolvedType::Definition(DefinitionResolution {
+                            name: definition.name.clone(),
                             fqn: definition.fqn.clone(),
                         }));
                     }
@@ -1237,19 +1453,27 @@ impl KotlinExpressionResolver {
                     resolutions
                         .definition_resolutions
                         .push(DefinitionResolution {
+                            name: definition.name.clone(),
                             fqn: definition.fqn.clone(),
                         });
 
                     return Some(ResolvedType::Definition(DefinitionResolution {
+                        name: definition.name.clone(),
                         fqn: definition.fqn.clone(),
                     }));
                 }
             } else if let Some(imported_symbol) = file.import_nodes.get(import_path) {
+                let name = imported_symbol
+                    .identifier
+                    .as_ref()
+                    .map(|id| id.name.clone());
                 resolutions.import_resolutions.push(ImportResolution {
+                    name: name.clone(),
                     location: imported_symbol.location.clone(),
                 });
 
                 return Some(ResolvedType::Import(ImportResolution {
+                    name,
                     location: imported_symbol.location.clone(),
                 }));
             }
@@ -1276,6 +1500,7 @@ impl KotlinExpressionResolver {
                         resolutions
                             .definition_resolutions
                             .push(DefinitionResolution {
+                                name: function.name.clone(),
                                 fqn: function.fqn.clone(),
                             });
 
@@ -1293,11 +1518,12 @@ impl KotlinExpressionResolver {
                             );
                         }
 
-                        return None; // The function returns Unit.
+                        return Some(ResolvedType::Unit); // The function returns Unit.
                     }
                 } else {
                     // Otherwise, resolve the definition directly.
                     return Some(ResolvedType::Definition(DefinitionResolution {
+                        name: definition.name.clone(),
                         fqn: definition.fqn.clone(),
                     }));
                 }
@@ -1338,6 +1564,7 @@ impl KotlinExpressionResolver {
                 && let Some(def_node) = self.definition_nodes.get(&candidate_fqn)
             {
                 return Some(ResolvedType::Definition(DefinitionResolution {
+                    name: def_node.name.clone(),
                     fqn: def_node.fqn.clone(),
                 }));
             }

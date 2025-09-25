@@ -476,4 +476,78 @@ mod integration_tests {
 
         setup.cleanup();
     }
+
+    #[traced_test]
+    #[tokio::test]
+    async fn test_kotlin_reference_to_extensions() {
+        let database = Arc::new(KuzuDatabase::new());
+        let setup = setup_kotlin_reference_pipeline(&database).await;
+
+        let database_instance = database
+            .get_or_create_database(&setup.database_path, None)
+            .expect("Failed to create database");
+        let node_database_service = NodeDatabaseService::new(&database_instance);
+
+        // Functions
+
+        // ExtendMe.printValue()
+        let callers_to_print_value = node_database_service
+            .find_calls_to_method("com.example.extensions.printValue")
+            .unwrap_or_default();
+
+        assert!(
+            callers_to_print_value
+                .iter()
+                .any(|c| c.ends_with("com.example.extensions.callToExtensions")),
+            "callToExtensions should call ExtendMe.printValue()"
+        );
+
+        // ExtendMe.reversed()
+        let callers_to_reversed = node_database_service
+            .find_calls_to_method("com.example.extensions.utils.reverse")
+            .unwrap_or_default();
+
+        assert!(
+            callers_to_reversed
+                .iter()
+                .any(|c| c.ends_with("com.example.extensions.callToImportedExtensions")),
+            "callToImportedExtensions should call ExtendMe.reversed()"
+        );
+
+        // Reference to method through extension properties
+
+        // ExtendMeFromProperty.printValue()
+        let callers_to_print_value_2 = node_database_service
+            .find_calls_to_method("com.example.extensions.entities.ExtendMeFromProperty.printValue")
+            .unwrap_or_default();
+
+        assert!(
+            callers_to_print_value_2
+                .iter()
+                .any(|c| c.ends_with("com.example.extensions.callToExtensions")),
+            "callToExtensions should call ExtendMeFromProperty.printValue()"
+        );
+
+        // ExtendMe.printValue()
+        assert!(
+            callers_to_print_value
+                .iter()
+                .any(|c| c.ends_with("com.example.extensions.callToImportedExtensions")),
+            "callToExtensions should call ExtendMe.printValue()"
+        );
+
+        // ExternalType.print()
+        let callers_to_print = node_database_service
+            .find_calls_to_method("com.example.extensions.imported.print")
+            .unwrap_or_default();
+
+        assert!(
+            callers_to_print
+                .iter()
+                .any(|c| c.ends_with("com.example.extensions.imported.callToImported")),
+            "callToImportedExtensions should call ExternalType.print()"
+        );
+
+        setup.cleanup();
+    }
 }

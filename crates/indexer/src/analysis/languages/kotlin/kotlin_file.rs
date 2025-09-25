@@ -20,6 +20,16 @@ pub(crate) struct KotlinBinding {
     pub init: Option<KotlinExpressionInfo>,
 }
 
+impl KotlinBinding {
+    pub fn is_extension_field(&self, class_name: &str) -> bool {
+        if let Some(receiver_type) = &self.receiver_type {
+            return receiver_type == class_name;
+        }
+
+        false
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct KotlinFunction {
     pub name: String,
@@ -28,6 +38,16 @@ pub(crate) struct KotlinFunction {
     pub receiver_type: Option<String>,
     pub return_type: Option<String>,
     pub init: Option<KotlinExpressionInfo>,
+}
+
+impl KotlinFunction {
+    pub fn is_extension_function(&self, class_name: &str) -> bool {
+        if let Some(receiver_type) = &self.receiver_type {
+            return receiver_type == class_name;
+        }
+
+        false
+    }
 }
 
 #[derive(Debug, Clone)]
