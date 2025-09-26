@@ -10,6 +10,7 @@ use parser_core::{
     },
 };
 use rustc_hash::{FxHashMap, FxHashSet};
+use std::cell::RefCell;
 use std::collections::VecDeque;
 
 use crate::{
@@ -70,6 +71,18 @@ pub(crate) struct ImportResolution {
     pub location: ImportedSymbolLocation,
 }
 
+#[derive(Debug)]
+struct FqnGuard<'a> {
+    set: &'a RefCell<FxHashSet<String>>,
+    fqn: String,
+}
+
+impl<'a> Drop for FqnGuard<'a> {
+    fn drop(&mut self) {
+        self.set.borrow_mut().remove(&self.fqn);
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct KotlinExpressionResolver {
     /// Package name -> file path
@@ -80,6 +93,8 @@ pub(crate) struct KotlinExpressionResolver {
     definition_nodes: FxHashMap<String, DefinitionNode>,
     /// Function registry -> DefinitionNode
     function_registry: FxHashMap<String, Vec<DefinitionNode>>,
+    /// Guard set to prevent infinite recursion while resolving from context
+    context_resolution_fqns: RefCell<FxHashSet<String>>,
 }
 
 impl KotlinExpressionResolver {
@@ -458,6 +473,10 @@ impl KotlinExpressionResolver {
         // Then, look if any of the functions in the function registry contain the function.
         if let Some(function_registry) = self.function_registry.get(function) {
             for function_node in function_registry {
+                if function_node.fqn == scope.fqn {
+                    continue;
+                }
+
                 // Check all the imported files and look if the function is in there.
                 for (_symbol, path) in file.imported_symbols.clone() {
                     if let Some(file_path) = self
@@ -483,15 +502,20 @@ impl KotlinExpressionResolver {
                                     file_path,
                                 );
                             } else if let Some(init) = &function.init {
-                                return self.resolve_expression(
-                                    file_path,
-                                    init,
-                                    &mut Resolutions::default(),
-                                );
+                                if let Some(_guard) = self.enter_fqn_guard(&function.fqn) {
+                                    return self.resolve_expression(
+                                        file_path,
+                                        init,
+                                        &mut Resolutions::default(),
+                                    );
+                                } else {
+                                    // Cycle detected; treat as unresolved here to avoid infinite recursion
+                                    return Some(ResolvedType::Unit);
+                                }
                             }
                         }
 
-                        return None;
+                        return Some(ResolvedType::Unit);
                     }
                 }
 
@@ -513,14 +537,19 @@ impl KotlinExpressionResolver {
                                     file_path,
                                 );
                             } else if let Some(init) = &function.init {
-                                return self.resolve_expression(
-                                    file_path,
-                                    init,
-                                    &mut Resolutions::default(),
-                                );
+                                if let Some(_guard) = self.enter_fqn_guard(&function.fqn) {
+                                    return self.resolve_expression(
+                                        file_path,
+                                        init,
+                                        &mut Resolutions::default(),
+                                    );
+                                } else {
+                                    // Cycle detected; avoid recursion
+                                    return Some(ResolvedType::Unit);
+                                }
                             }
 
-                            return None;
+                            return Some(ResolvedType::Unit);
                         }
                     }
                 }
@@ -547,14 +576,19 @@ impl KotlinExpressionResolver {
                                 file_path,
                             );
                         } else if let Some(init) = &function.init {
-                            return self.resolve_expression(
-                                file_path,
-                                init,
-                                &mut Resolutions::default(),
-                            );
+                            if let Some(_guard) = self.enter_fqn_guard(&function.fqn) {
+                                return self.resolve_expression(
+                                    file_path,
+                                    init,
+                                    &mut Resolutions::default(),
+                                );
+                            } else {
+                                // Cycle detected; avoid recursion
+                                return Some(ResolvedType::Unit);
+                            }
                         }
 
-                        return None;
+                        return Some(ResolvedType::Unit);
                     }
                 }
             }
@@ -924,7 +958,9 @@ impl KotlinExpressionResolver {
 
         let mut current_scope = file.get_scope_at_offset(range.byte_offset.0);
         while let Some(scope) = current_scope {
-            if let Some(binding) = scope.definition_map.unique_definitions.get(field_name) {
+            if let Some(binding) = scope.definition_map.unique_definitions.get(field_name)
+                && binding.is_extension_field(class_name)
+            {
                 return self.resolve_binding_type(binding, Some(class_name), file);
             } else if let Some(bindings) =
                 scope.definition_map.duplicated_definitions.get(field_name)
@@ -932,6 +968,7 @@ impl KotlinExpressionResolver {
                 for binding in bindings {
                     if binding.range.0 <= range.byte_offset.0
                         && binding.range.1 >= range.byte_offset.1
+                        && binding.is_extension_field(class_name)
                     {
                         return self.resolve_binding_type(binding, Some(class_name), file);
                     }
@@ -1276,7 +1313,10 @@ impl KotlinExpressionResolver {
                 let mut current_scope = file.scopes.get(parent_scope);
                 while let Some(scope) = current_scope {
                     let potential_fqn = format!("{}.{}", scope.fqn, type_name);
-                    if let Some(class) = file.classes.get(&potential_fqn) {
+                    // Let's avoid resolving returning the class itself as the type.
+                    if potential_fqn != class_fqn
+                        && let Some(class) = file.classes.get(&potential_fqn)
+                    {
                         return Some(ResolvedType::Definition(DefinitionResolution {
                             name: class.name.clone(),
                             fqn: class.fqn.clone(),
@@ -1628,6 +1668,17 @@ impl KotlinExpressionResolver {
         }
 
         order
+    }
+
+    fn enter_fqn_guard(&self, fqn: &str) -> Option<FqnGuard<'_>> {
+        let mut set = self.context_resolution_fqns.borrow_mut();
+        if !set.insert(fqn.to_string()) {
+            return None;
+        }
+        Some(FqnGuard {
+            set: &self.context_resolution_fqns,
+            fqn: fqn.to_string(),
+        })
     }
 
     pub fn add_file(&mut self, package_name: String, file_path: String) {
