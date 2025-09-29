@@ -13,7 +13,6 @@ use crate::analysis::types::ImportedSymbolNode;
 
 #[derive(Debug, Clone)]
 pub(crate) struct KotlinBinding {
-    pub name: String,
     pub range: (usize, usize),
     pub receiver_type: Option<String>,
     pub binding_type: Option<String>,
@@ -34,7 +33,6 @@ impl KotlinBinding {
 pub(crate) struct KotlinFunction {
     pub name: String,
     pub fqn: String,
-    pub range: (usize, usize),
     pub receiver_type: Option<String>,
     pub return_type: Option<String>,
     pub init: Option<KotlinExpressionInfo>,
@@ -201,10 +199,6 @@ impl KotlinFile {
         let function = KotlinFunction {
             name: definition.name.clone(),
             fqn: kotlin_fqn_to_string(&definition.fqn),
-            range: (
-                definition.range.byte_offset.0,
-                definition.range.byte_offset.1,
-            ),
             receiver_type: receiver_type.clone(),
             return_type: return_type.clone(),
             init: init.clone(),
@@ -231,7 +225,6 @@ impl KotlinFile {
         };
 
         let binding = KotlinBinding {
-            name: definition.name.clone(),
             range: (range.byte_offset.0, range.byte_offset.1),
             receiver_type: receiver_type.clone(),
             binding_type: binding_type.clone(),
@@ -254,7 +247,7 @@ impl KotlinFile {
 
                 self.scopes.insert(
                     property_scope.clone(),
-                    KotlinScopeTree::new(definition.name.clone(), property_scope.clone(), range),
+                    KotlinScopeTree::new(property_scope.clone(), range),
                 );
                 self.scope_hierarchy
                     .insert(property_scope.clone(), parent_scope.clone());
@@ -279,7 +272,6 @@ impl KotlinFile {
 
             if !self.scopes.contains_key(&scope_name) {
                 let scope = KotlinScopeTree::new(
-                    part.node_name.clone(),
                     scope_name.clone(),
                     (part.range.byte_offset.0, part.range.byte_offset.1),
                 );

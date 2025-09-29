@@ -56,7 +56,7 @@ This document provides an overview of what Kotlin code is indexed and what is no
 The parser should identify and extract the following types of references:
 
 | Reference Type                      | Example                               |
-| :-----------------------------      | :------------------------------------ |
+| :---------------------------------- | :------------------------------------ |
 | **Function Call**                   | `myFunction()`                        |
 | **Class/Object Instantiation**      | `MyClass()`                           |
 | **Method/Callable Reference**       | `::myFunction`, `MyClass::myProperty` |

@@ -10,22 +10,21 @@ pub(crate) struct KotlinDefinitionMap {
 
 #[derive(Debug)]
 pub(crate) struct KotlinScopeTree {
-    pub name: String,
     pub fqn: String,
     pub range: (usize, usize),
     pub definition_map: KotlinDefinitionMap,
 }
 
 impl KotlinScopeTree {
-    pub fn new(name: String, fqn: String, range: (usize, usize)) -> Self {
+    pub fn new(fqn: String, range: (usize, usize)) -> Self {
         Self {
-            name,
             fqn,
             range,
             definition_map: KotlinDefinitionMap::default(),
         }
     }
 
+    #[allow(clippy::map_entry)]
     pub fn add_binding(&mut self, name: String, binding: KotlinBinding) {
         if self.definition_map.unique_definitions.contains_key(&name) {
             self.definition_map.unique_definitions.remove(&name);

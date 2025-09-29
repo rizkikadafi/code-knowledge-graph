@@ -11,12 +11,12 @@ Currently, the Knowledge Graph indexes the following languages:
 
 | Language                            | Definitions & imports | Intra-file references | Cross-file references |
 | ----------------------------------- | --------------------- | --------------------- | --------------------- |
-| [Ruby](/languages/ruby)             | ✅                    | ✅                    | ✅                     |
-| [Python](/languages/python)         | ✅                    | ✅                    | 🚧                     |
-| [TypeScript](/languages/typescript) | ✅                    | ✅                    | 🚧                     |
-| [JavaScript](/languages/typescript) | ✅                    | ✅                    | 🚧                     |
-| [Kotlin](/languages/kotlin)         | ✅                    | ✅                    | ✅                     |
-| [Java](/languages/java)             | ✅                    | ✅                    | ✅                     |
+| [Ruby](/languages/ruby)             | ✅                    | ✅                    | ✅                    |
+| [Python](/languages/python)         | ✅                    | ✅                    | 🚧                    |
+| [TypeScript](/languages/typescript) | ✅                    | ✅                    | 🚧                    |
+| [JavaScript](/languages/typescript) | ✅                    | ✅                    | 🚧                    |
+| [Kotlin](/languages/kotlin)         | ✅                    | ✅                    | ✅                    |
+| [Java](/languages/java)             | ✅                    | ✅                    | ✅                    |
 
 Click on the above language links to see more details about what is supported and what isn't.
 
