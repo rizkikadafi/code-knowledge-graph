@@ -3,7 +3,7 @@ use axum::{http::StatusCode, routing::post, Router};
 pub fn get_routes() -> Router {
     let routes = Router::new().route("/tool", post(handle_tool));
 
-    // Nest under /webserver for plug-and-play experience with helm charts
+    // Nest under /webserver for plug-and-play experience with the helm chart https://gitlab.com/gitlab-org/cloud-native/charts/gitlab-zoekt
     Router::new().nest("/webserver/v1", routes)
 }
 
