@@ -75,6 +75,7 @@ pub static NODE_TABLES: &[NodeTable] = &[
 ];
 
 // If we have unused columns, they take up no space by kuzu
+// Source id and target id are implicit columns in Kuzu relationships
 pub static RELATIONSHIP_TABLE_COLUMNS: &[ColumnDefinition] = &[
     ColumnDefinition::new("type").uint8(),
     // Optional source location fields for imports and calls
