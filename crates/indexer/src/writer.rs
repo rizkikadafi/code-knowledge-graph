@@ -122,7 +122,18 @@ impl WriterService {
 
         let mut graph_mapper =
             GraphMapper::new(graph_data, node_id_generator, &mut relationship_mapping);
-        let relationships = graph_mapper.map_graph_data()?;
+        
+        // Pre-assign IDs to all nodes
+        graph_mapper.assign_node_ids();
+
+        // Consolidate relationships into a single struct
+        let relationships = match graph_mapper.consolidate_relationships() {
+            Ok(relationships) => relationships,
+            Err(e) => {
+                log::error!("Error consolidating relationships: {}", e);
+                return Err(e);
+            }
+        };
 
         // WRITE ALL NODES to PARQUET
         let batches = [
