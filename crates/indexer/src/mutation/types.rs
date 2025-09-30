@@ -1,3 +1,6 @@
+use database::schema::init::*;
+use database::schema::types::RelationshipTable;
+
 /// Consolidated relationship data for efficient storage
 #[derive(Debug, Clone, Default, Copy)]
 pub struct ConsolidatedRelationship {
@@ -24,4 +27,20 @@ pub struct ConsolidatedRelationships {
     pub imported_symbol_to_imported_symbol: Vec<ConsolidatedRelationship>,
     pub imported_symbol_to_definition: Vec<ConsolidatedRelationship>,
     pub imported_symbol_to_file: Vec<ConsolidatedRelationship>,
+}
+
+impl ConsolidatedRelationships {
+    pub fn schema_mapping(&self) -> Vec<(RelationshipTable, Vec<ConsolidatedRelationship>)> {
+        vec![
+            (DIRECTORY_RELATIONSHIPS, self.directory_to_directory.clone()),
+            (DIRECTORY_RELATIONSHIPS, self.directory_to_file.clone()),
+            (FILE_RELATIONSHIPS, self.file_to_definition.clone()),
+            (FILE_RELATIONSHIPS, self.file_to_imported_symbol.clone()),
+            (DEFINITION_RELATIONSHIPS, self.definition_to_definition.clone()),
+            (DEFINITION_RELATIONSHIPS, self.definition_to_imported_symbol.clone()),
+            (IMPORTED_SYMBOL_RELATIONSHIPS, self.imported_symbol_to_imported_symbol.clone()),
+            (IMPORTED_SYMBOL_RELATIONSHIPS, self.imported_symbol_to_definition.clone()),
+            (IMPORTED_SYMBOL_RELATIONSHIPS, self.imported_symbol_to_file.clone()),
+        ]
+    }
 }

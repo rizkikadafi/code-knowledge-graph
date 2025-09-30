@@ -63,7 +63,7 @@ where
     {
         let mut arrays: Vec<Arc<dyn Array>> = Vec::new();
 
-        for column in &table.columns {
+        for column in table.columns {
             let array: Arc<dyn Array> = match column.data_type {
                 KuzuDataType::UInt32 => {
                     // Check if this is the primary key field - use ID callback, otherwise treat as regular field
@@ -134,11 +134,11 @@ where
 }
 
 /// Represents a Kuzu node table definition
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NodeTable {
     pub name: &'static str,
     pub parquet_filename: &'static str,
-    pub columns: Vec<ColumnDefinition>,
+    pub columns: &'static [ColumnDefinition],
     pub primary_key: &'static str,
 }
 
@@ -151,7 +151,7 @@ impl NodeTable {
         let fields: Vec<Field> = self
             .columns
             .iter()
-            .map(|col| Field::new(&col.name, col.data_type.clone().into(), col.nullable))
+            .map(|col| Field::new(col.name, col.data_type.into(), col.nullable))
             .collect();
         let schema = Schema::new(fields);
         Arc::new(schema)
@@ -164,11 +164,11 @@ impl NodeTable {
 // TODO: We'll also just want a node definition... to derive the table from
 
 /// Represents a Kuzu relationship table definition
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RelationshipTable {
     pub name: &'static str,
-    pub columns: Vec<ColumnDefinition>,
-    pub from_to_pairs: Vec<(&'static NodeTable, &'static NodeTable)>,
+    pub columns: &'static [ColumnDefinition],
+    pub from_to_pairs: &'static [(&'static NodeTable, &'static NodeTable)],
 }
 
 impl RelationshipTable {
@@ -192,9 +192,9 @@ impl RelationshipTable {
 // TODO: Same thing for the relationship table
 
 /// Represents a column definition in a table
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ColumnDefinition {
-    pub name: String,
+    pub name: &'static str,
     pub data_type: KuzuDataType,
     pub is_primary_key: bool,
     pub nullable: bool,
@@ -203,7 +203,7 @@ pub struct ColumnDefinition {
 macro_rules! generate_data_type_methods {
     ($($method_name:ident => $variant:ident),* $(,)?) => {
         $(
-            pub fn $method_name(mut self) -> Self {
+            pub const fn $method_name(mut self) -> Self {
                 self.data_type = KuzuDataType::$variant;
                 self
             }
@@ -212,9 +212,9 @@ macro_rules! generate_data_type_methods {
 }
 
 impl ColumnDefinition {
-    pub fn new(name: &str) -> Self {
+    pub const fn new(name: &'static str) -> Self {
         Self {
-            name: name.to_string(),
+            name,
             data_type: KuzuDataType::String,
             is_primary_key: false,
             nullable: false,
@@ -237,19 +237,23 @@ impl ColumnDefinition {
         int64_array => Int64Array,
     }
 
-    pub fn primary_key(mut self) -> Self {
-        self.is_primary_key = true;
-        self
+    pub const fn primary_key(self) -> Self {
+        Self {
+            is_primary_key: true,
+            ..self
+        }
     }
 
-    pub fn nullable(mut self) -> Self {
-        self.nullable = true;
-        self
+    pub const fn nullable(self) -> Self {
+        Self {
+            nullable: true,
+            ..self
+        }
     }
 }
 
 /// Kuzu data types
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KuzuDataType {
     String,
     Int32,

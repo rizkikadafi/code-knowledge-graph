@@ -221,61 +221,29 @@ impl WriterService {
             }
         }
 
+        let schema_mapping = relationships.schema_mapping();
+
         // WRITE ALL RELATIONSHIPS to PARQUET
-        for table in RELATIONSHIP_TABLES.iter() {
+        for (table, relationships) in schema_mapping {
             for (from_to, filename) in table.get_parquet_filenames_from_pairs() {
                 let (from, to) = from_to;
-                let relationships = match (from.name, to.name) {
-                    // Write directory-to-directory relationships
-                    ("DirectoryNode", "DirectoryNode") => {
-                        (&relationships.directory_to_directory, &filename)
-                    }
-                    // Write directory-to-file relationships
-                    ("DirectoryNode", "FileNode") => (&relationships.directory_to_file, &filename),
-                    // Write file-to-definition relationships (FILE_DEFINES)
-                    ("FileNode", "DefinitionNode") => {
-                        (&relationships.file_to_definition, &filename)
-                    }
-                    // Write file-to-imported-symbol relationships (FILE_IMPORTS)
-                    ("FileNode", "ImportedSymbolNode") => {
-                        (&relationships.file_to_imported_symbol, &filename)
-                    }
-                    // Write definition-to-definition relationships (all MODULE_TO_*, CLASS_TO_*, METHOD_*)
-                    ("DefinitionNode", "DefinitionNode") => {
-                        (&relationships.definition_to_definition, &filename)
-                    }
-                    // Write definition-to-imported-symbol relationships (all DEFINES_IMPORTED_SYMBOL)
-                    ("DefinitionNode", "ImportedSymbolNode") => {
-                        (&relationships.definition_to_imported_symbol, &filename)
-                    }
-                    // Write imported-to-imported-symbol relationships
-                    ("ImportedSymbolNode", "ImportedSymbolNode") => {
-                        (&relationships.imported_symbol_to_imported_symbol, &filename)
-                    }
-                    // Write imported-to-definition relationships
-                    ("ImportedSymbolNode", "DefinitionNode") => {
-                        (&relationships.imported_symbol_to_definition, &filename)
-                    }
-                    // Write imported-to-file relationships
-                    ("ImportedSymbolNode", "FileNode") => {
-                        (&relationships.imported_symbol_to_file, &filename)
-                    }
-                    _ => (&Vec::new(), &filename),
-                };
-
-                if !relationships.0.is_empty() {
+                let matching_from_to = table.from_to_pairs.iter().find(|(f, t)| *f == from && *t == to);
+                if matching_from_to.is_none() {
+                    continue;
+                }
+                if !relationships.is_empty() {
                     let file_path = self.output_directory.join(filename.clone());
                     // DIRECTORY_RELATIONSHIPS keeps minimal schema; others have extended optional location columns
                     let with_location = table.name != "DIRECTORY_RELATIONSHIPS";
                     self.write_consolidated_relationships(
                         &file_path,
-                        relationships.0,
+                        &relationships,
                         with_location,
                     )?;
                     files_written.push(WrittenFile {
                         file_path: file_path.clone(),
                         file_type: filename.clone(),
-                        record_count: relationships.0.len(),
+                        record_count: relationships.len(),
                         file_size_bytes: self.get_file_size(&file_path)?,
                     });
                 }
