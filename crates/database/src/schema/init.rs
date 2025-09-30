@@ -98,7 +98,7 @@ pub static RELATIONSHIP_TABLE_COLUMNS: &[ColumnDefinition] = &[
 // Note: Kuzu automatically handles FROM-TO connections, we only need custom properties
 pub static DIRECTORY_RELATIONSHIPS: RelationshipTable = RelationshipTable {
     name: "DIRECTORY_RELATIONSHIPS",
-    columns: &RELATIONSHIP_TABLE_COLUMNS,
+    columns: RELATIONSHIP_TABLE_COLUMNS,
     from_to_pairs: &[
         (&DIRECTORY_TABLE, &DIRECTORY_TABLE),
         (&DIRECTORY_TABLE, &FILE_TABLE),
@@ -109,7 +109,7 @@ pub static DIRECTORY_RELATIONSHIPS: RelationshipTable = RelationshipTable {
 // Note: Kuzu automatically handles FROM-TO connections, we only need custom properties
 pub static FILE_RELATIONSHIPS: RelationshipTable = RelationshipTable {
     name: "FILE_RELATIONSHIPS",
-    columns: &RELATIONSHIP_TABLE_COLUMNS,
+    columns: RELATIONSHIP_TABLE_COLUMNS,
     from_to_pairs: &[
         (&FILE_TABLE, &DEFINITION_TABLE),
         (&FILE_TABLE, &IMPORTED_SYMBOL_TABLE),
@@ -120,7 +120,7 @@ pub static FILE_RELATIONSHIPS: RelationshipTable = RelationshipTable {
 // Note: Kuzu automatically handles FROM-TO connections, we only need custom properties
 pub static DEFINITION_RELATIONSHIPS: RelationshipTable = RelationshipTable {
     name: "DEFINITION_RELATIONSHIPS",
-    columns: &RELATIONSHIP_TABLE_COLUMNS,
+    columns: RELATIONSHIP_TABLE_COLUMNS,
     from_to_pairs: &[
         (&DEFINITION_TABLE, &DEFINITION_TABLE),
         (&DEFINITION_TABLE, &IMPORTED_SYMBOL_TABLE),
@@ -131,7 +131,7 @@ pub static DEFINITION_RELATIONSHIPS: RelationshipTable = RelationshipTable {
 // Note: Kuzu automatically handles FROM-TO connections, we only need custom properties
 pub static IMPORTED_SYMBOL_RELATIONSHIPS: RelationshipTable = RelationshipTable {
     name: "IMPORTED_SYMBOL_RELATIONSHIPS",
-    columns: &RELATIONSHIP_TABLE_COLUMNS,
+    columns: RELATIONSHIP_TABLE_COLUMNS,
     from_to_pairs: &[
         (&IMPORTED_SYMBOL_TABLE, &IMPORTED_SYMBOL_TABLE),
         (&IMPORTED_SYMBOL_TABLE, &DEFINITION_TABLE),

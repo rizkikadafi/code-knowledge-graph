@@ -72,15 +72,14 @@ where
                         let values: Vec<u32> = nodes
                             .iter()
                             .map(|node| {
-                                node.get_id_field(&column.name, |n| callback(n))
-                                    .unwrap_or(0)
+                                node.get_id_field(column.name, |n| callback(n)).unwrap_or(0)
                             })
                             .collect();
                         Arc::new(UInt32Array::from(values))
                     } else {
                         let values: Vec<u32> = nodes
                             .iter()
-                            .map(|node| node.get_u32_field(&column.name).unwrap_or(0))
+                            .map(|node| node.get_u32_field(column.name).unwrap_or(0))
                             .collect();
                         Arc::new(UInt32Array::from(values))
                     }
@@ -88,28 +87,28 @@ where
                 KuzuDataType::String => {
                     let values: Vec<String> = nodes
                         .iter()
-                        .map(|node| node.get_string_field(&column.name).unwrap_or_default())
+                        .map(|node| node.get_string_field(column.name).unwrap_or_default())
                         .collect();
                     Arc::new(StringArray::from(values))
                 }
                 KuzuDataType::Int32 => {
                     let values: Vec<i32> = nodes
                         .iter()
-                        .map(|node| node.get_i32_field(&column.name).unwrap_or(0))
+                        .map(|node| node.get_i32_field(column.name).unwrap_or(0))
                         .collect();
                     Arc::new(Int32Array::from(values))
                 }
                 KuzuDataType::Int64 => {
                     let values: Vec<i64> = nodes
                         .iter()
-                        .map(|node| node.get_i64_field(&column.name).unwrap_or(0))
+                        .map(|node| node.get_i64_field(column.name).unwrap_or(0))
                         .collect();
                     Arc::new(Int64Array::from(values))
                 }
                 KuzuDataType::UInt8 => {
                     let values: Vec<u8> = nodes
                         .iter()
-                        .map(|node| node.get_u8_field(&column.name).unwrap_or(0))
+                        .map(|node| node.get_u8_field(column.name).unwrap_or(0))
                         .collect();
                     Arc::new(UInt8Array::from(values))
                 }
@@ -154,35 +153,35 @@ where
                 KuzuDataType::UInt32 => {
                     let values: Vec<u32> = relationships
                         .iter()
-                        .map(|rel| rel.get_u32_field(&column.name).unwrap_or(0))
+                        .map(|rel| rel.get_u32_field(column.name).unwrap_or(0))
                         .collect();
                     Arc::new(UInt32Array::from(values))
                 }
                 KuzuDataType::String => {
                     let values: Vec<String> = relationships
                         .iter()
-                        .map(|rel| rel.get_string_field(&column.name).unwrap_or_default())
+                        .map(|rel| rel.get_string_field(column.name).unwrap_or_default())
                         .collect();
                     Arc::new(StringArray::from(values))
                 }
                 KuzuDataType::Int32 => {
                     let values: Vec<Option<i32>> = relationships
                         .iter()
-                        .map(|rel| rel.get_i32_field(&column.name))
+                        .map(|rel| rel.get_i32_field(column.name))
                         .collect();
                     Arc::new(Int32Array::from(values))
                 }
                 KuzuDataType::Int64 => {
                     let values: Vec<Option<i64>> = relationships
                         .iter()
-                        .map(|rel| rel.get_i64_field(&column.name))
+                        .map(|rel| rel.get_i64_field(column.name))
                         .collect();
                     Arc::new(Int64Array::from(values))
                 }
                 KuzuDataType::UInt8 => {
                     let values: Vec<u8> = relationships
                         .iter()
-                        .map(|rel| rel.get_u8_field(&column.name).unwrap_or(0))
+                        .map(|rel| rel.get_u8_field(column.name).unwrap_or(0))
                         .collect();
                     Arc::new(UInt8Array::from(values))
                 }
@@ -270,16 +269,16 @@ impl RelationshipTable {
 
     pub fn to_arrow_schema(&self) -> Arc<Schema> {
         let mut fields: Vec<Field> = Vec::new();
-        
+
         // Add source_id and target_id fields (these are implicit in Kuzu relationships)
         fields.push(Field::new("source_id", DataType::UInt32, false));
         fields.push(Field::new("target_id", DataType::UInt32, false));
-        
+
         // Add the custom relationship columns
         for col in self.columns {
             fields.push(Field::new(col.name, col.data_type.into(), col.nullable));
         }
-        
+
         Arc::new(Schema::new(fields))
     }
 }

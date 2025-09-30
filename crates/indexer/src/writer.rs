@@ -6,7 +6,9 @@ use crate::mutation::utils::{GraphMapper, NodeIdGenerator};
 use anyhow::{Context, Error, Result};
 use arrow::{datatypes::Schema, record_batch::RecordBatch};
 use database::graph::RelationshipTypeMapping;
-use database::schema::types::{ArrowBatchConverter, RelationshipTable, ToArrowBatch, ToArrowRelationshipBatch};
+use database::schema::types::{
+    ArrowBatchConverter, RelationshipTable, ToArrowBatch, ToArrowRelationshipBatch,
+};
 use parquet::{arrow::ArrowWriter, basic::Compression, file::properties::WriterProperties};
 use std::{
     fs::File,
@@ -117,7 +119,7 @@ impl WriterService {
 
         let mut graph_mapper =
             GraphMapper::new(graph_data, node_id_generator, &mut relationship_mapping);
-        
+
         // Pre-assign IDs to all nodes
         graph_mapper.assign_node_ids();
 
@@ -222,17 +224,16 @@ impl WriterService {
         for (table, relationships) in schema_mapping {
             for (from_to, filename) in table.get_parquet_filenames_from_pairs() {
                 let (from, to) = from_to;
-                let matching_from_to = table.from_to_pairs.iter().find(|(f, t)| *f == from && *t == to);
+                let matching_from_to = table
+                    .from_to_pairs
+                    .iter()
+                    .find(|(f, t)| *f == from && *t == to);
                 if matching_from_to.is_none() {
                     continue;
                 }
                 if !relationships.is_empty() {
                     let file_path = self.output_directory.join(filename.clone());
-                    self.write_consolidated_relationships(
-                        &file_path,
-                        &relationships,
-                        &table,
-                    )?;
+                    self.write_consolidated_relationships(&file_path, &relationships, &table)?;
                     files_written.push(WrittenFile {
                         file_path: file_path.clone(),
                         file_type: filename.clone(),
@@ -285,10 +286,8 @@ impl WriterService {
             file_path.display(),
         );
 
-        let batch = ArrowBatchConverter::to_relationship_record_batch(
-            relationships,
-            table,
-        ).map_err(|e| anyhow::anyhow!("Failed to create Arrow batch: {}", e))?;
+        let batch = ArrowBatchConverter::to_relationship_record_batch(relationships, table)
+            .map_err(|e| anyhow::anyhow!("Failed to create Arrow batch: {}", e))?;
 
         self.write_batch_to_parquet(file_path, table.to_arrow_schema(), &batch)?;
 

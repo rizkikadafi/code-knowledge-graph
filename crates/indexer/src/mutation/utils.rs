@@ -199,9 +199,7 @@ impl<'a> GraphMapper<'a> {
     }
 
     /// Consolidate all relationships into four categories with integer IDs and types
-    pub fn consolidate_relationships(
-        &self,
-    ) -> Result<ConsolidatedRelationships, anyhow::Error> {
+    pub fn consolidate_relationships(&self) -> Result<ConsolidatedRelationships, anyhow::Error> {
         let mut relationships = ConsolidatedRelationships::default();
         let mut dir_not_found = 0;
         let mut file_not_found = 0;
@@ -213,7 +211,8 @@ impl<'a> GraphMapper<'a> {
 
         // Process directory-to-directory and directory-to-file relationships
         for dir_rel in &self.graph_data.directory_relationships {
-            let Some(source_id) = self.node_id_generator.get_directory_id(&dir_rel.from_path) else {
+            let Some(source_id) = self.node_id_generator.get_directory_id(&dir_rel.from_path)
+            else {
                 dir_not_found += 1;
                 warn!(
                     "(DIR_CONTAINS_DIR) Source directory ID not found: Directory({})",
@@ -222,10 +221,13 @@ impl<'a> GraphMapper<'a> {
                 continue;
             };
 
-            let relationship_type = self.relationship_mapping.get_type_id(dir_rel.relationship_type);
+            let relationship_type = self
+                .relationship_mapping
+                .get_type_id(dir_rel.relationship_type);
 
             if dir_rel.relationship_type == RelationshipType::DirContainsDir {
-                let Some(target_id) = self.node_id_generator.get_directory_id(&dir_rel.to_path) else {
+                let Some(target_id) = self.node_id_generator.get_directory_id(&dir_rel.to_path)
+                else {
                     dir_not_found += 1;
                     warn!(
                         "(DIR_CONTAINS_DIR) Target directory ID not found: Directory({})",
@@ -301,7 +303,9 @@ impl<'a> GraphMapper<'a> {
                 );
                 continue;
             };
-            let relationship_type = self.relationship_mapping.get_type_id(file_rel.relationship_type);
+            let relationship_type = self
+                .relationship_mapping
+                .get_type_id(file_rel.relationship_type);
 
             let (start_byte, end_byte, start_line, end_line, start_col, end_col) =
                 if let Some(loc) = file_rel.source_location.as_ref() {
@@ -349,7 +353,9 @@ impl<'a> GraphMapper<'a> {
                 continue;
             };
 
-            let Some(target_id) = self.node_id_generator.get_imported_symbol_id(&file_rel.import_location)
+            let Some(target_id) = self
+                .node_id_generator
+                .get_imported_symbol_id(&file_rel.import_location)
             else {
                 import_not_found += 1;
                 warn!(
@@ -358,7 +364,9 @@ impl<'a> GraphMapper<'a> {
                 );
                 continue;
             };
-            let relationship_type = self.relationship_mapping.get_type_id(file_rel.relationship_type);
+            let relationship_type = self
+                .relationship_mapping
+                .get_type_id(file_rel.relationship_type);
 
             let (start_byte, end_byte, start_line, end_line, start_col, end_col) =
                 if let Some(loc) = file_rel.source_location.as_ref() {
@@ -397,7 +405,8 @@ impl<'a> GraphMapper<'a> {
                 calls_count += 1;
             }
 
-            let Some(source_id) = self.node_id_generator
+            let Some(source_id) = self
+                .node_id_generator
                 .get_definition_id(&def_rel.from_file_path, &def_rel.from_location.to_range())
             else {
                 def_not_found += 1;
@@ -412,7 +421,8 @@ impl<'a> GraphMapper<'a> {
                 continue;
             };
 
-            let Some(target_id) = self.node_id_generator
+            let Some(target_id) = self
+                .node_id_generator
                 .get_definition_id(&def_rel.to_file_path, &def_rel.to_location.to_range())
             else {
                 def_not_found += 1;
@@ -427,7 +437,9 @@ impl<'a> GraphMapper<'a> {
                 continue;
             };
 
-            let relationship_type = self.relationship_mapping.get_type_id(def_rel.relationship_type);
+            let relationship_type = self
+                .relationship_mapping
+                .get_type_id(def_rel.relationship_type);
 
             let (start_byte, end_byte, start_line, end_line, start_col, end_col) =
                 if let Some(loc) = def_rel.source_location.as_ref() {
@@ -466,7 +478,8 @@ impl<'a> GraphMapper<'a> {
                 calls_count += 1;
             }
 
-            let Some(source_id) = self.node_id_generator
+            let Some(source_id) = self
+                .node_id_generator
                 .get_definition_id(&def_rel.file_path, &def_rel.definition_location.to_range())
             else {
                 def_not_found += 1;
@@ -479,8 +492,9 @@ impl<'a> GraphMapper<'a> {
                 continue;
             };
 
-            let Some(target_id) =
-                self.node_id_generator.get_imported_symbol_id(&def_rel.imported_symbol_location)
+            let Some(target_id) = self
+                .node_id_generator
+                .get_imported_symbol_id(&def_rel.imported_symbol_location)
             else {
                 import_not_found += 1;
                 warn!(
@@ -490,7 +504,9 @@ impl<'a> GraphMapper<'a> {
                 continue;
             };
 
-            let relationship_type = self.relationship_mapping.get_type_id(def_rel.relationship_type);
+            let relationship_type = self
+                .relationship_mapping
+                .get_type_id(def_rel.relationship_type);
 
             let (start_byte, end_byte, start_line, end_line, start_col, end_col) =
                 if let Some(loc) = def_rel.source_location.as_ref() {
@@ -523,7 +539,9 @@ impl<'a> GraphMapper<'a> {
 
         // Process definition-to-imported-symbol relationships
         for import_rel in &self.graph_data.imported_symbol_definition_relationships {
-            let Some(source_id) = self.node_id_generator.get_imported_symbol_id(&import_rel.source_location)
+            let Some(source_id) = self
+                .node_id_generator
+                .get_imported_symbol_id(&import_rel.source_location)
             else {
                 debug!(
                     "(IMPORT_DEFINITION_RELATIONSHIPS) Source imported symbol ID not found: {:?}",
@@ -543,7 +561,9 @@ impl<'a> GraphMapper<'a> {
                 continue;
             };
 
-            let relationship_type = self.relationship_mapping.get_type_id(import_rel.relationship_type);
+            let relationship_type = self
+                .relationship_mapping
+                .get_type_id(import_rel.relationship_type);
 
             relationships
                 .imported_symbol_to_definition
@@ -561,8 +581,13 @@ impl<'a> GraphMapper<'a> {
         }
 
         // Process imported-symbol-to-imported-symbol relationships
-        for import_rel in &self.graph_data.imported_symbol_imported_symbol_relationships {
-            let Some(source_id) = self.node_id_generator.get_imported_symbol_id(&import_rel.source_location)
+        for import_rel in &self
+            .graph_data
+            .imported_symbol_imported_symbol_relationships
+        {
+            let Some(source_id) = self
+                .node_id_generator
+                .get_imported_symbol_id(&import_rel.source_location)
             else {
                 debug!(
                     "(IMPORT_IMPORT_RELATIONSHIPS) Source imported symbol ID not found: {:?}",
@@ -571,7 +596,9 @@ impl<'a> GraphMapper<'a> {
                 continue;
             };
 
-            let Some(target_id) = self.node_id_generator.get_imported_symbol_id(&import_rel.target_location)
+            let Some(target_id) = self
+                .node_id_generator
+                .get_imported_symbol_id(&import_rel.target_location)
             else {
                 warn!(
                     "(IMPORT_IMPORT_RELATIONSHIPS) Target imported symbol ID not found: {:?}",
@@ -580,7 +607,9 @@ impl<'a> GraphMapper<'a> {
                 continue;
             };
 
-            let relationship_type = self.relationship_mapping.get_type_id(import_rel.relationship_type);
+            let relationship_type = self
+                .relationship_mapping
+                .get_type_id(import_rel.relationship_type);
 
             relationships
                 .imported_symbol_to_imported_symbol
@@ -599,7 +628,9 @@ impl<'a> GraphMapper<'a> {
 
         // Process imported-symbol-to-file relationships
         for import_rel in &self.graph_data.imported_symbol_file_relationships {
-            let Some(source_id) = self.node_id_generator.get_imported_symbol_id(&import_rel.source_location)
+            let Some(source_id) = self
+                .node_id_generator
+                .get_imported_symbol_id(&import_rel.source_location)
             else {
                 debug!(
                     "(IMPORT_FILE_RELATIONSHIPS) Source imported symbol ID not found: {:?}",
@@ -608,7 +639,10 @@ impl<'a> GraphMapper<'a> {
                 continue;
             };
 
-            let Some(target_id) = self.node_id_generator.get_file_id(&import_rel.target_location) else {
+            let Some(target_id) = self
+                .node_id_generator
+                .get_file_id(&import_rel.target_location)
+            else {
                 warn!(
                     "(IMPORT_FILE_RELATIONSHIPS) Target file ID not found: {:?}",
                     import_rel.target_location
@@ -616,7 +650,9 @@ impl<'a> GraphMapper<'a> {
                 continue;
             };
 
-            let relationship_type = self.relationship_mapping.get_type_id(import_rel.relationship_type);
+            let relationship_type = self
+                .relationship_mapping
+                .get_type_id(import_rel.relationship_type);
 
             relationships
                 .imported_symbol_to_file

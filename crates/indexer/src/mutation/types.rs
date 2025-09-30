@@ -71,11 +71,26 @@ impl ConsolidatedRelationships {
             (DIRECTORY_RELATIONSHIPS, self.directory_to_file.clone()),
             (FILE_RELATIONSHIPS, self.file_to_definition.clone()),
             (FILE_RELATIONSHIPS, self.file_to_imported_symbol.clone()),
-            (DEFINITION_RELATIONSHIPS, self.definition_to_definition.clone()),
-            (DEFINITION_RELATIONSHIPS, self.definition_to_imported_symbol.clone()),
-            (IMPORTED_SYMBOL_RELATIONSHIPS, self.imported_symbol_to_imported_symbol.clone()),
-            (IMPORTED_SYMBOL_RELATIONSHIPS, self.imported_symbol_to_definition.clone()),
-            (IMPORTED_SYMBOL_RELATIONSHIPS, self.imported_symbol_to_file.clone()),
+            (
+                DEFINITION_RELATIONSHIPS,
+                self.definition_to_definition.clone(),
+            ),
+            (
+                DEFINITION_RELATIONSHIPS,
+                self.definition_to_imported_symbol.clone(),
+            ),
+            (
+                IMPORTED_SYMBOL_RELATIONSHIPS,
+                self.imported_symbol_to_imported_symbol.clone(),
+            ),
+            (
+                IMPORTED_SYMBOL_RELATIONSHIPS,
+                self.imported_symbol_to_definition.clone(),
+            ),
+            (
+                IMPORTED_SYMBOL_RELATIONSHIPS,
+                self.imported_symbol_to_file.clone(),
+            ),
         ]
     }
 }
