@@ -123,10 +123,90 @@ where
     }
 }
 
+/// Trait for converting a slice of relationships to an Arrow RecordBatch
+pub trait ToArrowRelationshipBatch<T>
+where
+    T: NodeFieldAccess,
+{
+    /// Convert a slice of relationships to a RecordBatch using the provided relationship table
+    fn to_relationship_record_batch(
+        relationships: &[T],
+        table: &RelationshipTable,
+    ) -> Result<RecordBatch, Box<dyn std::error::Error>> {
+        let mut arrays: Vec<Arc<dyn Array>> = Vec::new();
+
+        // First, add source_id and target_id arrays
+        let source_id_values: Vec<u32> = relationships
+            .iter()
+            .map(|rel| rel.get_u32_field("source_id").unwrap_or(0))
+            .collect();
+        arrays.push(Arc::new(UInt32Array::from(source_id_values)));
+
+        let target_id_values: Vec<u32> = relationships
+            .iter()
+            .map(|rel| rel.get_u32_field("target_id").unwrap_or(0))
+            .collect();
+        arrays.push(Arc::new(UInt32Array::from(target_id_values)));
+
+        // Then add the custom relationship columns
+        for column in table.columns {
+            let array: Arc<dyn Array> = match column.data_type {
+                KuzuDataType::UInt32 => {
+                    let values: Vec<u32> = relationships
+                        .iter()
+                        .map(|rel| rel.get_u32_field(&column.name).unwrap_or(0))
+                        .collect();
+                    Arc::new(UInt32Array::from(values))
+                }
+                KuzuDataType::String => {
+                    let values: Vec<String> = relationships
+                        .iter()
+                        .map(|rel| rel.get_string_field(&column.name).unwrap_or_default())
+                        .collect();
+                    Arc::new(StringArray::from(values))
+                }
+                KuzuDataType::Int32 => {
+                    let values: Vec<Option<i32>> = relationships
+                        .iter()
+                        .map(|rel| rel.get_i32_field(&column.name))
+                        .collect();
+                    Arc::new(Int32Array::from(values))
+                }
+                KuzuDataType::Int64 => {
+                    let values: Vec<Option<i64>> = relationships
+                        .iter()
+                        .map(|rel| rel.get_i64_field(&column.name))
+                        .collect();
+                    Arc::new(Int64Array::from(values))
+                }
+                KuzuDataType::UInt8 => {
+                    let values: Vec<u8> = relationships
+                        .iter()
+                        .map(|rel| rel.get_u8_field(&column.name).unwrap_or(0))
+                        .collect();
+                    Arc::new(UInt8Array::from(values))
+                }
+                _ => return Err(format!("Unsupported data type: {:?}", column.data_type).into()),
+            };
+            arrays.push(array);
+        }
+
+        let record_batch = RecordBatch::try_new(table.to_arrow_schema(), arrays)?;
+        Ok(record_batch)
+    }
+}
+
 /// Generic converter that implements ToArrowBatch for any node type
 pub struct ArrowBatchConverter;
 
 impl<T> ToArrowBatch<T> for ArrowBatchConverter
+where
+    T: NodeFieldAccess,
+{
+    // Uses the default implementation
+}
+
+impl<T> ToArrowRelationshipBatch<T> for ArrowBatchConverter
 where
     T: NodeFieldAccess,
 {
@@ -186,6 +266,21 @@ impl RelationshipTable {
                 )
             })
             .collect()
+    }
+
+    pub fn to_arrow_schema(&self) -> Arc<Schema> {
+        let mut fields: Vec<Field> = Vec::new();
+        
+        // Add source_id and target_id fields (these are implicit in Kuzu relationships)
+        fields.push(Field::new("source_id", DataType::UInt32, false));
+        fields.push(Field::new("target_id", DataType::UInt32, false));
+        
+        // Add the custom relationship columns
+        for col in self.columns {
+            fields.push(Field::new(col.name, col.data_type.into(), col.nullable));
+        }
+        
+        Arc::new(Schema::new(fields))
     }
 }
 
