@@ -10,14 +10,14 @@
 //! - **Sequential Symbol Resolution**: Processes expression chains symbol-by-symbol
 //! - **Scope-Aware Type Tracking**: Maintains variable types across method scopes  
 //! - **Ruby Method Lookup**: Follows Ruby's inheritance and module inclusion rules
-//! - **Performance Optimizations**: Caching and batch processing
+//! - **Performance Optimizations**: Batched type map updates and relationship deduplication
 //! - **Memory Efficiency**: Pre-allocated data structures and string interning
 //!
 //! ## Resolution Process
 //!
 //! The resolver processes Ruby expressions in a multi-step pipeline:
 //!
-//! 1. **Reference Grouping**: Groups references by scope for cache locality
+//! 1. **Reference Grouping**: Groups references by scope for consistent type inference
 //! 2. **Assignment Processing**: Processes assignments first to populate type map
 //! 3. **Call Resolution**: Resolves method calls using populated type information
 //! 4. **Relationship Creation**: Creates call relationships for successful resolutions
@@ -46,7 +46,7 @@ use parser_core::ruby::{
         types::RubyReferenceType,
     },
 };
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::SmallVec;
 use std::sync::Arc;
 
@@ -80,8 +80,8 @@ pub struct SymbolResolution {
 
 /// Context information for resolving expressions within a specific scope.
 ///
-/// Provides the necessary context for accurate symbol resolution, including
-/// the current scope for variable lookup and type information for method resolution.
+/// Provides the minimum data needed for resolution: the owning scope and the
+/// file path for generated relationships.
 #[derive(Debug, Clone)]
 pub struct ResolutionContext {
     /// The current scope identifier for variable and method lookup.
@@ -89,13 +89,6 @@ pub struct ResolutionContext {
     /// Used to lookup local variables in the type map and determine the
     /// appropriate class context for implicit method calls (calls on `self`).
     pub current_scope: ScopeId,
-
-    /// The current type context for method resolution.
-    ///
-    /// Represents the receiver type for the current symbol being resolved.
-    /// For example, in `user.save`, when resolving `save`, the current_type
-    /// would be `"User"` (the type of the `user` variable).
-    pub current_type: Option<String>,
 
     /// File path for location tracking in created relationships.
     ///
@@ -109,32 +102,18 @@ pub struct ExpressionResolver {
     /// Scope resolver implementing Ruby's method lookup and variable resolution rules.
     scope_resolver: ScopeResolver,
 
-    /// Cache for recently resolved symbols to avoid redundant work.
-    ///
-    /// Maps (symbol_name, context_type) pairs to resolved definitions. This cache
-    /// is particularly effective for frequently called methods and common Ruby patterns.
-    ///
-    /// Cache key format:
-    /// - `(method_name, receiver_type)` for method calls (e.g., `("save", "User")`)
-    /// - `(symbol_name, "global")` for constants and global lookups
-    resolution_cache: FxHashMap<(String, String), Arc<DefinitionNode>>,
-
     /// Performance and accuracy statistics for monitoring resolver effectiveness.
     ///
-    /// Includes metrics like resolution success rates, cache hit rates, and processing
-    /// counts to help optimize performance and identify resolution issues.
+    /// Includes metrics like resolution success rates and processing counts to help
+    /// optimize performance and identify resolution issues.
     stats: ResolutionStats,
 }
 
 impl ExpressionResolver {
-    /// Create a new expression resolver with estimated capacity
-    pub fn new(estimated_definitions: usize, estimated_scopes: usize) -> Self {
+    /// Create a new expression resolver
+    pub fn new() -> Self {
         Self {
-            scope_resolver: ScopeResolver::new(estimated_definitions, estimated_scopes),
-            resolution_cache: FxHashMap::with_capacity_and_hasher(
-                estimated_definitions / 5, // Cache ~20% of methods (most frequently called)
-                Default::default(),
-            ),
+            scope_resolver: ScopeResolver::new(),
             stats: ResolutionStats::new(),
         }
     }
@@ -148,7 +127,7 @@ impl ExpressionResolver {
     /// # Processing Pipeline
     ///
     /// 1. **Reference Extraction**: Extracts Ruby references from the provided collection
-    /// 2. **Scope Grouping**: Groups references by scope for better cache locality and type consistency
+    /// 2. **Scope Grouping**: Groups references by scope to keep inferred types localized
     /// 3. **Sequential Processing**: Processes each scope's references to maintain type map consistency
     /// 4. **Assignment-First Strategy**: Processes assignments before calls to populate type information
     /// 5. **Relationship Creation**: Creates call relationships for successfully resolved references
@@ -184,7 +163,7 @@ impl ExpressionResolver {
         if let Some(ruby_refs) = references.iter_ruby() {
             let references_vec: Vec<_> = ruby_refs.collect();
 
-            // Group references by scope for better cache locality
+            // Group references by scope to reuse inferred types within the same owner
             let mut refs_by_scope: FxHashMap<String, Vec<&RubyReference>> = FxHashMap::default();
 
             for reference in &references_vec {
@@ -218,8 +197,8 @@ impl ExpressionResolver {
         definition_relationships: &mut Vec<DefinitionRelationship>,
     ) {
         // Pre-allocate collections for this scope
-        let mut batch_updates = Vec::with_capacity(references.len());
-        let mut resolved_relationships = Vec::with_capacity(references.len() * 2); // Estimate 2 relationships per reference
+            let mut batch_updates = Vec::new();
+            let mut resolved_relationships = Vec::new();
 
         // Set up scope hierarchy if not already done
         self.setup_scope_hierarchy(scope_id);
@@ -314,7 +293,6 @@ impl ExpressionResolver {
             // Resolve the right-hand side of the assignment
             let mut context = ResolutionContext {
                 current_scope: scope_id.clone(),
-                current_type: None,
                 file_path: file_path.to_string(),
             };
 
@@ -340,7 +318,6 @@ impl ExpressionResolver {
         if let Some(metadata) = &reference.metadata {
             let mut context = ResolutionContext {
                 current_scope: scope_id.clone(),
-                current_type: None,
                 file_path: file_path.to_string(),
             };
 
@@ -357,8 +334,7 @@ impl ExpressionResolver {
         resolved_relationships: &mut Vec<DefinitionRelationship>,
     ) -> InferredType {
         let mut current_type = None;
-        let mut created_relationships: std::collections::HashSet<String> =
-            std::collections::HashSet::new();
+        let mut created_relationships: FxHashSet<String> = FxHashSet::default();
 
         for symbol in symbols.iter() {
             let resolution = self.resolve_single_symbol(symbol, context, current_type.as_deref());
@@ -387,7 +363,7 @@ impl ExpressionResolver {
                                 format!("{}->{}", context.current_scope.as_str(), definition.fqn);
 
                             // Only create relationship if we haven't already created it
-                            if !created_relationships.contains(&relationship_key) {
+                            if created_relationships.insert(relationship_key.clone()) {
                                 let call_relationship = DefinitionRelationship {
                                     from_file_path: context.file_path.clone(),
                                     to_file_path: definition.location.file_path.clone(),
@@ -407,7 +383,6 @@ impl ExpressionResolver {
                                     }),
                                 };
                                 resolved_relationships.push(call_relationship);
-                                created_relationships.insert(relationship_key);
                             }
                         }
                     }
@@ -432,16 +407,6 @@ impl ExpressionResolver {
                 .inferred_type
                 .as_concrete()
                 .map(|s| s.to_string());
-
-            // Cache the resolution for future use
-            if let Some(ref definition) = resolution.resolved_definition {
-                let cache_key = if let Some(ref context_type) = current_type {
-                    (symbol.name.to_string(), context_type.clone())
-                } else {
-                    (symbol.name.to_string(), "global".to_string())
-                };
-                self.resolution_cache.insert(cache_key, definition.clone());
-            }
         }
 
         current_type
@@ -497,23 +462,6 @@ impl ExpressionResolver {
         context: &ResolutionContext,
         receiver_type: Option<&str>,
     ) -> SymbolResolution {
-        // Check cache first
-        let cache_key = if let Some(receiver) = receiver_type {
-            (symbol.name.to_string(), receiver.to_string())
-        } else {
-            (symbol.name.to_string(), "global".to_string())
-        };
-
-        if let Some(cached_definition) = self.resolution_cache.get(&cache_key) {
-            let inferred_type =
-                self.infer_symbol_type(symbol, receiver_type, Some(cached_definition));
-            return SymbolResolution {
-                symbol: symbol.clone(),
-                resolved_definition: Some(cached_definition.clone()),
-                inferred_type,
-            };
-        }
-
         // Resolve using scope resolver
         let resolved_definition = self
             .scope_resolver
@@ -627,17 +575,6 @@ impl ExpressionResolver {
         self.scope_resolver.add_definition(fqn, node, fqn_type);
     }
 
-    /// Clear caches to free memory
-    pub fn clear_caches(&mut self) {
-        self.resolution_cache.clear();
-        self.scope_resolver.clear();
-
-        // Shrink if over-allocated
-        if self.resolution_cache.capacity() > 1000 {
-            self.resolution_cache.shrink_to_fit();
-        }
-    }
-
     /// Get performance statistics
     pub fn get_stats(&self) -> &ResolutionStats {
         &self.stats
@@ -657,8 +594,6 @@ pub struct ResolutionStats {
     pub calls_processed: usize,
     pub successful_resolutions: usize,
     pub failed_resolutions: usize,
-    pub cache_hits: usize,
-    pub cache_misses: usize,
     pub unhandled_references: usize,
 }
 
@@ -676,8 +611,6 @@ impl ResolutionStats {
             calls_processed: 0,
             successful_resolutions: 0,
             failed_resolutions: 0,
-            cache_hits: 0,
-            cache_misses: 0,
             unhandled_references: 0,
         }
     }
@@ -691,13 +624,6 @@ impl ResolutionStats {
         }
     }
 
-    pub fn cache_hit_rate(&self) -> f64 {
-        if self.cache_hits + self.cache_misses == 0 {
-            0.0
-        } else {
-            self.cache_hits as f64 / (self.cache_hits + self.cache_misses) as f64
-        }
-    }
 }
 
 #[cfg(test)]
@@ -709,7 +635,7 @@ mod tests {
 
     #[test]
     fn test_expression_resolver_basic() {
-        let mut resolver = ExpressionResolver::new(100, 50);
+        let mut resolver = ExpressionResolver::new();
 
         // Add a test definition
         let node = DefinitionNode::new(
@@ -770,7 +696,6 @@ mod tests {
 
         let context = ResolutionContext {
             current_scope: scope.clone(),
-            current_type: Some("User".to_string()),
             file_path: "test.rb".to_string(),
         };
 
