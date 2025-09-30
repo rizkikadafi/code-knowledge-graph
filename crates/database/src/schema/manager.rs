@@ -225,18 +225,20 @@ impl<'a> SchemaManager<'a> {
                             e
                         )))
                     })?;
-                    transaction_conn.copy_relationships_from_parquet(
-                        table.name,
-                        canonical_path.to_str().unwrap(),
-                        from.name,
-                        to.name,
-                    ).map_err(|e| {
-                        warn!(
-                            "Failed to import {} ({} -> {}): {}",
-                            table.name, from.name, to.name, e
-                        );
-                        e
-                    })?;
+                    transaction_conn
+                        .copy_relationships_from_parquet(
+                            table.name,
+                            canonical_path.to_str().unwrap(),
+                            from.name,
+                            to.name,
+                        )
+                        .map_err(|e| {
+                            warn!(
+                                "Failed to import {} ({} -> {}): {}",
+                                table.name, from.name, to.name, e
+                            );
+                            e
+                        })?;
                     info!(
                         "Successfully imported {} ({} -> {})",
                         table.name, from.name, to.name

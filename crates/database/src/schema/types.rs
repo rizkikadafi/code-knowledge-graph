@@ -240,7 +240,8 @@ impl NodeTable {
     }
 
     pub fn get_primary_key(&self) -> Option<&'static str> {
-        self.columns.iter()
+        self.columns
+            .iter()
             .find(|col| col.is_primary_key)
             .map(|col| col.name)
     }
