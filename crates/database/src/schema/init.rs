@@ -78,11 +78,27 @@ pub static NODE_TABLES: &[NodeTable] = &[
     IMPORTED_SYMBOL_TABLE,
 ];
 
+// If we have unused columns, they take up no space by kuzu
+pub static RELATIONSHIP_TABLE_COLUMNS: &[ColumnDefinition] = &[
+    ColumnDefinition::new("type").uint8(),
+    // Optional source location fields for imports and calls
+    ColumnDefinition::new("source_start_byte")
+        .int64()
+        .nullable(),
+    ColumnDefinition::new("source_end_byte").int64().nullable(),
+    ColumnDefinition::new("source_start_line")
+        .int32()
+        .nullable(),
+    ColumnDefinition::new("source_end_line").int32().nullable(),
+    ColumnDefinition::new("source_start_col").int32().nullable(),
+    ColumnDefinition::new("source_end_col").int32().nullable(),
+];
+
 // Directory relationships (DIR_CONTAINS_DIR + DIR_CONTAINS_FILE)
 // Note: Kuzu automatically handles FROM-TO connections, we only need custom properties
 pub static DIRECTORY_RELATIONSHIPS: RelationshipTable = RelationshipTable {
     name: "DIRECTORY_RELATIONSHIPS",
-    columns: &[ColumnDefinition::new("type").uint8()],
+    columns: &RELATIONSHIP_TABLE_COLUMNS,
     from_to_pairs: &[
         (&DIRECTORY_TABLE, &DIRECTORY_TABLE),
         (&DIRECTORY_TABLE, &FILE_TABLE),
@@ -93,20 +109,7 @@ pub static DIRECTORY_RELATIONSHIPS: RelationshipTable = RelationshipTable {
 // Note: Kuzu automatically handles FROM-TO connections, we only need custom properties
 pub static FILE_RELATIONSHIPS: RelationshipTable = RelationshipTable {
     name: "FILE_RELATIONSHIPS",
-    columns: &[
-        ColumnDefinition::new("type").uint8(),
-        // Optional source location fields for imports and calls
-        ColumnDefinition::new("source_start_byte")
-            .int64()
-            .nullable(),
-        ColumnDefinition::new("source_end_byte").int64().nullable(),
-        ColumnDefinition::new("source_start_line")
-            .int32()
-            .nullable(),
-        ColumnDefinition::new("source_end_line").int32().nullable(),
-        ColumnDefinition::new("source_start_col").int32().nullable(),
-        ColumnDefinition::new("source_end_col").int32().nullable(),
-    ],
+    columns: &RELATIONSHIP_TABLE_COLUMNS,
     from_to_pairs: &[
         (&FILE_TABLE, &DEFINITION_TABLE),
         (&FILE_TABLE, &IMPORTED_SYMBOL_TABLE),
@@ -117,20 +120,7 @@ pub static FILE_RELATIONSHIPS: RelationshipTable = RelationshipTable {
 // Note: Kuzu automatically handles FROM-TO connections, we only need custom properties
 pub static DEFINITION_RELATIONSHIPS: RelationshipTable = RelationshipTable {
     name: "DEFINITION_RELATIONSHIPS",
-    columns: &[
-        ColumnDefinition::new("type").uint8(),
-        // Optional source location fields for import call sites and definition references
-        ColumnDefinition::new("source_start_byte")
-            .int64()
-            .nullable(),
-        ColumnDefinition::new("source_end_byte").int64().nullable(),
-        ColumnDefinition::new("source_start_line")
-            .int32()
-            .nullable(),
-        ColumnDefinition::new("source_end_line").int32().nullable(),
-        ColumnDefinition::new("source_start_col").int32().nullable(),
-        ColumnDefinition::new("source_end_col").int32().nullable(),
-    ],
+    columns: &RELATIONSHIP_TABLE_COLUMNS,
     from_to_pairs: &[
         (&DEFINITION_TABLE, &DEFINITION_TABLE),
         (&DEFINITION_TABLE, &IMPORTED_SYMBOL_TABLE),
@@ -141,20 +131,7 @@ pub static DEFINITION_RELATIONSHIPS: RelationshipTable = RelationshipTable {
 // Note: Kuzu automatically handles FROM-TO connections, we only need custom properties
 pub static IMPORTED_SYMBOL_RELATIONSHIPS: RelationshipTable = RelationshipTable {
     name: "IMPORTED_SYMBOL_RELATIONSHIPS",
-    columns: &[
-        ColumnDefinition::new("type").uint8(),
-        // Optional source location fields
-        ColumnDefinition::new("source_start_byte")
-            .int64()
-            .nullable(),
-        ColumnDefinition::new("source_end_byte").int64().nullable(),
-        ColumnDefinition::new("source_start_line")
-            .int32()
-            .nullable(),
-        ColumnDefinition::new("source_end_line").int32().nullable(),
-        ColumnDefinition::new("source_start_col").int32().nullable(),
-        ColumnDefinition::new("source_end_col").int32().nullable(),
-    ],
+    columns: &RELATIONSHIP_TABLE_COLUMNS,
     from_to_pairs: &[
         (&IMPORTED_SYMBOL_TABLE, &IMPORTED_SYMBOL_TABLE),
         (&IMPORTED_SYMBOL_TABLE, &DEFINITION_TABLE),

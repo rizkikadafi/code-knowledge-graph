@@ -233,12 +233,9 @@ impl WriterService {
                 }
                 if !relationships.is_empty() {
                     let file_path = self.output_directory.join(filename.clone());
-                    // DIRECTORY_RELATIONSHIPS keeps minimal schema; others have extended optional location columns
-                    let with_location = table.name != "DIRECTORY_RELATIONSHIPS";
                     self.write_consolidated_relationships(
                         &file_path,
                         &relationships,
-                        with_location,
                     )?;
                     files_written.push(WrittenFile {
                         file_path: file_path.clone(),
@@ -284,16 +281,14 @@ impl WriterService {
         &self,
         file_path: &Path,
         relationships: &[ConsolidatedRelationship],
-        with_location: bool,
     ) -> Result<()> {
         log::info!(
-            "Writing {} consolidated relationships to Parquet: {} (with_location={})",
+            "Writing {} consolidated relationships to Parquet: {}",
             relationships.len(),
             file_path.display(),
-            with_location
         );
         // Define Arrow schema for consolidated relationships
-        let schema = if with_location {
+        let schema = {
             Arc::new(Schema::new(vec![
                 Field::new("source_id", DataType::UInt32, false),
                 Field::new("target_id", DataType::UInt32, false),
@@ -305,35 +300,28 @@ impl WriterService {
                 Field::new("source_start_col", DataType::Int32, true),
                 Field::new("source_end_col", DataType::Int32, true),
             ]))
-        } else {
-            Arc::new(Schema::new(vec![
-                Field::new("source_id", DataType::UInt32, false),
-                Field::new("target_id", DataType::UInt32, false),
-                Field::new("type", DataType::UInt8, false),
-            ]))
         };
 
-        // Convert data to Arrow arrays
-        let source_id_array = UInt32Array::from(
-            relationships
-                .iter()
-                .map(|r| r.source_id)
-                .collect::<Vec<_>>(),
-        );
-        let target_id_array = UInt32Array::from(
-            relationships
-                .iter()
-                .map(|r| r.target_id)
-                .collect::<Vec<_>>(),
-        );
-        let type_array = UInt8Array::from(
-            relationships
-                .iter()
-                .map(|r| r.relationship_type)
-                .collect::<Vec<_>>(),
-        );
-
-        let batch = if with_location {
+        let batch = {
+            // Convert data to Arrow arrays
+            let source_id_array = UInt32Array::from(
+                relationships
+                    .iter()
+                    .map(|r| r.source_id)
+                    .collect::<Vec<_>>(),
+            );
+            let target_id_array = UInt32Array::from(
+                relationships
+                    .iter()
+                    .map(|r| r.target_id)
+                    .collect::<Vec<_>>(),
+            );
+            let type_array = UInt8Array::from(
+                relationships
+                    .iter()
+                    .map(|r| r.relationship_type)
+                    .collect::<Vec<_>>(),
+            );
             let start_byte_array = Int64Array::from(
                 relationships
                     .iter()
@@ -383,15 +371,6 @@ impl WriterService {
                     Arc::new(end_line_array),
                     Arc::new(start_col_array),
                     Arc::new(end_col_array),
-                ],
-            )?
-        } else {
-            RecordBatch::try_new(
-                schema.clone(),
-                vec![
-                    Arc::new(source_id_array),
-                    Arc::new(target_id_array),
-                    Arc::new(type_array),
                 ],
             )?
         };
