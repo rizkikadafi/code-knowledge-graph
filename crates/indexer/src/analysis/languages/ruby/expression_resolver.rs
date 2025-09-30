@@ -110,10 +110,10 @@ pub struct ExpressionResolver {
 }
 
 impl ExpressionResolver {
-    /// Create a new expression resolver with estimated capacity
-    pub fn new(estimated_definitions: usize, estimated_scopes: usize) -> Self {
+    /// Create a new expression resolver
+    pub fn new() -> Self {
         Self {
-            scope_resolver: ScopeResolver::new(estimated_definitions, estimated_scopes),
+            scope_resolver: ScopeResolver::new(),
             stats: ResolutionStats::new(),
         }
     }
@@ -197,8 +197,8 @@ impl ExpressionResolver {
         definition_relationships: &mut Vec<DefinitionRelationship>,
     ) {
         // Pre-allocate collections for this scope
-        let mut batch_updates = Vec::with_capacity(references.len());
-        let mut resolved_relationships = Vec::with_capacity(references.len() * 2); // Estimate 2 relationships per reference
+            let mut batch_updates = Vec::new();
+            let mut resolved_relationships = Vec::new();
 
         // Set up scope hierarchy if not already done
         self.setup_scope_hierarchy(scope_id);
@@ -635,7 +635,7 @@ mod tests {
 
     #[test]
     fn test_expression_resolver_basic() {
-        let mut resolver = ExpressionResolver::new(100, 50);
+        let mut resolver = ExpressionResolver::new();
 
         // Add a test definition
         let node = DefinitionNode::new(

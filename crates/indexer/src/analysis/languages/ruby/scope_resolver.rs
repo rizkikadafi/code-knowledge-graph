@@ -77,33 +77,14 @@ pub struct DefinitionMap {
 }
 
 impl DefinitionMap {
-    pub fn new(estimated_definitions: usize) -> Self {
-        // Pre-allocate based on typical Ruby project ratios
-        let classes_estimate = estimated_definitions / 10; // ~10% classes
-        let _methods_estimate = estimated_definitions * 7 / 10; // ~70% methods
-
+    pub fn new() -> Self {
         Self {
-            definitions: FxHashMap::with_capacity_and_hasher(
-                estimated_definitions,
-                Default::default(),
-            ),
-            instance_methods: FxHashMap::with_capacity_and_hasher(
-                classes_estimate,
-                Default::default(),
-            ),
-            singleton_methods: FxHashMap::with_capacity_and_hasher(
-                classes_estimate,
-                Default::default(),
-            ),
-            inheritance_chain: FxHashMap::with_capacity_and_hasher(
-                classes_estimate,
-                Default::default(),
-            ),
-            included_modules: FxHashMap::with_capacity_and_hasher(
-                classes_estimate,
-                Default::default(),
-            ),
-            constants: FxHashMap::with_capacity_and_hasher(classes_estimate, Default::default()),
+            definitions: FxHashMap::default(),
+            instance_methods: FxHashMap::default(),
+            singleton_methods: FxHashMap::default(),
+            inheritance_chain: FxHashMap::default(),
+            included_modules: FxHashMap::default(),
+            constants: FxHashMap::default(),
         }
     }
 
@@ -318,10 +299,10 @@ pub struct ScopeResolver {
 }
 
 impl ScopeResolver {
-    pub fn new(estimated_definitions: usize, estimated_scopes: usize) -> Self {
+    pub fn new() -> Self {
         Self {
-            definition_map: DefinitionMap::new(estimated_definitions),
-            type_map: TypeMap::new(estimated_scopes),
+            definition_map: DefinitionMap::new(),
+            type_map: TypeMap::new(),
         }
     }
 

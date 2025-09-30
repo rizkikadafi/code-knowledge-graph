@@ -115,12 +115,8 @@ impl AnalysisService {
             let mut imported_symbol_to_definitions = HashMap::new();
             let mut imported_symbol_to_files = HashMap::new();
 
-            // Initialize Ruby resolver with capacity estimates for this language
             if language == SupportedLanguage::Ruby && !results.is_empty() {
-                let estimated_definitions = results.len() * 5; // Estimate 5 definitions per file
-                let estimated_scopes = results.len() * 10; // Estimate 10 scopes per file
-                self.ruby_analyzer
-                    .initialize_resolver(estimated_definitions, estimated_scopes);
+                self.ruby_analyzer.initialize_resolver();
             }
 
             let mut file_paths = Vec::new();

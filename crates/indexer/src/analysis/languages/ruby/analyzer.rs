@@ -54,11 +54,8 @@ impl RubyAnalyzer {
         }
     }
 
-    pub fn initialize_resolver(&mut self, estimated_definitions: usize, estimated_scopes: usize) {
-        self.expression_resolver = Some(ExpressionResolver::new(
-            estimated_definitions,
-            estimated_scopes,
-        ));
+    pub fn initialize_resolver(&mut self) {
+        self.expression_resolver = Some(ExpressionResolver::new());
     }
 
     pub fn get_stats(&self) -> &AnalyzerStats {

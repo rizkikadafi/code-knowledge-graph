@@ -56,7 +56,6 @@
 //!
 //! The implementation is built with performance in mind for large Ruby codebases:
 //!
-//! - Pre-allocated hash maps with estimated capacities based on project size
 //! - Cached method lookups to avoid repeated inheritance traversal
 //! - Memory-efficient string interning for frequently used identifiers
 //! - Parallel processing support for independent file analysis
