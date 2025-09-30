@@ -1,3 +1,4 @@
+use crate::endpoints;
 use axum::{
     extract::{Extension, Request},
     http::{header::AUTHORIZATION, StatusCode},
@@ -6,7 +7,7 @@ use axum::{
     Json,
 };
 use chrono::{Duration, Utc};
-use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
+use jsonwebtoken::{decode, DecodingKey, Validation};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use tracing::{error, warn};
@@ -14,14 +15,14 @@ use tracing::{error, warn};
 const GITLAB_ISSUER: &str = "gitlab";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Claims {
-    pub iss: String,
-    pub iat: i64,
-    pub exp: i64,
+pub(crate) struct Claims {
+    pub(crate) iss: String,
+    pub(crate) iat: i64,
+    pub(crate) exp: i64,
 }
 
 impl Claims {
-    pub fn new(issuer: String, ttl: Duration) -> Self {
+    pub(crate) fn new(issuer: String, ttl: Duration) -> Self {
         let now = Utc::now();
         Self {
             iss: issuer,
@@ -33,8 +34,8 @@ impl Claims {
 
 #[derive(Clone)]
 pub struct Auth {
-    secret: Vec<u8>,
-    issuer: String,
+    pub(crate) secret: Vec<u8>,
+    pub(crate) issuer: String,
 }
 
 impl Auth {
@@ -57,15 +58,7 @@ impl Auth {
         })
     }
 
-    pub fn generate_jwt(&self, ttl: Duration) -> Result<String, jsonwebtoken::errors::Error> {
-        let claims = Claims::new(self.issuer.clone(), ttl);
-        let header = Header::default();
-        let encoding_key = EncodingKey::from_secret(&self.secret);
-
-        encode(&header, &claims, &encoding_key)
-    }
-
-    pub fn verify_jwt(&self, token: &str) -> Result<Claims, jsonwebtoken::errors::Error> {
+    fn verify_jwt(&self, token: &str) -> Result<Claims, jsonwebtoken::errors::Error> {
         let mut validation = Validation::default();
         validation.set_issuer(&[&self.issuer]);
 
@@ -75,7 +68,7 @@ impl Auth {
         Ok(token_data.claims)
     }
 
-    pub fn verify_bearer_token(&self, auth_header: &str) -> Result<Claims, String> {
+    fn verify_bearer_token(&self, auth_header: &str) -> Result<Claims, String> {
         const BEARER_PREFIX: &str = "Bearer ";
 
         if !auth_header.starts_with(BEARER_PREFIX) {
@@ -94,7 +87,7 @@ struct ErrorResponse {
     error: String,
 }
 
-pub async fn jwt_auth_middleware(
+async fn jwt_auth_middleware(
     Extension(auth): Extension<Auth>,
     request: Request,
     next: Next,
@@ -128,12 +121,6 @@ pub async fn jwt_auth_middleware(
     }
 }
 
-/// List of endpoints that are explicitly allowed without authentication.
-/// All other endpoints require JWT authentication by default (secure by default).
-pub fn is_public_endpoint(path: &str) -> bool {
-    matches!(path, "/health" | "/metrics")
-}
-
 pub async fn jwt_middleware_for_all(
     axum::extract::State(auth): axum::extract::State<Auth>,
     request: Request,
@@ -141,7 +128,7 @@ pub async fn jwt_middleware_for_all(
 ) -> Result<Response, Response> {
     let path = request.uri().path();
 
-    if is_public_endpoint(path) {
+    if endpoints::is_public_endpoint(path) {
         // Skip authentication for explicitly public endpoints only
         Ok(next.run(request).await)
     } else {
@@ -200,13 +187,5 @@ mod tests {
         let result = auth.verify_bearer_token("Invalid token");
         assert!(result.is_err());
         assert!(result.unwrap_err().contains("Bearer"));
-    }
-
-    #[test]
-    fn test_public_endpoint_detection() {
-        assert!(is_public_endpoint("/health"));
-        assert!(is_public_endpoint("/metrics"));
-        assert!(!is_public_endpoint("/v1/tool"));
-        assert!(!is_public_endpoint("/webserver/v1/tool"));
     }
 }

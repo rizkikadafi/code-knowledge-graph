@@ -5,6 +5,10 @@ use http_server_deployed::endpoints;
 use std::io::Write;
 use tempfile::NamedTempFile;
 
+// Import test_helpers to make generate_jwt method available on Auth
+#[allow(unused_imports)]
+use http_server_deployed::test_helpers;
+
 fn create_secret_file() -> NamedTempFile {
     let mut temp_file = NamedTempFile::new().expect("create temp secret file");
     temp_file
