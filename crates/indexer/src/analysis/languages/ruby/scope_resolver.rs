@@ -583,7 +583,7 @@ mod tests {
 
     #[test]
     fn test_definition_map_method_lookup() {
-        let mut def_map = DefinitionMap::new(100);
+        let mut def_map = DefinitionMap::new();
 
         // Create a test definition
         let node = DefinitionNode::new(
