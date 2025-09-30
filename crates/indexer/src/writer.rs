@@ -6,6 +6,7 @@ use crate::mutation::utils::{GraphMapper, NodeIdGenerator};
 use anyhow::{Context, Error, Result};
 use arrow::{datatypes::Schema, record_batch::RecordBatch};
 use database::graph::RelationshipTypeMapping;
+use database::schema::init::RELATIONSHIP_TABLES;
 use database::schema::types::{
     ArrowBatchConverter, RelationshipTable, ToArrowBatch, ToArrowRelationshipBatch,
 };
@@ -218,22 +219,15 @@ impl WriterService {
             }
         }
 
-        let schema_mapping = relationships.schema_mapping();
-
-        // WRITE ALL RELATIONSHIPS to PARQUET
-        for (table, relationships) in schema_mapping {
-            for (from_to, filename) in table.get_parquet_filenames_from_pairs() {
-                let (from, to) = from_to;
-                let matching_from_to = table
-                    .from_to_pairs
-                    .iter()
-                    .find(|(f, t)| *f == from && *t == to);
-                if matching_from_to.is_none() {
-                    continue;
-                }
-                if !relationships.is_empty() {
-                    let file_path = self.output_directory.join(filename.clone());
-                    self.write_consolidated_relationships(&file_path, &relationships, &table)?;
+        for table in RELATIONSHIP_TABLES.iter() {
+            for (from, to) in table.from_to_pairs {
+                let (filename, relationships) = relationships.get_relationships_for_pair(from, to);
+                if let Some(filename) = &filename {
+                    let file_path = self.output_directory.join(filename);
+                    if relationships.is_empty() {
+                        continue;
+                    }
+                    self.write_consolidated_relationships(&file_path, relationships, table)?;
                     files_written.push(WrittenFile {
                         file_path: file_path.clone(),
                         file_type: filename.clone(),

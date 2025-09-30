@@ -10,8 +10,7 @@ pub static DIRECTORY_TABLE: NodeTable = NodeTable {
         ColumnDefinition::new("absolute_path"),
         ColumnDefinition::new("repository_name"),
         ColumnDefinition::new("name"),
-    ],
-    primary_key: "id",
+    ]
 };
 
 pub static FILE_TABLE: NodeTable = NodeTable {
@@ -25,8 +24,7 @@ pub static FILE_TABLE: NodeTable = NodeTable {
         ColumnDefinition::new("repository_name"),
         ColumnDefinition::new("extension"),
         ColumnDefinition::new("name"),
-    ],
-    primary_key: "id",
+    ]
 };
 
 pub static DEFINITION_TABLE: NodeTable = NodeTable {
@@ -45,8 +43,7 @@ pub static DEFINITION_TABLE: NodeTable = NodeTable {
         ColumnDefinition::new("start_col").int32(),
         ColumnDefinition::new("end_col").int32(),
         ColumnDefinition::new("total_locations").int32(),
-    ],
-    primary_key: "id",
+    ]
 };
 
 // Imported symbol nodes
@@ -66,8 +63,7 @@ pub static IMPORTED_SYMBOL_TABLE: NodeTable = NodeTable {
         ColumnDefinition::new("end_line").int32(),
         ColumnDefinition::new("start_col").int32(),
         ColumnDefinition::new("end_col").int32(),
-    ],
-    primary_key: "id",
+    ]
 };
 
 // Node tables

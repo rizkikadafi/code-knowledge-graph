@@ -1,5 +1,4 @@
-use database::schema::init::*;
-use database::schema::types::{NodeFieldAccess, RelationshipTable};
+use database::schema::types::{NodeFieldAccess, NodeTable, RelationshipTable};
 
 /// Consolidated relationship data for efficient storage
 #[derive(Debug, Clone, Default, Copy)]
@@ -64,33 +63,24 @@ impl NodeFieldAccess for ConsolidatedRelationship {
     }
 }
 
+// TODO: In a follow-up MR, consolidated relationship struct should either be computed or removed as a concept all together
 impl ConsolidatedRelationships {
-    pub fn schema_mapping(&self) -> Vec<(RelationshipTable, Vec<ConsolidatedRelationship>)> {
-        vec![
-            (DIRECTORY_RELATIONSHIPS, self.directory_to_directory.clone()),
-            (DIRECTORY_RELATIONSHIPS, self.directory_to_file.clone()),
-            (FILE_RELATIONSHIPS, self.file_to_definition.clone()),
-            (FILE_RELATIONSHIPS, self.file_to_imported_symbol.clone()),
-            (
-                DEFINITION_RELATIONSHIPS,
-                self.definition_to_definition.clone(),
-            ),
-            (
-                DEFINITION_RELATIONSHIPS,
-                self.definition_to_imported_symbol.clone(),
-            ),
-            (
-                IMPORTED_SYMBOL_RELATIONSHIPS,
-                self.imported_symbol_to_imported_symbol.clone(),
-            ),
-            (
-                IMPORTED_SYMBOL_RELATIONSHIPS,
-                self.imported_symbol_to_definition.clone(),
-            ),
-            (
-                IMPORTED_SYMBOL_RELATIONSHIPS,
-                self.imported_symbol_to_file.clone(),
-            ),
-        ]
+    pub fn get_relationships_for_pair(&self, from_table: &NodeTable, to_table: &NodeTable) -> (Option<String>, &Vec<ConsolidatedRelationship>) {
+        let filename = from_table.relationship_filename(to_table);
+        match (from_table.name, to_table.name) {
+            ("DirectoryNode", "DirectoryNode") => (Some(filename), &self.directory_to_directory),
+            ("DirectoryNode", "FileNode") => (Some(filename), &self.directory_to_file),
+            ("FileNode", "DefinitionNode") => (Some(filename), &self.file_to_definition),
+            ("FileNode", "ImportedSymbolNode") => (Some(filename), &self.file_to_imported_symbol),
+            ("DefinitionNode", "DefinitionNode") => (Some(filename), &self.definition_to_definition),
+            ("DefinitionNode", "ImportedSymbolNode") => (Some(filename), &self.definition_to_imported_symbol),
+            ("ImportedSymbolNode", "ImportedSymbolNode") => (Some(filename), &self.imported_symbol_to_imported_symbol),
+            ("ImportedSymbolNode", "DefinitionNode") => (Some(filename), &self.imported_symbol_to_definition),
+            ("ImportedSymbolNode", "FileNode") => (Some(filename), &self.imported_symbol_to_file),
+            _ => {
+                static EMPTY_VEC: Vec<ConsolidatedRelationship> = Vec::new();
+                (None, &EMPTY_VEC)
+            }
+        }
     }
 }

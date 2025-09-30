@@ -62,12 +62,16 @@ where
         F: Fn(&T) -> u32 + Clone,
     {
         let mut arrays: Vec<Arc<dyn Array>> = Vec::new();
+        let primary_key = match table.get_primary_key() {
+            Some(key) => key,
+            None => return Err(format!("No primary key set for table: {}", table.name).into()),
+        };
 
         for column in table.columns {
             let array: Arc<dyn Array> = match column.data_type {
                 KuzuDataType::UInt32 => {
                     // Check if this is the primary key field - use ID callback, otherwise treat as regular field
-                    if column.name == table.primary_key {
+                    if column.name == primary_key {
                         let callback = id_callback.clone();
                         let values: Vec<u32> = nodes
                             .iter()
@@ -218,7 +222,6 @@ pub struct NodeTable {
     pub name: &'static str,
     pub parquet_filename: &'static str,
     pub columns: &'static [ColumnDefinition],
-    pub primary_key: &'static str,
 }
 
 impl NodeTable {
@@ -234,6 +237,20 @@ impl NodeTable {
             .collect();
         let schema = Schema::new(fields);
         Arc::new(schema)
+    }
+
+    pub fn get_primary_key(&self) -> Option<&'static str> {
+        self.columns.iter()
+            .find(|col| col.is_primary_key)
+            .map(|col| col.name)
+    }
+
+    pub fn relationship_filename(&self, to_table: &NodeTable) -> String {
+        format!(
+            "{}_to_{}_relationships.parquet",
+            self.name.to_lowercase(),
+            to_table.name.to_lowercase()
+        )
     }
 }
 
@@ -251,22 +268,6 @@ pub struct RelationshipTable {
 }
 
 impl RelationshipTable {
-    pub fn get_parquet_filenames_from_pairs(&self) -> Vec<((&NodeTable, &NodeTable), String)> {
-        self.from_to_pairs
-            .iter()
-            .map(|(from, to)| {
-                (
-                    (*from, *to),
-                    format!(
-                        "{}_to_{}_relationships.parquet",
-                        from.name.to_lowercase(),
-                        to.name.to_lowercase()
-                    ),
-                )
-            })
-            .collect()
-    }
-
     pub fn to_arrow_schema(&self) -> Arc<Schema> {
         let mut fields: Vec<Field> = Vec::new();
 
