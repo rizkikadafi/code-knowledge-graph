@@ -1093,9 +1093,19 @@ impl MultiDatabaseAttachTest {
                 match connection.query(&test_query) {
                     Ok(result) => {
                         query_duration = query_start.elapsed();
-                        row_count = result.count();
                         query_success = true;
-                        println!("Query on {} returned {} rows", alias, row_count);
+                        
+                        // Collect rows to count and display them
+                        let rows: Vec<_> = result.collect();
+                        row_count = rows.len();
+                        
+                        // Print the actual result values
+                        println!("Query on {} returned {} rows:", alias, row_count);
+                        for row in rows {
+                            if let Some(value) = row.first() {
+                                println!("  user_count: {}", value.to_string());
+                            }
+                        }
                     }
                     Err(e) => {
                         query_duration = query_start.elapsed();
@@ -1139,10 +1149,75 @@ impl MultiDatabaseAttachTest {
         for (i, db_path) in db_paths.iter().enumerate().skip(1) {
             let alias = format!("db_{}", i);
             let attach_query = format!("ATTACH '{}' AS {} (dbtype kuzu);", db_path, alias);
-            connection.execute_ddl(&attach_query)?;
+            println!("Attaching database: {} as {}", db_path, alias);
+            match connection.execute_ddl(&attach_query) {
+                Ok(_) => {
+                    println!("Successfully attached {} as {}", db_path, alias);
+                    
+                    // Test query on just this attached database to verify it works
+                    let test_query = format!("MATCH (u:GitLabUser) RETURN count(u) as user_count");
+                    match connection.query(&test_query) {
+                        Ok(result) => {
+                            println!("After attaching {}, total users query returns:", alias);
+                            for row in result {
+                                if let Some(value) = row.first() {
+                                    println!("  user_count: {}", value.to_string());
+                                }
+                            }
+                        }
+                        Err(e) => {
+                            error!("Test query failed after attaching {}: {}", alias, e);
+                        }
+                    }
+                }
+                Err(e) => {
+                    error!("Failed to attach {} as {}: {}", db_path, alias, e);
+                    return Err(e.into());
+                }
+            }
         }
 
         let mut results = Vec::new();
+
+        // First, let's see what databases are actually attached
+        println!("\n=== Checking attached databases ===");
+        
+        // Try SHOW DATABASES first
+        match connection.query("SHOW DATABASES") {
+            Ok(result) => {
+                println!("SHOW DATABASES result:");
+                for row in result {
+                    if let Some(value) = row.first() {
+                        println!("  Database: {}", value.to_string());
+                    }
+                }
+            }
+            Err(e) => {
+                warn!("SHOW DATABASES failed: {}", e);
+            }
+        }
+        
+        // Try CALL SHOW_ATTACHED_DATABASES() RETURN *;
+        match connection.query("CALL SHOW_ATTACHED_DATABASES() RETURN *;") {
+            Ok(result) => {
+                println!("SHOW_ATTACHED_DATABASES result:");
+                let rows: Vec<_> = result.collect();
+                println!("  Found {} attached databases:", rows.len());
+                for (i, row) in rows.iter().enumerate() {
+                    print!("  Database {}: ", i);
+                    for (j, value) in row.iter().enumerate() {
+                        print!("{}", value.to_string());
+                        if j < row.len() - 1 {
+                            print!(", ");
+                        }
+                    }
+                    println!();
+                }
+            }
+            Err(e) => {
+                warn!("SHOW_ATTACHED_DATABASES failed: {}", e);
+            }
+        }
 
         // Query 1: Count users across all databases
         results.push(self.run_timed_query(
@@ -1150,6 +1225,15 @@ impl MultiDatabaseAttachTest {
             "Count users across all databases",
             "MATCH (u:GitLabUser) RETURN count(u) as total_users",
         )?);
+
+        // // Query 1b: Try to query specific attached database
+        // if db_paths.len() > 1 {
+        //     results.push(self.run_timed_query(
+        //         &connection,
+        //         "Count users in db_1 specifically",
+        //         "MATCH (u:db_1.GitLabUser) RETURN count(u) as db1_users",
+        //     )?);
+        // }
 
         // Query 2: Count projects across all databases  
         results.push(self.run_timed_query(
@@ -1171,6 +1255,18 @@ impl MultiDatabaseAttachTest {
             "Issues with authors across databases",
             "MATCH (i:GitLabIssue)-[:AUTHORED_BY]->(u:GitLabUser) RETURN count(i) as issues_with_authors",
         )?);
+
+        // // Query 5: Try UNION query to manually aggregate across databases
+        // if db_paths.len() > 1 {
+        //     let union_query = format!(
+        //         "MATCH (u:GitLabUser) RETURN count(u) as users UNION ALL MATCH (u:db_1.GitLabUser) RETURN count(u) as users"
+        //     );
+        //     results.push(self.run_timed_query(
+        //         &connection,
+        //         "Manual UNION across databases",
+        //         &union_query,
+        //     )?);
+        // }
 
         // Detach all databases
         for i in 1..db_paths.len() {
@@ -1197,11 +1293,28 @@ impl MultiDatabaseAttachTest {
 
         match result {
             Ok(query_result) => {
-                let row_count = query_result.count();
+                // Collect all rows first so we can count and display them
+                let rows: Vec<_> = query_result.collect();
+                let row_count = rows.len();
+                
                 info!(
                     "Cross-database query '{}' completed in {:?}, returned {} rows",
                     name, duration, row_count
                 );
+
+                // Print the actual result values
+                println!("Cross-database query '{}' results:", name);
+                for (row_num, row) in rows.iter().enumerate() {
+                    print!("  Row {}: ", row_num + 1);
+                    for (i, value) in row.iter().enumerate() {
+                        print!("{}", value.to_string());
+                        if i < row.len() - 1 {
+                            print!(", ");
+                        }
+                    }
+                    println!();
+                }
+                println!("  Total rows processed: {}", row_count);
 
                 Ok(QueryResult {
                     name: name.to_string(),
