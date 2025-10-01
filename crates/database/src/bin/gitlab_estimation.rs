@@ -2,7 +2,7 @@ use database::gitlab_estimation::{
     data_generator::{DatasetConfig, GitLabDataGenerator},
     performance_tests::{
         run_comprehensive_estimation, run_concurrent_query_benchmark, run_gitlab_estimation,
-        run_quick_estimation,
+        run_quick_estimation, run_multi_database_attach_test,
     },
 };
 use std::env;
@@ -16,7 +16,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if args.len() < 2 {
         println!(
-            "Usage: {} <quick|comprehensive|generate|suite|query> [db_path] [concurrency] [runs]",
+            "Usage: {} <quick|comprehensive|generate|suite|query|attach> [db_path] [concurrency] [runs]",
             args[0]
         );
         println!("  quick        - Run quick estimation test with small dataset");
@@ -24,6 +24,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("  generate     - Just generate and export data to Parquet");
         println!("  suite        - Run a benchmark suite across sizes");
         println!("  query        - Run query benchmarks concurrently (reuse connections)");
+        println!("  attach       - Test ATTACH functionality with multiple databases");
         return Ok(());
     }
 
@@ -105,6 +106,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     num_milestones_per_project: 4,
                     long_description_ratio: 0.05,
                     long_description_size_bytes: 1 * 512 * 1024,
+                    num_databases: 1,
                 },
             ];
             for (i, cfg) in scales.into_iter().enumerate() {
@@ -207,9 +209,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         }
+        "attach" => {
+            let num_databases: usize = if args.len() > 3 {
+                args[3].parse().unwrap_or(3)
+            } else {
+                3
+            };
+            
+            info!(
+                "Running multi-database ATTACH test with {} databases at {}",
+                num_databases, db_path
+            );
+            match run_multi_database_attach_test(db_path, num_databases) {
+                Ok(results) => {
+                    results.print_summary();
+                }
+                Err(e) => {
+                    error!("Multi-database ATTACH test failed: {}", e);
+                    return Err(e.into());
+                }
+            }
+        }
         _ => {
             println!("Unknown command: {}", command);
-            println!("Use 'quick', 'comprehensive', 'generate', 'suite', or 'query'");
+            println!("Use 'quick', 'comprehensive', 'generate', 'suite', 'query', or 'attach'");
             return Ok(());
         }
     }
