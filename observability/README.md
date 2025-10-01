@@ -1,4 +1,4 @@
-# GKG Observability Stack
+# GitLab Knowldege Graph Observability Stack
 
 This directory contains the local observability stack for the GKG (GitLab Knowledge Graph) project. It mirrors the production setup with Prometheus for metrics collection, Grafana for visualization, and Grafana Mimir for long-term metrics storage.
 

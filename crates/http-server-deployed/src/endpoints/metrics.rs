@@ -1,27 +1,8 @@
 use axum::{http::header, routing::get, Router};
 use lazy_static::lazy_static;
-use prometheus::{
-    register_counter, register_gauge, register_histogram_vec, Counter, Encoder, Gauge,
-    HistogramVec, TextEncoder,
-};
+use prometheus::{register_gauge, Encoder, Gauge, TextEncoder};
 
 lazy_static! {
-    // Total requests counter
-    pub static ref HTTP_REQUESTS_TOTAL: Counter = register_counter!(
-        "gkg_http_requests_total",
-        "Total number of HTTP requests"
-    )
-    .unwrap();
-
-    // HTTP request duration metric
-    pub static ref HTTP_REQUEST_DURATION_SECONDS: HistogramVec = register_histogram_vec!(
-        "gkg_http_request_duration_seconds",
-        "HTTP request latencies in seconds",
-        &["method", "path"],
-        vec![0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0]
-    )
-    .unwrap();
-
     // Service health metric
     pub static ref SERVICE_UP: Gauge = register_gauge!(
         "gkg_service_up",
@@ -30,8 +11,8 @@ lazy_static! {
     .unwrap();
 }
 
-/// Initialize service health metric
-pub fn init_metrics() {
+/// Mark the service as up/healthy
+pub fn mark_service_up() {
     SERVICE_UP.set(1.0);
 }
 
@@ -58,8 +39,14 @@ mod tests {
 
     #[tokio::test]
     async fn metrics_route_returns_prometheus_format() {
-        // Initialize metrics
-        init_metrics();
+        // Mark service as up and record some test metrics
+        mark_service_up();
+
+        // Increment counter and record histogram observation so they appear in output
+        crate::metrics::HTTP_REQUESTS_TOTAL.inc();
+        crate::metrics::HTTP_REQUEST_DURATION_SECONDS
+            .with_label_values(&["GET", "/test"])
+            .observe(0.1);
 
         let app = get_routes();
         let server = TestServer::new(app).unwrap();

@@ -1,4 +1,4 @@
-use http_server_deployed::{authentication, endpoints, middleware as app_middleware};
+use http_server_deployed::{authentication, endpoints, metrics};
 
 use axum::{middleware, Router};
 use clap::Parser;
@@ -27,7 +27,7 @@ struct Args {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     init_tracing();
-    endpoints::metrics::init_metrics();
+    endpoints::metrics::mark_service_up();
 
     let args = Args::parse();
 
@@ -43,7 +43,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     // Create routes and apply middleware layers
     let app = endpoints::get_routes(args.mode.clone())
         // Apply metrics middleware first (before auth) to track all requests
-        .layer(middleware::from_fn(app_middleware::metrics_middleware))
+        .layer(middleware::from_fn(metrics::request_metrics_middleware))
         // Then apply JWT authentication
         .layer(middleware::from_fn_with_state(
             auth,
