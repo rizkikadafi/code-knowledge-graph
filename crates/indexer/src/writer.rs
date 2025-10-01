@@ -1,7 +1,6 @@
 use crate::analysis::types::{
-    DefinitionNode, DirectoryNode, FileNode, GraphData, ImportedSymbolNode,
+    DefinitionNode, DirectoryNode, FileNode, GraphData, ImportedSymbolNode, RelationshipKind, ConsolidatedRelationship,
 };
-use crate::mutation::types::ConsolidatedRelationship;
 use crate::mutation::utils::{GraphMapper, NodeIdGenerator};
 use anyhow::{Context, Error, Result};
 use arrow::{
@@ -9,7 +8,7 @@ use arrow::{
     datatypes::{DataType, Field, Schema},
     record_batch::RecordBatch,
 };
-use database::graph::RelationshipTypeMapping;
+use database::graph::{RelationshipTypeMapping};
 use database::schema::init::RELATIONSHIP_TABLES;
 use database::schema::types::{ArrowBatchConverter, ToArrowBatch};
 use parquet::{arrow::ArrowWriter, basic::Compression, file::properties::WriterProperties};
@@ -122,7 +121,7 @@ impl WriterService {
 
         let mut graph_mapper =
             GraphMapper::new(graph_data, node_id_generator, &mut relationship_mapping);
-        // let relationships = graph_mapper.map_graph_data()?;
+        let relationships = &graph_data.relationships;
 
         // WRITE ALL NODES to PARQUET
         let batches = [
@@ -210,6 +209,16 @@ impl WriterService {
             }
         }
 
+        let dir_to_dir_rels = relationships.iter().filter(|r| r.kind == RelationshipKind::DirectoryToDirectory).collect::<Vec<_>>();
+        let dir_to_file_rels = relationships.iter().filter(|r| r.kind == RelationshipKind::DirectoryToFile).collect::<Vec<_>>();
+        let file_to_definition_rels = relationships.iter().filter(|r| r.kind == RelationshipKind::FileToDefinition).collect::<Vec<_>>();
+        let file_to_imported_symbol_rels = relationships.iter().filter(|r| r.kind == RelationshipKind::FileToImportedSymbol).collect::<Vec<_>>();
+        let definition_to_definition_rels = relationships.iter().filter(|r| r.kind == RelationshipKind::DefinitionToDefinition).collect::<Vec<_>>();
+        let definition_to_imported_symbol_rels = relationships.iter().filter(|r| r.kind == RelationshipKind::DefinitionToImportedSymbol).collect::<Vec<_>>();
+        let imported_symbol_to_imported_symbol_rels = relationships.iter().filter(|r| r.kind == RelationshipKind::ImportedSymbolToImportedSymbol).collect::<Vec<_>>();
+        let imported_symbol_to_definition_rels = relationships.iter().filter(|r| r.kind == RelationshipKind::ImportedSymbolToDefinition).collect::<Vec<_>>();
+        let imported_symbol_to_file_rels = relationships.iter().filter(|r| r.kind == RelationshipKind::ImportedSymbolToFile).collect::<Vec<_>>();
+
         // WRITE ALL RELATIONSHIPS to PARQUET
         for table in RELATIONSHIP_TABLES.iter() {
             for (from_to, filename) in table.get_parquet_filenames_from_pairs() {
@@ -217,37 +226,37 @@ impl WriterService {
                 let relationships = match (from.name, to.name) {
                     // Write directory-to-directory relationships
                     ("DirectoryNode", "DirectoryNode") => {
-                        (&relationships.directory_to_directory, &filename)
+                        (&dir_to_dir_rels, &filename)
                     }
                     // Write directory-to-file relationships
-                    ("DirectoryNode", "FileNode") => (&relationships.directory_to_file, &filename),
+                    ("DirectoryNode", "FileNode") => (&dir_to_file_rels, &filename),
                     // Write file-to-definition relationships (FILE_DEFINES)
                     ("FileNode", "DefinitionNode") => {
-                        (&relationships.file_to_definition, &filename)
+                        (&file_to_definition_rels, &filename)
                     }
                     // Write file-to-imported-symbol relationships (FILE_IMPORTS)
                     ("FileNode", "ImportedSymbolNode") => {
-                        (&relationships.file_to_imported_symbol, &filename)
+                        (&file_to_imported_symbol_rels, &filename)
                     }
                     // Write definition-to-definition relationships (all MODULE_TO_*, CLASS_TO_*, METHOD_*)
                     ("DefinitionNode", "DefinitionNode") => {
-                        (&relationships.definition_to_definition, &filename)
+                        (&definition_to_definition_rels, &filename)
                     }
                     // Write definition-to-imported-symbol relationships (all DEFINES_IMPORTED_SYMBOL)
                     ("DefinitionNode", "ImportedSymbolNode") => {
-                        (&relationships.definition_to_imported_symbol, &filename)
+                        (&definition_to_imported_symbol_rels, &filename)
                     }
                     // Write imported-to-imported-symbol relationships
                     ("ImportedSymbolNode", "ImportedSymbolNode") => {
-                        (&relationships.imported_symbol_to_imported_symbol, &filename)
+                        (&imported_symbol_to_imported_symbol_rels, &filename)
                     }
                     // Write imported-to-definition relationships
                     ("ImportedSymbolNode", "DefinitionNode") => {
-                        (&relationships.imported_symbol_to_definition, &filename)
+                        (&imported_symbol_to_definition_rels, &filename)
                     }
                     // Write imported-to-file relationships
                     ("ImportedSymbolNode", "FileNode") => {
-                        (&relationships.imported_symbol_to_file, &filename)
+                        (&imported_symbol_to_file_rels, &filename)
                     }
                     _ => (&Vec::new(), &filename),
                 };
@@ -285,17 +294,15 @@ impl WriterService {
             total_files: graph_data.file_nodes.len(),
             total_definitions: graph_data.definition_nodes.len(),
             total_imported_symbols: graph_data.imported_symbol_nodes.len(),
-            total_directory_relationships: relationships.directory_to_directory.len()
-                + relationships.directory_to_file.len(),
-            total_file_definition_relationships: relationships.file_to_definition.len(),
-            total_file_imported_symbol_relationships: relationships.file_to_imported_symbol.len(),
-            total_definition_relationships: relationships.definition_to_definition.len(),
-            total_definition_imported_symbol_relationships: relationships
-                .definition_to_imported_symbol
-                .len(),
-            total_imported_symbol_relationships: relationships.imported_symbol_to_definition.len()
-                + relationships.imported_symbol_to_imported_symbol.len()
-                + relationships.imported_symbol_to_file.len(),
+            total_directory_relationships: dir_to_dir_rels.len()
+                + dir_to_file_rels.len(),
+            total_file_definition_relationships: file_to_definition_rels.len(),
+            total_file_imported_symbol_relationships: file_to_imported_symbol_rels.len(),
+            total_definition_relationships: definition_to_definition_rels.len(),
+            total_definition_imported_symbol_relationships: definition_to_imported_symbol_rels.len(),
+            total_imported_symbol_relationships: imported_symbol_to_definition_rels.len()
+                + imported_symbol_to_imported_symbol_rels.len()
+                + imported_symbol_to_file_rels.len(),
             writing_duration,
         })
     }
@@ -304,7 +311,7 @@ impl WriterService {
     fn write_consolidated_relationships(
         &self,
         file_path: &Path,
-        relationships: &[ConsolidatedRelationship],
+        relationships: &[&ConsolidatedRelationship],
         with_location: bool,
     ) -> Result<()> {
         log::info!(

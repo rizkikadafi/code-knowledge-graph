@@ -67,7 +67,7 @@ impl ConsolidatedRelationship {
 }
 
 /// Structured graph data ready for writing to Parquet files
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct GraphData {
     /// Directory nodes to be written to directories.parquet
     pub directory_nodes: Vec<DirectoryNode>,

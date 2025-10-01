@@ -384,7 +384,7 @@ impl RepositoryIndexer {
 
     /// Analyze processed files, write graph data to Parquet files, and load into Kuzu database
     /// FIXME: SEPARATE THIS INTO A SEPARATE MODULE/EXECUTOR
-    pub fn analyze_and_write_graph_data(
+    pub fn analyze_and_write_graph_data<'a>(
         &self,
         database: &KuzuDatabase,
         file_results: &Vec<FileProcessingResult>,
@@ -527,7 +527,7 @@ impl RepositoryIndexer {
         let mut kuzu_syncer = KuzuChanges::new(
             &database_instance,
             file_changes,
-            graph_data.clone(),
+            graph_data,
             &self.path,
             output_path,
         );
