@@ -122,3 +122,24 @@ run = "gitlab-xtasks lint verify-newlines --file-extensions rs,md,yml,yaml,toml,
 # runs basic evaluation script
 [tasks.gkg-evals]
 run = "./packages/gkg-evals/run.sh"
+
+# Observability tasks
+[tasks."observability:up"]
+description = "Start the observability stack (Prometheus, Grafana, Mimir)"
+run = "cd observability && docker-compose up -d"
+
+[tasks."observability:down"]
+description = "Stop the observability stack"
+run = "cd observability && docker-compose down"
+
+[tasks."observability:restart"]
+description = "Restart the observability stack"
+run = "cd observability && docker-compose restart"
+
+[tasks."observability:logs"]
+description = "View logs from the observability stack"
+run = "cd observability && docker-compose logs -f"
+
+[tasks."observability:clean"]
+description = "Stop the observability stack and remove all data volumes"
+run = "cd observability && docker-compose down -v"
