@@ -43,6 +43,9 @@ __pycache__/
 packages/gkg-evals/data/*
 packages/gkg-evals/run_artifacts/*
 
+# Testing Kuzu
+multi_db_test_data/
+
 
 # Summarization
 git_diff_full.txt

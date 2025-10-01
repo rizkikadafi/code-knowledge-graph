@@ -1719,6 +1719,62 @@ impl GitLabDataGenerator {
         }
     }
 
+    /// Generate and export multiple databases for ATTACH testing
+    pub fn export_multi_database_streaming(
+        config: &DatasetConfig,
+        base_output_dir: &str,
+    ) -> anyhow::Result<Vec<String>> {
+        if config.num_databases <= 1 {
+            Self::export_dataset_streaming(config, base_output_dir)?;
+            return Ok(vec![base_output_dir.to_string()]);
+        }
+
+        let db_configs = config.split_into_databases();
+        let mut output_dirs = Vec::with_capacity(db_configs.len());
+
+        // Adjust IDs to ensure uniqueness across databases
+        let mut id_offset = 0u32;
+
+        for (db_index, db_config) in db_configs.iter().enumerate() {
+            let db_output_dir = format!("{}/db_{}", base_output_dir, db_index);
+            std::fs::create_dir_all(&db_output_dir)?;
+
+            println!("\n=== Generating Database {} of {} ===", db_index + 1, config.num_databases);
+            println!("Output directory: {}", db_output_dir);
+            println!("Config: {:?}", db_config);
+
+            // Generate data with offset IDs to ensure uniqueness
+            Self::export_dataset_streaming_with_offset(db_config, &db_output_dir, id_offset)?;
+
+            // Update offset for next database
+            id_offset += db_config.num_users as u32 + 
+                        db_config.num_groups as u32 + 
+                        db_config.num_projects as u32 + 
+                        (db_config.num_projects * db_config.num_issues_per_project) as u32 +
+                        (db_config.num_projects * db_config.num_mrs_per_project) as u32 +
+                        (db_config.num_groups * db_config.num_epics_per_group) as u32 +
+                        (db_config.num_projects * db_config.num_milestones_per_project) as u32;
+
+            output_dirs.push(db_output_dir);
+        }
+
+        println!("\n=== Multi-Database Generation Complete ===");
+        println!("Generated {} databases in: {}", config.num_databases, base_output_dir);
+        
+        Ok(output_dirs)
+    }
+
+    /// Export dataset with ID offset for multi-database generation
+    fn export_dataset_streaming_with_offset(
+        config: &DatasetConfig,
+        output_dir: &str,
+        _id_offset: u32,
+    ) -> anyhow::Result<()> {
+        // For now, use the existing streaming export but we'll need to modify it
+        // to support ID offsets in the future for true multi-database uniqueness
+        Self::export_dataset_streaming(config, output_dir)
+    }
+
     /// Export all data to Parquet files for bulk import
     pub fn export_to_parquet(&self, output_dir: &str) -> anyhow::Result<()> {
         fs::create_dir_all(output_dir)?;
@@ -1874,6 +1930,8 @@ pub struct DatasetConfig {
     pub long_description_ratio: f64,
     /// Approximate size in bytes for long description fields
     pub long_description_size_bytes: usize,
+    /// Number of separate databases to split data across (for ATTACH testing)
+    pub num_databases: usize,
 }
 
 impl Default for DatasetConfig {
@@ -1888,6 +1946,7 @@ impl Default for DatasetConfig {
             num_milestones_per_project: 3,
             long_description_ratio: 0.0,
             long_description_size_bytes: 0,
+            num_databases: 1,
         }
     }
 }
@@ -1904,6 +1963,7 @@ impl DatasetConfig {
             num_milestones_per_project: 2,
             long_description_ratio: 0.0,
             long_description_size_bytes: 0,
+            num_databases: 1,
         }
     }
 
@@ -1918,6 +1978,23 @@ impl DatasetConfig {
             num_milestones_per_project: 10,
             long_description_ratio: 0.0,
             long_description_size_bytes: 0,
+            num_databases: 1,
+        }
+    }
+
+    /// Configuration for testing ATTACH functionality with multiple databases
+    pub fn multi_database(num_databases: usize) -> Self {
+        Self {
+            num_users: 200,
+            num_groups: 20,
+            num_projects: 100,
+            num_issues_per_project: 30,
+            num_mrs_per_project: 15,
+            num_epics_per_group: 8,
+            num_milestones_per_project: 4,
+            long_description_ratio: 0.0,
+            long_description_size_bytes: 0,
+            num_databases: num_databases.max(1),
         }
     }
 
@@ -1929,6 +2006,42 @@ impl DatasetConfig {
             + (self.num_projects * self.num_mrs_per_project)
             + (self.num_groups * self.num_epics_per_group)
             + (self.num_projects * self.num_milestones_per_project)
+    }
+
+    /// Split this configuration into multiple database configurations
+    /// Each database will have roughly equal amounts of data
+    pub fn split_into_databases(&self) -> Vec<DatasetConfig> {
+        if self.num_databases <= 1 {
+            return vec![self.clone()];
+        }
+
+        let mut configs = Vec::with_capacity(self.num_databases);
+        
+        // Distribute data across databases
+        let users_per_db = (self.num_users + self.num_databases - 1) / self.num_databases;
+        let groups_per_db = (self.num_groups + self.num_databases - 1) / self.num_databases;
+        let projects_per_db = (self.num_projects + self.num_databases - 1) / self.num_databases;
+
+        for i in 0..self.num_databases {
+            let remaining_users = self.num_users.saturating_sub(i * users_per_db);
+            let remaining_groups = self.num_groups.saturating_sub(i * groups_per_db);
+            let remaining_projects = self.num_projects.saturating_sub(i * projects_per_db);
+
+            configs.push(DatasetConfig {
+                num_users: users_per_db.min(remaining_users),
+                num_groups: groups_per_db.min(remaining_groups),
+                num_projects: projects_per_db.min(remaining_projects),
+                num_issues_per_project: self.num_issues_per_project,
+                num_mrs_per_project: self.num_mrs_per_project,
+                num_epics_per_group: self.num_epics_per_group,
+                num_milestones_per_project: self.num_milestones_per_project,
+                long_description_ratio: self.long_description_ratio,
+                long_description_size_bytes: self.long_description_size_bytes,
+                num_databases: 1, // Each split config is for a single database
+            });
+        }
+
+        configs
     }
 }
 

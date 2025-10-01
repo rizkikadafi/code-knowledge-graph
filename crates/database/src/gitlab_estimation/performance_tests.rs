@@ -920,4 +920,526 @@ mod tests {
 
         Ok(())
     }
+
+    #[test]
+    fn test_multi_database_config() {
+        let config = DatasetConfig::multi_database(3);
+        assert_eq!(config.num_databases, 3);
+        
+        let split_configs = config.split_into_databases();
+        assert_eq!(split_configs.len(), 3);
+        
+        // Verify data is distributed
+        let total_users: usize = split_configs.iter().map(|c| c.num_users).sum();
+        let total_groups: usize = split_configs.iter().map(|c| c.num_groups).sum();
+        let total_projects: usize = split_configs.iter().map(|c| c.num_projects).sum();
+        
+        assert_eq!(total_users, config.num_users);
+        assert_eq!(total_groups, config.num_groups);
+        assert_eq!(total_projects, config.num_projects);
+        
+        // Each split config should be for a single database
+        for split_config in &split_configs {
+            assert_eq!(split_config.num_databases, 1);
+        }
+    }
+
+    #[test]
+    fn test_multi_database_streaming_export() -> Result<()> {
+        let config = DatasetConfig {
+            num_users: 20,
+            num_groups: 4,
+            num_projects: 10,
+            num_issues_per_project: 5,
+            num_mrs_per_project: 3,
+            num_epics_per_group: 2,
+            num_milestones_per_project: 1,
+            long_description_ratio: 0.0,
+            long_description_size_bytes: 0,
+            num_databases: 2,
+        };
+
+        let temp_dir = TempDir::new()?;
+        let base_output_dir = temp_dir.path().to_str().unwrap();
+
+        let output_dirs = GitLabDataGenerator::export_multi_database_streaming(&config, base_output_dir)?;
+        
+        assert_eq!(output_dirs.len(), 2);
+        
+        // Verify each database directory exists and has parquet files
+        for output_dir in &output_dirs {
+            let dir_path = std::path::Path::new(output_dir);
+            assert!(dir_path.exists(), "Database directory should exist: {}", output_dir);
+            
+            // Check that at least some parquet files exist
+            let user_file = dir_path.join("gitlab_users.parquet");
+            let project_file = dir_path.join("gitlab_projects.parquet");
+            
+            assert!(user_file.exists(), "Users parquet should exist in {}", output_dir);
+            assert!(project_file.exists(), "Projects parquet should exist in {}", output_dir);
+        }
+
+        Ok(())
+    }
+}
+
+/// Multi-database performance test for ATTACH functionality
+pub struct MultiDatabaseAttachTest {
+    main_database: KuzuDatabase,
+    main_db_path: String,
+}
+
+impl MultiDatabaseAttachTest {
+    pub fn new(main_db_path: &str) -> Result<Self> {
+        Ok(Self {
+            main_database: KuzuDatabase::new(),
+            main_db_path: main_db_path.to_string(),
+        })
+    }
+
+    /// Run a complete multi-database ATTACH test
+    pub fn run_attach_test(&self, config: &DatasetConfig) -> Result<AttachTestResults> {
+        info!("Starting multi-database ATTACH test");
+        info!("Configuration: {:?}", config);
+        
+        if config.num_databases <= 1 {
+            return Err(anyhow::anyhow!("Multi-database test requires num_databases > 1"));
+        }
+
+        let mut results = AttachTestResults::new();
+        results.config = config.clone();
+        results.num_databases = config.num_databases;
+
+        // Step 1: Generate multiple databases
+        let generation_start = Instant::now();
+        let base_parquet_dir = "multi_db_test_data";
+        let parquet_dirs = GitLabDataGenerator::export_multi_database_streaming(config, base_parquet_dir)?;
+        results.data_generation_time = generation_start.elapsed();
+        
+        println!("\n=== Creating and Populating Databases ===");
+        
+        // Step 2: Create and populate each database
+        let mut db_paths = Vec::new();
+        let import_start = Instant::now();
+        
+        for (i, parquet_dir) in parquet_dirs.iter().enumerate() {
+            let db_path = format!("{}_db_{}.db", self.main_db_path.trim_end_matches(".db"), i);
+            db_paths.push(db_path.clone());
+            
+            println!("Creating database {}: {}", i, db_path);
+            
+            // Create and populate this database
+            let test = GitLabPerformanceTest::new(&db_path)?;
+            let _single_config = config.split_into_databases()[i].clone();
+            test.initialize_gitlab_schema()?;
+            test.bulk_import_gitlab_data(parquet_dir)?;
+        }
+        
+        results.database_creation_time = import_start.elapsed();
+        results.database_paths = db_paths.clone();
+
+        // Step 3: Test ATTACH functionality
+        let attach_start = Instant::now();
+        results.attach_results = self.test_attach_functionality(&db_paths)?;
+        results.attach_test_time = attach_start.elapsed();
+
+        // Step 4: Run cross-database queries
+        let query_start = Instant::now();
+        results.cross_db_query_results = self.run_cross_database_queries(&db_paths)?;
+        results.query_execution_time = query_start.elapsed();
+
+        info!("Multi-database ATTACH test completed successfully");
+        Ok(results)
+    }
+
+    /// Test basic ATTACH/DETACH functionality
+    fn test_attach_functionality(&self, db_paths: &[String]) -> Result<Vec<AttachResult>> {
+        info!("Testing ATTACH functionality");
+        
+        // Use the first database as the main database
+        let main_db_path = &db_paths[0];
+        let database = self.main_database
+            .get_or_create_database(main_db_path, None)
+            .ok_or_else(|| anyhow::anyhow!("Failed to open main database"))?;
+        let connection = KuzuConnection::new(&database)?;
+
+        let mut attach_results = Vec::new();
+
+        // Test attaching each other database
+        for (i, db_path) in db_paths.iter().enumerate().skip(1) {
+            let alias = format!("attached_db_{}", i);
+            
+            println!("Testing ATTACH for database: {} as {}", db_path, alias);
+            
+            // Test ATTACH
+            let attach_start = Instant::now();
+            let attach_query = format!("ATTACH '{}' AS {} (dbtype kuzu);", db_path, alias);
+            let attach_result = connection.execute_ddl(&attach_query);
+            let attach_duration = attach_start.elapsed();
+
+            let attach_success = attach_result.is_ok();
+            if let Err(ref e) = attach_result {
+                error!("ATTACH failed for {}: {}", db_path, e);
+            }
+
+            // Test a simple query on attached database
+            let mut query_success = false;
+            let mut query_duration = Duration::default();
+            let mut row_count = 0;
+
+            if attach_success {
+                let query_start = Instant::now();
+                let test_query = format!("MATCH (u:GitLabUser) RETURN count(u) as user_count");
+                match connection.query(&test_query) {
+                    Ok(result) => {
+                        query_duration = query_start.elapsed();
+                        query_success = true;
+                        
+                        // Collect rows to count and display them
+                        let rows: Vec<_> = result.collect();
+                        row_count = rows.len();
+                        
+                        // Print the actual result values
+                        println!("Query on {} returned {} rows:", alias, row_count);
+                        for row in rows {
+                            if let Some(value) = row.first() {
+                                println!("  user_count: {}", value.to_string());
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        query_duration = query_start.elapsed();
+                        error!("Query failed on {}: {}", alias, e);
+                    }
+                }
+
+                // Test DETACH
+                let detach_query = format!("DETACH {};", alias);
+                if let Err(e) = connection.execute_ddl(&detach_query) {
+                    warn!("DETACH failed for {}: {}", alias, e);
+                }
+            }
+
+            attach_results.push(AttachResult {
+                database_path: db_path.clone(),
+                alias: alias.clone(),
+                attach_success,
+                attach_duration,
+                query_success,
+                query_duration,
+                row_count,
+                error_message: attach_result.err().map(|e| e.to_string()),
+            });
+        }
+
+        Ok(attach_results)
+    }
+
+    /// Run cross-database queries using ATTACH
+    fn run_cross_database_queries(&self, db_paths: &[String]) -> Result<Vec<QueryResult>> {
+        info!("Running cross-database queries");
+        
+        let main_db_path = &db_paths[0];
+        let database = self.main_database
+            .get_or_create_database(main_db_path, None)
+            .ok_or_else(|| anyhow::anyhow!("Failed to open main database"))?;
+        let connection = KuzuConnection::new(&database)?;
+
+        // Attach all other databases
+        for (i, db_path) in db_paths.iter().enumerate().skip(1) {
+            let alias = format!("db_{}", i);
+            let attach_query = format!("ATTACH '{}' AS {} (dbtype kuzu);", db_path, alias);
+            println!("Attaching database: {} as {}", db_path, alias);
+            match connection.execute_ddl(&attach_query) {
+                Ok(_) => {
+                    println!("Successfully attached {} as {}", db_path, alias);
+                    
+                    // Test query on just this attached database to verify it works
+                    let test_query = format!("MATCH (u:GitLabUser) RETURN count(u) as user_count");
+                    match connection.query(&test_query) {
+                        Ok(result) => {
+                            println!("After attaching {}, total users query returns:", alias);
+                            for row in result {
+                                if let Some(value) = row.first() {
+                                    println!("  user_count: {}", value.to_string());
+                                }
+                            }
+                        }
+                        Err(e) => {
+                            error!("Test query failed after attaching {}: {}", alias, e);
+                        }
+                    }
+                }
+                Err(e) => {
+                    error!("Failed to attach {} as {}: {}", db_path, alias, e);
+                    return Err(e.into());
+                }
+            }
+        }
+
+        let mut results = Vec::new();
+
+        // First, let's see what databases are actually attached
+        println!("\n=== Checking attached databases ===");
+        
+        // Try SHOW DATABASES first
+        match connection.query("SHOW DATABASES") {
+            Ok(result) => {
+                println!("SHOW DATABASES result:");
+                for row in result {
+                    if let Some(value) = row.first() {
+                        println!("  Database: {}", value.to_string());
+                    }
+                }
+            }
+            Err(e) => {
+                warn!("SHOW DATABASES failed: {}", e);
+            }
+        }
+        
+        // Try CALL SHOW_ATTACHED_DATABASES() RETURN *;
+        match connection.query("CALL SHOW_ATTACHED_DATABASES() RETURN *;") {
+            Ok(result) => {
+                println!("SHOW_ATTACHED_DATABASES result:");
+                let rows: Vec<_> = result.collect();
+                println!("  Found {} attached databases:", rows.len());
+                for (i, row) in rows.iter().enumerate() {
+                    print!("  Database {}: ", i);
+                    for (j, value) in row.iter().enumerate() {
+                        print!("{}", value.to_string());
+                        if j < row.len() - 1 {
+                            print!(", ");
+                        }
+                    }
+                    println!();
+                }
+            }
+            Err(e) => {
+                warn!("SHOW_ATTACHED_DATABASES failed: {}", e);
+            }
+        }
+
+        // Query 1: Count users across all databases
+        results.push(self.run_timed_query(
+            &connection,
+            "Count users across all databases",
+            "MATCH (u:GitLabUser) RETURN count(u) as total_users",
+        )?);
+
+        // // Query 1b: Try to query specific attached database
+        // if db_paths.len() > 1 {
+        //     results.push(self.run_timed_query(
+        //         &connection,
+        //         "Count users in db_1 specifically",
+        //         "MATCH (u:db_1.GitLabUser) RETURN count(u) as db1_users",
+        //     )?);
+        // }
+
+        // Query 2: Count projects across all databases  
+        results.push(self.run_timed_query(
+            &connection,
+            "Count projects across all databases",
+            "MATCH (p:GitLabProject) RETURN count(p) as total_projects",
+        )?);
+
+        // Query 3: Find issues across databases
+        results.push(self.run_timed_query(
+            &connection,
+            "Count issues across all databases",
+            "MATCH (i:GitLabIssue) RETURN count(i) as total_issues",
+        )?);
+
+        // Query 4: Cross-database relationship query
+        results.push(self.run_timed_query(
+            &connection,
+            "Issues with authors across databases",
+            "MATCH (i:GitLabIssue)-[:AUTHORED_BY]->(u:GitLabUser) RETURN count(i) as issues_with_authors",
+        )?);
+
+        // // Query 5: Try UNION query to manually aggregate across databases
+        // if db_paths.len() > 1 {
+        //     let union_query = format!(
+        //         "MATCH (u:GitLabUser) RETURN count(u) as users UNION ALL MATCH (u:db_1.GitLabUser) RETURN count(u) as users"
+        //     );
+        //     results.push(self.run_timed_query(
+        //         &connection,
+        //         "Manual UNION across databases",
+        //         &union_query,
+        //     )?);
+        // }
+
+        // Detach all databases
+        for i in 1..db_paths.len() {
+            let alias = format!("db_{}", i);
+            let detach_query = format!("DETACH {};", alias);
+            let _ = connection.execute_ddl(&detach_query);
+        }
+
+        Ok(results)
+    }
+
+    /// Run a single query and measure its execution time
+    fn run_timed_query(
+        &self,
+        connection: &KuzuConnection,
+        name: &str,
+        query: &str,
+    ) -> Result<QueryResult> {
+        info!("Running cross-database query: {}", name);
+
+        let start = Instant::now();
+        let result = connection.query(query);
+        let duration = start.elapsed();
+
+        match result {
+            Ok(query_result) => {
+                // Collect all rows first so we can count and display them
+                let rows: Vec<_> = query_result.collect();
+                let row_count = rows.len();
+                
+                info!(
+                    "Cross-database query '{}' completed in {:?}, returned {} rows",
+                    name, duration, row_count
+                );
+
+                // Print the actual result values
+                println!("Cross-database query '{}' results:", name);
+                for (row_num, row) in rows.iter().enumerate() {
+                    print!("  Row {}: ", row_num + 1);
+                    for (i, value) in row.iter().enumerate() {
+                        print!("{}", value.to_string());
+                        if i < row.len() - 1 {
+                            print!(", ");
+                        }
+                    }
+                    println!();
+                }
+                println!("  Total rows processed: {}", row_count);
+
+                Ok(QueryResult {
+                    name: name.to_string(),
+                    query: query.to_string(),
+                    execution_time: duration,
+                    row_count,
+                    success: true,
+                    error_message: None,
+                })
+            }
+            Err(e) => {
+                error!("Cross-database query '{}' failed: {}", name, e);
+                Ok(QueryResult {
+                    name: name.to_string(),
+                    query: query.to_string(),
+                    execution_time: duration,
+                    row_count: 0,
+                    success: false,
+                    error_message: Some(e.to_string()),
+                })
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct AttachTestResults {
+    pub config: DatasetConfig,
+    pub num_databases: usize,
+    pub database_paths: Vec<String>,
+    pub data_generation_time: Duration,
+    pub database_creation_time: Duration,
+    pub attach_test_time: Duration,
+    pub query_execution_time: Duration,
+    pub attach_results: Vec<AttachResult>,
+    pub cross_db_query_results: Vec<QueryResult>,
+}
+
+impl AttachTestResults {
+    pub fn new() -> Self {
+        Self {
+            config: DatasetConfig::default(),
+            num_databases: 0,
+            database_paths: Vec::new(),
+            data_generation_time: Duration::default(),
+            database_creation_time: Duration::default(),
+            attach_test_time: Duration::default(),
+            query_execution_time: Duration::default(),
+            attach_results: Vec::new(),
+            cross_db_query_results: Vec::new(),
+        }
+    }
+
+    pub fn print_summary(&self) {
+        println!("\n=== Multi-Database ATTACH Test Results ===");
+        println!("Number of databases: {}", self.num_databases);
+        println!("Data generation: {:?}", self.data_generation_time);
+        println!("Database creation: {:?}", self.database_creation_time);
+        println!("ATTACH testing: {:?}", self.attach_test_time);
+        println!("Query execution: {:?}", self.query_execution_time);
+
+        println!("\n=== Database Paths ===");
+        for (i, path) in self.database_paths.iter().enumerate() {
+            println!("Database {}: {}", i, path);
+        }
+
+        println!("\n=== ATTACH Test Results ===");
+        for result in &self.attach_results {
+            let status = if result.attach_success { "SUCCESS" } else { "FAILED" };
+            println!(
+                "Database: {} (as {}) - {} - Attach: {:?}, Query: {:?} ({} rows)",
+                result.database_path,
+                result.alias,
+                status,
+                result.attach_duration,
+                result.query_duration,
+                result.row_count
+            );
+            if let Some(ref error) = result.error_message {
+                println!("  Error: {}", error);
+            }
+        }
+
+        println!("\n=== Cross-Database Query Results ===");
+        for result in &self.cross_db_query_results {
+            if result.success {
+                println!(
+                    "{}: {:?} ({} rows)",
+                    result.name, result.execution_time, result.row_count
+                );
+            } else {
+                println!(
+                    "{}: FAILED - {}",
+                    result.name,
+                    result.error_message.as_ref().unwrap_or(&"Unknown error".to_string())
+                );
+            }
+        }
+
+        let total_time = self.data_generation_time
+            + self.database_creation_time
+            + self.attach_test_time
+            + self.query_execution_time;
+        println!("\nTotal Test Time: {:?}", total_time);
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct AttachResult {
+    pub database_path: String,
+    pub alias: String,
+    pub attach_success: bool,
+    pub attach_duration: Duration,
+    pub query_success: bool,
+    pub query_duration: Duration,
+    pub row_count: usize,
+    pub error_message: Option<String>,
+}
+
+/// Run multi-database ATTACH test
+pub fn run_multi_database_attach_test(
+    main_db_path: &str,
+    num_databases: usize,
+) -> Result<AttachTestResults> {
+    let config = DatasetConfig::multi_database(num_databases);
+    let test = MultiDatabaseAttachTest::new(main_db_path)?;
+    test.run_attach_test(&config)
 }
