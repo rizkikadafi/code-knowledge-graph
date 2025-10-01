@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use database::graph::RelationshipType;
+// use database::graph::RelationshipType;
 use database::schema::types::NodeFieldAccess;
 use parser_core::{
     csharp::types::{CSharpDefinitionType, CSharpFqn, CSharpImportType},
@@ -19,6 +19,53 @@ use parser_core::{
 };
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RelationshipKind {
+    DirectoryToDirectory,
+    DirectoryToFile,
+    FileToDefinition,
+    FileToImportedSymbol,
+    DefinitionToDefinition,
+    DefinitionToImportedSymbol,
+    ImportedSymbolToImportedSymbol,
+    ImportedSymbolToDefinition,
+    ImportedSymbolToFile,
+    Empty,
+}
+
+/// Consolidated relationship data for efficient storage
+#[derive(Debug, Clone, Default)]
+pub struct ConsolidatedRelationship {
+    pub kind: RelationshipKind,
+    pub source_id: Option<u32>,
+    pub target_id: Option<u32>,
+    pub relationship_type: u8,
+    pub start_byte: Option<usize>,
+    pub end_byte: Option<usize>,
+    pub start_line: Option<usize>,
+    pub end_line: Option<usize>,
+    pub start_column: Option<usize>,
+    pub end_column: Option<usize>,
+    pub from_path: Option<String>,
+    pub to_path: Option<String>,
+}
+
+impl Default for RelationshipKind {
+    fn default() -> Self {
+        RelationshipKind::Empty
+    }
+}
+
+impl ConsolidatedRelationship {
+    pub fn dir_to_dir(from_path: String, to_path: String) -> Self {
+        let mut rel = Self::default();
+        rel.from_path = Some(from_path);
+        rel.to_path = Some(to_path);
+        rel.kind = RelationshipKind::DirectoryToDirectory;
+        rel
+    }
+}
+
 /// Structured graph data ready for writing to Parquet files
 #[derive(Debug, Clone)]
 pub struct GraphData {
@@ -30,23 +77,8 @@ pub struct GraphData {
     pub definition_nodes: Vec<DefinitionNode>,
     /// Imported symbol nodes to be written to imported_symbols.parquet
     pub imported_symbol_nodes: Vec<ImportedSymbolNode>,
-    /// Directory relationships to be written to directory_relationships.parquet
-    pub directory_relationships: Vec<DirectoryRelationship>,
-    /// File-to-imported-symbol relationships to be written to file_imported_symbol_relationships.parquet
-    pub file_imported_symbol_relationships: Vec<FileImportedSymbolRelationship>,
-    /// File-to-definition relationships to be written to file_definition_relationships.parquet
-    pub file_definition_relationships: Vec<FileDefinitionRelationship>,
-    /// Definition-to-definition relationships to be written to definition_relationships.parquet
-    pub definition_relationships: Vec<DefinitionRelationship>,
-    /// Definition-to-imported-symbol relationships to be written to definition_imported_symbol_relationships.parquet
-    pub definition_imported_symbol_relationships: Vec<DefinitionImportedSymbolRelationship>,
-    /// Imported symbol-to-imported symbol relationships to be written to imported_symbol_imported_symbol_relationships.parquet
-    pub imported_symbol_imported_symbol_relationships:
-        Vec<ImportedSymbolImportedSymbolRelationship>,
-    /// Imported symbol-to-definition relationships to be written to imported_symbol_definition_relationships.parquet
-    pub imported_symbol_definition_relationships: Vec<ImportedSymbolDefinitionRelationship>,
-    /// Imported symbol-to-file relationships to be written to imported_symbol_file_relationships.parquet
-    pub imported_symbol_file_relationships: Vec<ImportedSymbolFileRelationship>,
+    /// Relationships to be written to parquet files based on their kind
+    pub relationships: Vec<ConsolidatedRelationship>,
 }
 
 /// Represents a directory node in the graph
@@ -400,113 +432,6 @@ impl NodeFieldAccess for ImportedSymbolNode {
             _ => None,
         }
     }
-}
-
-/// Represents a relationship between directories and files
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DirectoryRelationship {
-    /// Source path (directory path)
-    pub from_path: String,
-    /// Target path (directory or file path)
-    pub to_path: String,
-    /// Type of relationship ("DIR_CONTAINS_DIR" or "DIR_CONTAINS_FILE")
-    pub relationship_type: RelationshipType,
-}
-
-/// Represents a relationship between a file and a definition
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct FileDefinitionRelationship {
-    /// File path (foreign key to FileNode.path)
-    pub file_path: String,
-    /// Definition FQN (foreign key to DefinitionNode.fqn)
-    pub definition_fqn: String,
-    /// Type of relationship (always "DEFINES" for now)
-    pub relationship_type: RelationshipType,
-    /// Definition location (foreign key to DefinitionNode.location)
-    pub definition_location: SourceLocation,
-    /// Optional location where definition is used (e.g., Call edges)
-    pub source_location: Option<SourceLocation>,
-}
-
-/// Represents a relationship between a file and an imported symbol
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct FileImportedSymbolRelationship {
-    /// File path (foreign key to FileNode.path)
-    pub file_path: String,
-    /// Imported symbol location (foreign key to ImportedSymbolNode.location)
-    pub import_location: ImportedSymbolLocation,
-    /// Type of relationship (import, or a reference)
-    pub relationship_type: RelationshipType,
-    /// Optional location where imported symbol is used (e.g., Call edges)
-    pub source_location: Option<SourceLocation>,
-}
-
-/// Represents a hierarchical relationship between definitions
-#[derive(Debug, Clone)]
-pub struct DefinitionRelationship {
-    /// Parent definition file path (foreign key to FileNode.path)
-    pub from_file_path: String, // TODO: Drop (we have from_location already)
-    /// Child definition file path (foreign key to FileNode.path)
-    pub to_file_path: String, // TODO: Drop (we have to_location already)
-    /// Parent definition FQN (foreign key to DefinitionNode.fqn)
-    pub from_definition_fqn: String,
-    /// Child definition FQN (foreign key to DefinitionNode.fqn)
-    pub to_definition_fqn: String,
-    /// Parent definition location (foreign key to DefinitionNode.location)
-    pub from_location: SourceLocation,
-    /// Child definition location (foreign key to DefinitionNode.location)
-    pub to_location: SourceLocation,
-    /// Type of relationship (e.g., "MODULE_TO_CLASS", "CLASS_TO_METHOD", etc.)
-    pub relationship_type: RelationshipType,
-    /// Optional location where definition is used (e.g., Call edges)
-    pub source_location: Option<SourceLocation>,
-}
-
-/// Represents a relationship between a definition and an imported symbol
-/// (i.e. when an import is contained in the body of a definition)
-#[derive(Debug, Clone)]
-pub struct DefinitionImportedSymbolRelationship {
-    /// File path that the definition and import that's contained (or referenced) in it
-    /// (foreign key to FileNode.path)
-    pub file_path: String,
-    /// Definition FQN (foreign key to DefinitionNode.fqn)
-    pub definition_fqn: String,
-    /// Imported symbol location (foreign key to ImportedSymbolNode.location)
-    pub imported_symbol_location: ImportedSymbolLocation,
-    /// Type of relationship (either "DEFINES_IMPORTED_SYMBOL" or "CALLS_IMPORTED_SYMBOL" for now)
-    pub relationship_type: RelationshipType,
-    /// Definition location (foreign key to DefinitionNode.location)
-    pub definition_location: SourceLocation,
-    /// Optional location where imported symbol is used (e.g., Call edges)
-    pub source_location: Option<SourceLocation>,
-}
-
-/// Represents a relationship between an imported symbol and another imported symbol
-/// (i.e. when an imported symbol is imported by another imported symbol,
-/// `from module import foo` -> `from other_module import stuff as foo`)
-#[derive(Debug, Clone)]
-pub struct ImportedSymbolImportedSymbolRelationship {
-    pub source_location: ImportedSymbolLocation,
-    pub target_location: ImportedSymbolLocation,
-    pub relationship_type: RelationshipType,
-}
-
-/// Represents a relationship between an imported symbol and a definition
-/// (i.e. when a definition is imported, `from module import foo` -> `def foo(): ...`)
-#[derive(Debug, Clone)]
-pub struct ImportedSymbolDefinitionRelationship {
-    pub source_location: ImportedSymbolLocation,
-    pub target_location: SourceLocation,
-    pub relationship_type: RelationshipType,
-}
-
-/// Represents a relationship between an imported symbol and a file
-/// (i.e. when a module is imported, `import my.module` -> `File("my/module.py")`)
-#[derive(Debug, Clone)]
-pub struct ImportedSymbolFileRelationship {
-    pub source_location: ImportedSymbolLocation,
-    pub target_location: String,
-    pub relationship_type: RelationshipType,
 }
 
 /// Optimized file tree structure for fast lookups

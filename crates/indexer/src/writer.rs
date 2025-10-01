@@ -122,7 +122,7 @@ impl WriterService {
 
         let mut graph_mapper =
             GraphMapper::new(graph_data, node_id_generator, &mut relationship_mapping);
-        let relationships = graph_mapper.map_graph_data()?;
+        // let relationships = graph_mapper.map_graph_data()?;
 
         // WRITE ALL NODES to PARQUET
         let batches = [
