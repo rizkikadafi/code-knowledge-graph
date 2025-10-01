@@ -64,6 +64,14 @@ impl ConsolidatedRelationship {
         rel.kind = RelationshipKind::DirectoryToDirectory;
         rel
     }
+
+    pub fn dir_to_file(from_path: String, to_path: String) -> Self {
+        let mut rel = Self::default();
+        rel.from_path = Some(from_path);
+        rel.to_path = Some(to_path);
+        rel.kind = RelationshipKind::DirectoryToFile;
+        rel
+    }
 }
 
 /// Structured graph data ready for writing to Parquet files

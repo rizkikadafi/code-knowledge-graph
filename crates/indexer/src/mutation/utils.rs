@@ -198,8 +198,7 @@ impl<'a> GraphMapper<'a> {
     }
 
     /// Consolidate all relationships into four categories with integer IDs and types
-    pub fn consolidate_relationships(&self) -> Result<ConsolidatedRelationships, anyhow::Error> {
-        let mut relationships = ConsolidatedRelationships::default();
+    pub fn consolidate_relationships(&self) -> Result<(), anyhow::Error> {
         let mut dir_not_found = 0;
         let mut file_not_found = 0;
         let mut def_not_found = 0;
@@ -606,6 +605,6 @@ impl<'a> GraphMapper<'a> {
             }
         }
 
-        Ok(relationships)
+        Ok(())
     }
 }

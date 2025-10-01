@@ -208,6 +208,7 @@ impl AnalysisService {
         created_directories: &mut HashSet<String>,
         created_dir_relationships: &mut HashSet<(String, String)>,
     ) {
+        let relationship_mapping = RelationshipTypeMapping::new();
         // Create directory nodes and relationships for this file's path
         self.filesystem_analyzer.create_directory_hierarchy(
             &file_result.file_path,
@@ -228,11 +229,10 @@ impl AnalysisService {
             .filesystem_analyzer
             .get_parent_directory(&file_result.file_path)
         {
-            relationships.push(ConsolidatedRelationship {
-                from_path: parent_dir,
-                to_path: relative_file_path.clone(),
-                relationship_type: RelationshipType::DirContainsFile,
-            });
+
+            let mut rel = ConsolidatedRelationship::dir_to_file(parent_dir, relative_file_path.clone());
+            rel.relationship_type = relationship_mapping.get_type_id(RelationshipType::DirContainsFile);
+            relationships.push(rel);
         }
         file_nodes.push(file_node);
     }
@@ -304,13 +304,13 @@ impl AnalysisService {
                     file_result,
                     &relative_path,
                     definition_map,
-                    file_definition_relationships,
+                    relationships,
                 );
                 self.csharp_analyzer.process_imports(
                     file_result,
                     &relative_path,
                     imported_symbol_map,
-                    file_imported_symbol_relationships,
+                    relationships,
                 );
             }
             SupportedLanguage::TypeScript => {
@@ -318,13 +318,13 @@ impl AnalysisService {
                     file_result,
                     &relative_path,
                     definition_map,
-                    file_definition_relationships,
+                    relationships,
                 );
                 self.typescript_analyzer.process_imports(
                     file_result,
                     &relative_path,
                     imported_symbol_map,
-                    file_imported_symbol_relationships,
+                    relationships,
                 );
             }
             SupportedLanguage::Rust => {
@@ -332,13 +332,13 @@ impl AnalysisService {
                     file_result,
                     &relative_path,
                     definition_map,
-                    file_definition_relationships,
+                    relationships,
                 );
                 self.rust_analyzer.process_imports(
                     file_result,
                     &relative_path,
                     imported_symbol_map,
-                    file_imported_symbol_relationships,
+                    relationships,
                 );
             }
         }
@@ -374,9 +374,23 @@ impl AnalysisService {
             for (source_location, target_imported_symbols) in imported_symbol_to_imported_symbols {
                 for target_imported_symbol in target_imported_symbols {
                     let relationship = ConsolidatedRelationship {
+                        kind: RelationshipKind::ImportedSymbolToImportedSymbol,
+                        source_id: None,
+                        target_id: None,
+                        start_byte: Some(source_location.start_byte),
+                        end_byte: Some(source_location.end_byte),
+                        start_line: Some(source_location.start_line),
+                        end_line: Some(source_location.end_line),
+                        start_column: Some(source_location.start_col),
+                        end_column: Some(source_location.end_col),
+                        from_path: None,
+                        to_path: None,
                         source_location: source_location.clone(),
                         target_location: target_imported_symbol.location.clone(),
                         relationship_type: RelationshipType::ImportedSymbolToImportedSymbol,
+                        // source_location: source_location.clone(),
+                        // target_location: target_imported_symbol.location.clone(),
+                        // relationship_type: RelationshipType::ImportedSymbolToImportedSymbol,
                     };
                     relationships.push(relationship);
                 }
@@ -386,10 +400,26 @@ impl AnalysisService {
             for (source_location, target_definitions) in imported_symbol_to_definitions {
                 for target_definition in target_definitions {
                     let relationship = ConsolidatedRelationship {
+                        kind: RelationshipKind::ImportedSymbolToDefinition,
+                        source_id: None,
+                        target_id: None,
+                        start_byte: Some(source_location.start_byte),
+                        end_byte: Some(source_location.end_byte),
+                        start_line: Some(source_location.start_line),
+                        end_line: Some(source_location.end_line),
+                        start_column: Some(source_location.start_col),
+                        end_column: Some(source_location.end_col),
+                        from_path: None,
+                        to_path: None,
                         source_location: source_location.clone(),
                         target_location: target_definition.location.clone(),
                         relationship_type: RelationshipType::ImportedSymbolToDefinition,
                     };
+                    // let relationship = ConsolidatedRelationship {
+                    //     source_location: source_location.clone(),
+                    //     target_location: target_definition.location.clone(),
+                    //     relationship_type: RelationshipType::ImportedSymbolToDefinition,
+                    // };
                     relationships.push(relationship);
                 }
             }
@@ -576,7 +606,7 @@ impl AnalysisStats {
         let mut imported_symbols_by_type = HashMap::new();
         let mut relationships_by_type = HashMap::new();
         let mut relationships_by_kind = HashMap::new();
-        let mut relationship_mapping = RelationshipTypeMapping::new();
+        let relationship_mapping = RelationshipTypeMapping::new();
 
         // Count files by language
         for file_node in &graph_data.file_nodes {
