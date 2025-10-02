@@ -126,35 +126,35 @@ impl NodeIdGenerator {
         self.file_ids.get(path).copied()
     }
 
-    pub fn get_definition_id(&self, file_path: &str, range: &Range) -> Option<u32> {
+    pub fn get_definition_id(&self, file_path: &str, start_byte: usize, end_byte: usize) -> Option<u32> {
         self.definition_ids
             .get(&(
                 file_path.to_string(),
-                range.byte_offset.0,
-                range.byte_offset.1,
+                start_byte,
+                end_byte,
             ))
             .copied()
     }
 
-    pub fn get_imported_symbol_id(&self, location: &ImportedSymbolLocation) -> Option<u32> {
+    pub fn get_imported_symbol_id(&self, file_path: &str, start_byte: usize, end_byte: usize) -> Option<u32> {
         self.imported_symbol_ids
             .get(&(
-                location.file_path.clone(),
-                location.start_byte as usize,
-                location.end_byte as usize,
+                file_path.to_string(),
+                start_byte,
+                end_byte,
             ))
             .copied()
     }
 }
 
 pub struct GraphMapper<'a> {
-    pub graph_data: &'a GraphData,
+    pub graph_data: &'a mut GraphData,
     pub node_id_generator: &'a mut NodeIdGenerator,
 }
 
 impl<'a> GraphMapper<'a> {
     /// Create a new writer service
-    pub fn new(graph_data: &'a GraphData, node_id_generator: &'a mut NodeIdGenerator) -> Self {
+    pub fn new(graph_data: &'a mut GraphData, node_id_generator: &'a mut NodeIdGenerator) -> Self {
         Self {
             graph_data,
             node_id_generator,
@@ -191,24 +191,24 @@ impl<'a> GraphMapper<'a> {
     }
 
     /// Consolidate all relationships into four categories with integer IDs and types
-    pub fn consolidate_relationships(&self) -> Result<(), anyhow::Error> {
+    pub fn consolidate_relationships(&mut self) -> Result<(), anyhow::Error> {
         let mut dir_not_found = 0;
         let mut file_not_found = 0;
         let mut def_not_found = 0;
         let mut import_not_found = 0;
         let mut calls_count = 0;
-        let mut missing_source_fqns = HashSet::new();
-        let mut missing_target_fqns = HashSet::new();
+        // let mut missing_source_fqns = HashSet::new();
+        // let mut missing_target_fqns = HashSet::new();
 
         // Process directory-to-directory and directory-to-file relationships
-        for dir_rel in self.graph_data.relationships {
+        for dir_rel in &mut self.graph_data.relationships {
             if dir_rel.kind != RelationshipKind::DirectoryToDirectory {
                 continue;
             }
-            let Some(from_path) = dir_rel.from_path else {
+            let Some(from_path) = dir_rel.source_path.as_ref() else {
                 continue;
             };
-            let Some(to_path) = dir_rel.to_path else {
+            let Some(to_path) = dir_rel.target_path.as_ref() else {
                 continue;
             };
 
@@ -248,18 +248,18 @@ impl<'a> GraphMapper<'a> {
         }
 
         // Process file-to-definition relationships
-        for file_rel in self.graph_data.relationships {
+        for file_rel in &mut self.graph_data.relationships {
             if file_rel.kind != RelationshipKind::FileToDefinition {
                 continue;
             }
-            let Some(from_path) = file_rel.from_path else {
+            let Some(from_path) = file_rel.source_path.as_ref() else {
                 continue;
             };
-            let Some(to_path) = file_rel.to_path else {
+            let Some(to_path) = file_rel.target_path.as_ref() else {
                 continue;
             };
-            if file_rel.relationship_type == RelationshipType::Calls.as_string()
-                || file_rel.relationship_type == RelationshipType::AmbiguouslyCalls.as_string()
+            if file_rel.relationship_type == RelationshipType::Calls.as_str()
+                || file_rel.relationship_type == RelationshipType::AmbiguouslyCalls.as_str()
             {
                 calls_count += 1;
             }
@@ -275,12 +275,15 @@ impl<'a> GraphMapper<'a> {
 
             let Some(target_id) = self.node_id_generator.get_definition_id(
                 &to_path,
-                &file_rel.to_location.to_range(),
+                file_rel.target_range.byte_offset.0 as usize,
+                file_rel.target_range.byte_offset.1 as usize,
             ) else {
                 def_not_found += 1;
                 warn!(
-                    "(FILE_DEFINITION_RELATIONSHIPS) Target definition ID not found: FQN({}) File({})",
-                    file_rel.definition_fqn, file_rel.definition_location.file_path,
+                    "(FILE_DEFINITION_RELATIONSHIPS) Target definition ID not found: byte_offset({},{}) File({})",
+                    file_rel.target_range.byte_offset.0 as usize,
+                    file_rel.target_range.byte_offset.1 as usize,
+                    to_path,
                 );
                 continue;
             };
@@ -290,14 +293,14 @@ impl<'a> GraphMapper<'a> {
         }
 
         // Process file-to-imported-symbol relationships
-        for file_rel in self.graph_data.relationships {
+        for file_rel in &mut self.graph_data.relationships {
             if file_rel.kind != RelationshipKind::FileToImportedSymbol {
                 continue;
             }
-            let Some(from_path) = file_rel.from_path else {
+            let Some(from_path) = file_rel.source_path.as_ref() else {
                 continue;
             };
-            let Some(to_path) = file_rel.to_path else {
+            let Some(to_path) = file_rel.target_path.as_ref() else {
                 continue;
             };
             if file_rel.relationship_type == RelationshipType::Calls.as_string()
@@ -317,12 +320,14 @@ impl<'a> GraphMapper<'a> {
 
             let Some(target_id) = self
                 .node_id_generator
-                .get_imported_symbol_id(&file_rel.import_location)
+                .get_imported_symbol_id(&to_path, file_rel.target_range.byte_offset.0 as usize, file_rel.target_range.byte_offset.1 as usize)
             else {
                 import_not_found += 1;
                 warn!(
-                    "(FILE_IMPORT_RELATIONSHIPS) Target imported symbol ID not found: Location({:?}) File({})",
-                    file_rel.import_location, from_path,
+                    "(FILE_IMPORT_RELATIONSHIPS) Target imported symbol ID not found: byte_offset({},{}) File({})",
+                    file_rel.target_range.byte_offset.0 as usize,
+                    file_rel.target_range.byte_offset.1 as usize,
+                    to_path,
                 );
                 continue;
             };
@@ -332,14 +337,14 @@ impl<'a> GraphMapper<'a> {
         }
 
         // Process definition-to-definition relationships
-        for def_rel in self.graph_data.relationships {
+        for def_rel in &mut self.graph_data.relationships {
             if def_rel.kind != RelationshipKind::DefinitionToDefinition {
                 continue;
             }
-            let Some(from_path) = def_rel.from_path else {
+            let Some(from_path) = def_rel.source_path.as_ref() else {
                 continue;
             };
-            let Some(to_path) = def_rel.to_path else {
+            let Some(to_path) = def_rel.target_path.as_ref() else {
                 continue;
             };
 
@@ -351,32 +356,36 @@ impl<'a> GraphMapper<'a> {
 
             let Some(source_id) = self
                 .node_id_generator
-                .get_definition_id(&from_path, &def_rel.from_location.to_range())
+                .get_definition_id(&from_path, def_rel.source_range.byte_offset.0 as usize, def_rel.source_range.byte_offset.1 as usize)
             else {
                 def_not_found += 1;
-                missing_source_fqns.insert((
-                    def_rel.from_definition_fqn.clone(),
-                    from_path.clone(),
-                ));
+                // missing_source_fqns.insert((
+                //     def_rel.from_definition_fqn.clone(),
+                //     from_path.clone(),
+                // ));
                 debug!(
-                    "(DEFINITION_RELATIONSHIPS) Source definition ID not found: {} {}",
-                    def_rel.from_definition_fqn, from_path,
+                    "(DEFINITION_RELATIONSHIPS) Source definition ID not found: byte_offset({},{}) File({})",
+                    def_rel.source_range.byte_offset.0 as usize,
+                    def_rel.source_range.byte_offset.1 as usize,
+                    from_path,
                 );
                 continue;
             };
 
             let Some(target_id) = self
                 .node_id_generator
-                .get_definition_id(&to_path, &def_rel.to_location.to_range())
+                .get_definition_id(&to_path, def_rel.target_range.byte_offset.0 as usize, def_rel.target_range.byte_offset.1 as usize)
             else {
                 def_not_found += 1;
-                missing_target_fqns.insert((
-                    def_rel.to_definition_fqn.clone(),
-                    to_path.clone(),
-                ));
+                // missing_target_fqns.insert((
+                //     def_rel.to_definition_fqn.clone(),
+                //     to_path.clone(),
+                // ));
                 debug!(
-                    "(DEFINITION_RELATIONSHIPS) Target definition ID not found: {} {}",
-                    def_rel.to_definition_fqn, to_path,
+                    "(DEFINITION_RELATIONSHIPS) Target definition ID not found: byte_offset({},{}) File({})",
+                    def_rel.target_range.byte_offset.0 as usize,
+                    def_rel.target_range.byte_offset.1 as usize,
+                    to_path,
                 );
                 continue;
             };
@@ -386,14 +395,14 @@ impl<'a> GraphMapper<'a> {
         }
 
         // Process definition-to-imported-symbol relationships
-        for def_rel in self.graph_data.relationships {
+        for def_rel in &mut self.graph_data.relationships {
             if def_rel.kind != RelationshipKind::DefinitionToImportedSymbol {
                 continue;
             }
-            let Some(from_path) = def_rel.from_path else {
+            let Some(from_path) = def_rel.source_path.as_ref() else {
                 continue;
             };
-            let Some(to_path) = def_rel.to_path else {
+            let Some(to_path) = def_rel.target_path.as_ref() else {
                 continue;
             };
             if def_rel.relationship_type == RelationshipType::Calls.as_string()
@@ -404,26 +413,30 @@ impl<'a> GraphMapper<'a> {
 
             let Some(source_id) = self
                 .node_id_generator
-                .get_definition_id(&from_path, &def_rel.from_location.to_range())
+                .get_definition_id(&from_path, def_rel.source_range.byte_offset.0 as usize, def_rel.source_range.byte_offset.1 as usize)
             else {
                 def_not_found += 1;
-                missing_source_fqns
-                    .insert((def_rel.definition_fqn.clone(), from_path.clone()));
+                // missing_source_fqns
+                //     .insert((def_rel.definition_fqn.clone(), from_path.clone()));
                 debug!(
-                    "(DEFINITION_IMPORT_RELATIONSHIPS) Source definition ID not found: {} {}",
-                    def_rel.definition_fqn, from_path,
+                    "(DEFINITION_IMPORT_RELATIONSHIPS) Source definition ID not found: byte_offset({},{}) File({})",
+                    def_rel.source_range.byte_offset.0 as usize,
+                    def_rel.source_range.byte_offset.1 as usize,
+                    from_path,
                 );
                 continue;
             };
 
             let Some(target_id) = self
                 .node_id_generator
-                .get_imported_symbol_id(&def_rel.imported_symbol_location)
+                .get_imported_symbol_id(&to_path, def_rel.target_range.byte_offset.0 as usize, def_rel.target_range.byte_offset.1 as usize)
             else {
                 import_not_found += 1;
                 warn!(
-                    "(DEFINITION_IMPORT_RELATIONSHIPS) Target imported symbol ID not found: {:?}",
-                    def_rel.imported_symbol_location,
+                    "(DEFINITION_IMPORT_RELATIONSHIPS) Target imported symbol ID not found: byte_offset({},{}) File({})",
+                    def_rel.target_range.byte_offset.0 as usize,
+                    def_rel.target_range.byte_offset.1 as usize,
+                    to_path,
                 );
                 continue;
             };
@@ -433,35 +446,40 @@ impl<'a> GraphMapper<'a> {
         }
 
         // Process definition-to-imported-symbol relationships
-        for import_rel in self.graph_data.relationships {
+        for import_rel in &mut self.graph_data.relationships {
             if import_rel.kind != RelationshipKind::ImportedSymbolToDefinition {
                 continue;
             }
-            let Some(from_path) = import_rel.from_path else {
+            let Some(from_path) = import_rel.source_path.as_ref() else {
                 continue;
             };
-            let Some(to_path) = import_rel.to_path else {
+            let Some(to_path) = import_rel.target_path.as_ref() else {
                 continue;
             };
 
             let Some(source_id) = self
                 .node_id_generator
-                .get_imported_symbol_id(&import_rel.source_location)
+                .get_imported_symbol_id(&from_path, import_rel.source_range.byte_offset.0 as usize, import_rel.source_range.byte_offset.1 as usize)
             else {
                 debug!(
-                    "(IMPORT_DEFINITION_RELATIONSHIPS) Source imported symbol ID not found: {:?}",
-                    import_rel.source_location
+                    "(IMPORT_DEFINITION_RELATIONSHIPS) Source imported symbol ID not found: byte_offset({},{}) File({})",
+                    import_rel.source_range.byte_offset.0 as usize,
+                    import_rel.source_range.byte_offset.1 as usize,
+                    from_path,
                 );
                 continue;
             };
 
             let Some(target_id) = self.node_id_generator.get_definition_id(
-                &import_rel.target_location.file_path,
-                &import_rel.target_location.to_range(),
+                &to_path,
+                import_rel.target_range.byte_offset.0 as usize,
+                import_rel.target_range.byte_offset.1 as usize,
             ) else {
                 warn!(
-                    "(IMPORT_DEFINITION_RELATIONSHIPS) Target definition ID not found: {:?}",
-                    import_rel.target_location
+                    "(IMPORT_DEFINITION_RELATIONSHIPS) Target definition ID not found: byte_offset({},{}) File({})",
+                    import_rel.target_range.byte_offset.0 as usize,
+                    import_rel.target_range.byte_offset.1 as usize,
+                    to_path,
                 );
                 continue;
             };
@@ -471,30 +489,41 @@ impl<'a> GraphMapper<'a> {
         }
 
         // Process imported-symbol-to-imported-symbol relationships
-        for import_rel in self.graph_data.relationships
+        for import_rel in &mut self.graph_data.relationships
         {
             if import_rel.kind != RelationshipKind::ImportedSymbolToImportedSymbol {
                 continue;
             }
 
+            let Some(from_path) = import_rel.source_path.as_ref() else {
+                continue;
+            };
+            let Some(to_path) = import_rel.target_path.as_ref() else {
+                continue;
+            };
+
             let Some(source_id) = self
                 .node_id_generator
-                .get_imported_symbol_id(&import_rel.source_location)
+                .get_imported_symbol_id(&from_path, import_rel.source_range.byte_offset.0 as usize, import_rel.source_range.byte_offset.1 as usize)
             else {
                 debug!(
-                    "(IMPORT_IMPORT_RELATIONSHIPS) Source imported symbol ID not found: {:?}",
-                    import_rel.source_location
+                    "(IMPORT_IMPORT_RELATIONSHIPS) Source imported symbol ID not found: byte_offset({},{}) File({})",
+                    import_rel.source_range.byte_offset.0 as usize,
+                    import_rel.source_range.byte_offset.1 as usize,
+                    from_path,
                 );
                 continue;
             };
 
             let Some(target_id) = self
                 .node_id_generator
-                .get_imported_symbol_id(&import_rel.target_location)
+                .get_imported_symbol_id(&to_path, import_rel.target_range.byte_offset.0 as usize, import_rel.target_range.byte_offset.1 as usize)
             else {
                 warn!(
-                    "(IMPORT_IMPORT_RELATIONSHIPS) Target imported symbol ID not found: {:?}",
-                    import_rel.target_location
+                    "(IMPORT_IMPORT_RELATIONSHIPS) Target imported symbol ID not found: byte_offset({},{}) File({})",
+                    import_rel.target_range.byte_offset.0 as usize,
+                    import_rel.target_range.byte_offset.1 as usize,
+                    to_path,
                 );
                 continue;
             };
@@ -504,31 +533,37 @@ impl<'a> GraphMapper<'a> {
         }
 
         // Process imported-symbol-to-file relationships
-        for import_rel in self.graph_data.relationships {
+        for import_rel in &mut self.graph_data.relationships {
             if import_rel.kind != RelationshipKind::ImportedSymbolToFile {
                 continue;
             }
-            let Some(from_path) = import_rel.from_path else {
+            let Some(from_path) = import_rel.source_path.as_ref() else {
                 continue;
             };
+            let Some(to_path) = import_rel.target_path.as_ref() else {
+                continue;
+            };
+
             let Some(source_id) = self
                 .node_id_generator
-                .get_imported_symbol_id(&import_rel.source_location)
+                .get_imported_symbol_id(&from_path, import_rel.source_range.byte_offset.0 as usize, import_rel.source_range.byte_offset.1 as usize)
             else {
                 debug!(
-                    "(IMPORT_FILE_RELATIONSHIPS) Source imported symbol ID not found: {:?}",
-                    import_rel.source_location
+                    "(IMPORT_FILE_RELATIONSHIPS) Source imported symbol ID not found: byte_offset({},{}) File({})",
+                    import_rel.source_range.byte_offset.0 as usize,
+                    import_rel.source_range.byte_offset.1 as usize,
+                    from_path,
                 );
                 continue;
             };
 
             let Some(target_id) = self
                 .node_id_generator
-                .get_file_id(&import_rel.target_location)
+                .get_file_id(&to_path)
             else {
                 warn!(
-                    "(IMPORT_FILE_RELATIONSHIPS) Target file ID not found: {:?}",
-                    import_rel.target_location
+                    "(IMPORT_FILE_RELATIONSHIPS) Target file ID not found: File({})",
+                    to_path
                 );
                 continue;
             };
@@ -543,59 +578,59 @@ impl<'a> GraphMapper<'a> {
         );
         info!("Consolidated calls count: {}", calls_count);
 
-        // Show summary of missing definitions instead of individual warnings
-        if !missing_source_fqns.is_empty() {
-            warn!(
-                "Missing source definitions: {} unique FQNs",
-                missing_source_fqns.len()
-            );
-            for (fqn, _file) in missing_source_fqns.iter().take(5) {
-                debug!("  Missing source: {}", fqn);
-            }
-            if missing_source_fqns.len() > 5 {
-                debug!("  ... and {} more", missing_source_fqns.len() - 5);
-            }
-        }
+        // // Show summary of missing definitions instead of individual warnings
+        // if !missing_source_fqns.is_empty() {
+        //     warn!(
+        //         "Missing source definitions: {} unique FQNs",
+        //         missing_source_fqns.len()
+        //     );
+        //     for (fqn, _file) in missing_source_fqns.iter().take(5) {
+        //         debug!("  Missing source: {}", fqn);
+        //     }
+        //     if missing_source_fqns.len() > 5 {
+        //         debug!("  ... and {} more", missing_source_fqns.len() - 5);
+        //     }
+        // }
 
-        if !missing_target_fqns.is_empty() {
-            warn!(
-                "Missing target definitions: {} unique FQNs",
-                missing_target_fqns.len()
-            );
-            for (fqn, _file) in missing_target_fqns.iter().take(5) {
-                debug!("  Missing target: {}", fqn);
-            }
-            if missing_target_fqns.len() > 5 {
-                debug!("  ... and {} more", missing_target_fqns.len() - 5);
-            }
-        }
+        // if !missing_target_fqns.is_empty() {
+        //     warn!(
+        //         "Missing target definitions: {} unique FQNs",
+        //         missing_target_fqns.len()
+        //     );
+        //     for (fqn, _file) in missing_target_fqns.iter().take(5) {
+        //         debug!("  Missing target: {}", fqn);
+        //     }
+        //     if missing_target_fqns.len() > 5 {
+        //         debug!("  ... and {} more", missing_target_fqns.len() - 5);
+        //     }
+        // }
 
-        // Show summary of missing definitions instead of individual warnings
-        if !missing_source_fqns.is_empty() {
-            warn!(
-                "Missing source definitions: {} unique FQNs",
-                missing_source_fqns.len()
-            );
-            for (fqn, _file) in missing_source_fqns.iter().take(5) {
-                debug!("  Missing source: {}", fqn);
-            }
-            if missing_source_fqns.len() > 5 {
-                debug!("  ... and {} more", missing_source_fqns.len() - 5);
-            }
-        }
+        // // Show summary of missing definitions instead of individual warnings
+        // if !missing_source_fqns.is_empty() {
+        //     warn!(
+        //         "Missing source definitions: {} unique FQNs",
+        //         missing_source_fqns.len()
+        //     );
+        //     for (fqn, _file) in missing_source_fqns.iter().take(5) {
+        //         debug!("  Missing source: {}", fqn);
+        //     }
+        //     if missing_source_fqns.len() > 5 {
+        //         debug!("  ... and {} more", missing_source_fqns.len() - 5);
+        //     }
+        // }
 
-        if !missing_target_fqns.is_empty() {
-            warn!(
-                "Missing target definitions: {} unique FQNs",
-                missing_target_fqns.len()
-            );
-            for (fqn, _file) in missing_target_fqns.iter().take(5) {
-                debug!("  Missing target: {}", fqn);
-            }
-            if missing_target_fqns.len() > 5 {
-                debug!("  ... and {} more", missing_target_fqns.len() - 5);
-            }
-        }
+        // if !missing_target_fqns.is_empty() {
+        //     warn!(
+        //         "Missing target definitions: {} unique FQNs",
+        //         missing_target_fqns.len()
+        //     );
+        //     for (fqn, _file) in missing_target_fqns.iter().take(5) {
+        //         debug!("  Missing target: {}", fqn);
+        //     }
+        //     if missing_target_fqns.len() > 5 {
+        //         debug!("  ... and {} more", missing_target_fqns.len() - 5);
+        //     }
+        // }
 
         Ok(())
     }

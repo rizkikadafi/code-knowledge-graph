@@ -34,20 +34,22 @@ pub enum RelationshipKind {
 }
 
 /// Consolidated relationship data for efficient storage
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct ConsolidatedRelationship {
     pub kind: RelationshipKind,
     pub source_id: Option<u32>,
     pub target_id: Option<u32>,
     pub relationship_type: String,
-    pub start_byte: Option<usize>,
-    pub end_byte: Option<usize>,
-    pub start_line: Option<usize>,
-    pub end_line: Option<usize>,
-    pub start_column: Option<usize>,
-    pub end_column: Option<usize>,
-    pub from_path: Option<String>,
-    pub to_path: Option<String>,
+    pub source_path: Option<String>,
+    pub target_path: Option<String>,
+    pub source_range: Range,
+    pub target_range: Range,
+}
+
+impl Default for ConsolidatedRelationship {
+    fn default() -> Self {
+        Self { kind: RelationshipKind::Empty, source_id: None, target_id: None, relationship_type: String::new(), source_path: None, target_path: None, source_range: Range::empty(), target_range: Range::empty() }
+    }
 }
 
 impl Default for RelationshipKind {
@@ -59,16 +61,16 @@ impl Default for RelationshipKind {
 impl ConsolidatedRelationship {
     pub fn dir_to_dir(from_path: String, to_path: String) -> Self {
         let mut rel = Self::default();
-        rel.from_path = Some(from_path);
-        rel.to_path = Some(to_path);
+        rel.source_path = Some(from_path);
+        rel.target_path = Some(to_path);
         rel.kind = RelationshipKind::DirectoryToDirectory;
         rel
     }
 
     pub fn dir_to_file(from_path: String, to_path: String) -> Self {
         let mut rel = Self::default();
-        rel.from_path = Some(from_path);
-        rel.to_path = Some(to_path);
+        rel.source_path = Some(from_path);
+        rel.target_path = Some(to_path);
         rel.kind = RelationshipKind::DirectoryToFile;
         rel
     }
@@ -127,18 +129,18 @@ impl NodeFieldAccess for ConsolidatedRelationship {
 
     fn get_i64_field(&self, field_name: &str) -> Option<i64> {
         match field_name {
-            "source_start_byte" => self.start_byte.map(|v| v as i64),
-            "source_end_byte" => self.end_byte.map(|v| v as i64),
+            "source_start_byte" => Some(self.source_range.byte_offset.0 as i64),
+            "source_end_byte" => Some(self.source_range.byte_offset.1 as i64),
             _ => None,
         }
     }
 
     fn get_i32_field(&self, field_name: &str) -> Option<i32> {
         match field_name {
-            "source_start_line" => self.start_line.map(|v| v as i32),
-            "source_end_line" => self.end_line.map(|v| v as i32),
-            "source_start_col" => self.start_column.map(|v| v as i32),
-            "source_end_col" => self.end_column.map(|v| v as i32),
+            "source_start_line" => Some(self.source_range.start.line as i32),
+            "source_end_line" => Some(self.source_range.end.line as i32),
+            "source_start_col" => Some(self.source_range.start.column as i32),
+            "source_end_col" => Some(self.source_range.end.column as i32),
             _ => None,
         }
     }

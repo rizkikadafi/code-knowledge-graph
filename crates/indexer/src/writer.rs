@@ -1,7 +1,7 @@
 use crate::analysis::types::{
     DefinitionNode, DirectoryNode, FileNode, GraphData, ImportedSymbolNode, RelationshipKind, ConsolidatedRelationship,
 };
-use crate::mutation::utils::{GraphMapper, NodeIdGenerator};
+use crate::mutation::utils::NodeIdGenerator;
 use anyhow::{Context, Error, Result};
 use arrow::{datatypes::Schema, record_batch::RecordBatch};
 use crate::analysis::types::{rels_by_kind, get_relationships_for_pair};
@@ -116,10 +116,6 @@ impl WriterService {
 
         let mut files_written = Vec::new();
 
-        let mut graph_mapper =
-            GraphMapper::new(graph_data, node_id_generator);
-        let relationships = &graph_data.relationships;
-
         // WRITE ALL NODES to PARQUET
         let batches = [
             (
@@ -146,7 +142,7 @@ impl WriterService {
                     |n: &DefinitionNode| {
                         let range = n.location.to_range();
                         node_id_generator
-                            .get_definition_id(&n.location.file_path, &range)
+                            .get_definition_id(&n.location.file_path, range.byte_offset.0 as usize, range.byte_offset.1 as usize)
                             .unwrap_or(0)
                     },
                 ),
@@ -158,7 +154,7 @@ impl WriterService {
                     &database::schema::init::IMPORTED_SYMBOL_TABLE,
                     |n: &ImportedSymbolNode| {
                         node_id_generator
-                            .get_imported_symbol_id(&n.location)
+                            .get_imported_symbol_id(&n.location.file_path, n.location.start_byte as usize, n.location.end_byte as usize)
                             .unwrap_or(0)
                     },
                 ),
@@ -208,7 +204,7 @@ impl WriterService {
 
         for table in RELATIONSHIP_TABLES.iter() {
             for (from, to) in table.from_to_pairs {
-                let (filename, relationships) = get_relationships_for_pair(relationships, from, to);
+                let (filename, relationships) = get_relationships_for_pair(&graph_data.relationships, from, to);
                 if let Some(filename) = &filename {
                     let file_path = self.output_directory.join(filename);
                     if relationships.is_empty() {
