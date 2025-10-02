@@ -233,7 +233,7 @@ impl QueryBuilder {
         (
             QueryNoop::No,
             format!(
-                "MATCH (from)-[r:{}]->(to) WHERE r.type = {} RETURN COUNT(DISTINCT [from, to])",
+                "MATCH (from)-[r:{}]->(to) WHERE r.type = '{}' RETURN COUNT(DISTINCT [from, to])",
                 rel_label,
                 relationship_type.as_string()
             ),

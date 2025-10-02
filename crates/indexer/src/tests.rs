@@ -492,7 +492,7 @@ async fn test_typescript_call_relationship_has_location() {
     // Assert a known internal call's location: Application::testTokenManagement -> Application::run at 0-based line 20
     let ts_query = format!(
         "MATCH (source:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(target:DefinitionNode) \
-         WHERE source.fqn = 'Application::testTokenManagement' AND target.fqn = 'Application::run' AND r.type = {calls_id} \
+         WHERE source.fqn = 'Application::testTokenManagement' AND target.fqn = 'Application::run' AND r.type = '{calls_id}' \
          RETURN r.source_start_line, r.source_end_line"
     );
     let result = conn.query(&ts_query).expect("query ok");
@@ -956,7 +956,7 @@ async fn test_simple_end_to_end_kuzu() {
     // Get all relationships in the definition_relationships table
     let m2m_rel_type = RelationshipType::ClassToMethod.as_string();
     let query_class_to_method = format!(
-        "MATCH (d:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(c:DefinitionNode) WHERE r.type = {m2m_rel_type} RETURN d, c, r.type"
+        "MATCH (d:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(c:DefinitionNode) WHERE r.type = '{m2m_rel_type}' RETURN d, c, r.type"
     );
     println!("Query: {query_class_to_method}");
 
@@ -1007,7 +1007,7 @@ async fn test_simple_end_to_end_kuzu() {
     // Query file relationships
     let file_rel_type = RelationshipType::FileDefines.as_string();
     let query_file_rels = format!(
-        "MATCH (f:FileNode)-[r:FILE_RELATIONSHIPS]->(d:DefinitionNode) WHERE r.type = {file_rel_type} RETURN f, d, r.type"
+        "MATCH (f:FileNode)-[r:FILE_RELATIONSHIPS]->(d:DefinitionNode) WHERE r.type = '{file_rel_type}' RETURN f, d, r.type"
     );
 
     let result = connection
@@ -1046,7 +1046,7 @@ async fn test_simple_end_to_end_kuzu() {
 
     // Query directory -> file relationships
     let query_dir_file_rels = format!(
-        "MATCH (d:DirectoryNode)-[r:DIRECTORY_RELATIONSHIPS]->(f:FileNode) WHERE r.type = {dir_file_rel_type} RETURN d, f, r.type"
+        "MATCH (d:DirectoryNode)-[r:DIRECTORY_RELATIONSHIPS]->(f:FileNode) WHERE r.type = '{dir_file_rel_type}' RETURN d, f, r.type"
     );
 
     let result = connection
@@ -1080,7 +1080,7 @@ async fn test_simple_end_to_end_kuzu() {
     // Query directory -> directory relationships
     let dir_dir_rel_type = RelationshipType::DirContainsDir.as_string();
     let query_dir_dir_rels = format!(
-        "MATCH (d1:DirectoryNode)-[r:DIRECTORY_RELATIONSHIPS]->(d2:DirectoryNode) WHERE r.type = {dir_dir_rel_type} RETURN d1, d2, r.type"
+        "MATCH (d1:DirectoryNode)-[r:DIRECTORY_RELATIONSHIPS]->(d2:DirectoryNode) WHERE r.type = '{dir_dir_rel_type}' RETURN d1, d2, r.type"
     );
 
     let result = connection

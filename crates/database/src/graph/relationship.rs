@@ -135,7 +135,7 @@ mod tests {
     fn test_relationship_type_mapping_iteration() {
         // NOTE: The point of this test to validate the behavior of the strum crate/macros
         let mapping = RelationshipType::all_types();
-        assert!(mapping.len() > 0);
+        assert!(!mapping.is_empty());
         let contains_dir_contains_file = mapping.contains(&RelationshipType::DirContainsFile);
         assert!(contains_dir_contains_file);
     }
