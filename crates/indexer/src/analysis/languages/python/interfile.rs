@@ -354,7 +354,7 @@ mod tests {
 
     #[test]
     fn test_case_insensitive_matching() {
-        let file_paths = vec![
+        let file_paths = [
             "src/Utils.py".to_string(),
             "src/Package/Module.py".to_string(),
         ];
@@ -373,7 +373,7 @@ mod tests {
 
     #[test]
     fn test_duplicate_removal() {
-        let file_paths = vec![
+        let file_paths = [
             "src/utils.py".to_string(),
             "src/utils.py".to_string(), // Duplicate
         ];
