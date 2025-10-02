@@ -4,6 +4,7 @@ use crate::analysis::types::{
 use crate::mutation::utils::{GraphMapper, NodeIdGenerator};
 use anyhow::{Context, Error, Result};
 use arrow::{datatypes::Schema, record_batch::RecordBatch};
+use crate::analysis::types::{rels_by_kind, get_relationships_for_pair};
 use database::schema::init::RELATIONSHIP_TABLES;
 use database::schema::types::{
     ArrowBatchConverter, RelationshipTable, ToArrowBatch, ToArrowRelationshipBatch,
@@ -116,7 +117,7 @@ impl WriterService {
         let mut files_written = Vec::new();
 
         let mut graph_mapper =
-            GraphMapper::new(graph_data, node_id_generator, &mut relationship_mapping);
+            GraphMapper::new(graph_data, node_id_generator);
         let relationships = &graph_data.relationships;
 
         // WRITE ALL NODES to PARQUET
@@ -207,13 +208,13 @@ impl WriterService {
 
         for table in RELATIONSHIP_TABLES.iter() {
             for (from, to) in table.from_to_pairs {
-                let (filename, relationships) = relationships.get_relationships_for_pair(from, to);
+                let (filename, relationships) = get_relationships_for_pair(relationships, from, to);
                 if let Some(filename) = &filename {
                     let file_path = self.output_directory.join(filename);
                     if relationships.is_empty() {
                         continue;
                     }
-                    self.write_consolidated_relationships(&file_path, relationships, table)?;
+                    self.write_consolidated_relationships(&file_path, &relationships, table)?;
                     files_written.push(WrittenFile {
                         file_path: file_path.clone(),
                         file_type: filename.clone(),
@@ -238,15 +239,15 @@ impl WriterService {
             total_files: graph_data.file_nodes.len(),
             total_definitions: graph_data.definition_nodes.len(),
             total_imported_symbols: graph_data.imported_symbol_nodes.len(),
-            total_directory_relationships: dir_to_dir_rels.len()
-                + dir_to_file_rels.len(),
-            total_file_definition_relationships: file_to_definition_rels.len(),
-            total_file_imported_symbol_relationships: file_to_imported_symbol_rels.len(),
-            total_definition_relationships: definition_to_definition_rels.len(),
-            total_definition_imported_symbol_relationships: definition_to_imported_symbol_rels.len(),
-            total_imported_symbol_relationships: imported_symbol_to_definition_rels.len()
-                + imported_symbol_to_imported_symbol_rels.len()
-                + imported_symbol_to_file_rels.len(),
+            total_directory_relationships: rels_by_kind(&graph_data.relationships, RelationshipKind::DirectoryToDirectory).len()
+                + rels_by_kind(&graph_data.relationships, RelationshipKind::DirectoryToFile).len(),
+            total_file_definition_relationships: rels_by_kind(&graph_data.relationships, RelationshipKind::FileToDefinition).len(),
+            total_file_imported_symbol_relationships: rels_by_kind(&graph_data.relationships, RelationshipKind::FileToImportedSymbol).len(),
+            total_definition_relationships: rels_by_kind(&graph_data.relationships, RelationshipKind::DefinitionToDefinition).len(),
+            total_definition_imported_symbol_relationships: rels_by_kind(&graph_data.relationships, RelationshipKind::DefinitionToImportedSymbol).len(),
+            total_imported_symbol_relationships: rels_by_kind(&graph_data.relationships, RelationshipKind::ImportedSymbolToDefinition).len()
+                + rels_by_kind(&graph_data.relationships, RelationshipKind::ImportedSymbolToImportedSymbol).len()
+                + rels_by_kind(&graph_data.relationships, RelationshipKind::ImportedSymbolToFile).len(),
             writing_duration,
         })
     }

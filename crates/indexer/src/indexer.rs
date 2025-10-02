@@ -382,7 +382,7 @@ impl RepositoryIndexer {
 
     /// Analyze processed files, write graph data to Parquet files, and load into Kuzu database
     /// FIXME: SEPARATE THIS INTO A SEPARATE MODULE/EXECUTOR
-    pub fn analyze_and_write_graph_data<'a>(
+    pub fn analyze_and_write_graph_data(
         &self,
         database: &KuzuDatabase,
         file_results: Vec<FileProcessingResult>,
@@ -410,7 +410,16 @@ impl RepositoryIndexer {
             graph_data.file_nodes.len(),
             graph_data.definition_nodes.len(),
             graph_data.imported_symbol_nodes.len(),
-            graph_data.relationships.len()
+            graph_data.directory_relationships.len()
+                + graph_data.file_definition_relationships.len()
+                + graph_data.file_imported_symbol_relationships.len()
+                + graph_data.definition_relationships.len()
+                + graph_data.definition_imported_symbol_relationships.len()
+                + graph_data
+                    .imported_symbol_imported_symbol_relationships
+                    .len()
+                + graph_data.imported_symbol_definition_relationships.len()
+                + graph_data.imported_symbol_file_relationships.len()
         );
 
         let writer_service = WriterService::new(output_directory).map_err(|e| {
@@ -524,7 +533,7 @@ impl RepositoryIndexer {
         let mut kuzu_syncer = KuzuChanges::new(
             &database_instance,
             file_changes,
-            graph_data,
+            graph_data.clone(),
             &self.path,
             output_path,
         );

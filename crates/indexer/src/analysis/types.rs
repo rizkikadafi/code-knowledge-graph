@@ -4,7 +4,7 @@ use std::{
 };
 
 // use database::graph::RelationshipType;
-use database::schema::types::NodeFieldAccess;
+use database::schema::types::{NodeFieldAccess, NodeTable};
 use parser_core::{
     csharp::types::{CSharpDefinitionType, CSharpFqn, CSharpImportType},
     definitions::DefinitionTypeInfo,
@@ -71,6 +71,76 @@ impl ConsolidatedRelationship {
         rel.to_path = Some(to_path);
         rel.kind = RelationshipKind::DirectoryToFile;
         rel
+    }
+}
+
+pub fn rels_by_kind(relationships: &Vec<ConsolidatedRelationship>, kind: RelationshipKind) -> Vec<ConsolidatedRelationship> {
+    relationships.iter().filter(|rel| rel.kind == kind).cloned().collect()
+}
+
+pub fn get_relationships_for_pair(
+    relationships: &Vec<ConsolidatedRelationship>,
+    from_table: &NodeTable,
+    to_table: &NodeTable,
+) -> (Option<String>, Vec<ConsolidatedRelationship>) {
+    let filename = from_table.relationship_filename(to_table);
+    match (from_table.name, to_table.name) {
+        ("DirectoryNode", "DirectoryNode") => (Some(filename), rels_by_kind(relationships, RelationshipKind::DirectoryToDirectory)),
+        ("DirectoryNode", "FileNode") => (Some(filename), rels_by_kind(relationships, RelationshipKind::DirectoryToFile)),
+        ("FileNode", "DefinitionNode") => (Some(filename), rels_by_kind(relationships, RelationshipKind::FileToDefinition)),
+        ("FileNode", "ImportedSymbolNode") => (Some(filename), rels_by_kind(relationships, RelationshipKind::FileToImportedSymbol)),
+        ("DefinitionNode", "DefinitionNode") => {
+            (Some(filename), rels_by_kind(relationships, RelationshipKind::DefinitionToDefinition))
+        }
+        ("DefinitionNode", "ImportedSymbolNode") => {
+            (Some(filename), rels_by_kind(relationships, RelationshipKind::DefinitionToImportedSymbol))
+        }
+        ("ImportedSymbolNode", "ImportedSymbolNode") => {
+            (Some(filename), rels_by_kind(relationships, RelationshipKind::ImportedSymbolToImportedSymbol))
+        }
+        ("ImportedSymbolNode", "DefinitionNode") => {
+            (Some(filename), rels_by_kind(relationships, RelationshipKind::ImportedSymbolToDefinition))
+        }
+        ("ImportedSymbolNode", "FileNode") => (Some(filename), rels_by_kind(relationships, RelationshipKind::ImportedSymbolToFile)),
+        _ => {
+            (None, vec![])
+        }
+    }
+}
+
+
+impl NodeFieldAccess for ConsolidatedRelationship {
+    fn get_u32_field(&self, field_name: &str) -> Option<u32> {
+        match field_name {
+            "source_id" => self.source_id,
+            "target_id" => self.target_id,
+            _ => None,
+        }
+    }
+
+    fn get_string_field(&self, field_name: &str) -> Option<String> {
+        match field_name {
+            "type" => Some(self.relationship_type.clone()),
+            _ => None,
+        }
+    }
+
+    fn get_i64_field(&self, field_name: &str) -> Option<i64> {
+        match field_name {
+            "source_start_byte" => self.start_byte.map(|v| v as i64),
+            "source_end_byte" => self.end_byte.map(|v| v as i64),
+            _ => None,
+        }
+    }
+
+    fn get_i32_field(&self, field_name: &str) -> Option<i32> {
+        match field_name {
+            "source_start_line" => self.start_line.map(|v| v as i32),
+            "source_end_line" => self.end_line.map(|v| v as i32),
+            "source_start_col" => self.start_column.map(|v| v as i32),
+            "source_end_col" => self.end_column.map(|v| v as i32),
+            _ => None,
+        }
     }
 }
 
