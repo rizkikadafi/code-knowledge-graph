@@ -91,17 +91,17 @@ mise run observability:clean
 
 ### Connection refused from Prometheus to GKG server
 - On macOS/Windows, Docker uses `host.docker.internal` to access host services
-- On Linux, you may need to use the host's IP address or add `--network=host` to the GKG server
+- On Linux, you may need to use the host's IP address or configure the docker-compose to use host network mode
 
 ## Running the HTTP Server
 
-The deployed HTTP server now defaults to TCP binding on `0.0.0.0:8080`:
+The deployed HTTP server now defaults to TCP binding on `127.0.0.1:8080`:
 
 ```bash
 # Run with default port (8080)
 cargo run --bin http-server-deployed -- --secret-path /path/to/secret
 
 # Run on a different port
-cargo run --bin http-server-deployed -- --bind 0.0.0.0:9090 --secret-path /path/to/secret
+cargo run --bin http-server-deployed -- --bind 127.0.0.1:9090 --secret-path /path/to/secret
 ```
 

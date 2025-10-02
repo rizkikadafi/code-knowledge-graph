@@ -1,20 +1,5 @@
 use axum::{http::header, routing::get, Router};
-use lazy_static::lazy_static;
-use prometheus::{register_gauge, Encoder, Gauge, TextEncoder};
-
-lazy_static! {
-    // Service health metric
-    pub static ref SERVICE_UP: Gauge = register_gauge!(
-        "gkg_service_up",
-        "Whether the service is up (1) or down (0)"
-    )
-    .unwrap();
-}
-
-/// Mark the service as up/healthy
-pub fn mark_service_up() {
-    SERVICE_UP.set(1.0);
-}
+use prometheus::{Encoder, TextEncoder};
 
 pub fn get_routes() -> Router {
     Router::new().route("/metrics", get(handle_metrics))
@@ -39,9 +24,6 @@ mod tests {
 
     #[tokio::test]
     async fn metrics_route_returns_prometheus_format() {
-        // Mark service as up and record some test metrics
-        mark_service_up();
-
         // Increment counter and record histogram observation so they appear in output
         crate::metrics::HTTP_REQUESTS_TOTAL.inc();
         crate::metrics::HTTP_REQUEST_DURATION_SECONDS
@@ -63,7 +45,6 @@ mod tests {
         let body = response.text();
         assert!(body.contains("gkg_http_requests_total"));
         assert!(body.contains("gkg_http_request_duration_seconds"));
-        assert!(body.contains("gkg_service_up"));
         assert!(body.contains("# HELP"));
         assert!(body.contains("# TYPE"));
     }
