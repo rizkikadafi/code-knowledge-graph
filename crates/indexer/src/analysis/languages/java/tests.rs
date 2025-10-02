@@ -371,8 +371,7 @@ mod integration_tests {
         let conn = KuzuConnection::new(&database_instance).expect("conn");
 
         // Assert exact expected lines for specific calls in fixtures
-        let mapping = database::graph::RelationshipTypeMapping::new();
-        let calls_id = mapping.get_type_id(database::graph::RelationshipType::Calls);
+        let calls_id = database::graph::RelationshipType::Calls.as_string();
 
         // 1) com.example.app.Main.main -> await(() -> super.run()) on line 22 (0-based 21)
         let query = format!(

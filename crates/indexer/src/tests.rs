@@ -6,7 +6,7 @@ use crate::indexer::{IndexingConfig, RepositoryIndexer};
 use crate::parsing::changes::FileChanges;
 use crate::project::file_info::FileInfo;
 use crate::project::source::{GitaliskFileSource, PathFileSource};
-use database::graph::{RelationshipType, RelationshipTypeMapping};
+use database::graph::RelationshipType;
 use database::kuzu::connection::KuzuConnection;
 use database::kuzu::database::KuzuDatabase;
 use database::kuzu::service::NodeDatabaseService;
@@ -452,7 +452,7 @@ async fn test_full_reindexing_pipeline_git_status_typescript() {
 #[traced_test]
 #[tokio::test]
 async fn test_typescript_call_relationship_has_location() {
-    use database::graph::{RelationshipType, RelationshipTypeMapping};
+    use database::graph::RelationshipType;
     use database::kuzu::connection::KuzuConnection;
 
     let database = Arc::new(database::kuzu::database::KuzuDatabase::new());
@@ -488,8 +488,7 @@ async fn test_typescript_call_relationship_has_location() {
     let conn = KuzuConnection::new(&database_instance).expect("conn");
 
     // Validate known call: Authentication.createSession in Application.testTokenManagement at line 80 (0-based 79)
-    let mapping = RelationshipTypeMapping::new();
-    let calls_id = mapping.get_type_id(RelationshipType::Calls);
+    let calls_id = RelationshipType::Calls.as_string();
     // Assert a known internal call's location: Application::testTokenManagement -> Application::run at 0-based line 20
     let ts_query = format!(
         "MATCH (source:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(target:DefinitionNode) \
@@ -906,7 +905,6 @@ async fn test_simple_end_to_end_kuzu() {
         .expect("Failed to create database");
     let connection = KuzuConnection::new(&database_instance).expect("Failed to create connection");
 
-    let relationship_type_map = RelationshipTypeMapping::new();
     let node_database_service = NodeDatabaseService::new(&database_instance);
 
     // Get definition node count
@@ -956,7 +954,7 @@ async fn test_simple_end_to_end_kuzu() {
     assert!(def_rel_count > 100);
 
     // Get all relationships in the definition_relationships table
-    let m2m_rel_type = relationship_type_map.get_type_id(RelationshipType::ClassToMethod);
+    let m2m_rel_type = RelationshipType::ClassToMethod.as_string();
     let query_class_to_method = format!(
         "MATCH (d:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(c:DefinitionNode) WHERE r.type = {m2m_rel_type} RETURN d, c, r.type"
     );
@@ -971,7 +969,7 @@ async fn test_simple_end_to_end_kuzu() {
         {
             let from_node = DefinitionNodeFromKuzu::from_kuzu_node(from_node_value);
             let to_node = DefinitionNodeFromKuzu::from_kuzu_node(to_node_value);
-            let rel_type_name = relationship_type_map.get_type_name(*rel_type);
+            let rel_type_name = RelationshipType::ClassToMethod.as_str();
             println!(
                 "Class to method relationship: {} -[type: {}]-> {}",
                 from_node.fqn, rel_type_name, to_node.fqn
@@ -1008,7 +1006,7 @@ async fn test_simple_end_to_end_kuzu() {
     println!("--------------------------------");
 
     // Query file relationships
-    let file_rel_type = relationship_type_map.get_type_id(RelationshipType::FileDefines);
+    let file_rel_type = RelationshipType::FileDefines.as_string();
     let query_file_rels = format!(
         "MATCH (f:FileNode)-[r:FILE_RELATIONSHIPS]->(d:DefinitionNode) WHERE r.type = {file_rel_type} RETURN f, d, r.type"
     );
@@ -1022,7 +1020,7 @@ async fn test_simple_end_to_end_kuzu() {
         {
             let file_node = FileNodeFromKuzu::from_kuzu_node(file_value);
             let def_node = DefinitionNodeFromKuzu::from_kuzu_node(def_value);
-            let rel_type_name = relationship_type_map.get_type_name(*rel_type);
+            let rel_type_name = RelationshipType::FileDefines.as_str();
             println!(
                 "File relationship: {} -[type: {}]-> {}",
                 file_node.path, rel_type_name, def_node.fqn
@@ -1046,7 +1044,7 @@ async fn test_simple_end_to_end_kuzu() {
     println!("--------------------------------");
 
     // Query directory relationships
-    let dir_file_rel_type = relationship_type_map.get_type_id(RelationshipType::DirContainsFile);
+    let dir_file_rel_type = RelationshipType::DirContainsFile.as_string();
 
     // Query directory -> file relationships
     let query_dir_file_rels = format!(
@@ -1062,7 +1060,7 @@ async fn test_simple_end_to_end_kuzu() {
         {
             let dir_node = DirectoryNodeFromKuzu::from_kuzu_node(dir_value);
             let file_node = FileNodeFromKuzu::from_kuzu_node(file_value);
-            let rel_type_name = relationship_type_map.get_type_name(*rel_type);
+            let rel_type_name = RelationshipType::DirContainsFile.as_str();
             println!(
                 "Directory-File relationship: {} -[type: {}]-> {}",
                 dir_node.path, rel_type_name, file_node.path
@@ -1083,7 +1081,7 @@ async fn test_simple_end_to_end_kuzu() {
     println!("--------------------------------");
 
     // Query directory -> directory relationships
-    let dir_dir_rel_type = relationship_type_map.get_type_id(RelationshipType::DirContainsDir);
+    let dir_dir_rel_type = RelationshipType::DirContainsDir.as_string();
     let query_dir_dir_rels = format!(
         "MATCH (d1:DirectoryNode)-[r:DIRECTORY_RELATIONSHIPS]->(d2:DirectoryNode) WHERE r.type = {dir_dir_rel_type} RETURN d1, d2, r.type"
     );
@@ -1097,7 +1095,7 @@ async fn test_simple_end_to_end_kuzu() {
         {
             let dir1_node = DirectoryNodeFromKuzu::from_kuzu_node(dir1_value);
             let dir2_node = DirectoryNodeFromKuzu::from_kuzu_node(dir2_value);
-            let rel_type_name = relationship_type_map.get_type_name(*rel_type);
+            let rel_type_name = RelationshipType::DirContainsDir.as_str();
             println!(
                 "Directory-Directory relationship: {} -[type: {}]-> {}",
                 dir1_node.path, rel_type_name, dir2_node.path
