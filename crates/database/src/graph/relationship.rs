@@ -129,24 +129,14 @@ impl RelationshipType {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
 
-    // #[test]
-    // fn test_relationship_type_mapping_iteration() {
-    //     let mapping = RelationshipTypeMapping::new();
-    //     for rel_type in mapping.get_all_types() {
-    //         println!("{}", rel_type.as_str());
-    //     }
-    // }
-
-    // #[test]
-    // fn test_relationship_type_mapping() {
-    //     let mapping = RelationshipTypeMapping::new();
-    //     let type_id = mapping.get_type_id(RelationshipType::DirContainsDir);
-    //     assert_eq!(type_id, 1);
-    //     assert_eq!(mapping.get_type_name(type_id), "DIR_CONTAINS_DIR");
-    //     assert_eq!(
-    //         mapping.get_type_enum(type_id),
-    //         RelationshipType::DirContainsDir
-    //     );
-    // }
+    #[test]
+    fn test_relationship_type_mapping_iteration() {
+        // NOTE: The point of this test to validate the behavior of the strum crate/macros
+        let mapping = RelationshipType::all_types();
+        assert!(mapping.len() > 0);
+        let contains_dir_contains_file = mapping.contains(&RelationshipType::DirContainsFile);
+        assert!(contains_dir_contains_file);
+    }
 }
