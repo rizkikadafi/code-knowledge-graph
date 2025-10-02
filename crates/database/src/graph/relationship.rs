@@ -6,11 +6,11 @@ use strum::{AsRefStr, EnumIter, IntoEnumIterator};
 #[derive(Debug, Clone, Default)]
 pub struct RelationshipTypeMapping {
     /// Map from relationship type enum to integer ID
-    type_to_id: HashMap<RelationshipType, u8>,
+    type_to_id: HashMap<RelationshipType, u32>,
     /// Map from integer ID to relationship type enum
-    id_to_type: HashMap<u8, RelationshipType>,
+    id_to_type: HashMap<u32, RelationshipType>,
     /// Next available ID
-    next_id: u8,
+    next_id: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, EnumIter, AsRefStr)]
@@ -161,16 +161,16 @@ impl RelationshipTypeMapping {
         }
     }
 
-    pub fn get_type_id(&self, relationship_type: RelationshipType) -> u8 {
+    pub fn get_type_id(&self, relationship_type: RelationshipType) -> u32 {
         *self.type_to_id.get(&relationship_type).unwrap()
     }
 
-    pub fn get_type_name(&self, type_id: u8) -> &str {
+    pub fn get_type_name(&self, type_id: u32) -> &str {
         // Convert enum back to string only when needed
         self.id_to_type.get(&type_id).unwrap().as_str()
     }
 
-    pub fn get_type_enum(&self, type_id: u8) -> RelationshipType {
+    pub fn get_type_enum(&self, type_id: u32) -> RelationshipType {
         *self.id_to_type.get(&type_id).unwrap()
     }
 
@@ -178,7 +178,7 @@ impl RelationshipTypeMapping {
         self.id_to_type.values().copied().collect()
     }
 
-    pub fn get_all_mappings(&self) -> HashMap<RelationshipType, u8> {
+    pub fn get_all_mappings(&self) -> HashMap<RelationshipType, u32> {
         self.type_to_id.clone()
     }
 }

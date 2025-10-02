@@ -13,7 +13,7 @@ pub const INT_MAPPER: QueryResultMapper = |row: &dyn QueryResultRow, index: usiz
 };
 
 pub const RELATIONSHIP_TYPE_MAPPER: QueryResultMapper = |row: &dyn QueryResultRow, index: usize| {
-    let value: u8 = row.get_uint_value(index)?.try_into()?;
+    let value: u32 = row.get_uint_value(index)?.try_into()?;
 
     let relationship_type_mapper = RelationshipTypeMapping::new();
     let type_name = relationship_type_mapper.get_type_name(value);

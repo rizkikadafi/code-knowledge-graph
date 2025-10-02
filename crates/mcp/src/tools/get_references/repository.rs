@@ -17,7 +17,7 @@ pub struct ReferenceQueryResult {
     pub definition_end_line: i64,
     pub reference_start_line: i64,
     pub reference_end_line: i64,
-    pub reference_type: u8,
+    pub reference_type: u32,
 }
 
 pub struct GetReferencesRepository {
@@ -116,7 +116,7 @@ impl GetReferencesRepository {
         Ok(results)
     }
 
-    fn get_reference_relationship_type_ids(&self) -> Vec<u8> {
+    fn get_reference_relationship_type_ids(&self) -> Vec<u32> {
         use database::graph::{RelationshipType, RelationshipTypeMapping};
 
         let mapping = RelationshipTypeMapping::new();

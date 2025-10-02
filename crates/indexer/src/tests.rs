@@ -961,7 +961,7 @@ async fn test_simple_end_to_end_kuzu() {
         .query(&query_class_to_method)
         .expect("Failed to query class to method");
     for row in result {
-        if let (Some(from_node_value), Some(to_node_value), Some(kuzu::Value::UInt8(rel_type))) =
+        if let (Some(from_node_value), Some(to_node_value), Some(kuzu::Value::UInt32(rel_type))) =
             (row.first(), row.get(1), row.get(2))
         {
             let from_node = DefinitionNodeFromKuzu::from_kuzu_node(from_node_value);
@@ -1012,7 +1012,7 @@ async fn test_simple_end_to_end_kuzu() {
         .query(&query_file_rels)
         .expect("Failed to query file relationships");
     for row in result {
-        if let (Some(file_value), Some(def_value), Some(kuzu::Value::UInt8(rel_type))) =
+        if let (Some(file_value), Some(def_value), Some(kuzu::Value::UInt32(rel_type))) =
             (row.first(), row.get(1), row.get(2))
         {
             let file_node = FileNodeFromKuzu::from_kuzu_node(file_value);
@@ -1052,7 +1052,7 @@ async fn test_simple_end_to_end_kuzu() {
         .query(&query_dir_file_rels)
         .expect("Failed to query directory-file relationships");
     for row in result {
-        if let (Some(dir_value), Some(file_value), Some(kuzu::Value::UInt8(rel_type))) =
+        if let (Some(dir_value), Some(file_value), Some(kuzu::Value::UInt32(rel_type))) =
             (row.first(), row.get(1), row.get(2))
         {
             let dir_node = DirectoryNodeFromKuzu::from_kuzu_node(dir_value);
@@ -1087,7 +1087,7 @@ async fn test_simple_end_to_end_kuzu() {
         .query(&query_dir_dir_rels)
         .expect("Failed to query directory-directory relationships");
     for row in result {
-        if let (Some(dir1_value), Some(dir2_value), Some(kuzu::Value::UInt8(rel_type))) =
+        if let (Some(dir1_value), Some(dir2_value), Some(kuzu::Value::UInt32(rel_type))) =
             (row.first(), row.get(1), row.get(2))
         {
             let dir1_node = DirectoryNodeFromKuzu::from_kuzu_node(dir1_value);
