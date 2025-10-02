@@ -19,12 +19,12 @@ use parser_core::utils::{Position, Range};
 
 // Re-export the sub-module functionality
 pub use files::FileSystemAnalyzer;
-pub use languages::csharp::CSharpAnalyzer;
-pub use languages::java::JavaAnalyzer;
-pub use languages::kotlin::KotlinAnalyzer;
+// pub use languages::csharp::CSharpAnalyzer;
+// pub use languages::java::JavaAnalyzer;
+// pub use languages::kotlin::KotlinAnalyzer;
+// pub use languages::ruby::RubyAnalyzer;
+// pub use languages::rust::RustAnalyzer;
 pub use languages::python::PythonAnalyzer;
-pub use languages::ruby::RubyAnalyzer;
-pub use languages::rust::RustAnalyzer;
 pub use languages::typescript::TypeScriptAnalyzer;
 
 /// Analysis service that orchestrates the transformation of parsing results into graph data
@@ -32,13 +32,13 @@ pub struct AnalysisService {
     repository_name: String,
     repository_path: String,
     filesystem_analyzer: FileSystemAnalyzer,
-    ruby_analyzer: RubyAnalyzer,
+    // ruby_analyzer: RubyAnalyzer,
     python_analyzer: PythonAnalyzer,
-    kotlin_analyzer: KotlinAnalyzer,
-    java_analyzer: JavaAnalyzer,
-    csharp_analyzer: CSharpAnalyzer,
+    // kotlin_analyzer: KotlinAnalyzer,
+    // java_analyzer: JavaAnalyzer,
+    // csharp_analyzer: CSharpAnalyzer,
     typescript_analyzer: TypeScriptAnalyzer,
-    rust_analyzer: RustAnalyzer,
+    // rust_analyzer: RustAnalyzer,
 }
 
 impl AnalysisService {
@@ -46,25 +46,25 @@ impl AnalysisService {
     pub fn new(repository_name: String, repository_path: String) -> Self {
         let filesystem_analyzer =
             FileSystemAnalyzer::new(repository_name.clone(), repository_path.clone());
-        let ruby_analyzer = RubyAnalyzer::new();
+        // let ruby_analyzer = RubyAnalyzer::new();
         let python_analyzer = PythonAnalyzer::new();
-        let kotlin_analyzer = KotlinAnalyzer::new();
-        let java_analyzer = JavaAnalyzer::new();
-        let csharp_analyzer = CSharpAnalyzer::new();
+        // let kotlin_analyzer = KotlinAnalyzer::new();
+        // let java_analyzer = JavaAnalyzer::new();
+        // let csharp_analyzer = CSharpAnalyzer::new();
         let typescript_analyzer = TypeScriptAnalyzer::new();
-        let rust_analyzer = RustAnalyzer::new();
+        // let rust_analyzer = RustAnalyzer::new();
 
         Self {
             repository_name,
             repository_path,
             filesystem_analyzer,
-            ruby_analyzer,
+            // ruby_analyzer,
             python_analyzer,
-            kotlin_analyzer,
-            java_analyzer,
-            csharp_analyzer,
+            // kotlin_analyzer,
+            // java_analyzer,
+            // csharp_analyzer,
             typescript_analyzer,
-            rust_analyzer,
+            // rust_analyzer,
         }
     }
 
@@ -246,14 +246,14 @@ impl AnalysisService {
             .filesystem_analyzer
             .get_relative_path(&file_result.file_path);
         match file_result.language {
-            SupportedLanguage::Ruby => {
-                let _ = self.ruby_analyzer.process_definitions(
-                    file_result,
-                    &relative_path,
-                    definition_map,
-                    relationships,
-                );
-            }
+            // SupportedLanguage::Ruby => {
+            //     let _ = self.ruby_analyzer.process_definitions(
+            //         file_result,
+            //         &relative_path,
+            //         definition_map,
+            //         relationships,
+            //     );
+            // }
             SupportedLanguage::Python => {
                 self.python_analyzer.process_definitions(
                     file_result,
@@ -268,48 +268,48 @@ impl AnalysisService {
                     relationships,
                 );
             }
-            SupportedLanguage::Kotlin => {
-                self.kotlin_analyzer.process_definitions(
-                    file_result,
-                    &relative_path,
-                    definition_map,
-                    relationships,
-                );
-                self.kotlin_analyzer.process_imports(
-                    file_result,
-                    &relative_path,
-                    imported_symbol_map,
-                    relationships,
-                );
-            }
-            SupportedLanguage::Java => {
-                self.java_analyzer.process_definitions(
-                    file_result,
-                    &relative_path,
-                    definition_map,
-                    relationships,
-                );
-                self.java_analyzer.process_imports(
-                    file_result,
-                    &relative_path,
-                    imported_symbol_map,
-                    relationships,
-                );
-            }
-            SupportedLanguage::CSharp => {
-                self.csharp_analyzer.process_definitions(
-                    file_result,
-                    &relative_path,
-                    definition_map,
-                    relationships,
-                );
-                self.csharp_analyzer.process_imports(
-                    file_result,
-                    &relative_path,
-                    imported_symbol_map,
-                    relationships,
-                );
-            }
+            // SupportedLanguage::Kotlin => {
+            //     self.kotlin_analyzer.process_definitions(
+            //         file_result,
+            //         &relative_path,
+            //         definition_map,
+            //         relationships,
+            //     );
+            //     self.kotlin_analyzer.process_imports(
+            //         file_result,
+            //         &relative_path,
+            //         imported_symbol_map,
+            //         relationships,
+            //     );
+            // }
+            // SupportedLanguage::Java => {
+            //     self.java_analyzer.process_definitions(
+            //         file_result,
+            //         &relative_path,
+            //         definition_map,
+            //         relationships,
+            //     );
+            //     self.java_analyzer.process_imports(
+            //         file_result,
+            //         &relative_path,
+            //         imported_symbol_map,
+            //         relationships,
+            //     );
+            // }
+            // SupportedLanguage::CSharp => {
+            //     self.csharp_analyzer.process_definitions(
+            //         file_result,
+            //         &relative_path,
+            //         definition_map,
+            //         relationships,
+            //     );
+            //     self.csharp_analyzer.process_imports(
+            //         file_result,
+            //         &relative_path,
+            //         imported_symbol_map,
+            //         relationships,
+            //     );
+            // }
             SupportedLanguage::TypeScript => {
                 self.typescript_analyzer.process_definitions(
                     file_result,
@@ -324,20 +324,21 @@ impl AnalysisService {
                     relationships,
                 );
             }
-            SupportedLanguage::Rust => {
-                self.rust_analyzer.process_definitions(
-                    file_result,
-                    &relative_path,
-                    definition_map,
-                    relationships,
-                );
-                self.rust_analyzer.process_imports(
-                    file_result,
-                    &relative_path,
-                    imported_symbol_map,
-                    relationships,
-                );
-            }
+            // SupportedLanguage::Rust => {
+            //     self.rust_analyzer.process_definitions(
+            //         file_result,
+            //         &relative_path,
+            //         definition_map,
+            //         relationships,
+            //     );
+            //     self.rust_analyzer.process_imports(
+            //         file_result,
+            //         &relative_path,
+            //         imported_symbol_map,
+            //         relationships,
+            //     );
+            // }
+            _ => {}
         }
     }
 
@@ -437,29 +438,29 @@ impl AnalysisService {
                         imported_symbol_to_files,
                     );
                 }
-                SupportedLanguage::Ruby | SupportedLanguage::Java | SupportedLanguage::Kotlin => {
-                    if let Some(references) = references {
-                        if language == SupportedLanguage::Ruby {
-                            self.ruby_analyzer.process_references(
-                                &references,
-                                &relative_path,
-                                relationships,
-                            );
-                        } else if language == SupportedLanguage::Java {
-                            self.java_analyzer.process_references(
-                                &references,
-                                &relative_path,
-                                relationships,
-                            );
-                        } else if language == SupportedLanguage::Kotlin {
-                            self.kotlin_analyzer.process_references(
-                                &references,
-                                &relative_path,
-                                relationships,
-                            );
-                        }
-                    }
-                }
+                // SupportedLanguage::Ruby | SupportedLanguage::Java | SupportedLanguage::Kotlin => {
+                //     if let Some(references) = references {
+                //         if language == SupportedLanguage::Ruby {
+                //             self.ruby_analyzer.process_references(
+                //                 &references,
+                //                 &relative_path,
+                //                 relationships,
+                //             );
+                //         } else if language == SupportedLanguage::Java {
+                //             self.java_analyzer.process_references(
+                //                 &references,
+                //                 &relative_path,
+                //                 relationships,
+                //             );
+                //         } else if language == SupportedLanguage::Kotlin {
+                //             self.kotlin_analyzer.process_references(
+                //                 &references,
+                //                 &relative_path,
+                //                 relationships,
+                //             );
+                //         }
+                //     }
+                // }
                 SupportedLanguage::TypeScript => {
                     self.typescript_analyzer.process_references(
                         &references,
@@ -504,10 +505,10 @@ impl AnalysisService {
         relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         match language {
-            SupportedLanguage::Ruby => {
-                self.ruby_analyzer
-                    .add_definition_relationships(definition_map, relationships);
-            }
+            // SupportedLanguage::Ruby => {
+            //     self.ruby_analyzer
+            //         .add_definition_relationships(definition_map, relationships);
+            // }
             SupportedLanguage::Python => {
                 self.python_analyzer.add_definition_relationships(
                     definition_map,
@@ -515,18 +516,18 @@ impl AnalysisService {
                     relationships
                 );
             }
-            SupportedLanguage::Kotlin => {
-                self.kotlin_analyzer
-                    .add_definition_relationships(definition_map, relationships);
-            }
-            SupportedLanguage::Java => {
-                self.java_analyzer
-                    .add_definition_relationships(definition_map, relationships);
-            }
-            SupportedLanguage::CSharp => {
-                self.csharp_analyzer
-                    .add_definition_relationships(definition_map, relationships);
-            }
+            // SupportedLanguage::Kotlin => {
+            //     self.kotlin_analyzer
+            //         .add_definition_relationships(definition_map, relationships);
+            // }
+            // SupportedLanguage::Java => {
+            //     self.java_analyzer
+            //         .add_definition_relationships(definition_map, relationships);
+            // }
+            // SupportedLanguage::CSharp => {
+            //     self.csharp_analyzer
+            //         .add_definition_relationships(definition_map, relationships);
+            // }
             SupportedLanguage::TypeScript => {
                 self.typescript_analyzer.add_definition_relationships(
                     definition_map,
@@ -534,13 +535,14 @@ impl AnalysisService {
                     relationships
                 );
             }
-            SupportedLanguage::Rust => {
-                self.rust_analyzer.add_definition_relationships(
-                    definition_map,
-                    imported_symbol_map,
-                    relationships
-                );
-            }
+            // SupportedLanguage::Rust => {
+            //     self.rust_analyzer.add_definition_relationships(
+            //         definition_map,
+            //         imported_symbol_map,
+            //         relationships
+            //     );
+            // }
+            _ => {}
         }
     }
 }
