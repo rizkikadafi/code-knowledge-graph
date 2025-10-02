@@ -44,7 +44,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
         }
     };
 
-    info!("Using data directory: {}", data_directory.root_path.display());
+    info!(
+        "Using data directory: {}",
+        data_directory.root_path.display()
+    );
 
     // Initialize JWT authentication
     let auth = match authentication::Auth::new(&args.secret_path) {
