@@ -110,13 +110,14 @@ pub struct ExpressionResolver {
 
     /// Cache for recently resolved symbols to avoid redundant work.
     ///
-    /// Maps (symbol_name, context_type) pairs to resolved definitions. This cache
-    /// is particularly effective for frequently called methods and common Ruby patterns.
+    /// Includes sufficient context to avoid collisions across scopes and lookup modes.
     ///
-    /// Cache key format:
-    /// - `(method_name, receiver_type)` for method calls (e.g., `("save", "User")`)
-    /// - `(symbol_name, "global")` for constants and global lookups
-    resolution_cache: FxHashMap<(String, String), Arc<DefinitionNode>>,
+    /// Cache key format (triple):
+    /// - `symbol_key`: `"<name>::<SymbolType>"` (e.g., `"save::MethodCall"`, `"User::Constant"`)
+    /// - `receiver_key`: `"recv:<Type>"` if explicit receiver; for implicit self calls it is
+    ///   `"self:<CurrentScope>"`; for constants it is `"const"`; otherwise `"global"`
+    /// - `scope_key`: current scope FQN string (e.g., `"User#save"`)
+    resolution_cache: FxHashMap<(String, String, String), Arc<DefinitionNode>>,
 
     /// Performance and accuracy statistics for monitoring resolver effectiveness.
     ///
@@ -360,7 +361,8 @@ impl ExpressionResolver {
             std::collections::HashSet::new();
 
         for symbol in symbols.iter() {
-            let resolution = self.resolve_single_symbol(symbol, context, current_type.as_deref());
+            let receiver_for_symbol = current_type.as_deref();
+            let resolution = self.resolve_single_symbol(symbol, context, receiver_for_symbol);
 
             // Create call relationship if we found a definition
             if let Some(ref definition) = resolution.resolved_definition {
@@ -426,21 +428,17 @@ impl ExpressionResolver {
                 self.stats.failed_resolutions += 1;
             }
 
+            // Cache the resolution using the receiver used for this symbol
+            if let Some(ref definition) = resolution.resolved_definition {
+                let cache_key = self.build_cache_key(symbol, context, receiver_for_symbol);
+                self.resolution_cache.insert(cache_key, definition.clone());
+            }
+
             // Update type context for next symbol
             current_type = resolution
                 .inferred_type
                 .as_concrete()
                 .map(|s| s.to_string());
-
-            // Cache the resolution for future use
-            if let Some(ref definition) = resolution.resolved_definition {
-                let cache_key = if let Some(ref context_type) = current_type {
-                    (symbol.name.to_string(), context_type.clone())
-                } else {
-                    (symbol.name.to_string(), "global".to_string())
-                };
-                self.resolution_cache.insert(cache_key, definition.clone());
-            }
         }
 
         current_type
@@ -489,6 +487,29 @@ impl ExpressionResolver {
         common_framework_methods.contains(&method_name)
     }
 
+    /// Build a stable cache key for a symbol lookup
+    fn build_cache_key(
+        &self,
+        symbol: &RubyExpressionSymbol,
+        context: &ResolutionContext,
+        receiver_type: Option<&str>,
+    ) -> (String, String, String) {
+        let symbol_key = format!("{}::{:?}", symbol.name, symbol.symbol_type);
+        let receiver_key = if let Some(receiver) = receiver_type {
+            format!("recv:{}", receiver)
+        } else {
+            match symbol.symbol_type {
+                RubySymbolType::MethodCall | RubySymbolType::SafeMethodCall | RubySymbolType::Identifier => {
+                    format!("self:{}", context.current_scope.as_str())
+                }
+                RubySymbolType::Constant => "const".to_string(),
+                _ => "global".to_string(),
+            }
+        };
+        let scope_key = context.current_scope.as_str().to_string();
+        (symbol_key, receiver_key, scope_key)
+    }
+
     /// Resolve a single symbol in the given context
     fn resolve_single_symbol(
         &mut self,
@@ -496,12 +517,8 @@ impl ExpressionResolver {
         context: &ResolutionContext,
         receiver_type: Option<&str>,
     ) -> SymbolResolution {
-        // Check cache first
-        let cache_key = if let Some(receiver) = receiver_type {
-            (symbol.name.to_string(), receiver.to_string())
-        } else {
-            (symbol.name.to_string(), "global".to_string())
-        };
+        // Check cache first using a richer, unambiguous key
+        let cache_key = self.build_cache_key(symbol, context, receiver_type);
 
         if let Some(cached_definition) = self.resolution_cache.get(&cache_key) {
             let inferred_type =
