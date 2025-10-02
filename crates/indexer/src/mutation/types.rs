@@ -5,7 +5,7 @@ use database::schema::types::{NodeFieldAccess, NodeTable};
 pub struct ConsolidatedRelationship {
     pub source_id: Option<u32>,
     pub target_id: Option<u32>,
-    pub relationship_type: u8,
+    pub relationship_type: u32,
     pub start_byte: Option<usize>,
     pub end_byte: Option<usize>,
     pub start_line: Option<usize>,
@@ -33,12 +33,6 @@ impl NodeFieldAccess for ConsolidatedRelationship {
         match field_name {
             "source_id" => self.source_id,
             "target_id" => self.target_id,
-            _ => None,
-        }
-    }
-
-    fn get_u8_field(&self, field_name: &str) -> Option<u8> {
-        match field_name {
             "type" => Some(self.relationship_type),
             _ => None,
         }

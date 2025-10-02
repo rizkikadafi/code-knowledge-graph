@@ -469,7 +469,7 @@ impl<'a> NodeDatabaseService<'a> {
     }
 
     /// Helper method to get the relationship type ID for Calls
-    fn get_calls_relationship_type_id(&self) -> u8 {
+    fn get_calls_relationship_type_id(&self) -> u32 {
         use crate::graph::{RelationshipType, RelationshipTypeMapping};
 
         let mapping = RelationshipTypeMapping::new();
