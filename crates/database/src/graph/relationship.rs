@@ -130,6 +130,10 @@ impl RelationshipType {
         self.as_ref()
     }
 
+    pub fn as_string(&self) -> String {
+        self.as_str().to_string()
+    }
+
     pub fn all_types() -> Vec<RelationshipType> {
         RelationshipType::iter().collect()
     }
