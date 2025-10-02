@@ -15,6 +15,7 @@ use std::{
     collections::{HashMap, HashSet},
     time::{Duration, Instant},
 };
+use parser_core::utils::{Position, Range};
 
 // Re-export the sub-module functionality
 pub use files::FileSystemAnalyzer;
@@ -369,36 +370,39 @@ impl AnalysisService {
             // Create imported symbol -> imported symbol relationships
             for (source_location, target_imported_symbols) in imported_symbol_to_imported_symbols {
                 for target_imported_symbol in target_imported_symbols {
-                    let relationship = ImportedSymbolImportedSymbolRelationship {
-                        source_location: source_location.clone(),
-                        target_location: target_imported_symbol.location.clone(),
-                        relationship_type: RelationshipType::ImportedSymbolToImportedSymbol,
-                    };
-                    imported_symbol_imported_symbol_relationships.push(relationship);
+                    let source_range = source_location.range();
+                    let target_range = target_imported_symbol.location.range();
+                    let mut relationship = ConsolidatedRelationship::import_to_import(source_location.file_path.clone(), target_imported_symbol.location.file_path.clone());
+                    relationship.source_range = source_range;
+                    relationship.target_range = target_range;
+                    relationship.relationship_type = RelationshipType::ImportedSymbolToImportedSymbol.as_string();
+                    relationships.push(relationship);
                 }
             }
 
             // Create imported symbol -> definition relationships
             for (source_location, target_definitions) in imported_symbol_to_definitions {
                 for target_definition in target_definitions {
-                    let relationship = ImportedSymbolDefinitionRelationship {
-                        source_location: source_location.clone(),
-                        target_location: target_definition.location.clone(),
-                        relationship_type: RelationshipType::ImportedSymbolToDefinition,
-                    };
-                    imported_symbol_definition_relationships.push(relationship);
+                    let source_range = source_location.range();
+                    let target_range = target_definition.location.to_range();
+                    let mut relationship = ConsolidatedRelationship::import_to_definition(source_location.file_path.clone(), target_definition.location.file_path.clone());
+                    relationship.source_range = source_range;
+                    relationship.target_range = target_range;
+                    relationship.relationship_type = RelationshipType::ImportedSymbolToDefinition.as_string();
+                    relationships.push(relationship);
                 }
             }
 
             // Create imported symbol -> file relationships
             for (source_location, target_files) in imported_symbol_to_files {
                 for target_file in target_files {
-                    let relationship = ImportedSymbolFileRelationship {
-                        source_location: source_location.clone(),
-                        target_location: target_file.clone(),
-                        relationship_type: RelationshipType::ImportedSymbolToFile,
-                    };
-                    imported_symbol_file_relationships.push(relationship);
+                    let source_range = source_location.range();
+                    let target_range = Range::new(Position::new(0, 0), Position::new(0, 0), (0, 0));
+                    let mut relationship = ConsolidatedRelationship::import_to_file(source_location.file_path.clone(), target_file.clone());
+                    relationship.source_range = source_range;
+                    relationship.target_range = target_range;
+                    relationship.relationship_type = RelationshipType::ImportedSymbolToFile.as_string();
+                    relationships.push(relationship);
                 }
             }
         }
@@ -427,10 +431,7 @@ impl AnalysisService {
                         &relative_path,
                         definition_map,
                         imported_symbol_map,
-                        definition_relationships,
-                        definition_imported_symbol_relationships,
-                        file_definition_relationships,
-                        file_imported_symbol_relationships,
+                        relationships,
                         imported_symbol_to_imported_symbols,
                         imported_symbol_to_definitions,
                         imported_symbol_to_files,
@@ -442,21 +443,19 @@ impl AnalysisService {
                             self.ruby_analyzer.process_references(
                                 &references,
                                 &relative_path,
-                                definition_relationships,
+                                relationships,
                             );
                         } else if language == SupportedLanguage::Java {
                             self.java_analyzer.process_references(
                                 &references,
                                 &relative_path,
-                                definition_relationships,
-                                definition_imported_symbol_relationships,
+                                relationships,
                             );
                         } else if language == SupportedLanguage::Kotlin {
                             self.kotlin_analyzer.process_references(
                                 &references,
                                 &relative_path,
-                                definition_relationships,
-                                definition_imported_symbol_relationships,
+                                relationships,
                             );
                         }
                     }
@@ -465,8 +464,7 @@ impl AnalysisService {
                     self.typescript_analyzer.process_references(
                         &references,
                         &relative_path,
-                        definition_relationships,
-                        file_definition_relationships,
+                        relationships,
                     );
                 }
                 _ => {}

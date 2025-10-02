@@ -74,6 +74,30 @@ impl ConsolidatedRelationship {
         rel.kind = RelationshipKind::DirectoryToFile;
         rel
     }
+
+    pub fn import_to_import(from_path: String, to_path: String) -> Self {
+        let mut rel = Self::default();
+        rel.source_path = Some(from_path);
+        rel.target_path = Some(to_path);
+        rel.kind = RelationshipKind::ImportedSymbolToImportedSymbol;
+        rel
+    }
+
+    pub fn import_to_definition(from_path: String, to_path: String) -> Self {
+        let mut rel = Self::default();
+        rel.source_path = Some(from_path);
+        rel.target_path = Some(to_path);
+        rel.kind = RelationshipKind::ImportedSymbolToDefinition;
+        rel
+    }
+
+    pub fn import_to_file(from_path: String, to_path: String) -> Self {
+        let mut rel = Self::default();
+        rel.source_path = Some(from_path);
+        rel.target_path = Some(to_path);
+        rel.kind = RelationshipKind::ImportedSymbolToFile;
+        rel
+    }
 }
 
 pub fn rels_by_kind(relationships: &Vec<ConsolidatedRelationship>, kind: RelationshipKind) -> Vec<ConsolidatedRelationship> {
@@ -406,6 +430,15 @@ pub struct ImportedSymbolLocation {
     /// End column
     pub end_col: i32,
 }
+
+impl ImportedSymbolLocation {
+    pub fn range(&self) -> Range {
+        let start_pos = Position::new(self.start_line as usize, self.start_col as usize);
+        let end_pos = Position::new(self.end_line as usize, self.end_col as usize);
+        Range::new(start_pos, end_pos, (self.start_byte as usize, self.end_byte as usize))
+    }
+}
+
 
 /// Represents a language-specific import type
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
