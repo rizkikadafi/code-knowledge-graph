@@ -662,7 +662,7 @@ mod tests {
 
     #[test]
     fn test_expression_resolver_basic() {
-        let mut resolver = ExpressionResolver::new(100, 50);
+        let mut resolver = ExpressionResolver::new();
 
         // Add a test definition
         let node = DefinitionNode::new(
