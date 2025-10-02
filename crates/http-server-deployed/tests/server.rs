@@ -198,5 +198,5 @@ fn server_rejects_file_as_data_dir() {
     assert!(!output.status.success());
 
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("not a directory"));
+    assert!(stderr.contains("DataDirectoryCreationFailed"));
 }

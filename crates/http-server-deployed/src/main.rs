@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use tokio::net::{TcpListener, UnixListener};
 use tokio::signal;
 use tracing::{error, info};
+use workspace_manager::DataDirectory;
 
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
@@ -34,13 +35,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let args = Args::parse();
 
-    // Validate and create data directory
-    if let Err(e) = validate_and_create_data_directory(&args.data_dir) {
-        error!("Failed to validate or create data directory: {}", e);
-        return Err(e);
-    }
+    // Initialize data directory
+    let data_directory = match DataDirectory::new(args.data_dir) {
+        Ok(data_dir) => data_dir,
+        Err(e) => {
+            error!("Failed to initialize data directory: {}", e);
+            return Err(e.into());
+        }
+    };
 
-    info!("Using data directory: {}", args.data_dir.display());
+    info!("Using data directory: {}", data_directory.root_path.display());
 
     // Initialize JWT authentication
     let auth = match authentication::Auth::new(&args.secret_path) {
@@ -69,45 +73,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     info!("HTTP server shut down gracefully");
     Ok(())
-}
-
-fn validate_and_create_data_directory(path: &PathBuf) -> Result<(), Box<dyn Error>> {
-    // Check if path exists
-    if path.exists() {
-        // Verify it's a directory
-        if !path.is_dir() {
-            return Err(format!("Path exists but is not a directory: {}", path.display()).into());
-        }
-
-        // Check write permissions by attempting to create a test file
-        let test_file = path.join(".gkg_write_test");
-        match std::fs::write(&test_file, "") {
-            Ok(_) => {
-                let _ = std::fs::remove_file(&test_file);
-                Ok(())
-            }
-            Err(e) => Err(format!(
-                "Data directory exists but is not writable: {} (error: {})",
-                path.display(),
-                e
-            )
-            .into()),
-        }
-    } else {
-        // Try to create the directory
-        match std::fs::create_dir_all(path) {
-            Ok(_) => {
-                info!("Created data directory: {}", path.display());
-                Ok(())
-            }
-            Err(e) => Err(format!(
-                "Failed to create data directory: {} (error: {})",
-                path.display(),
-                e
-            )
-            .into()),
-        }
-    }
 }
 
 async fn serve_unix_socket(socket: String, app: Router) {
