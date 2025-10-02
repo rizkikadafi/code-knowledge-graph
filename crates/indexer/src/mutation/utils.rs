@@ -1,8 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use tracing::{debug, info, warn};
 
-use crate::analysis::types::{GraphData, ImportedSymbolLocation};
-use crate::mutation::types::{ConsolidatedRelationship, ConsolidatedRelationships};
+use crate::analysis::types::{GraphData, ImportedSymbolLocation, RelationshipKind};
 use database::graph::RelationshipType;
 use parser_core::utils::Range;
 
@@ -192,8 +191,7 @@ impl<'a> GraphMapper<'a> {
     }
 
     /// Consolidate all relationships into four categories with integer IDs and types
-    pub fn consolidate_relationships(&self) -> Result<ConsolidatedRelationships, anyhow::Error> {
-        let mut relationships = ConsolidatedRelationships::default();
+    pub fn consolidate_relationships(&self) -> Result<(), anyhow::Error> {
         let mut dir_not_found = 0;
         let mut file_not_found = 0;
         let mut def_not_found = 0;
@@ -203,87 +201,81 @@ impl<'a> GraphMapper<'a> {
         let mut missing_target_fqns = HashSet::new();
 
         // Process directory-to-directory and directory-to-file relationships
-        for dir_rel in &self.graph_data.directory_relationships {
-            let Some(source_id) = self.node_id_generator.get_directory_id(&dir_rel.from_path)
+        for dir_rel in self.graph_data.relationships {
+            if dir_rel.kind != RelationshipKind::DirectoryToDirectory {
+                continue;
+            }
+            let Some(from_path) = dir_rel.from_path else {
+                continue;
+            };
+            let Some(to_path) = dir_rel.to_path else {
+                continue;
+            };
+
+            let Some(source_id) = self.node_id_generator.get_directory_id(&from_path)
             else {
                 dir_not_found += 1;
                 warn!(
                     "(DIR_CONTAINS_DIR) Source directory ID not found: Directory({})",
-                    dir_rel.from_path
+                    from_path
                 );
                 continue;
             };
 
-            if dir_rel.relationship_type == RelationshipType::DirContainsDir {
-                let Some(target_id) = self.node_id_generator.get_directory_id(&dir_rel.to_path)
+            if dir_rel.relationship_type == RelationshipType::DirContainsDir.as_string() {
+                let Some(target_id) = self.node_id_generator.get_directory_id(&to_path)
                 else {
                     dir_not_found += 1;
                     warn!(
                         "(DIR_CONTAINS_DIR) Target directory ID not found: Directory({})",
-                        dir_rel.to_path
+                        to_path
                     );
                     continue;
                 };
-
-                relationships
-                    .directory_to_directory
-                    .push(ConsolidatedRelationship {
-                        source_id: Some(source_id),
-                        target_id: Some(target_id),
-                        relationship_type: dir_rel.relationship_type.as_string(),
-                        start_byte: None,
-                        end_byte: None,
-                        start_line: None,
-                        end_line: None,
-                        start_column: None,
-                        end_column: None,
-                    });
-            } else if dir_rel.relationship_type == RelationshipType::DirContainsFile {
-                let Some(target_id) = self.node_id_generator.get_file_id(&dir_rel.to_path) else {
+                dir_rel.target_id = Some(target_id);
+            } else if dir_rel.relationship_type == RelationshipType::DirContainsFile.as_string() {
+                let Some(target_id) = self.node_id_generator.get_file_id(&to_path) else {
                     file_not_found += 1;
                     warn!(
                         "(DIR_CONTAINS_FILE) Target file ID not found: File({})",
-                        dir_rel.to_path
+                        to_path
                     );
                     continue;
                 };
-
-                relationships
-                    .directory_to_file
-                    .push(ConsolidatedRelationship {
-                        source_id: Some(source_id),
-                        target_id: Some(target_id),
-                        relationship_type: dir_rel.relationship_type.as_string(),
-                        start_byte: None,
-                        end_byte: None,
-                        start_line: None,
-                        end_line: None,
-                        start_column: None,
-                        end_column: None,
-                    });
+                dir_rel.target_id = Some(target_id);
             }
+            dir_rel.source_id = Some(source_id);
         }
 
         // Process file-to-definition relationships
-        for file_rel in &self.graph_data.file_definition_relationships {
-            if file_rel.relationship_type == RelationshipType::Calls
-                || file_rel.relationship_type == RelationshipType::AmbiguouslyCalls
+        for file_rel in self.graph_data.relationships {
+            if file_rel.kind != RelationshipKind::FileToDefinition {
+                continue;
+            }
+            let Some(from_path) = file_rel.from_path else {
+                continue;
+            };
+            let Some(to_path) = file_rel.to_path else {
+                continue;
+            };
+            if file_rel.relationship_type == RelationshipType::Calls.as_string()
+                || file_rel.relationship_type == RelationshipType::AmbiguouslyCalls.as_string()
             {
                 calls_count += 1;
             }
 
-            let Some(source_id) = self.node_id_generator.get_file_id(&file_rel.file_path) else {
+            let Some(source_id) = self.node_id_generator.get_file_id(&from_path) else {
                 file_not_found += 1;
                 warn!(
                     "(FILE_DEFINITION_RELATIONSHIPS) Source file ID not found: File({})",
-                    file_rel.file_path
+                    from_path
                 );
                 continue;
             };
 
             let Some(target_id) = self.node_id_generator.get_definition_id(
-                &file_rel.definition_location.file_path,
-                &file_rel.definition_location.to_range(),
+                &to_path,
+                &file_rel.to_location.to_range(),
             ) else {
                 def_not_found += 1;
                 warn!(
@@ -292,49 +284,33 @@ impl<'a> GraphMapper<'a> {
                 );
                 continue;
             };
-
-            let (start_byte, end_byte, start_line, end_line, start_col, end_col) =
-                if let Some(loc) = file_rel.source_location.as_ref() {
-                    (
-                        Some(loc.start_byte as usize),
-                        Some(loc.end_byte as usize),
-                        Some(loc.start_line as usize),
-                        Some(loc.end_line as usize),
-                        Some(loc.start_col as usize),
-                        Some(loc.end_col as usize),
-                    )
-                } else {
-                    (None, None, None, None, None, None)
-                };
-
-            relationships
-                .file_to_definition
-                .push(ConsolidatedRelationship {
-                    source_id: Some(source_id),
-                    target_id: Some(target_id),
-                    relationship_type: file_rel.relationship_type.as_string(),
-                    start_byte,
-                    end_byte,
-                    start_line,
-                    end_line,
-                    start_column: start_col,
-                    end_column: end_col,
-                });
+            
+            file_rel.target_id = Some(target_id);
+            file_rel.source_id = Some(source_id);
         }
 
         // Process file-to-imported-symbol relationships
-        for file_rel in &self.graph_data.file_imported_symbol_relationships {
-            if file_rel.relationship_type == RelationshipType::Calls
-                || file_rel.relationship_type == RelationshipType::AmbiguouslyCalls
+        for file_rel in self.graph_data.relationships {
+            if file_rel.kind != RelationshipKind::FileToImportedSymbol {
+                continue;
+            }
+            let Some(from_path) = file_rel.from_path else {
+                continue;
+            };
+            let Some(to_path) = file_rel.to_path else {
+                continue;
+            };
+            if file_rel.relationship_type == RelationshipType::Calls.as_string()
+                || file_rel.relationship_type == RelationshipType::AmbiguouslyCalls.as_string()
             {
                 calls_count += 1;
             }
 
-            let Some(source_id) = self.node_id_generator.get_file_id(&file_rel.file_path) else {
+            let Some(source_id) = self.node_id_generator.get_file_id(&from_path) else {
                 file_not_found += 1;
                 warn!(
                     "(FILE_IMPORT_RELATIONSHIPS) Source file ID not found: File({})",
-                    file_rel.file_path
+                    from_path
                 );
                 continue;
             };
@@ -346,127 +322,96 @@ impl<'a> GraphMapper<'a> {
                 import_not_found += 1;
                 warn!(
                     "(FILE_IMPORT_RELATIONSHIPS) Target imported symbol ID not found: Location({:?}) File({})",
-                    file_rel.import_location, file_rel.file_path,
+                    file_rel.import_location, from_path,
                 );
                 continue;
             };
 
-            let (start_byte, end_byte, start_line, end_line, start_col, end_col) =
-                if let Some(loc) = file_rel.source_location.as_ref() {
-                    (
-                        Some(loc.start_byte as usize),
-                        Some(loc.end_byte as usize),
-                        Some(loc.start_line as usize),
-                        Some(loc.end_line as usize),
-                        Some(loc.start_col as usize),
-                        Some(loc.end_col as usize),
-                    )
-                } else {
-                    (None, None, None, None, None, None)
-                };
-
-            relationships
-                .file_to_imported_symbol
-                .push(ConsolidatedRelationship {
-                    source_id: Some(source_id),
-                    target_id: Some(target_id),
-                    relationship_type: file_rel.relationship_type.as_string(),
-                    start_byte,
-                    end_byte,
-                    start_line,
-                    end_line,
-                    start_column: start_col,
-                    end_column: end_col,
-                });
+            file_rel.target_id = Some(target_id);
+            file_rel.source_id = Some(source_id);
         }
 
         // Process definition-to-definition relationships
-        for def_rel in &self.graph_data.definition_relationships {
-            if def_rel.relationship_type == RelationshipType::Calls
-                || def_rel.relationship_type == RelationshipType::AmbiguouslyCalls
+        for def_rel in self.graph_data.relationships {
+            if def_rel.kind != RelationshipKind::DefinitionToDefinition {
+                continue;
+            }
+            let Some(from_path) = def_rel.from_path else {
+                continue;
+            };
+            let Some(to_path) = def_rel.to_path else {
+                continue;
+            };
+
+            if def_rel.relationship_type == RelationshipType::Calls.as_string()
+                || def_rel.relationship_type == RelationshipType::AmbiguouslyCalls.as_string()
             {
                 calls_count += 1;
             }
 
             let Some(source_id) = self
                 .node_id_generator
-                .get_definition_id(&def_rel.from_file_path, &def_rel.from_location.to_range())
+                .get_definition_id(&from_path, &def_rel.from_location.to_range())
             else {
                 def_not_found += 1;
                 missing_source_fqns.insert((
                     def_rel.from_definition_fqn.clone(),
-                    def_rel.from_file_path.clone(),
+                    from_path.clone(),
                 ));
                 debug!(
                     "(DEFINITION_RELATIONSHIPS) Source definition ID not found: {} {}",
-                    def_rel.from_definition_fqn, def_rel.from_file_path,
+                    def_rel.from_definition_fqn, from_path,
                 );
                 continue;
             };
 
             let Some(target_id) = self
                 .node_id_generator
-                .get_definition_id(&def_rel.to_file_path, &def_rel.to_location.to_range())
+                .get_definition_id(&to_path, &def_rel.to_location.to_range())
             else {
                 def_not_found += 1;
                 missing_target_fqns.insert((
                     def_rel.to_definition_fqn.clone(),
-                    def_rel.to_file_path.clone(),
+                    to_path.clone(),
                 ));
                 debug!(
                     "(DEFINITION_RELATIONSHIPS) Target definition ID not found: {} {}",
-                    def_rel.to_definition_fqn, def_rel.to_file_path,
+                    def_rel.to_definition_fqn, to_path,
                 );
                 continue;
             };
 
-            let (start_byte, end_byte, start_line, end_line, start_col, end_col) =
-                if let Some(loc) = def_rel.source_location.as_ref() {
-                    (
-                        Some(loc.start_byte as usize),
-                        Some(loc.end_byte as usize),
-                        Some(loc.start_line as usize),
-                        Some(loc.end_line as usize),
-                        Some(loc.start_col as usize),
-                        Some(loc.end_col as usize),
-                    )
-                } else {
-                    (None, None, None, None, None, None)
-                };
-
-            relationships
-                .definition_to_definition
-                .push(ConsolidatedRelationship {
-                    source_id: Some(source_id),
-                    target_id: Some(target_id),
-                    relationship_type: def_rel.relationship_type.as_string(),
-                    start_byte,
-                    end_byte,
-                    start_line,
-                    end_line,
-                    start_column: start_col,
-                    end_column: end_col,
-                });
+            def_rel.target_id = Some(target_id);
+            def_rel.source_id = Some(source_id);
         }
 
         // Process definition-to-imported-symbol relationships
-        for def_rel in &self.graph_data.definition_imported_symbol_relationships {
-            if def_rel.relationship_type == RelationshipType::Calls
-                || def_rel.relationship_type == RelationshipType::AmbiguouslyCalls
+        for def_rel in self.graph_data.relationships {
+            if def_rel.kind != RelationshipKind::DefinitionToImportedSymbol {
+                continue;
+            }
+            let Some(from_path) = def_rel.from_path else {
+                continue;
+            };
+            let Some(to_path) = def_rel.to_path else {
+                continue;
+            };
+            if def_rel.relationship_type == RelationshipType::Calls.as_string()
+                || def_rel.relationship_type == RelationshipType::AmbiguouslyCalls.as_string()
             {
                 calls_count += 1;
             }
 
             let Some(source_id) = self
                 .node_id_generator
-                .get_definition_id(&def_rel.file_path, &def_rel.definition_location.to_range())
+                .get_definition_id(&from_path, &def_rel.from_location.to_range())
             else {
                 def_not_found += 1;
                 missing_source_fqns
-                    .insert((def_rel.definition_fqn.clone(), def_rel.file_path.clone()));
+                    .insert((def_rel.definition_fqn.clone(), from_path.clone()));
                 debug!(
                     "(DEFINITION_IMPORT_RELATIONSHIPS) Source definition ID not found: {} {}",
-                    def_rel.definition_fqn, def_rel.file_path,
+                    def_rel.definition_fqn, from_path,
                 );
                 continue;
             };
@@ -483,37 +428,22 @@ impl<'a> GraphMapper<'a> {
                 continue;
             };
 
-            let (start_byte, end_byte, start_line, end_line, start_col, end_col) =
-                if let Some(loc) = def_rel.source_location.as_ref() {
-                    (
-                        Some(loc.start_byte as usize),
-                        Some(loc.end_byte as usize),
-                        Some(loc.start_line as usize),
-                        Some(loc.end_line as usize),
-                        Some(loc.start_col as usize),
-                        Some(loc.end_col as usize),
-                    )
-                } else {
-                    (None, None, None, None, None, None)
-                };
-
-            relationships
-                .definition_to_imported_symbol
-                .push(ConsolidatedRelationship {
-                    source_id: Some(source_id),
-                    target_id: Some(target_id),
-                    relationship_type: def_rel.relationship_type.as_string(),
-                    start_byte,
-                    end_byte,
-                    start_line,
-                    end_line,
-                    start_column: start_col,
-                    end_column: end_col,
-                });
+            def_rel.target_id = Some(target_id);
+            def_rel.source_id = Some(source_id);
         }
 
         // Process definition-to-imported-symbol relationships
-        for import_rel in &self.graph_data.imported_symbol_definition_relationships {
+        for import_rel in self.graph_data.relationships {
+            if import_rel.kind != RelationshipKind::ImportedSymbolToDefinition {
+                continue;
+            }
+            let Some(from_path) = import_rel.from_path else {
+                continue;
+            };
+            let Some(to_path) = import_rel.to_path else {
+                continue;
+            };
+
             let Some(source_id) = self
                 .node_id_generator
                 .get_imported_symbol_id(&import_rel.source_location)
@@ -536,26 +466,17 @@ impl<'a> GraphMapper<'a> {
                 continue;
             };
 
-            relationships
-                .imported_symbol_to_definition
-                .push(ConsolidatedRelationship {
-                    source_id: Some(source_id),
-                    target_id: Some(target_id),
-                    relationship_type: import_rel.relationship_type.as_string(),
-                    start_byte: None,
-                    end_byte: None,
-                    start_line: None,
-                    end_line: None,
-                    start_column: None,
-                    end_column: None,
-                });
+            import_rel.target_id = Some(target_id);
+            import_rel.source_id = Some(source_id);
         }
 
         // Process imported-symbol-to-imported-symbol relationships
-        for import_rel in &self
-            .graph_data
-            .imported_symbol_imported_symbol_relationships
+        for import_rel in self.graph_data.relationships
         {
+            if import_rel.kind != RelationshipKind::ImportedSymbolToImportedSymbol {
+                continue;
+            }
+
             let Some(source_id) = self
                 .node_id_generator
                 .get_imported_symbol_id(&import_rel.source_location)
@@ -578,23 +499,18 @@ impl<'a> GraphMapper<'a> {
                 continue;
             };
 
-            relationships
-                .imported_symbol_to_imported_symbol
-                .push(ConsolidatedRelationship {
-                    source_id: Some(source_id),
-                    target_id: Some(target_id),
-                    relationship_type: import_rel.relationship_type.as_string(),
-                    start_byte: None,
-                    end_byte: None,
-                    start_line: None,
-                    end_line: None,
-                    start_column: None,
-                    end_column: None,
-                });
+            import_rel.target_id = Some(target_id);
+            import_rel.source_id = Some(source_id);
         }
 
         // Process imported-symbol-to-file relationships
-        for import_rel in &self.graph_data.imported_symbol_file_relationships {
+        for import_rel in self.graph_data.relationships {
+            if import_rel.kind != RelationshipKind::ImportedSymbolToFile {
+                continue;
+            }
+            let Some(from_path) = import_rel.from_path else {
+                continue;
+            };
             let Some(source_id) = self
                 .node_id_generator
                 .get_imported_symbol_id(&import_rel.source_location)
@@ -617,19 +533,8 @@ impl<'a> GraphMapper<'a> {
                 continue;
             };
 
-            relationships
-                .imported_symbol_to_file
-                .push(ConsolidatedRelationship {
-                    source_id: Some(source_id),
-                    target_id: Some(target_id),
-                    relationship_type: import_rel.relationship_type.as_string(),
-                    start_byte: None,
-                    end_byte: None,
-                    start_line: None,
-                    end_line: None,
-                    start_column: None,
-                    end_column: None,
-                });
+            import_rel.target_id = Some(target_id);
+            import_rel.source_id = Some(source_id);
         }
 
         info!(
@@ -692,6 +597,6 @@ impl<'a> GraphMapper<'a> {
             }
         }
 
-        Ok(relationships)
+        Ok(())
     }
 }
