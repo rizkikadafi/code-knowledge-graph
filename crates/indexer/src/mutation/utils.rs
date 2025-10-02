@@ -3,7 +3,6 @@ use tracing::{debug, info, warn};
 
 use crate::analysis::types::{GraphData, ImportedSymbolLocation, RelationshipKind};
 use database::graph::RelationshipType;
-use database::graph::RelationshipTypeMapping;
 use parser_core::utils::Range;
 
 /// Node ID generator for assigning integer IDs to nodes
@@ -151,20 +150,14 @@ impl NodeIdGenerator {
 pub struct GraphMapper<'a> {
     pub graph_data: &'a GraphData,
     pub node_id_generator: &'a mut NodeIdGenerator,
-    pub relationship_mapping: &'a mut RelationshipTypeMapping,
 }
 
 impl<'a> GraphMapper<'a> {
     /// Create a new writer service
-    pub fn new(
-        graph_data: &'a GraphData,
-        node_id_generator: &'a mut NodeIdGenerator,
-        relationship_mapping: &'a mut RelationshipTypeMapping,
-    ) -> Self {
+    pub fn new(graph_data: &'a GraphData, node_id_generator: &'a mut NodeIdGenerator) -> Self {
         Self {
             graph_data,
             node_id_generator,
-            relationship_mapping,
         }
     }
 
