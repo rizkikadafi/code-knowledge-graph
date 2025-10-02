@@ -29,8 +29,7 @@ pub fn resolve_paths(
             rmcp::ErrorData::new(
                 ErrorCode::INVALID_REQUEST,
                 format!(
-                    "File not found in any registered project: {}",
-                    input_file_path
+                    "File not found in any registered project: {input_file_path}"
                 ),
                 None,
             )

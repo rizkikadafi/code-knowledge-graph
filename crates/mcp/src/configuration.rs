@@ -43,8 +43,7 @@ pub fn read_mcp_configuration(path: PathBuf) -> McpConfiguration {
 
     if let Err(e) = content {
         warn!(
-            "Could not parse MCP configuration: {}. Returning default configuration.",
-            e
+            "Could not parse MCP configuration: {e}. Returning default configuration."
         );
         return McpConfiguration::default();
     }
@@ -53,8 +52,7 @@ pub fn read_mcp_configuration(path: PathBuf) -> McpConfiguration {
         Ok(configuration) => configuration,
         Err(e) => {
             warn!(
-                "Could not parse MCP configuration: {}. Returning default configuration.",
-                e
+                "Could not parse MCP configuration: {e}. Returning default configuration."
             );
             McpConfiguration::default()
         }
@@ -73,8 +71,7 @@ pub fn get_or_create_mcp_configuration(
         }
         Err(e) => {
             warn!(
-                "Could not get data directory info: {}. Returning default MCP configuration.",
-                e
+                "Could not get data directory info: {e}. Returning default MCP configuration."
             );
             return McpConfiguration::default();
         }
@@ -89,8 +86,7 @@ pub fn get_or_create_mcp_configuration(
         let new_configuration = McpConfiguration::default();
         if let Err(e) = new_configuration.save(&configuration_path) {
             warn!(
-                "Could not save MCP configuration: {}. Returning default configuration.",
-                e
+                "Could not save MCP configuration: {e}. Returning default configuration."
             );
             return McpConfiguration::default();
         }
@@ -108,16 +104,14 @@ pub fn get_or_create_mcp_configuration(
             Ok(configuration) => configuration,
             Err(e) => {
                 warn!(
-                    "Could not parse MCP configuration: {}. Returning default configuration.",
-                    e
+                    "Could not parse MCP configuration: {e}. Returning default configuration."
                 );
                 McpConfiguration::default()
             }
         },
         Err(e) => {
             warn!(
-                "Could not read MCP configuration: {}. Returning default configuration.",
-                e
+                "Could not read MCP configuration: {e}. Returning default configuration."
             );
             McpConfiguration::default()
         }
