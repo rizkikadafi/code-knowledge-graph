@@ -299,7 +299,7 @@ impl<'a> NodeDatabaseService<'a> {
             "MATCH (source:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(target:DefinitionNode) 
              WHERE source.fqn = '{}' AND target.fqn = '{}' AND r.type = '{}' 
              RETURN source.fqn, target.fqn, r.type",
-            source_fqn, target_fqn, self.get_calls_relationship_type_id()
+            source_fqn, target_fqn, RelationshipType::Calls.as_str()
         );
 
         let conn = self.get_connection();
@@ -327,7 +327,7 @@ impl<'a> NodeDatabaseService<'a> {
              WHERE source.fqn = '{}' AND r.type = '{}' 
              RETURN target.fqn",
             source_fqn,
-            self.get_calls_relationship_type_id()
+            RelationshipType::Calls.as_str()
         );
 
         let conn = self.get_connection();
@@ -350,7 +350,7 @@ impl<'a> NodeDatabaseService<'a> {
              WHERE target.fqn = '{}' AND r.type = '{}' 
              RETURN source.fqn",
             target_fqn,
-            self.get_calls_relationship_type_id()
+            RelationshipType::Calls.as_str()
         );
 
         let conn = self.get_connection();
@@ -377,7 +377,7 @@ impl<'a> NodeDatabaseService<'a> {
              RETURN source.fqn",
             import_path,
             import_name,
-            self.get_calls_relationship_type_id()
+            RelationshipType::Calls.as_str()
         );
 
         let conn = self.get_connection();
@@ -405,7 +405,7 @@ impl<'a> NodeDatabaseService<'a> {
              RETURN source.fqn
              LIMIT {}",
             target_fqn,
-            self.get_calls_relationship_type_id(),
+            RelationshipType::Calls.as_str(),
             limit
         );
 
@@ -426,7 +426,7 @@ impl<'a> NodeDatabaseService<'a> {
     pub fn count_call_relationships(&self) -> i64 {
         let query = format!(
             "MATCH ()-[r:DEFINITION_RELATIONSHIPS]->() WHERE r.type = '{}' RETURN count(r)",
-            self.get_calls_relationship_type_id()
+            RelationshipType::Calls.as_str()
         );
 
         let conn = self.get_connection();
@@ -445,7 +445,7 @@ impl<'a> NodeDatabaseService<'a> {
              WHERE r.type = '{}' 
              RETURN source.fqn, target.fqn, r.type 
              LIMIT 50",
-            self.get_calls_relationship_type_id()
+            RelationshipType::Calls.as_str()
         );
 
         let conn = self.get_connection();
@@ -468,10 +468,5 @@ impl<'a> NodeDatabaseService<'a> {
         }
 
         Ok(call_relationships)
-    }
-
-    /// Helper method to get the relationship type ID for Calls
-    fn get_calls_relationship_type_id(&self) -> String {
-        RelationshipType::Calls.as_string()
     }
 }
