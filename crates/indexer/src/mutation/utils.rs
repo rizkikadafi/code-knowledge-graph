@@ -241,7 +241,7 @@ impl<'a> GraphMapper<'a> {
                     .push(ConsolidatedRelationship {
                         source_id: Some(source_id),
                         target_id: Some(target_id),
-                        relationship_type,
+                        relationship_type: dir_rel.relationship_type.as_string(),
                         start_byte: None,
                         end_byte: None,
                         start_line: None,
@@ -264,7 +264,7 @@ impl<'a> GraphMapper<'a> {
                     .push(ConsolidatedRelationship {
                         source_id: Some(source_id),
                         target_id: Some(target_id),
-                        relationship_type,
+                        relationship_type: dir_rel.relationship_type.as_string(),
                         start_byte: None,
                         end_byte: None,
                         start_line: None,
@@ -326,7 +326,7 @@ impl<'a> GraphMapper<'a> {
                 .push(ConsolidatedRelationship {
                     source_id: Some(source_id),
                     target_id: Some(target_id),
-                    relationship_type,
+                    relationship_type: file_rel.relationship_type.as_string(),
                     start_byte,
                     end_byte,
                     start_line,
@@ -387,7 +387,7 @@ impl<'a> GraphMapper<'a> {
                 .push(ConsolidatedRelationship {
                     source_id: Some(source_id),
                     target_id: Some(target_id),
-                    relationship_type,
+                    relationship_type: file_rel.relationship_type.as_string(),
                     start_byte,
                     end_byte,
                     start_line,
@@ -460,7 +460,7 @@ impl<'a> GraphMapper<'a> {
                 .push(ConsolidatedRelationship {
                     source_id: Some(source_id),
                     target_id: Some(target_id),
-                    relationship_type,
+                    relationship_type: def_rel.relationship_type.as_string(),
                     start_byte,
                     end_byte,
                     start_line,
@@ -527,7 +527,7 @@ impl<'a> GraphMapper<'a> {
                 .push(ConsolidatedRelationship {
                     source_id: Some(source_id),
                     target_id: Some(target_id),
-                    relationship_type,
+                    relationship_type: def_rel.relationship_type.as_string(),
                     start_byte,
                     end_byte,
                     start_line,
@@ -570,7 +570,7 @@ impl<'a> GraphMapper<'a> {
                 .push(ConsolidatedRelationship {
                     source_id: Some(source_id),
                     target_id: Some(target_id),
-                    relationship_type,
+                    relationship_type: import_rel.relationship_type.as_string(),
                     start_byte: None,
                     end_byte: None,
                     start_line: None,
@@ -616,7 +616,7 @@ impl<'a> GraphMapper<'a> {
                 .push(ConsolidatedRelationship {
                     source_id: Some(source_id),
                     target_id: Some(target_id),
-                    relationship_type,
+                    relationship_type: import_rel.relationship_type.as_string(),
                     start_byte: None,
                     end_byte: None,
                     start_line: None,
@@ -659,7 +659,7 @@ impl<'a> GraphMapper<'a> {
                 .push(ConsolidatedRelationship {
                     source_id: Some(source_id),
                     target_id: Some(target_id),
-                    relationship_type,
+                    relationship_type: import_rel.relationship_type.as_string(),
                     start_byte: None,
                     end_byte: None,
                     start_line: None,
