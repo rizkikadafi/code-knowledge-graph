@@ -7,9 +7,8 @@ use crate::analysis::types::{
     FqnType, GraphData, ImportedSymbolLocation, ConsolidatedRelationship,
     OptimizedFileTree, RelationshipKind,
 };
-use database::graph::{RelationshipType, RelationshipTypeMapping};
-use crate::parsing::processor::{References};
 use database::graph::RelationshipType;
+use crate::parsing::processor::{References};
 use parser_core::parser::SupportedLanguage;
 use std::{
     collections::{HashMap, HashSet},
@@ -70,7 +69,7 @@ impl AnalysisService {
     /// Analyze file processing results and transform them into graph data
     pub fn analyze_results(
         mut self,
-        file_results: Vec<FileProcessingResult>,
+        file_results: Vec<References>,
     ) -> Result<GraphData, String> {
         let start_time = Instant::now();
         log::info!(
@@ -133,16 +132,16 @@ impl AnalysisService {
                 &imported_symbol_map,
                 &mut relationships,
             );
-            self.extract_import_relationships(
-                language,
-                file_tree,
-                &mut definition_map,
-                &mut imported_symbol_map,
-                &mut imported_symbol_to_imported_symbols,
-                &mut imported_symbol_to_definitions,
-                &mut imported_symbol_to_files,
-                &mut relationships,
-            );
+            // self.extract_import_relationships(
+            //     language,
+            //     file_tree,
+            //     &mut definition_map,
+            //     &mut imported_symbol_map,
+            //     &mut imported_symbol_to_imported_symbols,
+            //     &mut imported_symbol_to_definitions,
+            //     &mut imported_symbol_to_files,
+            //     &mut relationships,
+            // );
             
             if language == SupportedLanguage::Python {
                 let file_tree =
@@ -219,7 +218,6 @@ impl AnalysisService {
         created_directories: &mut HashSet<String>,
         created_dir_relationships: &mut HashSet<(String, String)>,
     ) {
-        let relationship_mapping = RelationshipTypeMapping::new();
         // Create directory nodes and relationships for this file's path
         self.filesystem_analyzer.create_directory_hierarchy(
             &file_result.file_path,
@@ -242,7 +240,7 @@ impl AnalysisService {
         {
 
             let mut rel = ConsolidatedRelationship::dir_to_file(parent_dir, relative_file_path.clone());
-            rel.relationship_type = relationship_mapping.get_type_id(RelationshipType::DirContainsFile);
+            rel.relationship_type = RelationshipType::DirContainsFile.as_string();
             relationships.push(rel);
         }
         file_nodes.push(file_node);
@@ -613,7 +611,6 @@ impl AnalysisStats {
         let mut imported_symbols_by_type = HashMap::new();
         let mut relationships_by_type = HashMap::new();
         let mut relationships_by_kind = HashMap::new();
-        let relationship_mapping = RelationshipTypeMapping::new();
 
         // Count files by language
         for file_node in &graph_data.file_nodes {

@@ -199,7 +199,6 @@ impl<'a> GraphMapper<'a> {
         let mut calls_count = 0;
         let mut missing_source_fqns = HashSet::new();
         let mut missing_target_fqns = HashSet::new();
-        let relationship_type_map = RelationshipTypeMapping::new();
 
         // Process directory-to-directory and directory-to-file relationships
         for dir_rel in self.graph_data.relationships {
@@ -223,7 +222,7 @@ impl<'a> GraphMapper<'a> {
                 continue;
             };
 
-            if dir_rel.relationship_type == relationship_type_map.get_type_id(RelationshipType::DirContainsDir) {
+            if dir_rel.relationship_type == RelationshipType::DirContainsDir.as_string() {
                 let Some(target_id) = self.node_id_generator.get_directory_id(&to_path)
                 else {
                     dir_not_found += 1;
@@ -234,7 +233,7 @@ impl<'a> GraphMapper<'a> {
                     continue;
                 };
                 dir_rel.target_id = Some(target_id);
-            } else if dir_rel.relationship_type == relationship_type_map.get_type_id(RelationshipType::DirContainsFile) {
+            } else if dir_rel.relationship_type == RelationshipType::DirContainsFile.as_string() {
                 let Some(target_id) = self.node_id_generator.get_file_id(&to_path) else {
                     file_not_found += 1;
                     warn!(
@@ -259,8 +258,8 @@ impl<'a> GraphMapper<'a> {
             let Some(to_path) = file_rel.to_path else {
                 continue;
             };
-            if file_rel.relationship_type == relationship_type_map.get_type_id(RelationshipType::Calls)
-                || file_rel.relationship_type == relationship_type_map.get_type_id(RelationshipType::AmbiguouslyCalls)
+            if file_rel.relationship_type == RelationshipType::Calls.as_string()
+                || file_rel.relationship_type == RelationshipType::AmbiguouslyCalls.as_string()
             {
                 calls_count += 1;
             }
@@ -301,8 +300,8 @@ impl<'a> GraphMapper<'a> {
             let Some(to_path) = file_rel.to_path else {
                 continue;
             };
-            if file_rel.relationship_type == relationship_type_map.get_type_id(RelationshipType::Calls)
-                || file_rel.relationship_type == relationship_type_map.get_type_id(RelationshipType::AmbiguouslyCalls)
+            if file_rel.relationship_type == RelationshipType::Calls.as_string()
+                || file_rel.relationship_type == RelationshipType::AmbiguouslyCalls.as_string()
             {
                 calls_count += 1;
             }
@@ -344,8 +343,8 @@ impl<'a> GraphMapper<'a> {
                 continue;
             };
 
-            if def_rel.relationship_type == relationship_type_map.get_type_id(RelationshipType::Calls)
-                || def_rel.relationship_type == relationship_type_map.get_type_id(RelationshipType::AmbiguouslyCalls)
+            if def_rel.relationship_type == RelationshipType::Calls.as_string()
+                || def_rel.relationship_type == RelationshipType::AmbiguouslyCalls.as_string()
             {
                 calls_count += 1;
             }
@@ -397,8 +396,8 @@ impl<'a> GraphMapper<'a> {
             let Some(to_path) = def_rel.to_path else {
                 continue;
             };
-            if def_rel.relationship_type == relationship_type_map.get_type_id(RelationshipType::Calls)
-                || def_rel.relationship_type == relationship_type_map.get_type_id(RelationshipType::AmbiguouslyCalls)
+            if def_rel.relationship_type == RelationshipType::Calls.as_string()
+                || def_rel.relationship_type == RelationshipType::AmbiguouslyCalls.as_string()
             {
                 calls_count += 1;
             }
