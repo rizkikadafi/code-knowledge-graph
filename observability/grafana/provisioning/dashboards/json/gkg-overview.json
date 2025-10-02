@@ -83,7 +83,7 @@
       "pluginVersion": "9.0.0",
       "targets": [
         {
-          "expr": "gkg_service_up",
+          "expr": "up{job=\"gkg-http-server-deployed\"}",
           "refId": "A"
         }
       ],
