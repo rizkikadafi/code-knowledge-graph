@@ -98,6 +98,30 @@ impl ConsolidatedRelationship {
         rel.kind = RelationshipKind::ImportedSymbolToFile;
         rel
     }
+
+    pub fn file_to_definition(from_path: String, to_path: String) -> Self {
+        let mut rel = Self::default();
+        rel.source_path = Some(from_path);
+        rel.target_path = Some(to_path);
+        rel.kind = RelationshipKind::FileToDefinition;
+        rel
+    }
+
+    pub fn file_to_imported_symbol(to_path: String) -> Self {
+        let mut rel = Self::default();
+        rel.source_path = None;
+        rel.target_path = Some(to_path);
+        rel.kind = RelationshipKind::FileToImportedSymbol;
+        rel
+    }
+
+    pub fn definition_to_imported_symbol(from_path: String, to_path: String) -> Self {
+        let mut rel = Self::default();
+        rel.source_path = Some(from_path);
+        rel.target_path = Some(to_path);
+        rel.kind = RelationshipKind::DefinitionToImportedSymbol;
+        rel
+    }
 }
 
 pub fn rels_by_kind(relationships: &Vec<ConsolidatedRelationship>, kind: RelationshipKind) -> Vec<ConsolidatedRelationship> {
