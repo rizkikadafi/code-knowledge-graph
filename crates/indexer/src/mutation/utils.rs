@@ -155,10 +155,7 @@ pub struct GraphMapper<'a> {
 
 impl<'a> GraphMapper<'a> {
     /// Create a new writer service
-    pub fn new(
-        graph_data: &'a GraphData,
-        node_id_generator: &'a mut NodeIdGenerator,
-    ) -> Self {
+    pub fn new(graph_data: &'a GraphData, node_id_generator: &'a mut NodeIdGenerator) -> Self {
         Self {
             graph_data,
             node_id_generator,

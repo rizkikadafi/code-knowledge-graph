@@ -116,8 +116,7 @@ impl WriterService {
 
         let mut files_written = Vec::new();
 
-        let mut graph_mapper =
-            GraphMapper::new(graph_data, node_id_generator);
+        let mut graph_mapper = GraphMapper::new(graph_data, node_id_generator);
 
         // Pre-assign IDs to all nodes
         graph_mapper.assign_node_ids();

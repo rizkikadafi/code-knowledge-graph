@@ -109,7 +109,7 @@ impl GetReferencesRepository {
                 definition_end_line: row.get_int_value(5).unwrap() + 1, // target_end_line, one-indexed
                 reference_start_line: row.get_int_value(6).unwrap() + 1, // reference_start_line, one-indexed
                 reference_end_line: row.get_int_value(7).unwrap() + 1, // reference_end_line, one-indexed
-                reference_type: row.get_string_value(8).unwrap(), // reference_type
+                reference_type: row.get_string_value(8).unwrap(),      // reference_type
             });
         }
 
