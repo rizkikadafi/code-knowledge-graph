@@ -397,7 +397,7 @@ impl RepositoryIndexer {
 
         let analysis_service = AnalysisService::new(self.name.clone(), self.path.clone());
 
-        let graph_data = analysis_service
+        let mut graph_data = analysis_service
             .analyze_results(file_results)
             .map_err(|e| {
                 FatalIndexingError::FailedToAnalyze(AnalyzeAndWriteErrors::FailedToAnalyze(
@@ -420,7 +420,7 @@ impl RepositoryIndexer {
         let mut node_id_generator = NodeIdGenerator::new();
 
         let writer_result = writer_service
-            .write_graph_data(&graph_data, &mut node_id_generator)
+            .write_graph_data(&mut graph_data, &mut node_id_generator)
             .map_err(|e| {
                 FatalIndexingError::FailedToWrite(AnalyzeAndWriteErrors::FailedToWrite(
                     e.to_string(),

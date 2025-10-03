@@ -1,7 +1,7 @@
 use crate::analysis::types::{
     DefinitionNode, DirectoryNode, FileNode, GraphData, ImportedSymbolNode, RelationshipKind, ConsolidatedRelationship,
 };
-use crate::mutation::utils::NodeIdGenerator;
+use crate::mutation::utils::{NodeIdGenerator, GraphMapper};
 use anyhow::{Context, Error, Result};
 use arrow::{datatypes::Schema, record_batch::RecordBatch};
 use crate::analysis::types::{rels_by_kind, get_relationships_for_pair};
@@ -105,7 +105,7 @@ impl WriterService {
     /// Write graph data to Parquet files with consolidated relationship schema
     pub fn write_graph_data(
         &self,
-        graph_data: &GraphData,
+        graph_data: &mut GraphData,
         node_id_generator: &mut NodeIdGenerator,
     ) -> Result<WriterResult> {
         let start_time = Instant::now();
@@ -115,6 +115,14 @@ impl WriterService {
         );
 
         let mut files_written = Vec::new();
+
+        let mut graph_mapper = GraphMapper::new(graph_data, node_id_generator);
+        
+        // Pre-assign IDs to all nodes
+        graph_mapper.assign_node_ids();
+        
+        // Consolidate relationships with assigned IDs
+        graph_mapper.consolidate_relationships()?;
 
         // WRITE ALL NODES to PARQUET
         let batches = [
