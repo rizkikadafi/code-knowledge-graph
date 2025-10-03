@@ -22,7 +22,7 @@ pub use files::FileSystemAnalyzer;
 pub use languages::csharp::CSharpAnalyzer;
 pub use languages::java::JavaAnalyzer;
 pub use languages::kotlin::KotlinAnalyzer;
-// pub use languages::ruby::RubyAnalyzer;
+pub use languages::ruby::RubyAnalyzer;
 pub use languages::rust::RustAnalyzer;
 pub use languages::python::PythonAnalyzer;
 pub use languages::typescript::TypeScriptAnalyzer;
@@ -32,7 +32,7 @@ pub struct AnalysisService {
     repository_name: String,
     repository_path: String,
     filesystem_analyzer: FileSystemAnalyzer,
-    // ruby_analyzer: RubyAnalyzer,
+    ruby_analyzer: RubyAnalyzer,
     python_analyzer: PythonAnalyzer,
     kotlin_analyzer: KotlinAnalyzer,
     java_analyzer: JavaAnalyzer,
@@ -46,7 +46,7 @@ impl AnalysisService {
     pub fn new(repository_name: String, repository_path: String) -> Self {
         let filesystem_analyzer =
             FileSystemAnalyzer::new(repository_name.clone(), repository_path.clone());
-        // let ruby_analyzer = RubyAnalyzer::new();
+        let ruby_analyzer = RubyAnalyzer::new();
         let python_analyzer = PythonAnalyzer::new();
         let kotlin_analyzer = KotlinAnalyzer::new();
         let java_analyzer = JavaAnalyzer::new();
@@ -58,7 +58,7 @@ impl AnalysisService {
             repository_name,
             repository_path,
             filesystem_analyzer,
-            // ruby_analyzer,
+            ruby_analyzer,
             python_analyzer,
             kotlin_analyzer,
             java_analyzer,
@@ -246,14 +246,14 @@ impl AnalysisService {
             .filesystem_analyzer
             .get_relative_path(&file_result.file_path);
         match file_result.language {
-            // SupportedLanguage::Ruby => {
-            //     let _ = self.ruby_analyzer.process_definitions(
-            //         file_result,
-            //         &relative_path,
-            //         definition_map,
-            //         relationships,
-            //     );
-            // }
+            SupportedLanguage::Ruby => {
+                let _ = self.ruby_analyzer.process_definitions(
+                    file_result,
+                    &relative_path,
+                    definition_map,
+                    relationships,
+                );
+            }
             SupportedLanguage::Python => {
                 self.python_analyzer.process_definitions(
                     file_result,
