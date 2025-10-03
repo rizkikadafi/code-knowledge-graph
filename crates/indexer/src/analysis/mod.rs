@@ -338,7 +338,7 @@ impl AnalysisService {
                     relationships,
                 );
             }
-            _ => {}
+            // Note: use _ => {} as a catch-all if you want to disable some analyzers
         }
     }
 
@@ -450,29 +450,29 @@ impl AnalysisService {
                         imported_symbol_to_files,
                     );
                 }
-                // SupportedLanguage::Ruby | SupportedLanguage::Java | SupportedLanguage::Kotlin => {
-                //     if let Some(references) = references {
-                //         if language == SupportedLanguage::Ruby {
-                //             self.ruby_analyzer.process_references(
-                //                 &references,
-                //                 &relative_path,
-                //                 relationships,
-                //             );
-                //         } else if language == SupportedLanguage::Java {
-                //             self.java_analyzer.process_references(
-                //                 &references,
-                //                 &relative_path,
-                //                 relationships,
-                //             );
-                //         } else if language == SupportedLanguage::Kotlin {
-                //             self.kotlin_analyzer.process_references(
-                //                 &references,
-                //                 &relative_path,
-                //                 relationships,
-                //             );
-                //         }
-                //     }
-                // }
+                SupportedLanguage::Ruby | SupportedLanguage::Java | SupportedLanguage::Kotlin => {
+                    if let Some(references) = references {
+                        if language == SupportedLanguage::Ruby {
+                            self.ruby_analyzer.process_references(
+                                &references,
+                                &relative_path,
+                                relationships,
+                            );
+                        } else if language == SupportedLanguage::Java {
+                            self.java_analyzer.process_references(
+                                &references,
+                                &relative_path,
+                                relationships,
+                            );
+                        } else if language == SupportedLanguage::Kotlin {
+                            self.kotlin_analyzer.process_references(
+                                &references,
+                                &relative_path,
+                                relationships,
+                            );
+                        }
+                    }
+                }
                 SupportedLanguage::TypeScript => {
                     self.typescript_analyzer.process_references(
                         &references,
@@ -517,10 +517,10 @@ impl AnalysisService {
         relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         match language {
-            // SupportedLanguage::Ruby => {
-            //     self.ruby_analyzer
-            //         .add_definition_relationships(definition_map, relationships);
-            // }
+            SupportedLanguage::Ruby => {
+                self.ruby_analyzer
+                    .add_definition_relationships(definition_map, relationships);
+            }
             SupportedLanguage::Python => {
                 self.python_analyzer.add_definition_relationships(
                     definition_map,
@@ -528,18 +528,18 @@ impl AnalysisService {
                     relationships,
                 );
             }
-            // SupportedLanguage::Kotlin => {
-            //     self.kotlin_analyzer
-            //         .add_definition_relationships(definition_map, relationships);
-            // }
-            // SupportedLanguage::Java => {
-            //     self.java_analyzer
-            //         .add_definition_relationships(definition_map, relationships);
-            // }
-            // SupportedLanguage::CSharp => {
-            //     self.csharp_analyzer
-            //         .add_definition_relationships(definition_map, relationships);
-            // }
+            SupportedLanguage::Kotlin => {
+                self.kotlin_analyzer
+                    .add_definition_relationships(definition_map, relationships);
+            }
+            SupportedLanguage::Java => {
+                self.java_analyzer
+                    .add_definition_relationships(definition_map, relationships);
+            }
+            SupportedLanguage::CSharp => {
+                self.csharp_analyzer
+                    .add_definition_relationships(definition_map, relationships);
+            }
             SupportedLanguage::TypeScript => {
                 self.typescript_analyzer.add_definition_relationships(
                     definition_map,
@@ -547,14 +547,14 @@ impl AnalysisService {
                     relationships,
                 );
             }
-            // SupportedLanguage::Rust => {
-            //     self.rust_analyzer.add_definition_relationships(
-            //         definition_map,
-            //         imported_symbol_map,
-            //         relationships
-            //     );
-            // }
-            _ => {}
+            SupportedLanguage::Rust => {
+                self.rust_analyzer.add_definition_relationships(
+                    definition_map,
+                    imported_symbol_map,
+                    relationships
+                );
+            }
+            // Note: use _ => {} as a catch-all if you want to disable some analyzers
         }
     }
 }
