@@ -1,10 +1,9 @@
 pub mod index;
 pub mod querying;
 pub mod types;
+pub mod siphon_listener;
+pub mod siphon_proto;
 
-pub use crate::main_state::*;
-
-use std::path::PathBuf;
 use std::sync::Arc;
 use database::kuzu::database::KuzuDatabase;
 
@@ -15,9 +14,3 @@ pub struct AppState {
     pub data_root: index::DataRoot,
     pub database: Arc<KuzuDatabase>,
 }
-
-mod main_state {
-    pub use crate::DATABASE_PATH;
-}
-
-

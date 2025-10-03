@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use anyhow::Result;
 use tokio::fs;
@@ -94,5 +94,4 @@ pub async fn fetch_and_index_full(
     // Temp dir is cleaned automatically when TempDir drops
     Ok(())
 }
-
 

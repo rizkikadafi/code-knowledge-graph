@@ -1,4 +1,4 @@
-use std::{net::SocketAddr, path::PathBuf, sync::Arc};
+use std::{net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
 
 use anyhow::Result;
 use axum::{extract::State, http::StatusCode, response::IntoResponse, routing::post, Json, Router};
@@ -15,6 +15,9 @@ use querying::symbols::get_symbols;
 use querying::references::get_references;
 mod types;
 use types::GitalyConnectionInfo;
+mod siphon_proto;
+mod siphon_listener;
+use siphon_listener::{spawn as spawn_siphon_listener, SiphonListenerConfig};
 
 #[derive(Clone)]
 struct AppState {
@@ -74,6 +77,8 @@ async fn main() -> Result<()> {
     let database = Arc::new(KuzuDatabase::new());
     let state = AppState { data_root, database };
 
+    start_siphon_listener();
+
     let app = Router::new()
         .route("/api/v1/tasks", post(handle_tasks))
         .route("/api/v1/dependency", post(get_dependency_analysis))
@@ -90,6 +95,39 @@ fn init_tracing() {
     let _ = tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .try_init();
+}
+
+fn start_siphon_listener() {
+    let enabled = std::env::var("SIPHON_LISTENER_ENABLED")
+        .map(|value| value != "0" && value.to_lowercase() != "false")
+        .unwrap_or(true);
+
+    if !enabled {
+        info!("Siphon listener disabled");
+        return;
+    }
+
+    let nats_url = std::env::var("SIPHON_NATS_URL")
+        .unwrap_or_else(|_| "nats://127.0.0.1:4222".to_string());
+    let stream_name = std::env::var("SIPHON_STREAM_NAME")
+        .unwrap_or_else(|_| "gkg_siphon_stream".to_string());
+    let subjects_env = std::env::var("SIPHON_SUBJECTS")
+        .unwrap_or_else(|_| "projects,namespaces,project_repositories,routes,shards".to_string());
+    let subjects = subjects_env
+        .split(',')
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+        .collect::<Vec<_>>();
+
+    let config = SiphonListenerConfig {
+        nats_url,
+        stream_name,
+        subjects,
+        reconnect_delay: Duration::from_secs(5),
+    };
+
+    spawn_siphon_listener(config);
 }
 
 
