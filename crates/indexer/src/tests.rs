@@ -710,18 +710,23 @@ async fn test_full_indexing_pipeline() {
     );
 
     // Check that we have file-definition relationships
-    let file_def_rels = graph_data.relationships.iter().filter(|r| r.kind == RelationshipKind::FileToDefinition).collect::<Vec<_>>();
+    let file_def_rels = graph_data
+        .relationships
+        .iter()
+        .filter(|r| r.kind == RelationshipKind::FileToDefinition)
+        .collect::<Vec<_>>();
     assert!(
         file_def_rels.len() > 0,
         "Should have file-definition relationships"
     );
 
     // Check that we have definition relationships (parent-child)
-    let def_rels = graph_data.relationships.iter().filter(|r| r.kind == RelationshipKind::DefinitionToDefinition).collect::<Vec<_>>();
-    assert!(
-        def_rels.len() > 0,
-        "Should have definition relationships"
-    );
+    let def_rels = graph_data
+        .relationships
+        .iter()
+        .filter(|r| r.kind == RelationshipKind::DefinitionToDefinition)
+        .collect::<Vec<_>>();
+    assert!(def_rels.len() > 0, "Should have definition relationships");
 
     // Verify writer result
     let writer_result = result.writer_result.expect("Should have writer result");
@@ -754,10 +759,7 @@ async fn test_full_indexing_pipeline() {
         "📊 Created {} file-definition relationships",
         file_def_rels.len()
     );
-    println!(
-        "📊 Created {} definition relationships",
-        def_rels.len()
-    );
+    println!("📊 Created {} definition relationships", def_rels.len());
     println!(
         "📁 Wrote {} Parquet files",
         writer_result.files_written.len()

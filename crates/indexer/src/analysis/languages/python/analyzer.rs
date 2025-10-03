@@ -1,8 +1,8 @@
 use crate::analysis::languages::python::interfile::get_possible_symbol_locations;
 use crate::analysis::types::{
-    ConsolidatedRelationship, DefinitionNode, DefinitionType,
-    FqnType, ImportIdentifier, RelationshipKind,
-    ImportType, ImportedSymbolLocation, ImportedSymbolNode, OptimizedFileTree, SourceLocation,
+    ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
+    ImportType, ImportedSymbolLocation, ImportedSymbolNode, OptimizedFileTree, RelationshipKind,
+    SourceLocation,
 };
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
@@ -64,7 +64,10 @@ impl PythonAnalyzer {
                     );
 
                     if self.is_top_level_definition(&fqn) {
-                        let mut relationship = ConsolidatedRelationship::file_to_definition(relative_file_path.to_string(), location.file_path.clone());
+                        let mut relationship = ConsolidatedRelationship::file_to_definition(
+                            relative_file_path.to_string(),
+                            location.file_path.clone(),
+                        );
                         relationship.source_range = Range::empty(); // File source has no specific range
                         relationship.target_range = location.to_range();
                         relationship.relationship_type = RelationshipType::FileDefines.as_string();
@@ -118,7 +121,11 @@ impl PythonAnalyzer {
                     );
                 }
 
-                let mut relationship: ConsolidatedRelationship = ConsolidatedRelationship::file_to_imported_symbol(relative_file_path.to_string(), location.file_path.clone());
+                let mut relationship: ConsolidatedRelationship =
+                    ConsolidatedRelationship::file_to_imported_symbol(
+                        relative_file_path.to_string(),
+                        location.file_path.clone(),
+                    );
                 relationship.source_range = Range::empty();
                 relationship.target_range = location.range();
                 relationship.relationship_type = RelationshipType::FileImports.as_string();
@@ -733,7 +740,8 @@ impl PythonAnalyzer {
                     relationship.source_path = Some(child_file_path.to_string());
                     relationship.target_path = Some(imported_symbol.location.file_path.clone());
                     relationship.kind = RelationshipKind::DefinitionToImportedSymbol;
-                    relationship.relationship_type = RelationshipType::DefinesImportedSymbol.as_string();
+                    relationship.relationship_type =
+                        RelationshipType::DefinesImportedSymbol.as_string();
                     relationship.source_range = child_def.location.to_range();
                     relationship.target_range = imported_symbol.location.range();
                     relationships.push(relationship);

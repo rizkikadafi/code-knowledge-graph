@@ -12,8 +12,8 @@ use crate::{
             utils::full_import_path,
         },
         types::{
-            ConsolidatedRelationship, DefinitionNode,
-            DefinitionType, ImportType, ImportedSymbolNode,
+            ConsolidatedRelationship, DefinitionNode, DefinitionType, ImportType,
+            ImportedSymbolNode,
         },
     },
     parsing::processor::References,
@@ -97,7 +97,11 @@ impl ExpressionResolver {
                         let to_definition = self.definition_nodes.get(&resolved_definition.fqn);
 
                         if let Some(to_definition) = to_definition {
-                            let mut relationship = ConsolidatedRelationship::definition_to_definition(from_definition.location.file_path.clone(), to_definition.location.file_path.clone());
+                            let mut relationship =
+                                ConsolidatedRelationship::definition_to_definition(
+                                    from_definition.location.file_path.clone(),
+                                    to_definition.location.file_path.clone(),
+                                );
                             relationship.relationship_type = RelationshipType::Calls.as_string();
                             relationship.source_range = reference.range;
                             relationship.target_range = to_definition.location.to_range();
@@ -106,7 +110,11 @@ impl ExpressionResolver {
                     }
 
                     for resolved_import in resolutions.import_resolutions {
-                        let mut relationship = ConsolidatedRelationship::definition_to_imported_symbol(from_definition.location.file_path.clone(), resolved_import.location.file_path.clone());
+                        let mut relationship =
+                            ConsolidatedRelationship::definition_to_imported_symbol(
+                                from_definition.location.file_path.clone(),
+                                resolved_import.location.file_path.clone(),
+                            );
                         relationship.relationship_type = RelationshipType::Calls.as_string();
                         relationship.source_range = reference.range;
                         relationship.target_range = resolved_import.location.range();

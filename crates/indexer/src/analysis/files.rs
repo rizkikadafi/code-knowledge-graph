@@ -1,5 +1,5 @@
 use super::{DirectoryNode, FileNode};
-use crate::analysis::types::{ConsolidatedRelationship};
+use crate::analysis::types::ConsolidatedRelationship;
 
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
@@ -77,7 +77,10 @@ impl FileSystemAnalyzer {
                 if let Some(ref parent) = parent_path {
                     let rel_tuple = (parent.clone(), current_path.clone());
                     if !created_relationships.contains(&rel_tuple) {
-                        let mut rel = ConsolidatedRelationship::dir_to_dir(parent.clone(), current_path.clone());
+                        let mut rel = ConsolidatedRelationship::dir_to_dir(
+                            parent.clone(),
+                            current_path.clone(),
+                        );
                         rel.relationship_type = RelationshipType::DirContainsDir.as_string();
                         relationships.push(rel);
                         created_relationships.insert(rel_tuple);

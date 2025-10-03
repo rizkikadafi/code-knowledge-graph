@@ -21,8 +21,8 @@ use crate::{
             utils::{full_import_path, get_binary_operator_function, get_unary_operator_function},
         },
         types::{
-            DefinitionNode, ConsolidatedRelationship,
-            DefinitionType, ImportType, ImportedSymbolLocation, ImportedSymbolNode,
+            ConsolidatedRelationship, DefinitionNode, DefinitionType, ImportType,
+            ImportedSymbolLocation, ImportedSymbolNode,
         },
     },
     parsing::processor::References,
@@ -129,7 +129,11 @@ impl KotlinExpressionResolver {
                         let to_definition = self.definition_nodes.get(&resolved_definition.fqn);
 
                         if let Some(to_definition) = to_definition {
-                            let mut relationship = ConsolidatedRelationship::definition_to_definition(from_definition.location.file_path.clone(), to_definition.location.file_path.clone());
+                            let mut relationship =
+                                ConsolidatedRelationship::definition_to_definition(
+                                    from_definition.location.file_path.clone(),
+                                    to_definition.location.file_path.clone(),
+                                );
                             relationship.relationship_type = RelationshipType::Calls.as_string();
                             relationship.source_range = from_definition.location.to_range();
                             relationship.target_range = to_definition.location.to_range();
@@ -138,7 +142,11 @@ impl KotlinExpressionResolver {
                     }
 
                     for resolved_import in resolutions.import_resolutions {
-                        let mut relationship = ConsolidatedRelationship::definition_to_imported_symbol(from_definition.location.file_path.clone(), resolved_import.location.file_path.clone());
+                        let mut relationship =
+                            ConsolidatedRelationship::definition_to_imported_symbol(
+                                from_definition.location.file_path.clone(),
+                                resolved_import.location.file_path.clone(),
+                            );
                         relationship.relationship_type = RelationshipType::Calls.as_string();
                         relationship.source_range = from_definition.location.to_range();
                         relationship.target_range = resolved_import.location.range();

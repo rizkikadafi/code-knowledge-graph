@@ -5,11 +5,11 @@
 //! Knowledge Graph with accurate cross-references.
 
 use crate::analysis::types::{
-    DefinitionNode, DefinitionType, ConsolidatedRelationship, FqnType,
-    SourceLocation,
+    ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, SourceLocation,
 };
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
+use parser_core::utils::Range;
 use parser_core::{
     references::ReferenceInfo,
     ruby::{
@@ -19,7 +19,6 @@ use parser_core::{
         types::{RubyDefinitionType, RubyFqn},
     },
 };
-use parser_core::utils::Range;
 use std::collections::HashMap;
 
 // Import the new Ruby-specific analyzers
@@ -89,7 +88,10 @@ impl RubyAnalyzer {
                         (definition_node.clone(), fqn_type.clone()),
                     );
 
-                    let mut relationship = ConsolidatedRelationship::file_to_definition(relative_file_path.to_string(), relative_file_path.to_string());
+                    let mut relationship = ConsolidatedRelationship::file_to_definition(
+                        relative_file_path.to_string(),
+                        relative_file_path.to_string(),
+                    );
                     relationship.relationship_type = RelationshipType::FileDefines.as_string();
                     relationship.source_range = Range::empty();
                     relationship.target_range = location.to_range();
@@ -133,7 +135,7 @@ impl RubyAnalyzer {
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
         relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
-        for ((child_fqn_string, child_file_path), (child_def, child_fqn)) in definition_map {
+        for ((_child_fqn_string, child_file_path), (child_def, child_fqn)) in definition_map {
             // Find parent definition by using FQN parts directly
             if let Some(parent_fqn_string) = self.get_parent_fqn_from_parts(child_fqn)
                 && let Some((parent_def, _)) =
@@ -144,7 +146,10 @@ impl RubyAnalyzer {
                     &parent_def.definition_type,
                     &child_def.definition_type,
                 ) {
-                    let mut relationship = ConsolidatedRelationship::definition_to_definition(parent_def.location.file_path.clone(), child_def.location.file_path.clone());
+                    let mut relationship = ConsolidatedRelationship::definition_to_definition(
+                        parent_def.location.file_path.clone(),
+                        child_def.location.file_path.clone(),
+                    );
                     relationship.relationship_type = relationship_type.as_string();
                     relationship.source_range = parent_def.location.to_range();
                     relationship.target_range = child_def.location.to_range();

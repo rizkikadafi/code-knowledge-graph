@@ -3,28 +3,27 @@ pub mod languages;
 pub mod types;
 
 use crate::analysis::types::{
-    DefinitionNode, DirectoryNode, FileNode,ImportedSymbolNode,
-    FqnType, GraphData, ConsolidatedRelationship, ImportedSymbolLocation,
-    OptimizedFileTree,
+    ConsolidatedRelationship, DefinitionNode, DirectoryNode, FileNode, FqnType, GraphData,
+    ImportedSymbolLocation, ImportedSymbolNode, OptimizedFileTree,
 };
-use crate::analysis::types::{rels_by_kind, RelationshipKind};
+use crate::analysis::types::{RelationshipKind, rels_by_kind};
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
 use parser_core::parser::SupportedLanguage;
+use parser_core::utils::{Position, Range};
 use std::{
     collections::{HashMap, HashSet},
     time::{Duration, Instant},
 };
-use parser_core::utils::{Position, Range};
 
 // Re-export the sub-module functionality
 pub use files::FileSystemAnalyzer;
 pub use languages::csharp::CSharpAnalyzer;
 pub use languages::java::JavaAnalyzer;
 pub use languages::kotlin::KotlinAnalyzer;
+pub use languages::python::PythonAnalyzer;
 pub use languages::ruby::RubyAnalyzer;
 pub use languages::rust::RustAnalyzer;
-pub use languages::python::PythonAnalyzer;
 pub use languages::typescript::TypeScriptAnalyzer;
 
 /// Analysis service that orchestrates the transformation of parsing results into graph data
@@ -227,7 +226,8 @@ impl AnalysisService {
             .filesystem_analyzer
             .get_parent_directory(&file_result.file_path)
         {
-            let mut rel = ConsolidatedRelationship::dir_to_file(parent_dir, relative_file_path.clone());
+            let mut rel =
+                ConsolidatedRelationship::dir_to_file(parent_dir, relative_file_path.clone());
             rel.relationship_type = RelationshipType::DirContainsFile.as_string();
             relationships.push(rel);
         }
@@ -373,10 +373,14 @@ impl AnalysisService {
                 for target_imported_symbol in target_imported_symbols {
                     let source_range = source_location.range();
                     let target_range = target_imported_symbol.location.range();
-                    let mut relationship = ConsolidatedRelationship::import_to_import(source_location.file_path.clone(), target_imported_symbol.location.file_path.clone());
+                    let mut relationship = ConsolidatedRelationship::import_to_import(
+                        source_location.file_path.clone(),
+                        target_imported_symbol.location.file_path.clone(),
+                    );
                     relationship.source_range = source_range;
                     relationship.target_range = target_range;
-                    relationship.relationship_type = RelationshipType::ImportedSymbolToImportedSymbol.as_string();
+                    relationship.relationship_type =
+                        RelationshipType::ImportedSymbolToImportedSymbol.as_string();
                     relationships.push(relationship);
                 }
             }
@@ -386,10 +390,14 @@ impl AnalysisService {
                 for target_definition in target_definitions {
                     let source_range = source_location.range();
                     let target_range = target_definition.location.to_range();
-                    let mut relationship = ConsolidatedRelationship::import_to_definition(source_location.file_path.clone(), target_definition.location.file_path.clone());
+                    let mut relationship = ConsolidatedRelationship::import_to_definition(
+                        source_location.file_path.clone(),
+                        target_definition.location.file_path.clone(),
+                    );
                     relationship.source_range = source_range;
                     relationship.target_range = target_range;
-                    relationship.relationship_type = RelationshipType::ImportedSymbolToDefinition.as_string();
+                    relationship.relationship_type =
+                        RelationshipType::ImportedSymbolToDefinition.as_string();
                     relationships.push(relationship);
                 }
             }
@@ -399,10 +407,14 @@ impl AnalysisService {
                 for target_file in target_files {
                     let source_range = source_location.range();
                     let target_range = Range::new(Position::new(0, 0), Position::new(0, 0), (0, 0));
-                    let mut relationship = ConsolidatedRelationship::import_to_file(source_location.file_path.clone(), target_file.clone());
+                    let mut relationship = ConsolidatedRelationship::import_to_file(
+                        source_location.file_path.clone(),
+                        target_file.clone(),
+                    );
                     relationship.source_range = source_range;
                     relationship.target_range = target_range;
-                    relationship.relationship_type = RelationshipType::ImportedSymbolToFile.as_string();
+                    relationship.relationship_type =
+                        RelationshipType::ImportedSymbolToFile.as_string();
                     relationships.push(relationship);
                 }
             }
@@ -513,7 +525,7 @@ impl AnalysisService {
                 self.python_analyzer.add_definition_relationships(
                     definition_map,
                     imported_symbol_map,
-                    relationships
+                    relationships,
                 );
             }
             // SupportedLanguage::Kotlin => {
@@ -532,7 +544,7 @@ impl AnalysisService {
                 self.typescript_analyzer.add_definition_relationships(
                     definition_map,
                     imported_symbol_map,
-                    relationships
+                    relationships,
                 );
             }
             // SupportedLanguage::Rust => {
@@ -606,11 +618,31 @@ impl AnalysisStats {
             total_files_analyzed: graph_data.file_nodes.len(),
             total_definitions_created: graph_data.definition_nodes.len(),
             total_imported_symbols_created: graph_data.imported_symbol_nodes.len(),
-            total_directory_relationships: rels_by_kind(&graph_data.relationships, RelationshipKind::DirectoryToDirectory).len(),
-            total_file_definition_relationships: rels_by_kind(&graph_data.relationships, RelationshipKind::FileToDefinition).len(),
-            total_file_imported_symbol_relationships: rels_by_kind(&graph_data.relationships, RelationshipKind::FileToImportedSymbol).len(),
-            total_definition_relationships: rels_by_kind(&graph_data.relationships, RelationshipKind::DefinitionToDefinition).len(),
-            total_definition_imported_symbol_relationships: rels_by_kind(&graph_data.relationships, RelationshipKind::DefinitionToImportedSymbol).len(),
+            total_directory_relationships: rels_by_kind(
+                &graph_data.relationships,
+                RelationshipKind::DirectoryToDirectory,
+            )
+            .len(),
+            total_file_definition_relationships: rels_by_kind(
+                &graph_data.relationships,
+                RelationshipKind::FileToDefinition,
+            )
+            .len(),
+            total_file_imported_symbol_relationships: rels_by_kind(
+                &graph_data.relationships,
+                RelationshipKind::FileToImportedSymbol,
+            )
+            .len(),
+            total_definition_relationships: rels_by_kind(
+                &graph_data.relationships,
+                RelationshipKind::DefinitionToDefinition,
+            )
+            .len(),
+            total_definition_imported_symbol_relationships: rels_by_kind(
+                &graph_data.relationships,
+                RelationshipKind::DefinitionToImportedSymbol,
+            )
+            .len(),
             analysis_duration,
             files_by_language,
             definitions_by_type,

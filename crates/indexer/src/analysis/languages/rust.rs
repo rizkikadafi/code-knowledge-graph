@@ -1,8 +1,6 @@
 use crate::analysis::types::{
-    DefinitionNode, DefinitionType, ConsolidatedRelationship,
-    FqnType, ImportIdentifier,
-    ImportType, ImportedSymbolLocation, ImportedSymbolNode,
-    SourceLocation,
+    ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
+    ImportType, ImportedSymbolLocation, ImportedSymbolNode, SourceLocation,
 };
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
@@ -11,9 +9,9 @@ use parser_core::rust::{
     imports::RustImportedSymbolInfo,
     types::{RustDefinitionInfo, RustDefinitionType, RustFqn},
 };
+use parser_core::utils::Range;
 use smallvec::SmallVec;
 use std::collections::HashMap;
-use parser_core::utils::Range;
 
 // Handles Rust-specific analysis operations
 pub struct RustAnalyzer;
@@ -63,12 +61,14 @@ impl RustAnalyzer {
                     }
 
                     definition_map.insert(key, (definition_node.clone(), FqnType::Rust(fqn)));
-                    let mut relationship = ConsolidatedRelationship::file_to_definition(relative_file_path.to_string(), relative_file_path.to_string());
+                    let mut relationship = ConsolidatedRelationship::file_to_definition(
+                        relative_file_path.to_string(),
+                        relative_file_path.to_string(),
+                    );
                     relationship.relationship_type = RelationshipType::FileDefines.as_string();
                     relationship.source_range = Range::empty();
                     relationship.target_range = location.to_range();
                     relationships.push(relationship);
-                   
                 }
             }
         }
@@ -103,7 +103,10 @@ impl RustAnalyzer {
                         .or_default()
                         .push(imported_symbol_node.clone());
 
-                    let mut relationship = ConsolidatedRelationship::file_to_imported_symbol(relative_file_path.to_string(), location.file_path.clone());
+                    let mut relationship = ConsolidatedRelationship::file_to_imported_symbol(
+                        relative_file_path.to_string(),
+                        location.file_path.clone(),
+                    );
                     relationship.relationship_type = RelationshipType::FileImports.as_string();
                     relationship.source_range = Range::empty();
                     relationship.target_range = location.range();
@@ -207,8 +210,12 @@ impl RustAnalyzer {
             {
                 for imported_symbol in imported_symbol_nodes {
                     // FIXME: add source location for Rust
-                    let mut relationship = ConsolidatedRelationship::definition_to_imported_symbol(file_path.clone(), definition_node.location.file_path.clone());
-                    relationship.relationship_type = RelationshipType::DefinesImportedSymbol.as_string();
+                    let mut relationship = ConsolidatedRelationship::definition_to_imported_symbol(
+                        file_path.clone(),
+                        definition_node.location.file_path.clone(),
+                    );
+                    relationship.relationship_type =
+                        RelationshipType::DefinesImportedSymbol.as_string();
                     relationship.source_range = Range::empty();
                     relationship.target_range = imported_symbol.location.range();
                     relationships.push(relationship);
@@ -235,12 +242,7 @@ impl RustAnalyzer {
             .collect();
 
         for (node, fqn) in &rust_definitions {
-            self.create_rust_nested_relationships(
-                node,
-                fqn,
-                &rust_definitions,
-                relationships,
-            );
+            self.create_rust_nested_relationships(node, fqn, &rust_definitions, relationships);
         }
     }
 
@@ -273,7 +275,10 @@ impl RustAnalyzer {
                 );
 
                 if let Some(rel_type) = relationship_type {
-                    let mut relationship = ConsolidatedRelationship::definition_to_definition(parent_node.location.file_path.clone(), node.location.file_path.clone());
+                    let mut relationship = ConsolidatedRelationship::definition_to_definition(
+                        parent_node.location.file_path.clone(),
+                        node.location.file_path.clone(),
+                    );
                     relationship.relationship_type = rel_type.as_string();
                     relationship.source_range = parent_node.location.to_range();
                     relationship.target_range = node.location.to_range();

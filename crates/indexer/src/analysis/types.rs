@@ -42,7 +42,9 @@ impl RelationshipKind {
             RelationshipKind::FileToImportedSymbol => "FILE_IMPORTS",
             RelationshipKind::DefinitionToDefinition => "DEFINES_DEFINITION",
             RelationshipKind::DefinitionToImportedSymbol => "DEFINES_IMPORTED_SYMBOL",
-            RelationshipKind::ImportedSymbolToImportedSymbol => "IMPORTED_SYMBOL_TO_IMPORTED_SYMBOL",
+            RelationshipKind::ImportedSymbolToImportedSymbol => {
+                "IMPORTED_SYMBOL_TO_IMPORTED_SYMBOL"
+            }
             RelationshipKind::ImportedSymbolToDefinition => "IMPORTED_SYMBOL_TO_DEFINITION",
             RelationshipKind::ImportedSymbolToFile => "IMPORTED_SYMBOL_TO_FILE",
             RelationshipKind::Empty => "EMPTY",
@@ -65,7 +67,16 @@ pub struct ConsolidatedRelationship {
 
 impl Default for ConsolidatedRelationship {
     fn default() -> Self {
-        Self { kind: RelationshipKind::Empty, source_id: None, target_id: None, relationship_type: String::new(), source_path: None, target_path: None, source_range: Range::empty(), target_range: Range::empty() }
+        Self {
+            kind: RelationshipKind::Empty,
+            source_id: None,
+            target_id: None,
+            relationship_type: String::new(),
+            source_path: None,
+            target_path: None,
+            source_range: Range::empty(),
+            target_range: Range::empty(),
+        }
     }
 }
 
@@ -149,8 +160,15 @@ impl ConsolidatedRelationship {
     }
 }
 
-pub fn rels_by_kind(relationships: &Vec<ConsolidatedRelationship>, kind: RelationshipKind) -> Vec<ConsolidatedRelationship> {
-    relationships.iter().filter(|rel| rel.kind == kind).cloned().collect()
+pub fn rels_by_kind(
+    relationships: &Vec<ConsolidatedRelationship>,
+    kind: RelationshipKind,
+) -> Vec<ConsolidatedRelationship> {
+    relationships
+        .iter()
+        .filter(|rel| rel.kind == kind)
+        .cloned()
+        .collect()
 }
 
 pub fn get_relationships_for_pair(
@@ -160,29 +178,48 @@ pub fn get_relationships_for_pair(
 ) -> (Option<String>, Vec<ConsolidatedRelationship>) {
     let filename = from_table.relationship_filename(to_table);
     match (from_table.name, to_table.name) {
-        ("DirectoryNode", "DirectoryNode") => (Some(filename), rels_by_kind(relationships, RelationshipKind::DirectoryToDirectory)),
-        ("DirectoryNode", "FileNode") => (Some(filename), rels_by_kind(relationships, RelationshipKind::DirectoryToFile)),
-        ("FileNode", "DefinitionNode") => (Some(filename), rels_by_kind(relationships, RelationshipKind::FileToDefinition)),
-        ("FileNode", "ImportedSymbolNode") => (Some(filename), rels_by_kind(relationships, RelationshipKind::FileToImportedSymbol)),
-        ("DefinitionNode", "DefinitionNode") => {
-            (Some(filename), rels_by_kind(relationships, RelationshipKind::DefinitionToDefinition))
-        }
-        ("DefinitionNode", "ImportedSymbolNode") => {
-            (Some(filename), rels_by_kind(relationships, RelationshipKind::DefinitionToImportedSymbol))
-        }
-        ("ImportedSymbolNode", "ImportedSymbolNode") => {
-            (Some(filename), rels_by_kind(relationships, RelationshipKind::ImportedSymbolToImportedSymbol))
-        }
-        ("ImportedSymbolNode", "DefinitionNode") => {
-            (Some(filename), rels_by_kind(relationships, RelationshipKind::ImportedSymbolToDefinition))
-        }
-        ("ImportedSymbolNode", "FileNode") => (Some(filename), rels_by_kind(relationships, RelationshipKind::ImportedSymbolToFile)),
-        _ => {
-            (None, vec![])
-        }
+        ("DirectoryNode", "DirectoryNode") => (
+            Some(filename),
+            rels_by_kind(relationships, RelationshipKind::DirectoryToDirectory),
+        ),
+        ("DirectoryNode", "FileNode") => (
+            Some(filename),
+            rels_by_kind(relationships, RelationshipKind::DirectoryToFile),
+        ),
+        ("FileNode", "DefinitionNode") => (
+            Some(filename),
+            rels_by_kind(relationships, RelationshipKind::FileToDefinition),
+        ),
+        ("FileNode", "ImportedSymbolNode") => (
+            Some(filename),
+            rels_by_kind(relationships, RelationshipKind::FileToImportedSymbol),
+        ),
+        ("DefinitionNode", "DefinitionNode") => (
+            Some(filename),
+            rels_by_kind(relationships, RelationshipKind::DefinitionToDefinition),
+        ),
+        ("DefinitionNode", "ImportedSymbolNode") => (
+            Some(filename),
+            rels_by_kind(relationships, RelationshipKind::DefinitionToImportedSymbol),
+        ),
+        ("ImportedSymbolNode", "ImportedSymbolNode") => (
+            Some(filename),
+            rels_by_kind(
+                relationships,
+                RelationshipKind::ImportedSymbolToImportedSymbol,
+            ),
+        ),
+        ("ImportedSymbolNode", "DefinitionNode") => (
+            Some(filename),
+            rels_by_kind(relationships, RelationshipKind::ImportedSymbolToDefinition),
+        ),
+        ("ImportedSymbolNode", "FileNode") => (
+            Some(filename),
+            rels_by_kind(relationships, RelationshipKind::ImportedSymbolToFile),
+        ),
+        _ => (None, vec![]),
     }
 }
-
 
 impl NodeFieldAccess for ConsolidatedRelationship {
     fn get_u32_field(&self, field_name: &str) -> Option<u32> {
@@ -484,10 +521,13 @@ impl ImportedSymbolLocation {
     pub fn range(&self) -> Range {
         let start_pos = Position::new(self.start_line as usize, self.start_col as usize);
         let end_pos = Position::new(self.end_line as usize, self.end_col as usize);
-        Range::new(start_pos, end_pos, (self.start_byte as usize, self.end_byte as usize))
+        Range::new(
+            start_pos,
+            end_pos,
+            (self.start_byte as usize, self.end_byte as usize),
+        )
     }
 }
-
 
 /// Represents a language-specific import type
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]

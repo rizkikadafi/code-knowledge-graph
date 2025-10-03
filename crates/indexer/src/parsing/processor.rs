@@ -31,11 +31,7 @@ use parser_core::{
         references::types::{RubyExpressionMetadata, RubyReferenceType, RubyTargetResolution},
     },
     rules::{MatchWithNodes, RuleManager, run_rules},
-    rust::{
-        analyzer::RustAnalyzer,
-        imports::RustImportedSymbolInfo,
-        types::RustDefinitionInfo,
-    },
+    rust::{analyzer::RustAnalyzer, imports::RustImportedSymbolInfo, types::RustDefinitionInfo},
     typescript::{
         analyzer::TypeScriptAnalyzer,
         references::types::TypeScriptReferenceInfo,
@@ -416,8 +412,7 @@ impl<'a> FileProcessor<'a> {
                         e
                     )),
                 }
-            }
-            // Note: Use _ => { Ok(Definitions::Unknown(vec![])) } if you want to comment out certain match arms
+            } // Note: Use _ => { Ok(Definitions::Unknown(vec![])) } if you want to comment out certain match arms
         };
         debug!("Finished analyzing file {}.", self.path);
         result

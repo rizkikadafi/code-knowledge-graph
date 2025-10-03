@@ -14,9 +14,8 @@ use crate::{
             expression_resolver::KotlinExpressionResolver, utils::full_import_path,
         },
         types::{
-            DefinitionNode, DefinitionType, RelationshipKind,
-            FqnType, ConsolidatedRelationship,
-            ImportIdentifier, ImportType, ImportedSymbolLocation, ImportedSymbolNode,
+            ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
+            ImportType, ImportedSymbolLocation, ImportedSymbolNode, RelationshipKind,
             SourceLocation,
         },
     },
@@ -77,12 +76,14 @@ impl KotlinAnalyzer {
 
                     // Only add file definition relationship for top-level definitions
                     if self.is_top_level_definition(&fqn) {
-                        let mut relationship = ConsolidatedRelationship::file_to_definition(relative_file_path.to_string(), relative_file_path.to_string());
+                        let mut relationship = ConsolidatedRelationship::file_to_definition(
+                            relative_file_path.to_string(),
+                            relative_file_path.to_string(),
+                        );
                         relationship.relationship_type = RelationshipType::FileDefines.as_string();
                         relationship.source_range = Range::empty();
                         relationship.target_range = location.to_range();
                         relationships.push(relationship);
-
                     }
 
                     definition_map.insert(
@@ -123,7 +124,10 @@ impl KotlinAnalyzer {
                     vec![imported_symbol_node.clone()],
                 );
 
-                let mut relationship = ConsolidatedRelationship::file_to_imported_symbol(relative_file_path.to_string(), location.file_path.clone());
+                let mut relationship = ConsolidatedRelationship::file_to_imported_symbol(
+                    relative_file_path.to_string(),
+                    location.file_path.clone(),
+                );
                 relationship.relationship_type = RelationshipType::FileImports.as_string();
                 relationship.source_range = Range::empty();
                 relationship.target_range = location.range();
@@ -162,7 +166,10 @@ impl KotlinAnalyzer {
                     &child_def.definition_type,
                 )
             {
-                let mut relationship = ConsolidatedRelationship::definition_to_definition(parent_def.location.file_path.clone(), child_def.location.file_path.clone());
+                let mut relationship = ConsolidatedRelationship::definition_to_definition(
+                    parent_def.location.file_path.clone(),
+                    child_def.location.file_path.clone(),
+                );
                 relationship.relationship_type = relationship_type.as_string();
                 relationship.source_range = parent_def.location.to_range();
                 relationship.target_range = child_def.location.to_range();

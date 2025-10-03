@@ -12,9 +12,8 @@ use crate::{
     analysis::{
         languages::java::{expression_resolver::ExpressionResolver, utils::full_import_path},
         types::{
-            DefinitionNode, DefinitionType, ConsolidatedRelationship, FqnType,
-            ImportIdentifier, ImportType, ImportedSymbolLocation, ImportedSymbolNode,
-            SourceLocation,
+            ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
+            ImportType, ImportedSymbolLocation, ImportedSymbolNode, SourceLocation,
         },
     },
     parsing::processor::{FileProcessingResult, References},
@@ -75,7 +74,10 @@ impl JavaAnalyzer {
 
                     // Only add file definition relationship for top-level definitions
                     if self.is_top_level_definition(&fqn) {
-                        let mut relationship = ConsolidatedRelationship::file_to_definition(relative_file_path.to_string(), relative_file_path.to_string());
+                        let mut relationship = ConsolidatedRelationship::file_to_definition(
+                            relative_file_path.to_string(),
+                            relative_file_path.to_string(),
+                        );
                         relationship.relationship_type = RelationshipType::FileDefines.as_string();
                         relationship.source_range = Range::empty();
                         relationship.target_range = location.to_range();
@@ -120,7 +122,10 @@ impl JavaAnalyzer {
                     vec![imported_symbol_node.clone()],
                 );
 
-                let mut relationship = ConsolidatedRelationship::file_to_imported_symbol(relative_file_path.to_string(), location.file_path.clone());
+                let mut relationship = ConsolidatedRelationship::file_to_imported_symbol(
+                    relative_file_path.to_string(),
+                    location.file_path.clone(),
+                );
                 relationship.relationship_type = RelationshipType::FileImports.as_string();
                 relationship.source_range = Range::empty();
                 relationship.target_range = location.range();
@@ -139,11 +144,8 @@ impl JavaAnalyzer {
         file_path: &str,
         relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
-        self.expression_resolver.resolve_references(
-            file_path,
-            references,
-            relationships,
-        );
+        self.expression_resolver
+            .resolve_references(file_path, references, relationships);
     }
 
     /// Create definition-to-definition relationships using definitions map
@@ -152,7 +154,7 @@ impl JavaAnalyzer {
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
         relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
-        for ((child_fqn_string, child_file_path), (child_def, child_fqn)) in definition_map {
+        for ((_child_fqn_string, child_file_path), (child_def, child_fqn)) in definition_map {
             if let Some(parent_fqn_string) = self.get_parent_fqn_string(child_fqn)
                 && let Some((parent_def, _)) =
                     definition_map.get(&(parent_fqn_string.clone(), child_file_path.to_string()))
@@ -163,7 +165,10 @@ impl JavaAnalyzer {
             {
                 // FIXME: https://gitlab.com/gitlab-org/rust/knowledge-graph/-/issues/177
                 // Definition Heirarchy relationships should have their own struct
-                let mut relationship = ConsolidatedRelationship::definition_to_definition(parent_def.location.file_path.clone(), child_def.location.file_path.clone());
+                let mut relationship = ConsolidatedRelationship::definition_to_definition(
+                    parent_def.location.file_path.clone(),
+                    child_def.location.file_path.clone(),
+                );
                 relationship.relationship_type = relationship_type.as_string();
                 relationship.source_range = parent_def.location.to_range();
                 relationship.target_range = child_def.location.to_range();

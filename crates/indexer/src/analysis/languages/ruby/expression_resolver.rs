@@ -33,9 +33,7 @@ use super::{
     scope_resolver::ScopeResolver,
     type_map::{InferredType, ScopeId, VariableId},
 };
-use crate::analysis::types::{
-    DefinitionNode, DefinitionType, ConsolidatedRelationship,
-};
+use crate::analysis::types::{ConsolidatedRelationship, DefinitionNode, DefinitionType};
 use crate::parsing::processor::{References, RubyReference};
 use database::graph::RelationshipType;
 use parser_core::ruby::types::RubyDefinitionType;
@@ -188,12 +186,7 @@ impl ExpressionResolver {
             // Process each scope's references sequentially to maintain type map consistency
             for (scope_str, scope_refs) in refs_by_scope {
                 let scope_id = ScopeId::new(scope_str);
-                self.process_scope_references(
-                    scope_refs,
-                    &scope_id,
-                    file_path,
-                    relationships,
-                );
+                self.process_scope_references(scope_refs, &scope_id, file_path, relationships);
             }
 
             self.stats.total_references_processed += references_vec.len();
@@ -379,9 +372,15 @@ impl ExpressionResolver {
 
                             // Only create relationship if we haven't already created it
                             if !created_relationships.contains(&relationship_key) {
-                                let mut call_relationship = ConsolidatedRelationship::definition_to_definition(calling_definition.location.file_path.clone(), definition.location.file_path.clone());
-                                call_relationship.relationship_type = RelationshipType::Calls.as_string();
-                                call_relationship.source_range = calling_definition.location.to_range();
+                                let mut call_relationship =
+                                    ConsolidatedRelationship::definition_to_definition(
+                                        calling_definition.location.file_path.clone(),
+                                        definition.location.file_path.clone(),
+                                    );
+                                call_relationship.relationship_type =
+                                    RelationshipType::Calls.as_string();
+                                call_relationship.source_range =
+                                    calling_definition.location.to_range();
                                 call_relationship.target_range = definition.location.to_range();
                                 resolved_relationships.push(call_relationship);
                                 created_relationships.insert(relationship_key);
