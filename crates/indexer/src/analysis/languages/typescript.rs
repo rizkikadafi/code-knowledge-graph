@@ -62,7 +62,7 @@ impl TypeScriptAnalyzer {
                     // If top-level definition, add file-to-definition relationship
                     if definition.fqn.len() == 1 {
                         let mut relationship = ConsolidatedRelationship::default();
-                        relationship.source_path = None;
+                        relationship.source_path = Some(relative_file_path.to_string());
                         relationship.target_path = Some(relative_file_path.to_string());
                         relationship.kind = RelationshipKind::FileToDefinition;
                         relationship.relationship_type = RelationshipType::FileDefines.as_string();
@@ -167,8 +167,8 @@ impl TypeScriptAnalyzer {
                     relationship.target_path = Some(relative_file_path.to_string());
                     relationship.kind = RelationshipKind::DefinitionToDefinition;
                     relationship.relationship_type = RelationshipType::Calls.as_string();
-                    relationship.source_range = reference.range.clone();
-                    relationship.target_range = to_location.to_range();
+                    relationship.source_range = to_location.to_range(); // Use the scope/containing definition range, not the reference range
+                    relationship.target_range = target_defn.range.clone();
                     relationships.push(relationship);
                 }
             }
