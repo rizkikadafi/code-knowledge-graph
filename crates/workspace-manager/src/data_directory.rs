@@ -44,6 +44,14 @@ impl DataDirectory {
         Self::new(root_path)
     }
 
+    pub fn new_as_path_or_default(root_path: Option<PathBuf>) -> Result<Self> {
+        if let Some(root_path) = root_path {
+            Self::new(root_path)
+        } else {
+            Self::new_system_default()
+        }
+    }
+
     pub fn new(root_path: PathBuf) -> Result<Self> {
         let workspace_folders_dir = root_path.join(GKG_WORKSPACE_FOLDERS_NAME);
         let manifest_path = root_path.join(GKG_MANIFEST_FILE_NAME);
