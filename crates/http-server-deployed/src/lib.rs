@@ -1,6 +1,16 @@
-pub mod authentication;
-pub mod endpoints;
-pub mod metrics;
+pub mod index;
+pub mod querying;
+pub mod types;
+pub mod siphon_listener;
+pub mod siphon_proto;
 
-#[cfg(any(test, feature = "test-helpers"))]
-pub mod test_helpers;
+use std::sync::Arc;
+use database::kuzu::database::KuzuDatabase;
+
+pub const DATABASE_PATH: &str = "database.kz";
+
+#[derive(Clone)]
+pub struct AppState {
+    pub data_root: index::DataRoot,
+    pub database: Arc<KuzuDatabase>,
+}
