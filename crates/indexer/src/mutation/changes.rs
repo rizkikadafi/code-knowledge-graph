@@ -79,7 +79,7 @@ impl<'a> KuzuChanges<'a> {
         }
 
         let result = writer_service
-            .write_graph_data(&self.graph_data, &mut node_id_generator)
+            .write_graph_data(&mut self.graph_data, &mut node_id_generator)
             .map_err(|e| format!("Writing failed: {e}"))
             .expect("Failed to write graph data");
 
