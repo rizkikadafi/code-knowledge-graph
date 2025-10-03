@@ -19,9 +19,9 @@ use parser_core::utils::{Position, Range};
 
 // Re-export the sub-module functionality
 pub use files::FileSystemAnalyzer;
-// pub use languages::csharp::CSharpAnalyzer;
-// pub use languages::java::JavaAnalyzer;
-// pub use languages::kotlin::KotlinAnalyzer;
+pub use languages::csharp::CSharpAnalyzer;
+pub use languages::java::JavaAnalyzer;
+pub use languages::kotlin::KotlinAnalyzer;
 // pub use languages::ruby::RubyAnalyzer;
 // pub use languages::rust::RustAnalyzer;
 pub use languages::python::PythonAnalyzer;
@@ -34,9 +34,9 @@ pub struct AnalysisService {
     filesystem_analyzer: FileSystemAnalyzer,
     // ruby_analyzer: RubyAnalyzer,
     python_analyzer: PythonAnalyzer,
-    // kotlin_analyzer: KotlinAnalyzer,
-    // java_analyzer: JavaAnalyzer,
-    // csharp_analyzer: CSharpAnalyzer,
+    kotlin_analyzer: KotlinAnalyzer,
+    java_analyzer: JavaAnalyzer,
+    csharp_analyzer: CSharpAnalyzer,
     typescript_analyzer: TypeScriptAnalyzer,
     // rust_analyzer: RustAnalyzer,
 }
@@ -48,9 +48,9 @@ impl AnalysisService {
             FileSystemAnalyzer::new(repository_name.clone(), repository_path.clone());
         // let ruby_analyzer = RubyAnalyzer::new();
         let python_analyzer = PythonAnalyzer::new();
-        // let kotlin_analyzer = KotlinAnalyzer::new();
-        // let java_analyzer = JavaAnalyzer::new();
-        // let csharp_analyzer = CSharpAnalyzer::new();
+        let kotlin_analyzer = KotlinAnalyzer::new();
+        let java_analyzer = JavaAnalyzer::new();
+        let csharp_analyzer = CSharpAnalyzer::new();
         let typescript_analyzer = TypeScriptAnalyzer::new();
         // let rust_analyzer = RustAnalyzer::new();
 
@@ -60,9 +60,9 @@ impl AnalysisService {
             filesystem_analyzer,
             // ruby_analyzer,
             python_analyzer,
-            // kotlin_analyzer,
-            // java_analyzer,
-            // csharp_analyzer,
+            kotlin_analyzer,
+            java_analyzer,
+            csharp_analyzer,
             typescript_analyzer,
             // rust_analyzer,
         }

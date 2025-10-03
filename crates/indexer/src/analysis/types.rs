@@ -116,6 +116,14 @@ impl ConsolidatedRelationship {
         rel
     }
 
+    pub fn definition_to_definition(from_path: String, to_path: String) -> Self {
+        let mut rel = Self::default();
+        rel.source_path = Some(from_path);
+        rel.target_path = Some(to_path);
+        rel.kind = RelationshipKind::DefinitionToDefinition;
+        rel
+    }
+
     pub fn file_to_definition(from_path: String, to_path: String) -> Self {
         let mut rel = Self::default();
         rel.source_path = Some(from_path);
