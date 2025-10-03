@@ -14,8 +14,8 @@ use crate::{
             expression_resolver::KotlinExpressionResolver, utils::full_import_path,
         },
         types::{
-            DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship,
-            DefinitionType, FileDefinitionRelationship, FileImportedSymbolRelationship, FqnType,
+            DefinitionNode, DefinitionType, RelationshipKind,
+            FqnType, ConsolidatedRelationship,
             ImportIdentifier, ImportType, ImportedSymbolLocation, ImportedSymbolNode,
             SourceLocation,
         },
@@ -23,6 +23,7 @@ use crate::{
     parsing::processor::{FileProcessingResult, References},
 };
 use database::graph::RelationshipType;
+use parser_core::utils::Range;
 
 #[derive(Default)]
 pub struct KotlinAnalyzer {
@@ -41,7 +42,7 @@ impl KotlinAnalyzer {
         file_result: &FileProcessingResult,
         relative_file_path: &str,
         definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
-        file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
+        relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         if let Some(defs) = file_result.definitions.iter_kotlin() {
             for definition in defs {
@@ -76,13 +77,12 @@ impl KotlinAnalyzer {
 
                     // Only add file definition relationship for top-level definitions
                     if self.is_top_level_definition(&fqn) {
-                        file_definition_relationships.push(FileDefinitionRelationship {
-                            file_path: relative_file_path.to_string(),
-                            definition_fqn: fqn_string.clone(),
-                            relationship_type: RelationshipType::FileDefines,
-                            definition_location: location.clone(),
-                            source_location: None,
-                        });
+                        let mut relationship = ConsolidatedRelationship::file_to_definition(relative_file_path.to_string(), relative_file_path.to_string());
+                        relationship.relationship_type = RelationshipType::FileDefines.as_string();
+                        relationship.source_range = Range::empty();
+                        relationship.target_range = location.to_range();
+                        relationships.push(relationship);
+
                     }
 
                     definition_map.insert(
@@ -100,7 +100,7 @@ impl KotlinAnalyzer {
         file_result: &FileProcessingResult,
         relative_file_path: &str,
         imported_symbol_map: &mut HashMap<(String, String), Vec<ImportedSymbolNode>>,
-        file_import_relationships: &mut Vec<FileImportedSymbolRelationship>,
+        relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         if let Some(imported_symbols) = &file_result.imported_symbols
             && let Some(imports) = imported_symbols.iter_kotlin()
@@ -123,12 +123,11 @@ impl KotlinAnalyzer {
                     vec![imported_symbol_node.clone()],
                 );
 
-                file_import_relationships.push(FileImportedSymbolRelationship {
-                    file_path: relative_file_path.to_string(),
-                    import_location: location.clone(),
-                    relationship_type: RelationshipType::FileImports,
-                    source_location: None,
-                });
+                let mut relationship = ConsolidatedRelationship::file_to_imported_symbol(relative_file_path.to_string(), location.file_path.clone());
+                relationship.relationship_type = RelationshipType::FileImports.as_string();
+                relationship.source_range = Range::empty();
+                relationship.target_range = location.range();
+                relationships.push(relationship);
 
                 self.expression_resolver
                     .add_import(relative_file_path.to_string(), &imported_symbol_node);
@@ -140,23 +139,21 @@ impl KotlinAnalyzer {
         &self,
         file_references: &References,
         relative_file_path: &str,
-        definition_relationships: &mut Vec<DefinitionRelationship>,
-        definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
+        relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         self.expression_resolver.resolve_expressions(
             relative_file_path,
             file_references,
-            definition_relationships,
-            definition_imported_symbol_relationships,
+            relationships,
         );
     }
 
     pub fn add_definition_relationships(
         &self,
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
-        definition_relationships: &mut Vec<DefinitionRelationship>,
+        relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
-        for ((child_fqn_string, child_file_path), (child_def, child_fqn)) in definition_map {
+        for ((_, child_file_path), (child_def, child_fqn)) in definition_map {
             if let Some(parent_fqn) = self.get_parent_fqn_string(child_fqn)
                 && let Some((parent_def, _)) =
                     definition_map.get(&(parent_fqn.clone(), child_file_path.to_string()))
@@ -165,16 +162,11 @@ impl KotlinAnalyzer {
                     &child_def.definition_type,
                 )
             {
-                definition_relationships.push(DefinitionRelationship {
-                    from_file_path: parent_def.location.file_path.clone(),
-                    to_file_path: child_def.location.file_path.clone(),
-                    from_definition_fqn: parent_fqn,
-                    to_definition_fqn: child_fqn_string.clone(),
-                    from_location: parent_def.location.clone(),
-                    to_location: child_def.location.clone(),
-                    relationship_type,
-                    source_location: None,
-                });
+                let mut relationship = ConsolidatedRelationship::definition_to_definition(parent_def.location.file_path.clone(), child_def.location.file_path.clone());
+                relationship.relationship_type = relationship_type.as_string();
+                relationship.source_range = parent_def.location.to_range();
+                relationship.target_range = child_def.location.to_range();
+                relationships.push(relationship);
             }
         }
     }
