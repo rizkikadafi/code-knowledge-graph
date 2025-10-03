@@ -5,7 +5,7 @@
 //! Knowledge Graph with accurate cross-references.
 
 use crate::analysis::types::{
-    DefinitionNode, DefinitionRelationship, DefinitionType, FileDefinitionRelationship, FqnType,
+    DefinitionNode, DefinitionType, ConsolidatedRelationship, FqnType,
     SourceLocation,
 };
 use crate::parsing::processor::{FileProcessingResult, References};
@@ -19,7 +19,7 @@ use parser_core::{
         types::{RubyDefinitionType, RubyFqn},
     },
 };
-
+use parser_core::utils::Range;
 use std::collections::HashMap;
 
 // Import the new Ruby-specific analyzers
@@ -63,7 +63,7 @@ impl RubyAnalyzer {
         file_result: &FileProcessingResult,
         relative_file_path: &str,
         definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
-        file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
+        relationships: &mut Vec<ConsolidatedRelationship>,
     ) -> Result<(), String> {
         if let Some(defs) = file_result.definitions.iter_ruby() {
             for definition in defs {
@@ -89,14 +89,11 @@ impl RubyAnalyzer {
                         (definition_node.clone(), fqn_type.clone()),
                     );
 
-                    // Always create file-definition relationship for this specific location
-                    file_definition_relationships.push(FileDefinitionRelationship {
-                        file_path: relative_file_path.to_string(),
-                        definition_fqn: fqn_string.clone(),
-                        relationship_type: RelationshipType::FileDefines,
-                        definition_location: location.clone(),
-                        source_location: None,
-                    });
+                    let mut relationship = ConsolidatedRelationship::file_to_definition(relative_file_path.to_string(), relative_file_path.to_string());
+                    relationship.relationship_type = RelationshipType::FileDefines.as_string();
+                    relationship.source_range = Range::empty();
+                    relationship.target_range = location.to_range();
+                    relationships.push(relationship);
 
                     // Add definition to expression resolver if available
                     if let Some(ref mut resolver) = self.expression_resolver {
@@ -134,7 +131,7 @@ impl RubyAnalyzer {
     pub fn add_definition_relationships(
         &self,
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
-        definition_relationships: &mut Vec<DefinitionRelationship>,
+        relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         for ((child_fqn_string, child_file_path), (child_def, child_fqn)) in definition_map {
             // Find parent definition by using FQN parts directly
@@ -147,16 +144,11 @@ impl RubyAnalyzer {
                     &parent_def.definition_type,
                     &child_def.definition_type,
                 ) {
-                    definition_relationships.push(DefinitionRelationship {
-                        from_file_path: parent_def.location.file_path.clone(),
-                        to_file_path: child_def.location.file_path.clone(),
-                        from_definition_fqn: parent_fqn_string,
-                        to_definition_fqn: child_fqn_string.clone(),
-                        from_location: parent_def.location.clone(),
-                        to_location: child_def.location.clone(),
-                        relationship_type,
-                        source_location: None,
-                    });
+                    let mut relationship = ConsolidatedRelationship::definition_to_definition(parent_def.location.file_path.clone(), child_def.location.file_path.clone());
+                    relationship.relationship_type = relationship_type.as_string();
+                    relationship.source_range = parent_def.location.to_range();
+                    relationship.target_range = child_def.location.to_range();
+                    relationships.push(relationship);
                 }
             }
         }
@@ -167,14 +159,14 @@ impl RubyAnalyzer {
         &mut self,
         references: &References,
         file_path: &str,
-        definition_relationships: &mut Vec<DefinitionRelationship>,
+        relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         if let Some(ref mut resolver) = self.expression_resolver {
-            let initial_count = definition_relationships.len();
+            let initial_count = relationships.len();
 
-            resolver.process_references(references, file_path, definition_relationships);
+            resolver.process_references(references, file_path, relationships);
 
-            let new_relationships = definition_relationships.len() - initial_count;
+            let new_relationships = relationships.len() - initial_count;
 
             self.stats.references_processed += new_relationships;
             self.stats.relationships_created += new_relationships;
