@@ -118,10 +118,7 @@ impl TypeScriptAnalyzer {
                     );
                 }
 
-                let mut relationship = ConsolidatedRelationship::default();
-                relationship.source_path = None;
-                relationship.target_path = Some(location.file_path.clone());
-                relationship.kind = RelationshipKind::FileToImportedSymbol;
+                let mut relationship = ConsolidatedRelationship::file_to_imported_symbol(relative_file_path.to_string(), location.file_path.clone());
                 relationship.relationship_type = RelationshipType::FileImports.as_string();
                 relationship.source_range = Range::empty();
                 relationship.target_range = location.range();
@@ -152,10 +149,7 @@ impl TypeScriptAnalyzer {
                     let Some(to_location) = self
                         .create_definition_location_from_reference(reference, relative_file_path)
                     else {
-                        let mut relationship = ConsolidatedRelationship::default();
-                        relationship.source_path = None;
-                        relationship.target_path = Some(relative_file_path.to_string());
-                        relationship.kind = RelationshipKind::FileToDefinition;
+                        let mut relationship = ConsolidatedRelationship::file_to_definition(relative_file_path.to_string(), relative_file_path.to_string());
                         relationship.relationship_type = RelationshipType::Calls.as_string();
                         relationship.source_range = Range::empty();
                         relationship.target_range = target_defn.range.clone();
@@ -193,7 +187,7 @@ impl TypeScriptAnalyzer {
                     relationship.target_path = Some(imported_symbol.location.file_path.clone());
                     relationship.kind = RelationshipKind::DefinitionToImportedSymbol;
                     relationship.relationship_type = RelationshipType::DefinesImportedSymbol.as_string();
-                    relationship.source_range = Range::empty();
+                    relationship.source_range = child_def.location.to_range();
                     relationship.target_range = imported_symbol.location.range();
                     relationships.push(relationship);
                 }

@@ -124,9 +124,9 @@ impl ConsolidatedRelationship {
         rel
     }
 
-    pub fn file_to_imported_symbol(to_path: String) -> Self {
+    pub fn file_to_imported_symbol(from_path: String, to_path: String) -> Self {
         let mut rel = Self::default();
-        rel.source_path = None;
+        rel.source_path = Some(from_path);
         rel.target_path = Some(to_path);
         rel.kind = RelationshipKind::FileToImportedSymbol;
         rel

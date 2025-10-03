@@ -118,7 +118,7 @@ impl PythonAnalyzer {
                     );
                 }
 
-                let mut relationship: ConsolidatedRelationship = ConsolidatedRelationship::file_to_imported_symbol(relative_file_path.to_string());
+                let mut relationship: ConsolidatedRelationship = ConsolidatedRelationship::file_to_imported_symbol(relative_file_path.to_string(), location.file_path.clone());
                 relationship.source_range = Range::empty();
                 relationship.target_range = location.range();
                 relationship.relationship_type = RelationshipType::FileImports.as_string();
@@ -734,7 +734,7 @@ impl PythonAnalyzer {
                     relationship.target_path = Some(imported_symbol.location.file_path.clone());
                     relationship.kind = RelationshipKind::DefinitionToImportedSymbol;
                     relationship.relationship_type = RelationshipType::DefinesImportedSymbol.as_string();
-                    relationship.source_range = Range::empty();
+                    relationship.source_range = child_def.location.to_range();
                     relationship.target_range = imported_symbol.location.range();
                     relationships.push(relationship);
                 }
