@@ -1,7 +1,8 @@
 use crate::analysis::types::{
-    DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship, DefinitionType,
-    FileDefinitionRelationship, FileImportedSymbolRelationship, FqnType, ImportIdentifier,
+    ConsolidatedRelationship, DefinitionNode, DefinitionType,
+    FqnType, ImportIdentifier,
     ImportType, ImportedSymbolLocation, ImportedSymbolNode, SourceLocation,
+    RelationshipKind,
 };
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
@@ -15,6 +16,7 @@ use parser_core::typescript::{
         TypeScriptImportedSymbolInfo,
     },
 };
+use parser_core::utils::Range;
 use std::collections::HashMap;
 
 // Handles Python-specific analysis operations
@@ -38,7 +40,7 @@ impl TypeScriptAnalyzer {
         file_result: &FileProcessingResult,
         relative_file_path: &str,
         definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
-        file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
+        relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         if let Some(defs) = file_result.definitions.iter_typescript() {
             for definition in defs {
@@ -59,13 +61,14 @@ impl TypeScriptAnalyzer {
 
                     // If top-level definition, add file-to-definition relationship
                     if definition.fqn.len() == 1 {
-                        file_definition_relationships.push(FileDefinitionRelationship {
-                            file_path: relative_file_path.to_string(),
-                            definition_fqn: fqn_string.clone(),
-                            relationship_type: RelationshipType::FileDefines,
-                            definition_location: location.clone(),
-                            source_location: None,
-                        });
+                        let mut relationship = ConsolidatedRelationship::default();
+                        relationship.source_path = Some(relative_file_path.to_string());
+                        relationship.target_path = Some(relative_file_path.to_string());
+                        relationship.kind = RelationshipKind::FileToDefinition;
+                        relationship.relationship_type = RelationshipType::FileDefines.as_string();
+                        relationship.source_range = Range::empty();
+                        relationship.target_range = location.to_range();
+                        relationships.push(relationship);
                     }
 
                     definition_map.insert(
@@ -83,7 +86,7 @@ impl TypeScriptAnalyzer {
         file_result: &FileProcessingResult,
         relative_file_path: &str,
         imported_symbol_map: &mut HashMap<(String, String), Vec<ImportedSymbolNode>>,
-        file_import_relationships: &mut Vec<FileImportedSymbolRelationship>,
+        relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         if let Some(imported_symbols) = &file_result.imported_symbols
             && let Some(imports) = imported_symbols.iter_typescript()
@@ -115,12 +118,14 @@ impl TypeScriptAnalyzer {
                     );
                 }
 
-                file_import_relationships.push(FileImportedSymbolRelationship {
-                    file_path: relative_file_path.to_string(),
-                    import_location: location.clone(),
-                    relationship_type: RelationshipType::FileImports,
-                    source_location: None,
-                });
+                let mut relationship = ConsolidatedRelationship::default();
+                relationship.source_path = None;
+                relationship.target_path = Some(location.file_path.clone());
+                relationship.kind = RelationshipKind::FileToImportedSymbol;
+                relationship.relationship_type = RelationshipType::FileImports.as_string();
+                relationship.source_range = Range::empty();
+                relationship.target_range = location.range();
+                relationships.push(relationship);
             }
         }
     }
@@ -129,8 +134,7 @@ impl TypeScriptAnalyzer {
         &self,
         file_references: &Option<References>,
         relative_file_path: &str,
-        definition_relationships: &mut Vec<DefinitionRelationship>,
-        file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
+        relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         if let Some(analyzer_references) = file_references {
             let iter_refs = analyzer_references.iter_typescript();
@@ -145,57 +149,27 @@ impl TypeScriptAnalyzer {
                         _ => continue,
                     };
 
-                    let from_definition_fqn = reference
-                        .scope
-                        .as_ref()
-                        .map(typescript_fqn_to_string)
-                        .unwrap_or_default();
-
-                    let from_location = SourceLocation {
-                        file_path: relative_file_path.to_string(),
-                        start_byte: target_defn.range.byte_offset.0 as i64,
-                        end_byte: target_defn.range.byte_offset.1 as i64,
-                        start_line: target_defn.range.start.line as i32,
-                        end_line: target_defn.range.end.line as i32,
-                        start_col: target_defn.range.start.column as i32,
-                        end_col: target_defn.range.end.column as i32,
-                    };
-
-                    // Call-site location
-                    let call_location = SourceLocation {
-                        file_path: relative_file_path.to_string(),
-                        start_byte: reference.range.byte_offset.0 as i64,
-                        end_byte: reference.range.byte_offset.1 as i64,
-                        start_line: reference.range.start.line as i32,
-                        end_line: reference.range.end.line as i32,
-                        start_col: reference.range.start.column as i32,
-                        end_col: reference.range.end.column as i32,
-                    };
-
                     let Some(to_location) = self
                         .create_definition_location_from_reference(reference, relative_file_path)
                     else {
-                        file_definition_relationships.push(FileDefinitionRelationship {
-                            file_path: relative_file_path.to_string(),
-                            definition_fqn: from_definition_fqn.clone(),
-                            relationship_type: RelationshipType::Calls,
-                            definition_location: from_location.clone(),
-                            source_location: None,
-                        });
+                        let mut relationship = ConsolidatedRelationship::default();
+                        relationship.source_path = None;
+                        relationship.target_path = Some(relative_file_path.to_string());
+                        relationship.kind = RelationshipKind::FileToDefinition;
+                        relationship.relationship_type = RelationshipType::Calls.as_string();
+                        relationship.source_range = Range::empty();
+                        relationship.target_range = target_defn.range.clone();
+                        relationships.push(relationship);
                         continue;
                     };
-
-                    let rel = DefinitionRelationship {
-                        from_file_path: relative_file_path.to_string(),
-                        to_file_path: relative_file_path.to_string(),
-                        from_definition_fqn,
-                        to_definition_fqn: typescript_fqn_to_string(&target_defn.fqn),
-                        from_location: from_location.clone(),
-                        to_location: to_location.clone(),
-                        relationship_type: RelationshipType::Calls,
-                        source_location: Some(call_location),
-                    };
-                    definition_relationships.push(rel);
+                    let mut relationship = ConsolidatedRelationship::default();
+                    relationship.source_path = Some(relative_file_path.to_string());
+                    relationship.target_path = Some(relative_file_path.to_string());
+                    relationship.kind = RelationshipKind::DefinitionToDefinition;
+                    relationship.relationship_type = RelationshipType::Calls.as_string();
+                    relationship.source_range = to_location.to_range(); // Use the scope/containing definition range, not the reference range
+                    relationship.target_range = target_defn.range.clone();
+                    relationships.push(relationship);
                 }
             }
         }
@@ -206,8 +180,7 @@ impl TypeScriptAnalyzer {
         &self,
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
         imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
-        definition_relationships: &mut Vec<DefinitionRelationship>,
-        definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
+        relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         for ((child_fqn_string, child_file_path), (child_def, child_fqn)) in definition_map {
             // Handle definition-to-imported-symbol relationships
@@ -215,17 +188,14 @@ impl TypeScriptAnalyzer {
                 imported_symbol_map.get(&(child_fqn_string.clone(), child_file_path.to_string()))
             {
                 for imported_symbol in imported_symbol_nodes {
-                    definition_imported_symbol_relationships.push(
-                        DefinitionImportedSymbolRelationship {
-                            file_path: child_file_path.clone(),
-                            definition_fqn: child_fqn_string.clone(),
-                            imported_symbol_location: imported_symbol.location.clone(),
-                            relationship_type: RelationshipType::DefinesImportedSymbol,
-                            definition_location: child_def.location.clone(),
-                            // FIXME: add source location for Typescript
-                            source_location: None,
-                        },
-                    );
+                    let mut relationship = ConsolidatedRelationship::default();
+                    relationship.source_path = Some(child_file_path.to_string());
+                    relationship.target_path = Some(imported_symbol.location.file_path.clone());
+                    relationship.kind = RelationshipKind::DefinitionToImportedSymbol;
+                    relationship.relationship_type = RelationshipType::DefinesImportedSymbol.as_string();
+                    relationship.source_range = Range::empty();
+                    relationship.target_range = imported_symbol.location.range();
+                    relationships.push(relationship);
                 }
             }
 
@@ -238,16 +208,14 @@ impl TypeScriptAnalyzer {
                     &child_def.definition_type,
                 )
             {
-                definition_relationships.push(DefinitionRelationship {
-                    from_file_path: parent_def.location.file_path.clone(),
-                    to_file_path: child_def.location.file_path.clone(),
-                    from_definition_fqn: parent_fqn_string,
-                    to_definition_fqn: child_fqn_string.clone(),
-                    from_location: parent_def.location.clone(),
-                    to_location: child_def.location.clone(),
-                    relationship_type,
-                    source_location: None,
-                });
+                let mut relationship = ConsolidatedRelationship::default();
+                relationship.source_path = Some(parent_def.location.file_path.clone());
+                relationship.target_path = Some(child_def.location.file_path.clone());
+                relationship.kind = RelationshipKind::DefinitionToDefinition;
+                relationship.relationship_type = relationship_type.as_string();
+                relationship.source_range = parent_def.location.to_range();
+                relationship.target_range = child_def.location.to_range();
+                relationships.push(relationship);
             }
         }
     }
