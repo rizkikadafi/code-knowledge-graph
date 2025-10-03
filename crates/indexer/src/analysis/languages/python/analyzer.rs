@@ -894,7 +894,7 @@ impl PythonAnalyzer {
             };
             relationship.source_range = reference.range.clone();
             relationship.target_range = target_definition_node.location.to_range();
-            warn!("add_definition_reference_relationship::target range: {:?}", relationship.target_range);
+            // warn!("add_definition_reference_relationship::target range: {:?}", relationship.target_range);
             relationships.push(relationship);
         } else {
             let source_definition = source_definition.as_ref().unwrap();

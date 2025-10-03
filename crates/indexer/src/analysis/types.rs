@@ -33,6 +33,23 @@ pub enum RelationshipKind {
     Empty,
 }
 
+impl RelationshipKind {
+    pub fn as_str(&self) -> &str {
+        match self {
+            RelationshipKind::DirectoryToDirectory => "DIR_CONTAINS_DIR",
+            RelationshipKind::DirectoryToFile => "DIR_CONTAINS_FILE",
+            RelationshipKind::FileToDefinition => "FILE_DEFINES",
+            RelationshipKind::FileToImportedSymbol => "FILE_IMPORTS",
+            RelationshipKind::DefinitionToDefinition => "DEFINES_DEFINITION",
+            RelationshipKind::DefinitionToImportedSymbol => "DEFINES_IMPORTED_SYMBOL",
+            RelationshipKind::ImportedSymbolToImportedSymbol => "IMPORTED_SYMBOL_TO_IMPORTED_SYMBOL",
+            RelationshipKind::ImportedSymbolToDefinition => "IMPORTED_SYMBOL_TO_DEFINITION",
+            RelationshipKind::ImportedSymbolToFile => "IMPORTED_SYMBOL_TO_FILE",
+            RelationshipKind::Empty => "EMPTY",
+        }
+    }
+}
+
 /// Consolidated relationship data for efficient storage
 #[derive(Debug, Clone)]
 pub struct ConsolidatedRelationship {

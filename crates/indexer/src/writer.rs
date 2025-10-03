@@ -122,7 +122,7 @@ impl WriterService {
         graph_mapper.assign_node_ids();
         
         // Consolidate relationships with assigned IDs
-        graph_mapper.consolidate_relationships()?;
+        graph_mapper.assign_relationship_ids()?;
 
         // WRITE ALL NODES to PARQUET
         let batches = [
