@@ -89,15 +89,6 @@ impl RubyAnalyzer {
                         (definition_node.clone(), fqn_type.clone()),
                     );
 
-                    // // Always create file-definition relationship for this specific location
-                    // file_definition_relationships.push(FileDefinitionRelationship {
-                    //     file_path: relative_file_path.to_string(),
-                    //     definition_fqn: fqn_string.clone(),
-                    //     relationship_type: RelationshipType::FileDefines,
-                    //     definition_location: location.clone(),
-                    //     source_location: None,
-                    // });
-
                     let mut relationship = ConsolidatedRelationship::file_to_definition(relative_file_path.to_string(), relative_file_path.to_string());
                     relationship.relationship_type = RelationshipType::FileDefines.as_string();
                     relationship.source_range = Range::empty();
