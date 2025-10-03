@@ -200,125 +200,125 @@ impl<'a> GraphMapper<'a> {
         // let mut missing_source_fqns = HashSet::new();
         // let mut missing_target_fqns = HashSet::new();
 
-        // Process directory-to-directory relationships
-        for dir_rel in &mut self.graph_data.relationships {
-            if dir_rel.kind != RelationshipKind::DirectoryToDirectory {
-                continue;
-            }
-            let Some(from_path) = dir_rel.source_path.as_ref() else {
-                continue;
-            };
-            let Some(to_path) = dir_rel.target_path.as_ref() else {
-                continue;
-            };
-
-            let Some(source_id) = self.node_id_generator.get_directory_id(&from_path)
-            else {
-                dir_not_found += 1;
-                warn!(
-                    "(DIR_CONTAINS_DIR) Source directory ID not found: Directory({})",
-                    from_path
-                );
-                continue;
-            };
-
-            if dir_rel.relationship_type == RelationshipType::DirContainsDir.as_string() {
-                let Some(target_id) = self.node_id_generator.get_directory_id(&to_path)
-                else {
-                    dir_not_found += 1;
-                    warn!(
-                        "(DIR_CONTAINS_DIR) Target directory ID not found: Directory({})",
-                        to_path
-                    );
-                    continue;
-                };
-                dir_rel.target_id = Some(target_id);
-            }
-            dir_rel.source_id = Some(source_id);
-            warn!("dir_rel(source_id: {:?}, target_id: {:?})", dir_rel.source_id, dir_rel.target_id);
-        }
-
-        // Process directory-to-file relationships
-        for dir_rel in &mut self.graph_data.relationships {
-            if dir_rel.kind != RelationshipKind::DirectoryToFile {
-                continue;
-            }
-            let Some(from_path) = dir_rel.source_path.as_ref() else {
-                continue;
-            };
-            let Some(to_path) = dir_rel.target_path.as_ref() else {
-                continue;
-            };
-
-            let Some(source_id) = self.node_id_generator.get_directory_id(&from_path)
-            else {
-                dir_not_found += 1;
-                warn!(
-                    "(DIR_CONTAINS_DIR) Source directory ID not found: Directory({})",
-                    from_path
-                );
-                continue;
-            };
-
-            if dir_rel.relationship_type == RelationshipType::DirContainsFile.as_string() {
-                let Some(target_id) = self.node_id_generator.get_file_id(&to_path) else {
-                    file_not_found += 1;
-                    warn!(
-                        "(DIR_CONTAINS_FILE) Target file ID not found: File({})",
-                        to_path
-                    );
-                    continue;
-                };
-                dir_rel.target_id = Some(target_id);
-            }
-            dir_rel.source_id = Some(source_id);
-            warn!("dir_rel(source_id: {:?}, target_id: {:?})", dir_rel.source_id, dir_rel.target_id);
-        }
-
-        // // Process file-to-definition relationships
-        // for file_rel in &mut self.graph_data.relationships {
-        //     if file_rel.kind != RelationshipKind::FileToDefinition {
+        // // Process directory-to-directory relationships
+        // for dir_rel in &mut self.graph_data.relationships {
+        //     if dir_rel.kind != RelationshipKind::DirectoryToDirectory {
         //         continue;
         //     }
-        //     let Some(from_path) = file_rel.source_path.as_ref() else {
+        //     let Some(from_path) = dir_rel.source_path.as_ref() else {
         //         continue;
         //     };
-        //     let Some(to_path) = file_rel.target_path.as_ref() else {
+        //     let Some(to_path) = dir_rel.target_path.as_ref() else {
         //         continue;
         //     };
-        //     if file_rel.relationship_type == RelationshipType::Calls.as_str()
-        //         || file_rel.relationship_type == RelationshipType::AmbiguouslyCalls.as_str()
-        //     {
-        //         calls_count += 1;
-        //     }
 
-        //     let Some(source_id) = self.node_id_generator.get_file_id(&from_path) else {
-        //         file_not_found += 1;
+        //     let Some(source_id) = self.node_id_generator.get_directory_id(&from_path)
+        //     else {
+        //         dir_not_found += 1;
         //         warn!(
-        //             "(FILE_DEFINITION_RELATIONSHIPS) Source file ID not found: File({})",
+        //             "(DIR_CONTAINS_DIR) Source directory ID not found: Directory({})",
         //             from_path
         //         );
         //         continue;
         //     };
 
-        //     let Some(target_id) = self.node_id_generator.get_definition_id(
-        //         &to_path,
-        //         file_rel.target_range.byte_offset.0 as usize,
-        //         file_rel.target_range.byte_offset.1 as usize,
-        //     ) else {
-        //         def_not_found += 1;
+        //     if dir_rel.relationship_type == RelationshipType::DirContainsDir.as_string() {
+        //         let Some(target_id) = self.node_id_generator.get_directory_id(&to_path)
+        //         else {
+        //             dir_not_found += 1;
+        //             warn!(
+        //                 "(DIR_CONTAINS_DIR) Target directory ID not found: Directory({})",
+        //                 to_path
+        //             );
+        //             continue;
+        //         };
+        //         dir_rel.target_id = Some(target_id);
+        //     }
+        //     dir_rel.source_id = Some(source_id);
+        //     warn!("dir_to_dir_rel(source_id: {:?}, target_id: {:?})", dir_rel.source_id, dir_rel.target_id);
+        // }
+
+        // // Process directory-to-file relationships
+        // for dir_rel in &mut self.graph_data.relationships {
+        //     if dir_rel.kind != RelationshipKind::DirectoryToFile {
+        //         continue;
+        //     }
+        //     let Some(from_path) = dir_rel.source_path.as_ref() else {
+        //         continue;
+        //     };
+        //     let Some(to_path) = dir_rel.target_path.as_ref() else {
+        //         continue;
+        //     };
+
+        //     let Some(source_id) = self.node_id_generator.get_directory_id(&from_path)
+        //     else {
+        //         dir_not_found += 1;
         //         warn!(
-        //             "(FILE_DEFINITION_RELATIONSHIPS) Target definition ID not found: byte_offset({},{}) File({})",
-        //             file_rel.target_range.byte_offset.0 as usize,
-        //             file_rel.target_range.byte_offset.1 as usize,
-        //             to_path,
+        //             "(DIR_CONTAINS_DIR) Source directory ID not found: Directory({})",
+        //             from_path
         //         );
         //         continue;
         //     };
-            
-        //     file_rel.target_id = Some(target_id);
-        //     file_rel.source_id = Some(source_id);
+
+        //     if dir_rel.relationship_type == RelationshipType::DirContainsFile.as_string() {
+        //         let Some(target_id) = self.node_id_generator.get_file_id(&to_path) else {
+        //             file_not_found += 1;
+        //             warn!(
+        //                 "(DIR_CONTAINS_FILE) Target file ID not found: File({})",
+        //                 to_path
+        //             );
+        //             continue;
+        //         };
+        //         dir_rel.target_id = Some(target_id);
+        //     }
+        //     dir_rel.source_id = Some(source_id);
+        //     warn!("dir_to_file_rel(source_id: {:?}, target_id: {:?})", dir_rel.source_id, dir_rel.target_id);
         // }
+
+        // Process file-to-definition relationships
+        for file_rel in &mut self.graph_data.relationships {
+            if file_rel.kind != RelationshipKind::FileToDefinition {
+                continue;
+            }
+            let Some(from_path) = file_rel.source_path.as_ref() else {
+                continue;
+            };
+            let Some(to_path) = file_rel.target_path.as_ref() else {
+                continue;
+            };
+            if file_rel.relationship_type == RelationshipType::Calls.as_str()
+                || file_rel.relationship_type == RelationshipType::AmbiguouslyCalls.as_str()
+            {
+                calls_count += 1;
+            }
+
+            let Some(source_id) = self.node_id_generator.get_file_id(&from_path) else {
+                file_not_found += 1;
+                // warn!(
+                //     "(FILE_DEFINITION_RELATIONSHIPS) Source file ID not found: File({})",
+                //     from_path
+                // );
+                continue;
+            };
+
+            let Some(target_id) = self.node_id_generator.get_definition_id(
+                &to_path,
+                file_rel.target_range.byte_offset.0 as usize,
+                file_rel.target_range.byte_offset.1 as usize,
+            ) else {
+                def_not_found += 1;
+                warn!(
+                    "(FILE_DEFINITION_RELATIONSHIPS) Target definition ID not found: byte_offset({},{}) File({})",
+                    file_rel.target_range.byte_offset.0 as usize,
+                    file_rel.target_range.byte_offset.1 as usize,
+                    to_path,
+                );
+                continue;
+            };
+            
+            file_rel.target_id = Some(target_id);
+            file_rel.source_id = Some(source_id);
+        }
 
         // // Process file-to-imported-symbol relationships
         // for file_rel in &mut self.graph_data.relationships {
@@ -659,6 +659,8 @@ impl<'a> GraphMapper<'a> {
         //         debug!("  ... and {} more", missing_target_fqns.len() - 5);
         //     }
         // }
+
+        warn!("DEF NOT FOUND: {}", def_not_found);
 
         Ok(())
     }

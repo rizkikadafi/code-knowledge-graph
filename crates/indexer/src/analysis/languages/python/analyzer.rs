@@ -64,8 +64,9 @@ impl PythonAnalyzer {
                     );
 
                     if self.is_top_level_definition(&fqn) {
-                        let mut relationship = ConsolidatedRelationship::file_to_definition(relative_file_path.to_string(), fqn_string.clone());
-                        relationship.source_range = location.to_range();
+                        let mut relationship = ConsolidatedRelationship::file_to_definition(relative_file_path.to_string(), location.file_path.clone());
+                        relationship.source_range = Range::empty(); // File source has no specific range
+                        relationship.target_range = location.to_range();
                         relationship.relationship_type = RelationshipType::FileDefines.as_string();
                         relationships.push(relationship);
                     }
@@ -116,13 +117,6 @@ impl PythonAnalyzer {
                         vec![imported_symbol_node],
                     );
                 }
-
-                // file_import_relationships.push(FileImportedSymbolRelationship {
-                //     file_path: relative_file_path.to_string(),
-                //     import_location: location.clone(),
-                //     relationship_type: RelationshipType::FileImports,
-                //     source_location: None,
-                // });
 
                 let mut relationship: ConsolidatedRelationship = ConsolidatedRelationship::file_to_imported_symbol(relative_file_path.to_string());
                 relationship.source_range = Range::empty();
@@ -900,6 +894,7 @@ impl PythonAnalyzer {
             };
             relationship.source_range = reference.range.clone();
             relationship.target_range = target_definition_node.location.to_range();
+            warn!("add_definition_reference_relationship::target range: {:?}", relationship.target_range);
             relationships.push(relationship);
         } else {
             let source_definition = source_definition.as_ref().unwrap();
