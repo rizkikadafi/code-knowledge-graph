@@ -15,7 +15,7 @@ members = [
 resolver = "2"
 
 [workspace.package]
-version = "0.17.0"
+version = "0.18.0"
 license = "MIT"
 authors = ["GitLab Inc."]
 description = "A framework to create a structured, queryable graph database from code repositories to power AI features and enhance developer productivity."
@@ -24,7 +24,7 @@ repository = "https://gitlab.com/gitlab-org/rust/knowledge-graph"
 [workspace.dependencies]
 # use `cargo run -p xtask -- set-mode dev` to use local versions of the dependencies
 # defaults to ../crates/parser-core and ../crates/gitalisk-core
-parser-core = { git = "https://gitlab.com/gitlab-org/rust/gitlab-code-parser.git", tag = "v0.19.2" }
+parser-core = { git = "https://gitlab.com/gitlab-org/rust/gitlab-code-parser.git", tag = "v0.19.3" }
 gitalisk-core = { git = "https://gitlab.com/gitlab-org/rust/gitalisk.git", tag = "v0.6.0" }
 
 anyhow = "1.0.99"
