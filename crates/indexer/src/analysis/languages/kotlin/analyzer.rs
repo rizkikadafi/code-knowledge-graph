@@ -15,8 +15,7 @@ use crate::{
         },
         types::{
             ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
-            ImportType, ImportedSymbolLocation, ImportedSymbolNode, RelationshipKind,
-            SourceLocation,
+            ImportType, ImportedSymbolLocation, ImportedSymbolNode, SourceLocation,
         },
     },
     parsing::processor::{FileProcessingResult, References},

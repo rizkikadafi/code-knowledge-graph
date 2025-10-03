@@ -156,7 +156,7 @@ impl TypeScriptAnalyzer {
                         );
                         relationship.relationship_type = RelationshipType::Calls.as_string();
                         relationship.source_range = Range::empty();
-                        relationship.target_range = target_defn.range.clone();
+                        relationship.target_range = target_defn.range;
                         relationships.push(relationship);
                         continue;
                     };
@@ -166,7 +166,7 @@ impl TypeScriptAnalyzer {
                     relationship.kind = RelationshipKind::DefinitionToDefinition;
                     relationship.relationship_type = RelationshipType::Calls.as_string();
                     relationship.source_range = to_location.to_range(); // Use the scope/containing definition range, not the reference range
-                    relationship.target_range = target_defn.range.clone();
+                    relationship.target_range = target_defn.range;
                     relationships.push(relationship);
                 }
             }

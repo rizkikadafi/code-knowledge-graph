@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::analysis::types::{DefinitionType, GraphData, RelationshipKind};
+use crate::analysis::types::{GraphData, RelationshipKind};
 use crate::indexer::{IndexingConfig, RepositoryIndexer};
 use crate::parsing::changes::FileChanges;
 use crate::project::file_info::FileInfo;
@@ -716,7 +716,7 @@ async fn test_full_indexing_pipeline() {
         .filter(|r| r.kind == RelationshipKind::FileToDefinition)
         .collect::<Vec<_>>();
     assert!(
-        file_def_rels.len() > 0,
+        !file_def_rels.is_empty(),
         "Should have file-definition relationships"
     );
 
@@ -726,7 +726,7 @@ async fn test_full_indexing_pipeline() {
         .iter()
         .filter(|r| r.kind == RelationshipKind::DefinitionToDefinition)
         .collect::<Vec<_>>();
-    assert!(def_rels.len() > 0, "Should have definition relationships");
+    assert!(!def_rels.is_empty(), "Should have definition relationships");
 
     // Verify writer result
     let writer_result = result.writer_result.expect("Should have writer result");

@@ -19,7 +19,7 @@ use parser_core::{
 };
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum RelationshipKind {
     DirectoryToDirectory,
     DirectoryToFile,
@@ -30,6 +30,7 @@ pub enum RelationshipKind {
     ImportedSymbolToImportedSymbol,
     ImportedSymbolToDefinition,
     ImportedSymbolToFile,
+    #[default]
     Empty,
 }
 
@@ -77,12 +78,6 @@ impl Default for ConsolidatedRelationship {
             source_range: Range::empty(),
             target_range: Range::empty(),
         }
-    }
-}
-
-impl Default for RelationshipKind {
-    fn default() -> Self {
-        RelationshipKind::Empty
     }
 }
 
@@ -161,7 +156,7 @@ impl ConsolidatedRelationship {
 }
 
 pub fn rels_by_kind(
-    relationships: &Vec<ConsolidatedRelationship>,
+    relationships: &[ConsolidatedRelationship],
     kind: RelationshipKind,
 ) -> Vec<ConsolidatedRelationship> {
     relationships

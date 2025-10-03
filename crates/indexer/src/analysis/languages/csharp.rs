@@ -12,7 +12,7 @@ use parser_core::{
 use crate::{
     analysis::types::{
         ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
-        ImportType, ImportedSymbolLocation, ImportedSymbolNode, RelationshipKind, SourceLocation,
+        ImportType, ImportedSymbolLocation, ImportedSymbolNode, SourceLocation,
     },
     parsing::processor::FileProcessingResult,
 };

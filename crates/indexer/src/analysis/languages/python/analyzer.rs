@@ -900,7 +900,7 @@ impl PythonAnalyzer {
             } else {
                 RelationshipType::Calls.as_string()
             };
-            relationship.source_range = reference.range.clone();
+            relationship.source_range = reference.range;
             relationship.target_range = target_definition_node.location.to_range();
             // warn!("add_definition_reference_relationship::target range: {:?}", relationship.target_range);
             relationships.push(relationship);
@@ -941,7 +941,7 @@ impl PythonAnalyzer {
             } else {
                 RelationshipType::Calls.as_string()
             };
-            relationship.source_range = reference.range.clone();
+            relationship.source_range = reference.range;
             relationship.target_range = target_imported_symbol_node.location.range();
             relationships.push(relationship);
         } else {

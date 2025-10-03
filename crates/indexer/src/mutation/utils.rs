@@ -1,5 +1,5 @@
-use std::collections::{HashMap, HashSet};
-use tracing::{debug, info, warn};
+use std::collections::HashMap;
+use tracing::warn;
 
 use crate::analysis::types::{GraphData, ImportedSymbolLocation, RelationshipKind};
 use parser_core::utils::Range;
@@ -211,7 +211,7 @@ impl<'a> GraphMapper<'a> {
         let mut file_not_found = 0;
         let mut def_not_found = 0;
         let mut import_not_found = 0;
-        let mut calls_count = 0;
+        let calls_count = 0;
         // let mut missing_source_fqns = HashSet::new();
         // let mut missing_target_fqns = HashSet::new();
 
@@ -227,8 +227,8 @@ impl<'a> GraphMapper<'a> {
 
             match rel.kind {
                 RelationshipKind::DirectoryToDirectory => {
-                    let source_id = self.node_id_generator.get_directory_id(&from_path);
-                    let target_id = self.node_id_generator.get_directory_id(&to_path);
+                    let source_id = self.node_id_generator.get_directory_id(from_path);
+                    let target_id = self.node_id_generator.get_directory_id(to_path);
                     if source_id.is_none() {
                         dir_not_found += 1;
                         warn!(
@@ -249,8 +249,8 @@ impl<'a> GraphMapper<'a> {
                     rel.target_id = target_id;
                 }
                 RelationshipKind::DirectoryToFile => {
-                    let source_id = self.node_id_generator.get_directory_id(&from_path);
-                    let target_id = self.node_id_generator.get_file_id(&to_path);
+                    let source_id = self.node_id_generator.get_directory_id(from_path);
+                    let target_id = self.node_id_generator.get_file_id(to_path);
                     if source_id.is_none() {
                         dir_not_found += 1;
                         warn!(
@@ -268,11 +268,11 @@ impl<'a> GraphMapper<'a> {
                     rel.target_id = target_id;
                 }
                 RelationshipKind::FileToDefinition => {
-                    let source_id = self.node_id_generator.get_file_id(&from_path);
+                    let source_id = self.node_id_generator.get_file_id(from_path);
                     let target_id = self.node_id_generator.get_definition_id(
-                        &to_path,
-                        rel.target_range.byte_offset.0 as usize,
-                        rel.target_range.byte_offset.1 as usize,
+                        to_path,
+                        rel.target_range.byte_offset.0,
+                        rel.target_range.byte_offset.1,
                     );
                     if source_id.is_none() {
                         file_not_found += 1;
@@ -287,8 +287,8 @@ impl<'a> GraphMapper<'a> {
                         warn!(
                             "({}) Target definition ID not found: byte_offset({},{}) File({})",
                             kind_str,
-                            rel.target_range.byte_offset.0 as usize,
-                            rel.target_range.byte_offset.1 as usize,
+                            { rel.target_range.byte_offset.0 },
+                            { rel.target_range.byte_offset.1 },
                             to_path
                         );
                         continue;
@@ -297,11 +297,11 @@ impl<'a> GraphMapper<'a> {
                     rel.target_id = target_id;
                 }
                 RelationshipKind::FileToImportedSymbol => {
-                    let source_id = self.node_id_generator.get_file_id(&from_path);
+                    let source_id = self.node_id_generator.get_file_id(from_path);
                     let target_id = self.node_id_generator.get_imported_symbol_id(
-                        &to_path,
-                        rel.target_range.byte_offset.0 as usize,
-                        rel.target_range.byte_offset.1 as usize,
+                        to_path,
+                        rel.target_range.byte_offset.0,
+                        rel.target_range.byte_offset.1,
                     );
                     if source_id.is_none() {
                         file_not_found += 1;
@@ -316,8 +316,8 @@ impl<'a> GraphMapper<'a> {
                         warn!(
                             "({}) Target imported symbol ID not found: byte_offset({},{}) File({})",
                             kind_str,
-                            rel.target_range.byte_offset.0 as usize,
-                            rel.target_range.byte_offset.1 as usize,
+                            { rel.target_range.byte_offset.0 },
+                            { rel.target_range.byte_offset.1 },
                             to_path
                         );
                         continue;
@@ -327,22 +327,22 @@ impl<'a> GraphMapper<'a> {
                 }
                 RelationshipKind::DefinitionToDefinition => {
                     let source_id = self.node_id_generator.get_definition_id(
-                        &from_path,
-                        rel.source_range.byte_offset.0 as usize,
-                        rel.source_range.byte_offset.1 as usize,
+                        from_path,
+                        rel.source_range.byte_offset.0,
+                        rel.source_range.byte_offset.1,
                     );
                     let target_id = self.node_id_generator.get_definition_id(
-                        &to_path,
-                        rel.target_range.byte_offset.0 as usize,
-                        rel.target_range.byte_offset.1 as usize,
+                        to_path,
+                        rel.target_range.byte_offset.0,
+                        rel.target_range.byte_offset.1,
                     );
                     if source_id.is_none() {
                         def_not_found += 1;
                         warn!(
                             "({}) Source definition ID not found: byte_offset({},{}) File({})",
                             kind_str,
-                            rel.source_range.byte_offset.0 as usize,
-                            rel.source_range.byte_offset.1 as usize,
+                            { rel.source_range.byte_offset.0 },
+                            { rel.source_range.byte_offset.1 },
                             from_path
                         );
                         continue;
@@ -352,8 +352,8 @@ impl<'a> GraphMapper<'a> {
                         warn!(
                             "({}) Target definition ID not found: byte_offset({},{}) File({})",
                             kind_str,
-                            rel.target_range.byte_offset.0 as usize,
-                            rel.target_range.byte_offset.1 as usize,
+                            { rel.target_range.byte_offset.0 },
+                            { rel.target_range.byte_offset.1 },
                             to_path
                         );
                         continue;
@@ -363,22 +363,22 @@ impl<'a> GraphMapper<'a> {
                 }
                 RelationshipKind::DefinitionToImportedSymbol => {
                     let source_id = self.node_id_generator.get_definition_id(
-                        &from_path,
-                        rel.source_range.byte_offset.0 as usize,
-                        rel.source_range.byte_offset.1 as usize,
+                        from_path,
+                        rel.source_range.byte_offset.0,
+                        rel.source_range.byte_offset.1,
                     );
                     let target_id = self.node_id_generator.get_imported_symbol_id(
-                        &to_path,
-                        rel.target_range.byte_offset.0 as usize,
-                        rel.target_range.byte_offset.1 as usize,
+                        to_path,
+                        rel.target_range.byte_offset.0,
+                        rel.target_range.byte_offset.1,
                     );
                     if source_id.is_none() {
                         def_not_found += 1;
                         warn!(
                             "({}) Source definition ID not found: byte_offset({},{}) File({})",
                             kind_str,
-                            rel.source_range.byte_offset.0 as usize,
-                            rel.source_range.byte_offset.1 as usize,
+                            { rel.source_range.byte_offset.0 },
+                            { rel.source_range.byte_offset.1 },
                             from_path
                         );
                         continue;
@@ -388,8 +388,8 @@ impl<'a> GraphMapper<'a> {
                         warn!(
                             "({}) Target imported symbol ID not found: byte_offset({},{}) File({})",
                             kind_str,
-                            rel.target_range.byte_offset.0 as usize,
-                            rel.target_range.byte_offset.1 as usize,
+                            { rel.target_range.byte_offset.0 },
+                            { rel.target_range.byte_offset.1 },
                             to_path
                         );
                         continue;
@@ -399,22 +399,22 @@ impl<'a> GraphMapper<'a> {
                 }
                 RelationshipKind::ImportedSymbolToDefinition => {
                     let source_id = self.node_id_generator.get_imported_symbol_id(
-                        &from_path,
-                        rel.source_range.byte_offset.0 as usize,
-                        rel.source_range.byte_offset.1 as usize,
+                        from_path,
+                        rel.source_range.byte_offset.0,
+                        rel.source_range.byte_offset.1,
                     );
                     let target_id = self.node_id_generator.get_definition_id(
-                        &to_path,
-                        rel.target_range.byte_offset.0 as usize,
-                        rel.target_range.byte_offset.1 as usize,
+                        to_path,
+                        rel.target_range.byte_offset.0,
+                        rel.target_range.byte_offset.1,
                     );
                     if source_id.is_none() {
                         import_not_found += 1;
                         warn!(
                             "({}) Source imported symbol ID not found: byte_offset({},{}) File({})",
                             kind_str,
-                            rel.source_range.byte_offset.0 as usize,
-                            rel.source_range.byte_offset.1 as usize,
+                            { rel.source_range.byte_offset.0 },
+                            { rel.source_range.byte_offset.1 },
                             from_path
                         );
                         continue;
@@ -424,8 +424,8 @@ impl<'a> GraphMapper<'a> {
                         warn!(
                             "({}) Target definition ID not found: byte_offset({},{}) File({})",
                             kind_str,
-                            rel.target_range.byte_offset.0 as usize,
-                            rel.target_range.byte_offset.1 as usize,
+                            { rel.target_range.byte_offset.0 },
+                            { rel.target_range.byte_offset.1 },
                             to_path
                         );
                         continue;
@@ -435,22 +435,22 @@ impl<'a> GraphMapper<'a> {
                 }
                 RelationshipKind::ImportedSymbolToImportedSymbol => {
                     let source_id = self.node_id_generator.get_imported_symbol_id(
-                        &from_path,
-                        rel.source_range.byte_offset.0 as usize,
-                        rel.source_range.byte_offset.1 as usize,
+                        from_path,
+                        rel.source_range.byte_offset.0,
+                        rel.source_range.byte_offset.1,
                     );
                     let target_id = self.node_id_generator.get_imported_symbol_id(
-                        &to_path,
-                        rel.target_range.byte_offset.0 as usize,
-                        rel.target_range.byte_offset.1 as usize,
+                        to_path,
+                        rel.target_range.byte_offset.0,
+                        rel.target_range.byte_offset.1,
                     );
                     if source_id.is_none() {
                         import_not_found += 1;
                         warn!(
                             "({}) Source imported symbol ID not found: byte_offset({},{}) File({})",
                             kind_str,
-                            rel.source_range.byte_offset.0 as usize,
-                            rel.source_range.byte_offset.1 as usize,
+                            { rel.source_range.byte_offset.0 },
+                            { rel.source_range.byte_offset.1 },
                             from_path
                         );
                         continue;
@@ -460,8 +460,8 @@ impl<'a> GraphMapper<'a> {
                         warn!(
                             "({}) Target imported symbol ID not found: byte_offset({},{}) File({})",
                             kind_str,
-                            rel.target_range.byte_offset.0 as usize,
-                            rel.target_range.byte_offset.1 as usize,
+                            { rel.target_range.byte_offset.0 },
+                            { rel.target_range.byte_offset.1 },
                             to_path
                         );
                         continue;
@@ -471,18 +471,18 @@ impl<'a> GraphMapper<'a> {
                 }
                 RelationshipKind::ImportedSymbolToFile => {
                     let source_id = self.node_id_generator.get_imported_symbol_id(
-                        &from_path,
-                        rel.source_range.byte_offset.0 as usize,
-                        rel.source_range.byte_offset.1 as usize,
+                        from_path,
+                        rel.source_range.byte_offset.0,
+                        rel.source_range.byte_offset.1,
                     );
-                    let target_id = self.node_id_generator.get_file_id(&to_path);
+                    let target_id = self.node_id_generator.get_file_id(to_path);
                     if source_id.is_none() {
                         import_not_found += 1;
                         warn!(
                             "({}) Source imported symbol ID not found: byte_offset({},{}) File({})",
                             kind_str,
-                            rel.source_range.byte_offset.0 as usize,
-                            rel.source_range.byte_offset.1 as usize,
+                            { rel.source_range.byte_offset.0 },
+                            { rel.source_range.byte_offset.1 },
                             from_path
                         );
                         continue;

@@ -153,8 +153,8 @@ impl WriterService {
                         node_id_generator
                             .get_definition_id(
                                 &n.location.file_path,
-                                range.byte_offset.0 as usize,
-                                range.byte_offset.1 as usize,
+                                range.byte_offset.0,
+                                range.byte_offset.1,
                             )
                             .unwrap_or(0)
                     },
