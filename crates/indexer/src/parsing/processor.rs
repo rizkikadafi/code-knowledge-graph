@@ -3,16 +3,16 @@ use log::debug;
 use parser_core::definitions::DefinitionInfo;
 use parser_core::{
     csharp::{
-        // analyzer::CSharpAnalyzer,
+        analyzer::CSharpAnalyzer,
         types::{CSharpDefinitionInfo, CSharpImportedSymbolInfo},
     },
     definitions::DefinitionTypeInfo,
     java::{
-        // analyzer::JavaAnalyzer,
+        analyzer::JavaAnalyzer,
         types::{JavaDefinitionInfo, JavaImportedSymbolInfo, JavaReferenceInfo},
     },
     kotlin::{
-        // analyzer::KotlinAnalyzer,
+        analyzer::KotlinAnalyzer,
         types::{KotlinDefinitionInfo, KotlinImportedSymbolInfo, KotlinReferenceInfo},
     },
     parser::{
@@ -25,14 +25,14 @@ use parser_core::{
     },
     references::ReferenceInfo,
     ruby::{
-        // analyzer::RubyAnalyzer,
+        analyzer::RubyAnalyzer,
         definitions::RubyDefinitionInfo,
         imports::RubyImportedSymbolInfo,
         references::types::{RubyExpressionMetadata, RubyReferenceType, RubyTargetResolution},
     },
     rules::{MatchWithNodes, RuleManager, run_rules},
     rust::{
-        // analyzer::RustAnalyzer,
+        analyzer::RustAnalyzer,
         imports::RustImportedSymbolInfo,
         types::RustDefinitionInfo,
     },
@@ -299,34 +299,34 @@ impl<'a> FileProcessor<'a> {
     ) -> Result<(Definitions, Option<ImportedSymbols>, Option<References>), anyhow::Error> {
         debug!("Starting to analyze file {}.", self.path);
         let result = match language {
-            // SupportedLanguage::Ruby => {
-            //     let analyzer = RubyAnalyzer::new();
-            //     match analyzer.parse_and_analyze(self.content) {
-            //         Ok(analysis_result) => {
-            //             // Return references directly instead of converting to expressions
-            //             let references = if analysis_result.references.is_empty() {
-            //                 None
-            //             } else {
-            //                 Some(References::Ruby(analysis_result.references))
-            //             };
+            SupportedLanguage::Ruby => {
+                let analyzer = RubyAnalyzer::new();
+                match analyzer.parse_and_analyze(self.content) {
+                    Ok(analysis_result) => {
+                        // Return references directly instead of converting to expressions
+                        let references = if analysis_result.references.is_empty() {
+                            None
+                        } else {
+                            Some(References::Ruby(analysis_result.references))
+                        };
 
-            //             Ok((
-            //                 Definitions::Ruby(analysis_result.definitions),
-            //                 if analysis_result.imports.is_empty() {
-            //                     None
-            //                 } else {
-            //                     Some(ImportedSymbols::Ruby(analysis_result.imports))
-            //                 },
-            //                 references,
-            //             ))
-            //         }
-            //         Err(e) => Err(anyhow::anyhow!(
-            //             "Failed to analyze Ruby file '{}': {}",
-            //             self.path,
-            //             e
-            //         )),
-            //     }
-            // }
+                        Ok((
+                            Definitions::Ruby(analysis_result.definitions),
+                            if analysis_result.imports.is_empty() {
+                                None
+                            } else {
+                                Some(ImportedSymbols::Ruby(analysis_result.imports))
+                            },
+                            references,
+                        ))
+                    }
+                    Err(e) => Err(anyhow::anyhow!(
+                        "Failed to analyze Ruby file '{}': {}",
+                        self.path,
+                        e
+                    )),
+                }
+            }
             SupportedLanguage::Python => {
                 let analyzer = PythonAnalyzer::new();
                 match analyzer.analyze(matches, parse_result) {
@@ -342,51 +342,51 @@ impl<'a> FileProcessor<'a> {
                     )),
                 }
             }
-            // SupportedLanguage::Kotlin => {
-            //     let analyzer = KotlinAnalyzer::new();
-            //     match analyzer.analyze(parse_result) {
-            //         Ok(analysis_result) => Ok((
-            //             Definitions::Kotlin(analysis_result.definitions),
-            //             Some(ImportedSymbols::Kotlin(analysis_result.imports)),
-            //             Some(References::Kotlin(analysis_result.references)),
-            //         )),
-            //         Err(e) => Err(anyhow::anyhow!(
-            //             "Failed to analyze Kotlin file '{}': {}",
-            //             self.path,
-            //             e
-            //         )),
-            //     }
-            // }
-            // SupportedLanguage::Java => {
-            //     let analyzer = JavaAnalyzer::new();
-            //     match analyzer.analyze(parse_result) {
-            //         Ok(analysis_result) => Ok((
-            //             Definitions::Java(analysis_result.definitions),
-            //             Some(ImportedSymbols::Java(analysis_result.imports)),
-            //             Some(References::Java(analysis_result.references)),
-            //         )),
-            //         Err(e) => Err(anyhow::anyhow!(
-            //             "Failed to analyze Java file '{}': {}",
-            //             self.path,
-            //             e
-            //         )),
-            //     }
-            // }
-            // SupportedLanguage::CSharp => {
-            //     let analyzer = CSharpAnalyzer::new();
-            //     match analyzer.analyze(parse_result) {
-            //         Ok(analysis_result) => Ok((
-            //             Definitions::CSharp(analysis_result.definitions),
-            //             Some(ImportedSymbols::CSharp(analysis_result.imports)),
-            //             None, // CSharp doesn't extract references currently
-            //         )),
-            //         Err(e) => Err(anyhow::anyhow!(
-            //             "Failed to analyze CSharp file '{}': {}",
-            //             self.path,
-            //             e
-            //         )),
-            //     }
-            // }
+            SupportedLanguage::Kotlin => {
+                let analyzer = KotlinAnalyzer::new();
+                match analyzer.analyze(parse_result) {
+                    Ok(analysis_result) => Ok((
+                        Definitions::Kotlin(analysis_result.definitions),
+                        Some(ImportedSymbols::Kotlin(analysis_result.imports)),
+                        Some(References::Kotlin(analysis_result.references)),
+                    )),
+                    Err(e) => Err(anyhow::anyhow!(
+                        "Failed to analyze Kotlin file '{}': {}",
+                        self.path,
+                        e
+                    )),
+                }
+            }
+            SupportedLanguage::Java => {
+                let analyzer = JavaAnalyzer::new();
+                match analyzer.analyze(parse_result) {
+                    Ok(analysis_result) => Ok((
+                        Definitions::Java(analysis_result.definitions),
+                        Some(ImportedSymbols::Java(analysis_result.imports)),
+                        Some(References::Java(analysis_result.references)),
+                    )),
+                    Err(e) => Err(anyhow::anyhow!(
+                        "Failed to analyze Java file '{}': {}",
+                        self.path,
+                        e
+                    )),
+                }
+            }
+            SupportedLanguage::CSharp => {
+                let analyzer = CSharpAnalyzer::new();
+                match analyzer.analyze(parse_result) {
+                    Ok(analysis_result) => Ok((
+                        Definitions::CSharp(analysis_result.definitions),
+                        Some(ImportedSymbols::CSharp(analysis_result.imports)),
+                        None, // CSharp doesn't extract references currently
+                    )),
+                    Err(e) => Err(anyhow::anyhow!(
+                        "Failed to analyze CSharp file '{}': {}",
+                        self.path,
+                        e
+                    )),
+                }
+            }
             SupportedLanguage::TypeScript => {
                 let analyzer = TypeScriptAnalyzer::new();
                 match analyzer.analyze(parse_result) {
@@ -402,28 +402,22 @@ impl<'a> FileProcessor<'a> {
                     )),
                 }
             }
-            // SupportedLanguage::Rust => {
-            //     let analyzer = RustAnalyzer::new();
-            //     match analyzer.analyze(matches, parse_result) {
-            //         Ok(analysis_result) => Ok((
-            //             Definitions::Rust(analysis_result.definitions),
-            //             Some(ImportedSymbols::Rust(analysis_result.imports)),
-            //             None, // Rust doesn't extract references currently
-            //         )),
-            //         Err(e) => Err(anyhow::anyhow!(
-            //             "Failed to analyze Rust file '{}': {}",
-            //             self.path,
-            //             e
-            //         )),
-            //     }
-            // }
-            _ => {
-                Ok((
-                    Definitions::Unknown(vec![]),
-                    None,
-                    None,
-                ))
+            SupportedLanguage::Rust => {
+                let analyzer = RustAnalyzer::new();
+                match analyzer.analyze(matches, parse_result) {
+                    Ok(analysis_result) => Ok((
+                        Definitions::Rust(analysis_result.definitions),
+                        Some(ImportedSymbols::Rust(analysis_result.imports)),
+                        None, // Rust doesn't extract references currently
+                    )),
+                    Err(e) => Err(anyhow::anyhow!(
+                        "Failed to analyze Rust file '{}': {}",
+                        self.path,
+                        e
+                    )),
+                }
             }
+            // Note: Use _ => { Ok(Definitions::Unknown(vec![])) } if you want to comment out certain match arms
         };
         debug!("Finished analyzing file {}.", self.path);
         result
