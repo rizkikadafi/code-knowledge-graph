@@ -61,7 +61,8 @@ impl PythonAnalyzer {
                         fqn_string.clone(),
                         definition.name.clone(),
                         DefinitionType::Python(definition.definition_type),
-                        location.clone(),
+                        definition.range,
+                        relative_file_path.to_string(),
                     );
 
                     if self.is_top_level_definition(&fqn) {
@@ -477,7 +478,7 @@ impl PythonAnalyzer {
                                     definition_map,
                                     imported_symbol_map,
                                     &fqn,
-                                    &definition_node.location.file_path,
+                                    &definition_node.file_path,
                                 )
                             {
                                 match matched_target {
@@ -744,7 +745,7 @@ impl PythonAnalyzer {
                         )),
                         kind: RelationshipKind::DefinitionToImportedSymbol,
                         relationship_type: RelationshipType::DefinesImportedSymbol,
-                        source_range: ArcIntern::new(child_def.location.to_range()),
+                        source_range: ArcIntern::new(child_def.range),
                         target_range: ArcIntern::new(imported_symbol.location.range()),
                         ..Default::default()
                     };
@@ -762,12 +763,12 @@ impl PythonAnalyzer {
                 )
             {
                 let relationship = ConsolidatedRelationship {
-                    source_path: Some(ArcIntern::new(parent_def.location.file_path.clone())),
-                    target_path: Some(ArcIntern::new(child_def.location.file_path.clone())),
+                    source_path: Some(ArcIntern::new(parent_def.file_path.clone())),
+                    target_path: Some(ArcIntern::new(child_def.file_path.clone())),
                     kind: RelationshipKind::DefinitionToDefinition,
                     relationship_type,
-                    source_range: ArcIntern::new(parent_def.location.to_range()),
-                    target_range: ArcIntern::new(child_def.location.to_range()),
+                    source_range: ArcIntern::new(parent_def.range),
+                    target_range: ArcIntern::new(child_def.range),
                     ..Default::default()
                 };
                 relationships.push(relationship);
@@ -874,7 +875,7 @@ impl PythonAnalyzer {
         // Prefer the most recent symbol: imported symbol if it exists and is more recent, otherwise definition, otherwise imported symbol
         match (matched_definition_node, matched_imported_symbol_node) {
             (Some(def_node), Some(imp_node)) => {
-                if imp_node.location.start_byte > def_node.location.start_byte {
+                if imp_node.location.start_byte > def_node.range.byte_offset.0 as i64 {
                     Some(ResolvedTarget::ImportedSymbol(imp_node.clone()))
                 } else {
                     Some(ResolvedTarget::Definition(def_node.clone()))
@@ -900,7 +901,7 @@ impl PythonAnalyzer {
             let relationship = ConsolidatedRelationship {
                 source_path: Some(ArcIntern::new(file_path.to_string())),
                 target_path: Some(ArcIntern::new(
-                    target_definition_node.location.file_path.clone(),
+                    target_definition_node.file_path.clone(),
                 )),
                 kind: RelationshipKind::FileToDefinition,
                 relationship_type: if is_ambiguous {
@@ -909,7 +910,7 @@ impl PythonAnalyzer {
                     RelationshipType::Calls
                 },
                 source_range: ArcIntern::new(reference.range),
-                target_range: ArcIntern::new(target_definition_node.location.to_range()),
+                target_range: ArcIntern::new(target_definition_node.range),
                 ..Default::default()
             };
             // warn!("add_definition_reference_relationship::target range: {:?}", relationship.target_range);
@@ -917,9 +918,9 @@ impl PythonAnalyzer {
         } else {
             let source_definition = source_definition.as_ref().unwrap();
             let relationship = ConsolidatedRelationship {
-                source_path: Some(ArcIntern::new(source_definition.location.file_path.clone())),
+                source_path: Some(ArcIntern::new(source_definition.file_path.clone())),
                 target_path: Some(ArcIntern::new(
-                    target_definition_node.location.file_path.clone(),
+                    target_definition_node.file_path.clone(),
                 )),
                 kind: RelationshipKind::DefinitionToDefinition,
                 relationship_type: if is_ambiguous {
@@ -927,8 +928,8 @@ impl PythonAnalyzer {
                 } else {
                     RelationshipType::Calls
                 },
-                source_range: ArcIntern::new(source_definition.location.to_range()),
-                target_range: ArcIntern::new(target_definition_node.location.to_range()),
+                source_range: ArcIntern::new(source_definition.range),
+                target_range: ArcIntern::new(target_definition_node.range),
                 ..Default::default()
             };
             relationships.push(relationship);
@@ -965,7 +966,7 @@ impl PythonAnalyzer {
         } else {
             let source_definition = source_definition.as_ref().unwrap();
             let relationship = ConsolidatedRelationship {
-                source_path: Some(ArcIntern::new(source_definition.location.file_path.clone())),
+                source_path: Some(ArcIntern::new(source_definition.file_path.clone())),
                 target_path: Some(ArcIntern::new(
                     target_imported_symbol_node.location.file_path.clone(),
                 )),
@@ -975,7 +976,7 @@ impl PythonAnalyzer {
                 } else {
                     RelationshipType::Calls
                 },
-                source_range: ArcIntern::new(source_definition.location.to_range()),
+                source_range: ArcIntern::new(source_definition.range),
                 target_range: ArcIntern::new(target_imported_symbol_node.location.range()),
                 ..Default::default()
             };

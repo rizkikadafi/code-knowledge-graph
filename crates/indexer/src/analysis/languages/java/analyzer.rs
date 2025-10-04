@@ -56,7 +56,8 @@ impl JavaAnalyzer {
                         fqn_string.clone(),
                         definition.name.clone(),
                         DefinitionType::Java(definition.definition_type),
-                        location.clone(),
+                        definition.range,
+                        relative_file_path.to_string(),
                     );
 
                     self.expression_resolver.add_definition(
@@ -167,12 +168,12 @@ impl JavaAnalyzer {
                 // FIXME: https://gitlab.com/gitlab-org/rust/knowledge-graph/-/issues/177
                 // Definition Heirarchy relationships should have their own struct
                 let mut relationship = ConsolidatedRelationship::definition_to_definition(
-                    parent_def.location.file_path.clone(),
-                    child_def.location.file_path.clone(),
+                    parent_def.file_path.clone(),
+                    child_def.file_path.clone(),
                 );
                 relationship.relationship_type = relationship_type;
-                relationship.source_range = ArcIntern::new(parent_def.location.to_range());
-                relationship.target_range = ArcIntern::new(child_def.location.to_range());
+                relationship.source_range = ArcIntern::new(parent_def.range);
+                relationship.target_range = ArcIntern::new(child_def.range);
                 relationships.push(relationship);
             }
         }

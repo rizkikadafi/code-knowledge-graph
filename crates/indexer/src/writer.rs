@@ -149,12 +149,11 @@ impl WriterService {
                     &graph_data.definition_nodes,
                     &database::schema::init::DEFINITION_TABLE,
                     |n: &DefinitionNode| {
-                        let range = n.location.to_range();
                         node_id_generator
                             .get_definition_id(
-                                &n.location.file_path,
-                                range.byte_offset.0,
-                                range.byte_offset.1,
+                                &n.file_path,
+                                n.range.byte_offset.0,
+                                n.range.byte_offset.1,
                             )
                             .unwrap_or(0)
                     },

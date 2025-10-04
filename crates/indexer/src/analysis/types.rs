@@ -445,8 +445,9 @@ pub struct DefinitionNode {
     pub name: String,
     /// Type of definition
     pub definition_type: DefinitionType,
-    /// File location of the definition
-    pub location: SourceLocation,
+    pub range: Range,
+    // File location of the definition
+    pub file_path: String,
 }
 
 impl DefinitionNode {
@@ -455,18 +456,16 @@ impl DefinitionNode {
         fqn: String,
         name: String,
         definition_type: DefinitionType,
-        location: SourceLocation,
+        range: Range,
+        file_path: String,
     ) -> Self {
         Self {
             fqn,
             name,
             definition_type,
-            location,
+            range,
+            file_path,
         }
-    }
-
-    pub fn file_path(&self) -> String {
-        self.location.file_path.clone()
     }
 }
 
@@ -477,17 +476,17 @@ impl NodeFieldAccess for DefinitionNode {
             "fqn" => Some(self.fqn.clone()),
             "name" => Some(self.name.clone()),
             "definition_type" => Some(self.definition_type.as_str().to_string()),
-            "primary_file_path" => Some(self.location.file_path.clone()),
+            "primary_file_path" => Some(self.file_path.clone()),
             _ => None,
         }
     }
 
     fn get_i32_field(&self, field_name: &str) -> Option<i32> {
         match field_name {
-            "start_line" => Some(self.location.start_line),
-            "end_line" => Some(self.location.end_line),
-            "start_col" => Some(self.location.start_col),
-            "end_col" => Some(self.location.end_col),
+            "start_line" => Some(self.range.start.line as i32),
+            "end_line" => Some(self.range.end.line as i32),
+            "start_col" => Some(self.range.start.column as i32),
+            "end_col" => Some(self.range.end.column as i32),
             "total_locations" => Some(1), // Default to 1 for single location
             _ => None,
         }
@@ -495,8 +494,8 @@ impl NodeFieldAccess for DefinitionNode {
 
     fn get_i64_field(&self, field_name: &str) -> Option<i64> {
         match field_name {
-            "primary_start_byte" => Some(self.location.start_byte),
-            "primary_end_byte" => Some(self.location.end_byte),
+            "primary_start_byte" => Some(self.range.byte_offset.0 as i64),
+            "primary_end_byte" => Some(self.range.byte_offset.1 as i64),
             _ => None,
         }
     }

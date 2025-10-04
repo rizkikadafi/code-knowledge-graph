@@ -47,7 +47,8 @@ impl RustAnalyzer {
                         fqn_string.clone(),
                         definition.name.clone(),
                         DefinitionType::Rust(definition.definition_type),
-                        location.clone(),
+                        definition.range,
+                        relative_file_path.to_string(),
                     );
 
                     let key = (fqn_string, relative_file_path.to_string());
@@ -213,7 +214,7 @@ impl RustAnalyzer {
                     // FIXME: add source location for Rust
                     let mut relationship = ConsolidatedRelationship::definition_to_imported_symbol(
                         file_path.clone(),
-                        definition_node.location.file_path.clone(),
+                        definition_node.file_path.clone(),
                     );
                     relationship.relationship_type = RelationshipType::DefinesImportedSymbol;
                     relationship.source_range = ArcIntern::new(Range::empty());
@@ -276,12 +277,12 @@ impl RustAnalyzer {
 
                 if let Some(rel_type) = relationship_type {
                     let mut relationship = ConsolidatedRelationship::definition_to_definition(
-                        parent_node.location.file_path.clone(),
-                        node.location.file_path.clone(),
+                        parent_node.file_path.clone(),
+                        node.file_path.clone(),
                     );
                     relationship.relationship_type = rel_type;
-                    relationship.source_range = ArcIntern::new(parent_node.location.to_range());
-                    relationship.target_range = ArcIntern::new(node.location.to_range());
+                    relationship.source_range = ArcIntern::new(parent_node.range);
+                    relationship.target_range = ArcIntern::new(node.range);
                     relationships.push(relationship);
                     break; // Only create relationship with immediate parent
                 }
