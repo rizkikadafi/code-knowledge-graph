@@ -137,8 +137,10 @@ impl KotlinExpressionResolver {
                                     to_definition.location.file_path.clone(),
                                 );
                             relationship.relationship_type = RelationshipType::Calls;
-                            relationship.source_range = ArcIntern::new(from_definition.location.to_range());
-                            relationship.target_range = ArcIntern::new(to_definition.location.to_range());
+                            relationship.source_range =
+                                ArcIntern::new(from_definition.location.to_range());
+                            relationship.target_range =
+                                ArcIntern::new(to_definition.location.to_range());
                             relationships.push(relationship);
                         }
                     }
@@ -150,8 +152,10 @@ impl KotlinExpressionResolver {
                                 resolved_import.location.file_path.clone(),
                             );
                         relationship.relationship_type = RelationshipType::Calls;
-                        relationship.source_range = ArcIntern::new(from_definition.location.to_range());
-                        relationship.target_range = ArcIntern::new(resolved_import.location.range());
+                        relationship.source_range =
+                            ArcIntern::new(from_definition.location.to_range());
+                        relationship.target_range =
+                            ArcIntern::new(resolved_import.location.range());
                         relationships.push(relationship);
                     }
                 }

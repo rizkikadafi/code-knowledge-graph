@@ -1,6 +1,5 @@
-use std::collections::HashMap;
-use internment::ArcIntern;
 use database::graph::RelationshipType;
+use internment::ArcIntern;
 use parser_core::utils::Range;
 use parser_core::{
     csharp::types::{
@@ -8,6 +7,7 @@ use parser_core::{
     },
     imports::ImportedSymbolInfo,
 };
+use std::collections::HashMap;
 
 use crate::{
     analysis::types::{

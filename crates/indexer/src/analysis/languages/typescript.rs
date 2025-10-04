@@ -2,9 +2,9 @@ use crate::analysis::types::{
     ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
     ImportType, ImportedSymbolLocation, ImportedSymbolNode, RelationshipKind, SourceLocation,
 };
-use internment::ArcIntern;
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
+use internment::ArcIntern;
 use parser_core::typescript::{
     ast::typescript_fqn_to_string,
     references::types::{
@@ -196,7 +196,9 @@ impl TypeScriptAnalyzer {
                 for imported_symbol in imported_symbol_nodes {
                     let relationship = ConsolidatedRelationship {
                         source_path: Some(ArcIntern::new(child_file_path.to_string())),
-                        target_path: Some(ArcIntern::new(imported_symbol.location.file_path.clone())),
+                        target_path: Some(ArcIntern::new(
+                            imported_symbol.location.file_path.clone(),
+                        )),
                         kind: RelationshipKind::DefinitionToImportedSymbol,
                         relationship_type: RelationshipType::DefinesImportedSymbol,
                         source_range: ArcIntern::new(child_def.location.to_range()),

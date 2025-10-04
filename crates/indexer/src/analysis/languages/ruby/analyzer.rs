@@ -9,6 +9,7 @@ use crate::analysis::types::{
 };
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
+use internment::ArcIntern;
 use parser_core::utils::Range;
 use parser_core::{
     references::ReferenceInfo,
@@ -20,7 +21,6 @@ use parser_core::{
     },
 };
 use std::collections::HashMap;
-use internment::ArcIntern;
 
 // Import the new Ruby-specific analyzers
 use super::ExpressionResolver;

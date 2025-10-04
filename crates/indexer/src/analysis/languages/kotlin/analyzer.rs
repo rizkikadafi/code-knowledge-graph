@@ -21,8 +21,8 @@ use crate::{
     parsing::processor::{FileProcessingResult, References},
 };
 use database::graph::RelationshipType;
-use parser_core::utils::Range;
 use internment::ArcIntern;
+use parser_core::utils::Range;
 
 #[derive(Default)]
 pub struct KotlinAnalyzer {

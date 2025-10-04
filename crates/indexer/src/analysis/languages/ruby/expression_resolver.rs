@@ -36,6 +36,7 @@ use super::{
 use crate::analysis::types::{ConsolidatedRelationship, DefinitionNode, DefinitionType};
 use crate::parsing::processor::{References, RubyReference};
 use database::graph::RelationshipType;
+use internment::ArcIntern;
 use parser_core::ruby::types::RubyDefinitionType;
 use parser_core::ruby::{
     fqn::ruby_fqn_to_string,
@@ -46,7 +47,6 @@ use parser_core::ruby::{
 };
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
-use internment::ArcIntern;
 
 /// Result of resolving a single expression symbol with type inference.
 ///
@@ -380,7 +380,8 @@ impl ExpressionResolver {
                                     );
                                 call_relationship.relationship_type = RelationshipType::Calls;
                                 call_relationship.source_range = ArcIntern::new(symbol.range);
-                                call_relationship.target_range = ArcIntern::new(definition.location.to_range());
+                                call_relationship.target_range =
+                                    ArcIntern::new(definition.location.to_range());
                                 call_relationship.source_definition_range =
                                     Some(ArcIntern::new(calling_definition.location.to_range()));
                                 call_relationship.target_definition_range =

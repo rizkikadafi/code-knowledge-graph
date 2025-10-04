@@ -879,7 +879,8 @@ async fn test_inheritance_relationships() {
         .iter()
         .filter(|rel| {
             rel.relationship_type == RelationshipType::ClassToMethod
-                && rel.source_path.as_ref().map(|p| p.as_ref().as_str()) == Some("app/models/base_model.rb")
+                && rel.source_path.as_ref().map(|p| p.as_ref().as_str())
+                    == Some("app/models/base_model.rb")
         })
         .collect();
 

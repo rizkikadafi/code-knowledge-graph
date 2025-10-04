@@ -6,10 +6,10 @@ use crate::analysis::types::{
     ConsolidatedRelationship, DefinitionNode, DirectoryNode, FileNode, FqnType, GraphData,
     ImportedSymbolLocation, ImportedSymbolNode, OptimizedFileTree,
 };
-use internment::ArcIntern;
 use crate::analysis::types::{RelationshipKind, rels_by_kind};
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
+use internment::ArcIntern;
 use parser_core::parser::SupportedLanguage;
 use parser_core::utils::{Position, Range};
 use std::{

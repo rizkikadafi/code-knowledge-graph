@@ -4,6 +4,7 @@ use crate::analysis::types::{
 };
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
+use internment::ArcIntern;
 use parser_core::rust::{
     fqn::rust_fqn_to_string,
     imports::RustImportedSymbolInfo,
@@ -12,7 +13,6 @@ use parser_core::rust::{
 use parser_core::utils::Range;
 use smallvec::SmallVec;
 use std::collections::HashMap;
-use internment::ArcIntern;
 
 // Handles Rust-specific analysis operations
 pub struct RustAnalyzer;

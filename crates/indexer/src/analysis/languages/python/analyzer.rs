@@ -4,9 +4,9 @@ use crate::analysis::types::{
     ImportType, ImportedSymbolLocation, ImportedSymbolNode, OptimizedFileTree, RelationshipKind,
     SourceLocation,
 };
-use internment::ArcIntern;
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
+use internment::ArcIntern;
 use parser_core::python::types::PythonReferenceInfo;
 use parser_core::python::types::{Connector, PythonImportType, Symbol};
 use parser_core::python::{
@@ -739,7 +739,9 @@ impl PythonAnalyzer {
                 for imported_symbol in imported_symbol_nodes {
                     let relationship = ConsolidatedRelationship {
                         source_path: Some(ArcIntern::new(child_file_path.to_string())),
-                        target_path: Some(ArcIntern::new(imported_symbol.location.file_path.clone())),
+                        target_path: Some(ArcIntern::new(
+                            imported_symbol.location.file_path.clone(),
+                        )),
                         kind: RelationshipKind::DefinitionToImportedSymbol,
                         relationship_type: RelationshipType::DefinesImportedSymbol,
                         source_range: ArcIntern::new(child_def.location.to_range()),
@@ -897,7 +899,9 @@ impl PythonAnalyzer {
         if source_definition.is_none() {
             let relationship = ConsolidatedRelationship {
                 source_path: Some(ArcIntern::new(file_path.to_string())),
-                target_path: Some(ArcIntern::new(target_definition_node.location.file_path.clone())),
+                target_path: Some(ArcIntern::new(
+                    target_definition_node.location.file_path.clone(),
+                )),
                 kind: RelationshipKind::FileToDefinition,
                 relationship_type: if is_ambiguous {
                     RelationshipType::AmbiguouslyCalls
@@ -914,7 +918,9 @@ impl PythonAnalyzer {
             let source_definition = source_definition.as_ref().unwrap();
             let relationship = ConsolidatedRelationship {
                 source_path: Some(ArcIntern::new(source_definition.location.file_path.clone())),
-                target_path: Some(ArcIntern::new(target_definition_node.location.file_path.clone())),
+                target_path: Some(ArcIntern::new(
+                    target_definition_node.location.file_path.clone(),
+                )),
                 kind: RelationshipKind::DefinitionToDefinition,
                 relationship_type: if is_ambiguous {
                     RelationshipType::AmbiguouslyCalls
@@ -942,7 +948,9 @@ impl PythonAnalyzer {
         if source_definition.is_none() {
             let relationship = ConsolidatedRelationship {
                 source_path: Some(ArcIntern::new(file_path.to_string())),
-                target_path: Some(ArcIntern::new(target_imported_symbol_node.location.file_path.clone())),
+                target_path: Some(ArcIntern::new(
+                    target_imported_symbol_node.location.file_path.clone(),
+                )),
                 kind: RelationshipKind::FileToImportedSymbol,
                 relationship_type: if is_ambiguous {
                     RelationshipType::AmbiguouslyCalls
@@ -958,7 +966,9 @@ impl PythonAnalyzer {
             let source_definition = source_definition.as_ref().unwrap();
             let relationship = ConsolidatedRelationship {
                 source_path: Some(ArcIntern::new(source_definition.location.file_path.clone())),
-                target_path: Some(ArcIntern::new(target_imported_symbol_node.location.file_path.clone())),
+                target_path: Some(ArcIntern::new(
+                    target_imported_symbol_node.location.file_path.clone(),
+                )),
                 kind: RelationshipKind::DefinitionToImportedSymbol,
                 relationship_type: if is_ambiguous {
                     RelationshipType::AmbiguouslyCalls
