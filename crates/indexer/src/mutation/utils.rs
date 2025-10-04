@@ -211,7 +211,7 @@ impl<'a> GraphMapper<'a> {
         let mut file_not_found = 0;
         let mut def_not_found = 0;
         let mut import_not_found = 0;
-        let calls_count = 0;
+        // let calls_count = 0;
         // let mut missing_source_fqns = HashSet::new();
         // let mut missing_target_fqns = HashSet::new();
 
@@ -540,10 +540,12 @@ impl<'a> GraphMapper<'a> {
             .relationships
             .retain(|rel| rel.source_id.is_some() && rel.target_id.is_some());
 
-        // info!(
-        //     "Consolidated relationships: dir_not_found: {}, file_not_found: {}, def_not_found: {}, import_not_found: {}",
-        //     dir_not_found, file_not_found, def_not_found, import_not_found
-        // );
+        warn!(
+            "Consolidated relationships: dir_not_found: {}, file_not_found: {}, def_not_found: {}, import_not_found: {}",
+            dir_not_found, file_not_found, def_not_found, import_not_found
+        );
+
+        // NOTE: these are temporarily deprecated
         // info!("Consolidated calls count: {}", calls_count);
 
         // // Show summary of missing definitions instead of individual warnings
