@@ -1,3 +1,5 @@
+mod branch_push_handler;
+
 use std::collections::BTreeMap;
 use std::convert::TryFrom;
 use std::io::Cursor;
@@ -8,12 +10,17 @@ use anyhow::{anyhow, Context, Result};
 use async_nats::Client;
 use futures::StreamExt;
 use prost::Message;
+use tokio::sync::Mutex;
 use tokio::task::JoinSet;
 use tokio::time::sleep;
 use tracing::{info, warn};
 
+use crate::gitlab_client::GitLabClient;
+use crate::index::DataRoot;
 use crate::siphon_proto::siphon::v1::replication_event::Operation;
 use crate::siphon_proto::siphon::v1::{value, LogicalReplicationEvents, ReplicationEvent, Value};
+
+use branch_push_handler::BranchPushProcessor;
 
 #[derive(Clone, Debug)]
 pub struct SiphonListenerConfig {
@@ -63,6 +70,14 @@ async fn run_once(config: Arc<SiphonListenerConfig>) -> Result<()> {
         return Err(anyhow!("no Siphon subjects configured"));
     }
 
+    let gitlab_client = GitLabClient::from_env()
+        .context("Failed to initialize GitLab client")?;
+    
+    let data_root = DataRoot::system_default();
+    data_root.ensure_exists().await?;
+
+    let processor = Arc::new(Mutex::new(BranchPushProcessor::new(gitlab_client, data_root)));
+
     let client = async_nats::connect(&config.nats_url)
         .await
         .with_context(|| format!("connecting to NATS at {}", config.nats_url))?;
@@ -72,8 +87,9 @@ async fn run_once(config: Arc<SiphonListenerConfig>) -> Result<()> {
         let client_clone = client.clone();
         let subject_clone = subject.clone();
         let stream_name = config.stream_name.clone();
+        let processor_clone = Arc::clone(&processor);
         join_set.spawn(async move {
-            run_subject(client_clone, stream_name, subject_clone).await
+            run_subject(client_clone, stream_name, subject_clone, processor_clone).await
         });
     }
 
@@ -84,7 +100,12 @@ async fn run_once(config: Arc<SiphonListenerConfig>) -> Result<()> {
     Ok(())
 }
 
-async fn run_subject(client: Client, stream_name: String, subject: String) -> Result<()> {
+async fn run_subject(
+    client: Client,
+    stream_name: String,
+    subject: String,
+    processor: Arc<Mutex<BranchPushProcessor>>,
+) -> Result<()> {
     let full_subject = format!("{}.{}", stream_name, subject);
     let mut subscription = client
         .subscribe(full_subject.clone())
@@ -94,7 +115,7 @@ async fn run_subject(client: Client, stream_name: String, subject: String) -> Re
     info!(subject = %full_subject, "listening for Siphon events");
 
     while let Some(message) = subscription.next().await {
-        if let Err(err) = handle_message(&full_subject, &message.payload) {
+        if let Err(err) = handle_message(&full_subject, &message.payload, Arc::clone(&processor)).await {
             warn!(?err, subject = %full_subject, "failed to handle Siphon message");
         }
     }
@@ -102,7 +123,11 @@ async fn run_subject(client: Client, stream_name: String, subject: String) -> Re
     Err(anyhow!("subscription for {full_subject} closed"))
 }
 
-fn handle_message(subject: &str, payload: &[u8]) -> Result<()> {
+async fn handle_message(
+    subject: &str,
+    payload: &[u8],
+    processor: Arc<Mutex<BranchPushProcessor>>,
+) -> Result<()> {
     let decompressed = zstd::decode_all(Cursor::new(payload))
         .with_context(|| format!("decompressing payload from subject {subject}"))?;
 
@@ -110,6 +135,10 @@ fn handle_message(subject: &str, payload: &[u8]) -> Result<()> {
         .with_context(|| format!("decoding LogicalReplicationEvents for subject {subject}"))?;
 
     log_event(subject, &events);
+    
+    let mut proc = processor.lock().await;
+    proc.process_events(&events);
+    
     Ok(())
 }
 

@@ -3,6 +3,7 @@ pub mod querying;
 pub mod types;
 pub mod siphon_listener;
 pub mod siphon_proto;
+pub mod gitlab_client;
 
 use std::sync::Arc;
 use database::kuzu::database::KuzuDatabase;
