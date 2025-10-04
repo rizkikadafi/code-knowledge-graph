@@ -105,6 +105,8 @@ impl ExpressionResolver {
                             relationship.relationship_type = RelationshipType::Calls.as_string();
                             relationship.source_range = reference.range;
                             relationship.target_range = to_definition.location.to_range();
+                            relationship.source_definition_range = Some(from_definition.location.to_range());
+                            relationship.target_definition_range = Some(to_definition.location.to_range());
                             relationships.push(relationship);
                         }
                     }
@@ -118,6 +120,8 @@ impl ExpressionResolver {
                         relationship.relationship_type = RelationshipType::Calls.as_string();
                         relationship.source_range = reference.range;
                         relationship.target_range = resolved_import.location.range();
+                        relationship.source_definition_range = Some(from_definition.location.to_range());
+                        relationship.target_definition_range = Some(resolved_import.location.range());
                         relationships.push(relationship);
                     }
                 }

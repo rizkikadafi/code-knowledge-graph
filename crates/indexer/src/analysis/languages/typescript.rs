@@ -165,8 +165,12 @@ impl TypeScriptAnalyzer {
                     relationship.target_path = Some(relative_file_path.to_string());
                     relationship.kind = RelationshipKind::DefinitionToDefinition;
                     relationship.relationship_type = RelationshipType::Calls.as_string();
-                    relationship.source_range = to_location.to_range(); // Use the scope/containing definition range, not the reference range
+                    relationship.source_range = reference.range; // Call site location for source_start_line etc
                     relationship.target_range = target_defn.range;
+                    relationship.source_definition_range = Some(to_location.to_range()); // Source definition range for ID lookup
+                    relationship.target_definition_range = Some(target_defn.range);
+                    
+                    
                     relationships.push(relationship);
                 }
             }

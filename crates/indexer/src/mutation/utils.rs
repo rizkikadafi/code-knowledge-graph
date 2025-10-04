@@ -326,15 +326,25 @@ impl<'a> GraphMapper<'a> {
                     rel.target_id = target_id;
                 }
                 RelationshipKind::DefinitionToDefinition => {
+                    let (source_start, source_end) = if let Some(def_range) = &rel.source_definition_range {
+                        (def_range.byte_offset.0, def_range.byte_offset.1)
+                    } else {
+                        (rel.source_range.byte_offset.0, rel.source_range.byte_offset.1)
+                    };
+                    let (target_start, target_end) = if let Some(def_range) = &rel.target_definition_range {
+                        (def_range.byte_offset.0, def_range.byte_offset.1)
+                    } else {
+                        (rel.target_range.byte_offset.0, rel.target_range.byte_offset.1)
+                    };
                     let source_id = self.node_id_generator.get_definition_id(
                         from_path,
-                        rel.source_range.byte_offset.0,
-                        rel.source_range.byte_offset.1,
+                        source_start,
+                        source_end,
                     );
                     let target_id = self.node_id_generator.get_definition_id(
                         to_path,
-                        rel.target_range.byte_offset.0,
-                        rel.target_range.byte_offset.1,
+                        target_start,
+                        target_end,
                     );
                     if source_id.is_none() {
                         def_not_found += 1;
@@ -362,15 +372,25 @@ impl<'a> GraphMapper<'a> {
                     rel.target_id = target_id;
                 }
                 RelationshipKind::DefinitionToImportedSymbol => {
+                    let (source_start, source_end) = if let Some(def_range) = &rel.source_definition_range {
+                        (def_range.byte_offset.0, def_range.byte_offset.1)
+                    } else {
+                        (rel.source_range.byte_offset.0, rel.source_range.byte_offset.1)
+                    };
+                    let (target_start, target_end) = if let Some(def_range) = &rel.target_definition_range {
+                        (def_range.byte_offset.0, def_range.byte_offset.1)
+                    } else {
+                        (rel.target_range.byte_offset.0, rel.target_range.byte_offset.1)
+                    };
                     let source_id = self.node_id_generator.get_definition_id(
                         from_path,
-                        rel.source_range.byte_offset.0,
-                        rel.source_range.byte_offset.1,
+                        source_start,
+                        source_end,
                     );
                     let target_id = self.node_id_generator.get_imported_symbol_id(
                         to_path,
-                        rel.target_range.byte_offset.0,
-                        rel.target_range.byte_offset.1,
+                        target_start,
+                        target_end,
                     );
                     if source_id.is_none() {
                         def_not_found += 1;

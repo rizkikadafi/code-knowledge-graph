@@ -47,6 +47,7 @@ packages/gkg-evals/run_artifacts
 # Summarization
 git_diff_full.txt
 logs.txt
+nextest.log
 
 # Gemini
 /.gemini

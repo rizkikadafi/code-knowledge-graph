@@ -64,6 +64,10 @@ pub struct ConsolidatedRelationship {
     pub target_path: Option<String>,
     pub source_range: Range,
     pub target_range: Range,
+    /// Definition location for source node (used for ID lookup)
+    pub source_definition_range: Option<Range>,
+    /// Definition location for target node (used for ID lookup)  
+    pub target_definition_range: Option<Range>,
 }
 
 impl Default for ConsolidatedRelationship {
@@ -77,6 +81,8 @@ impl Default for ConsolidatedRelationship {
             target_path: None,
             source_range: Range::empty(),
             target_range: Range::empty(),
+            source_definition_range: None,
+            target_definition_range: None,
         }
     }
 }

@@ -489,10 +489,10 @@ async fn test_typescript_call_relationship_has_location() {
 
     // Validate known call: Authentication.createSession in Application.testTokenManagement at line 80 (0-based 79)
     let calls_id = RelationshipType::Calls.as_string();
-    // Assert a known internal call's location: Application::testTokenManagement -> Application::run at 0-based line 20
+    // Assert a known internal call's location: Application::run -> Application::testAuthenticationProviders at 0-based line 21 (after import modifications)
     let ts_query = format!(
         "MATCH (source:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(target:DefinitionNode) \
-         WHERE source.fqn = 'Application::testTokenManagement' AND target.fqn = 'Application::run' AND r.type = '{calls_id}' \
+         WHERE source.fqn = 'Application::run' AND target.fqn = 'Application::testAuthenticationProviders' AND r.type = '{calls_id}' \
          RETURN r.source_start_line, r.source_end_line"
     );
     let result = conn.query(&ts_query).expect("query ok");
@@ -513,8 +513,8 @@ async fn test_typescript_call_relationship_has_location() {
             _ => None,
         })
         .expect("end_line");
-    assert_eq!(start_line, 20);
-    assert_eq!(end_line, 20);
+    assert_eq!(start_line, 21);
+    assert_eq!(end_line, 21);
 }
 
 async fn setup_end_to_end_kuzu(temp_repo: &LocalGitRepository) -> Arc<KuzuDatabase> {
