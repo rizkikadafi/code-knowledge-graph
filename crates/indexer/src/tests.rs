@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::analysis::types::{GraphData, RelationshipKind};
+use crate::analysis::types::{GraphData, RelationshipKind, DefinitionType};
 use crate::indexer::{IndexingConfig, RepositoryIndexer};
 use crate::parsing::changes::FileChanges;
 use crate::project::file_info::FileInfo;
@@ -798,107 +798,111 @@ async fn test_full_indexing_pipeline() {
     );
 }
 
-// #[traced_test]
-// #[tokio::test]
-// async fn test_inheritance_relationships() {
-//     // Create temporary repository with test files
-//     let temp_repo = init_local_git_repository(SupportedLanguage::Ruby);
-//     let repo_path = temp_repo.path.to_str().unwrap();
+#[traced_test]
+#[tokio::test]
+async fn test_inheritance_relationships() {
+    // Create temporary repository with test files
+    let temp_repo = init_local_git_repository(SupportedLanguage::Ruby);
+    let repo_path = temp_repo.path.to_str().unwrap();
 
-//     // Create a gitalisk repository wrapper
-//     let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), repo_path.to_string());
+    // Create a gitalisk repository wrapper
+    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), repo_path.to_string());
 
-//     // Create our RepositoryIndexer wrapper
-//     let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path.to_string());
-//     let file_source = GitaliskFileSource::new(gitalisk_repo);
+    // Create our RepositoryIndexer wrapper
+    let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path.to_string());
+    let file_source = GitaliskFileSource::new(gitalisk_repo);
 
-//     // Configure indexing for Ruby files
-//     let config = IndexingConfig {
-//         worker_threads: 1,
-//         max_file_size: 5_000_000,
-//         respect_gitignore: false,
-//     };
+    // Configure indexing for Ruby files
+    let config = IndexingConfig {
+        worker_threads: 1,
+        max_file_size: 5_000_000,
+        respect_gitignore: false,
+    };
 
-//     // Run full processing
-//     let output_dir = temp_repo.workspace_path.join("output");
-//     let output_path = output_dir.to_str().unwrap();
-//     let database_path = temp_repo.workspace_path.join("database.kz");
-//     let database_path_str = database_path.to_str().unwrap();
+    // Run full processing
+    let output_dir = temp_repo.workspace_path.join("output");
+    let output_path = output_dir.to_str().unwrap();
+    let database_path = temp_repo.workspace_path.join("database.kz");
+    let database_path_str = database_path.to_str().unwrap();
 
-//     let database = Arc::new(KuzuDatabase::new());
-//     let result = indexer
-//         .process_files_full_with_database(
-//             &database,
-//             file_source,
-//             &config,
-//             output_path,
-//             database_path_str,
-//         )
-//         .await
-//         .expect("Failed to process repository");
+    let database = Arc::new(KuzuDatabase::new());
+    let result = indexer
+        .process_files_full_with_database(
+            &database,
+            file_source,
+            &config,
+            output_path,
+            database_path_str,
+        )
+        .await
+        .expect("Failed to process repository");
 
-//     let graph_data = result.graph_data.expect("Should have graph data");
+    let graph_data = result.graph_data.expect("Should have graph data");
 
-//     // Find BaseModel and UserModel classes
-//     let base_model = graph_data
-//         .definition_nodes
-//         .iter()
-//         .find(|def| def.fqn == "BaseModel")
-//         .expect("Should find BaseModel class");
+    // Find BaseModel and UserModel classes
+    let base_model = graph_data
+        .definition_nodes
+        .iter()
+        .find(|def| def.fqn == "BaseModel")
+        .expect("Should find BaseModel class");
 
-//     let user_model = graph_data
-//         .definition_nodes
-//         .iter()
-//         .find(|def| def.fqn == "UserModel")
-//         .expect("Should find UserModel class");
+    let user_model = graph_data
+        .definition_nodes
+        .iter()
+        .find(|def| def.fqn == "UserModel")
+        .expect("Should find UserModel class");
 
-//     assert_eq!(
-//         base_model.definition_type,
-//         DefinitionType::Ruby(parser_core::ruby::types::RubyDefinitionType::Class)
-//     );
-//     assert_eq!(
-//         user_model.definition_type,
-//         DefinitionType::Ruby(parser_core::ruby::types::RubyDefinitionType::Class)
-//     );
+    assert_eq!(
+        base_model.definition_type,
+        DefinitionType::Ruby(parser_core::ruby::types::RubyDefinitionType::Class)
+    );
+    assert_eq!(
+        user_model.definition_type,
+        DefinitionType::Ruby(parser_core::ruby::types::RubyDefinitionType::Class)
+    );
 
-//     let relationship_type_map = RelationshipTypeMapping::new();
+    // Verify we have class-to-method relationships
+    let class_method_rels: Vec<_> = graph_data
+        .relationships
+        .iter()
+        .filter(|rel| rel.relationship_type == RelationshipType::ClassToMethod.as_string())
+        .collect();
 
-//     // Verify we have class-to-method relationships
-//     let class_method_rels: Vec<_> = graph_data
-//         .relationships
-//         .iter()
-//         .filter(|rel| rel.relationship_type == relationship_type_map.get_type_id(RelationshipType::ClassToMethod))
-//         .collect();
+    assert!(
+        !class_method_rels.is_empty(),
+        "Should have CLASS_TO_METHOD relationships"
+    );
 
-//     assert!(
-//         !class_method_rels.is_empty(),
-//         "Should have CLASS_TO_METHOD relationships"
-//     );
+    // Check for methods in BaseModel
+    let base_model_methods: Vec<_> = graph_data
+        .relationships
+        .iter()
+        .filter(|rel| {
+            rel.relationship_type == RelationshipType::ClassToMethod.as_string() && rel.source_path == Some("app/models/base_model.rb".to_string())
+        })
+        .collect();
 
-//     // Check for methods in BaseModel
-//     let base_model_methods: Vec<_> = graph_data
-//         .relationships
-//         .iter()
-//         .filter(|rel| {
-//             rel.from_definition_fqn == "BaseModel"
-//                 && rel.relationship_type == relationship_type_map.get_type_id(RelationshipType::ClassToMethod)
-//         })
-//         .collect();
+    let mut match_count = 0;
+    let base_model_range = base_model.location.to_range();
+    for rel in &base_model_methods {
+        println!("Rel target range: {:?}", rel.target_range);
+        if rel.target_range.is_contained_within(base_model_range) {
+            match_count += 1;
+        }
+    }
 
-//     // TODO: get id
+    assert!(
+        match_count > 0,
+        "BaseModel should have methods"
+    );
 
-//     assert!(
-//         !base_model_methods.is_empty(),
-//         "BaseModel should have methods"
-//     );
-
-//     println!("✅ Inheritance relationships test completed successfully!");
-//     println!(
-//         "📊 Found {} class-to-method relationships",
-//         class_method_rels.len()
-//     );
-//     println!("📊 BaseModel has {} methods", base_model_methods.len());
-// }
+    println!("✅ Inheritance relationships test completed successfully!");
+    println!(
+        "📊 Found {} class-to-method relationships",
+        class_method_rels.len()
+    );
+    println!("📊 BaseModel has {} methods", base_model_methods.len());
+}
 
 #[traced_test]
 #[tokio::test]
@@ -1121,167 +1125,75 @@ async fn test_simple_end_to_end_kuzu() {
     }
 }
 
-// #[traced_test]
-// #[tokio::test]
-// async fn test_detailed_data_inspection() {
-//     // Create temporary repository with test files
-//     let temp_repo = init_local_git_repository(SupportedLanguage::Ruby);
-//     let repo_path = temp_repo.path.to_str().unwrap();
+#[traced_test]
+#[tokio::test]
+async fn test_detailed_data_inspection() {
+    // Create temporary repository with test files
+    let temp_repo = init_local_git_repository(SupportedLanguage::Ruby);
+    let repo_path = temp_repo.path.to_str().unwrap();
 
-//     // Create a gitalisk repository wrapper
-//     let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), repo_path.to_string());
+    // Create a gitalisk repository wrapper
+    let gitalisk_repo = CoreGitaliskRepository::new(repo_path.to_string(), repo_path.to_string());
 
-//     // Create our RepositoryIndexer wrapper
-//     let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path.to_string());
-//     let file_source = GitaliskFileSource::new(gitalisk_repo);
+    // Create our RepositoryIndexer wrapper
+    let indexer = RepositoryIndexer::new("test-repo".to_string(), repo_path.to_string());
+    let file_source = GitaliskFileSource::new(gitalisk_repo);
 
-//     // Configure indexing for Ruby files
-//     let config = IndexingConfig {
-//         worker_threads: 1,
-//         max_file_size: 5_000_000,
-//         respect_gitignore: false,
-//     };
+    // Configure indexing for Ruby files
+    let config = IndexingConfig {
+        worker_threads: 1,
+        max_file_size: 5_000_000,
+        respect_gitignore: false,
+    };
 
-//     // Run full processing pipeline
-//     let output_dir = temp_repo.workspace_path.join("output");
-//     let output_path = output_dir.to_str().unwrap();
-//     let database_path = temp_repo.workspace_path.join("database.kz");
-//     let database_path_str = database_path.to_str().unwrap();
+    // Run full processing pipeline
+    let output_dir = temp_repo.workspace_path.join("output");
+    let output_path = output_dir.to_str().unwrap();
+    let database_path = temp_repo.workspace_path.join("database.kz");
+    let database_path_str = database_path.to_str().unwrap();
 
-//     let database = Arc::new(KuzuDatabase::new());
-//     let result = indexer
-//         .process_files_full_with_database(
-//             &database,
-//             file_source,
-//             &config,
-//             output_path,
-//             database_path_str,
-//         )
-//         .await
-//         .expect("Failed to process repository");
+    let database = Arc::new(KuzuDatabase::new());
+    let result = indexer
+        .process_files_full_with_database(
+            &database,
+            file_source,
+            &config,
+            output_path,
+            database_path_str,
+        )
+        .await
+        .expect("Failed to process repository");
 
-//     let graph_data = result.graph_data.expect("Should have graph data");
+    let graph_data = result.graph_data.expect("Should have graph data");
 
-//     println!("\n🔍 === DETAILED DATA INSPECTION ===");
+    println!("\n🔍 === DETAILED DATA INSPECTION ===");
 
-//     // === PART 1: In-memory graph data verification (existing) ===
+    // === PART 1: In-memory graph data verification (existing) ===
 
-//     let relationship_type_map = RelationshipTypeMapping::new();
+    // Verify specific expected definitions exist
+    println!("\n📊 Expected Definitions Verification:");
+    let expected_definitions = vec![
+        ("Authentication::Providers::LdapProvider", "Class"),
+        ("Authentication::Token", "Class"),
+        ("UserManagement::User", "Class"),
+        ("BaseModel", "Class"),
+        ("UserModel", "Class"),
+    ];
 
-//     // 1. Inspect class hierarchies
-//     println!("\n📊 Class Hierarchy Analysis:");
-//     let classes: Vec<_> = graph_data
-//         .definition_nodes
-//         .iter()
-//         .filter(|def| {
-//             matches!(
-//                 def.definition_type,
-//                 DefinitionType::Ruby(parser_core::ruby::types::RubyDefinitionType::Class)
-//             )
-//         })
-//         .collect();
+    for (expected_fqn, expected_type) in expected_definitions {
+        if let Some(def) = graph_data
+            .definition_nodes
+            .iter()
+            .find(|d| d.fqn == expected_fqn)
+        {
+            println!("  ✅ Found: {} ({:?})", expected_fqn, def.definition_type);
+        } else {
+            println!("  ❌ Missing: {expected_fqn} ({expected_type})");
+        }
+    }
 
-//     for class_def in &classes {
-//         println!("  🏗️  Class: {}", class_def.fqn);
-
-//         // Find methods in this class
-//         let class_methods: Vec<_> = graph_data
-//             .relationships
-//             .iter()
-//             .filter(|rel| {
-//                 rel.from_definition_fqn == class_def.fqn
-//                     && rel.relationship_type == relationship_type_map.get_type_id(RelationshipType::ClassToMethod)
-//             })
-//             .collect();
-
-//         println!("     Methods: {}", class_methods.len());
-//         for method_rel in class_methods.iter().take(5) {
-//             // Show first 5 methods
-//             let method_name = method_rel
-//                 .to_definition_fqn
-//                 .split("::")
-//                 .last()
-//                 .unwrap_or("unknown");
-//             println!("     └─ {method_name}");
-//         }
-//         if class_methods.len() > 5 {
-//             println!("     └─ ... and {} more", class_methods.len() - 5);
-//         }
-//     }
-
-//     // 2. Inspect parent-child relationships
-//     println!("\n📊 Definition Relationships Analysis:");
-//     let relationship_counts: std::collections::HashMap<String, usize> = graph_data
-//         .definition_relationships
-//         .iter()
-//         .fold(std::collections::HashMap::new(), |mut acc, rel| {
-//             *acc.entry(rel.relationship_type.as_str().to_string())
-//                 .or_insert(0) += 1;
-//             acc
-//         });
-
-//     for (rel_type, count) in &relationship_counts {
-//         println!("  🔗 {rel_type}: {count}");
-//     }
-
-//     // 5. Verify specific expected definitions exist
-//     println!("\n📊 Expected Definitions Verification:");
-//     let expected_definitions = vec![
-//         ("Authentication::Providers::LdapProvider", "Class"),
-//         ("Authentication::Token", "Class"),
-//         ("UserManagement::User", "Class"),
-//         ("BaseModel", "Class"),
-//         ("UserModel", "Class"),
-//     ];
-
-//     for (expected_fqn, expected_type) in expected_definitions {
-//         if let Some(def) = graph_data
-//             .definition_nodes
-//             .iter()
-//             .find(|d| d.fqn == expected_fqn)
-//         {
-//             println!("  ✅ Found: {} ({:?})", expected_fqn, def.definition_type);
-//         } else {
-//             println!("  ❌ Missing: {expected_fqn} ({expected_type})");
-//         }
-//     }
-
-//     // 6. Inspect file-definition relationships
-//     println!("\n📊 File-Definition Relationships:");
-//     let auth_file_rels: Vec<_> = graph_data
-//         .file_definition_relationships
-//         .iter()
-//         .filter(|rel| rel.definition_fqn.contains("Authentication"))
-//         .collect();
-
-//     println!(
-//         "  Authentication-related file relationships: {}",
-//         auth_file_rels.len()
-//     );
-//     for rel in auth_file_rels.iter().take(10) {
-//         let file_name = std::path::Path::new(&rel.file_path)
-//             .file_name()
-//             .map(|n| n.to_str().unwrap_or("unknown"))
-//             .unwrap_or("unknown");
-//         println!("    {} → {}", file_name, rel.definition_fqn);
-//     }
-
-//     println!("\n🎯 === SUMMARY ===");
-//     println!(
-//         "Total definition nodes: {}",
-//         graph_data.definition_nodes.len()
-//     );
-//     println!(
-//         "Total file-definition relationships: {}",
-//         graph_data.file_definition_relationships.len()
-//     );
-//     println!(
-//         "Total definition relationships: {}",
-//         graph_data.definition_relationships.len()
-//     );
-
-//     println!("✅ All verification checks passed!");
-// }
+    println!("✅ All verification checks passed!");
+}
 
 #[traced_test]
 #[tokio::test]

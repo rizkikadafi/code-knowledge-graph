@@ -586,8 +586,6 @@ impl<'a> GraphMapper<'a> {
         //     }
         // }
 
-        warn!("DEF NOT FOUND: {}", def_not_found);
-
         Ok(())
     }
 }
