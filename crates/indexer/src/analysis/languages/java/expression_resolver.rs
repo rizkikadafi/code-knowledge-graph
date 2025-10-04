@@ -12,8 +12,8 @@ use crate::{
             utils::full_import_path,
         },
         types::{
-            DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship,
-            DefinitionType, ImportType, ImportedSymbolNode, SourceLocation,
+            ConsolidatedRelationship, DefinitionNode, DefinitionType, ImportType,
+            ImportedSymbolNode,
         },
     },
     parsing::processor::References,
@@ -64,8 +64,7 @@ impl ExpressionResolver {
         &mut self,
         file_path: &str,
         references: &References,
-        definition_relationships: &mut Vec<DefinitionRelationship>,
-        definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
+        relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         debug!("Resolving Java references in file {file_path}.");
         if let Some(java_iterator) = references.iter_java() {
@@ -98,46 +97,36 @@ impl ExpressionResolver {
                         let to_definition = self.definition_nodes.get(&resolved_definition.fqn);
 
                         if let Some(to_definition) = to_definition {
-                            definition_relationships.push(DefinitionRelationship {
-                                from_file_path: file_path.to_string(),
-                                to_file_path: to_definition.location.file_path.clone(),
-                                from_definition_fqn: from_definition.fqn.clone(),
-                                to_definition_fqn: to_definition.fqn.clone(),
-                                from_location: from_definition.location.clone(),
-                                to_location: to_definition.location.clone(),
-                                relationship_type: RelationshipType::Calls,
-                                source_location: Some(SourceLocation {
-                                    file_path: file_path.to_string(),
-                                    start_byte: reference.range.byte_offset.0 as i64,
-                                    end_byte: reference.range.byte_offset.1 as i64,
-                                    start_line: reference.range.start.line as i32,
-                                    end_line: reference.range.end.line as i32,
-                                    start_col: reference.range.start.column as i32,
-                                    end_col: reference.range.end.column as i32,
-                                }),
-                            });
+                            let mut relationship =
+                                ConsolidatedRelationship::definition_to_definition(
+                                    from_definition.location.file_path.clone(),
+                                    to_definition.location.file_path.clone(),
+                                );
+                            relationship.relationship_type = RelationshipType::Calls.as_string();
+                            relationship.source_range = reference.range;
+                            relationship.target_range = to_definition.location.to_range();
+                            relationship.source_definition_range =
+                                Some(from_definition.location.to_range());
+                            relationship.target_definition_range =
+                                Some(to_definition.location.to_range());
+                            relationships.push(relationship);
                         }
                     }
 
                     for resolved_import in resolutions.import_resolutions {
-                        definition_imported_symbol_relationships.push(
-                            DefinitionImportedSymbolRelationship {
-                                file_path: file_path.to_string(),
-                                definition_fqn: from_definition.fqn.clone(),
-                                imported_symbol_location: resolved_import.location.clone(),
-                                relationship_type: RelationshipType::Calls,
-                                definition_location: from_definition.location.clone(),
-                                source_location: Some(SourceLocation {
-                                    file_path: file_path.to_string(),
-                                    start_byte: reference.range.byte_offset.0 as i64,
-                                    end_byte: reference.range.byte_offset.1 as i64,
-                                    start_line: reference.range.start.line as i32,
-                                    end_line: reference.range.end.line as i32,
-                                    start_col: reference.range.start.column as i32,
-                                    end_col: reference.range.end.column as i32,
-                                }),
-                            },
-                        );
+                        let mut relationship =
+                            ConsolidatedRelationship::definition_to_imported_symbol(
+                                from_definition.location.file_path.clone(),
+                                resolved_import.location.file_path.clone(),
+                            );
+                        relationship.relationship_type = RelationshipType::Calls.as_string();
+                        relationship.source_range = reference.range;
+                        relationship.target_range = resolved_import.location.range();
+                        relationship.source_definition_range =
+                            Some(from_definition.location.to_range());
+                        relationship.target_definition_range =
+                            Some(resolved_import.location.range());
+                        relationships.push(relationship);
                     }
                 }
             }
