@@ -2,9 +2,7 @@ use database::graph::RelationshipType;
 use internment::ArcIntern;
 use parser_core::utils::Range;
 use parser_core::{
-    csharp::types::{
-        CSharpDefinitionInfo, CSharpDefinitionType, CSharpFqn, CSharpFqnPartType, CSharpImportType,
-    },
+    csharp::types::{CSharpDefinitionType, CSharpFqn, CSharpFqnPartType, CSharpImportType},
     imports::ImportedSymbolInfo,
 };
 use std::collections::HashMap;
@@ -12,7 +10,7 @@ use std::collections::HashMap;
 use crate::{
     analysis::types::{
         ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
-        ImportType, ImportedSymbolLocation, ImportedSymbolNode, SourceLocation,
+        ImportType, ImportedSymbolLocation, ImportedSymbolNode,
     },
     parsing::processor::FileProcessingResult,
 };
@@ -34,34 +32,44 @@ impl CSharpAnalyzer {
     ) {
         if let Some(defs) = file_result.definitions.iter_csharp() {
             for definition in defs {
-                if let Ok(Some((location, fqn))) =
-                    self.create_definition_location(definition, relative_file_path)
-                {
-                    let fqn_string = self.csharp_fqn_to_string(&fqn);
-                    let definition_node = DefinitionNode::new(
-                        fqn_string.clone(),
-                        definition.name.clone(),
-                        DefinitionType::CSharp(definition.definition_type),
-                        definition.range,
+                let fqn_string = self.csharp_fqn_to_string(&definition.fqn);
+                let definition_node = DefinitionNode::new(
+                    fqn_string.clone(),
+                    definition.name.clone(),
+                    DefinitionType::CSharp(definition.definition_type),
+                    definition.range,
+                    relative_file_path.to_string(),
+                );
+
+                let key = (fqn_string, relative_file_path.to_string());
+
+                if definition_map.contains_key(&key) {
+                    log::warn!(
+                        "Duplicate definition found for CSharp: {} in file {}",
+                        definition.name,
+                        relative_file_path
+                    );
+                    continue;
+                }
+
+                if self.is_top_level_definition(&definition.fqn) {
+                    let mut relationship = ConsolidatedRelationship::file_to_definition(
+                        relative_file_path.to_string(),
                         relative_file_path.to_string(),
                     );
-
-                    if self.is_top_level_definition(&fqn) {
-                        let mut relationship = ConsolidatedRelationship::file_to_definition(
-                            relative_file_path.to_string(),
-                            relative_file_path.to_string(),
-                        );
-                        relationship.relationship_type = RelationshipType::FileDefines;
-                        relationship.source_range = ArcIntern::new(Range::empty());
-                        relationship.target_range = ArcIntern::new(location.to_range());
-                        relationships.push(relationship);
-                    }
-
-                    definition_map.insert(
-                        (fqn_string.clone(), relative_file_path.to_string()),
-                        (definition_node, FqnType::CSharp(fqn)),
-                    );
+                    relationship.relationship_type = RelationshipType::FileDefines;
+                    relationship.source_range = ArcIntern::new(Range::empty());
+                    relationship.target_range = ArcIntern::new(definition.range);
+                    relationships.push(relationship);
                 }
+
+                definition_map.insert(
+                    key,
+                    (
+                        definition_node.clone(),
+                        FqnType::CSharp(definition.fqn.clone()),
+                    ),
+                );
             }
         }
     }
@@ -287,24 +295,6 @@ impl CSharpAnalyzer {
             }
             _ => None,
         }
-    }
-
-    fn create_definition_location(
-        &self,
-        definition: &CSharpDefinitionInfo,
-        file_path: &str,
-    ) -> Result<Option<(SourceLocation, CSharpFqn)>, String> {
-        let location = SourceLocation {
-            file_path: file_path.to_string(),
-            start_byte: definition.range.byte_offset.0 as i64,
-            end_byte: definition.range.byte_offset.1 as i64,
-            start_line: definition.range.start.line as i32,
-            end_line: definition.range.end.line as i32,
-            start_col: definition.range.start.column as i32,
-            end_col: definition.range.end.column as i32,
-        };
-
-        Ok(Some((location, definition.fqn.clone())))
     }
 
     fn is_top_level_definition(&self, fqn: &CSharpFqn) -> bool {

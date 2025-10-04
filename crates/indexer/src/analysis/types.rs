@@ -367,35 +367,6 @@ impl NodeFieldAccess for FileNode {
     }
 }
 
-/// Represents a single location where a definition or reference call is found
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SourceLocation {
-    /// File path where this definition or reference call location is found
-    pub file_path: String,
-    /// Start byte position in the file
-    pub start_byte: i64,
-    /// End byte position in the file  
-    pub end_byte: i64,
-    /// Start line number
-    pub start_line: i32,
-    /// End line number
-    pub end_line: i32,
-    /// Start column number
-    pub start_col: i32,
-    /// End column number
-    pub end_col: i32,
-}
-
-impl SourceLocation {
-    pub fn to_range(&self) -> Range {
-        Range::new(
-            Position::new(self.start_line as usize, self.start_col as usize),
-            Position::new(self.end_line as usize, self.end_col as usize),
-            (self.start_byte as usize, self.end_byte as usize),
-        )
-    }
-}
-
 /// Represents a language-specific definition type (e.g. class, module, method, etc.)
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum DefinitionType {

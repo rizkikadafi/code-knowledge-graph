@@ -2,10 +2,7 @@ use std::collections::HashMap;
 
 use parser_core::kotlin::{
     ast::kotlin_fqn_to_string,
-    types::{
-        KotlinDefinitionInfo, KotlinDefinitionType, KotlinFqn, KotlinFqnPartType,
-        KotlinImportedSymbolInfo,
-    },
+    types::{KotlinDefinitionType, KotlinFqn, KotlinFqnPartType, KotlinImportedSymbolInfo},
 };
 
 use crate::{
@@ -15,7 +12,7 @@ use crate::{
         },
         types::{
             ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
-            ImportType, ImportedSymbolLocation, ImportedSymbolNode, SourceLocation,
+            ImportType, ImportedSymbolLocation, ImportedSymbolNode,
         },
     },
     parsing::processor::{FileProcessingResult, References},
@@ -51,47 +48,46 @@ impl KotlinAnalyzer {
                     continue;
                 }
 
-                if let Ok(Some((location, fqn))) =
-                    self.create_definition_location(definition, relative_file_path)
+                let fqn_string = kotlin_fqn_to_string(&definition.fqn);
+                let definition_node = DefinitionNode::new(
+                    fqn_string.clone(),
+                    definition.name.clone(),
+                    DefinitionType::Kotlin(definition.definition_type),
+                    definition.range,
+                    relative_file_path.to_string(),
+                );
+
+                self.expression_resolver.add_definition(
+                    relative_file_path.to_string(),
+                    definition.clone(),
+                    definition_node.clone(),
+                );
+
+                if definition.definition_type == KotlinDefinitionType::Parameter
+                    || definition.definition_type == KotlinDefinitionType::LocalVariable
                 {
-                    let fqn_string = kotlin_fqn_to_string(&fqn);
-                    let definition_node = DefinitionNode::new(
-                        fqn_string.clone(),
-                        definition.name.clone(),
-                        DefinitionType::Kotlin(definition.definition_type),
-                        definition.range,
-                        relative_file_path.to_string(),
-                    );
-
-                    self.expression_resolver.add_definition(
-                        relative_file_path.to_string(),
-                        definition.clone(),
-                        definition_node.clone(),
-                    );
-
-                    if definition.definition_type == KotlinDefinitionType::Parameter
-                        || definition.definition_type == KotlinDefinitionType::LocalVariable
-                    {
-                        continue;
-                    }
-
-                    // Only add file definition relationship for top-level definitions
-                    if self.is_top_level_definition(&fqn) {
-                        let mut relationship = ConsolidatedRelationship::file_to_definition(
-                            relative_file_path.to_string(),
-                            relative_file_path.to_string(),
-                        );
-                        relationship.relationship_type = RelationshipType::FileDefines;
-                        relationship.source_range = ArcIntern::new(Range::empty());
-                        relationship.target_range = ArcIntern::new(location.to_range());
-                        relationships.push(relationship);
-                    }
-
-                    definition_map.insert(
-                        (fqn_string.clone(), relative_file_path.to_string()),
-                        (definition_node, FqnType::Kotlin(fqn)),
-                    );
+                    continue;
                 }
+
+                if self.is_top_level_definition(&definition.fqn) {
+                    let mut relationship = ConsolidatedRelationship::file_to_definition(
+                        relative_file_path.to_string(),
+                        relative_file_path.to_string(),
+                    );
+                    relationship.relationship_type = RelationshipType::FileDefines;
+                    relationship.source_range = ArcIntern::new(Range::empty());
+                    relationship.target_range = ArcIntern::new(definition.range);
+                    relationships.push(relationship);
+                }
+
+                let key = (fqn_string.clone(), relative_file_path.to_string());
+                definition_map.insert(
+                    key,
+                    (
+                        definition_node.clone(),
+                        FqnType::Kotlin(definition.fqn.clone()),
+                    ),
+                );
             }
         }
     }
@@ -305,24 +301,6 @@ impl KotlinAnalyzer {
             DefinitionType::Kotlin(Lambda) => Some(DefinitionType::Kotlin(Lambda)),
             _ => None,
         }
-    }
-
-    fn create_definition_location(
-        &self,
-        definition: &KotlinDefinitionInfo,
-        file_path: &str,
-    ) -> Result<Option<(SourceLocation, KotlinFqn)>, String> {
-        let location = SourceLocation {
-            file_path: file_path.to_string(),
-            start_byte: definition.range.byte_offset.0 as i64,
-            end_byte: definition.range.byte_offset.1 as i64,
-            start_line: definition.range.start.line as i32,
-            end_line: definition.range.end.line as i32,
-            start_col: definition.range.start.column as i32,
-            end_col: definition.range.end.column as i32,
-        };
-
-        Ok(Some((location, definition.fqn.clone())))
     }
 
     fn is_top_level_definition(&self, fqn: &KotlinFqn) -> bool {
