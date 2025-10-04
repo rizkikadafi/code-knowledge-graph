@@ -170,8 +170,8 @@ impl TypeScriptAnalyzer {
                         relationship_type: RelationshipType::Calls,
                         source_range: ArcIntern::new(reference.range), // Call site location for source_start_line etc
                         target_range: ArcIntern::new(target_defn.range),
-                        source_definition_range: Some(to_location.to_range()), // Source definition range for ID lookup
-                        target_definition_range: Some(target_defn.range),
+                        source_definition_range: Some(ArcIntern::new(to_location.to_range())), // Source definition range for ID lookup
+                        target_definition_range: Some(ArcIntern::new(target_defn.range)),
                         ..Default::default()
                     };
 

@@ -382,9 +382,9 @@ impl ExpressionResolver {
                                 call_relationship.source_range = ArcIntern::new(symbol.range);
                                 call_relationship.target_range = ArcIntern::new(definition.location.to_range());
                                 call_relationship.source_definition_range =
-                                    Some(calling_definition.location.to_range());
+                                    Some(ArcIntern::new(calling_definition.location.to_range()));
                                 call_relationship.target_definition_range =
-                                    Some(definition.location.to_range());
+                                    Some(ArcIntern::new(definition.location.to_range()));
                                 resolved_relationships.push(call_relationship);
                                 created_relationships.insert(relationship_key);
                             }

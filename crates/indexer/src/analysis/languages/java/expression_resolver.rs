@@ -107,9 +107,9 @@ impl ExpressionResolver {
                             relationship.source_range = ArcIntern::new(reference.range);
                             relationship.target_range = ArcIntern::new(to_definition.location.to_range());
                             relationship.source_definition_range =
-                                Some(from_definition.location.to_range());
+                                Some(ArcIntern::new(from_definition.location.to_range()));
                             relationship.target_definition_range =
-                                Some(to_definition.location.to_range());
+                                Some(ArcIntern::new(to_definition.location.to_range()));
                             relationships.push(relationship);
                         }
                     }
@@ -124,9 +124,9 @@ impl ExpressionResolver {
                         relationship.source_range = ArcIntern::new(reference.range);
                         relationship.target_range = ArcIntern::new(resolved_import.location.range());
                         relationship.source_definition_range =
-                            Some(from_definition.location.to_range());
+                            Some(ArcIntern::new(from_definition.location.to_range()));
                         relationship.target_definition_range =
-                            Some(resolved_import.location.range());
+                            Some(ArcIntern::new(resolved_import.location.range()));
                         relationships.push(relationship);
                     }
                 }

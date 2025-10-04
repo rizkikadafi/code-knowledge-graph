@@ -67,9 +67,9 @@ pub struct ConsolidatedRelationship {
     pub source_range: ArcIntern<Range>,
     pub target_range: ArcIntern<Range>,
     /// Definition location for source node (used for ID lookup)
-    pub source_definition_range: Option<Range>,
+    pub source_definition_range: Option<ArcIntern<Range>>,
     /// Definition location for target node (used for ID lookup)  
-    pub target_definition_range: Option<Range>,
+    pub target_definition_range: Option<ArcIntern<Range>>,
 }
 
 impl Default for ConsolidatedRelationship {
