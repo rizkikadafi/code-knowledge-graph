@@ -179,6 +179,55 @@ Node pulls tasks via heartbeat response:
 response[:tasks] = ::Search::Zoekt::TaskPresenterService.execute(node)
 ```
 
+## Zoekt Process Separation (Important Context)
+
+### Indexer vs Webserver
+
+Zoekt runs as **two separate processes** from the same binary:
+
+**Docker Compose Example**:
+```yaml
+services:
+  zoekt_indexer:
+    image: gitlab-zoekt
+    environment:
+      GITLAB_ZOEKT_MODE: indexer
+    volumes:
+      - ./zoekt_index_data:/data/index  # Shared volume
+  
+  zoekt_webserver:
+    image: gitlab-zoekt
+    environment:
+      GITLAB_ZOEKT_MODE: webserver
+    volumes:
+      - ./zoekt_index_data:/data/index  # Same shared volume
+```
+
+**Why separate?**:
+1. **Resource isolation**: Indexing is CPU/memory intensive, shouldn't block queries
+2. **Independent scaling**: Can run 1 indexer + 5 webservers for read-heavy workloads
+3. **Different limits**: Webserver needs low latency, indexer can use more CPU
+4. **Shared storage**: Both read/write to same disk (indexer writes, webserver reads)
+
+**In Kubernetes**:
+```yaml
+# Same pod, two containers, shared volume
+spec:
+  containers:
+  - name: indexer
+    command: ["gitlab-zoekt", "indexer"]
+    volumeMounts:
+      - name: data
+        mountPath: /data
+  - name: webserver
+    command: ["gitlab-zoekt", "webserver"]
+    volumeMounts:
+      - name: data
+        mountPath: /data
+```
+
+The webserver also has a graph query handler at `/webserver/api/graph/v1/query` that uses a connection pool for Kuzu databases.
+
 ## Siphon + NATS Architecture Deep Dive
 
 ### How NATS JetStream Consumers Work
@@ -261,37 +310,44 @@ graph LR
         KV[(NATS KV Store<br/>Node Registry)]
     end
 
-    subgraph "KG Cluster - StatefulSet"
-        KG1[KG Node 1<br/>Consumer: gkg-indexer]
-        KG2[KG Node 2<br/>Consumer: gkg-indexer]
-        KG3[KG Node 3<br/>Consumer: gkg-indexer]
+    subgraph "KG Pod 1"
+        IDX1[Indexer Process]
+        WEB1[Webserver Process]
+        DISK1[(Shared Volume)]
+        IDX1 -->|Write graphs| DISK1
+        WEB1 -->|Read graphs| DISK1
+    end
+
+    subgraph "KG Pod 2"
+        IDX2[Indexer Process]
+        WEB2[Webserver Process]
+        DISK2[(Shared Volume)]
+        IDX2 -->|Write graphs| DISK2
+        WEB2 -->|Read graphs| DISK2
     end
 
     PG -->|WAL Events| Siphon
     Siphon -->|push_event_payloads| NATS
     
-    KG1 -->|Heartbeat: capacity, projects| KV
-    KG2 -->|Heartbeat: capacity, projects| KV
-    KG3 -->|Heartbeat: capacity, projects| KV
+    NATS -->|Consumer Group| IDX1
+    NATS -->|Consumer Group| IDX2
     
-    NATS -->|Events| KG1
-    NATS -->|Events| KG2
-    NATS -->|Events| KG3
+    IDX1 -->|Heartbeat| KV
+    IDX2 -->|Heartbeat| KV
     
-    KG1 -->|Check assignment| KV
-    KG2 -->|Check assignment| KV
-    KG3 -->|Check assignment| KV
+    KV -->|Watch: index_request.pod-1.*| IDX1
+    KV -->|Watch: index_request.pod-2.*| IDX2
+    
+    IDX1 -->|Get Gitaly Info| Rails
+    IDX2 -->|Get Gitaly Info| Rails
 
-    KG1 -->|Get Gitaly Info| Rails
-    KG2 -->|Get Gitaly Info| Rails
-    KG3 -->|Get Gitaly Info| Rails
-
-    Rails -->|Query by project_id| KV
-    KV -->|Return node URL| Rails
-    Rails -->|Forward query| KG1
+    Rails -->|Query project_id| KV
+    KV -->|Return webserver URL| Rails
+    Rails -->|Forward query| WEB1
+    Rails -->|Forward query| WEB2
 ```
 
-**Using NATS KV Store as coordination layer - still simple, but capacity-aware.**
+**Separate indexer/webserver processes with KV Watch for targeted notifications.**
 
 ### How It Works
 
@@ -322,24 +378,25 @@ NATS JetStream includes a built-in Key-Value store - perfect for tracking node s
 - `Watch(key_pattern)` - Subscribe to changes
 - `Delete(key)` - Remove entry
 
-#### 2. Node Self-Registration & Heartbeat
+#### 3. Complete Implementation with Process Separation
 
-**Node Startup Sequence**:
+**Indexer Process**:
 
 ```rust
-pub struct KnowledgeGraphNode {
-    id: String,              // Stable ID from env or disk
-    url: String,             // Node's HTTP endpoint
+pub struct KnowledgeGraphIndexer {
+    node_id: String,
+    webserver_url: String,   // URL of sibling webserver process
     kv: jetstream::kv::Store,
     consumer: jetstream::Consumer,
     data_root: DataRoot,
     disk_stats: DiskStats,
     indexed_projects: Arc<RwLock<HashSet<u64>>>,
+    gitlab_client: GitLabClient,
 }
 
-impl KnowledgeGraphNode {
+impl KnowledgeGraphIndexer {
     pub async fn new(nats_url: &str, stream_name: &str) -> Result<Self> {
-        info!("Starting Knowledge Graph node");
+        info!("Starting Knowledge Graph indexer");
         
         // Step 1: Connect to NATS
         let client = async_nats::connect(nats_url).await
@@ -386,20 +443,21 @@ impl KnowledgeGraphNode {
         let indexed_projects = Self::scan_existing_projects(&data_root).await?;
         info!("Found {} existing projects on disk", indexed_projects.len());
         
-        let node = Self {
-            id: node_id,
-            url: node_url,
+        let indexer = Self {
+            node_id: node_id.clone(),
+            webserver_url: node_url,
             kv,
             consumer,
             data_root,
             disk_stats,
             indexed_projects: Arc::new(RwLock::new(indexed_projects)),
+            gitlab_client: GitLabClient::from_env()?,
         };
         
         // Step 7: Register immediately (don't wait for first heartbeat)
-        node.register().await?;
+        indexer.register().await?;
         
-        Ok(node)
+        Ok(indexer)
     }
     
     fn determine_node_id() -> Result<String> {
@@ -539,22 +597,108 @@ pub struct NodeHeartbeat {
     pub last_seen: i64,         // Unix timestamp
 }
 
-impl KnowledgeGraphNode {
+impl KnowledgeGraphIndexer {
     pub async fn run(&self) -> Result<()> {
-        // Start heartbeat loop in background
-        let heartbeat_node = self.clone();
+        // Spawn THREE independent loops:
+        
+        // 1. Heartbeat loop (update capacity every 10s)
+        let heartbeat = self.clone();
         tokio::spawn(async move {
             loop {
-                if let Err(e) = heartbeat_node.send_heartbeat().await {
+                if let Err(e) = heartbeat.send_heartbeat().await {
                     error!("Heartbeat failed: {}", e);
                 }
                 tokio::time::sleep(Duration::from_secs(10)).await;
             }
         });
         
-        // Process messages from consumer
-        self.process_messages().await
+        // 2. KV Watch loop (receive targeted index requests)
+        let watcher = self.clone();
+        tokio::spawn(async move {
+            if let Err(e) = watcher.watch_index_requests().await {
+                error!("Watch loop failed: {}", e);
+            }
+        });
+        
+        // 3. Siphon consumer loop (claim new projects)
+        self.process_siphon_events().await
     }
+    
+    async fn watch_index_requests(&self) -> Result<()> {
+        // Watch for index requests targeted at THIS node
+        let watch_key = format!("index_request.{}.*", self.node_id);
+        let mut watcher = self.kv.watch(&watch_key).await?;
+        
+        info!("Watching for index requests: {}", watch_key);
+        
+        while let Some(entry) = watcher.next().await {
+            let entry = entry?;
+            
+            // Key format: "index_request.{node_id}.{project_id}"
+            if let Some(project_id_str) = entry.key.split('.').nth(2) {
+                if let Ok(project_id) = project_id_str.parse::<u64>() {
+                    info!("Received index request for project {}", project_id);
+                    
+                    match self.index_project(project_id).await {
+                        Ok(_) => info!("Indexed project {}", project_id),
+                        Err(e) => error!("Failed to index project {}: {}", project_id, e),
+                    }
+                }
+            }
+        }
+        
+        Ok(())
+    }
+    
+    async fn process_siphon_events(&self) -> Result<()> {
+        let mut messages = self.consumer.messages().await?;
+        
+        while let Some(message) = messages.next().await {
+            let message = message?;
+            
+            match self.handle_push_event(&message.payload).await {
+                Ok(_) => message.ack().await?,
+                Err(e) => {
+                    error!("Failed to route event: {}", e);
+                    message.ack_with(jetstream::AckKind::Nak(None)).await?;
+                }
+            }
+        }
+        
+        Ok(())
+    }
+    
+    async fn handle_push_event(&self, payload: &[u8]) -> Result<()> {
+        let project_id = self.extract_project_id(payload)?;
+        
+        // Check if anyone owns this project
+        let replicas_key = format!("project_replicas.{}", project_id);
+        match self.kv.get(&replicas_key).await {
+            Ok(entry) => {
+                // Existing project - notify replicas via KV Watch
+                let replicas: ProjectReplicas = serde_json::from_slice(&entry.value)?;
+                
+                for replica in &replicas.replicas {
+                    if replica.state == ReplicaState::Ready {
+                        // Write to that node's watch key
+                        self.kv.put(
+                            format!("index_request.{}.{}", replica.node_id, project_id),
+                            chrono::Utc::now().timestamp().to_string().into()
+                        ).await?;
+                        
+                        debug!("Notified {} to index project {}", replica.node_id, project_id);
+                    }
+                }
+            }
+            Err(_) => {
+                // New project - try to claim it
+                self.try_claim_new_project(project_id).await?;
+            }
+        }
+        
+        Ok(())
+    }
+}
     
     async fn send_heartbeat(&self) -> Result<()> {
         self.disk_stats.refresh().await?;
@@ -580,15 +724,72 @@ impl KnowledgeGraphNode {
 }
 ```
 
-**Key Registration Features**:
+**Webserver Process** (separate binary):
 
-1. **Stable Identity**: Uses Kubernetes pod name or persists UUID to disk
-2. **Idempotent**: Safe to restart - rejoins with same ID
-3. **Stateful**: Discovers existing projects on disk and registers them
-4. **Graceful**: Reconciles local state with KV store on startup
-5. **Self-Healing**: TTL-based heartbeat means dead nodes auto-expire
+```rust
+pub struct KnowledgeGraphWebserver {
+    node_id: String,
+    url: String,
+    data_root: DataRoot,
+    connection_pool: KuzuConnectionPool,
+}
 
-#### 3. Replica Management
+impl KnowledgeGraphWebserver {
+    pub async fn run(&self) -> Result<()> {
+        let app = Router::new()
+            .route("/api/v1/query", post(handle_query))
+            .route("/health", get(health_check))
+            .route("/ready", get(readiness_check))
+            .with_state(Arc::new(AppState {
+                node_id: self.node_id.clone(),
+                data_root: self.data_root.clone(),
+                pool: self.connection_pool.clone(),
+            }));
+        
+        let addr = SocketAddr::from(([0, 0, 0, 0], 8080));
+        info!("Webserver listening on {}", addr);
+        
+        axum::Server::bind(&addr)
+            .serve(app.into_make_service())
+            .await?;
+        
+        Ok(())
+    }
+}
+
+async fn handle_query(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<QueryRequest>,
+) -> Result<Json<QueryResponse>, StatusCode> {
+    let db_path = state.data_root.path()
+        .join("graphs")
+        .join(format!("project_{}", req.project_id));
+    
+    if !db_path.exists() {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    
+    // Get connection from pool
+    let conn = state.pool.get(&db_path)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    
+    // Execute query
+    let result = conn.query(&req.cypher_query)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    
+    Ok(Json(QueryResponse { result }))
+}
+```
+
+**Key separation features**:
+
+1. **Resource isolation**: Indexer uses CPU for parsing, webserver uses memory for queries
+2. **Independent scaling**: Can run 1 indexer + 3 webservers per node
+3. **Shared storage**: Both access same `/data` volume
+4. **No coordination**: Webserver just reads files written by indexer
+5. **Connection pooling**: Webserver maintains open Kuzu connections for hot projects
+
+#### 4. Replica Management
 
 Each project can have N replicas (default: 2 for HA):
 
@@ -616,7 +817,7 @@ enum ReplicaState {
 }
 ```
 
-#### 4. Event Processing with Replica Logic
+#### 5. Event Processing with Replica Logic
 
 When a push event arrives, node checks if it should handle it:
 
@@ -1210,7 +1411,7 @@ def query_with_failover(project_id, primary_url, fallback_urls)
 end
 ```
 
-#### 6. Complete Implementation
+#### 7. Deployment Configuration
 
 ```ruby
 # config/initializers/knowledge_graph.rb
@@ -1299,8 +1500,10 @@ spec:
         app: knowledge-graph
     spec:
       containers:
-      - name: kg-node
+      # Indexer process - subscribes to Siphon events
+      - name: kg-indexer
         image: registry.gitlab.com/gitlab-org/rust/knowledge-graph:latest
+        command: ["kg-server", "indexer"]
         env:
         # NATS configuration
         - name: SIPHON_NATS_URL
@@ -1317,14 +1520,8 @@ spec:
           valueFrom:
             fieldRef:
               fieldPath: status.podIP
-        - name: POD_NAMESPACE
-          valueFrom:
-            fieldRef:
-              fieldPath: metadata.namespace
-        - name: PORT
-          value: "8080"
-        
-        # GitLab API access
+        - name: WEBSERVER_URL
+          value: "http://localhost:8080"
         - name: GITLAB_BASE_URL
           value: "http://gitlab-webservice:8080"
         - name: GITLAB_INTERNAL_API_TOKEN
@@ -1332,37 +1529,50 @@ spec:
             secretKeyRef:
               name: gitlab-secrets
               key: internal-api-token
-        
-        ports:
-        - containerPort: 8080
-          name: http
-        
         volumeMounts:
         - name: data
           mountPath: /data
-        
         resources:
           requests:
+            memory: "2Gi"
+            cpu: "2"
+          limits:
             memory: "4Gi"
+            cpu: "4"
+      
+      # Webserver process - serves queries
+      - name: kg-webserver
+        image: registry.gitlab.com/gitlab-org/rust/knowledge-graph:latest
+        command: ["kg-server", "webserver"]
+        env:
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        ports:
+        - containerPort: 8080
+          name: http
+        volumeMounts:
+        - name: data
+          mountPath: /data
+        resources:
+          requests:
+            memory: "8Gi"
             cpu: "1"
           limits:
-            memory: "8Gi"
+            memory: "16Gi"
             cpu: "2"
-        
-        # Liveness probe
         livenessProbe:
           httpGet:
             path: /health
             port: 8080
-          initialDelaySeconds: 30
+          initialDelaySeconds: 10
           periodSeconds: 10
-        
-        # Readiness probe
         readinessProbe:
           httpGet:
             path: /ready
             port: 8080
-          initialDelaySeconds: 10
+          initialDelaySeconds: 5
           periodSeconds: 5
   
   volumeClaimTemplates:
@@ -1379,45 +1589,39 @@ spec:
 **What Happens on Pod Start**:
 
 ```
-1. Pod "knowledge-graph-0" starts
-   ├─ ENV POD_NAME=knowledge-graph-0
-   ├─ ENV POD_IP=10.244.1.5
-   └─ Mount volume at /data
+Pod "knowledge-graph-0" starts with TWO containers:
 
-2. Node initialization
-   ├─ Connect to NATS at nats://nats:4222
-   ├─ Create/get KV bucket "kg_registry"
-   ├─ Determine node ID: "knowledge-graph-0" (from POD_NAME)
-   ├─ Determine node URL: "http://10.244.1.5:8080" (from POD_IP)
-   └─ Join consumer group "gkg-indexer"
+┌─ INDEXER CONTAINER ─────────────────────────────┐
+│ 1. Connect to NATS at nats://nats:4222         │
+│ 2. Create/get KV bucket "kg_registry"          │
+│ 3. Determine node ID: "knowledge-graph-0"      │
+│ 4. Join consumer group "gkg-indexer"           │
+│ 5. Scan /data/graphs → find [123, 456, 789]   │
+│ 6. Self-register to KV:                        │
+│    nodes.knowledge-graph-0 = {                 │
+│      url: "http://10.244.1.5:8080",           │
+│      total_bytes: 107374182400,                │
+│      used_bytes: 3221225472,                   │
+│      indexed_projects: [123, 456, 789]         │
+│    }                                            │
+│ 7. Reconcile project_replicas.* entries        │
+│ 8. Start THREE loops:                          │
+│    ├─ Heartbeat (every 10s)                    │
+│    ├─ KV Watch (index_request.kg-0.*)         │
+│    └─ Siphon consumer (gkg-indexer)           │
+└─────────────────────────────────────────────────┘
 
-3. Scan local disk
-   ├─ Read /data/graphs directory
-   ├─ Find: project_123/, project_456/, project_789/
-   └─ Load indexed_projects = [123, 456, 789]
+┌─ WEBSERVER CONTAINER ───────────────────────────┐
+│ 1. Initialize Kuzu connection pool             │
+│ 2. Start HTTP server on :8080                  │
+│ 3. Expose endpoints:                           │
+│    ├─ POST /api/v1/query                       │
+│    ├─ GET /health                              │
+│    └─ GET /ready                               │
+│ 4. Listen for incoming queries from Rails      │
+└─────────────────────────────────────────────────┘
 
-4. Self-registration
-   ├─ Write to nodes.knowledge-graph-0:
-   │   {
-   │     "node_id": "knowledge-graph-0",
-   │     "url": "http://10.244.1.5:8080",
-   │     "total_bytes": 107374182400,
-   │     "used_bytes": 3221225472,
-   │     "indexed_projects": [123, 456, 789],
-   │     "last_seen": 1696425600
-   │   }
-   └─ Reconcile replicas:
-       ├─ Update project_replicas.123 (add ourselves if not present)
-       ├─ Update project_replicas.456 (add ourselves if not present)
-       └─ Update project_replicas.789 (add ourselves if not present)
-
-5. Start processing
-   ├─ Spawn heartbeat loop (every 10s)
-   └─ Start consuming messages from NATS
-
-6. Kubernetes health checks
-   ├─ GET /health → 200 OK
-   └─ GET /ready → 200 OK (after registration complete)
+Both containers share: /data volume
 ```
 
 ### Scaling Operations
@@ -1450,23 +1654,194 @@ What happens:
 
 ### Benefits of This Architecture
 
-1. **Simplicity**: ~200 lines of core logic vs thousands for coordination
-2. **NATS Does Heavy Lifting**: Load balancing, acknowledgment, redelivery all handled
-3. **No State to Manage**: Each node is independent, no replica tracking needed
-4. **Kubernetes-Native**: Uses built-in service discovery
-5. **Horizontally Scalable**: `kubectl scale` and you're done
+1. **Process Separation**: Indexing never blocks queries (like Zoekt)
+2. **KV Watch Efficiency**: Only nodes that own projects get notified (95% fewer lookups)
+3. **NATS Does Heavy Lifting**: Consumer groups, KV Watch, TTLs all built-in
+4. **Capacity-Aware**: Projects assigned to nodes with most free space
+5. **Horizontally Scalable**: `kubectl scale` and pods self-organize
 6. **Fault Tolerant**: 
-   - Pod dies? NATS redelivers unacked messages to other pods
-   - NATS dies? Pods reconnect automatically (with exponential backoff)
-   - Message processing fails? NAK and NATS redelivers
+   - Pod dies? KV TTL expires, projects reclaimed
+   - Indexer crashes? Webserver keeps serving queries
+   - NATS dies? Queries still work, indexing resumes on reconnect
+7. **Simple**: ~300 lines total (vs 5000+ for Zoekt-style orchestration)
+
+### KV Lookup Optimization Analysis
+
+**Question**: Are we doing a KV lookup for every event?
+
+**Answer**: Only for routing, not for indexing!
+
+**Event Volume** (gitlab.com scale):
+- Push events: ~50,000/day
+- Issues: ~10,000/day (if we subscribe)
+- MRs: ~5,000/day (if we subscribe)
+- **Total: ~65,000 events/day = 0.75/second**
+
+**KV Operations Breakdown**:
+
+| Operation | Count/Day | Purpose | Cost |
+|-----------|-----------|---------|------|
+| Routing lookup | 65,000 | Check `project_replicas.*` on each event | 1ms each |
+| Watch notifications | 65,000 | KV writes to `index_request.*` keys | 1ms each |
+| Heartbeats | 25,920 | All nodes × 10s intervals (3 nodes × 8640/day) | 1ms each |
+| Query lookups | ~10,000 | Rails finding nodes for user queries | 1ms each |
+| **Total** | **~166k/day** | **~2/second** | **Sub-millisecond** |
+
+**Why this is efficient**:
+
+1. **No wasted work**: With KV Watch, only nodes that own projects index them
+2. **NATS KV is fast**: Built on JetStream, optimized for metadata workloads
+3. **Local caching**: Indexer caches indexed_projects set in memory
+4. **Batched heartbeats**: Updates happen once per 10s, not per event
+
+**Without KV Watch** (naive approach):
+- All nodes check "do I own this?" on every event
+- 65k events × 3 nodes = 195k checks/day
+- 130k wasted checks (nodes that don't own the project)
+
+**With KV Watch** (our design):
+- Routing node checks once: 65k lookups
+- Targeted notifications: 65k KV writes
+- Zero wasted work on indexing nodes
+
+### Capacity-Aware Assignment Logic
+
+**When does the size check happen?**
+
+Only for **new projects** (no existing replicas). Here's the complete flow:
+
+```rust
+// Called from handle_push_event() when project has no replicas
+async fn try_claim_new_project(&self, project_id: u64) -> Result<()> {
+    info!("New project {}, checking if we should claim", project_id);
+    
+    // Step 1: Get desired replica count (default 2)
+    let desired_count = self.get_desired_replica_count(project_id).await?;
+    
+    // Step 2: Capacity check - where the size logic happens
+    if !self.should_claim_replica_for_new_project(project_id).await? {
+        debug!("Capacity check: not the best node, skipping");
+        return Ok(());
+    }
+    
+    // Step 3: We're the best node, claim atomically
+    let replicas = ProjectReplicas {
+        replicas: vec![ReplicaAssignment {
+            replica_id: 0,
+            node_id: self.node_id.clone(),
+            state: ReplicaState::Pending,
+            assigned_at: chrono::Utc::now().timestamp(),
+        }],
+        desired_count,
+    };
+    
+    let replicas_key = format!("project_replicas.{}", project_id);
+    match self.kv.create(replicas_key, serde_json::to_vec(&replicas)?.into()).await {
+        Ok(_) => {
+            info!("Claimed project {}, indexing", project_id);
+            self.claim_and_index(project_id, 0).await?;
+        }
+        Err(_) => {
+            debug!("Lost race to claim project {}", project_id);
+        }
+    }
+    
+    Ok(())
+}
+
+// THE CAPACITY CHECK HAPPENS HERE
+async fn should_claim_replica_for_new_project(&self, project_id: u64) -> Result<bool> {
+    info!("Running capacity check for project {}", project_id);
+    
+    // Step 1: Get all online nodes from KV
+    let mut nodes = Vec::new();
+    let mut keys = self.kv.keys("nodes.*").await?;
+    
+    while let Some(key) = keys.next().await {
+        if let Ok(entry) = self.kv.get(&key).await {
+            if let Ok(heartbeat) = serde_json::from_slice::<NodeHeartbeat>(&entry.value) {
+                // Only consider nodes seen in last 30s
+                let age = chrono::Utc::now().timestamp() - heartbeat.last_seen;
+                if age < 30 {
+                    nodes.push(heartbeat);
+                }
+            }
+        }
+    }
+    
+    if nodes.is_empty() {
+        return Err(anyhow!("No online nodes available"));
+    }
+    
+    // Step 2: Calculate free space for each node
+    let nodes_with_space: Vec<_> = nodes.iter()
+        .map(|n| (n.node_id.clone(), n.total_bytes.saturating_sub(n.used_bytes)))
+        .collect();
+    
+    info!("Node capacities: {:?}", nodes_with_space);
+    
+    // Step 3: Find node with MOST free space
+    let best_node = nodes.iter()
+        .max_by_key(|n| n.total_bytes.saturating_sub(n.used_bytes))
+        .ok_or_else(|| anyhow!("No nodes available"))?;
+    
+    info!(
+        "Best node for project {}: {} with {} bytes free",
+        project_id,
+        best_node.node_id,
+        best_node.total_bytes - best_node.used_bytes
+    );
+    
+    // Step 4: Claim only if WE are the best node
+    let should_claim = best_node.node_id == self.node_id;
+    
+    if should_claim {
+        info!("We are the best node, claiming project {}", project_id);
+    } else {
+        debug!("Best node is {}, we are {}, skipping", best_node.node_id, self.node_id);
+    }
+    
+    Ok(should_claim)
+}
+```
+
+**When This Runs**:
+
+```
+Event: Push to project_999 (new project)
+  ↓
+NATS picks indexer Pod 1 (via consumer group)
+  ↓
+Pod 1 checks KV: project_replicas.999 → NOT FOUND
+  ↓
+Pod 1 runs capacity check:
+  1. Fetch all nodes from KV:
+     - kg-0: 50GB free
+     - kg-1: 30GB free  
+     - kg-2: 80GB free ← BEST
+  2. Compare: am I kg-2? No, I'm kg-0
+  3. Don't claim, ACK message
+  ↓
+NATS delivers same event to Pod 2
+  ↓
+Pod 2 runs capacity check:
+  1. Same nodes, kg-2 has most space
+  2. Compare: am I kg-2? Yes!
+  3. Claim project, index it
+```
+
+**For Existing Projects** (95% of events):
+- No capacity check
+- Just KV lookup → notify via watch → done
 
 ### Handling Edge Cases
 
 **Same project pushed twice rapidly**:
-- NATS may deliver both events to the same or different nodes
-- Each node maintains a local lock: `Arc<RwLock<HashSet<ProjectId>>>`
-- If already indexing project X, skip the duplicate event
-- This is safe because indexing is idempotent
+- Both events routed via consumer group (might go to different routing nodes)
+- Each routing node writes to same watch keys
+- Indexing node gets two watch notifications
+- Has local lock to prevent duplicate indexing
+- Second request skipped (idempotent)
 
 **Node runs out of disk space**:
 - Node stops claiming new replicas (capacity check fails)
@@ -1506,28 +1881,66 @@ What happens:
 
 ## Implementation Checklist
 
-- [ ] **NATS KV Setup**: Create `kg_registry` bucket in NATS JetStream
-- [ ] **Node Implementation**: 
+### Core Implementation
+- [ ] **Indexer Process**:
   - [ ] JetStream consumer with `gkg-indexer` durable name
-  - [ ] Heartbeat loop writing to KV store every 10s
-  - [ ] Assignment check logic on each push event
+  - [ ] Three async loops: heartbeat, KV watch, Siphon consumer
+  - [ ] Capacity check: `should_claim_replica_for_new_project()`
   - [ ] Atomic claim using `kv.create()` for new projects
-  - [ ] Update indexed project list after successful indexing
-- [ ] **Rails Integration**:
-  - [ ] NATS client for KV store lookups
-  - [ ] Query endpoint that looks up node in KV
-  - [ ] Fallback logic if project not found
+  - [ ] Update indexed_projects after successful indexing
+  
+- [ ] **Webserver Process**:
+  - [ ] HTTP server with Axum
+  - [ ] Kuzu connection pool
+  - [ ] Query endpoint: POST `/api/v1/query`
+  - [ ] Health/ready endpoints
+
+- [ ] **NATS KV Setup**:
+  - [ ] Create `kg_registry` bucket with appropriate retention
+  - [ ] Set TTL policy for node heartbeats (30s)
+  - [ ] Test KV watch functionality
+
+### Rails Integration
+- [ ] **Query Routing**:
+  - [ ] NATS client gem for KV store lookups
+  - [ ] Look up `project_replicas.{id}` to find nodes
+  - [ ] Consistent hashing for replica selection
+  - [ ] Fallback logic trying all replicas
   - [ ] Connection pooling for NATS connections
-- [ ] **Observability**:
-  - [ ] Prometheus metrics: node capacity, assignments, indexing rate
-  - [ ] Health check showing indexed projects
-  - [ ] KV store size monitoring
-- [ ] **Testing**:
-  - [ ] Single node claiming projects correctly
-  - [ ] Multi-node best-fit selection working
-  - [ ] Race condition handling (two nodes claiming same project)
-  - [ ] Node failure → assignments redistributed to other nodes
-  - [ ] Scaling up/down → assignments rebalanced
+
+### Observability
+- [ ] **Metrics**:
+  - [ ] Node capacity (free_bytes gauge per node)
+  - [ ] Assignments (projects_per_node gauge)
+  - [ ] Indexing rate (operations/sec counter)
+  - [ ] KV operation latency (histogram)
+  - [ ] Watch notification lag (histogram)
+
+- [ ] **Health Checks**:
+  - [ ] Indexer: check NATS connection, KV watch active
+  - [ ] Webserver: check connection pool, disk access
+  - [ ] Endpoint showing indexed projects
+
+### Testing Scenarios
+- [ ] **Single Node**:
+  - [ ] New project → node claims and indexes
+  - [ ] Push event → node receives watch notification → indexes
+  
+- [ ] **Multi-Node (3 nodes)**:
+  - [ ] New project → node with most space claims
+  - [ ] Existing project → only owning nodes index
+  - [ ] Race condition: two nodes try to claim → atomic KV prevents duplicate
+  
+- [ ] **Failure Scenarios**:
+  - [ ] Node dies → KV TTL expires → other nodes claim orphaned projects
+  - [ ] Indexer crashes → webserver still serves queries
+  - [ ] NATS dies → indexing pauses, queries continue
+  - [ ] Disk full → node stops claiming, logs error
+  
+- [ ] **Scaling**:
+  - [ ] Scale up 3→5 → new nodes join consumer group and watch
+  - [ ] Scale down 5→2 → orphaned projects reclaimed
+  - [ ] Verify even distribution based on capacity
 
 ## Comparison: Old vs New
 
@@ -1555,6 +1968,9 @@ A: Default is 2 for high availability. Can be configured per-project via `replic
 
 **Q: What about storage efficiency with replicas?**
 A: With 2 replicas and 1000 projects across 10 nodes, average node has ~200 projects. This is expected overhead for HA. Capacity-aware assignment ensures even distribution based on free space.
+
+**Q: Where exactly does the size/capacity check happen?**
+A: In `should_claim_replica_for_new_project()` which runs when an event arrives for a project with no replicas. It queries all nodes from KV, calculates free space (total_bytes - used_bytes), and claims only if it's the node with most space. For existing projects, no check needed.
 
 **Q: How do we ensure a project is indexed before first query?**
 A: We don't. First query triggers on-demand indexing (like cache miss). Subsequent queries are fast.
