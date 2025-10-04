@@ -46,6 +46,7 @@ use parser_core::ruby::{
 };
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
+use internment::ArcIntern;
 
 /// Result of resolving a single expression symbol with type inference.
 ///
@@ -378,8 +379,8 @@ impl ExpressionResolver {
                                         definition.location.file_path.clone(),
                                     );
                                 call_relationship.relationship_type = RelationshipType::Calls;
-                                call_relationship.source_range = symbol.range;
-                                call_relationship.target_range = definition.location.to_range();
+                                call_relationship.source_range = ArcIntern::new(symbol.range);
+                                call_relationship.target_range = ArcIntern::new(definition.location.to_range());
                                 call_relationship.source_definition_range =
                                     Some(calling_definition.location.to_range());
                                 call_relationship.target_definition_range =

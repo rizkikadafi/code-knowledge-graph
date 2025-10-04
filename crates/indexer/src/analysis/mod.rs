@@ -6,6 +6,7 @@ use crate::analysis::types::{
     ConsolidatedRelationship, DefinitionNode, DirectoryNode, FileNode, FqnType, GraphData,
     ImportedSymbolLocation, ImportedSymbolNode, OptimizedFileTree,
 };
+use internment::ArcIntern;
 use crate::analysis::types::{RelationshipKind, rels_by_kind};
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
@@ -376,8 +377,8 @@ impl AnalysisService {
                         source_location.file_path.clone(),
                         target_imported_symbol.location.file_path.clone(),
                     );
-                    relationship.source_range = source_range;
-                    relationship.target_range = target_range;
+                    relationship.source_range = ArcIntern::new(source_range);
+                    relationship.target_range = ArcIntern::new(target_range);
                     relationship.relationship_type =
                         RelationshipType::ImportedSymbolToImportedSymbol;
                     relationships.push(relationship);
@@ -393,8 +394,8 @@ impl AnalysisService {
                         source_location.file_path.clone(),
                         target_definition.location.file_path.clone(),
                     );
-                    relationship.source_range = source_range;
-                    relationship.target_range = target_range;
+                    relationship.source_range = ArcIntern::new(source_range);
+                    relationship.target_range = ArcIntern::new(target_range);
                     relationship.relationship_type = RelationshipType::ImportedSymbolToDefinition;
                     relationships.push(relationship);
                 }
@@ -409,8 +410,8 @@ impl AnalysisService {
                         source_location.file_path.clone(),
                         target_file.clone(),
                     );
-                    relationship.source_range = source_range;
-                    relationship.target_range = target_range;
+                    relationship.source_range = ArcIntern::new(source_range);
+                    relationship.target_range = ArcIntern::new(target_range);
                     relationship.relationship_type = RelationshipType::ImportedSymbolToFile;
                     relationships.push(relationship);
                 }

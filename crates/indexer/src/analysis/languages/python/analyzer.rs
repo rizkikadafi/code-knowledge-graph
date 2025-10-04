@@ -69,8 +69,8 @@ impl PythonAnalyzer {
                             relative_file_path.to_string(),
                             location.file_path.clone(),
                         );
-                        relationship.source_range = Range::empty(); // File source has no specific range
-                        relationship.target_range = location.to_range();
+                        relationship.source_range = ArcIntern::new(Range::empty()); // File source has no specific range
+                        relationship.target_range = ArcIntern::new(location.to_range());
                         relationship.relationship_type = RelationshipType::FileDefines;
                         relationships.push(relationship);
                     }
@@ -127,8 +127,8 @@ impl PythonAnalyzer {
                         relative_file_path.to_string(),
                         location.file_path.clone(),
                     );
-                relationship.source_range = Range::empty();
-                relationship.target_range = location.range();
+                relationship.source_range = ArcIntern::new(Range::empty());
+                relationship.target_range = ArcIntern::new(location.range());
                 relationship.relationship_type = RelationshipType::FileImports;
                 relationships.push(relationship);
             }
@@ -742,8 +742,8 @@ impl PythonAnalyzer {
                         target_path: Some(ArcIntern::new(imported_symbol.location.file_path.clone())),
                         kind: RelationshipKind::DefinitionToImportedSymbol,
                         relationship_type: RelationshipType::DefinesImportedSymbol,
-                        source_range: child_def.location.to_range(),
-                        target_range: imported_symbol.location.range(),
+                        source_range: ArcIntern::new(child_def.location.to_range()),
+                        target_range: ArcIntern::new(imported_symbol.location.range()),
                         ..Default::default()
                     };
                     relationships.push(relationship);
@@ -764,8 +764,8 @@ impl PythonAnalyzer {
                     target_path: Some(ArcIntern::new(child_def.location.file_path.clone())),
                     kind: RelationshipKind::DefinitionToDefinition,
                     relationship_type,
-                    source_range: parent_def.location.to_range(),
-                    target_range: child_def.location.to_range(),
+                    source_range: ArcIntern::new(parent_def.location.to_range()),
+                    target_range: ArcIntern::new(child_def.location.to_range()),
                     ..Default::default()
                 };
                 relationships.push(relationship);
@@ -904,8 +904,8 @@ impl PythonAnalyzer {
                 } else {
                     RelationshipType::Calls
                 },
-                source_range: reference.range,
-                target_range: target_definition_node.location.to_range(),
+                source_range: ArcIntern::new(reference.range),
+                target_range: ArcIntern::new(target_definition_node.location.to_range()),
                 ..Default::default()
             };
             // warn!("add_definition_reference_relationship::target range: {:?}", relationship.target_range);
@@ -921,8 +921,8 @@ impl PythonAnalyzer {
                 } else {
                     RelationshipType::Calls
                 },
-                source_range: source_definition.location.to_range(),
-                target_range: target_definition_node.location.to_range(),
+                source_range: ArcIntern::new(source_definition.location.to_range()),
+                target_range: ArcIntern::new(target_definition_node.location.to_range()),
                 ..Default::default()
             };
             relationships.push(relationship);
@@ -949,8 +949,8 @@ impl PythonAnalyzer {
                 } else {
                     RelationshipType::Calls
                 },
-                source_range: reference.range,
-                target_range: target_imported_symbol_node.location.range(),
+                source_range: ArcIntern::new(reference.range),
+                target_range: ArcIntern::new(target_imported_symbol_node.location.range()),
                 ..Default::default()
             };
             relationships.push(relationship);
@@ -965,8 +965,8 @@ impl PythonAnalyzer {
                 } else {
                     RelationshipType::Calls
                 },
-                source_range: source_definition.location.to_range(),
-                target_range: target_imported_symbol_node.location.range(),
+                source_range: ArcIntern::new(source_definition.location.to_range()),
+                target_range: ArcIntern::new(target_imported_symbol_node.location.range()),
                 ..Default::default()
             };
             relationships.push(relationship);

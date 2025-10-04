@@ -20,6 +20,7 @@ use parser_core::{
     },
 };
 use std::collections::HashMap;
+use internment::ArcIntern;
 
 // Import the new Ruby-specific analyzers
 use super::ExpressionResolver;
@@ -93,8 +94,8 @@ impl RubyAnalyzer {
                         relative_file_path.to_string(),
                     );
                     relationship.relationship_type = RelationshipType::FileDefines;
-                    relationship.source_range = Range::empty();
-                    relationship.target_range = location.to_range();
+                    relationship.source_range = ArcIntern::new(Range::empty());
+                    relationship.target_range = ArcIntern::new(location.to_range());
                     relationships.push(relationship);
 
                     // Add definition to expression resolver if available
@@ -151,8 +152,8 @@ impl RubyAnalyzer {
                         child_def.location.file_path.clone(),
                     );
                     relationship.relationship_type = relationship_type;
-                    relationship.source_range = parent_def.location.to_range();
-                    relationship.target_range = child_def.location.to_range();
+                    relationship.source_range = ArcIntern::new(parent_def.location.to_range());
+                    relationship.target_range = ArcIntern::new(child_def.location.to_range());
                     relationships.push(relationship);
                 }
             }

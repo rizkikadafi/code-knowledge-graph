@@ -12,6 +12,7 @@ use parser_core::rust::{
 use parser_core::utils::Range;
 use smallvec::SmallVec;
 use std::collections::HashMap;
+use internment::ArcIntern;
 
 // Handles Rust-specific analysis operations
 pub struct RustAnalyzer;
@@ -66,8 +67,8 @@ impl RustAnalyzer {
                         relative_file_path.to_string(),
                     );
                     relationship.relationship_type = RelationshipType::FileDefines;
-                    relationship.source_range = Range::empty();
-                    relationship.target_range = location.to_range();
+                    relationship.source_range = ArcIntern::new(Range::empty());
+                    relationship.target_range = ArcIntern::new(location.to_range());
                     relationships.push(relationship);
                 }
             }
@@ -108,8 +109,8 @@ impl RustAnalyzer {
                         location.file_path.clone(),
                     );
                     relationship.relationship_type = RelationshipType::FileImports;
-                    relationship.source_range = Range::empty();
-                    relationship.target_range = location.range();
+                    relationship.source_range = ArcIntern::new(Range::empty());
+                    relationship.target_range = ArcIntern::new(location.range());
                     relationships.push(relationship);
                 }
             }
@@ -215,8 +216,8 @@ impl RustAnalyzer {
                         definition_node.location.file_path.clone(),
                     );
                     relationship.relationship_type = RelationshipType::DefinesImportedSymbol;
-                    relationship.source_range = Range::empty();
-                    relationship.target_range = imported_symbol.location.range();
+                    relationship.source_range = ArcIntern::new(Range::empty());
+                    relationship.target_range = ArcIntern::new(imported_symbol.location.range());
                     relationships.push(relationship);
                 }
             }
@@ -279,8 +280,8 @@ impl RustAnalyzer {
                         node.location.file_path.clone(),
                     );
                     relationship.relationship_type = rel_type;
-                    relationship.source_range = parent_node.location.to_range();
-                    relationship.target_range = node.location.to_range();
+                    relationship.source_range = ArcIntern::new(parent_node.location.to_range());
+                    relationship.target_range = ArcIntern::new(node.location.to_range());
                     relationships.push(relationship);
                     break; // Only create relationship with immediate parent
                 }

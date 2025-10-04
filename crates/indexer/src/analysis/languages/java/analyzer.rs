@@ -19,6 +19,7 @@ use crate::{
     parsing::processor::{FileProcessingResult, References},
 };
 use parser_core::utils::Range;
+use internment::ArcIntern;
 
 #[derive(Default)]
 pub struct JavaAnalyzer {
@@ -79,8 +80,8 @@ impl JavaAnalyzer {
                             relative_file_path.to_string(),
                         );
                         relationship.relationship_type = RelationshipType::FileDefines;
-                        relationship.source_range = Range::empty();
-                        relationship.target_range = location.to_range();
+                        relationship.source_range = ArcIntern::new(Range::empty());
+                        relationship.target_range = ArcIntern::new(location.to_range());
                         relationships.push(relationship);
                     }
 
@@ -127,8 +128,8 @@ impl JavaAnalyzer {
                     location.file_path.clone(),
                 );
                 relationship.relationship_type = RelationshipType::FileImports;
-                relationship.source_range = Range::empty();
-                relationship.target_range = location.range();
+                relationship.source_range = ArcIntern::new(Range::empty());
+                relationship.target_range = ArcIntern::new(location.range());
                 relationships.push(relationship);
 
                 self.expression_resolver
@@ -170,8 +171,8 @@ impl JavaAnalyzer {
                     child_def.location.file_path.clone(),
                 );
                 relationship.relationship_type = relationship_type;
-                relationship.source_range = parent_def.location.to_range();
-                relationship.target_range = child_def.location.to_range();
+                relationship.source_range = ArcIntern::new(parent_def.location.to_range());
+                relationship.target_range = ArcIntern::new(child_def.location.to_range());
                 relationships.push(relationship);
             }
         }

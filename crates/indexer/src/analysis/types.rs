@@ -64,8 +64,8 @@ pub struct ConsolidatedRelationship {
     pub relationship_type: RelationshipType,
     pub source_path: Option<ArcIntern<String>>,
     pub target_path: Option<ArcIntern<String>>,
-    pub source_range: Range,
-    pub target_range: Range,
+    pub source_range: ArcIntern<Range>,
+    pub target_range: ArcIntern<Range>,
     /// Definition location for source node (used for ID lookup)
     pub source_definition_range: Option<Range>,
     /// Definition location for target node (used for ID lookup)  
@@ -81,8 +81,8 @@ impl Default for ConsolidatedRelationship {
             relationship_type: RelationshipType::Empty,
             source_path: None,
             target_path: None,
-            source_range: Range::empty(),
-            target_range: Range::empty(),
+            source_range: ArcIntern::new(Range::empty()),
+            target_range: ArcIntern::new(Range::empty()),
             source_definition_range: None,
             target_definition_range: None,
         }
