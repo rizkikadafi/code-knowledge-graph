@@ -217,10 +217,10 @@ impl<'a> GraphMapper<'a> {
 
         // Process all relationships in a single iteration
         for rel in &mut self.graph_data.relationships {
-            let Some(from_path) = rel.source_path.as_ref() else {
+            let Some(from_path) = rel.source_path.as_ref().map(|p| p.as_ref()) else {
                 continue;
             };
-            let Some(to_path) = rel.target_path.as_ref() else {
+            let Some(to_path) = rel.target_path.as_ref().map(|p| p.as_ref()) else {
                 continue;
             };
             let kind_str = rel.kind.as_str();

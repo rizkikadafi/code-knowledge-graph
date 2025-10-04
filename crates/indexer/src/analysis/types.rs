@@ -3,6 +3,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use internment::ArcIntern;
+
 use database::graph::RelationshipType;
 use database::schema::types::{NodeFieldAccess, NodeTable};
 use parser_core::{
@@ -60,8 +62,8 @@ pub struct ConsolidatedRelationship {
     pub source_id: Option<u32>,
     pub target_id: Option<u32>,
     pub relationship_type: RelationshipType,
-    pub source_path: Option<String>,
-    pub target_path: Option<String>,
+    pub source_path: Option<ArcIntern<String>>,
+    pub target_path: Option<ArcIntern<String>>,
     pub source_range: Range,
     pub target_range: Range,
     /// Definition location for source node (used for ID lookup)
@@ -90,8 +92,8 @@ impl Default for ConsolidatedRelationship {
 impl ConsolidatedRelationship {
     pub fn dir_to_dir(from_path: String, to_path: String) -> Self {
         Self {
-            source_path: Some(from_path),
-            target_path: Some(to_path),
+            source_path: Some(ArcIntern::new(from_path)),
+            target_path: Some(ArcIntern::new(to_path)),
             kind: RelationshipKind::DirectoryToDirectory,
             ..Default::default()
         }
@@ -99,8 +101,8 @@ impl ConsolidatedRelationship {
 
     pub fn dir_to_file(from_path: String, to_path: String) -> Self {
         Self {
-            source_path: Some(from_path),
-            target_path: Some(to_path),
+            source_path: Some(ArcIntern::new(from_path)),
+            target_path: Some(ArcIntern::new(to_path)),
             kind: RelationshipKind::DirectoryToFile,
             ..Default::default()
         }
@@ -108,8 +110,8 @@ impl ConsolidatedRelationship {
 
     pub fn import_to_import(from_path: String, to_path: String) -> Self {
         Self {
-            source_path: Some(from_path),
-            target_path: Some(to_path),
+            source_path: Some(ArcIntern::new(from_path)),
+            target_path: Some(ArcIntern::new(to_path)),
             kind: RelationshipKind::ImportedSymbolToImportedSymbol,
             ..Default::default()
         }
@@ -117,8 +119,8 @@ impl ConsolidatedRelationship {
 
     pub fn import_to_definition(from_path: String, to_path: String) -> Self {
         Self {
-            source_path: Some(from_path),
-            target_path: Some(to_path),
+            source_path: Some(ArcIntern::new(from_path)),
+            target_path: Some(ArcIntern::new(to_path)),
             kind: RelationshipKind::ImportedSymbolToDefinition,
             ..Default::default()
         }
@@ -126,8 +128,8 @@ impl ConsolidatedRelationship {
 
     pub fn import_to_file(from_path: String, to_path: String) -> Self {
         Self {
-            source_path: Some(from_path),
-            target_path: Some(to_path),
+            source_path: Some(ArcIntern::new(from_path)),
+            target_path: Some(ArcIntern::new(to_path)),
             kind: RelationshipKind::ImportedSymbolToFile,
             ..Default::default()
         }
@@ -135,8 +137,8 @@ impl ConsolidatedRelationship {
 
     pub fn definition_to_definition(from_path: String, to_path: String) -> Self {
         Self {
-            source_path: Some(from_path),
-            target_path: Some(to_path),
+            source_path: Some(ArcIntern::new(from_path)),
+            target_path: Some(ArcIntern::new(to_path)),
             kind: RelationshipKind::DefinitionToDefinition,
             ..Default::default()
         }
@@ -144,8 +146,8 @@ impl ConsolidatedRelationship {
 
     pub fn file_to_definition(from_path: String, to_path: String) -> Self {
         Self {
-            source_path: Some(from_path),
-            target_path: Some(to_path),
+            source_path: Some(ArcIntern::new(from_path)),
+            target_path: Some(ArcIntern::new(to_path)),
             kind: RelationshipKind::FileToDefinition,
             ..Default::default()
         }
@@ -153,8 +155,8 @@ impl ConsolidatedRelationship {
 
     pub fn file_to_imported_symbol(from_path: String, to_path: String) -> Self {
         Self {
-            source_path: Some(from_path),
-            target_path: Some(to_path),
+            source_path: Some(ArcIntern::new(from_path)),
+            target_path: Some(ArcIntern::new(to_path)),
             kind: RelationshipKind::FileToImportedSymbol,
             ..Default::default()
         }
@@ -162,8 +164,8 @@ impl ConsolidatedRelationship {
 
     pub fn definition_to_imported_symbol(from_path: String, to_path: String) -> Self {
         Self {
-            source_path: Some(from_path),
-            target_path: Some(to_path),
+            source_path: Some(ArcIntern::new(from_path)),
+            target_path: Some(ArcIntern::new(to_path)),
             kind: RelationshipKind::DefinitionToImportedSymbol,
             ..Default::default()
         }
@@ -243,6 +245,8 @@ impl NodeFieldAccess for ConsolidatedRelationship {
     fn get_string_field(&self, field_name: &str) -> Option<String> {
         match field_name {
             "type" => Some(self.relationship_type.as_string()),
+            "source_path" => self.source_path.as_ref().map(|p| p.as_ref().clone()),
+            "target_path" => self.target_path.as_ref().map(|p| p.as_ref().clone()),
             _ => None,
         }
     }

@@ -2119,6 +2119,11 @@ name = "hashbrown"
 version = "0.15.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9229cfe53dfd69f0609a49f65461bd93001ea1ef889cd5529dd176593f5338a1"
+dependencies = [
+ "allocator-api2",
+ "equivalent",
+ "foldhash",
+]
 
 [[package]]
 name = "heapless"
@@ -2564,6 +2569,7 @@ dependencies = [
  "futures",
  "gitalisk-core",
  "ignore",
+ "internment 0.8.6",
  "kuzu",
  "log",
  "miette",
@@ -2645,6 +2651,18 @@ dependencies = [
  "hashbrown 0.14.5",
  "once_cell",
  "parking_lot",
+]
+
+[[package]]
+name = "internment"
+version = "0.8.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "636d4b0f6a39fd684effe2a73f5310df16a3fa7954c26d36833e98f44d1977a2"
+dependencies = [
+ "ahash",
+ "dashmap 5.5.3",
+ "hashbrown 0.15.5",
+ "once_cell",
 ]
 
 [[package]]
@@ -3551,7 +3569,7 @@ dependencies = [
  "ast-grep-config",
  "ast-grep-core",
  "ast-grep-language",
- "internment",
+ "internment 0.7.5",
  "mimalloc",
  "once_cell",
  "paste",

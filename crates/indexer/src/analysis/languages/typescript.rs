@@ -2,6 +2,7 @@ use crate::analysis::types::{
     ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
     ImportType, ImportedSymbolLocation, ImportedSymbolNode, RelationshipKind, SourceLocation,
 };
+use internment::ArcIntern;
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
 use parser_core::typescript::{
@@ -60,8 +61,8 @@ impl TypeScriptAnalyzer {
                     // If top-level definition, add file-to-definition relationship
                     if definition.fqn.len() == 1 {
                         let relationship = ConsolidatedRelationship {
-                            source_path: Some(relative_file_path.to_string()),
-                            target_path: Some(relative_file_path.to_string()),
+                            source_path: Some(ArcIntern::new(relative_file_path.to_string())),
+                            target_path: Some(ArcIntern::new(relative_file_path.to_string())),
                             kind: RelationshipKind::FileToDefinition,
                             relationship_type: RelationshipType::FileDefines,
                             source_range: Range::empty(),
@@ -163,8 +164,8 @@ impl TypeScriptAnalyzer {
                         continue;
                     };
                     let relationship = ConsolidatedRelationship {
-                        source_path: Some(relative_file_path.to_string()),
-                        target_path: Some(relative_file_path.to_string()),
+                        source_path: Some(ArcIntern::new(relative_file_path.to_string())),
+                        target_path: Some(ArcIntern::new(relative_file_path.to_string())),
                         kind: RelationshipKind::DefinitionToDefinition,
                         relationship_type: RelationshipType::Calls,
                         source_range: reference.range, // Call site location for source_start_line etc
@@ -194,8 +195,8 @@ impl TypeScriptAnalyzer {
             {
                 for imported_symbol in imported_symbol_nodes {
                     let relationship = ConsolidatedRelationship {
-                        source_path: Some(child_file_path.to_string()),
-                        target_path: Some(imported_symbol.location.file_path.clone()),
+                        source_path: Some(ArcIntern::new(child_file_path.to_string())),
+                        target_path: Some(ArcIntern::new(imported_symbol.location.file_path.clone())),
                         kind: RelationshipKind::DefinitionToImportedSymbol,
                         relationship_type: RelationshipType::DefinesImportedSymbol,
                         source_range: child_def.location.to_range(),
@@ -216,8 +217,8 @@ impl TypeScriptAnalyzer {
                 )
             {
                 let relationship = ConsolidatedRelationship {
-                    source_path: Some(parent_def.location.file_path.clone()),
-                    target_path: Some(child_def.location.file_path.clone()),
+                    source_path: Some(ArcIntern::new(parent_def.location.file_path.clone())),
+                    target_path: Some(ArcIntern::new(child_def.location.file_path.clone())),
                     kind: RelationshipKind::DefinitionToDefinition,
                     relationship_type,
                     source_range: parent_def.location.to_range(),

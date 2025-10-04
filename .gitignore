@@ -55,3 +55,6 @@ nextest.log
 
 # Ignore pipeline failure logs
 pipline fail/
+
+# Profiling - Samply
+profile.json.gz
