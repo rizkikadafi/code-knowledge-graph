@@ -102,7 +102,7 @@ impl ExpressionResolver {
                                     from_definition.location.file_path.clone(),
                                     to_definition.location.file_path.clone(),
                                 );
-                            relationship.relationship_type = RelationshipType::Calls.as_string();
+                            relationship.relationship_type = RelationshipType::Calls;
                             relationship.source_range = reference.range;
                             relationship.target_range = to_definition.location.to_range();
                             relationship.source_definition_range =
@@ -119,7 +119,7 @@ impl ExpressionResolver {
                                 from_definition.location.file_path.clone(),
                                 resolved_import.location.file_path.clone(),
                             );
-                        relationship.relationship_type = RelationshipType::Calls.as_string();
+                        relationship.relationship_type = RelationshipType::Calls;
                         relationship.source_range = reference.range;
                         relationship.target_range = resolved_import.location.range();
                         relationship.source_definition_range =

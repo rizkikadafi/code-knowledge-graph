@@ -70,7 +70,7 @@ impl PythonAnalyzer {
                         );
                         relationship.source_range = Range::empty(); // File source has no specific range
                         relationship.target_range = location.to_range();
-                        relationship.relationship_type = RelationshipType::FileDefines.as_string();
+                        relationship.relationship_type = RelationshipType::FileDefines;
                         relationships.push(relationship);
                     }
 
@@ -128,7 +128,7 @@ impl PythonAnalyzer {
                     );
                 relationship.source_range = Range::empty();
                 relationship.target_range = location.range();
-                relationship.relationship_type = RelationshipType::FileImports.as_string();
+                relationship.relationship_type = RelationshipType::FileImports;
                 relationships.push(relationship);
             }
         }
@@ -740,7 +740,7 @@ impl PythonAnalyzer {
                         source_path: Some(child_file_path.to_string()),
                         target_path: Some(imported_symbol.location.file_path.clone()),
                         kind: RelationshipKind::DefinitionToImportedSymbol,
-                        relationship_type: RelationshipType::DefinesImportedSymbol.as_string(),
+                        relationship_type: RelationshipType::DefinesImportedSymbol,
                         source_range: child_def.location.to_range(),
                         target_range: imported_symbol.location.range(),
                         ..Default::default()
@@ -762,7 +762,7 @@ impl PythonAnalyzer {
                     source_path: Some(parent_def.location.file_path.clone()),
                     target_path: Some(child_def.location.file_path.clone()),
                     kind: RelationshipKind::DefinitionToDefinition,
-                    relationship_type: relationship_type.as_string(),
+                    relationship_type,
                     source_range: parent_def.location.to_range(),
                     target_range: child_def.location.to_range(),
                     ..Default::default()
@@ -899,9 +899,9 @@ impl PythonAnalyzer {
                 target_path: Some(target_definition_node.location.file_path.clone()),
                 kind: RelationshipKind::FileToDefinition,
                 relationship_type: if is_ambiguous {
-                    RelationshipType::AmbiguouslyCalls.as_string()
+                    RelationshipType::AmbiguouslyCalls
                 } else {
-                    RelationshipType::Calls.as_string()
+                    RelationshipType::Calls
                 },
                 source_range: reference.range,
                 target_range: target_definition_node.location.to_range(),
@@ -916,9 +916,9 @@ impl PythonAnalyzer {
                 target_path: Some(target_definition_node.location.file_path.clone()),
                 kind: RelationshipKind::DefinitionToDefinition,
                 relationship_type: if is_ambiguous {
-                    RelationshipType::AmbiguouslyCalls.as_string()
+                    RelationshipType::AmbiguouslyCalls
                 } else {
-                    RelationshipType::Calls.as_string()
+                    RelationshipType::Calls
                 },
                 source_range: source_definition.location.to_range(),
                 target_range: target_definition_node.location.to_range(),
@@ -944,9 +944,9 @@ impl PythonAnalyzer {
                 target_path: Some(target_imported_symbol_node.location.file_path.clone()),
                 kind: RelationshipKind::FileToImportedSymbol,
                 relationship_type: if is_ambiguous {
-                    RelationshipType::AmbiguouslyCalls.as_string()
+                    RelationshipType::AmbiguouslyCalls
                 } else {
-                    RelationshipType::Calls.as_string()
+                    RelationshipType::Calls
                 },
                 source_range: reference.range,
                 target_range: target_imported_symbol_node.location.range(),
@@ -960,9 +960,9 @@ impl PythonAnalyzer {
                 target_path: Some(target_imported_symbol_node.location.file_path.clone()),
                 kind: RelationshipKind::DefinitionToImportedSymbol,
                 relationship_type: if is_ambiguous {
-                    RelationshipType::AmbiguouslyCalls.as_string()
+                    RelationshipType::AmbiguouslyCalls
                 } else {
-                    RelationshipType::Calls.as_string()
+                    RelationshipType::Calls
                 },
                 source_range: source_definition.location.to_range(),
                 target_range: target_imported_symbol_node.location.range(),

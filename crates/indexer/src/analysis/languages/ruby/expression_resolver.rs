@@ -377,8 +377,7 @@ impl ExpressionResolver {
                                         calling_definition.location.file_path.clone(),
                                         definition.location.file_path.clone(),
                                     );
-                                call_relationship.relationship_type =
-                                    RelationshipType::Calls.as_string();
+                                call_relationship.relationship_type = RelationshipType::Calls;
                                 call_relationship.source_range = symbol.range;
                                 call_relationship.target_range = definition.location.to_range();
                                 call_relationship.source_definition_range =

@@ -107,7 +107,7 @@ async fn setup_ruby_reference_pipeline(database: &Arc<KuzuDatabase>) -> RubyRefe
         let call_relationships: Vec<_> = graph_data
             .relationships
             .iter()
-            .filter(|rel| rel.relationship_type == RelationshipType::Calls.as_string())
+            .filter(|rel| rel.relationship_type == RelationshipType::Calls)
             .collect();
         if !call_relationships.is_empty() {
             // for (i, call_rel) in call_relationships.iter().take(5).enumerate() {

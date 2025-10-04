@@ -228,7 +228,7 @@ impl AnalysisService {
         {
             let mut rel =
                 ConsolidatedRelationship::dir_to_file(parent_dir, relative_file_path.clone());
-            rel.relationship_type = RelationshipType::DirContainsFile.as_string();
+            rel.relationship_type = RelationshipType::DirContainsFile;
             relationships.push(rel);
         }
         file_nodes.push(file_node);
@@ -379,7 +379,7 @@ impl AnalysisService {
                     relationship.source_range = source_range;
                     relationship.target_range = target_range;
                     relationship.relationship_type =
-                        RelationshipType::ImportedSymbolToImportedSymbol.as_string();
+                        RelationshipType::ImportedSymbolToImportedSymbol;
                     relationships.push(relationship);
                 }
             }
@@ -395,8 +395,7 @@ impl AnalysisService {
                     );
                     relationship.source_range = source_range;
                     relationship.target_range = target_range;
-                    relationship.relationship_type =
-                        RelationshipType::ImportedSymbolToDefinition.as_string();
+                    relationship.relationship_type = RelationshipType::ImportedSymbolToDefinition;
                     relationships.push(relationship);
                 }
             }
@@ -412,8 +411,7 @@ impl AnalysisService {
                     );
                     relationship.source_range = source_range;
                     relationship.target_range = target_range;
-                    relationship.relationship_type =
-                        RelationshipType::ImportedSymbolToFile.as_string();
+                    relationship.relationship_type = RelationshipType::ImportedSymbolToFile;
                     relationships.push(relationship);
                 }
             }
@@ -573,7 +571,7 @@ pub struct AnalysisStats {
     pub files_by_language: HashMap<String, usize>,
     pub definitions_by_type: HashMap<String, usize>,
     pub imported_symbols_by_type: HashMap<String, usize>,
-    pub relationships_by_type: HashMap<String, usize>,
+    pub relationships_by_type: HashMap<RelationshipType, usize>,
 }
 
 impl AnalysisStats {
@@ -607,7 +605,7 @@ impl AnalysisStats {
 
         for rel in &graph_data.relationships {
             *relationships_by_type
-                .entry(rel.relationship_type.to_string())
+                .entry(rel.relationship_type)
                 .or_insert(0) += 1;
         }
 

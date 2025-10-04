@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-// use database::graph::RelationshipType;
+use database::graph::RelationshipType;
 use database::schema::types::{NodeFieldAccess, NodeTable};
 use parser_core::{
     csharp::types::{CSharpDefinitionType, CSharpFqn, CSharpImportType},
@@ -59,7 +59,7 @@ pub struct ConsolidatedRelationship {
     pub kind: RelationshipKind,
     pub source_id: Option<u32>,
     pub target_id: Option<u32>,
-    pub relationship_type: String,
+    pub relationship_type: RelationshipType,
     pub source_path: Option<String>,
     pub target_path: Option<String>,
     pub source_range: Range,
@@ -76,7 +76,7 @@ impl Default for ConsolidatedRelationship {
             kind: RelationshipKind::Empty,
             source_id: None,
             target_id: None,
-            relationship_type: String::new(),
+            relationship_type: RelationshipType::Empty,
             source_path: None,
             target_path: None,
             source_range: Range::empty(),
@@ -242,7 +242,7 @@ impl NodeFieldAccess for ConsolidatedRelationship {
 
     fn get_string_field(&self, field_name: &str) -> Option<String> {
         match field_name {
-            "type" => Some(self.relationship_type.clone()),
+            "type" => Some(self.relationship_type.as_string()),
             _ => None,
         }
     }

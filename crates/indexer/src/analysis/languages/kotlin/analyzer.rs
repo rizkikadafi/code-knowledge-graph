@@ -79,7 +79,7 @@ impl KotlinAnalyzer {
                             relative_file_path.to_string(),
                             relative_file_path.to_string(),
                         );
-                        relationship.relationship_type = RelationshipType::FileDefines.as_string();
+                        relationship.relationship_type = RelationshipType::FileDefines;
                         relationship.source_range = Range::empty();
                         relationship.target_range = location.to_range();
                         relationships.push(relationship);
@@ -127,7 +127,7 @@ impl KotlinAnalyzer {
                     relative_file_path.to_string(),
                     location.file_path.clone(),
                 );
-                relationship.relationship_type = RelationshipType::FileImports.as_string();
+                relationship.relationship_type = RelationshipType::FileImports;
                 relationship.source_range = Range::empty();
                 relationship.target_range = location.range();
                 relationships.push(relationship);
@@ -169,7 +169,7 @@ impl KotlinAnalyzer {
                     parent_def.location.file_path.clone(),
                     child_def.location.file_path.clone(),
                 );
-                relationship.relationship_type = relationship_type.as_string();
+                relationship.relationship_type = relationship_type;
                 relationship.source_range = parent_def.location.to_range();
                 relationship.target_range = child_def.location.to_range();
                 relationships.push(relationship);

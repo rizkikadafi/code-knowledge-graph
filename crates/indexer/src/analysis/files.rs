@@ -81,7 +81,7 @@ impl FileSystemAnalyzer {
                             parent.clone(),
                             current_path.clone(),
                         );
-                        rel.relationship_type = RelationshipType::DirContainsDir.as_string();
+                        rel.relationship_type = RelationshipType::DirContainsDir;
                         relationships.push(rel);
                         created_relationships.insert(rel_tuple);
                     }

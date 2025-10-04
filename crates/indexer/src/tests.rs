@@ -865,7 +865,7 @@ async fn test_inheritance_relationships() {
     let class_method_rels: Vec<_> = graph_data
         .relationships
         .iter()
-        .filter(|rel| rel.relationship_type == RelationshipType::ClassToMethod.as_string())
+        .filter(|rel| rel.relationship_type == RelationshipType::ClassToMethod)
         .collect();
 
     assert!(
@@ -878,7 +878,7 @@ async fn test_inheritance_relationships() {
         .relationships
         .iter()
         .filter(|rel| {
-            rel.relationship_type == RelationshipType::ClassToMethod.as_string()
+            rel.relationship_type == RelationshipType::ClassToMethod
                 && rel.source_path == Some("app/models/base_model.rb".to_string())
         })
         .collect();

@@ -63,7 +63,7 @@ impl TypeScriptAnalyzer {
                             source_path: Some(relative_file_path.to_string()),
                             target_path: Some(relative_file_path.to_string()),
                             kind: RelationshipKind::FileToDefinition,
-                            relationship_type: RelationshipType::FileDefines.as_string(),
+                            relationship_type: RelationshipType::FileDefines,
                             source_range: Range::empty(),
                             target_range: location.to_range(),
                             ..Default::default()
@@ -122,7 +122,7 @@ impl TypeScriptAnalyzer {
                     relative_file_path.to_string(),
                     location.file_path.clone(),
                 );
-                relationship.relationship_type = RelationshipType::FileImports.as_string();
+                relationship.relationship_type = RelationshipType::FileImports;
                 relationship.source_range = Range::empty();
                 relationship.target_range = location.range();
                 relationships.push(relationship);
@@ -156,7 +156,7 @@ impl TypeScriptAnalyzer {
                             relative_file_path.to_string(),
                             relative_file_path.to_string(),
                         );
-                        relationship.relationship_type = RelationshipType::Calls.as_string();
+                        relationship.relationship_type = RelationshipType::Calls;
                         relationship.source_range = Range::empty();
                         relationship.target_range = target_defn.range;
                         relationships.push(relationship);
@@ -166,7 +166,7 @@ impl TypeScriptAnalyzer {
                         source_path: Some(relative_file_path.to_string()),
                         target_path: Some(relative_file_path.to_string()),
                         kind: RelationshipKind::DefinitionToDefinition,
-                        relationship_type: RelationshipType::Calls.as_string(),
+                        relationship_type: RelationshipType::Calls,
                         source_range: reference.range, // Call site location for source_start_line etc
                         target_range: target_defn.range,
                         source_definition_range: Some(to_location.to_range()), // Source definition range for ID lookup
@@ -197,7 +197,7 @@ impl TypeScriptAnalyzer {
                         source_path: Some(child_file_path.to_string()),
                         target_path: Some(imported_symbol.location.file_path.clone()),
                         kind: RelationshipKind::DefinitionToImportedSymbol,
-                        relationship_type: RelationshipType::DefinesImportedSymbol.as_string(),
+                        relationship_type: RelationshipType::DefinesImportedSymbol,
                         source_range: child_def.location.to_range(),
                         target_range: imported_symbol.location.range(),
                         ..Default::default()
@@ -219,7 +219,7 @@ impl TypeScriptAnalyzer {
                     source_path: Some(parent_def.location.file_path.clone()),
                     target_path: Some(child_def.location.file_path.clone()),
                     kind: RelationshipKind::DefinitionToDefinition,
-                    relationship_type: relationship_type.as_string(),
+                    relationship_type,
                     source_range: parent_def.location.to_range(),
                     target_range: child_def.location.to_range(),
                     ..Default::default()

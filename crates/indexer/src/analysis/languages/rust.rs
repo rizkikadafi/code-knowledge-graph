@@ -65,7 +65,7 @@ impl RustAnalyzer {
                         relative_file_path.to_string(),
                         relative_file_path.to_string(),
                     );
-                    relationship.relationship_type = RelationshipType::FileDefines.as_string();
+                    relationship.relationship_type = RelationshipType::FileDefines;
                     relationship.source_range = Range::empty();
                     relationship.target_range = location.to_range();
                     relationships.push(relationship);
@@ -107,7 +107,7 @@ impl RustAnalyzer {
                         relative_file_path.to_string(),
                         location.file_path.clone(),
                     );
-                    relationship.relationship_type = RelationshipType::FileImports.as_string();
+                    relationship.relationship_type = RelationshipType::FileImports;
                     relationship.source_range = Range::empty();
                     relationship.target_range = location.range();
                     relationships.push(relationship);
@@ -214,8 +214,7 @@ impl RustAnalyzer {
                         file_path.clone(),
                         definition_node.location.file_path.clone(),
                     );
-                    relationship.relationship_type =
-                        RelationshipType::DefinesImportedSymbol.as_string();
+                    relationship.relationship_type = RelationshipType::DefinesImportedSymbol;
                     relationship.source_range = Range::empty();
                     relationship.target_range = imported_symbol.location.range();
                     relationships.push(relationship);
@@ -279,7 +278,7 @@ impl RustAnalyzer {
                         parent_node.location.file_path.clone(),
                         node.location.file_path.clone(),
                     );
-                    relationship.relationship_type = rel_type.as_string();
+                    relationship.relationship_type = rel_type;
                     relationship.source_range = parent_node.location.to_range();
                     relationship.target_range = node.location.to_range();
                     relationships.push(relationship);

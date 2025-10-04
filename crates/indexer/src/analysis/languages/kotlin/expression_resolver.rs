@@ -134,7 +134,7 @@ impl KotlinExpressionResolver {
                                     from_definition.location.file_path.clone(),
                                     to_definition.location.file_path.clone(),
                                 );
-                            relationship.relationship_type = RelationshipType::Calls.as_string();
+                            relationship.relationship_type = RelationshipType::Calls;
                             relationship.source_range = from_definition.location.to_range();
                             relationship.target_range = to_definition.location.to_range();
                             relationships.push(relationship);
@@ -147,7 +147,7 @@ impl KotlinExpressionResolver {
                                 from_definition.location.file_path.clone(),
                                 resolved_import.location.file_path.clone(),
                             );
-                        relationship.relationship_type = RelationshipType::Calls.as_string();
+                        relationship.relationship_type = RelationshipType::Calls;
                         relationship.source_range = from_definition.location.to_range();
                         relationship.target_range = resolved_import.location.range();
                         relationships.push(relationship);
