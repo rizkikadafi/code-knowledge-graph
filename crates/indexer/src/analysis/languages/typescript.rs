@@ -59,13 +59,15 @@ impl TypeScriptAnalyzer {
 
                     // If top-level definition, add file-to-definition relationship
                     if definition.fqn.len() == 1 {
-                        let mut relationship = ConsolidatedRelationship::default();
-                        relationship.source_path = Some(relative_file_path.to_string());
-                        relationship.target_path = Some(relative_file_path.to_string());
-                        relationship.kind = RelationshipKind::FileToDefinition;
-                        relationship.relationship_type = RelationshipType::FileDefines.as_string();
-                        relationship.source_range = Range::empty();
-                        relationship.target_range = location.to_range();
+                        let relationship = ConsolidatedRelationship {
+                            source_path: Some(relative_file_path.to_string()),
+                            target_path: Some(relative_file_path.to_string()),
+                            kind: RelationshipKind::FileToDefinition,
+                            relationship_type: RelationshipType::FileDefines.as_string(),
+                            source_range: Range::empty(),
+                            target_range: location.to_range(),
+                            ..Default::default()
+                        };
                         relationships.push(relationship);
                     }
 
@@ -160,17 +162,18 @@ impl TypeScriptAnalyzer {
                         relationships.push(relationship);
                         continue;
                     };
-                    let mut relationship = ConsolidatedRelationship::default();
-                    relationship.source_path = Some(relative_file_path.to_string());
-                    relationship.target_path = Some(relative_file_path.to_string());
-                    relationship.kind = RelationshipKind::DefinitionToDefinition;
-                    relationship.relationship_type = RelationshipType::Calls.as_string();
-                    relationship.source_range = reference.range; // Call site location for source_start_line etc
-                    relationship.target_range = target_defn.range;
-                    relationship.source_definition_range = Some(to_location.to_range()); // Source definition range for ID lookup
-                    relationship.target_definition_range = Some(target_defn.range);
-                    
-                    
+                    let relationship = ConsolidatedRelationship {
+                        source_path: Some(relative_file_path.to_string()),
+                        target_path: Some(relative_file_path.to_string()),
+                        kind: RelationshipKind::DefinitionToDefinition,
+                        relationship_type: RelationshipType::Calls.as_string(),
+                        source_range: reference.range, // Call site location for source_start_line etc
+                        target_range: target_defn.range,
+                        source_definition_range: Some(to_location.to_range()), // Source definition range for ID lookup
+                        target_definition_range: Some(target_defn.range),
+                        ..Default::default()
+                    };
+
                     relationships.push(relationship);
                 }
             }
@@ -190,14 +193,15 @@ impl TypeScriptAnalyzer {
                 imported_symbol_map.get(&(child_fqn_string.clone(), child_file_path.to_string()))
             {
                 for imported_symbol in imported_symbol_nodes {
-                    let mut relationship = ConsolidatedRelationship::default();
-                    relationship.source_path = Some(child_file_path.to_string());
-                    relationship.target_path = Some(imported_symbol.location.file_path.clone());
-                    relationship.kind = RelationshipKind::DefinitionToImportedSymbol;
-                    relationship.relationship_type =
-                        RelationshipType::DefinesImportedSymbol.as_string();
-                    relationship.source_range = child_def.location.to_range();
-                    relationship.target_range = imported_symbol.location.range();
+                    let relationship = ConsolidatedRelationship {
+                        source_path: Some(child_file_path.to_string()),
+                        target_path: Some(imported_symbol.location.file_path.clone()),
+                        kind: RelationshipKind::DefinitionToImportedSymbol,
+                        relationship_type: RelationshipType::DefinesImportedSymbol.as_string(),
+                        source_range: child_def.location.to_range(),
+                        target_range: imported_symbol.location.range(),
+                        ..Default::default()
+                    };
                     relationships.push(relationship);
                 }
             }
@@ -211,13 +215,15 @@ impl TypeScriptAnalyzer {
                     &child_def.definition_type,
                 )
             {
-                let mut relationship = ConsolidatedRelationship::default();
-                relationship.source_path = Some(parent_def.location.file_path.clone());
-                relationship.target_path = Some(child_def.location.file_path.clone());
-                relationship.kind = RelationshipKind::DefinitionToDefinition;
-                relationship.relationship_type = relationship_type.as_string();
-                relationship.source_range = parent_def.location.to_range();
-                relationship.target_range = child_def.location.to_range();
+                let relationship = ConsolidatedRelationship {
+                    source_path: Some(parent_def.location.file_path.clone()),
+                    target_path: Some(child_def.location.file_path.clone()),
+                    kind: RelationshipKind::DefinitionToDefinition,
+                    relationship_type: relationship_type.as_string(),
+                    source_range: parent_def.location.to_range(),
+                    target_range: child_def.location.to_range(),
+                    ..Default::default()
+                };
                 relationships.push(relationship);
             }
         }

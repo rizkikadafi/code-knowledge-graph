@@ -381,8 +381,10 @@ impl ExpressionResolver {
                                     RelationshipType::Calls.as_string();
                                 call_relationship.source_range = symbol.range;
                                 call_relationship.target_range = definition.location.to_range();
-                                call_relationship.source_definition_range = Some(calling_definition.location.to_range());
-                                call_relationship.target_definition_range = Some(definition.location.to_range());
+                                call_relationship.source_definition_range =
+                                    Some(calling_definition.location.to_range());
+                                call_relationship.target_definition_range =
+                                    Some(definition.location.to_range());
                                 resolved_relationships.push(call_relationship);
                                 created_relationships.insert(relationship_key);
                             }

@@ -736,14 +736,15 @@ impl PythonAnalyzer {
                 imported_symbol_map.get(&(child_fqn_string.clone(), child_file_path.to_string()))
             {
                 for imported_symbol in imported_symbol_nodes {
-                    let mut relationship = ConsolidatedRelationship::default();
-                    relationship.source_path = Some(child_file_path.to_string());
-                    relationship.target_path = Some(imported_symbol.location.file_path.clone());
-                    relationship.kind = RelationshipKind::DefinitionToImportedSymbol;
-                    relationship.relationship_type =
-                        RelationshipType::DefinesImportedSymbol.as_string();
-                    relationship.source_range = child_def.location.to_range();
-                    relationship.target_range = imported_symbol.location.range();
+                    let relationship = ConsolidatedRelationship {
+                        source_path: Some(child_file_path.to_string()),
+                        target_path: Some(imported_symbol.location.file_path.clone()),
+                        kind: RelationshipKind::DefinitionToImportedSymbol,
+                        relationship_type: RelationshipType::DefinesImportedSymbol.as_string(),
+                        source_range: child_def.location.to_range(),
+                        target_range: imported_symbol.location.range(),
+                        ..Default::default()
+                    };
                     relationships.push(relationship);
                 }
             }
@@ -757,13 +758,15 @@ impl PythonAnalyzer {
                     &child_def.definition_type,
                 )
             {
-                let mut relationship = ConsolidatedRelationship::default();
-                relationship.source_path = Some(parent_def.location.file_path.clone());
-                relationship.target_path = Some(child_def.location.file_path.clone());
-                relationship.kind = RelationshipKind::DefinitionToDefinition;
-                relationship.relationship_type = relationship_type.as_string();
-                relationship.source_range = parent_def.location.to_range();
-                relationship.target_range = child_def.location.to_range();
+                let relationship = ConsolidatedRelationship {
+                    source_path: Some(parent_def.location.file_path.clone()),
+                    target_path: Some(child_def.location.file_path.clone()),
+                    kind: RelationshipKind::DefinitionToDefinition,
+                    relationship_type: relationship_type.as_string(),
+                    source_range: parent_def.location.to_range(),
+                    target_range: child_def.location.to_range(),
+                    ..Default::default()
+                };
                 relationships.push(relationship);
             }
         }
@@ -891,32 +894,36 @@ impl PythonAnalyzer {
         is_ambiguous: bool,
     ) {
         if source_definition.is_none() {
-            let mut relationship = ConsolidatedRelationship::default();
-            relationship.source_path = Some(file_path.to_string());
-            relationship.target_path = Some(target_definition_node.location.file_path.clone());
-            relationship.kind = RelationshipKind::FileToDefinition;
-            relationship.relationship_type = if is_ambiguous {
-                RelationshipType::AmbiguouslyCalls.as_string()
-            } else {
-                RelationshipType::Calls.as_string()
+            let relationship = ConsolidatedRelationship {
+                source_path: Some(file_path.to_string()),
+                target_path: Some(target_definition_node.location.file_path.clone()),
+                kind: RelationshipKind::FileToDefinition,
+                relationship_type: if is_ambiguous {
+                    RelationshipType::AmbiguouslyCalls.as_string()
+                } else {
+                    RelationshipType::Calls.as_string()
+                },
+                source_range: reference.range,
+                target_range: target_definition_node.location.to_range(),
+                ..Default::default()
             };
-            relationship.source_range = reference.range;
-            relationship.target_range = target_definition_node.location.to_range();
             // warn!("add_definition_reference_relationship::target range: {:?}", relationship.target_range);
             relationships.push(relationship);
         } else {
             let source_definition = source_definition.as_ref().unwrap();
-            let mut relationship = ConsolidatedRelationship::default();
-            relationship.source_path = Some(source_definition.location.file_path.clone());
-            relationship.target_path = Some(target_definition_node.location.file_path.clone());
-            relationship.kind = RelationshipKind::DefinitionToDefinition;
-            relationship.relationship_type = if is_ambiguous {
-                RelationshipType::AmbiguouslyCalls.as_string()
-            } else {
-                RelationshipType::Calls.as_string()
+            let relationship = ConsolidatedRelationship {
+                source_path: Some(source_definition.location.file_path.clone()),
+                target_path: Some(target_definition_node.location.file_path.clone()),
+                kind: RelationshipKind::DefinitionToDefinition,
+                relationship_type: if is_ambiguous {
+                    RelationshipType::AmbiguouslyCalls.as_string()
+                } else {
+                    RelationshipType::Calls.as_string()
+                },
+                source_range: source_definition.location.to_range(),
+                target_range: target_definition_node.location.to_range(),
+                ..Default::default()
             };
-            relationship.source_range = source_definition.location.to_range();
-            relationship.target_range = target_definition_node.location.to_range();
             relationships.push(relationship);
         }
     }
@@ -932,31 +939,35 @@ impl PythonAnalyzer {
         is_ambiguous: bool,
     ) {
         if source_definition.is_none() {
-            let mut relationship = ConsolidatedRelationship::default();
-            relationship.source_path = Some(file_path.to_string());
-            relationship.target_path = Some(target_imported_symbol_node.location.file_path.clone());
-            relationship.kind = RelationshipKind::FileToImportedSymbol;
-            relationship.relationship_type = if is_ambiguous {
-                RelationshipType::AmbiguouslyCalls.as_string()
-            } else {
-                RelationshipType::Calls.as_string()
+            let relationship = ConsolidatedRelationship {
+                source_path: Some(file_path.to_string()),
+                target_path: Some(target_imported_symbol_node.location.file_path.clone()),
+                kind: RelationshipKind::FileToImportedSymbol,
+                relationship_type: if is_ambiguous {
+                    RelationshipType::AmbiguouslyCalls.as_string()
+                } else {
+                    RelationshipType::Calls.as_string()
+                },
+                source_range: reference.range,
+                target_range: target_imported_symbol_node.location.range(),
+                ..Default::default()
             };
-            relationship.source_range = reference.range;
-            relationship.target_range = target_imported_symbol_node.location.range();
             relationships.push(relationship);
         } else {
             let source_definition = source_definition.as_ref().unwrap();
-            let mut relationship = ConsolidatedRelationship::default();
-            relationship.source_path = Some(source_definition.location.file_path.clone());
-            relationship.target_path = Some(target_imported_symbol_node.location.file_path.clone());
-            relationship.kind = RelationshipKind::DefinitionToImportedSymbol;
-            relationship.relationship_type = if is_ambiguous {
-                RelationshipType::AmbiguouslyCalls.as_string()
-            } else {
-                RelationshipType::Calls.as_string()
+            let relationship = ConsolidatedRelationship {
+                source_path: Some(source_definition.location.file_path.clone()),
+                target_path: Some(target_imported_symbol_node.location.file_path.clone()),
+                kind: RelationshipKind::DefinitionToImportedSymbol,
+                relationship_type: if is_ambiguous {
+                    RelationshipType::AmbiguouslyCalls.as_string()
+                } else {
+                    RelationshipType::Calls.as_string()
+                },
+                source_range: source_definition.location.to_range(),
+                target_range: target_imported_symbol_node.location.range(),
+                ..Default::default()
             };
-            relationship.source_range = source_definition.location.to_range();
-            relationship.target_range = target_imported_symbol_node.location.range();
             relationships.push(relationship);
         }
     }

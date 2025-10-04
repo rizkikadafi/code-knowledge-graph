@@ -337,8 +337,7 @@ impl AnalysisService {
                     imported_symbol_map,
                     relationships,
                 );
-            }
-            // Note: use _ => {} as a catch-all if you want to disable some analyzers
+            } // Note: use _ => {} as a catch-all if you want to disable some analyzers
         }
     }
 
@@ -551,10 +550,9 @@ impl AnalysisService {
                 self.rust_analyzer.add_definition_relationships(
                     definition_map,
                     imported_symbol_map,
-                    relationships
+                    relationships,
                 );
-            }
-            // Note: use _ => {} as a catch-all if you want to disable some analyzers
+            } // Note: use _ => {} as a catch-all if you want to disable some analyzers
         }
     }
 }

@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::analysis::types::{GraphData, RelationshipKind, DefinitionType};
+use crate::analysis::types::{DefinitionType, GraphData, RelationshipKind};
 use crate::indexer::{IndexingConfig, RepositoryIndexer};
 use crate::parsing::changes::FileChanges;
 use crate::project::file_info::FileInfo;
@@ -878,7 +878,8 @@ async fn test_inheritance_relationships() {
         .relationships
         .iter()
         .filter(|rel| {
-            rel.relationship_type == RelationshipType::ClassToMethod.as_string() && rel.source_path == Some("app/models/base_model.rb".to_string())
+            rel.relationship_type == RelationshipType::ClassToMethod.as_string()
+                && rel.source_path == Some("app/models/base_model.rb".to_string())
         })
         .collect();
 
@@ -891,10 +892,7 @@ async fn test_inheritance_relationships() {
         }
     }
 
-    assert!(
-        match_count > 0,
-        "BaseModel should have methods"
-    );
+    assert!(match_count > 0, "BaseModel should have methods");
 
     println!("✅ Inheritance relationships test completed successfully!");
     println!(

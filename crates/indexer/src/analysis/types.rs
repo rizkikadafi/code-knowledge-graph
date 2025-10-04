@@ -89,75 +89,84 @@ impl Default for ConsolidatedRelationship {
 
 impl ConsolidatedRelationship {
     pub fn dir_to_dir(from_path: String, to_path: String) -> Self {
-        let mut rel = Self::default();
-        rel.source_path = Some(from_path);
-        rel.target_path = Some(to_path);
-        rel.kind = RelationshipKind::DirectoryToDirectory;
-        rel
+        Self {
+            source_path: Some(from_path),
+            target_path: Some(to_path),
+            kind: RelationshipKind::DirectoryToDirectory,
+            ..Default::default()
+        }
     }
 
     pub fn dir_to_file(from_path: String, to_path: String) -> Self {
-        let mut rel = Self::default();
-        rel.source_path = Some(from_path);
-        rel.target_path = Some(to_path);
-        rel.kind = RelationshipKind::DirectoryToFile;
-        rel
+        Self {
+            source_path: Some(from_path),
+            target_path: Some(to_path),
+            kind: RelationshipKind::DirectoryToFile,
+            ..Default::default()
+        }
     }
 
     pub fn import_to_import(from_path: String, to_path: String) -> Self {
-        let mut rel = Self::default();
-        rel.source_path = Some(from_path);
-        rel.target_path = Some(to_path);
-        rel.kind = RelationshipKind::ImportedSymbolToImportedSymbol;
-        rel
+        Self {
+            source_path: Some(from_path),
+            target_path: Some(to_path),
+            kind: RelationshipKind::ImportedSymbolToImportedSymbol,
+            ..Default::default()
+        }
     }
 
     pub fn import_to_definition(from_path: String, to_path: String) -> Self {
-        let mut rel = Self::default();
-        rel.source_path = Some(from_path);
-        rel.target_path = Some(to_path);
-        rel.kind = RelationshipKind::ImportedSymbolToDefinition;
-        rel
+        Self {
+            source_path: Some(from_path),
+            target_path: Some(to_path),
+            kind: RelationshipKind::ImportedSymbolToDefinition,
+            ..Default::default()
+        }
     }
 
     pub fn import_to_file(from_path: String, to_path: String) -> Self {
-        let mut rel = Self::default();
-        rel.source_path = Some(from_path);
-        rel.target_path = Some(to_path);
-        rel.kind = RelationshipKind::ImportedSymbolToFile;
-        rel
+        Self {
+            source_path: Some(from_path),
+            target_path: Some(to_path),
+            kind: RelationshipKind::ImportedSymbolToFile,
+            ..Default::default()
+        }
     }
 
     pub fn definition_to_definition(from_path: String, to_path: String) -> Self {
-        let mut rel = Self::default();
-        rel.source_path = Some(from_path);
-        rel.target_path = Some(to_path);
-        rel.kind = RelationshipKind::DefinitionToDefinition;
-        rel
+        Self {
+            source_path: Some(from_path),
+            target_path: Some(to_path),
+            kind: RelationshipKind::DefinitionToDefinition,
+            ..Default::default()
+        }
     }
 
     pub fn file_to_definition(from_path: String, to_path: String) -> Self {
-        let mut rel = Self::default();
-        rel.source_path = Some(from_path);
-        rel.target_path = Some(to_path);
-        rel.kind = RelationshipKind::FileToDefinition;
-        rel
+        Self {
+            source_path: Some(from_path),
+            target_path: Some(to_path),
+            kind: RelationshipKind::FileToDefinition,
+            ..Default::default()
+        }
     }
 
     pub fn file_to_imported_symbol(from_path: String, to_path: String) -> Self {
-        let mut rel = Self::default();
-        rel.source_path = Some(from_path);
-        rel.target_path = Some(to_path);
-        rel.kind = RelationshipKind::FileToImportedSymbol;
-        rel
+        Self {
+            source_path: Some(from_path),
+            target_path: Some(to_path),
+            kind: RelationshipKind::FileToImportedSymbol,
+            ..Default::default()
+        }
     }
 
     pub fn definition_to_imported_symbol(from_path: String, to_path: String) -> Self {
-        let mut rel = Self::default();
-        rel.source_path = Some(from_path);
-        rel.target_path = Some(to_path);
-        rel.kind = RelationshipKind::DefinitionToImportedSymbol;
-        rel
+        Self {
+            source_path: Some(from_path),
+            target_path: Some(to_path),
+            kind: RelationshipKind::DefinitionToImportedSymbol,
+            ..Default::default()
+        }
     }
 }
 
@@ -173,7 +182,7 @@ pub fn rels_by_kind(
 }
 
 pub fn get_relationships_for_pair(
-    relationships: &Vec<ConsolidatedRelationship>,
+    relationships: &[ConsolidatedRelationship],
     from_table: &NodeTable,
     to_table: &NodeTable,
 ) -> (Option<String>, Vec<ConsolidatedRelationship>) {
