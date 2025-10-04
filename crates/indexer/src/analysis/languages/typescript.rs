@@ -10,7 +10,7 @@ use parser_core::typescript::{
     references::types::{
         TypeScriptReferenceInfo, TypeScriptReferenceTarget, TypeScriptTargetResolution,
     },
-    types::{ TypeScriptDefinitionType, TypeScriptImportedSymbolInfo },
+    types::{TypeScriptDefinitionType, TypeScriptImportedSymbolInfo},
 };
 use parser_core::utils::Range;
 use std::collections::HashMap;
@@ -69,7 +69,10 @@ impl TypeScriptAnalyzer {
 
                 definition_map.insert(
                     (fqn_string.clone(), relative_file_path.to_string()),
-                    (definition_node.clone(), FqnType::TypeScript(definition.fqn.clone())),
+                    (
+                        definition_node.clone(),
+                        FqnType::TypeScript(definition.fqn.clone()),
+                    ),
                 );
             }
         }
@@ -225,7 +228,6 @@ impl TypeScriptAnalyzer {
             }
         }
     }
-
 
     /// Create an imported symbol location from an imported symbol info
     fn create_imported_symbol_location(

@@ -380,8 +380,7 @@ impl ExpressionResolver {
                                     );
                                 call_relationship.relationship_type = RelationshipType::Calls;
                                 call_relationship.source_range = ArcIntern::new(symbol.range);
-                                call_relationship.target_range =
-                                    ArcIntern::new(definition.range);
+                                call_relationship.target_range = ArcIntern::new(definition.range);
                                 call_relationship.source_definition_range =
                                     Some(ArcIntern::new(calling_definition.range));
                                 call_relationship.target_definition_range =
@@ -646,8 +645,8 @@ impl ResolutionStats {
 mod tests {
     use super::*;
     use crate::analysis::types::DefinitionType;
-    use parser_core::utils::{Position, Range};
     use parser_core::ruby::types::{RubyDefinitionType, RubyFqn};
+    use parser_core::utils::{Position, Range};
 
     #[test]
     fn test_expression_resolver_basic() {
@@ -658,12 +657,8 @@ mod tests {
             "User#save".to_string(),
             "save".to_string(),
             DefinitionType::Ruby(RubyDefinitionType::Method),
-            Range::new(
-                Position::new(1, 0),
-                Position::new(1, 10),
-                (0, 10),
-            ),
-            "user.rb".to_string()
+            Range::new(Position::new(1, 0), Position::new(1, 10), (0, 10)),
+            "user.rb".to_string(),
         );
 
         let ruby_fqn = RubyFqn {

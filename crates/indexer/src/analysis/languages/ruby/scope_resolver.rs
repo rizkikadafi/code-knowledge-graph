@@ -597,11 +597,7 @@ mod tests {
             "User#save".to_string(),
             "save".to_string(),
             DefinitionType::Ruby(RubyDefinitionType::Method),
-            Range::new(
-                Position::new(1, 0),
-                Position::new(1, 10),
-                (0, 10),
-            ),
+            Range::new(Position::new(1, 0), Position::new(1, 10), (0, 10)),
             "user.rb".to_string(),
         );
 

@@ -900,9 +900,7 @@ impl PythonAnalyzer {
         if source_definition.is_none() {
             let relationship = ConsolidatedRelationship {
                 source_path: Some(ArcIntern::new(file_path.to_string())),
-                target_path: Some(ArcIntern::new(
-                    target_definition_node.file_path.clone(),
-                )),
+                target_path: Some(ArcIntern::new(target_definition_node.file_path.clone())),
                 kind: RelationshipKind::FileToDefinition,
                 relationship_type: if is_ambiguous {
                     RelationshipType::AmbiguouslyCalls
@@ -919,9 +917,7 @@ impl PythonAnalyzer {
             let source_definition = source_definition.as_ref().unwrap();
             let relationship = ConsolidatedRelationship {
                 source_path: Some(ArcIntern::new(source_definition.file_path.clone())),
-                target_path: Some(ArcIntern::new(
-                    target_definition_node.file_path.clone(),
-                )),
+                target_path: Some(ArcIntern::new(target_definition_node.file_path.clone())),
                 kind: RelationshipKind::DefinitionToDefinition,
                 relationship_type: if is_ambiguous {
                     RelationshipType::AmbiguouslyCalls

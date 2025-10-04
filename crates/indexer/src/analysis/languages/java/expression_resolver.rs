@@ -105,8 +105,7 @@ impl ExpressionResolver {
                                 );
                             relationship.relationship_type = RelationshipType::Calls;
                             relationship.source_range = ArcIntern::new(reference.range);
-                            relationship.target_range =
-                                ArcIntern::new(to_definition.range);
+                            relationship.target_range = ArcIntern::new(to_definition.range);
                             relationship.source_definition_range =
                                 Some(ArcIntern::new(from_definition.range));
                             relationship.target_definition_range =
@@ -227,7 +226,11 @@ impl ExpressionResolver {
         member: &str,
         resolutions: &mut Resolutions,
     ) -> Option<ResolvedType> {
-        let relative_path = self.definition_nodes.get(target.fqn.as_str())?.file_path.clone();
+        let relative_path = self
+            .definition_nodes
+            .get(target.fqn.as_str())?
+            .file_path
+            .clone();
         let file = self.files.get(&relative_path)?;
 
         let class = file.classes.get(target.fqn.as_str())?;
@@ -354,7 +357,11 @@ impl ExpressionResolver {
             member, target.fqn
         );
 
-        let relative_path = self.definition_nodes.get(target.fqn.as_str())?.file_path.clone();
+        let relative_path = self
+            .definition_nodes
+            .get(target.fqn.as_str())?
+            .file_path
+            .clone();
         let file = self.files.get(&relative_path)?;
 
         let potential_class_fqn = format!("{}.{}", target.fqn, member);
