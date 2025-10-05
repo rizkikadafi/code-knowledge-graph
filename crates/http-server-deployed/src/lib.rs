@@ -1,16 +1,16 @@
-pub mod index;
-pub mod querying;
-pub mod types;
-pub mod siphon_listener;
-pub mod siphon_proto;
+pub mod authentication;
+pub mod endpoints;
 pub mod gitlab_client;
 pub mod gitlab_lake;
-pub mod endpoints;
-pub mod authentication;
+pub mod gitlab_siphon;
+pub mod index;
 pub mod metrics;
+pub mod querying;
+pub mod siphon_proto;
+pub mod types;
 
-use std::sync::Arc;
 use database::kuzu::database::KuzuDatabase;
+use std::sync::Arc;
 
 pub const DATABASE_PATH: &str = "database.kz";
 

@@ -5,9 +5,9 @@ use std::path::PathBuf;
 
 use database::querying::{service::DatabaseQueryingService, QueryingService};
 
+use crate::types::GitalyConnectionInfo;
 use crate::{AppState, DATABASE_PATH};
 use gitaly::{GitalyClient, GitalyConfig};
-use crate::types::GitalyConnectionInfo;
 
 #[derive(Debug, Deserialize)]
 pub struct ReferencesRequest {
@@ -47,7 +47,10 @@ pub async fn get_references(
     (StatusCode::OK, Json(resp))
 }
 
-pub(crate) async fn get_references_core(state: &AppState, req: ReferencesRequest) -> ReferencesResponse {
+pub(crate) async fn get_references_core(
+    state: &AppState,
+    req: ReferencesRequest,
+) -> ReferencesResponse {
     let db_path: PathBuf = state
         .data_root
         .nested_repo_base(req.repo_id)
@@ -84,7 +87,10 @@ pub(crate) async fn get_references_core(state: &AppState, req: ReferencesRequest
     "#;
 
     let mut params = serde_json::Map::new();
-    params.insert("definition_id".to_string(), serde_json::Value::Number((req.definition_id as i64).into()));
+    params.insert(
+        "definition_id".to_string(),
+        serde_json::Value::Number((req.definition_id as i64).into()),
+    );
 
     let mut hits: Vec<ReferenceHit> = Vec::new();
     match querying.execute_query(db_path_buf, query.to_string(), params) {
@@ -135,7 +141,9 @@ pub(crate) async fn get_references_core(state: &AppState, req: ReferencesRequest
                 let target_import_path = row.get_string_value(5).ok();
                 let target_import_name = row.get_string_value(6).ok();
                 let target_import = match (target_import_path, target_import_name) {
-                    (Some(path), Some(name)) if !path.is_empty() && !name.is_empty() => Some(format!("{}:{}", path, name)),
+                    (Some(path), Some(name)) if !path.is_empty() && !name.is_empty() => {
+                        Some(format!("{}:{}", path, name))
+                    }
                     (Some(path), _) if !path.is_empty() => Some(path),
                     _ => None,
                 };
@@ -163,7 +171,12 @@ pub(crate) async fn get_references_core(state: &AppState, req: ReferencesRequest
 
     // If gitaly info provided, fetch source slices only when both source_start_line and source_end_line are set
     if let Some(gi) = req.gitaly {
-        let cfg = GitalyConfig { address: gi.address, storage_name: gi.storage, relative_path: gi.path, token: gi.token };
+        let cfg = GitalyConfig {
+            address: gi.address,
+            storage_name: gi.storage,
+            relative_path: gi.path,
+            token: gi.token,
+        };
         if let Ok(client) = GitalyClient::connect(&cfg).await {
             let mut file_cache: HashMap<String, String> = HashMap::new();
             for hit in &mut hits {
@@ -171,7 +184,10 @@ pub(crate) async fn get_references_core(state: &AppState, req: ReferencesRequest
                     let content = if let Some(cached) = file_cache.get(&hit.source_file) {
                         Some(cached.clone())
                     } else {
-                        match client.get_file_at_revision(&cfg, "HEAD", &hit.source_file, None).await {
+                        match client
+                            .get_file_at_revision(&cfg, "HEAD", &hit.source_file, None)
+                            .await
+                        {
                             Ok(bytes) => {
                                 let s = String::from_utf8_lossy(&bytes).to_string();
                                 file_cache.insert(hit.source_file.clone(), s.clone());
@@ -184,8 +200,12 @@ pub(crate) async fn get_references_core(state: &AppState, req: ReferencesRequest
                     if let Some(full) = content {
                         let lines: Vec<&str> = full.lines().collect();
                         let total = lines.len() as i32;
-                        let start = (hit.source_start_line.max(1)).min(total.saturating_sub(1)).max(0) as usize;
-                        let end = (hit.source_end_line.max(1)).min(total.saturating_sub(1)).max(0) as usize;
+                        let start = (hit.source_start_line.max(1))
+                            .min(total.saturating_sub(1))
+                            .max(0) as usize;
+                        let end = (hit.source_end_line.max(1))
+                            .min(total.saturating_sub(1))
+                            .max(0) as usize;
                         if start <= end && start < lines.len() {
                             let slice = lines[start..=end].join("\n");
                             hit.content = Some(slice);
@@ -196,5 +216,9 @@ pub(crate) async fn get_references_core(state: &AppState, req: ReferencesRequest
         }
     }
 
-    ReferencesResponse { file_path: req.file_path, definition_id: req.definition_id, references: hits }
+    ReferencesResponse {
+        file_path: req.file_path,
+        definition_id: req.definition_id,
+        references: hits,
+    }
 }

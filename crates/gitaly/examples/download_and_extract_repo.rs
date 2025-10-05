@@ -16,7 +16,10 @@ async fn main() -> anyhow::Result<()> {
     };
     let client = GitalyClient::connect(&cfg).await?;
     let exists = client.repository_exists(&cfg).await?;
-    println!("repository_exists={} storage={} path={}", exists, storage, relative_path);
+    println!(
+        "repository_exists={} storage={} path={}",
+        exists, storage, relative_path
+    );
 
     if exists {
         // Extract to a temp dir and optionally at a commit
@@ -24,10 +27,10 @@ async fn main() -> anyhow::Result<()> {
         if tmp.exists() {
             std::fs::remove_dir_all(&tmp)?;
         }
-        client.pull_and_extract_repository(&cfg, &PathBuf::from(&tmp), None).await?;
+        client
+            .pull_and_extract_repository(&cfg, &PathBuf::from(&tmp), None)
+            .await?;
         println!("extracted_to={}", tmp.display());
     }
     Ok(())
 }
-
-
