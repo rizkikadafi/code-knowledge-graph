@@ -19,6 +19,7 @@ mod siphon_proto;
 mod siphon_listener;
 use siphon_listener::{spawn as spawn_siphon_listener, SiphonListenerConfig};
 mod gitlab_client;
+mod gitlab_lake;
 
 #[derive(Clone)]
 struct AppState {
@@ -113,7 +114,7 @@ fn start_siphon_listener() {
     let stream_name = std::env::var("SIPHON_STREAM_NAME")
         .unwrap_or_else(|_| "gkg_siphon_stream".to_string());
     let subjects_env = std::env::var("SIPHON_SUBJECTS")
-        .unwrap_or_else(|_| "projects,namespaces,project_repositories,routes,shards,events,push_event_payloads".to_string());
+        .unwrap_or_else(|_| "projects,namespaces,project_repositories,routes,shards,events,push_event_payloads,users,issues,merge_requests,merge_requests_closing_issues,issue_links,notes".to_string());
     let subjects = subjects_env
         .split(',')
         .map(|s| s.trim())

@@ -4,6 +4,10 @@ pub mod types;
 pub mod siphon_listener;
 pub mod siphon_proto;
 pub mod gitlab_client;
+pub mod gitlab_lake;
+pub mod endpoints;
+pub mod authentication;
+pub mod metrics;
 
 use std::sync::Arc;
 use database::kuzu::database::KuzuDatabase;

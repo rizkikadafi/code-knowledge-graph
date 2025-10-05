@@ -3,6 +3,7 @@ mod branch_push_handler;
 use std::collections::BTreeMap;
 use std::convert::TryFrom;
 use std::io::Cursor;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -17,6 +18,7 @@ use tracing::{info, warn};
 
 use crate::gitlab_client::GitLabClient;
 use crate::index::DataRoot;
+use crate::gitlab_lake::GitLabLakeProcessor;
 use crate::siphon_proto::siphon::v1::replication_event::Operation;
 use crate::siphon_proto::siphon::v1::{value, LogicalReplicationEvents, ReplicationEvent, Value};
 
@@ -76,7 +78,19 @@ async fn run_once(config: Arc<SiphonListenerConfig>) -> Result<()> {
     let data_root = DataRoot::system_default();
     data_root.ensure_exists().await?;
 
-    let processor = Arc::new(Mutex::new(BranchPushProcessor::new(gitlab_client, data_root)));
+    let branch_processor = Arc::new(Mutex::new(BranchPushProcessor::new(gitlab_client, data_root.clone())));
+    
+    let delta_root = std::env::var("DELTA_LAKE_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            let home = dirs::home_dir().unwrap_or(std::env::temp_dir());
+            home.join(".gkg").join("delta")
+        });
+    
+    tokio::fs::create_dir_all(&delta_root).await?;
+    info!(path = %delta_root.display(), "Delta Lake root directory");
+    
+    let namespace_processor = Arc::new(Mutex::new(GitLabLakeProcessor::new(delta_root)));
 
     let client = async_nats::connect(&config.nats_url)
         .await
@@ -87,9 +101,16 @@ async fn run_once(config: Arc<SiphonListenerConfig>) -> Result<()> {
         let client_clone = client.clone();
         let subject_clone = subject.clone();
         let stream_name = config.stream_name.clone();
-        let processor_clone = Arc::clone(&processor);
+        let branch_processor_clone = Arc::clone(&branch_processor);
+        let namespace_processor_clone = Arc::clone(&namespace_processor);
         join_set.spawn(async move {
-            run_subject(client_clone, stream_name, subject_clone, processor_clone).await
+            run_subject(
+                client_clone,
+                stream_name,
+                subject_clone,
+                branch_processor_clone,
+                namespace_processor_clone,
+            ).await
         });
     }
 
@@ -104,7 +125,8 @@ async fn run_subject(
     client: Client,
     stream_name: String,
     subject: String,
-    processor: Arc<Mutex<BranchPushProcessor>>,
+    branch_processor: Arc<Mutex<BranchPushProcessor>>,
+    namespace_processor: Arc<Mutex<GitLabLakeProcessor>>,
 ) -> Result<()> {
     let full_subject = format!("{}.{}", stream_name, subject);
     let mut subscription = client
@@ -115,7 +137,12 @@ async fn run_subject(
     info!(subject = %full_subject, "listening for Siphon events");
 
     while let Some(message) = subscription.next().await {
-        if let Err(err) = handle_message(&full_subject, &message.payload, Arc::clone(&processor)).await {
+        if let Err(err) = handle_message(
+            &full_subject,
+            &message.payload,
+            Arc::clone(&branch_processor),
+            Arc::clone(&namespace_processor),
+        ).await {
             warn!(?err, subject = %full_subject, "failed to handle Siphon message");
         }
     }
@@ -126,7 +153,8 @@ async fn run_subject(
 async fn handle_message(
     subject: &str,
     payload: &[u8],
-    processor: Arc<Mutex<BranchPushProcessor>>,
+    branch_processor: Arc<Mutex<BranchPushProcessor>>,
+    namespace_processor: Arc<Mutex<GitLabLakeProcessor>>,
 ) -> Result<()> {
     let decompressed = zstd::decode_all(Cursor::new(payload))
         .with_context(|| format!("decompressing payload from subject {subject}"))?;
@@ -136,8 +164,24 @@ async fn handle_message(
 
     log_event(subject, &events);
     
-    let mut proc = processor.lock().await;
-    proc.process_events(&events);
+    match events.table.as_str() {
+        "events" | "push_event_payloads" => {
+            let mut proc = branch_processor.lock().await;
+            proc.process_events(&events);
+        }
+        "users" | "namespaces" | "projects" | "issues" | "merge_requests" 
+        | "merge_requests_closing_issues" | "issue_links" | "notes" => {
+            let mut proc = namespace_processor.lock().await;
+            if let Err(e) = proc.process_events(&events).await {
+                warn!(
+                    ?e,
+                    table = %events.table,
+                    "Failed to process namespace graph events"
+                );
+            }
+        }
+        _ => {}
+    }
     
     Ok(())
 }
