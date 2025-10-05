@@ -1,6 +1,6 @@
 pub mod delta_writer;
-pub mod events;
 pub mod event_handler;
+pub mod events;
 
 use crate::siphon_proto::siphon::v1::LogicalReplicationEvents;
 use anyhow::Result;
