@@ -1,6 +1,6 @@
+use crate::types::GitalyConnectionInfo;
 use anyhow::{Context, Result};
 use serde::Deserialize;
-use crate::types::GitalyConnectionInfo;
 use tracing::{debug, info};
 
 #[derive(Clone)]
@@ -34,11 +34,13 @@ impl GitLabClient {
             .unwrap_or_else(|_| "http://127.0.0.1:3000".to_string());
         let secret_str = std::env::var("GITLAB_SHELL_SECRET")
             .context("GITLAB_SHELL_SECRET environment variable not set. For GDK, use: cat /path/to/gdk/gitlab/.gitlab_shell_secret")?;
-        
+
         let shell_secret = secret_str.trim().as_bytes().to_vec();
-        
+
         if shell_secret.is_empty() {
-            return Err(anyhow::anyhow!("GITLAB_SHELL_SECRET is empty after trimming"));
+            return Err(anyhow::anyhow!(
+                "GITLAB_SHELL_SECRET is empty after trimming"
+            ));
         }
 
         info!(
@@ -84,13 +86,17 @@ impl GitLabClient {
             .context("Failed to encode JWT token for gitlab-shell API")
     }
 
-    pub async fn get_gitaly_connection_info(&self, project_id: i64) -> Result<GitalyConnectionInfo> {
+    pub async fn get_gitaly_connection_info(
+        &self,
+        project_id: i64,
+    ) -> Result<GitalyConnectionInfo> {
         let url = format!(
             "{}/api/v4/internal/knowledge_graph/gitaly_connection_info?project_id={}",
             self.base_url, project_id
         );
 
-        let jwt_token = self.generate_gitlab_shell_jwt()
+        let jwt_token = self
+            .generate_gitlab_shell_jwt()
             .context("Failed to generate gitlab-shell JWT token")?;
 
         debug!(
@@ -99,7 +105,8 @@ impl GitLabClient {
             "Fetching Gitaly connection info from GitLab"
         );
 
-        let response = self.client
+        let response = self
+            .client
             .get(&url)
             .header("Gitlab-Shell-Api-Request", &jwt_token)
             .send()
@@ -136,6 +143,3 @@ impl GitLabClient {
         })
     }
 }
-
-
-

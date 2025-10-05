@@ -1,15 +1,19 @@
-pub mod handlers;
-pub mod events;
 pub mod delta_writer;
+pub mod events;
+pub mod handlers;
 
-use anyhow::Result;
 use crate::siphon_proto::siphon::v1::LogicalReplicationEvents;
+use anyhow::Result;
 use delta_writer::DeltaLakeWriter;
 
 pub trait EventHandler: Send + Sync {
     fn table_name(&self) -> &'static str;
-    
-    fn handle_events<'a>(&'a mut self, events: &'a LogicalReplicationEvents, writer: &'a DeltaLakeWriter) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>>;
+
+    fn handle_events<'a>(
+        &'a mut self,
+        events: &'a LogicalReplicationEvents,
+        writer: &'a DeltaLakeWriter,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>>;
 }
 
 pub struct GitLabLakeProcessor {
@@ -20,7 +24,7 @@ pub struct GitLabLakeProcessor {
 impl GitLabLakeProcessor {
     pub fn new(delta_root: std::path::PathBuf) -> Self {
         let delta_writer = DeltaLakeWriter::new(delta_root);
-        
+
         let handlers: Vec<Box<dyn EventHandler>> = vec![
             Box::new(handlers::UsersHandler::new()),
             Box::new(handlers::NamespacesHandler::new()),
@@ -31,10 +35,13 @@ impl GitLabLakeProcessor {
             Box::new(handlers::IssueLinksHandler::new()),
             Box::new(handlers::NotesHandler::new()),
         ];
-        
-        Self { handlers, delta_writer }
+
+        Self {
+            handlers,
+            delta_writer,
+        }
     }
-    
+
     pub async fn process_events(&mut self, events: &LogicalReplicationEvents) -> Result<()> {
         for handler in &mut self.handlers {
             if handler.table_name() == events.table {

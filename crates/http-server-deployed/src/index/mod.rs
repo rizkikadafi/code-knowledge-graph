@@ -37,7 +37,7 @@ impl DataRoot {
 pub fn nested_path_for_id(repo_id: u64) -> PathBuf {
     // Format to at least 9 digits; pad with leading zeros
     let id_str = format!("{repo_id:09}");
-    let mut parts = Vec::with_capacity((id_str.len() + 2) / 3);
+    let mut parts = Vec::with_capacity(id_str.len().div_ceil(3));
     let bytes = id_str.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
@@ -94,4 +94,3 @@ pub async fn fetch_and_index_full(
     // Temp dir is cleaned automatically when TempDir drops
     Ok(())
 }
-

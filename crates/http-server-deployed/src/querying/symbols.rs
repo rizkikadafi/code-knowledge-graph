@@ -33,7 +33,10 @@ pub async fn get_symbols(
     State(state): State<AppState>,
     Json(req): Json<SymbolsRequest>,
 ) -> impl IntoResponse {
-    println!("[get_symbols] start: repo_id={}, file_path={}", req.repo_id, req.file_path);
+    println!(
+        "[get_symbols] start: repo_id={}, file_path={}",
+        req.repo_id, req.file_path
+    );
     let db_path: PathBuf = state
         .data_root
         .nested_repo_base(req.repo_id)
@@ -65,7 +68,10 @@ pub async fn get_symbols(
             dst.id as related_id
     "#;
     let mut top_params = serde_json::Map::new();
-    top_params.insert("file_path".to_string(), serde_json::Value::String(req.file_path.clone()));
+    top_params.insert(
+        "file_path".to_string(),
+        serde_json::Value::String(req.file_path.clone()),
+    );
 
     let mut parents: HashMap<String, HashSet<String>> = HashMap::new();
     let mut seen_child: HashSet<String> = HashSet::new();
@@ -99,7 +105,10 @@ pub async fn get_symbols(
             println!("[get_symbols] loaded top-level definitions: {}", row_count);
         }
         Err(e) => {
-            println!("[get_symbols] ERROR executing top-level file relationships query: {}", e);
+            println!(
+                "[get_symbols] ERROR executing top-level file relationships query: {}",
+                e
+            );
         }
     }
 
@@ -123,11 +132,21 @@ pub async fn get_symbols(
             dst.id as target_id
     "#;
     let mut child_params = serde_json::Map::new();
-    child_params.insert("file_path".to_string(), serde_json::Value::String(req.file_path.clone()));
+    child_params.insert(
+        "file_path".to_string(),
+        serde_json::Value::String(req.file_path.clone()),
+    );
 
-    match querying.execute_query(db_path_buf.clone(), child_rel_query.to_string(), child_params) {
+    match querying.execute_query(
+        db_path_buf.clone(),
+        child_rel_query.to_string(),
+        child_params,
+    ) {
         Ok(mut result) => {
-            println!("[get_symbols] loading definition relationships for file_path={}", req.file_path);
+            println!(
+                "[get_symbols] loading definition relationships for file_path={}",
+                req.file_path
+            );
             let mut rel_count: usize = 0;
             while let Some(row) = result.next() {
                 let src_fqn = row.get_string_value(0).unwrap_or_default();
@@ -167,14 +186,23 @@ pub async fn get_symbols(
                 }
 
                 // Record parent -> child relationship
-                parents.entry(src_fqn.clone()).or_default().insert(dst_fqn.clone());
+                parents
+                    .entry(src_fqn.clone())
+                    .or_default()
+                    .insert(dst_fqn.clone());
                 seen_child.insert(dst_fqn);
                 rel_count += 1;
             }
-            println!("[get_symbols] loaded definition relationships: {}", rel_count);
+            println!(
+                "[get_symbols] loaded definition relationships: {}",
+                rel_count
+            );
         }
         Err(e) => {
-            println!("[get_symbols] ERROR executing definition relationships query: {}", e);
+            println!(
+                "[get_symbols] ERROR executing definition relationships query: {}",
+                e
+            );
         }
     }
 
@@ -195,7 +223,11 @@ pub async fn get_symbols(
     ) {
         println!("[attach_children] entering for fqn='{}'", current.fqn);
         if let Some(children) = parents.get(&current.fqn) {
-            println!("[attach_children] '{}' has {} direct children", current.fqn, children.len());
+            println!(
+                "[attach_children] '{}' has {} direct children",
+                current.fqn,
+                children.len()
+            );
             let mut built: Vec<SymbolNode> = children
                 .iter()
                 .filter_map(|c| nodes.get(c))
@@ -206,7 +238,11 @@ pub async fn get_symbols(
                 attach_children(child, nodes, parents);
             }
             built.sort_by_key(|n| n.line);
-            println!("[attach_children] '{}' children attached and sorted by line (count={})", current.fqn, built.len());
+            println!(
+                "[attach_children] '{}' children attached and sorted by line (count={})",
+                current.fqn,
+                built.len()
+            );
             current.children = built;
         } else {
             println!("[attach_children] '{}' has no children", current.fqn);
@@ -216,13 +252,28 @@ pub async fn get_symbols(
     for r in &mut roots {
         println!("[get_symbols] building subtree for root='{}'", r.fqn);
         attach_children(r, &nodes, &parents);
-        println!("[get_symbols] finished subtree for root='{}' with {} children", r.fqn, r.children.len());
+        println!(
+            "[get_symbols] finished subtree for root='{}' with {} children",
+            r.fqn,
+            r.children.len()
+        );
     }
     roots.sort_by_key(|n| n.line);
-    println!("[get_symbols] sorted roots by line; total roots={}", roots.len());
+    println!(
+        "[get_symbols] sorted roots by line; total roots={}",
+        roots.len()
+    );
 
-    println!("[get_symbols] done: returning symbols for file={}", req.file_path);
-    (StatusCode::OK, Json(SymbolsResponse { file_path: req.file_path, symbols: roots })).into_response()
+    println!(
+        "[get_symbols] done: returning symbols for file={}",
+        req.file_path
+    );
+    (
+        StatusCode::OK,
+        Json(SymbolsResponse {
+            file_path: req.file_path,
+            symbols: roots,
+        }),
+    )
+        .into_response()
 }
-
-

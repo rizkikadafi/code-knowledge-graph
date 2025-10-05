@@ -1,5 +1,3 @@
-mod branch_push_handler;
-
 use std::collections::BTreeMap;
 use std::convert::TryFrom;
 use std::io::Cursor;
@@ -17,12 +15,12 @@ use tokio::time::sleep;
 use tracing::{info, warn};
 
 use crate::gitlab_client::GitLabClient;
-use crate::index::DataRoot;
 use crate::gitlab_lake::GitLabLakeProcessor;
+use crate::index::DataRoot;
 use crate::siphon_proto::siphon::v1::replication_event::Operation;
 use crate::siphon_proto::siphon::v1::{value, LogicalReplicationEvents, ReplicationEvent, Value};
 
-use branch_push_handler::BranchPushProcessor;
+use crate::gitlab_siphon::handlers::branch_push_handler::BranchPushProcessor;
 
 #[derive(Clone, Debug)]
 pub struct SiphonListenerConfig {
@@ -72,24 +70,26 @@ async fn run_once(config: Arc<SiphonListenerConfig>) -> Result<()> {
         return Err(anyhow!("no Siphon subjects configured"));
     }
 
-    let gitlab_client = GitLabClient::from_env()
-        .context("Failed to initialize GitLab client")?;
-    
+    let gitlab_client = GitLabClient::from_env().context("Failed to initialize GitLab client")?;
+
     let data_root = DataRoot::system_default();
     data_root.ensure_exists().await?;
 
-    let branch_processor = Arc::new(Mutex::new(BranchPushProcessor::new(gitlab_client, data_root.clone())));
-    
+    let branch_processor = Arc::new(Mutex::new(BranchPushProcessor::new(
+        gitlab_client,
+        data_root.clone(),
+    )));
+
     let delta_root = std::env::var("DELTA_LAKE_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|_| {
             let home = dirs::home_dir().unwrap_or(std::env::temp_dir());
             home.join(".gkg").join("delta")
         });
-    
+
     tokio::fs::create_dir_all(&delta_root).await?;
     info!(path = %delta_root.display(), "Delta Lake root directory");
-    
+
     let namespace_processor = Arc::new(Mutex::new(GitLabLakeProcessor::new(delta_root)));
 
     let client = async_nats::connect(&config.nats_url)
@@ -110,7 +110,8 @@ async fn run_once(config: Arc<SiphonListenerConfig>) -> Result<()> {
                 subject_clone,
                 branch_processor_clone,
                 namespace_processor_clone,
-            ).await
+            )
+            .await
         });
     }
 
@@ -142,7 +143,9 @@ async fn run_subject(
             &message.payload,
             Arc::clone(&branch_processor),
             Arc::clone(&namespace_processor),
-        ).await {
+        )
+        .await
+        {
             warn!(?err, subject = %full_subject, "failed to handle Siphon message");
         }
     }
@@ -163,14 +166,20 @@ async fn handle_message(
         .with_context(|| format!("decoding LogicalReplicationEvents for subject {subject}"))?;
 
     log_event(subject, &events);
-    
+
     match events.table.as_str() {
         "events" | "push_event_payloads" => {
             let mut proc = branch_processor.lock().await;
             proc.process_events(&events);
         }
-        "users" | "namespaces" | "projects" | "issues" | "merge_requests" 
-        | "merge_requests_closing_issues" | "issue_links" | "notes" => {
+        "users"
+        | "namespaces"
+        | "projects"
+        | "issues"
+        | "merge_requests"
+        | "merge_requests_closing_issues"
+        | "issue_links"
+        | "notes" => {
             let mut proc = namespace_processor.lock().await;
             if let Err(e) = proc.process_events(&events).await {
                 warn!(
@@ -182,15 +191,14 @@ async fn handle_message(
         }
         _ => {}
     }
-    
+
     Ok(())
 }
 
 fn log_event(subject: &str, events: &LogicalReplicationEvents) {
     let mut counts: BTreeMap<&'static str, usize> = BTreeMap::new();
     for event in &events.events {
-        let op = Operation::try_from(event.operation)
-            .unwrap_or(Operation::Unspecified);
+        let op = Operation::try_from(event.operation).unwrap_or(Operation::Unspecified);
         let label = match op {
             Operation::Insert => "INSERT",
             Operation::Update => "UPDATE",
@@ -231,8 +239,7 @@ fn format_operations(counts: &BTreeMap<&'static str, usize>) -> String {
 }
 
 fn format_event(table: &str, event: &ReplicationEvent, column_names: &[String]) -> String {
-    let op = Operation::try_from(event.operation)
-        .unwrap_or(Operation::Unspecified);
+    let op = Operation::try_from(event.operation).unwrap_or(Operation::Unspecified);
     let fields = collect_fields(event, column_names);
     let focus = focus_fields(table, &fields);
     let focus_part = if focus.is_empty() {

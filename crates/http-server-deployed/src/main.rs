@@ -7,17 +7,17 @@ use tracing::{error, info};
 
 use gitaly::GitalyConfig;
 mod index;
-use index::{DataRoot, fetch_and_index_full};
 use database::kuzu::database::KuzuDatabase;
+use index::{fetch_and_index_full, DataRoot};
 mod querying;
-use querying::dependencies::{get_dependency_analysis};
-use querying::symbols::get_symbols;
+use querying::dependencies::get_dependency_analysis;
 use querying::references::get_references;
+use querying::symbols::get_symbols;
 mod types;
 use types::GitalyConnectionInfo;
+mod gitlab_siphon;
 mod siphon_proto;
-mod siphon_listener;
-use siphon_listener::{spawn as spawn_siphon_listener, SiphonListenerConfig};
+use gitlab_siphon::siphon::{spawn as spawn_siphon_listener, SiphonListenerConfig};
 mod gitlab_client;
 mod gitlab_lake;
 
@@ -67,7 +67,9 @@ async fn main() -> Result<()> {
         .expect("invalid DEPLOYED_HTTP_BIND");
 
     let data_root = if let Ok(dir) = std::env::var("DEPLOYED_DATA_DIR") {
-        let root = DataRoot { root: PathBuf::from(dir) };
+        let root = DataRoot {
+            root: PathBuf::from(dir),
+        };
         root.ensure_exists().await?;
         root
     } else {
@@ -77,7 +79,10 @@ async fn main() -> Result<()> {
     };
 
     let database = Arc::new(KuzuDatabase::new());
-    let state = AppState { data_root, database };
+    let state = AppState {
+        data_root,
+        database,
+    };
 
     start_siphon_listener();
 
@@ -109,10 +114,10 @@ fn start_siphon_listener() {
         return;
     }
 
-    let nats_url = std::env::var("SIPHON_NATS_URL")
-        .unwrap_or_else(|_| "nats://127.0.0.1:4222".to_string());
-    let stream_name = std::env::var("SIPHON_STREAM_NAME")
-        .unwrap_or_else(|_| "gkg_siphon_stream".to_string());
+    let nats_url =
+        std::env::var("SIPHON_NATS_URL").unwrap_or_else(|_| "nats://127.0.0.1:4222".to_string());
+    let stream_name =
+        std::env::var("SIPHON_STREAM_NAME").unwrap_or_else(|_| "gkg_siphon_stream".to_string());
     let subjects_env = std::env::var("SIPHON_SUBJECTS")
         .unwrap_or_else(|_| "projects,namespaces,project_repositories,routes,shards,events,push_event_payloads,users,issues,merge_requests,merge_requests_closing_issues,issue_links,notes".to_string());
     let subjects = subjects_env
@@ -132,20 +137,19 @@ fn start_siphon_listener() {
     spawn_siphon_listener(config);
 }
 
-
 async fn handle_tasks(
     State(state): State<AppState>,
     Json(envelope): Json<TaskEnvelope>,
 ) -> impl IntoResponse {
     for task in envelope.tasks.into_iter() {
-        match task.name.as_str() {
-            "index_graph" => {
-                if let Err(err) = handle_index_graph(&state, task.payload).await {
-                    error!(?err, "index_graph failed");
-                    return (StatusCode::BAD_REQUEST, Json(serde_json::json!({"error": err.to_string()})));
-                }
+        if task.name.as_str() == "index_graph" {
+            if let Err(err) = handle_index_graph(&state, task.payload).await {
+                error!(?err, "index_graph failed");
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(serde_json::json!({"error": err.to_string()})),
+                );
             }
-            _ => {}
         }
     }
     (StatusCode::OK, Json(serde_json::json!({"ok": true})))

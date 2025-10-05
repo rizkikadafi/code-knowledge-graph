@@ -8,5 +8,3 @@ pub struct GitalyConnectionInfo {
     pub storage: String,
     pub path: String,
 }
-
-

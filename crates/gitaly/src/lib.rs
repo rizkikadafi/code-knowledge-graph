@@ -5,14 +5,14 @@ pub mod proto {
     pub use super::*;
 }
 
+use crate::proto::commit_service_client::CommitServiceClient;
 use anyhow::Result;
-use tonic::transport::{Channel, Endpoint};
-use tonic::{metadata::MetadataValue, Request};
-use tokio::net::UnixStream;
-use tower::service_fn;
 use hyper_util::rt::TokioIo;
 use std::{fs::File, io::Write, path::Path};
-use crate::proto::commit_service_client::CommitServiceClient;
+use tokio::net::UnixStream;
+use tonic::transport::{Channel, Endpoint};
+use tonic::{Request, metadata::MetadataValue};
+use tower::service_fn;
 
 #[derive(Clone, Debug)]
 pub struct GitalyConfig {
@@ -41,19 +41,25 @@ impl GitalyClient {
                 }))
                 .await?
         } else {
-            Endpoint::from_shared(config.address.clone())?.connect().await?
+            Endpoint::from_shared(config.address.clone())?
+                .connect()
+                .await?
         };
         Ok(Self { channel })
     }
 
     pub async fn repository_exists(&self, cfg: &GitalyConfig) -> Result<bool> {
-        let mut client = crate::proto::repository_service_client::RepositoryServiceClient::new(self.channel.clone());
+        let mut client = crate::proto::repository_service_client::RepositoryServiceClient::new(
+            self.channel.clone(),
+        );
         let repo = crate::proto::Repository {
             storage_name: cfg.storage_name.clone(),
             relative_path: cfg.relative_path.clone(),
             ..Default::default()
         };
-        let mut req = Request::new(crate::proto::RepositoryExistsRequest { repository: Some(repo) });
+        let mut req = Request::new(crate::proto::RepositoryExistsRequest {
+            repository: Some(repo),
+        });
         if let Some(t) = &cfg.token {
             let auth = MetadataValue::try_from(format!("Bearer {t}"))?;
             req.metadata_mut().insert("authorization", auth);
@@ -68,7 +74,9 @@ impl GitalyClient {
         target_dir: &Path,
         commit_id: Option<&str>,
     ) -> Result<()> {
-        let mut client = crate::proto::repository_service_client::RepositoryServiceClient::new(self.channel.clone());
+        let mut client = crate::proto::repository_service_client::RepositoryServiceClient::new(
+            self.channel.clone(),
+        );
 
         let mut req = Request::new(crate::proto::GetArchiveRequest {
             repository: Some(crate::proto::Repository {
@@ -158,12 +166,15 @@ mod tests {
             Err(_) => return,
         };
         let token = std::env::var("GITALY_TOKEN").ok();
-        let cfg = GitalyConfig { address: addr, storage_name: storage, relative_path: rel, token };
+        let cfg = GitalyConfig {
+            address: addr,
+            storage_name: storage,
+            relative_path: rel,
+            token,
+        };
         let client = GitalyClient::connect(&cfg).await.unwrap();
         let exists = client.repository_exists(&cfg).await.unwrap();
         // Don't assert true/false; just ensure the call succeeds
         let _ = exists;
     }
 }
-
-

@@ -1,14 +1,14 @@
 use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
+use database::graph::relationship::RelationshipType;
+use database::querying::{service::DatabaseQueryingService, QueryLibrary, QueryingService};
+use gitaly::{GitalyClient, GitalyConfig};
 use serde::Deserialize;
 use serde::Serialize;
-use tracing::info;
 use std::collections::{HashMap, HashSet};
-use database::querying::{QueryLibrary, QueryingService, service::DatabaseQueryingService};
-use database::graph::relationship::RelationshipType;
-use gitaly::{GitalyClient, GitalyConfig};
+use tracing::info;
 
-use crate::{AppState, DATABASE_PATH};
 use crate::types::GitalyConnectionInfo;
+use crate::{AppState, DATABASE_PATH};
 #[derive(Debug, Deserialize)]
 pub struct DependencyAnalysisRequest {
     repo_id: u64,
@@ -78,11 +78,16 @@ pub async fn get_dependency_analysis(
     let mut params = serde_json::Map::new();
     params.insert(
         "tokens".to_string(),
-        serde_json::Value::Array(tokens.iter().map(|t| serde_json::Value::String(t.clone())).collect()),
+        serde_json::Value::Array(
+            tokens
+                .iter()
+                .map(|t| serde_json::Value::String(t.clone()))
+                .collect(),
+        ),
     );
     params.insert("limit".to_string(), serde_json::Value::Number(200.into()));
     let dep_query = QueryLibrary::get_dependency_fuzzy_query();
-    
+
     info!("executing query: {}", dep_query.query);
     info!("with params: {:?}", params);
 
@@ -91,7 +96,9 @@ pub async fn get_dependency_analysis(
     let mut references: Vec<DependencyReference> = Vec::new();
     let mut import_pairs: HashSet<(String, String)> = HashSet::new();
 
-    if let Ok(mut result) = query_service.execute_query(db_path_buf.clone(), dep_query.query, params) {
+    if let Ok(mut result) =
+        query_service.execute_query(db_path_buf.clone(), dep_query.query, params)
+    {
         while let Some(row) = result.next() {
             let file = row.get_string_value(0).unwrap_or_default(); // file_path
             let import_path = row.get_string_value(1).unwrap_or_default(); // import_path
@@ -99,10 +106,20 @@ pub async fn get_dependency_analysis(
             let _alias = row.get_string_value(3).unwrap_or_default(); // alias
             let start_line = row.get_int_value(4).unwrap_or_default() as i32; // start_line
             let end_line = row.get_int_value(5).unwrap_or_default() as i32; // end_line
-            
+
             // Use import_path if available, otherwise name
-            let text = if !import_path.is_empty() { import_path.clone() } else { name.clone() };
-            imports.push(DependencyImport { file, start_line, end_line, text, content: None });
+            let text = if !import_path.is_empty() {
+                import_path.clone()
+            } else {
+                name.clone()
+            };
+            imports.push(DependencyImport {
+                file,
+                start_line,
+                end_line,
+                text,
+                content: None,
+            });
 
             if !import_path.is_empty() && !name.is_empty() {
                 import_pairs.insert((import_path, name));
@@ -119,13 +136,27 @@ pub async fn get_dependency_analysis(
 
     for (import_path, import_name) in &import_pairs {
         let mut ref_params = serde_json::Map::new();
-        ref_params.insert("import_path".to_string(), serde_json::Value::String(import_path.clone()));
-        ref_params.insert("import_name".to_string(), serde_json::Value::String(import_name.clone()));
-        ref_params.insert("calls_type_id".to_string(), serde_json::Value::String(calls_type_id.clone()));
-        ref_params.insert("ambiguous_calls_type_id".to_string(), serde_json::Value::String(ambiguous_calls_type_id.clone()));
+        ref_params.insert(
+            "import_path".to_string(),
+            serde_json::Value::String(import_path.clone()),
+        );
+        ref_params.insert(
+            "import_name".to_string(),
+            serde_json::Value::String(import_name.clone()),
+        );
+        ref_params.insert(
+            "calls_type_id".to_string(),
+            serde_json::Value::String(calls_type_id.clone()),
+        );
+        ref_params.insert(
+            "ambiguous_calls_type_id".to_string(),
+            serde_json::Value::String(ambiguous_calls_type_id.clone()),
+        );
         ref_params.insert("limit".to_string(), serde_json::Value::Number(200.into()));
 
-        if let Ok(mut ref_result) = query_service.execute_query(db_path_buf.clone(), refs_query.query.clone(), ref_params) {
+        if let Ok(mut ref_result) =
+            query_service.execute_query(db_path_buf.clone(), refs_query.query.clone(), ref_params)
+        {
             while let Some(row) = ref_result.next() {
                 let ref_file = row.get_string_value(0).unwrap_or_default();
                 let ref_start_line = row.get_int_value(1).unwrap_or_default() as i32;
@@ -133,8 +164,17 @@ pub async fn get_dependency_analysis(
                 let ref_fqn = row.get_string_value(3).unwrap_or_default();
 
                 let idx = references.len();
-                references.push(DependencyReference { file: ref_file.clone(), line: ref_start_line, text: ref_fqn, content: None });
-                let effective_end = if ref_end_line > 0 { ref_end_line } else { ref_start_line };
+                references.push(DependencyReference {
+                    file: ref_file.clone(),
+                    line: ref_start_line,
+                    text: ref_fqn,
+                    content: None,
+                });
+                let effective_end = if ref_end_line > 0 {
+                    ref_end_line
+                } else {
+                    ref_start_line
+                };
                 ref_ranges.push((idx, ref_file, ref_start_line, effective_end));
             }
         }
@@ -142,7 +182,12 @@ pub async fn get_dependency_analysis(
 
     // If gitaly info was provided, fetch full files and slice content for imports and references
     if let Some(gi) = req.gitaly {
-        let cfg = GitalyConfig { address: gi.address, storage_name: gi.storage, relative_path: gi.path, token: gi.token };
+        let cfg = GitalyConfig {
+            address: gi.address,
+            storage_name: gi.storage,
+            relative_path: gi.path,
+            token: gi.token,
+        };
         if let Ok(client) = GitalyClient::connect(&cfg).await {
             let mut file_cache: HashMap<String, String> = HashMap::new();
 
@@ -151,7 +196,10 @@ pub async fn get_dependency_analysis(
                 let content = if let Some(cached) = file_cache.get(&imp.file) {
                     Some(cached.clone())
                 } else {
-                    match client.get_file_at_revision(&cfg, "HEAD", &imp.file, None).await {
+                    match client
+                        .get_file_at_revision(&cfg, "HEAD", &imp.file, None)
+                        .await
+                    {
                         Ok(bytes) => {
                             let s = String::from_utf8_lossy(&bytes).to_string();
                             file_cache.insert(imp.file.clone(), s.clone());
@@ -164,8 +212,13 @@ pub async fn get_dependency_analysis(
                 if let Some(full) = content {
                     let lines: Vec<&str> = full.lines().collect();
                     let total = lines.len() as i32;
-                    let start = (imp.start_line.max(1)).min(total.saturating_sub(1)).max(0) as usize;
-                    let end_line = if imp.end_line > 0 { imp.end_line } else { imp.start_line };
+                    let start =
+                        (imp.start_line.max(1)).min(total.saturating_sub(1)).max(0) as usize;
+                    let end_line = if imp.end_line > 0 {
+                        imp.end_line
+                    } else {
+                        imp.start_line
+                    };
                     let end = (end_line.max(1)).min(total.saturating_sub(1)).max(0) as usize;
                     if start <= end && start < lines.len() {
                         let slice = lines[start..=end].join("\n");
@@ -179,7 +232,10 @@ pub async fn get_dependency_analysis(
                 let content = if let Some(cached) = file_cache.get(&ref_file) {
                     Some(cached.clone())
                 } else {
-                    match client.get_file_at_revision(&cfg, "HEAD", &ref_file, None).await {
+                    match client
+                        .get_file_at_revision(&cfg, "HEAD", &ref_file, None)
+                        .await
+                    {
                         Ok(bytes) => {
                             let s = String::from_utf8_lossy(&bytes).to_string();
                             file_cache.insert(ref_file.clone(), s.clone());
@@ -193,7 +249,7 @@ pub async fn get_dependency_analysis(
                     let lines: Vec<&str> = full.lines().collect();
                     let total = lines.len() as i32;
                     let start = (start_line.max(1)).min(total.saturating_sub(1)).max(0) as usize;
-                    let end = (end_line.max(1) ).min(total.saturating_sub(1)).max(0) as usize;
+                    let end = (end_line.max(1)).min(total.saturating_sub(1)).max(0) as usize;
                     if start <= end && start < lines.len() {
                         let slice = lines[start..=end].join("\n");
                         if let Some(r) = references.get_mut(idx) {
@@ -219,10 +275,14 @@ pub async fn get_dependency_analysis(
 
 fn tokenize_package(package: &str) -> Vec<String> {
     let mut tokens: Vec<String> = package
-        .split(|c| c == ':' || c == '/')
+        .split([':', '/'])
         .filter_map(|t| {
             let s = t.trim().to_lowercase();
-            if s.len() >= 2 { Some(s) } else { None }
+            if s.len() >= 2 {
+                Some(s)
+            } else {
+                None
+            }
         })
         .collect();
     tokens.sort();
@@ -231,6 +291,3 @@ fn tokenize_package(package: &str) -> Vec<String> {
 }
 
 // Note: consolidated query lives in QueryLibrary::get_dependency_fuzzy_query()
-
-
-

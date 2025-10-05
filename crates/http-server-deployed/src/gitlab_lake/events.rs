@@ -1,5 +1,5 @@
-use std::collections::HashMap;
 use crate::siphon_proto::siphon::v1::{value, ReplicationEvent, Value};
+use std::collections::HashMap;
 
 #[derive(Debug, Clone)]
 pub struct UserEvent {
@@ -117,11 +117,18 @@ pub struct NoteEvent {
     pub updated_at: Option<String>,
 }
 
-pub fn collect_fields(event: &ReplicationEvent, column_names: &[String]) -> HashMap<String, String> {
+pub fn collect_fields(
+    event: &ReplicationEvent,
+    column_names: &[String],
+) -> HashMap<String, String> {
     let mut map = HashMap::new();
     for column in &event.columns {
         if let Some(name) = column_names.get(column.column_index as usize) {
-            let value = column.value.as_ref().map(|v| render_value(v)).unwrap_or_else(|| "NULL".to_string());
+            let value = column
+                .value
+                .as_ref()
+                .map(render_value)
+                .unwrap_or_else(|| "NULL".to_string());
             map.insert(name.clone(), value);
         }
     }
@@ -136,7 +143,7 @@ fn render_value(proto_value: &Value) -> String {
             } else {
                 v.clone()
             }
-        },
+        }
         Some(value::Value::Int64Value(v)) => v.to_string(),
         Some(value::Value::Int16Value(v)) => v.to_string(),
         Some(value::Value::DoubleValue(v)) => v.to_string(),
@@ -145,11 +152,11 @@ fn render_value(proto_value: &Value) -> String {
         Some(value::Value::Int64ArrayValue(arr)) => {
             let vals: Vec<String> = arr.values.iter().map(|v| v.to_string()).collect();
             format!("[{}]", vals.join(","))
-        },
+        }
         Some(value::Value::Int16ArrayValue(arr)) => {
             let vals: Vec<String> = arr.values.iter().map(|v| v.to_string()).collect();
             format!("[{}]", vals.join(","))
-        },
+        }
         Some(value::Value::TextArrayValue(arr)) => format!("{:?}", arr.values),
         Some(value::Value::ToastMarker(_)) => "TOASTED".to_string(),
         None => "NULL".to_string(),
@@ -160,13 +167,14 @@ pub fn parse_int64_array(s: &str) -> Vec<i64> {
     if s == "NULL" || s.is_empty() || s == "[]" {
         return Vec::new();
     }
-    
+
     let trimmed = s.trim_start_matches('[').trim_end_matches(']');
     if trimmed.is_empty() {
         return Vec::new();
     }
-    
-    trimmed.split(',')
+
+    trimmed
+        .split(',')
         .filter_map(|v| v.trim().parse::<i64>().ok())
         .collect()
 }
