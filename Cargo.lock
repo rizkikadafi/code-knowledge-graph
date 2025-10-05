@@ -9620,9 +9620,9 @@ dependencies = [
 ]
 
 [[patch.unused]]
-name = "gitalisk-core"
-version = "0.5.1"
-
-[[patch.unused]]
 name = "parser-core"
 version = "0.19.2"
+
+[[patch.unused]]
+name = "gitalisk-core"
+version = "0.5.1"

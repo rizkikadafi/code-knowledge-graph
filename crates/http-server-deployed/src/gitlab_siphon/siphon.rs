@@ -180,7 +180,7 @@ async fn handle_message(
         | "merge_requests_closing_issues"
         | "issue_links"
         | "notes" => {
-            let mut proc = namespace_processor.lock().await;
+            let proc = namespace_processor.lock().await;
             if let Err(e) = proc.process_events(&events).await {
                 warn!(
                     ?e,

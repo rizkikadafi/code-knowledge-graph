@@ -4,20 +4,32 @@
 
 This document identifies the PostgreSQL tables from GitLab that should be subscribed to via Siphon for building namespace-level knowledge graphs. These tables provide the data needed to model projects, issues, merge requests, users, and their relationships.
 
-## Tables to Subscribe
+## Tables Subscribed
 
-### Already Subscribed
+### Currently Active Subscriptions
 
-These tables are already configured in Siphon:
+These tables are configured in Siphon and actively streaming to NATS:
+
+**Infrastructure Tables**:
 - `projects` (subject: `projects`)
 - `namespaces` (subject: `namespaces`)
 - `project_repositories` (subject: `project_repositories`)
 - `routes` (subject: `routes`)
 - `shards` (subject: `shards`)
+
+**Activity Tables**:
 - `events` (subject: `events`)
 - `push_event_payloads` (subject: `push_event_payloads`)
 
-### New Tables to Add
+**Namespace Graph Tables**:
+- `users` (subject: `users`)
+- `issues` (subject: `issues`)
+- `merge_requests` (subject: `merge_requests`)
+- `merge_requests_closing_issues` (subject: `merge_requests_closing_issues`)
+- `issue_links` (subject: `issue_links`)
+- `notes` (subject: `notes`)
+
+### Table Details
 
 #### 1. `users` Table
 
@@ -432,14 +444,12 @@ flowchart TB
     
     subgraph "Knowledge Graph HTTP Server"
         L[Siphon Listener]
-        H1[Users Handler]
-        H2[Namespaces Handler]
-        H3[Projects Handler]
-        H4[Issues Handler]
-        H5[MergeRequests Handler]
-        H6[MRClosesIssue Handler]
-        H7[IssueLinks Handler]
-        H8[Notes Handler]
+        GL[GitLab Lake Module]
+        DW[Delta Lake Writer]
+    end
+    
+    subgraph "Delta Lake Storage"
+        DL[(Delta Tables)]
     end
     
     U --> CDC
@@ -469,14 +479,9 @@ flowchart TB
     S7 --> L
     S8 --> L
     
-    L --> H1
-    L --> H2
-    L --> H3
-    L --> H4
-    L --> H5
-    L --> H6
-    L --> H7
-    L --> H8
+    L --> GL
+    GL --> DW
+    DW --> DL
 ```
 
 ## Data Volume Estimates
@@ -496,35 +501,21 @@ Based on GitLab.com scale:
 
 **Total daily events**: ~400,000 CDC events/day (~5 events/second average)
 
-## Implementation Phases
+## Implementation Status
 
-### Phase 1: Table Setup (GitLab Side)
+### Completed
 
-1. Verify ClickHouse tables exist (most already do)
-2. Update Siphon configuration to include new subjects
-3. Grant PostgreSQL permissions
-4. Add tables to publication
-5. Test replication flow
+- Siphon configuration updated with all 8 tables
+- PostgreSQL permissions granted
+- Tables added to publication
+- Delta Lake writer implemented with MERGE and DELETE operations
+- Event handlers for all 8 entity types
+- Arrow RecordBatch conversion for all tables
+- Transaction log validation (MERGE operations confirmed working)
 
-### Phase 2: Message Handlers (Rust Side)
+### In Progress
 
-1. Create modular handler structure under `http-server-deployed/src/namespace_graph/`
-2. Implement handlers for each entity type
-3. Add caching layer for namespace hierarchy resolution
-4. Implement event batching and deduplication
-
-### Phase 3: Graph Building
-
-1. Create namespace-scoped graph builder
-2. Implement Cypher generation for nodes and relationships
-3. Add incremental update logic
-4. Implement namespace-level indexing triggers
-
-## Next Steps
-
-1. Update Siphon config and restart producer
-2. Create Rust module structure for namespace graph handlers
-3. Implement base handler traits and common utilities
-4. Build individual table handlers
-5. Add integration tests
+- Namespace graph worker (periodic rebuild)
+- Namespace indexer (DataFusion → Parquet → Kuzu pipeline)
+- Query API integration
 

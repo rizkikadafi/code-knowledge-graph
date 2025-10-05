@@ -1,17 +1,262 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+
 use anyhow::{Context, Result};
-use deltalake::arrow::array::{
-    ArrayRef, BooleanArray, Int16Array, Int64Array, RecordBatch, StringArray,
-};
-use deltalake::arrow::datatypes::{DataType, Field, Schema};
+use deltalake::arrow::array::{ArrayRef, BooleanArray, Int64Array, RecordBatch, StringArray};
+use deltalake::arrow::datatypes::{DataType, Field, Schema, SchemaRef};
 use deltalake::datafusion::prelude::SessionContext;
-use deltalake::kernel::{DataType as DeltaDataType, PrimitiveType, StructField};
+use deltalake::kernel::schema::{DataType as KernelDataType, StructField};
 use deltalake::operations::create::CreateBuilder;
 use deltalake::{DeltaOps, DeltaTable, DeltaTableBuilder};
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use tracing::{debug, info};
 
-use super::events::*;
+/// Supported logical column types for GitLab tables.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ColumnType {
+    Int64,
+    Boolean,
+    String,
+}
+
+impl ColumnType {
+    fn arrow_type(self) -> DataType {
+        match self {
+            ColumnType::Int64 => DataType::Int64,
+            ColumnType::Boolean => DataType::Boolean,
+            ColumnType::String => DataType::Utf8,
+        }
+    }
+
+    fn kernel_type(self) -> KernelDataType {
+        match self {
+            ColumnType::Int64 => KernelDataType::LONG,
+            ColumnType::Boolean => KernelDataType::BOOLEAN,
+            ColumnType::String => KernelDataType::STRING,
+        }
+    }
+}
+
+/// Column definition used by `TableSpec`.
+#[derive(Debug, Clone)]
+pub struct ColumnSpec {
+    pub name: &'static str,
+    pub ty: ColumnType,
+    pub nullable: bool,
+}
+
+impl ColumnSpec {
+    pub const fn new(name: &'static str, ty: ColumnType, nullable: bool) -> Self {
+        Self { name, ty, nullable }
+    }
+
+    fn arrow_field(&self) -> Field {
+        Field::new(self.name, self.ty.arrow_type(), self.nullable)
+    }
+}
+
+/// Table metadata (name, primary key, column list, optional partitions).
+#[derive(Debug, Clone)]
+pub struct TableSpec {
+    pub name: &'static str,
+    pub primary_key: &'static str,
+    pub columns: &'static [ColumnSpec],
+    pub partition_columns: &'static [&'static str],
+}
+
+impl TableSpec {
+    fn delta_fields(&self) -> Vec<StructField> {
+        let mut fields = Vec::with_capacity(1 + self.columns.len());
+        fields.push(StructField::new(
+            self.primary_key.to_string(),
+            KernelDataType::LONG,
+            false,
+        ));
+
+        for column in self.columns {
+            fields.push(StructField::new(
+                column.name.to_string(),
+                column.ty.kernel_type(),
+                column.nullable,
+            ));
+        }
+
+        fields
+    }
+
+    fn source_arrow_schema(&self) -> SchemaRef {
+        let mut fields = Vec::with_capacity(2 + self.columns.len() * 2);
+        fields.push(Field::new(self.primary_key, DataType::Int64, false));
+        fields.push(Field::new("op", DataType::Utf8, false));
+
+        for column in self.columns {
+            fields.push(column.arrow_field());
+        }
+        for column in self.columns {
+            fields.push(Field::new(
+                presence_field_name(column.name),
+                DataType::Boolean,
+                false,
+            ));
+        }
+
+        Arc::new(Schema::new(fields))
+    }
+}
+
+/// Logical tables we track from GitLab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TableKind {
+    Users,
+    Namespaces,
+    Projects,
+    Issues,
+    MergeRequests,
+    MergeRequestsClosingIssues,
+    IssueLinks,
+    Notes,
+}
+
+impl TableKind {
+    pub const fn all() -> &'static [TableKind] {
+        &[
+            TableKind::Users,
+            TableKind::Namespaces,
+            TableKind::Projects,
+            TableKind::Issues,
+            TableKind::MergeRequests,
+            TableKind::MergeRequestsClosingIssues,
+            TableKind::IssueLinks,
+            TableKind::Notes,
+        ]
+    }
+
+    pub fn table_name(self) -> &'static str {
+        self.spec().name
+    }
+
+    pub fn spec(self) -> &'static TableSpec {
+        match self {
+            TableKind::Users => &USERS_TABLE,
+            TableKind::Namespaces => &NAMESPACES_TABLE,
+            TableKind::Projects => &PROJECTS_TABLE,
+            TableKind::Issues => &ISSUES_TABLE,
+            TableKind::MergeRequests => &MERGE_REQUESTS_TABLE,
+            TableKind::MergeRequestsClosingIssues => &MR_CLOSES_ISSUES_TABLE,
+            TableKind::IssueLinks => &ISSUE_LINKS_TABLE,
+            TableKind::Notes => &NOTES_TABLE,
+        }
+    }
+}
+
+/// Value stored for a column (non-null).
+#[derive(Debug, Clone, PartialEq)]
+pub enum ColumnValue {
+    Int64(i64),
+    Boolean(bool),
+    String(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowOp {
+    Upsert,
+    Delete,
+}
+
+#[derive(Debug, Clone)]
+pub struct ColumnUpdate {
+    pub name: &'static str,
+    pub value: Option<ColumnValue>,
+}
+
+#[derive(Debug, Clone)]
+pub struct RawChange {
+    pub key: i64,
+    pub op: RowOp,
+    pub updates: Vec<ColumnUpdate>,
+}
+
+impl RawChange {
+    pub fn upsert(key: i64) -> Self {
+        Self {
+            key,
+            op: RowOp::Upsert,
+            updates: Vec::new(),
+        }
+    }
+
+    pub fn delete(key: i64) -> Self {
+        Self {
+            key,
+            op: RowOp::Delete,
+            updates: Vec::new(),
+        }
+    }
+
+    pub fn set(mut self, name: &'static str, value: Option<ColumnValue>) -> Self {
+        self.updates.push(ColumnUpdate { name, value });
+        self
+    }
+
+    pub fn push_update(&mut self, name: &'static str, value: Option<ColumnValue>) {
+        self.updates.push(ColumnUpdate { name, value });
+    }
+
+    fn value_for(&self, column: &str) -> Option<&ColumnUpdate> {
+        self.updates.iter().find(|update| update.name == column)
+    }
+}
+
+/// Builder that collects Arrow arrays for a single column type.
+struct ColumnArrayBuilder {
+    ty: ColumnType,
+    bool_values: Vec<Option<bool>>,
+    int64_values: Vec<Option<i64>>,
+    string_values: Vec<Option<String>>,
+}
+
+impl ColumnArrayBuilder {
+    fn new(ty: ColumnType, capacity: usize) -> Self {
+        Self {
+            ty,
+            bool_values: Vec::with_capacity(capacity),
+            int64_values: Vec::with_capacity(capacity),
+            string_values: Vec::with_capacity(capacity),
+        }
+    }
+
+    fn push_value(&mut self, value: Option<&ColumnValue>) {
+        match self.ty {
+            ColumnType::Boolean => self.bool_values.push(value.and_then(|val| match val {
+                ColumnValue::Boolean(b) => Some(*b),
+                _ => None,
+            })),
+            ColumnType::Int64 => self.int64_values.push(value.and_then(|val| match val {
+                ColumnValue::Int64(v) => Some(*v),
+                _ => None,
+            })),
+            ColumnType::String => self.string_values.push(value.and_then(|val| match val {
+                ColumnValue::String(v) => Some(v.clone()),
+                _ => None,
+            })),
+        }
+    }
+
+    fn push_null(&mut self) {
+        self.push_value(None);
+    }
+
+    fn build(self) -> ArrayRef {
+        match self.ty {
+            ColumnType::Boolean => Arc::new(BooleanArray::from(self.bool_values)) as ArrayRef,
+            ColumnType::Int64 => Arc::new(Int64Array::from(self.int64_values)) as ArrayRef,
+            ColumnType::String => Arc::new(StringArray::from(self.string_values)) as ArrayRef,
+        }
+    }
+}
+
+fn presence_field_name(column: &str) -> String {
+    format!("{}_present", column)
+}
 
 pub struct DeltaLakeWriter {
     delta_root: PathBuf,
@@ -22,638 +267,522 @@ impl DeltaLakeWriter {
         Self { delta_root }
     }
 
-    pub async fn write_users(&self, users: Vec<UserEvent>) -> Result<()> {
-        if users.is_empty() {
+    fn table_path(&self, table: TableKind) -> PathBuf {
+        self.delta_root.join(table.spec().name)
+    }
+
+    pub async fn apply_changes(&self, table: TableKind, changes: Vec<RawChange>) -> Result<()> {
+        if changes.is_empty() {
             return Ok(());
         }
 
-        info!(count = users.len(), "Writing users to Delta Lake");
+        let spec = table.spec();
+        let batch = self.build_source_batch(spec, &changes)?;
 
-        let table_path = self.delta_root.join("users");
-
-        let ids: Vec<i64> = users.iter().map(|u| u.id).collect();
-        let usernames: Vec<Option<String>> = users.iter().map(|u| u.username.clone()).collect();
-        let names: Vec<Option<String>> = users.iter().map(|u| u.name.clone()).collect();
-        let emails: Vec<Option<String>> = users.iter().map(|u| u.email.clone()).collect();
-        let states: Vec<Option<String>> = users.iter().map(|u| u.state.clone()).collect();
-        let admins: Vec<bool> = users.iter().map(|u| u.admin).collect();
-        let org_ids: Vec<Option<i64>> = users.iter().map(|u| u.organization_id).collect();
-        let created_ats: Vec<Option<String>> = users.iter().map(|u| u.created_at.clone()).collect();
-        let updated_ats: Vec<Option<String>> = users.iter().map(|u| u.updated_at.clone()).collect();
-
-        let schema = Arc::new(Schema::new(vec![
-            Field::new("id", DataType::Int64, false),
-            Field::new("username", DataType::Utf8, true),
-            Field::new("name", DataType::Utf8, true),
-            Field::new("email", DataType::Utf8, true),
-            Field::new("state", DataType::Utf8, true),
-            Field::new("admin", DataType::Boolean, false),
-            Field::new("organization_id", DataType::Int64, true),
-            Field::new("created_at", DataType::Utf8, true),
-            Field::new("updated_at", DataType::Utf8, true),
-        ]));
-
-        let batch = RecordBatch::try_new(
-            schema,
-            vec![
-                Arc::new(Int64Array::from(ids)) as ArrayRef,
-                Arc::new(StringArray::from(usernames)) as ArrayRef,
-                Arc::new(StringArray::from(names)) as ArrayRef,
-                Arc::new(StringArray::from(emails)) as ArrayRef,
-                Arc::new(StringArray::from(states)) as ArrayRef,
-                Arc::new(BooleanArray::from(admins)) as ArrayRef,
-                Arc::new(Int64Array::from(org_ids)) as ArrayRef,
-                Arc::new(StringArray::from(created_ats)) as ArrayRef,
-                Arc::new(StringArray::from(updated_ats)) as ArrayRef,
-            ],
-        )?;
-
-        self.merge_to_delta(&table_path, batch, "id").await
-    }
-
-    pub async fn write_namespaces(&self, namespaces: Vec<NamespaceEvent>) -> Result<()> {
-        if namespaces.is_empty() {
-            return Ok(());
-        }
-
-        info!(count = namespaces.len(), "Writing namespaces to Delta Lake");
-
-        let table_path = self.delta_root.join("namespaces");
-
-        let ids: Vec<i64> = namespaces.iter().map(|n| n.id).collect();
-        let names: Vec<String> = namespaces.iter().map(|n| n.name.clone()).collect();
-        let paths: Vec<String> = namespaces.iter().map(|n| n.path.clone()).collect();
-        let types: Vec<Option<String>> = namespaces
-            .iter()
-            .map(|n| n.namespace_type.clone())
-            .collect();
-        let parent_ids: Vec<Option<i64>> = namespaces.iter().map(|n| n.parent_id).collect();
-        let org_ids: Vec<Option<i64>> = namespaces.iter().map(|n| n.organization_id).collect();
-        let created_ats: Vec<Option<String>> =
-            namespaces.iter().map(|n| n.created_at.clone()).collect();
-        let updated_ats: Vec<Option<String>> =
-            namespaces.iter().map(|n| n.updated_at.clone()).collect();
-
-        let schema = Arc::new(Schema::new(vec![
-            Field::new("id", DataType::Int64, false),
-            Field::new("name", DataType::Utf8, false),
-            Field::new("path", DataType::Utf8, false),
-            Field::new("type", DataType::Utf8, true),
-            Field::new("parent_id", DataType::Int64, true),
-            Field::new("organization_id", DataType::Int64, true),
-            Field::new("created_at", DataType::Utf8, true),
-            Field::new("updated_at", DataType::Utf8, true),
-        ]));
-
-        let batch = RecordBatch::try_new(
-            schema,
-            vec![
-                Arc::new(Int64Array::from(ids)) as ArrayRef,
-                Arc::new(StringArray::from(names)) as ArrayRef,
-                Arc::new(StringArray::from(paths)) as ArrayRef,
-                Arc::new(StringArray::from(types)) as ArrayRef,
-                Arc::new(Int64Array::from(parent_ids)) as ArrayRef,
-                Arc::new(Int64Array::from(org_ids)) as ArrayRef,
-                Arc::new(StringArray::from(created_ats)) as ArrayRef,
-                Arc::new(StringArray::from(updated_ats)) as ArrayRef,
-            ],
-        )?;
-
-        self.merge_to_delta(&table_path, batch, "id").await
-    }
-
-    pub async fn write_projects(&self, projects: Vec<ProjectEvent>) -> Result<()> {
-        if projects.is_empty() {
-            return Ok(());
-        }
-
-        info!(count = projects.len(), "Writing projects to Delta Lake");
-
-        let table_path = self.delta_root.join("projects");
-
-        let ids: Vec<i64> = projects.iter().map(|p| p.id).collect();
-        let names: Vec<String> = projects.iter().map(|p| p.name.clone()).collect();
-        let paths: Vec<Option<String>> = projects.iter().map(|p| p.path.clone()).collect();
-        let namespace_ids: Vec<i64> = projects.iter().map(|p| p.namespace_id).collect();
-        let visibility_levels: Vec<Option<i16>> =
-            projects.iter().map(|p| p.visibility_level).collect();
-        let descriptions: Vec<Option<String>> =
-            projects.iter().map(|p| p.description.clone()).collect();
-        let created_ats: Vec<Option<String>> =
-            projects.iter().map(|p| p.created_at.clone()).collect();
-        let updated_ats: Vec<Option<String>> =
-            projects.iter().map(|p| p.updated_at.clone()).collect();
-
-        let schema = Arc::new(Schema::new(vec![
-            Field::new("id", DataType::Int64, false),
-            Field::new("name", DataType::Utf8, false),
-            Field::new("path", DataType::Utf8, true),
-            Field::new("namespace_id", DataType::Int64, false),
-            Field::new("visibility_level", DataType::Int16, true),
-            Field::new("description", DataType::Utf8, true),
-            Field::new("created_at", DataType::Utf8, true),
-            Field::new("updated_at", DataType::Utf8, true),
-        ]));
-
-        let batch = RecordBatch::try_new(
-            schema,
-            vec![
-                Arc::new(Int64Array::from(ids)) as ArrayRef,
-                Arc::new(StringArray::from(names)) as ArrayRef,
-                Arc::new(StringArray::from(paths)) as ArrayRef,
-                Arc::new(Int64Array::from(namespace_ids)) as ArrayRef,
-                Arc::new(Int16Array::from(visibility_levels)) as ArrayRef,
-                Arc::new(StringArray::from(descriptions)) as ArrayRef,
-                Arc::new(StringArray::from(created_ats)) as ArrayRef,
-                Arc::new(StringArray::from(updated_ats)) as ArrayRef,
-            ],
-        )?;
-
-        self.merge_to_delta(&table_path, batch, "id").await
-    }
-
-    pub async fn write_issues(&self, issues: Vec<IssueEvent>) -> Result<()> {
-        if issues.is_empty() {
-            return Ok(());
-        }
-
-        info!(count = issues.len(), "Writing issues to Delta Lake");
-
-        let table_path = self.delta_root.join("issues");
-
-        let ids: Vec<i64> = issues.iter().map(|i| i.id).collect();
-        let titles: Vec<String> = issues.iter().map(|i| i.title.clone()).collect();
-        let descriptions: Vec<Option<String>> =
-            issues.iter().map(|i| i.description.clone()).collect();
-        let project_ids: Vec<Option<i64>> = issues.iter().map(|i| i.project_id).collect();
-        let namespace_ids: Vec<i64> = issues.iter().map(|i| i.namespace_id).collect();
-        let author_ids: Vec<Option<i64>> = issues.iter().map(|i| i.author_id).collect();
-        let state_ids: Vec<i16> = issues.iter().map(|i| i.state_id).collect();
-        let iids: Vec<Option<i64>> = issues.iter().map(|i| i.iid).collect();
-        let confidentials: Vec<bool> = issues.iter().map(|i| i.confidential).collect();
-        let created_ats: Vec<Option<String>> =
-            issues.iter().map(|i| i.created_at.clone()).collect();
-        let updated_ats: Vec<Option<String>> =
-            issues.iter().map(|i| i.updated_at.clone()).collect();
-        let closed_ats: Vec<Option<String>> =
-            issues.iter().map(|i| i.closed_at.clone()).collect();
-        let closed_by_ids: Vec<Option<i64>> = issues.iter().map(|i| i.closed_by_id).collect();
-
-        let schema = Arc::new(Schema::new(vec![
-            Field::new("id", DataType::Int64, false),
-            Field::new("title", DataType::Utf8, false),
-            Field::new("description", DataType::Utf8, true),
-            Field::new("project_id", DataType::Int64, true),
-            Field::new("namespace_id", DataType::Int64, false),
-            Field::new("author_id", DataType::Int64, true),
-            Field::new("state_id", DataType::Int16, false),
-            Field::new("iid", DataType::Int64, true),
-            Field::new("confidential", DataType::Boolean, false),
-            Field::new("created_at", DataType::Utf8, true),
-            Field::new("updated_at", DataType::Utf8, true),
-            Field::new("closed_at", DataType::Utf8, true),
-            Field::new("closed_by_id", DataType::Int64, true),
-        ]));
-
-        let batch = RecordBatch::try_new(
-            schema,
-            vec![
-                Arc::new(Int64Array::from(ids)) as ArrayRef,
-                Arc::new(StringArray::from(titles)) as ArrayRef,
-                Arc::new(StringArray::from(descriptions)) as ArrayRef,
-                Arc::new(Int64Array::from(project_ids)) as ArrayRef,
-                Arc::new(Int64Array::from(namespace_ids)) as ArrayRef,
-                Arc::new(Int64Array::from(author_ids)) as ArrayRef,
-                Arc::new(Int16Array::from(state_ids)) as ArrayRef,
-                Arc::new(Int64Array::from(iids)) as ArrayRef,
-                Arc::new(BooleanArray::from(confidentials)) as ArrayRef,
-                Arc::new(StringArray::from(created_ats)) as ArrayRef,
-                Arc::new(StringArray::from(updated_ats)) as ArrayRef,
-                Arc::new(StringArray::from(closed_ats)) as ArrayRef,
-                Arc::new(Int64Array::from(closed_by_ids)) as ArrayRef,
-            ],
-        )?;
-
-        self.merge_to_delta(&table_path, batch, "id").await
-    }
-
-    pub async fn delete_issues(&self, ids: Vec<i64>) -> Result<()> {
-        if ids.is_empty() {
-            return Ok(());
-        }
-
-        let table_path = self.delta_root.join("issues");
-        self.delete_from_delta(&table_path, ids, "id").await
-    }
-
-    pub async fn write_merge_requests(&self, merge_requests: Vec<MergeRequestEvent>) -> Result<()> {
-        if merge_requests.is_empty() {
-            return Ok(());
-        }
-
-        info!(
-            count = merge_requests.len(),
-            "Writing merge requests to Delta Lake"
-        );
-
-        let table_path = self.delta_root.join("merge_requests");
-
-        let ids: Vec<i64> = merge_requests.iter().map(|mr| mr.id).collect();
-        let titles: Vec<String> = merge_requests.iter().map(|mr| mr.title.clone()).collect();
-        let descriptions: Vec<Option<String>> = merge_requests
-            .iter()
-            .map(|mr| mr.description.clone())
-            .collect();
-        let target_project_ids: Vec<i64> = merge_requests
-            .iter()
-            .map(|mr| mr.target_project_id)
-            .collect();
-        let source_project_ids: Vec<Option<i64>> = merge_requests
-            .iter()
-            .map(|mr| mr.source_project_id)
-            .collect();
-        let author_ids: Vec<Option<i64>> = merge_requests.iter().map(|mr| mr.author_id).collect();
-        let state_ids: Vec<i16> = merge_requests.iter().map(|mr| mr.state_id).collect();
-        let iids: Vec<Option<i64>> = merge_requests
-            .iter()
-            .map(|mr| mr.iid)
-            .collect();
-        let drafts: Vec<bool> = merge_requests.iter().map(|mr| mr.draft).collect();
-        let source_branches: Vec<String> = merge_requests
-            .iter()
-            .map(|mr| mr.source_branch.clone())
-            .collect();
-        let target_branches: Vec<String> = merge_requests
-            .iter()
-            .map(|mr| mr.target_branch.clone())
-            .collect();
-        let created_ats: Vec<Option<String>> = merge_requests
-            .iter()
-            .map(|mr| mr.created_at.clone())
-            .collect();
-        let updated_ats: Vec<Option<String>> = merge_requests
-            .iter()
-            .map(|mr| mr.updated_at.clone())
-            .collect();
-        let merged_ats: Vec<Option<String>> = merge_requests
-            .iter()
-            .map(|mr| mr.merged_at.clone())
-            .collect();
-
-        let schema = Arc::new(Schema::new(vec![
-            Field::new("id", DataType::Int64, false),
-            Field::new("title", DataType::Utf8, false),
-            Field::new("description", DataType::Utf8, true),
-            Field::new("target_project_id", DataType::Int64, false),
-            Field::new("source_project_id", DataType::Int64, true),
-            Field::new("author_id", DataType::Int64, true),
-            Field::new("state_id", DataType::Int16, false),
-            Field::new("iid", DataType::Int64, true),
-            Field::new("draft", DataType::Boolean, false),
-            Field::new("source_branch", DataType::Utf8, false),
-            Field::new("target_branch", DataType::Utf8, false),
-            Field::new("created_at", DataType::Utf8, true),
-            Field::new("updated_at", DataType::Utf8, true),
-            Field::new("merged_at", DataType::Utf8, true),
-        ]));
-
-        let batch = RecordBatch::try_new(
-            schema,
-            vec![
-                Arc::new(Int64Array::from(ids)) as ArrayRef,
-                Arc::new(StringArray::from(titles)) as ArrayRef,
-                Arc::new(StringArray::from(descriptions)) as ArrayRef,
-                Arc::new(Int64Array::from(target_project_ids)) as ArrayRef,
-                Arc::new(Int64Array::from(source_project_ids)) as ArrayRef,
-                Arc::new(Int64Array::from(author_ids)) as ArrayRef,
-                Arc::new(Int16Array::from(state_ids)) as ArrayRef,
-                Arc::new(Int64Array::from(iids)) as ArrayRef,
-                Arc::new(BooleanArray::from(drafts)) as ArrayRef,
-                Arc::new(StringArray::from(source_branches)) as ArrayRef,
-                Arc::new(StringArray::from(target_branches)) as ArrayRef,
-                Arc::new(StringArray::from(created_ats)) as ArrayRef,
-                Arc::new(StringArray::from(updated_ats)) as ArrayRef,
-                Arc::new(StringArray::from(merged_ats)) as ArrayRef,
-            ],
-        )?;
-
-        self.merge_to_delta(&table_path, batch, "id").await
-    }
-
-    pub async fn write_mr_closes_issue(
-        &self,
-        links: Vec<MergeRequestClosesIssueEvent>,
-    ) -> Result<()> {
-        if links.is_empty() {
-            return Ok(());
-        }
-
-        info!(
-            count = links.len(),
-            "Writing MR-closes-issue links to Delta Lake"
-        );
-
-        let table_path = self.delta_root.join("merge_requests_closing_issues");
-        let schema = Arc::new(Schema::new(vec![
-            Field::new("id", DataType::Int64, false),
-            Field::new("merge_request_id", DataType::Int64, false),
-            Field::new("issue_id", DataType::Int64, false),
-            Field::new("project_id", DataType::Int64, false),
-            Field::new("from_mr_description", DataType::Boolean, false),
-            Field::new("created_at", DataType::Utf8, false),
-        ]));
-
-        let batch = RecordBatch::try_new(
-            schema,
-            vec![
-                Arc::new(Int64Array::from(
-                    links.iter().map(|l| l.id).collect::<Vec<_>>(),
-                )) as ArrayRef,
-                Arc::new(Int64Array::from(
-                    links.iter().map(|l| l.merge_request_id).collect::<Vec<_>>(),
-                )) as ArrayRef,
-                Arc::new(Int64Array::from(
-                    links.iter().map(|l| l.issue_id).collect::<Vec<_>>(),
-                )) as ArrayRef,
-                Arc::new(Int64Array::from(
-                    links.iter().map(|l| l.project_id).collect::<Vec<_>>(),
-                )) as ArrayRef,
-                Arc::new(BooleanArray::from(
-                    links
-                        .iter()
-                        .map(|l| l.from_mr_description)
-                        .collect::<Vec<_>>(),
-                )) as ArrayRef,
-                Arc::new(StringArray::from(
-                    links
-                        .iter()
-                        .map(|l| l.created_at.clone())
-                        .collect::<Vec<_>>(),
-                )) as ArrayRef,
-            ],
-        )?;
-
-        self.merge_to_delta(&table_path, batch, "id").await
-    }
-
-    pub async fn write_issue_links(&self, links: Vec<IssueLinkEvent>) -> Result<()> {
-        if links.is_empty() {
-            return Ok(());
-        }
-
-        info!(count = links.len(), "Writing issue links to Delta Lake");
-
-        let table_path = self.delta_root.join("issue_links");
-        let schema = Arc::new(Schema::new(vec![
-            Field::new("id", DataType::Int64, false),
-            Field::new("source_id", DataType::Int64, false),
-            Field::new("target_id", DataType::Int64, false),
-            Field::new("link_type", DataType::Int16, false),
-            Field::new("namespace_id", DataType::Int64, false),
-            Field::new("created_at", DataType::Utf8, true),
-        ]));
-
-        let batch = RecordBatch::try_new(
-            schema,
-            vec![
-                Arc::new(Int64Array::from(
-                    links.iter().map(|l| l.id).collect::<Vec<_>>(),
-                )) as ArrayRef,
-                Arc::new(Int64Array::from(
-                    links.iter().map(|l| l.source_id).collect::<Vec<_>>(),
-                )) as ArrayRef,
-                Arc::new(Int64Array::from(
-                    links.iter().map(|l| l.target_id).collect::<Vec<_>>(),
-                )) as ArrayRef,
-                Arc::new(Int16Array::from(
-                    links.iter().map(|l| l.link_type as i16).collect::<Vec<_>>(),
-                )) as ArrayRef,
-                Arc::new(Int64Array::from(
-                    links.iter().map(|l| l.namespace_id).collect::<Vec<_>>(),
-                )) as ArrayRef,
-                Arc::new(StringArray::from(
-                    links
-                        .iter()
-                        .map(|l| l.created_at.clone())
-                        .collect::<Vec<_>>(),
-                )) as ArrayRef,
-            ],
-        )?;
-
-        self.merge_to_delta(&table_path, batch, "id").await
-    }
-
-    pub async fn write_notes(&self, notes: Vec<NoteEvent>) -> Result<()> {
-        if notes.is_empty() {
-            return Ok(());
-        }
-
-        info!(count = notes.len(), "Writing notes to Delta Lake");
-
-        let table_path = self.delta_root.join("notes");
-        let schema = Arc::new(Schema::new(vec![
-            Field::new("id", DataType::Int64, false),
-            Field::new("note", DataType::Utf8, true),
-            Field::new("noteable_type", DataType::Utf8, true),
-            Field::new("noteable_id", DataType::Int64, true),
-            Field::new("author_id", DataType::Int64, true),
-            Field::new("project_id", DataType::Int64, true),
-            Field::new("namespace_id", DataType::Int64, true),
-            Field::new("system", DataType::Boolean, false),
-            Field::new("confidential", DataType::Boolean, false),
-            Field::new("internal", DataType::Boolean, false),
-            Field::new("created_at", DataType::Utf8, true),
-            Field::new("updated_at", DataType::Utf8, true),
-        ]));
-
-        let batch = RecordBatch::try_new(
-            schema,
-            vec![
-                Arc::new(Int64Array::from(
-                    notes.iter().map(|n| n.id).collect::<Vec<_>>(),
-                )) as ArrayRef,
-                Arc::new(StringArray::from(
-                    notes.iter().map(|n| n.note.clone()).collect::<Vec<_>>(),
-                )) as ArrayRef,
-                Arc::new(StringArray::from(
-                    notes
-                        .iter()
-                        .map(|n| n.noteable_type.clone())
-                        .collect::<Vec<_>>(),
-                )) as ArrayRef,
-                Arc::new(Int64Array::from(
-                    notes.iter().map(|n| n.noteable_id).collect::<Vec<_>>(),
-                )) as ArrayRef,
-                Arc::new(Int64Array::from(
-                    notes.iter().map(|n| n.author_id).collect::<Vec<_>>(),
-                )) as ArrayRef,
-                Arc::new(Int64Array::from(
-                    notes.iter().map(|n| n.project_id).collect::<Vec<_>>(),
-                )) as ArrayRef,
-                Arc::new(Int64Array::from(
-                    notes.iter().map(|n| n.namespace_id).collect::<Vec<_>>(),
-                )) as ArrayRef,
-                Arc::new(BooleanArray::from(
-                    notes.iter().map(|n| n.system).collect::<Vec<_>>(),
-                )) as ArrayRef,
-                Arc::new(BooleanArray::from(
-                    notes.iter().map(|n| n.confidential).collect::<Vec<_>>(),
-                )) as ArrayRef,
-                Arc::new(BooleanArray::from(
-                    notes.iter().map(|n| n.internal).collect::<Vec<_>>(),
-                )) as ArrayRef,
-                Arc::new(StringArray::from(
-                    notes
-                        .iter()
-                        .map(|n| n.created_at.clone())
-                        .collect::<Vec<_>>(),
-                )) as ArrayRef,
-                Arc::new(StringArray::from(
-                    notes
-                        .iter()
-                        .map(|n| n.updated_at.clone())
-                        .collect::<Vec<_>>(),
-                )) as ArrayRef,
-            ],
-        )?;
-
-        self.merge_to_delta(&table_path, batch, "id").await
-    }
-
-    pub async fn delete_notes(&self, ids: Vec<i64>) -> Result<()> {
-        if ids.is_empty() {
-            return Ok(());
-        }
-
-        let table_path = self.delta_root.join("notes");
-        self.delete_from_delta(&table_path, ids, "id").await
-    }
-
-    async fn merge_to_delta(
-        &self,
-        table_path: &Path,
-        source_batch: RecordBatch,
-        primary_key: &str,
-    ) -> Result<()> {
-        let path_str = table_path.to_string_lossy().to_string();
-
-        let table = match DeltaTableBuilder::from_uri(&path_str).load().await {
-            Ok(t) => t,
-            Err(_) => {
-                info!(path = %path_str, "Creating new Delta table");
-                self.create_delta_table(&path_str, &source_batch).await?
-            }
+        let table_path = self.table_path(table);
+        let uri = table_path.to_string_lossy();
+        let delta_table = match DeltaTableBuilder::from_uri(&uri).load().await {
+            Ok(table) => table,
+            Err(_) => self.create_table(&uri, spec).await?,
         };
 
         let ctx = SessionContext::new();
-        let source_data = ctx.read_batch(source_batch.clone())?;
+        let source_df = ctx.read_batch(batch.clone())?;
 
-        let predicate = format!("target.{} = source.{}", primary_key, primary_key);
-        debug!(predicate = %predicate, "Merging with predicate");
+        let predicate = build_merge_predicate(spec);
 
-        let schema_fields = source_batch.schema().fields().clone();
-
-        DeltaOps(table)
-            .merge(source_data, predicate)
+        let mut merge_builder = DeltaOps(delta_table)
+            .merge(source_df, predicate.as_str())
             .with_source_alias("source")
-            .with_target_alias("target")
-            .when_matched_update(|mut update| {
-                for field in schema_fields.iter() {
-                    update =
-                        update.update(field.name().as_str(), format!("source.{}", field.name()));
-                }
-                update
-            })?
-            .when_not_matched_insert(|mut insert| {
-                for field in schema_fields.iter() {
-                    insert = insert.set(field.name().as_str(), format!("source.{}", field.name()));
-                }
-                insert
-            })?
-            .await
-            .context("Failed to merge into Delta table")?;
+            .with_target_alias("target");
 
-        info!(
-            path = %path_str,
-            primary_key = %primary_key,
-            "Merged data to Delta table"
-        );
+        merge_builder =
+            merge_builder.when_matched_delete(|delete| delete.predicate("source.op = 'DELETE'"))?;
 
-        Ok(())
-    }
-
-    async fn delete_from_delta(
-        &self,
-        table_path: &Path,
-        ids: Vec<i64>,
-        primary_key: &str,
-    ) -> Result<()> {
-        let path_str = table_path.to_string_lossy().to_string();
-
-        let table = match DeltaTableBuilder::from_uri(&path_str).load().await {
-            Ok(t) => t,
-            Err(_) => {
-                debug!(path = %path_str, "Table doesn't exist, skipping delete");
-                return Ok(());
+        merge_builder = merge_builder.when_matched_update(|mut update| {
+            update = update.predicate("source.op != 'DELETE'");
+            for column in spec.columns {
+                let expr = format!(
+                    "CASE WHEN source.{col}_present THEN source.{col} ELSE target.{col} END",
+                    col = column.name
+                );
+                update = update.update(column.name, expr);
             }
-        };
+            update
+        })?;
 
-        let id_list = ids
-            .iter()
-            .map(|id| id.to_string())
-            .collect::<Vec<_>>()
-            .join(", ");
+        merge_builder = merge_builder.when_not_matched_insert(|mut insert| {
+            insert = insert.predicate("source.op != 'DELETE'");
+            insert = insert.set(spec.primary_key, format!("source.{}", spec.primary_key));
+            for column in spec.columns {
+                insert = insert.set(column.name, format!("source.{}", column.name));
+            }
+            insert
+        })?;
 
-        let predicate = format!("{} IN ({})", primary_key, id_list);
-        debug!(predicate = %predicate, count = ids.len(), "Deleting rows");
-
-        DeltaOps(table)
-            .delete()
-            .with_predicate(predicate)
-            .await
-            .context("Failed to delete from Delta table")?;
-
-        info!(
-            path = %path_str,
-            count = ids.len(),
-            "Deleted rows from Delta table"
-        );
-
+        merge_builder.await?;
         Ok(())
     }
 
-    async fn create_delta_table(
-        &self,
-        path: &str,
-        sample_batch: &RecordBatch,
-    ) -> Result<DeltaTable> {
-        let schema = sample_batch.schema();
-        let fields: Vec<StructField> = schema
-            .fields()
+    fn build_source_batch(&self, spec: &TableSpec, changes: &[RawChange]) -> Result<RecordBatch> {
+        let len = changes.len();
+        let schema = spec.source_arrow_schema();
+
+        let mut pk_values = Vec::with_capacity(len);
+        let mut op_values = Vec::with_capacity(len);
+
+        let mut column_builders: HashMap<&'static str, ColumnArrayBuilder> = spec
+            .columns
             .iter()
-            .map(|f| {
-                StructField::new(
-                    f.name().clone(),
-                    self.arrow_to_delta_type(f.data_type()),
-                    f.is_nullable(),
-                )
-            })
+            .map(|column| (column.name, ColumnArrayBuilder::new(column.ty, len)))
             .collect();
 
-        CreateBuilder::new()
-            .with_location(path)
-            .with_columns(fields)
-            .await
-            .context("Failed to create Delta table")
+        let mut presence_values: HashMap<&'static str, Vec<bool>> = spec
+            .columns
+            .iter()
+            .map(|column| (column.name, Vec::with_capacity(len)))
+            .collect();
+
+        for change in changes {
+            pk_values.push(change.key);
+            match change.op {
+                RowOp::Upsert => op_values.push("UPSERT".to_string()),
+                RowOp::Delete => op_values.push("DELETE".to_string()),
+            }
+
+            for column in spec.columns {
+                let builder = column_builders
+                    .get_mut(column.name)
+                    .expect("missing column builder");
+                let presence = presence_values
+                    .get_mut(column.name)
+                    .expect("missing presence vector");
+
+                if let Some(update) = change.value_for(column.name) {
+                    presence.push(true);
+                    match &update.value {
+                        Some(value) => builder.push_value(Some(value)),
+                        None => builder.push_null(),
+                    }
+                } else {
+                    presence.push(false);
+                    builder.push_null();
+                }
+            }
+        }
+
+        let mut columns: Vec<ArrayRef> = Vec::with_capacity(schema.fields().len());
+        columns.push(Arc::new(Int64Array::from(pk_values)) as ArrayRef);
+        columns.push(Arc::new(StringArray::from(op_values)) as ArrayRef);
+
+        for column in spec.columns {
+            let builder = column_builders.remove(column.name).unwrap();
+            columns.push(builder.build());
+        }
+        for column in spec.columns {
+            let presence = presence_values.remove(column.name).unwrap();
+            columns.push(Arc::new(BooleanArray::from(presence)) as ArrayRef);
+        }
+
+        RecordBatch::try_new(schema, columns).context("Failed to construct MERGE batch")
     }
 
-    fn arrow_to_delta_type(&self, arrow_type: &DataType) -> DeltaDataType {
-        match arrow_type {
-            DataType::Int64 => DeltaDataType::Primitive(PrimitiveType::Long),
-            DataType::Int16 => DeltaDataType::Primitive(PrimitiveType::Short),
-            DataType::Boolean => DeltaDataType::Primitive(PrimitiveType::Boolean),
-            DataType::Utf8 => DeltaDataType::Primitive(PrimitiveType::String),
-            _ => DeltaDataType::Primitive(PrimitiveType::String),
+    async fn create_table(&self, uri: &str, spec: &TableSpec) -> Result<DeltaTable> {
+        let partition_cols: Vec<String> = spec
+            .partition_columns
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+
+        let mut builder = CreateBuilder::new()
+            .with_location(uri)
+            .with_columns(spec.delta_fields());
+
+        if !partition_cols.is_empty() {
+            builder = builder.with_partition_columns(partition_cols);
         }
+
+        builder.await.context("Failed to create Delta table")
+    }
+}
+
+fn build_merge_predicate(spec: &TableSpec) -> String {
+    format!("target.{pk} = source.{pk}", pk = spec.primary_key)
+}
+
+// ---- Table definitions --------------------------------------------------
+
+static USERS_COLUMNS: &[ColumnSpec] = &[
+    ColumnSpec::new("username", ColumnType::String, true),
+    ColumnSpec::new("name", ColumnType::String, true),
+    ColumnSpec::new("email", ColumnType::String, true),
+    ColumnSpec::new("state", ColumnType::String, true),
+    ColumnSpec::new("admin", ColumnType::Boolean, true),
+    ColumnSpec::new("organization_id", ColumnType::Int64, true),
+    ColumnSpec::new("created_at", ColumnType::String, true),
+    ColumnSpec::new("updated_at", ColumnType::String, true),
+];
+
+static USERS_TABLE: TableSpec = TableSpec {
+    name: "users",
+    primary_key: "id",
+    columns: USERS_COLUMNS,
+    partition_columns: &[],
+};
+
+static NAMESPACES_COLUMNS: &[ColumnSpec] = &[
+    ColumnSpec::new("name", ColumnType::String, true),
+    ColumnSpec::new("path", ColumnType::String, true),
+    ColumnSpec::new("type", ColumnType::String, true),
+    ColumnSpec::new("parent_id", ColumnType::Int64, true),
+    ColumnSpec::new("organization_id", ColumnType::Int64, true),
+    ColumnSpec::new("created_at", ColumnType::String, true),
+    ColumnSpec::new("updated_at", ColumnType::String, true),
+];
+
+static NAMESPACES_TABLE: TableSpec = TableSpec {
+    name: "namespaces",
+    primary_key: "id",
+    columns: NAMESPACES_COLUMNS,
+    partition_columns: &[],
+};
+
+static PROJECTS_COLUMNS: &[ColumnSpec] = &[
+    ColumnSpec::new("name", ColumnType::String, true),
+    ColumnSpec::new("path", ColumnType::String, true),
+    ColumnSpec::new("namespace_id", ColumnType::Int64, true),
+    ColumnSpec::new("visibility_level", ColumnType::Int64, true),
+    ColumnSpec::new("description", ColumnType::String, true),
+    ColumnSpec::new("created_at", ColumnType::String, true),
+    ColumnSpec::new("updated_at", ColumnType::String, true),
+];
+
+static PROJECTS_TABLE: TableSpec = TableSpec {
+    name: "projects",
+    primary_key: "id",
+    columns: PROJECTS_COLUMNS,
+    partition_columns: &[],
+};
+
+static ISSUES_COLUMNS: &[ColumnSpec] = &[
+    ColumnSpec::new("title", ColumnType::String, true),
+    ColumnSpec::new("description", ColumnType::String, true),
+    ColumnSpec::new("project_id", ColumnType::Int64, true),
+    ColumnSpec::new("namespace_id", ColumnType::Int64, true),
+    ColumnSpec::new("author_id", ColumnType::Int64, true),
+    ColumnSpec::new("state_id", ColumnType::Int64, true),
+    ColumnSpec::new("iid", ColumnType::Int64, true),
+    ColumnSpec::new("confidential", ColumnType::Boolean, true),
+    ColumnSpec::new("created_at", ColumnType::String, true),
+    ColumnSpec::new("updated_at", ColumnType::String, true),
+    ColumnSpec::new("closed_at", ColumnType::String, true),
+    ColumnSpec::new("closed_by_id", ColumnType::Int64, true),
+];
+
+static ISSUES_TABLE: TableSpec = TableSpec {
+    name: "issues",
+    primary_key: "id",
+    columns: ISSUES_COLUMNS,
+    partition_columns: &["namespace_id"],
+};
+
+static MERGE_REQUESTS_COLUMNS: &[ColumnSpec] = &[
+    ColumnSpec::new("title", ColumnType::String, true),
+    ColumnSpec::new("description", ColumnType::String, true),
+    ColumnSpec::new("target_project_id", ColumnType::Int64, true),
+    ColumnSpec::new("source_project_id", ColumnType::Int64, true),
+    ColumnSpec::new("author_id", ColumnType::Int64, true),
+    ColumnSpec::new("state_id", ColumnType::Int64, true),
+    ColumnSpec::new("iid", ColumnType::Int64, true),
+    ColumnSpec::new("draft", ColumnType::Boolean, true),
+    ColumnSpec::new("source_branch", ColumnType::String, true),
+    ColumnSpec::new("target_branch", ColumnType::String, true),
+    ColumnSpec::new("created_at", ColumnType::String, true),
+    ColumnSpec::new("updated_at", ColumnType::String, true),
+    ColumnSpec::new("merged_at", ColumnType::String, true),
+];
+
+static MERGE_REQUESTS_TABLE: TableSpec = TableSpec {
+    name: "merge_requests",
+    primary_key: "id",
+    columns: MERGE_REQUESTS_COLUMNS,
+    partition_columns: &["target_project_id"],
+};
+
+static MR_CLOSES_ISSUES_COLUMNS: &[ColumnSpec] = &[
+    ColumnSpec::new("merge_request_id", ColumnType::Int64, true),
+    ColumnSpec::new("issue_id", ColumnType::Int64, true),
+    ColumnSpec::new("project_id", ColumnType::Int64, true),
+    ColumnSpec::new("from_mr_description", ColumnType::Boolean, true),
+    ColumnSpec::new("created_at", ColumnType::String, true),
+];
+
+static MR_CLOSES_ISSUES_TABLE: TableSpec = TableSpec {
+    name: "merge_requests_closing_issues",
+    primary_key: "id",
+    columns: MR_CLOSES_ISSUES_COLUMNS,
+    partition_columns: &["project_id"],
+};
+
+static ISSUE_LINKS_COLUMNS: &[ColumnSpec] = &[
+    ColumnSpec::new("source_id", ColumnType::Int64, true),
+    ColumnSpec::new("target_id", ColumnType::Int64, true),
+    ColumnSpec::new("link_type", ColumnType::Int64, true),
+    ColumnSpec::new("namespace_id", ColumnType::Int64, true),
+    ColumnSpec::new("created_at", ColumnType::String, true),
+];
+
+static ISSUE_LINKS_TABLE: TableSpec = TableSpec {
+    name: "issue_links",
+    primary_key: "id",
+    columns: ISSUE_LINKS_COLUMNS,
+    partition_columns: &["namespace_id"],
+};
+
+static NOTES_COLUMNS: &[ColumnSpec] = &[
+    ColumnSpec::new("note", ColumnType::String, true),
+    ColumnSpec::new("noteable_type", ColumnType::String, true),
+    ColumnSpec::new("noteable_id", ColumnType::Int64, true),
+    ColumnSpec::new("author_id", ColumnType::Int64, true),
+    ColumnSpec::new("project_id", ColumnType::Int64, true),
+    ColumnSpec::new("namespace_id", ColumnType::Int64, true),
+    ColumnSpec::new("system", ColumnType::Boolean, true),
+    ColumnSpec::new("confidential", ColumnType::Boolean, true),
+    ColumnSpec::new("internal", ColumnType::Boolean, true),
+    ColumnSpec::new("created_at", ColumnType::String, true),
+    ColumnSpec::new("updated_at", ColumnType::String, true),
+];
+
+static NOTES_TABLE: TableSpec = TableSpec {
+    name: "notes",
+    primary_key: "id",
+    columns: NOTES_COLUMNS,
+    partition_columns: &["namespace_id"],
+};
+
+// ---- Tests --------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+    use deltalake::arrow::datatypes::DataType;
+    use deltalake::datafusion::prelude::SessionContext;
+    use deltalake::delta_datafusion::{DeltaScanConfigBuilder, DeltaTableProvider};
+    use tempfile::tempdir;
+
+    fn string_value(row: &HashMap<String, Option<String>>, key: &str) -> Option<String> {
+        row.get(key).cloned().unwrap_or(None)
+    }
+
+    fn bool_value(row: &HashMap<String, Option<String>>, key: &str) -> Option<bool> {
+        row.get(key)
+            .cloned()
+            .unwrap_or(None)
+            .and_then(|v| match v.as_str() {
+                "true" => Some(true),
+                "false" => Some(false),
+                _ => None,
+            })
+    }
+
+    fn int_value(row: &HashMap<String, Option<String>>, key: &str) -> Option<i64> {
+        row.get(key)
+            .cloned()
+            .unwrap_or(None)
+            .and_then(|v| v.parse::<i64>().ok())
+    }
+
+    async fn collect_rows(path: &Path) -> Result<Vec<HashMap<String, Option<String>>>> {
+        let uri = path.to_string_lossy().to_string();
+        let mut table = DeltaTableBuilder::from_uri(&uri).load().await?;
+        table.update().await?;
+
+        let snapshot_state = table.snapshot()?.clone();
+        let scan_config = DeltaScanConfigBuilder::new().build(&snapshot_state)?;
+        let provider = DeltaTableProvider::try_new(snapshot_state, table.log_store(), scan_config)?;
+
+        let ctx = SessionContext::new();
+        ctx.register_table("delta_table", Arc::new(provider))?;
+        let batches = ctx
+            .sql("SELECT * FROM delta_table")
+            .await?
+            .collect()
+            .await?;
+
+        let mut rows = Vec::new();
+        for batch in batches {
+            for row in 0..batch.num_rows() {
+                let mut map = HashMap::new();
+                for (idx, field) in batch.schema().fields().iter().enumerate() {
+                    let column = batch.column(idx);
+                    let value = value_as_string(column, row, field.name());
+                    map.insert(field.name().to_string(), value);
+                }
+                rows.push(map);
+            }
+        }
+
+        Ok(rows)
+    }
+
+    fn value_as_string(column: &ArrayRef, row: usize, name: &str) -> Option<String> {
+        if column.is_null(row) {
+            return None;
+        }
+
+        match column.data_type() {
+            DataType::Utf8 => Some(
+                column
+                    .as_any()
+                    .downcast_ref::<StringArray>()
+                    .expect("utf8 column")
+                    .value(row)
+                    .to_string(),
+            ),
+            DataType::Boolean => Some(
+                column
+                    .as_any()
+                    .downcast_ref::<BooleanArray>()
+                    .expect("bool column")
+                    .value(row)
+                    .to_string(),
+            ),
+            DataType::Int64 => Some(
+                column
+                    .as_any()
+                    .downcast_ref::<Int64Array>()
+                    .expect("int64 column")
+                    .value(row)
+                    .to_string(),
+            ),
+            other => panic!("unsupported data type {other:?} for column {name}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn issues_upsert_and_delete() {
+        let dir = tempdir().unwrap();
+        let writer = DeltaLakeWriter::new(dir.path().into());
+
+        let insert = RawChange::upsert(1)
+            .set("title", Some(ColumnValue::String("Initial".into())))
+            .set("description", Some(ColumnValue::String("Original".into())))
+            .set("project_id", Some(ColumnValue::Int64(10)))
+            .set("namespace_id", Some(ColumnValue::Int64(99)))
+            .set("author_id", Some(ColumnValue::Int64(50)))
+            .set("state_id", Some(ColumnValue::Int64(1)))
+            .set("confidential", Some(ColumnValue::Boolean(false)));
+
+        writer
+            .apply_changes(TableKind::Issues, vec![insert])
+            .await
+            .unwrap();
+
+        let update = RawChange::upsert(1)
+            .set("title", Some(ColumnValue::String("Updated".into())))
+            .set("confidential", Some(ColumnValue::Boolean(true)));
+
+        writer
+            .apply_changes(TableKind::Issues, vec![update])
+            .await
+            .unwrap();
+
+        let rows = collect_rows(&writer.table_path(TableKind::Issues))
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 1);
+        let row = &rows[0];
+        assert_eq!(string_value(row, "title").as_deref(), Some("Updated"));
+        assert_eq!(
+            string_value(row, "description").as_deref(),
+            Some("Original")
+        );
+        assert_eq!(bool_value(row, "confidential"), Some(true));
+
+        let delete = RawChange::delete(1);
+        writer
+            .apply_changes(TableKind::Issues, vec![delete])
+            .await
+            .unwrap();
+
+        let rows = collect_rows(&writer.table_path(TableKind::Issues))
+            .await
+            .unwrap();
+        assert!(rows.is_empty());
+    }
+
+    #[tokio::test]
+    async fn notes_nullable_confidential() {
+        let dir = tempdir().unwrap();
+        let writer = DeltaLakeWriter::new(dir.path().into());
+
+        let insert = RawChange::upsert(10)
+            .set("note", Some(ColumnValue::String("first".into())))
+            .set("noteable_type", Some(ColumnValue::String("Issue".into())))
+            .set("noteable_id", Some(ColumnValue::Int64(100)))
+            .set("project_id", Some(ColumnValue::Int64(20)))
+            .set("namespace_id", Some(ColumnValue::Int64(5)))
+            .set("system", Some(ColumnValue::Boolean(false)))
+            .set("confidential", Some(ColumnValue::Boolean(false)));
+
+        writer
+            .apply_changes(TableKind::Notes, vec![insert])
+            .await
+            .unwrap();
+
+        let update = RawChange::upsert(10)
+            .set("note", Some(ColumnValue::String("second".into())))
+            .set("confidential", None);
+
+        writer
+            .apply_changes(TableKind::Notes, vec![update])
+            .await
+            .unwrap();
+
+        let rows = collect_rows(&writer.table_path(TableKind::Notes))
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 1);
+        let row = &rows[0];
+        assert_eq!(string_value(row, "note").as_deref(), Some("second"));
+        assert!(bool_value(row, "confidential").is_none());
+    }
+
+    #[tokio::test]
+    async fn merge_requests_partition_predicate() {
+        let dir = tempdir().unwrap();
+        let writer = DeltaLakeWriter::new(dir.path().into());
+
+        let changes = vec![
+            RawChange::upsert(5)
+                .set("title", Some(ColumnValue::String("MR".into())))
+                .set("target_project_id", Some(ColumnValue::Int64(1)))
+                .set("source_project_id", Some(ColumnValue::Int64(2)))
+                .set("state_id", Some(ColumnValue::Int64(1)))
+                .set("draft", Some(ColumnValue::Boolean(false)))
+                .set("source_branch", Some(ColumnValue::String("feature".into())))
+                .set("target_branch", Some(ColumnValue::String("main".into()))),
+            RawChange::upsert(6)
+                .set("title", Some(ColumnValue::String("MR2".into())))
+                .set("target_project_id", Some(ColumnValue::Int64(2)))
+                .set("state_id", Some(ColumnValue::Int64(1)))
+                .set("draft", Some(ColumnValue::Boolean(false)))
+                .set("source_branch", Some(ColumnValue::String("feature".into())))
+                .set("target_branch", Some(ColumnValue::String("main".into()))),
+        ];
+
+        writer
+            .apply_changes(TableKind::MergeRequests, changes)
+            .await
+            .unwrap();
+
+        let rows = collect_rows(&writer.table_path(TableKind::MergeRequests))
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().any(|row| int_value(row, "id") == Some(5)));
+        assert!(rows.iter().any(|row| int_value(row, "id") == Some(6)));
     }
 }
