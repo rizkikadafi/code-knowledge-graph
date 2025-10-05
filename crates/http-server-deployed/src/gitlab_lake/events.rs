@@ -1,121 +1,10 @@
-use crate::siphon_proto::siphon::v1::{value, ReplicationEvent, Value};
 use std::collections::HashMap;
 
-#[derive(Debug, Clone)]
-pub struct UserEvent {
-    pub id: i64,
-    pub username: Option<String>,
-    pub name: Option<String>,
-    pub email: Option<String>,
-    pub state: Option<String>,
-    pub admin: bool,
-    pub organization_id: Option<i64>,
-    pub created_at: Option<String>,
-    pub updated_at: Option<String>,
-}
+use anyhow::{anyhow, Context, Result};
 
-#[derive(Debug, Clone)]
-pub struct NamespaceEvent {
-    pub id: i64,
-    pub name: String,
-    pub path: String,
-    pub namespace_type: Option<String>,
-    pub parent_id: Option<i64>,
-    pub organization_id: Option<i64>,
-    pub traversal_ids: Vec<i64>,
-    pub created_at: Option<String>,
-    pub updated_at: Option<String>,
-}
+use crate::siphon_proto::siphon::v1::{value, ReplicationEvent, Value};
 
-#[derive(Debug, Clone)]
-pub struct ProjectEvent {
-    pub id: i64,
-    pub name: String,
-    pub path: Option<String>,
-    pub namespace_id: i64,
-    pub visibility_level: Option<i16>,
-    pub description: Option<String>,
-    pub created_at: Option<String>,
-    pub updated_at: Option<String>,
-}
-
-#[derive(Debug, Clone)]
-pub struct IssueEvent {
-    pub id: i64,
-    pub title: String,
-    pub description: Option<String>,
-    pub project_id: Option<i64>,
-    pub namespace_id: i64,
-    pub author_id: Option<i64>,
-    pub state_id: i16,
-    pub iid: Option<i64>,
-    pub confidential: bool,
-    pub created_at: Option<String>,
-    pub updated_at: Option<String>,
-    pub closed_at: Option<String>,
-    pub closed_by_id: Option<i64>,
-}
-
-#[derive(Debug, Clone)]
-pub struct MergeRequestEvent {
-    pub id: i64,
-    pub title: String,
-    pub description: Option<String>,
-    pub target_project_id: i64,
-    pub source_project_id: Option<i64>,
-    pub author_id: Option<i64>,
-    pub state_id: i16,
-    pub iid: Option<i64>,
-    pub draft: bool,
-    pub source_branch: String,
-    pub target_branch: String,
-    pub created_at: Option<String>,
-    pub updated_at: Option<String>,
-    pub merged_at: Option<String>,
-}
-
-#[derive(Debug, Clone)]
-pub struct MergeRequestClosesIssueEvent {
-    pub id: i64,
-    pub merge_request_id: i64,
-    pub issue_id: i64,
-    pub project_id: i64,
-    pub from_mr_description: bool,
-    pub created_at: String,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub enum IssueLinkType {
-    RelatesTo = 0,
-    Blocks = 1,
-    IsBlockedBy = 2,
-}
-
-#[derive(Debug, Clone)]
-pub struct IssueLinkEvent {
-    pub id: i64,
-    pub source_id: i64,
-    pub target_id: i64,
-    pub link_type: IssueLinkType,
-    pub namespace_id: i64,
-    pub created_at: Option<String>,
-}
-
-#[derive(Debug, Clone)]
-pub struct NoteEvent {
-    pub id: i64,
-    pub note: Option<String>,
-    pub noteable_type: Option<String>,
-    pub noteable_id: Option<i64>,
-    pub author_id: Option<i64>,
-    pub project_id: Option<i64>,
-    pub namespace_id: Option<i64>,
-    pub system: bool,
-    pub confidential: bool,
-    pub internal: bool,
-    pub created_at: Option<String>,
-    pub updated_at: Option<String>,
-}
+use super::delta_writer::{ColumnType, ColumnValue, RawChange, RowOp, TableSpec};
 
 pub fn collect_fields(
     event: &ReplicationEvent,
@@ -133,6 +22,56 @@ pub fn collect_fields(
         }
     }
     map
+}
+
+pub fn parse_change(
+    spec: &TableSpec,
+    fields: &HashMap<String, String>,
+    operation: RowOp,
+) -> Result<Option<RawChange>> {
+    let id_value = match fields.get(spec.primary_key) {
+        Some(value) if value != "NULL" => value,
+        _ => return Ok(None),
+    };
+    let key = id_value
+        .parse::<i64>()
+        .with_context(|| format!("Failed to parse primary key '{}'", id_value))?;
+
+    match operation {
+        RowOp::Delete => Ok(Some(RawChange::delete(key))),
+        RowOp::Upsert => {
+            let mut change = RawChange::upsert(key);
+            for column in spec.columns {
+                if let Some(raw_value) = fields.get(column.name) {
+                    let parsed = parse_column_value(column.ty, raw_value)?;
+                    change.push_update(column.name, parsed);
+                }
+            }
+            Ok(Some(change))
+        }
+    }
+}
+
+fn parse_column_value(column_type: ColumnType, raw: &str) -> Result<Option<ColumnValue>> {
+    if raw.eq_ignore_ascii_case("NULL") {
+        return Ok(None);
+    }
+
+    let value = match column_type {
+        ColumnType::String => ColumnValue::String(raw.to_string()),
+        ColumnType::Boolean => {
+            let normalized = raw.to_ascii_lowercase();
+            let bool_value = match normalized.as_str() {
+                "true" | "t" | "1" => true,
+                "false" | "f" | "0" => false,
+                other => return Err(anyhow!("Unable to parse boolean value '{}'", other)),
+            };
+            ColumnValue::Boolean(bool_value)
+        }
+        ColumnType::Int64 => ColumnValue::Int64(raw.parse::<i64>()?),
+    };
+
+    Ok(Some(value))
 }
 
 fn render_value(proto_value: &Value) -> String {
@@ -160,18 +99,46 @@ fn render_value(proto_value: &Value) -> String {
     }
 }
 
-pub fn parse_int64_array(s: &str) -> Vec<i64> {
-    if s == "NULL" || s.is_empty() || s == "[]" {
-        return Vec::new();
-    }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gitlab_lake::delta_writer::{ColumnSpec, ColumnType, TableSpec};
 
-    let trimmed = s.trim_start_matches('[').trim_end_matches(']');
-    if trimmed.is_empty() {
-        return Vec::new();
-    }
+    const TEST_COLUMNS: &[ColumnSpec] = &[
+        ColumnSpec::new("title", ColumnType::String, true),
+        ColumnSpec::new("description", ColumnType::String, true),
+        ColumnSpec::new("state_id", ColumnType::Int64, false),
+    ];
 
-    trimmed
-        .split(',')
-        .filter_map(|v| v.trim().parse::<i64>().ok())
-        .collect()
+    const TEST_SPEC: TableSpec = TableSpec {
+        name: "issues",
+        primary_key: "id",
+        columns: TEST_COLUMNS,
+        partition_columns: &[],
+    };
+
+    #[test]
+    fn parse_change_skips_missing_columns() {
+        let mut fields = HashMap::new();
+        fields.insert("id".into(), "1".into());
+        fields.insert("title".into(), "Updated".into());
+        // `description` intentionally omitted to simulate sparse update.
+        fields.insert("state_id".into(), "2".into());
+
+        let change = parse_change(&TEST_SPEC, &fields, RowOp::Upsert)
+            .expect("parse should succeed")
+            .expect("change should exist");
+
+        assert_eq!(change.key, 1);
+        assert_eq!(change.updates.len(), 2);
+        assert!(change.updates.iter().any(|update| update.name == "title"));
+        assert!(change
+            .updates
+            .iter()
+            .any(|update| update.name == "state_id"));
+        assert!(!change
+            .updates
+            .iter()
+            .any(|update| update.name == "description"));
+    }
 }
