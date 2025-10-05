@@ -1,3 +1,5 @@
+#![allow(clippy::doc_lazy_continuation)]
+
 tonic::include_proto!("gitaly");
 
 // Re-export generated proto types under a stable `proto` module for consumers

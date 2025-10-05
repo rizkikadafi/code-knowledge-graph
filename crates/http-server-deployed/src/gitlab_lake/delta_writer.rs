@@ -7,7 +7,7 @@ use deltalake::datafusion::prelude::SessionContext;
 use deltalake::kernel::{DataType as DeltaDataType, PrimitiveType, StructField};
 use deltalake::operations::create::CreateBuilder;
 use deltalake::{DeltaOps, DeltaTable, DeltaTableBuilder};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tracing::{debug, info};
 
@@ -20,14 +20,6 @@ pub struct DeltaLakeWriter {
 impl DeltaLakeWriter {
     pub fn new(delta_root: PathBuf) -> Self {
         Self { delta_root }
-    }
-
-    fn build_record_batch(
-        &self,
-        schema: Arc<Schema>,
-        columns: Vec<ArrayRef>,
-    ) -> Result<RecordBatch> {
-        RecordBatch::try_new(schema, columns).context("Failed to create RecordBatch")
     }
 
     pub async fn write_users(&self, users: Vec<UserEvent>) -> Result<()> {
@@ -203,6 +195,9 @@ impl DeltaLakeWriter {
             issues.iter().map(|i| i.created_at.clone()).collect();
         let updated_ats: Vec<Option<String>> =
             issues.iter().map(|i| i.updated_at.clone()).collect();
+        let closed_ats: Vec<Option<String>> =
+            issues.iter().map(|i| i.closed_at.clone()).collect();
+        let closed_by_ids: Vec<Option<i64>> = issues.iter().map(|i| i.closed_by_id).collect();
 
         let schema = Arc::new(Schema::new(vec![
             Field::new("id", DataType::Int64, false),
@@ -216,6 +211,8 @@ impl DeltaLakeWriter {
             Field::new("confidential", DataType::Boolean, false),
             Field::new("created_at", DataType::Utf8, true),
             Field::new("updated_at", DataType::Utf8, true),
+            Field::new("closed_at", DataType::Utf8, true),
+            Field::new("closed_by_id", DataType::Int64, true),
         ]));
 
         let batch = RecordBatch::try_new(
@@ -232,6 +229,8 @@ impl DeltaLakeWriter {
                 Arc::new(BooleanArray::from(confidentials)) as ArrayRef,
                 Arc::new(StringArray::from(created_ats)) as ArrayRef,
                 Arc::new(StringArray::from(updated_ats)) as ArrayRef,
+                Arc::new(StringArray::from(closed_ats)) as ArrayRef,
+                Arc::new(Int64Array::from(closed_by_ids)) as ArrayRef,
             ],
         )?;
 
@@ -296,6 +295,10 @@ impl DeltaLakeWriter {
             .iter()
             .map(|mr| mr.updated_at.clone())
             .collect();
+        let merged_ats: Vec<Option<String>> = merge_requests
+            .iter()
+            .map(|mr| mr.merged_at.clone())
+            .collect();
 
         let schema = Arc::new(Schema::new(vec![
             Field::new("id", DataType::Int64, false),
@@ -311,6 +314,7 @@ impl DeltaLakeWriter {
             Field::new("target_branch", DataType::Utf8, false),
             Field::new("created_at", DataType::Utf8, true),
             Field::new("updated_at", DataType::Utf8, true),
+            Field::new("merged_at", DataType::Utf8, true),
         ]));
 
         let batch = RecordBatch::try_new(
@@ -329,6 +333,7 @@ impl DeltaLakeWriter {
                 Arc::new(StringArray::from(target_branches)) as ArrayRef,
                 Arc::new(StringArray::from(created_ats)) as ArrayRef,
                 Arc::new(StringArray::from(updated_ats)) as ArrayRef,
+                Arc::new(StringArray::from(merged_ats)) as ArrayRef,
             ],
         )?;
 
@@ -526,7 +531,7 @@ impl DeltaLakeWriter {
 
     async fn merge_to_delta(
         &self,
-        table_path: &PathBuf,
+        table_path: &Path,
         source_batch: RecordBatch,
         primary_key: &str,
     ) -> Result<()> {
@@ -579,7 +584,7 @@ impl DeltaLakeWriter {
 
     async fn delete_from_delta(
         &self,
-        table_path: &PathBuf,
+        table_path: &Path,
         ids: Vec<i64>,
         primary_key: &str,
     ) -> Result<()> {

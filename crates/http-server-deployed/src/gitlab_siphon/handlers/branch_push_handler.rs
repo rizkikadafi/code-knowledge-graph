@@ -235,13 +235,10 @@ fn collect_fields(event: &ReplicationEvent, column_names: &[String]) -> HashMap<
 
 fn render_value(proto_value: &Value) -> String {
     match proto_value.value.as_ref() {
-        Some(value::Value::StringValue(v)) => {
-            if v.starts_with("\\x") {
-                v[2..].to_string()
-            } else {
-                v.clone()
-            }
-        }
+        Some(value::Value::StringValue(v)) => v
+            .strip_prefix("\\x")
+            .map(|stripped| stripped.to_string())
+            .unwrap_or_else(|| v.clone()),
         Some(value::Value::Int64Value(v)) => v.to_string(),
         Some(value::Value::Int16Value(v)) => v.to_string(),
         Some(value::Value::DoubleValue(v)) => v.to_string(),
