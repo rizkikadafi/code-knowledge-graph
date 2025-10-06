@@ -1,0 +1,158 @@
+use crate::gitlab_lake::delta_writer::{ColumnSpec, ColumnType};
+use crate::gitlab_lake::delta_writer::TableSpec;
+
+
+pub static USERS_COLUMNS: &[ColumnSpec] = &[
+    ColumnSpec::new("username", ColumnType::String, true),
+    ColumnSpec::new("name", ColumnType::String, true),
+    ColumnSpec::new("email", ColumnType::String, true),
+    ColumnSpec::new("state", ColumnType::String, true),
+    ColumnSpec::new("admin", ColumnType::Boolean, true),
+    ColumnSpec::new("organization_id", ColumnType::Int64, true),
+    ColumnSpec::new("created_at", ColumnType::String, true),
+    ColumnSpec::new("updated_at", ColumnType::String, true),
+];
+
+pub static USERS_TABLE: TableSpec = TableSpec {
+    name: "users",
+    primary_key: "id",
+    columns: USERS_COLUMNS,
+    partition_columns: &[],
+};
+
+pub static NAMESPACES_COLUMNS: &[ColumnSpec] = &[
+    ColumnSpec::new("name", ColumnType::String, true),
+    ColumnSpec::new("path", ColumnType::String, true),
+    ColumnSpec::new("description", ColumnType::String, true),
+    ColumnSpec::new("type", ColumnType::String, true),
+    ColumnSpec::new("visibility_level", ColumnType::Int64, true),
+    ColumnSpec::new("traversal_ids", ColumnType::Int64List, false),
+    ColumnSpec::new("parent_id", ColumnType::Int64, true),
+    ColumnSpec::new("organization_id", ColumnType::Int64, true),
+    ColumnSpec::new("created_at", ColumnType::String, true),
+    ColumnSpec::new("updated_at", ColumnType::String, true),
+];
+
+pub static NAMESPACES_TABLE: TableSpec = TableSpec {
+    name: "namespaces",
+    primary_key: "id",
+    columns: NAMESPACES_COLUMNS,
+    partition_columns: &[],
+};
+
+pub static PROJECTS_COLUMNS: &[ColumnSpec] = &[
+    ColumnSpec::new("name", ColumnType::String, true),
+    ColumnSpec::new("path", ColumnType::String, true),
+    ColumnSpec::new("namespace_id", ColumnType::Int64, true),
+    ColumnSpec::new("visibility_level", ColumnType::Int64, true),
+    ColumnSpec::new("description", ColumnType::String, true),
+    ColumnSpec::new("archived", ColumnType::Boolean, true),
+    ColumnSpec::new("created_at", ColumnType::String, true),
+    ColumnSpec::new("updated_at", ColumnType::String, true),
+    ColumnSpec::new("last_activity_at", ColumnType::String, true),
+];
+
+pub static PROJECTS_TABLE: TableSpec = TableSpec {
+    name: "projects",
+    primary_key: "id",
+    columns: PROJECTS_COLUMNS,
+    partition_columns: &[],
+};
+
+pub static ISSUES_COLUMNS: &[ColumnSpec] = &[
+    ColumnSpec::new("title", ColumnType::String, true),
+    ColumnSpec::new("description", ColumnType::String, true),
+    ColumnSpec::new("project_id", ColumnType::Int64, true),
+    ColumnSpec::new("namespace_id", ColumnType::Int64, true),
+    ColumnSpec::new("author_id", ColumnType::Int64, true),
+    ColumnSpec::new("state_id", ColumnType::Int64, true),
+    ColumnSpec::new("iid", ColumnType::Int64, true),
+    ColumnSpec::new("confidential", ColumnType::Boolean, true),
+    ColumnSpec::new("created_at", ColumnType::String, true),
+    ColumnSpec::new("updated_at", ColumnType::String, true),
+    ColumnSpec::new("closed_at", ColumnType::String, true),
+    ColumnSpec::new("closed_by_id", ColumnType::Int64, true),
+    ColumnSpec::new("due_date", ColumnType::String, true),
+];
+
+pub static ISSUES_TABLE: TableSpec = TableSpec {
+    name: "issues",
+    primary_key: "id",
+    columns: ISSUES_COLUMNS,
+    partition_columns: &["namespace_id"],
+};
+
+pub static MERGE_REQUESTS_COLUMNS: &[ColumnSpec] = &[
+    ColumnSpec::new("title", ColumnType::String, true),
+    ColumnSpec::new("description", ColumnType::String, true),
+    ColumnSpec::new("target_project_id", ColumnType::Int64, true),
+    ColumnSpec::new("source_project_id", ColumnType::Int64, true),
+    ColumnSpec::new("author_id", ColumnType::Int64, true),
+    ColumnSpec::new("state_id", ColumnType::Int64, true),
+    ColumnSpec::new("iid", ColumnType::Int64, true),
+    ColumnSpec::new("draft", ColumnType::Boolean, true),
+    ColumnSpec::new("source_branch", ColumnType::String, true),
+    ColumnSpec::new("target_branch", ColumnType::String, true),
+    ColumnSpec::new("merge_status", ColumnType::String, true),
+    ColumnSpec::new("created_at", ColumnType::String, true),
+    ColumnSpec::new("updated_at", ColumnType::String, true),
+    ColumnSpec::new("merged_at", ColumnType::String, true),
+];
+
+pub static MERGE_REQUESTS_TABLE: TableSpec = TableSpec {
+    name: "merge_requests",
+    primary_key: "id",
+    columns: MERGE_REQUESTS_COLUMNS,
+    partition_columns: &["target_project_id"],
+};
+
+pub static MR_CLOSES_ISSUES_COLUMNS: &[ColumnSpec] = &[
+    ColumnSpec::new("merge_request_id", ColumnType::Int64, true),
+    ColumnSpec::new("issue_id", ColumnType::Int64, true),
+    ColumnSpec::new("project_id", ColumnType::Int64, true),
+    ColumnSpec::new("from_mr_description", ColumnType::Boolean, true),
+    ColumnSpec::new("created_at", ColumnType::String, true),
+];
+
+pub static MR_CLOSES_ISSUES_TABLE: TableSpec = TableSpec {
+    name: "merge_requests_closing_issues",
+    primary_key: "id",
+    columns: MR_CLOSES_ISSUES_COLUMNS,
+    partition_columns: &["project_id"],
+};
+
+pub static ISSUE_LINKS_COLUMNS: &[ColumnSpec] = &[
+    ColumnSpec::new("source_id", ColumnType::Int64, true),
+    ColumnSpec::new("target_id", ColumnType::Int64, true),
+    ColumnSpec::new("link_type", ColumnType::Int64, true),
+    ColumnSpec::new("namespace_id", ColumnType::Int64, true),
+    ColumnSpec::new("created_at", ColumnType::String, true),
+];
+
+pub static ISSUE_LINKS_TABLE: TableSpec = TableSpec {
+    name: "issue_links",
+    primary_key: "id",
+    columns: ISSUE_LINKS_COLUMNS,
+    partition_columns: &["namespace_id"],
+};
+
+pub static NOTES_COLUMNS: &[ColumnSpec] = &[
+    ColumnSpec::new("note", ColumnType::String, true),
+    ColumnSpec::new("noteable_type", ColumnType::String, true),
+    ColumnSpec::new("noteable_id", ColumnType::Int64, true),
+    ColumnSpec::new("author_id", ColumnType::Int64, true),
+    ColumnSpec::new("project_id", ColumnType::Int64, true),
+    ColumnSpec::new("namespace_id", ColumnType::Int64, true),
+    ColumnSpec::new("system", ColumnType::Boolean, true),
+    ColumnSpec::new("confidential", ColumnType::Boolean, true),
+    ColumnSpec::new("internal", ColumnType::Boolean, true),
+    ColumnSpec::new("created_at", ColumnType::String, true),
+    ColumnSpec::new("updated_at", ColumnType::String, true),
+];
+
+pub static NOTES_TABLE: TableSpec = TableSpec {
+    name: "notes",
+    primary_key: "id",
+    columns: NOTES_COLUMNS,
+    partition_columns: &["namespace_id"],
+};
