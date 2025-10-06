@@ -5,6 +5,7 @@ pub mod gitlab_lake;
 pub mod gitlab_siphon;
 pub mod index;
 pub mod metrics;
+pub mod namespace_graph;
 pub mod querying;
 pub mod siphon_proto;
 pub mod types;

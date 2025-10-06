@@ -69,9 +69,32 @@ fn parse_column_value(column_type: ColumnType, raw: &str) -> Result<Option<Colum
             ColumnValue::Boolean(bool_value)
         }
         ColumnType::Int64 => ColumnValue::Int64(raw.parse::<i64>()?),
+        ColumnType::Int64List => ColumnValue::Int64List(parse_int64_list(raw)?),
     };
 
     Ok(Some(value))
+}
+
+fn parse_int64_list(raw: &str) -> Result<Vec<i64>> {
+    let trimmed = raw.trim();
+    let slice = trimmed
+        .strip_prefix('[')
+        .and_then(|s| s.strip_suffix(']'))
+        .or_else(|| trimmed.strip_prefix('{').and_then(|s| s.strip_suffix('}')))
+        .context(format!("Invalid INT64 array representation: {raw}"))?;
+
+    if slice.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+
+    slice
+        .split(',')
+        .map(|part| {
+            let item = part.trim();
+            item.parse::<i64>()
+                .with_context(|| format!("Failed to parse INT64 value '{item}' in array {raw}"))
+        })
+        .collect()
 }
 
 fn render_value(proto_value: &Value) -> String {
