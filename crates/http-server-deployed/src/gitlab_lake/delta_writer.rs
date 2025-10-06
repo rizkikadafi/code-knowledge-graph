@@ -3,10 +3,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use deltalake::arrow::array::{ArrayRef, BooleanArray, Int64Array, RecordBatch, StringArray};
-use deltalake::arrow::datatypes::{DataType, Field, Schema, SchemaRef};
+use deltalake::arrow::array::{
+    ArrayRef, BooleanArray, Int64Array, ListArray, RecordBatch, StringArray,
+};
+use deltalake::arrow::datatypes::{DataType, Field, Int64Type, Schema, SchemaRef};
 use deltalake::datafusion::prelude::SessionContext;
-use deltalake::kernel::schema::{DataType as KernelDataType, StructField};
+use deltalake::kernel::schema::{ArrayType, DataType as KernelDataType, StructField};
 use deltalake::operations::create::CreateBuilder;
 use deltalake::{DeltaOps, DeltaTable, DeltaTableBuilder};
 
@@ -16,6 +18,7 @@ pub enum ColumnType {
     Int64,
     Boolean,
     String,
+    Int64List,
 }
 
 impl ColumnType {
@@ -24,6 +27,9 @@ impl ColumnType {
             ColumnType::Int64 => DataType::Int64,
             ColumnType::Boolean => DataType::Boolean,
             ColumnType::String => DataType::Utf8,
+            ColumnType::Int64List => {
+                DataType::List(Arc::new(Field::new("item", DataType::Int64, true)))
+            }
         }
     }
 
@@ -32,6 +38,9 @@ impl ColumnType {
             ColumnType::Int64 => KernelDataType::LONG,
             ColumnType::Boolean => KernelDataType::BOOLEAN,
             ColumnType::String => KernelDataType::STRING,
+            ColumnType::Int64List => {
+                KernelDataType::Array(Box::new(ArrayType::new(KernelDataType::LONG, true)))
+            }
         }
     }
 }
@@ -154,6 +163,7 @@ pub enum ColumnValue {
     Int64(i64),
     Boolean(bool),
     String(String),
+    Int64List(Vec<i64>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -212,6 +222,7 @@ struct ColumnArrayBuilder {
     bool_values: Vec<Option<bool>>,
     int64_values: Vec<Option<i64>>,
     string_values: Vec<Option<String>>,
+    list_values: Vec<Option<Vec<i64>>>,
 }
 
 impl ColumnArrayBuilder {
@@ -221,6 +232,7 @@ impl ColumnArrayBuilder {
             bool_values: Vec::with_capacity(capacity),
             int64_values: Vec::with_capacity(capacity),
             string_values: Vec::with_capacity(capacity),
+            list_values: Vec::with_capacity(capacity),
         }
     }
 
@@ -238,6 +250,10 @@ impl ColumnArrayBuilder {
                 ColumnValue::String(v) => Some(v.clone()),
                 _ => None,
             })),
+            ColumnType::Int64List => self.list_values.push(value.and_then(|val| match val {
+                ColumnValue::Int64List(values) => Some(values.clone()),
+                _ => None,
+            })),
         }
     }
 
@@ -250,6 +266,13 @@ impl ColumnArrayBuilder {
             ColumnType::Boolean => Arc::new(BooleanArray::from(self.bool_values)) as ArrayRef,
             ColumnType::Int64 => Arc::new(Int64Array::from(self.int64_values)) as ArrayRef,
             ColumnType::String => Arc::new(StringArray::from(self.string_values)) as ArrayRef,
+            ColumnType::Int64List => {
+                let iter = self
+                    .list_values
+                    .into_iter()
+                    .map(|opt| opt.map(|vals| vals.into_iter().map(Some)));
+                Arc::new(ListArray::from_iter_primitive::<Int64Type, _, _>(iter)) as ArrayRef
+            }
         }
     }
 }
@@ -433,7 +456,10 @@ static USERS_TABLE: TableSpec = TableSpec {
 static NAMESPACES_COLUMNS: &[ColumnSpec] = &[
     ColumnSpec::new("name", ColumnType::String, true),
     ColumnSpec::new("path", ColumnType::String, true),
+    ColumnSpec::new("description", ColumnType::String, true),
     ColumnSpec::new("type", ColumnType::String, true),
+    ColumnSpec::new("visibility_level", ColumnType::Int64, true),
+    ColumnSpec::new("traversal_ids", ColumnType::Int64List, false),
     ColumnSpec::new("parent_id", ColumnType::Int64, true),
     ColumnSpec::new("organization_id", ColumnType::Int64, true),
     ColumnSpec::new("created_at", ColumnType::String, true),
@@ -453,8 +479,10 @@ static PROJECTS_COLUMNS: &[ColumnSpec] = &[
     ColumnSpec::new("namespace_id", ColumnType::Int64, true),
     ColumnSpec::new("visibility_level", ColumnType::Int64, true),
     ColumnSpec::new("description", ColumnType::String, true),
+    ColumnSpec::new("archived", ColumnType::Boolean, true),
     ColumnSpec::new("created_at", ColumnType::String, true),
     ColumnSpec::new("updated_at", ColumnType::String, true),
+    ColumnSpec::new("last_activity_at", ColumnType::String, true),
 ];
 
 static PROJECTS_TABLE: TableSpec = TableSpec {
@@ -477,6 +505,7 @@ static ISSUES_COLUMNS: &[ColumnSpec] = &[
     ColumnSpec::new("updated_at", ColumnType::String, true),
     ColumnSpec::new("closed_at", ColumnType::String, true),
     ColumnSpec::new("closed_by_id", ColumnType::Int64, true),
+    ColumnSpec::new("due_date", ColumnType::String, true),
 ];
 
 static ISSUES_TABLE: TableSpec = TableSpec {
@@ -497,6 +526,7 @@ static MERGE_REQUESTS_COLUMNS: &[ColumnSpec] = &[
     ColumnSpec::new("draft", ColumnType::Boolean, true),
     ColumnSpec::new("source_branch", ColumnType::String, true),
     ColumnSpec::new("target_branch", ColumnType::String, true),
+    ColumnSpec::new("merge_status", ColumnType::String, true),
     ColumnSpec::new("created_at", ColumnType::String, true),
     ColumnSpec::new("updated_at", ColumnType::String, true),
     ColumnSpec::new("merged_at", ColumnType::String, true),
