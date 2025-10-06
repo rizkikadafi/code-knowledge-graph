@@ -1,6 +1,6 @@
 [package]
 name = "http-server-deployed"
-version = "0.18.0"
+version = "0.18.1"
 edition = "2021"
 
 [features]
@@ -23,7 +23,7 @@ tower-http = { workspace = true }
 prometheus = { workspace = true }
 lazy_static = { workspace = true }
 workspace-manager = { path = "../workspace-manager" }
-rand = "0.8"
+logging = { path = "../logging" }
 
 [[bin]]
 name = "http-server-deployed"
