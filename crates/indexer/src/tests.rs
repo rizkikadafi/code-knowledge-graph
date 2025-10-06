@@ -885,7 +885,7 @@ async fn test_inheritance_relationships() {
         .collect();
 
     let mut match_count = 0;
-    let base_model_range = base_model.location.to_range();
+    let base_model_range = base_model.range;
     for rel in &base_model_methods {
         println!("Rel target range: {:?}", rel.target_range);
         if rel.target_range.is_contained_within(base_model_range) {

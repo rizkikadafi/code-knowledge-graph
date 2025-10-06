@@ -389,10 +389,10 @@ impl AnalysisService {
             for (source_location, target_definitions) in imported_symbol_to_definitions {
                 for target_definition in target_definitions {
                     let source_range = source_location.range();
-                    let target_range = target_definition.location.to_range();
+                    let target_range = target_definition.range;
                     let mut relationship = ConsolidatedRelationship::import_to_definition(
                         source_location.file_path.clone(),
-                        target_definition.location.file_path.clone(),
+                        target_definition.file_path.clone(),
                     );
                     relationship.source_range = ArcIntern::new(source_range);
                     relationship.target_range = ArcIntern::new(target_range);

@@ -1,6 +1,6 @@
 use crate::analysis::types::{
     ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
-    ImportType, ImportedSymbolLocation, ImportedSymbolNode, SourceLocation,
+    ImportType, ImportedSymbolLocation, ImportedSymbolNode,
 };
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
@@ -8,7 +8,7 @@ use internment::ArcIntern;
 use parser_core::rust::{
     fqn::rust_fqn_to_string,
     imports::RustImportedSymbolInfo,
-    types::{RustDefinitionInfo, RustDefinitionType, RustFqn},
+    types::{RustDefinitionType, RustFqn},
 };
 use parser_core::utils::Range;
 use smallvec::SmallVec;
@@ -39,38 +39,41 @@ impl RustAnalyzer {
     ) {
         if let Some(defs) = file_result.definitions.iter_rust() {
             for definition in defs {
-                if let Ok(Some((location, fqn))) =
-                    self.create_definition_location(definition, relative_file_path)
-                {
-                    let fqn_string = rust_fqn_to_string(&fqn);
-                    let definition_node = DefinitionNode::new(
-                        fqn_string.clone(),
-                        definition.name.clone(),
-                        DefinitionType::Rust(definition.definition_type),
-                        location.clone(),
+                let fqn_string = rust_fqn_to_string(&definition.fqn);
+                let definition_node = DefinitionNode::new(
+                    fqn_string.clone(),
+                    definition.name.clone(),
+                    DefinitionType::Rust(definition.definition_type),
+                    definition.range,
+                    relative_file_path.to_string(),
+                );
+
+                let key = (fqn_string, relative_file_path.to_string());
+
+                if definition_map.contains_key(&key) {
+                    log::warn!(
+                        "Duplicate definition found for Rust: {} in file {}",
+                        definition.name,
+                        relative_file_path
                     );
-
-                    let key = (fqn_string, relative_file_path.to_string());
-
-                    if definition_map.contains_key(&key) {
-                        log::warn!(
-                            "Duplicate definition found for Rust: {} in file {}",
-                            definition.name,
-                            relative_file_path
-                        );
-                        continue;
-                    }
-
-                    definition_map.insert(key, (definition_node.clone(), FqnType::Rust(fqn)));
-                    let mut relationship = ConsolidatedRelationship::file_to_definition(
-                        relative_file_path.to_string(),
-                        relative_file_path.to_string(),
-                    );
-                    relationship.relationship_type = RelationshipType::FileDefines;
-                    relationship.source_range = ArcIntern::new(Range::empty());
-                    relationship.target_range = ArcIntern::new(location.to_range());
-                    relationships.push(relationship);
+                    continue;
                 }
+
+                definition_map.insert(
+                    key,
+                    (
+                        definition_node.clone(),
+                        FqnType::Rust(definition.fqn.clone()),
+                    ),
+                );
+                let mut relationship = ConsolidatedRelationship::file_to_definition(
+                    relative_file_path.to_string(),
+                    relative_file_path.to_string(),
+                );
+                relationship.relationship_type = RelationshipType::FileDefines;
+                relationship.source_range = ArcIntern::new(Range::empty());
+                relationship.target_range = ArcIntern::new(definition.range);
+                relationships.push(relationship);
             }
         }
     }
@@ -135,25 +138,6 @@ impl RustAnalyzer {
         );
     }
 
-    /// Create definition location from Rust definition info
-    fn create_definition_location(
-        &self,
-        definition: &RustDefinitionInfo,
-        file_path: &str,
-    ) -> Result<Option<(SourceLocation, RustFqn)>, String> {
-        let location = SourceLocation {
-            file_path: file_path.to_string(),
-            start_line: definition.range.start.line as i32,
-            start_col: definition.range.start.column as i32,
-            end_line: definition.range.end.line as i32,
-            end_col: definition.range.end.column as i32,
-            start_byte: definition.range.byte_offset.0 as i64,
-            end_byte: definition.range.byte_offset.1 as i64,
-        };
-
-        Ok(Some((location, definition.fqn.clone())))
-    }
-
     /// Create import location from Rust import info
     fn create_import_location(
         &self,
@@ -213,7 +197,7 @@ impl RustAnalyzer {
                     // FIXME: add source location for Rust
                     let mut relationship = ConsolidatedRelationship::definition_to_imported_symbol(
                         file_path.clone(),
-                        definition_node.location.file_path.clone(),
+                        definition_node.file_path.clone(),
                     );
                     relationship.relationship_type = RelationshipType::DefinesImportedSymbol;
                     relationship.source_range = ArcIntern::new(Range::empty());
@@ -276,12 +260,12 @@ impl RustAnalyzer {
 
                 if let Some(rel_type) = relationship_type {
                     let mut relationship = ConsolidatedRelationship::definition_to_definition(
-                        parent_node.location.file_path.clone(),
-                        node.location.file_path.clone(),
+                        parent_node.file_path.clone(),
+                        node.file_path.clone(),
                     );
                     relationship.relationship_type = rel_type;
-                    relationship.source_range = ArcIntern::new(parent_node.location.to_range());
-                    relationship.target_range = ArcIntern::new(node.location.to_range());
+                    relationship.source_range = ArcIntern::new(parent_node.range);
+                    relationship.target_range = ArcIntern::new(node.range);
                     relationships.push(relationship);
                     break; // Only create relationship with immediate parent
                 }

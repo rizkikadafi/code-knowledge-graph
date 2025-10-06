@@ -1,19 +1,14 @@
 use crate::analysis::types::{
     ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
-    ImportType, ImportedSymbolLocation, ImportedSymbolNode, RelationshipKind, SourceLocation,
+    ImportType, ImportedSymbolLocation, ImportedSymbolNode, RelationshipKind,
 };
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
 use internment::ArcIntern;
 use parser_core::typescript::{
     ast::typescript_fqn_to_string,
-    references::types::{
-        TypeScriptReferenceInfo, TypeScriptReferenceTarget, TypeScriptTargetResolution,
-    },
-    types::{
-        TypeScriptDefinitionInfo, TypeScriptDefinitionType, TypeScriptFqn,
-        TypeScriptImportedSymbolInfo,
-    },
+    references::types::{TypeScriptReferenceTarget, TypeScriptTargetResolution},
+    types::{TypeScriptDefinitionType, TypeScriptImportedSymbolInfo},
 };
 use parser_core::utils::Range;
 use std::collections::HashMap;
@@ -47,36 +42,36 @@ impl TypeScriptAnalyzer {
                     continue;
                 }
 
-                if let Ok(Some((location, fqn))) =
-                    self.create_definition_location(definition, relative_file_path)
-                {
-                    let fqn_string = typescript_fqn_to_string(&definition.fqn);
-                    let definition_node = DefinitionNode::new(
-                        fqn_string.clone(),
-                        definition.name.clone(),
-                        DefinitionType::TypeScript(definition.definition_type),
-                        location.clone(),
-                    );
+                let fqn_string = typescript_fqn_to_string(&definition.fqn);
+                let definition_node = DefinitionNode::new(
+                    fqn_string.clone(),
+                    definition.name.clone(),
+                    DefinitionType::TypeScript(definition.definition_type),
+                    definition.range,
+                    relative_file_path.to_string(),
+                );
 
-                    // If top-level definition, add file-to-definition relationship
-                    if definition.fqn.len() == 1 {
-                        let relationship = ConsolidatedRelationship {
-                            source_path: Some(ArcIntern::new(relative_file_path.to_string())),
-                            target_path: Some(ArcIntern::new(relative_file_path.to_string())),
-                            kind: RelationshipKind::FileToDefinition,
-                            relationship_type: RelationshipType::FileDefines,
-                            source_range: ArcIntern::new(Range::empty()),
-                            target_range: ArcIntern::new(location.to_range()),
-                            ..Default::default()
-                        };
-                        relationships.push(relationship);
-                    }
-
-                    definition_map.insert(
-                        (fqn_string.clone(), relative_file_path.to_string()),
-                        (definition_node.clone(), FqnType::TypeScript(fqn.clone())),
-                    );
+                // If top-level definition, add file-to-definition relationship
+                if definition.fqn.len() == 1 {
+                    let relationship = ConsolidatedRelationship {
+                        source_path: Some(ArcIntern::new(relative_file_path.to_string())),
+                        target_path: Some(ArcIntern::new(relative_file_path.to_string())),
+                        kind: RelationshipKind::FileToDefinition,
+                        relationship_type: RelationshipType::FileDefines,
+                        source_range: ArcIntern::new(Range::empty()),
+                        target_range: ArcIntern::new(definition.range),
+                        ..Default::default()
+                    };
+                    relationships.push(relationship);
                 }
+
+                definition_map.insert(
+                    (fqn_string.clone(), relative_file_path.to_string()),
+                    (
+                        definition_node.clone(),
+                        FqnType::TypeScript(definition.fqn.clone()),
+                    ),
+                );
             }
         }
     }
@@ -150,9 +145,7 @@ impl TypeScriptAnalyzer {
                         _ => continue,
                     };
 
-                    let Some(to_location) = self
-                        .create_definition_location_from_reference(reference, relative_file_path)
-                    else {
+                    let Some(scope) = &reference.scope else {
                         let mut relationship = ConsolidatedRelationship::file_to_definition(
                             relative_file_path.to_string(),
                             relative_file_path.to_string(),
@@ -163,6 +156,11 @@ impl TypeScriptAnalyzer {
                         relationships.push(relationship);
                         continue;
                     };
+
+                    let Some(scope_range) = scope.last().map(|part| part.range) else {
+                        continue;
+                    };
+
                     let relationship = ConsolidatedRelationship {
                         source_path: Some(ArcIntern::new(relative_file_path.to_string())),
                         target_path: Some(ArcIntern::new(relative_file_path.to_string())),
@@ -170,7 +168,7 @@ impl TypeScriptAnalyzer {
                         relationship_type: RelationshipType::Calls,
                         source_range: ArcIntern::new(reference.range), // Call site location for source_start_line etc
                         target_range: ArcIntern::new(target_defn.range),
-                        source_definition_range: Some(ArcIntern::new(to_location.to_range())), // Source definition range for ID lookup
+                        source_definition_range: Some(ArcIntern::new(scope_range)), // Source definition range for ID lookup
                         target_definition_range: Some(ArcIntern::new(target_defn.range)),
                         ..Default::default()
                     };
@@ -201,7 +199,7 @@ impl TypeScriptAnalyzer {
                         )),
                         kind: RelationshipKind::DefinitionToImportedSymbol,
                         relationship_type: RelationshipType::DefinesImportedSymbol,
-                        source_range: ArcIntern::new(child_def.location.to_range()),
+                        source_range: ArcIntern::new(child_def.range),
                         target_range: ArcIntern::new(imported_symbol.location.range()),
                         ..Default::default()
                     };
@@ -219,36 +217,17 @@ impl TypeScriptAnalyzer {
                 )
             {
                 let relationship = ConsolidatedRelationship {
-                    source_path: Some(ArcIntern::new(parent_def.location.file_path.clone())),
-                    target_path: Some(ArcIntern::new(child_def.location.file_path.clone())),
+                    source_path: Some(ArcIntern::new(parent_def.file_path.clone())),
+                    target_path: Some(ArcIntern::new(child_def.file_path.clone())),
                     kind: RelationshipKind::DefinitionToDefinition,
                     relationship_type,
-                    source_range: ArcIntern::new(parent_def.location.to_range()),
-                    target_range: ArcIntern::new(child_def.location.to_range()),
+                    source_range: ArcIntern::new(parent_def.range),
+                    target_range: ArcIntern::new(child_def.range),
                     ..Default::default()
                 };
                 relationships.push(relationship);
             }
         }
-    }
-
-    /// Create a definition location from a definition info
-    fn create_definition_location(
-        &self,
-        definition: &TypeScriptDefinitionInfo,
-        file_path: &str,
-    ) -> Result<Option<(SourceLocation, TypeScriptFqn)>, String> {
-        let location = SourceLocation {
-            file_path: file_path.to_string(),
-            start_byte: definition.range.byte_offset.0 as i64,
-            end_byte: definition.range.byte_offset.1 as i64,
-            start_line: definition.range.start.line as i32,
-            end_line: definition.range.end.line as i32,
-            start_col: definition.range.start.column as i32,
-            end_col: definition.range.end.column as i32,
-        };
-
-        Ok(Some((location, definition.fqn.clone())))
     }
 
     /// Create an imported symbol location from an imported symbol info
@@ -266,27 +245,6 @@ impl TypeScriptAnalyzer {
             start_col: imported_symbol.range.start.column as i32,
             end_col: imported_symbol.range.end.column as i32,
         }
-    }
-
-    fn create_definition_location_from_reference(
-        &self,
-        reference: &TypeScriptReferenceInfo,
-        file_path: &str,
-    ) -> Option<SourceLocation> {
-        let Some(scope) = &reference.scope else {
-            return None;
-        };
-        let scope_range = scope.last().map(|part| part.range)?;
-
-        Some(SourceLocation {
-            file_path: file_path.to_string(),
-            start_byte: scope_range.byte_offset.0 as i64,
-            end_byte: scope_range.byte_offset.1 as i64,
-            start_line: scope_range.start.line as i32,
-            end_line: scope_range.end.line as i32,
-            start_col: scope_range.start.column as i32,
-            end_col: scope_range.end.column as i32,
-        })
     }
 
     fn create_imported_symbol_identifier(

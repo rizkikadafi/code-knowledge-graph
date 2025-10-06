@@ -192,10 +192,8 @@ impl<'a> GraphMapper<'a> {
 
         // Assign definition IDs
         for def_node in &self.graph_data.definition_nodes {
-            self.node_id_generator.get_or_assign_definition_id(
-                &def_node.location.file_path,
-                &def_node.location.to_range(),
-            );
+            self.node_id_generator
+                .get_or_assign_definition_id(&def_node.file_path, &def_node.range);
         }
 
         // Assign imported symbol IDs

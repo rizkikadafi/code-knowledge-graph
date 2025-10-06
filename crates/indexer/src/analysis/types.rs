@@ -367,35 +367,6 @@ impl NodeFieldAccess for FileNode {
     }
 }
 
-/// Represents a single location where a definition or reference call is found
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SourceLocation {
-    /// File path where this definition or reference call location is found
-    pub file_path: String,
-    /// Start byte position in the file
-    pub start_byte: i64,
-    /// End byte position in the file  
-    pub end_byte: i64,
-    /// Start line number
-    pub start_line: i32,
-    /// End line number
-    pub end_line: i32,
-    /// Start column number
-    pub start_col: i32,
-    /// End column number
-    pub end_col: i32,
-}
-
-impl SourceLocation {
-    pub fn to_range(&self) -> Range {
-        Range::new(
-            Position::new(self.start_line as usize, self.start_col as usize),
-            Position::new(self.end_line as usize, self.end_col as usize),
-            (self.start_byte as usize, self.end_byte as usize),
-        )
-    }
-}
-
 /// Represents a language-specific definition type (e.g. class, module, method, etc.)
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum DefinitionType {
@@ -445,8 +416,9 @@ pub struct DefinitionNode {
     pub name: String,
     /// Type of definition
     pub definition_type: DefinitionType,
-    /// File location of the definition
-    pub location: SourceLocation,
+    pub range: Range,
+    // File location of the definition
+    pub file_path: String,
 }
 
 impl DefinitionNode {
@@ -455,18 +427,16 @@ impl DefinitionNode {
         fqn: String,
         name: String,
         definition_type: DefinitionType,
-        location: SourceLocation,
+        range: Range,
+        file_path: String,
     ) -> Self {
         Self {
             fqn,
             name,
             definition_type,
-            location,
+            range,
+            file_path,
         }
-    }
-
-    pub fn file_path(&self) -> String {
-        self.location.file_path.clone()
     }
 }
 
@@ -477,17 +447,17 @@ impl NodeFieldAccess for DefinitionNode {
             "fqn" => Some(self.fqn.clone()),
             "name" => Some(self.name.clone()),
             "definition_type" => Some(self.definition_type.as_str().to_string()),
-            "primary_file_path" => Some(self.location.file_path.clone()),
+            "primary_file_path" => Some(self.file_path.clone()),
             _ => None,
         }
     }
 
     fn get_i32_field(&self, field_name: &str) -> Option<i32> {
         match field_name {
-            "start_line" => Some(self.location.start_line),
-            "end_line" => Some(self.location.end_line),
-            "start_col" => Some(self.location.start_col),
-            "end_col" => Some(self.location.end_col),
+            "start_line" => Some(self.range.start.line as i32),
+            "end_line" => Some(self.range.end.line as i32),
+            "start_col" => Some(self.range.start.column as i32),
+            "end_col" => Some(self.range.end.column as i32),
             "total_locations" => Some(1), // Default to 1 for single location
             _ => None,
         }
@@ -495,8 +465,8 @@ impl NodeFieldAccess for DefinitionNode {
 
     fn get_i64_field(&self, field_name: &str) -> Option<i64> {
         match field_name {
-            "primary_start_byte" => Some(self.location.start_byte),
-            "primary_end_byte" => Some(self.location.end_byte),
+            "primary_start_byte" => Some(self.range.byte_offset.0 as i64),
+            "primary_end_byte" => Some(self.range.byte_offset.1 as i64),
             _ => None,
         }
     }
