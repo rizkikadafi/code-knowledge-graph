@@ -3,17 +3,17 @@ use std::collections::HashMap;
 use database::graph::RelationshipType;
 use parser_core::java::{
     ast::java_fqn_to_string,
-    types::{JavaDefinitionType, JavaFqn, JavaFqnPartType, JavaImportedSymbolInfo},
+    types::{JavaDefinitionType, JavaFqn, JavaFqnPartType},
 };
 
 use crate::{
     analysis::{
+        common::{create_imported_symbol_identifier, create_imported_symbol_location},
         languages::java::{expression_resolver::ExpressionResolver, utils::full_import_path},
         types::{
-            ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
-            ImportType, ImportedSymbolNode,
+            ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportType,
+            ImportedSymbolNode,
         },
-        common::{create_imported_symbol_identifier, create_imported_symbol_location},
     },
     parsing::processor::{FileProcessingResult, References},
 };
@@ -104,7 +104,8 @@ impl JavaAnalyzer {
             for imported_symbol in imports {
                 let location =
                     create_imported_symbol_location(imported_symbol.range, relative_file_path);
-                let identifier = create_imported_symbol_identifier(imported_symbol.identifier.as_ref());
+                let identifier =
+                    create_imported_symbol_identifier(imported_symbol.identifier.as_ref());
 
                 let imported_symbol_node = ImportedSymbolNode::new(
                     ImportType::Java(imported_symbol.import_type),

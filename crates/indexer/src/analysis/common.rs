@@ -10,12 +10,12 @@ use parser_core::utils::Range;
 pub trait FqnLike {
     /// Get the number of parts in the FQN
     fn len(&self) -> usize;
-    
+
     /// Check if the FQN is empty
     fn is_empty(&self) -> bool {
         self.len() == 0
     }
-    
+
     /// Get parts of the FQN as strings
     fn parts_as_strings(&self) -> Vec<String>;
 }
@@ -29,10 +29,7 @@ pub trait FqnLike {
 /// ```ignore
 /// let location = create_imported_symbol_location(&imported_symbol.range, "path/to/file.py");
 /// ```
-pub fn create_imported_symbol_location(
-    range: Range,
-    file_path: &str,
-) -> ImportedSymbolLocation {
+pub fn create_imported_symbol_location(range: Range, file_path: &str) -> ImportedSymbolLocation {
     ImportedSymbolLocation {
         file_path: file_path.to_string(),
         start_byte: range.byte_offset.0 as i64,
@@ -208,4 +205,3 @@ mod tests {
         assert!(!is_top_level_definition(3, true));
     }
 }
-

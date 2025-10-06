@@ -1,6 +1,7 @@
+use crate::analysis::common::{create_imported_symbol_identifier, create_imported_symbol_location};
 use crate::analysis::types::{
-    ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
-    ImportType, ImportedSymbolNode, RelationshipKind,
+    ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportType,
+    ImportedSymbolNode, RelationshipKind,
 };
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
@@ -8,11 +9,10 @@ use internment::ArcIntern;
 use parser_core::typescript::{
     ast::typescript_fqn_to_string,
     references::types::{TypeScriptReferenceTarget, TypeScriptTargetResolution},
-    types::{TypeScriptDefinitionType, TypeScriptImportedSymbolInfo},
+    types::TypeScriptDefinitionType,
 };
 use parser_core::utils::Range;
 use std::collections::HashMap;
-use crate::analysis::common::{create_imported_symbol_location, create_imported_symbol_identifier};
 
 // Handles Python-specific analysis operations
 pub struct TypeScriptAnalyzer;
@@ -91,7 +91,8 @@ impl TypeScriptAnalyzer {
             for imported_symbol in imports {
                 let location =
                     create_imported_symbol_location(imported_symbol.range, relative_file_path);
-                let identifier = create_imported_symbol_identifier(imported_symbol.identifier.as_ref());
+                let identifier =
+                    create_imported_symbol_identifier(imported_symbol.identifier.as_ref());
                 let scope_fqn_string = if let Some(ref scope) = imported_symbol.scope {
                     typescript_fqn_to_string(scope)
                 } else {

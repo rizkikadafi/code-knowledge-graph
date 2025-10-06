@@ -1,3 +1,4 @@
+use crate::analysis::common::create_imported_symbol_location;
 use crate::analysis::languages::python::interfile::get_possible_symbol_locations;
 use crate::analysis::types::{
     ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
@@ -18,7 +19,6 @@ use parser_core::python::{
 use parser_core::references::ReferenceTarget;
 use parser_core::utils::Range;
 use std::collections::{HashMap, HashSet};
-use crate::analysis::common::create_imported_symbol_location;
 
 /// Represents the result of resolving an imported symbol
 #[derive(Debug, Clone)]
@@ -305,8 +305,10 @@ impl PythonAnalyzer {
                         PythonImportType::Import | PythonImportType::AliasedImport => {
                             let mut results = Vec::new();
                             let mut visited = HashSet::new();
-                            let imported_symbol_location =
-                                create_imported_symbol_location(target_import_info.range, file_path);
+                            let imported_symbol_location = create_imported_symbol_location(
+                                target_import_info.range,
+                                file_path,
+                            );
 
                             Self::recursively_resolve_imported_symbol(
                                 imported_symbol_location.clone(),
@@ -325,8 +327,10 @@ impl PythonAnalyzer {
                         | PythonImportType::AliasedRelativeImport => {
                             let mut results = Vec::new();
                             let mut visited = HashSet::new();
-                            let imported_symbol_location =
-                                create_imported_symbol_location(target_import_info.range, file_path);
+                            let imported_symbol_location = create_imported_symbol_location(
+                                target_import_info.range,
+                                file_path,
+                            );
 
                             Self::recursively_resolve_imported_symbol(
                                 imported_symbol_location.clone(),

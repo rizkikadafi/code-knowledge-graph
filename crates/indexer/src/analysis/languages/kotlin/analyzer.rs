@@ -2,19 +2,19 @@ use std::collections::HashMap;
 
 use parser_core::kotlin::{
     ast::kotlin_fqn_to_string,
-    types::{KotlinDefinitionType, KotlinFqn, KotlinFqnPartType, KotlinImportedSymbolInfo},
+    types::{KotlinDefinitionType, KotlinFqn, KotlinFqnPartType},
 };
 
 use crate::{
     analysis::{
+        common::{create_imported_symbol_identifier, create_imported_symbol_location},
         languages::kotlin::{
             expression_resolver::KotlinExpressionResolver, utils::full_import_path,
         },
         types::{
-            ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
-            ImportType, ImportedSymbolNode,
+            ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportType,
+            ImportedSymbolNode,
         },
-        common::{create_imported_symbol_identifier, create_imported_symbol_location},
     },
     parsing::processor::{FileProcessingResult, References},
 };
@@ -107,7 +107,8 @@ impl KotlinAnalyzer {
             for imported_symbol in imports {
                 let location =
                     create_imported_symbol_location(imported_symbol.range, relative_file_path);
-                let identifier = create_imported_symbol_identifier(imported_symbol.identifier.as_ref());
+                let identifier =
+                    create_imported_symbol_identifier(imported_symbol.identifier.as_ref());
 
                 let imported_symbol_node = ImportedSymbolNode::new(
                     ImportType::Kotlin(imported_symbol.import_type),

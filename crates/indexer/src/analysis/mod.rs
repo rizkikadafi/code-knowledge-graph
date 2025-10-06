@@ -1,8 +1,7 @@
+pub mod common;
 pub mod files;
 pub mod languages;
 pub mod types;
-pub mod analyzer;
-pub mod common;
 
 use crate::analysis::types::{
     ConsolidatedRelationship, DefinitionNode, DirectoryNode, FileNode, FqnType, GraphData,
@@ -13,7 +12,7 @@ use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
 use internment::ArcIntern;
 use parser_core::parser::SupportedLanguage;
-use parser_core::utils::{Position, Range};
+use parser_core::utils::Range;
 use std::{
     collections::{HashMap, HashSet},
     time::{Duration, Instant},
