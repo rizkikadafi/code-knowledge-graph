@@ -4,6 +4,142 @@ use database::schema::types::{
     ArrowBatchConverter, ColumnDefinition, NodeFieldAccess, NodeTable, RelationshipTable,
 };
 
+macro_rules! kg_group_node_columns {
+    ($macro:ident) => {
+        $macro!(
+            ("id", int64, primary_key),
+            ("parent_id", int64, nullable),
+            ("root_namespace_id", int64),
+            ("traversal_ids", string),
+            ("name", string, nullable),
+            ("path", string, nullable),
+            ("full_path", string, nullable),
+            ("visibility_level", int32, nullable),
+            ("description", string, nullable),
+            ("namespace_type", string, nullable),
+            ("created_at", string, nullable),
+            ("updated_at", string, nullable)
+        )
+    };
+}
+
+macro_rules! kg_project_node_columns {
+    ($macro:ident) => {
+        $macro!(
+            ("id", int64, primary_key),
+            ("namespace_id", int64),
+            ("root_namespace_id", int64),
+            ("traversal_ids", string),
+            ("name", string, nullable),
+            ("path", string, nullable),
+            ("full_path", string, nullable),
+            ("visibility_level", int32, nullable),
+            ("archived", uint8, nullable),
+            ("description", string, nullable),
+            ("created_at", string, nullable),
+            ("updated_at", string, nullable),
+            ("last_activity_at", string, nullable)
+        )
+    };
+}
+
+macro_rules! kg_merge_request_node_columns {
+    ($macro:ident) => {
+        $macro!(
+            ("id", int64, primary_key),
+            ("target_project_id", int64),
+            ("source_project_id", int64, nullable),
+            ("root_namespace_id", int64),
+            ("traversal_ids", string),
+            ("iid", int64, nullable),
+            ("title", string),
+            ("state_id", int32, nullable),
+            ("author_id", int64, nullable),
+            ("assignee_id", int64, nullable),
+            ("draft", uint8, nullable),
+            ("description", string, nullable),
+            ("merge_status", string, nullable),
+            ("target_branch", string, nullable),
+            ("source_branch", string, nullable),
+            ("created_at", string, nullable),
+            ("updated_at", string, nullable),
+            ("merged_at", string, nullable)
+        )
+    };
+}
+
+macro_rules! kg_issue_node_columns {
+    ($macro:ident) => {
+        $macro!(
+            ("id", int64, primary_key),
+            ("project_id", int64),
+            ("namespace_id", int64),
+            ("root_namespace_id", int64),
+            ("traversal_ids", string),
+            ("iid", int64, nullable),
+            ("title", string),
+            ("state_id", int32, nullable),
+            ("author_id", int64, nullable),
+            ("assignee_id", int64, nullable),
+            ("confidential", uint8, nullable),
+            ("description", string, nullable),
+            ("created_at", string, nullable),
+            ("updated_at", string, nullable),
+            ("closed_at", string, nullable),
+            ("due_date", string, nullable),
+            ("milestone_id", int64, nullable)
+        )
+    };
+}
+
+macro_rules! kg_note_node_columns {
+    ($macro:ident) => {
+        $macro!(
+            ("id", int64, primary_key),
+            ("project_id", int64, nullable),
+            ("namespace_id", int64, nullable),
+            ("root_namespace_id", int64),
+            ("traversal_ids", string),
+            ("noteable_type", string),
+            ("noteable_id", int64, nullable),
+            ("author_id", int64, nullable),
+            ("system", uint8, nullable),
+            ("note", string, nullable),
+            ("confidential", uint8, nullable),
+            ("internal", uint8, nullable),
+            ("created_at", string, nullable),
+            ("updated_at", string, nullable)
+        )
+    };
+}
+
+macro_rules! kg_project_mr_rel_columns {
+    ($macro:ident) => {
+        $macro!(("edge_type", string))
+    };
+}
+
+macro_rules! kg_mr_closes_issue_rel_columns {
+    ($macro:ident) => {
+        $macro!(
+            ("from_description", uint8, nullable),
+            ("created_at", string, nullable)
+        )
+    };
+}
+
+macro_rules! kg_issue_link_rel_columns {
+    ($macro:ident) => {
+        $macro!(("link_type", int32), ("created_at", string, nullable))
+    };
+}
+
+macro_rules! kg_note_rel_columns {
+    ($macro:ident) => {
+        $macro!(("target_type", string))
+    };
+}
+
 use super::hierarchy::NamespaceHierarchyEntry;
 
 /// Represents a serialized traversal path suitable for storage.
@@ -99,20 +235,7 @@ impl NodeFieldAccess for GroupNode {
 pub static GROUP_NODE_TABLE: NodeTable = NodeTable {
     name: "Group",
     parquet_filename: "groups.parquet",
-    columns: &[
-        ColumnDefinition::new("id").int64().primary_key(),
-        ColumnDefinition::new("parent_id").int64().nullable(),
-        ColumnDefinition::new("root_namespace_id").int64(),
-        ColumnDefinition::new("traversal_ids"),
-        ColumnDefinition::new("name"),
-        ColumnDefinition::new("path"),
-        ColumnDefinition::new("full_path"),
-        ColumnDefinition::new("visibility_level").int32().nullable(),
-        ColumnDefinition::new("description").nullable(),
-        ColumnDefinition::new("namespace_type").nullable(),
-        ColumnDefinition::new("created_at").nullable(),
-        ColumnDefinition::new("updated_at").nullable(),
-    ],
+    columns: kg_group_node_columns!(kg_columns_array),
 };
 
 #[derive(Debug, Clone)]
@@ -180,21 +303,7 @@ impl NodeFieldAccess for ProjectNode {
 pub static PROJECT_NODE_TABLE: NodeTable = NodeTable {
     name: "Project",
     parquet_filename: "projects.parquet",
-    columns: &[
-        ColumnDefinition::new("id").int64().primary_key(),
-        ColumnDefinition::new("namespace_id").int64(),
-        ColumnDefinition::new("root_namespace_id").int64(),
-        ColumnDefinition::new("traversal_ids"),
-        ColumnDefinition::new("name"),
-        ColumnDefinition::new("path"),
-        ColumnDefinition::new("full_path"),
-        ColumnDefinition::new("visibility_level").int32().nullable(),
-        ColumnDefinition::new("archived").uint8().nullable(),
-        ColumnDefinition::new("description").nullable(),
-        ColumnDefinition::new("created_at").nullable(),
-        ColumnDefinition::new("updated_at").nullable(),
-        ColumnDefinition::new("last_activity_at").nullable(),
-    ],
+    columns: kg_project_node_columns!(kg_columns_array),
 };
 
 #[derive(Debug, Clone)]
@@ -208,6 +317,7 @@ pub struct MergeRequestNode {
     pub title: Option<String>,
     pub state_id: Option<i32>,
     pub author_id: Option<i64>,
+    pub assignee_id: Option<i64>,
     pub draft: Option<bool>,
     pub description: Option<String>,
     pub merge_status: Option<String>,
@@ -248,6 +358,7 @@ impl NodeFieldAccess for MergeRequestNode {
             "root_namespace_id" => Some(self.root_namespace_id),
             "iid" => self.iid,
             "author_id" => self.author_id,
+            "assignee_id" => self.assignee_id,
             _ => None,
         }
     }
@@ -270,27 +381,7 @@ impl NodeFieldAccess for MergeRequestNode {
 pub static MERGE_REQUEST_NODE_TABLE: NodeTable = NodeTable {
     name: "MergeRequest",
     parquet_filename: "merge_requests.parquet",
-    columns: &[
-        ColumnDefinition::new("id").int64().primary_key(),
-        ColumnDefinition::new("target_project_id").int64(),
-        ColumnDefinition::new("source_project_id")
-            .int64()
-            .nullable(),
-        ColumnDefinition::new("root_namespace_id").int64(),
-        ColumnDefinition::new("traversal_ids"),
-        ColumnDefinition::new("iid").int64().nullable(),
-        ColumnDefinition::new("title"),
-        ColumnDefinition::new("state_id").int32().nullable(),
-        ColumnDefinition::new("author_id").int64().nullable(),
-        ColumnDefinition::new("draft").uint8().nullable(),
-        ColumnDefinition::new("description").nullable(),
-        ColumnDefinition::new("merge_status").nullable(),
-        ColumnDefinition::new("target_branch").nullable(),
-        ColumnDefinition::new("source_branch").nullable(),
-        ColumnDefinition::new("created_at").nullable(),
-        ColumnDefinition::new("updated_at").nullable(),
-        ColumnDefinition::new("merged_at").nullable(),
-    ],
+    columns: kg_merge_request_node_columns!(kg_columns_array),
 };
 
 #[derive(Debug, Clone)]
@@ -304,12 +395,14 @@ pub struct IssueNode {
     pub title: Option<String>,
     pub state_id: Option<i32>,
     pub author_id: Option<i64>,
+    pub assignee_id: Option<i64>,
     pub confidential: Option<bool>,
     pub description: Option<String>,
     pub created_at: Option<String>,
     pub updated_at: Option<String>,
     pub closed_at: Option<String>,
     pub due_date: Option<String>,
+    pub milestone_id: Option<i64>,
 }
 
 impl IssueNode {
@@ -340,6 +433,8 @@ impl NodeFieldAccess for IssueNode {
             "root_namespace_id" => Some(self.root_namespace_id),
             "iid" => self.iid,
             "author_id" => self.author_id,
+            "assignee_id" => self.assignee_id,
+            "milestone_id" => self.milestone_id,
             _ => None,
         }
     }
@@ -362,23 +457,7 @@ impl NodeFieldAccess for IssueNode {
 pub static ISSUE_NODE_TABLE: NodeTable = NodeTable {
     name: "Issue",
     parquet_filename: "issues.parquet",
-    columns: &[
-        ColumnDefinition::new("id").int64().primary_key(),
-        ColumnDefinition::new("project_id").int64(),
-        ColumnDefinition::new("namespace_id").int64(),
-        ColumnDefinition::new("root_namespace_id").int64(),
-        ColumnDefinition::new("traversal_ids"),
-        ColumnDefinition::new("iid").int64().nullable(),
-        ColumnDefinition::new("title"),
-        ColumnDefinition::new("state_id").int32().nullable(),
-        ColumnDefinition::new("author_id").int64().nullable(),
-        ColumnDefinition::new("confidential").uint8().nullable(),
-        ColumnDefinition::new("description").nullable(),
-        ColumnDefinition::new("created_at").nullable(),
-        ColumnDefinition::new("updated_at").nullable(),
-        ColumnDefinition::new("closed_at").nullable(),
-        ColumnDefinition::new("due_date").nullable(),
-    ],
+    columns: kg_issue_node_columns!(kg_columns_array),
 };
 
 #[derive(Debug, Clone)]
@@ -396,6 +475,7 @@ pub struct NoteNode {
     pub confidential: Option<bool>,
     pub internal: Option<bool>,
     pub created_at: Option<String>,
+    pub updated_at: Option<String>,
 }
 
 impl NoteNode {
@@ -411,6 +491,7 @@ impl NodeFieldAccess for NoteNode {
             "traversal_ids" => Some(self.traversal_string()),
             "note" => self.note.clone(),
             "created_at" => self.created_at.clone(),
+            "updated_at" => self.updated_at.clone(),
             _ => None,
         }
     }
@@ -440,21 +521,7 @@ impl NodeFieldAccess for NoteNode {
 pub static NOTE_NODE_TABLE: NodeTable = NodeTable {
     name: "Note",
     parquet_filename: "notes.parquet",
-    columns: &[
-        ColumnDefinition::new("id").int64().primary_key(),
-        ColumnDefinition::new("project_id").int64().nullable(),
-        ColumnDefinition::new("namespace_id").int64().nullable(),
-        ColumnDefinition::new("root_namespace_id").int64(),
-        ColumnDefinition::new("traversal_ids"),
-        ColumnDefinition::new("noteable_type"),
-        ColumnDefinition::new("noteable_id").int64().nullable(),
-        ColumnDefinition::new("author_id").int64().nullable(),
-        ColumnDefinition::new("system").uint8().nullable(),
-        ColumnDefinition::new("note").nullable(),
-        ColumnDefinition::new("confidential").uint8().nullable(),
-        ColumnDefinition::new("internal").uint8().nullable(),
-        ColumnDefinition::new("created_at").nullable(),
-    ],
+    columns: kg_note_node_columns!(kg_columns_array),
 };
 
 pub static NAMESPACE_GRAPH_NODE_TABLES: &[&NodeTable] = &[
@@ -573,7 +640,7 @@ impl NodeFieldAccess for ProjectMergeRequestEdge {
 
 pub static PROJECT_MR_REL_TABLE: RelationshipTable = RelationshipTable {
     name: "PROJECT_MERGE_REQUEST",
-    columns: &[ColumnDefinition::new("edge_type")],
+    columns: kg_project_mr_rel_columns!(kg_columns_array),
     from_to_pairs: &[(&PROJECT_NODE_TABLE, &MERGE_REQUEST_NODE_TABLE)],
 };
 
@@ -582,6 +649,7 @@ pub struct MergeRequestClosesIssueEdge {
     pub merge_request_id: i64,
     pub issue_id: i64,
     pub from_description: Option<bool>,
+    pub created_at: Option<String>,
 }
 
 impl NodeFieldAccess for MergeRequestClosesIssueEdge {
@@ -599,11 +667,18 @@ impl NodeFieldAccess for MergeRequestClosesIssueEdge {
             _ => None,
         }
     }
+
+    fn get_string_field(&self, field_name: &str) -> Option<String> {
+        match field_name {
+            "created_at" => self.created_at.clone(),
+            _ => None,
+        }
+    }
 }
 
 pub static MR_CLOSES_ISSUE_REL_TABLE: RelationshipTable = RelationshipTable {
     name: "MERGE_REQUEST_CLOSES_ISSUE",
-    columns: &[ColumnDefinition::new("from_description").uint8().nullable()],
+    columns: kg_mr_closes_issue_rel_columns!(kg_columns_array),
     from_to_pairs: &[(&MERGE_REQUEST_NODE_TABLE, &ISSUE_NODE_TABLE)],
 };
 
@@ -612,6 +687,7 @@ pub struct IssueLinkEdge {
     pub source_id: i64,
     pub target_id: i64,
     pub link_type: i32,
+    pub created_at: Option<String>,
 }
 
 impl NodeFieldAccess for IssueLinkEdge {
@@ -629,11 +705,18 @@ impl NodeFieldAccess for IssueLinkEdge {
             _ => None,
         }
     }
+
+    fn get_string_field(&self, field_name: &str) -> Option<String> {
+        match field_name {
+            "created_at" => self.created_at.clone(),
+            _ => None,
+        }
+    }
 }
 
 pub static ISSUE_LINK_REL_TABLE: RelationshipTable = RelationshipTable {
     name: "ISSUE_LINK",
-    columns: &[ColumnDefinition::new("link_type").int32()],
+    columns: kg_issue_link_rel_columns!(kg_columns_array),
     from_to_pairs: &[(&ISSUE_NODE_TABLE, &ISSUE_NODE_TABLE)],
 };
 
@@ -678,7 +761,7 @@ impl NodeFieldAccess for NoteEdge {
 
 pub static NOTE_REL_TABLE: RelationshipTable = RelationshipTable {
     name: "NOTE_TARGET",
-    columns: &[ColumnDefinition::new("target_type")],
+    columns: kg_note_rel_columns!(kg_columns_array),
     from_to_pairs: &[
         (&NOTE_NODE_TABLE, &ISSUE_NODE_TABLE),
         (&NOTE_NODE_TABLE, &MERGE_REQUEST_NODE_TABLE),

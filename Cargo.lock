@@ -4195,6 +4195,7 @@ dependencies = [
  "indexer",
  "jsonwebtoken",
  "lazy_static",
+ "parquet 56.2.0",
  "prometheus",
  "prost 0.14.1",
  "prost-build",
@@ -9620,9 +9621,9 @@ dependencies = [
 ]
 
 [[patch.unused]]
-name = "parser-core"
-version = "0.19.2"
-
-[[patch.unused]]
 name = "gitalisk-core"
 version = "0.5.1"
+
+[[patch.unused]]
+name = "parser-core"
+version = "0.19.2"
