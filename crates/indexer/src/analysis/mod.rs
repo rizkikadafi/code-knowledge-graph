@@ -1,6 +1,8 @@
 pub mod files;
 pub mod languages;
 pub mod types;
+pub mod analyzer;
+pub mod common;
 
 use crate::analysis::types::{
     ConsolidatedRelationship, DefinitionNode, DirectoryNode, FileNode, FqnType, GraphData,
@@ -137,7 +139,6 @@ impl AnalysisService {
             if language == SupportedLanguage::Python {
                 let file_tree =
                     OptimizedFileTree::new(file_references.iter().map(|(path, _)| path));
-
                 self.extract_import_relationships(
                     language,
                     file_tree,
@@ -405,7 +406,7 @@ impl AnalysisService {
             for (source_location, target_files) in imported_symbol_to_files {
                 for target_file in target_files {
                     let source_range = source_location.range();
-                    let target_range = Range::new(Position::new(0, 0), Position::new(0, 0), (0, 0));
+                    let target_range = Range::empty();
                     let mut relationship = ConsolidatedRelationship::import_to_file(
                         source_location.file_path.clone(),
                         target_file.clone(),
