@@ -375,17 +375,16 @@ impl ExpressionResolver {
                             if !created_relationships.contains(&relationship_key) {
                                 let mut call_relationship =
                                     ConsolidatedRelationship::definition_to_definition(
-                                        calling_definition.location.file_path.clone(),
-                                        definition.location.file_path.clone(),
+                                        calling_definition.file_path.clone(),
+                                        definition.file_path.clone(),
                                     );
                                 call_relationship.relationship_type = RelationshipType::Calls;
                                 call_relationship.source_range = ArcIntern::new(symbol.range);
-                                call_relationship.target_range =
-                                    ArcIntern::new(definition.location.to_range());
+                                call_relationship.target_range = ArcIntern::new(definition.range);
                                 call_relationship.source_definition_range =
-                                    Some(ArcIntern::new(calling_definition.location.to_range()));
+                                    Some(ArcIntern::new(calling_definition.range));
                                 call_relationship.target_definition_range =
-                                    Some(ArcIntern::new(definition.location.to_range()));
+                                    Some(ArcIntern::new(definition.range));
                                 resolved_relationships.push(call_relationship);
                                 created_relationships.insert(relationship_key);
                             }
@@ -645,9 +644,9 @@ impl ResolutionStats {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::analysis::types::{DefinitionType, SourceLocation};
+    use crate::analysis::types::DefinitionType;
     use parser_core::ruby::types::{RubyDefinitionType, RubyFqn};
-    use parser_core::utils::Range;
+    use parser_core::utils::{Position, Range};
 
     #[test]
     fn test_expression_resolver_basic() {
@@ -658,15 +657,8 @@ mod tests {
             "User#save".to_string(),
             "save".to_string(),
             DefinitionType::Ruby(RubyDefinitionType::Method),
-            SourceLocation {
-                file_path: "user.rb".to_string(),
-                start_byte: 0,
-                end_byte: 10,
-                start_line: 1,
-                end_line: 1,
-                start_col: 0,
-                end_col: 10,
-            },
+            Range::new(Position::new(1, 0), Position::new(1, 10), (0, 10)),
+            "user.rb".to_string(),
         );
 
         let ruby_fqn = RubyFqn {
