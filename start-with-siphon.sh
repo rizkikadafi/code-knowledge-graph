@@ -28,4 +28,4 @@ echo "SIPHON_NATS_URL: $SIPHON_NATS_URL"
 echo "SIPHON_STREAM_NAME: $SIPHON_STREAM_NAME"
 echo ""
 
-cargo run --bin http-server-deployed
+cargo run --release --bin http-server-deployed

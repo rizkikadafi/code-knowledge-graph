@@ -6,7 +6,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{anyhow, Context, Result};
-use async_nats::Client;
+use async_nats::jetstream::{
+    self,
+    consumer::{self, pull::Config as PullConfig, AckPolicy, DeliverPolicy, ReplayPolicy},
+};
 use futures::StreamExt;
 use prost::Message;
 use tokio::sync::Mutex;
@@ -96,16 +99,18 @@ async fn run_once(config: Arc<SiphonListenerConfig>) -> Result<()> {
         .await
         .with_context(|| format!("connecting to NATS at {}", config.nats_url))?;
 
+    let js = jetstream::new(client.clone());
+
     let mut join_set = JoinSet::new();
     for subject in &config.subjects {
-        let client_clone = client.clone();
+        let js_clone = js.clone();
         let subject_clone = subject.clone();
         let stream_name = config.stream_name.clone();
         let branch_processor_clone = Arc::clone(&branch_processor);
         let namespace_processor_clone = Arc::clone(&namespace_processor);
         join_set.spawn(async move {
             run_subject(
-                client_clone,
+                js_clone,
                 stream_name,
                 subject_clone,
                 branch_processor_clone,
@@ -123,34 +128,72 @@ async fn run_once(config: Arc<SiphonListenerConfig>) -> Result<()> {
 }
 
 async fn run_subject(
-    client: Client,
+    js: jetstream::Context,
     stream_name: String,
     subject: String,
     branch_processor: Arc<Mutex<BranchPushProcessor>>,
     namespace_processor: Arc<Mutex<GitLabLakeProcessor>>,
 ) -> Result<()> {
     let full_subject = format!("{}.{}", stream_name, subject);
-    let mut subscription = client
-        .subscribe(full_subject.clone())
+    let durable = format!("kg-{}", subject.replace('.', "_"));
+
+    let stream = js
+        .get_stream(&stream_name)
         .await
-        .with_context(|| format!("subscribing to subject {full_subject}"))?;
+        .with_context(|| format!("fetching JetStream stream {stream_name}"))?;
 
-    info!(subject = %full_subject, "listening for Siphon events");
-
-    while let Some(message) = subscription.next().await {
-        if let Err(err) = handle_message(
-            &full_subject,
-            &message.payload,
-            Arc::clone(&branch_processor),
-            Arc::clone(&namespace_processor),
+    let consumer: consumer::PullConsumer = stream
+        .get_or_create_consumer(
+            &durable,
+            PullConfig {
+                durable_name: Some(durable.clone()),
+                deliver_policy: DeliverPolicy::All,
+                ack_policy: AckPolicy::Explicit,
+                ack_wait: Duration::from_secs(60),
+                filter_subject: full_subject.clone(),
+                max_ack_pending: 512,
+                max_waiting: 512,
+                replay_policy: ReplayPolicy::Instant,
+                ..Default::default()
+            },
         )
         .await
-        {
-            warn!(?err, subject = %full_subject, "failed to handle Siphon message");
+        .with_context(|| format!("creating JetStream consumer for {full_subject}"))?;
+
+    let mut messages = consumer
+        .messages()
+        .await
+        .with_context(|| format!("consuming JetStream messages for {full_subject}"))?;
+
+    info!(subject = %full_subject, durable = %durable, "listening for Siphon events via JetStream");
+
+    while let Some(message) = messages.next().await {
+        match message {
+            Ok(message) => {
+                let payload = message.payload.clone();
+                let result = handle_message(
+                    &full_subject,
+                    payload.as_ref(),
+                    Arc::clone(&branch_processor),
+                    Arc::clone(&namespace_processor),
+                )
+                .await;
+
+                if let Err(err) = result {
+                    warn!(?err, subject = %full_subject, "failed to handle Siphon message");
+                }
+
+                if let Err(err) = message.ack().await {
+                    warn!(?err, subject = %full_subject, "failed to acknowledge JetStream message");
+                }
+            }
+            Err(err) => {
+                warn!(?err, subject = %full_subject, "JetStream message error");
+            }
         }
     }
 
-    Err(anyhow!("subscription for {full_subject} closed"))
+    Err(anyhow!("JetStream consumer for {full_subject} closed"))
 }
 
 async fn handle_message(
@@ -169,8 +212,8 @@ async fn handle_message(
 
     match events.table.as_str() {
         "events" | "push_event_payloads" => {
-            let mut proc = branch_processor.lock().await;
-            proc.process_events(&events);
+            // let mut proc = branch_processor.lock().await;
+            // proc.process_events(&events);
         }
         "users"
         | "namespaces"
