@@ -4209,6 +4209,7 @@ dependencies = [
  "prost-types",
  "protoc-bin-vendored",
  "reqwest",
+ "rmcp",
  "serde",
  "serde_json",
  "tempfile",

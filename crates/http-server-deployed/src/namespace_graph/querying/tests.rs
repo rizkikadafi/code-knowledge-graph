@@ -335,7 +335,7 @@ fn test_find_issues_by_state() {
         nodes: vec![NodeSelector {
             id: "i".to_string(),
             label: Some(NodeLabel::Issue),
-            filters: [("state".to_string(), FilterValue::String("opened".to_string()))]
+            filters: [("state".to_string(), Filter::Simple(FilterValue::String("opened".to_string())))]
                 .iter()
                 .cloned()
                 .collect(),
@@ -403,7 +403,7 @@ fn test_find_issues_with_project() {
             NodeSelector {
                 id: "p".to_string(),
                 label: Some(NodeLabel::Project),
-                filters: [("name".to_string(), FilterValue::String("Backend API".to_string()))]
+                filters: [("name".to_string(), Filter::Simple(FilterValue::String("Backend API".to_string())))]
                     .iter()
                     .cloned()
                     .collect(),
@@ -869,7 +869,7 @@ fn test_cypher_injection_in_property_filters() {
     let mut malicious_filters = HashMap::new();
     malicious_filters.insert(
         "state".to_string(),
-        FilterValue::String("opened' OR 1=1 --".to_string()),
+        Filter::Simple(FilterValue::String("opened' OR 1=1 --".to_string())),
     );
 
     let tool_call = GraphToolCall {
@@ -1142,7 +1142,7 @@ fn test_filter_value_escaping_special_chars() {
 
     for special_str in special_strings {
         let mut filters = HashMap::new();
-        filters.insert("title".to_string(), FilterValue::String(special_str.to_string()));
+        filters.insert("title".to_string(), Filter::Simple(FilterValue::String(special_str.to_string())));
 
         let tool_call = GraphToolCall {
             query_type: QueryType::Traversal,
@@ -1405,8 +1405,8 @@ fn test_find_nodes_with_multiple_filters() {
     let mut service = db.create_service();
 
     let mut filters = HashMap::new();
-    filters.insert("state".to_string(), FilterValue::String("opened".to_string()));
-    filters.insert("project_id".to_string(), FilterValue::Int64(1));
+    filters.insert("state".to_string(), Filter::Simple(FilterValue::String("opened".to_string())));
+    filters.insert("project_id".to_string(), Filter::Simple(FilterValue::Int64(1)));
 
     let tool_call = GraphToolCall {
         query_type: QueryType::Traversal,
@@ -1587,7 +1587,7 @@ fn test_traverse_relationships_with_filters() {
     // Note: Our current schema doesn't have relationship properties,
     // but we can test that the filter is properly added to the query
     let mut rel_filters = HashMap::new();
-    rel_filters.insert("created_at".to_string(), FilterValue::String("2024-01-01".to_string()));
+    rel_filters.insert("created_at".to_string(), Filter::Simple(FilterValue::String("2024-01-01".to_string())));
 
     let tool_call = GraphToolCall {
         query_type: QueryType::Traversal,
@@ -2056,7 +2056,7 @@ fn test_aggregate_nodes_with_property_filters() {
     let mut service = db.create_service();
 
     let mut filters = HashMap::new();
-    filters.insert("state".to_string(), FilterValue::String("opened".to_string()));
+    filters.insert("state".to_string(), Filter::Simple(FilterValue::String("opened".to_string())));
 
     let tool_call = GraphToolCall {
         query_type: QueryType::Aggregation,
