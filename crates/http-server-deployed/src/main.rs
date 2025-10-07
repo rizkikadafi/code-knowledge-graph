@@ -129,12 +129,17 @@ fn start_siphon_listener(app_config: &AppConfig) {
         .map(|s| s.to_string())
         .collect::<Vec<_>>();
 
+    let verbose_logging = std::env::var("SIPHON_VERBOSE_LOGGING")
+        .map(|v| v.eq_ignore_ascii_case("true") || v == "1")
+        .unwrap_or(false);
+
     let config = SiphonListenerConfig {
         nats_url,
         stream_name,
         subjects,
         reconnect_delay: Duration::from_secs(5),
         delta_lake_root: app_config.delta_lake_root().clone(),
+        verbose_logging,
     };
 
     spawn_siphon_listener(config);

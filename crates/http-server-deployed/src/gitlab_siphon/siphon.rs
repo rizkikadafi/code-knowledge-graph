@@ -32,12 +32,18 @@ pub struct SiphonListenerConfig {
     pub subjects: Vec<String>,
     pub reconnect_delay: Duration,
     pub delta_lake_root: PathBuf,
+    pub verbose_logging: bool,
 }
 
 impl Default for SiphonListenerConfig {
     fn default() -> Self {
         let home = dirs::home_dir().unwrap_or_else(std::env::temp_dir);
         let delta_root = home.join(".gkg").join("delta");
+
+        // Check environment variable for verbose logging
+        let verbose_logging = std::env::var("SIPHON_VERBOSE_LOGGING")
+            .map(|v| v.eq_ignore_ascii_case("true") || v == "1")
+            .unwrap_or(false);
 
         Self {
             nats_url: "nats://127.0.0.1:4222".to_string(),
@@ -51,6 +57,7 @@ impl Default for SiphonListenerConfig {
             ],
             reconnect_delay: Duration::from_secs(5),
             delta_lake_root: delta_root,
+            verbose_logging,
         }
     }
 }
@@ -107,6 +114,7 @@ async fn run_once(config: Arc<SiphonListenerConfig>) -> Result<()> {
         let stream_name = config.stream_name.clone();
         let branch_processor_clone = Arc::clone(&branch_processor);
         let namespace_processor_clone = Arc::clone(&namespace_processor);
+        let verbose_logging = config.verbose_logging;
         join_set.spawn(async move {
             run_subject(
                 js_clone,
@@ -114,6 +122,7 @@ async fn run_once(config: Arc<SiphonListenerConfig>) -> Result<()> {
                 subject_clone,
                 branch_processor_clone,
                 namespace_processor_clone,
+                verbose_logging,
             )
             .await
         });
@@ -132,6 +141,7 @@ async fn run_subject(
     subject: String,
     branch_processor: Arc<Mutex<BranchPushProcessor>>,
     namespace_processor: Arc<Mutex<GitLabLakeProcessor>>,
+    verbose_logging: bool,
 ) -> Result<()> {
     let full_subject = format!("{}.{}", stream_name, subject);
     let durable = format!("kg-{}", subject.replace('.', "_"));
@@ -175,6 +185,7 @@ async fn run_subject(
                     payload.as_ref(),
                     Arc::clone(&branch_processor),
                     Arc::clone(&namespace_processor),
+                    verbose_logging,
                 )
                 .await;
 
@@ -200,6 +211,7 @@ async fn handle_message(
     payload: &[u8],
     branch_processor: Arc<Mutex<BranchPushProcessor>>,
     namespace_processor: Arc<Mutex<GitLabLakeProcessor>>,
+    verbose_logging: bool,
 ) -> Result<()> {
     let decompressed = zstd::decode_all(Cursor::new(payload))
         .with_context(|| format!("decompressing payload from subject {subject}"))?;
@@ -207,7 +219,7 @@ async fn handle_message(
     let events = LogicalReplicationEvents::decode(&decompressed[..])
         .with_context(|| format!("decoding LogicalReplicationEvents for subject {subject}"))?;
 
-    log_event(subject, &events);
+    log_event(subject, &events, verbose_logging);
 
     // Process events based on table type
     // Events and push_event_payloads are reserved for future branch push processing
@@ -237,7 +249,7 @@ async fn handle_message(
     Ok(())
 }
 
-fn log_event(subject: &str, events: &LogicalReplicationEvents) {
+fn log_event(subject: &str, events: &LogicalReplicationEvents, verbose: bool) {
     let mut counts: BTreeMap<&'static str, usize> = BTreeMap::new();
     for event in &events.events {
         let op = Operation::try_from(event.operation).unwrap_or(Operation::Unspecified);
@@ -252,21 +264,47 @@ fn log_event(subject: &str, events: &LogicalReplicationEvents) {
     }
 
     let operations = format_operations(&counts);
-    let details: Vec<String> = events
-        .events
-        .iter()
-        .map(|event| format_event(&events.table, event, &events.columns))
-        .collect();
-    info!(
-        subject,
-        application = %events.application_identifier,
-        schema = %events.schema,
-        table = %events.table,
-        event_count = events.events.len(),
-        %operations,
-        events = %details.join(" | "),
-        "received Siphon event package"
-    );
+
+    if verbose {
+        // Verbose mode: log all event details including all columns
+        let details: Vec<String> = events
+            .events
+            .iter()
+            .map(|event| format_event(&events.table, event, &events.columns))
+            .collect();
+        info!(
+            subject,
+            application = %events.application_identifier,
+            schema = %events.schema,
+            table = %events.table,
+            event_count = events.events.len(),
+            %operations,
+            events = %details.join(" | "),
+            "received Siphon event package"
+        );
+    } else {
+        // Concise mode: log only summary with key fields
+        let sample_keys = if !events.events.is_empty() {
+            let first_event = &events.events[0];
+            let fields = collect_fields(first_event, &events.columns);
+            let keys = focus_fields(&events.table, &fields);
+            if !keys.is_empty() {
+                format!(" sample_keys=[{}]", keys.join(", "))
+            } else {
+                String::new()
+            }
+        } else {
+            String::new()
+        };
+
+        info!(
+            subject,
+            table = %events.table,
+            event_count = events.events.len(),
+            %operations,
+            "received Siphon batch{}", sample_keys
+        );
+    }
 }
 
 fn format_operations(counts: &BTreeMap<&'static str, usize>) -> String {
@@ -320,6 +358,15 @@ fn focus_fields(table: &str, fields: &BTreeMap<String, String>) -> Vec<String> {
         "project_repositories" => &["project_id", "disk_path"],
         "routes" => &["source_id", "path"],
         "shards" => &["id", "name"],
+        "users" => &["id", "username", "email"],
+        "issues" => &["id", "iid", "title", "project_id"],
+        "merge_requests" => &["id", "iid", "title", "target_project_id"],
+        "issue_links" => &["id", "source_id", "target_id", "link_type"],
+        "merge_requests_closing_issues" => &["id", "merge_request_id", "issue_id"],
+        "notes" => &["id", "noteable_type", "noteable_id"],
+        "members" => &["id", "user_id", "source_id", "source_type"],
+        "issue_assignees" => &["issue_id", "user_id"],
+        "merge_request_assignees" => &["merge_request_id", "user_id"],
         _ => &[],
     };
 
