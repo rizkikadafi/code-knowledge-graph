@@ -1,4 +1,4 @@
-use crate::kuzu::types::{DatabaseError, DatabaseStats, KuzuQueryResult};
+use crate::kuzu::types::{DatabaseError, DatabaseStats, KuzuQueryResult, quote_identifier};
 
 use anyhow::Error;
 use kuzu::{Connection, Database};
@@ -131,7 +131,8 @@ impl<'a> KuzuConnection<'a> {
 
         // For Parquet files, we don't need HEADER option as schema is embedded
         // Schema information is stored in Parquet metadata
-        let query = format!("COPY {table_name} FROM '{db_safe_path}'");
+        let table_identifier = quote_identifier(table_name);
+        let query = format!("COPY {} FROM '{}'", table_identifier, db_safe_path);
 
         info!("Importing data into {}: {}", table_name, file_path);
         self.execute_ddl(&query).map_err(|e| {
@@ -167,13 +168,14 @@ impl<'a> KuzuConnection<'a> {
             absolute_path.display().to_string()
         };
 
-        let mut query = format!("COPY {table_name} FROM '{db_safe_path}'");
+        let table_identifier = quote_identifier(table_name);
+        let mut query = format!("COPY {} FROM '{}'", table_identifier, db_safe_path);
 
         // For Parquet files, only from/to options are needed for relationship tables
         // HEADER is not needed as schema is embedded in Parquet metadata
         let mut options = Vec::new();
-        options.push(format!("from='{from_table}'"));
-        options.push(format!("to='{to_table}'"));
+        options.push(format!("from='{}'", from_table));
+        options.push(format!("to='{}'", to_table));
 
         if !options.is_empty() {
             let options_str: Vec<&str> = options.iter().map(|s| s.as_str()).collect();

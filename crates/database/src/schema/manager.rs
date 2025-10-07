@@ -12,13 +12,25 @@ use tracing::{info, warn};
 pub struct SchemaManager<'a> {
     database: &'a Database,
     query_builder: QueryBuilder,
+    node_tables: &'static [NodeTable],
+    relationship_tables: &'static [RelationshipTable],
 }
 
 impl<'a> SchemaManager<'a> {
     pub fn new(database: &'a Database) -> Self {
+        Self::with_tables(database, NODE_TABLES, RELATIONSHIP_TABLES)
+    }
+
+    pub fn with_tables(
+        database: &'a Database,
+        node_tables: &'static [NodeTable],
+        relationship_tables: &'static [RelationshipTable],
+    ) -> Self {
         Self {
             database,
             query_builder: QueryBuilder::new(),
+            node_tables,
+            relationship_tables,
         }
     }
 
@@ -32,12 +44,12 @@ impl<'a> SchemaManager<'a> {
     /// Check if the schema already exists by looking for key tables
     fn schema_exists(&self) -> Result<bool, DatabaseError> {
         let connection = self.get_connection();
-        for table in NODE_TABLES.iter() {
+        for table in self.node_tables.iter() {
             if !connection.table_exists(table.name)? {
                 return Ok(false);
             }
         }
-        for table in RELATIONSHIP_TABLES.iter() {
+        for table in self.relationship_tables.iter() {
             if !connection.table_exists(table.name)? {
                 return Ok(false);
             }
@@ -56,10 +68,10 @@ impl<'a> SchemaManager<'a> {
 
         // Setup node tables and relationship tables in a single transaction
         self.get_connection().transaction(|conn| {
-            for table in NODE_TABLES.iter() {
+            for table in self.node_tables.iter() {
                 self.create_node_table(conn, table)?;
             }
-            for table in RELATIONSHIP_TABLES.iter() {
+            for table in self.relationship_tables.iter() {
                 self.create_relationship_table(conn, table)?;
             }
             Ok(())
@@ -171,7 +183,7 @@ impl<'a> SchemaManager<'a> {
         transaction_conn: &KuzuConnection,
         parquet_dir: &str,
     ) -> Result<(), DatabaseError> {
-        for table in NODE_TABLES.iter() {
+        for table in self.node_tables.iter() {
             let file_path = std::path::Path::new(parquet_dir).join(table.parquet_filename);
             if file_path.exists() {
                 // On Windows, `std::fs::canonicalize` can return a UNC path that is not
@@ -209,7 +221,7 @@ impl<'a> SchemaManager<'a> {
         transaction_conn: &KuzuConnection,
         parquet_dir: &str,
     ) -> Result<(), DatabaseError> {
-        for table in RELATIONSHIP_TABLES.iter() {
+        for table in self.relationship_tables.iter() {
             for (from, to) in table.from_to_pairs {
                 let filename = from.relationship_filename(to);
                 let file_path = std::path::Path::new(parquet_dir).join(filename);

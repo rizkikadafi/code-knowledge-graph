@@ -17,6 +17,12 @@ impl Display for KuzuQueryResult {
     }
 }
 
+/// Quote identifiers so reserved words (e.g. GROUP, PROJECT) remain usable in Cypher/DDL.
+pub fn quote_identifier(name: &str) -> String {
+    let escaped = name.replace('`', "``");
+    format!("`{}`", escaped)
+}
+
 #[derive(Error, Debug)]
 pub enum DatabaseError {
     #[error("Kuzu error: {0}")]

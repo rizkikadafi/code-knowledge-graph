@@ -7,7 +7,7 @@ use axum::{
     Json,
 };
 use chrono::{Duration, Utc};
-use jsonwebtoken::{decode, DecodingKey, Validation};
+use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use tracing::{error, warn};
@@ -66,6 +66,12 @@ impl Auth {
         let token_data = decode::<Claims>(token, &decoding_key, &validation)?;
 
         Ok(token_data.claims)
+    }
+
+    pub fn generate_jwt(&self, ttl: Duration) -> Result<String, jsonwebtoken::errors::Error> {
+        let claims = Claims::new(self.issuer.clone(), ttl);
+        let encoding_key = EncodingKey::from_secret(&self.secret);
+        encode(&Header::default(), &claims, &encoding_key)
     }
 
     fn verify_bearer_token(&self, auth_header: &str) -> Result<Claims, String> {
