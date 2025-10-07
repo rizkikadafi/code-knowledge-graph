@@ -29,6 +29,7 @@ futures = { workspace = true }
 prost = { workspace = true }
 prost-types = { workspace = true }
 uuid = { workspace = true }
+kuzu = { workspace = true }
 
 # data lake stuff
 deltalake = { workspace = true }

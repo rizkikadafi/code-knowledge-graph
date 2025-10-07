@@ -1808,7 +1808,7 @@ name = "database"
 version = "0.18.1"
 dependencies = [
  "anyhow",
- "arrow 56.2.0",
+ "arrow 55.2.0",
  "dunce",
  "kuzu",
  "serde",
@@ -4183,7 +4183,7 @@ name = "http-server-deployed"
 version = "0.18.1"
 dependencies = [
  "anyhow",
- "arrow 56.2.0",
+ "arrow 55.2.0",
  "async-nats",
  "axum",
  "axum-test",
@@ -4198,9 +4198,10 @@ dependencies = [
  "http",
  "indexer",
  "jsonwebtoken",
+ "kuzu",
  "lazy_static",
  "logging",
- "parquet 56.1.0",
+ "parquet 55.2.0",
  "prometheus",
  "prost 0.14.1",
  "prost-build",
@@ -4553,7 +4554,7 @@ name = "indexer"
 version = "0.18.1"
 dependencies = [
  "anyhow",
- "arrow 56.2.0",
+ "arrow 55.2.0",
  "chrono",
  "criterion",
  "database",
@@ -4566,7 +4567,7 @@ dependencies = [
  "log",
  "miette",
  "num_cpus",
- "parquet 56.1.0",
+ "parquet 55.2.0",
  "parser-core",
  "rayon",
  "rustc-hash 2.1.1",

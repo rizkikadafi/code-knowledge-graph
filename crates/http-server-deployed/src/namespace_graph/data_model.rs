@@ -8,7 +8,7 @@ pub struct GroupNode {
     pub parent_id: Option<i64>,
     pub root_namespace_id: i64,
     pub name: Option<String>,
-    pub visibility_level: Option<i32>,
+    pub visibility_level: Option<i64>,
     pub description: Option<String>,
     pub created_at: Option<String>,
     pub updated_at: Option<String>,
@@ -20,7 +20,7 @@ pub static GROUP_NODE_COLUMNS: &[ColumnDefinition] = &[
     ColumnDefinition::new("parent_id").int64().nullable(),
     ColumnDefinition::new("root_namespace_id").int64(),
     ColumnDefinition::new("name").string().nullable(),
-    ColumnDefinition::new("visibility_level").int32().nullable(),
+    ColumnDefinition::new("visibility_level").int64().nullable(),
     ColumnDefinition::new("description").string().nullable(),
     ColumnDefinition::new("created_at").string().nullable(),
     ColumnDefinition::new("updated_at").string().nullable(),
@@ -47,7 +47,7 @@ pub struct ProjectNode {
     pub full_path: Option<String>,
     pub description: Option<String>,
     pub namespace_id: i64,
-    pub visibility_level: Option<i32>,
+    pub visibility_level: Option<i64>,
     pub created_at: Option<String>,
     pub updated_at: Option<String>,
 }
@@ -59,7 +59,7 @@ pub static PROJECT_NODE_COLUMNS: &[ColumnDefinition] = &[
     ColumnDefinition::new("full_path").string().nullable(),
     ColumnDefinition::new("description").string().nullable(),
     ColumnDefinition::new("namespace_id").int64(),
-    ColumnDefinition::new("visibility_level").int32().nullable(),
+    ColumnDefinition::new("visibility_level").int64().nullable(),
     ColumnDefinition::new("created_at").string().nullable(),
     ColumnDefinition::new("updated_at").string().nullable(),
 ];
@@ -76,6 +76,13 @@ pub static PROJECT_TO_GROUP_RELATIONSHIP_TABLE: RelationshipTable = Relationship
     from_to_pairs: &[(&PROJECT_NODE_TABLE, &GROUP_NODE_TABLE)],
     use_int64_ids: true,
 };
+
+pub static NAMESPACE_NODE_TABLES: &[NodeTable] = &[GROUP_NODE_TABLE, PROJECT_NODE_TABLE];
+
+pub static NAMESPACE_RELATIONSHIP_TABLES: &[RelationshipTable] = &[
+    PARENT_GROUP_RELATIONSHIP_TABLE,
+    PROJECT_TO_GROUP_RELATIONSHIP_TABLE,
+];
 
 #[derive(Debug, Clone)]
 pub struct UserNode {
@@ -128,18 +135,12 @@ impl NodeFieldAccess for GroupNode {
         }
     }
 
-    fn get_i32_field(&self, field_name: &str) -> Option<i32> {
-        match field_name {
-            "visibility_level" => self.visibility_level,
-            _ => None,
-        }
-    }
-
     fn get_i64_field(&self, field_name: &str) -> Option<i64> {
         match field_name {
             "group_id" => Some(self.group_id),
             "parent_id" => self.parent_id,
             "root_namespace_id" => Some(self.root_namespace_id),
+            "visibility_level" => self.visibility_level,
             _ => None,
         }
     }
@@ -158,17 +159,11 @@ impl NodeFieldAccess for ProjectNode {
         }
     }
 
-    fn get_i32_field(&self, field_name: &str) -> Option<i32> {
-        match field_name {
-            "visibility_level" => self.visibility_level,
-            _ => None,
-        }
-    }
-
     fn get_i64_field(&self, field_name: &str) -> Option<i64> {
         match field_name {
             "id" => Some(self.id),
             "namespace_id" => Some(self.namespace_id),
+            "visibility_level" => self.visibility_level,
             _ => None,
         }
     }

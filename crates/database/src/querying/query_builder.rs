@@ -1,6 +1,6 @@
 use crate::graph::RelationshipType;
 use crate::kuzu::types::{
-    FromKuzuNode, KuzuNodeType, QueryGeneratorResult, QueryNoop, QuoteEscape,
+    FromKuzuNode, KuzuNodeType, QueryGeneratorResult, QueryNoop, QuoteEscape, quote_identifier,
 };
 use crate::schema::types::{NodeTable, RelationshipTable};
 use tracing::info;
@@ -53,21 +53,31 @@ impl QueryBuilder {
 
         let query = format!(
             "CREATE NODE TABLE IF NOT EXISTS {} ({})",
-            table.name, columns_str
+            quote_identifier(table.name),
+            columns_str
         );
 
         (QueryNoop::No, query)
     }
 
     pub fn create_relationship_table(&self, table: &RelationshipTable) -> QueryGeneratorResult {
-        let mut query = format!("CREATE REL TABLE IF NOT EXISTS {} (", table.name);
+        let mut query = format!(
+            "CREATE REL TABLE IF NOT EXISTS {} (",
+            quote_identifier(table.name)
+        );
 
         // Handle multiple FROM-TO pairs if specified
         if !table.from_to_pairs.is_empty() {
             let from_to_clauses = table
                 .from_to_pairs
                 .iter()
-                .map(|(from, to)| format!("FROM {} TO {}", from.name, to.name))
+                .map(|(from, to)| {
+                    format!(
+                        "FROM {} TO {}",
+                        quote_identifier(from.name),
+                        quote_identifier(to.name)
+                    )
+                })
                 .collect::<Vec<_>>()
                 .join(", ");
             query.push_str(&from_to_clauses);

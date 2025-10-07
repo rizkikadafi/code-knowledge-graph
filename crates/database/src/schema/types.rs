@@ -68,23 +68,41 @@ where
         };
 
         for column in table.columns {
+            let is_primary_key = column.name == primary_key;
             let array: Arc<dyn Array> = match column.data_type {
                 KuzuDataType::UInt32 => {
-                    // Check if this is the primary key field - use ID callback, otherwise treat as regular field
-                    if column.name == primary_key {
+                    if is_primary_key {
                         let callback = id_callback.clone();
-                        let values: Vec<u32> = nodes
+                        let mut values = Vec::with_capacity(nodes.len());
+                        for node in nodes {
+                            let value = node
+                                .get_id_field(column.name, |n| callback(n))
+                                .ok_or_else(|| {
+                                    format!(
+                                        "missing required value for primary key column '{}'",
+                                        column.name
+                                    )
+                                })?;
+                            values.push(value);
+                        }
+                        Arc::new(UInt32Array::from(values))
+                    } else if column.nullable {
+                        let values: Vec<Option<u32>> = nodes
                             .iter()
-                            .map(|node| {
-                                node.get_id_field(column.name, |n| callback(n)).unwrap_or(0)
-                            })
+                            .map(|node| node.get_u32_field(column.name))
                             .collect();
                         Arc::new(UInt32Array::from(values))
                     } else {
-                        let values: Vec<u32> = nodes
-                            .iter()
-                            .map(|node| node.get_u32_field(column.name).unwrap_or(0))
-                            .collect();
+                        let mut values = Vec::with_capacity(nodes.len());
+                        for node in nodes {
+                            let value = node.get_u32_field(column.name).ok_or_else(|| {
+                                format!(
+                                    "missing required value for non-null column '{}'",
+                                    column.name
+                                )
+                            })?;
+                            values.push(value);
+                        }
                         Arc::new(UInt32Array::from(values))
                     }
                 }
@@ -96,25 +114,67 @@ where
                     Arc::new(StringArray::from(values))
                 }
                 KuzuDataType::Int32 => {
-                    let values: Vec<i32> = nodes
-                        .iter()
-                        .map(|node| node.get_i32_field(column.name).unwrap_or(0))
-                        .collect();
-                    Arc::new(Int32Array::from(values))
+                    if column.nullable {
+                        let values: Vec<Option<i32>> = nodes
+                            .iter()
+                            .map(|node| node.get_i32_field(column.name))
+                            .collect();
+                        Arc::new(Int32Array::from(values))
+                    } else {
+                        let mut values = Vec::with_capacity(nodes.len());
+                        for node in nodes {
+                            let value = node.get_i32_field(column.name).ok_or_else(|| {
+                                format!(
+                                    "missing required value for non-null column '{}'",
+                                    column.name
+                                )
+                            })?;
+                            values.push(value);
+                        }
+                        Arc::new(Int32Array::from(values))
+                    }
                 }
                 KuzuDataType::Int64 => {
-                    let values: Vec<i64> = nodes
-                        .iter()
-                        .map(|node| node.get_i64_field(column.name).unwrap_or(0))
-                        .collect();
-                    Arc::new(Int64Array::from(values))
+                    if column.nullable {
+                        let values: Vec<Option<i64>> = nodes
+                            .iter()
+                            .map(|node| node.get_i64_field(column.name))
+                            .collect();
+                        Arc::new(Int64Array::from(values))
+                    } else {
+                        let mut values = Vec::with_capacity(nodes.len());
+                        for node in nodes {
+                            let value = node.get_i64_field(column.name).ok_or_else(|| {
+                                format!(
+                                    "missing required value for non-null column '{}'",
+                                    column.name
+                                )
+                            })?;
+                            values.push(value);
+                        }
+                        Arc::new(Int64Array::from(values))
+                    }
                 }
                 KuzuDataType::UInt8 => {
-                    let values: Vec<u8> = nodes
-                        .iter()
-                        .map(|node| node.get_u8_field(column.name).unwrap_or(0))
-                        .collect();
-                    Arc::new(UInt8Array::from(values))
+                    if column.nullable {
+                        let values: Vec<Option<u8>> = nodes
+                            .iter()
+                            .map(|node| node.get_u8_field(column.name))
+                            .collect();
+                        Arc::new(UInt8Array::from(values))
+                    } else {
+                        let mut values = Vec::with_capacity(nodes.len());
+                        for node in nodes {
+                            let value = node.get_u8_field(column.name).ok_or_else(|| {
+                                format!(
+                                    "missing required value for non-null column '{}'",
+                                    column.name
+                                )
+                            })?;
+                            values.push(value);
+                        }
+                        Arc::new(UInt8Array::from(values))
+                    }
                 }
                 _ => return Err(format!("Unsupported data type: {:?}", column.data_type).into()),
             };
@@ -445,5 +505,83 @@ impl std::fmt::Display for SchemaStats {
             self.total_relationships,
             self.table_names.join(", ")
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use arrow::array::{Int32Array, Int64Array};
+
+    #[derive(Debug, Clone)]
+    struct MockNode {
+        id: i64,
+        parent_id: Option<i64>,
+        score: Option<i32>,
+    }
+
+    impl NodeFieldAccess for MockNode {
+        fn get_i64_field(&self, field_name: &str) -> Option<i64> {
+            match field_name {
+                "id" => Some(self.id),
+                "parent_id" => self.parent_id,
+                _ => None,
+            }
+        }
+
+        fn get_i32_field(&self, field_name: &str) -> Option<i32> {
+            match field_name {
+                "score" => self.score,
+                _ => None,
+            }
+        }
+    }
+
+    static MOCK_COLUMNS: &[ColumnDefinition] = &[
+        ColumnDefinition::new("id").int64().primary_key(),
+        ColumnDefinition::new("parent_id").int64().nullable(),
+        ColumnDefinition::new("score").int32().nullable(),
+    ];
+
+    static MOCK_NODE_TABLE: NodeTable = NodeTable {
+        name: "MockNode",
+        parquet_filename: "mock_nodes.parquet",
+        columns: MOCK_COLUMNS,
+    };
+
+    #[test]
+    fn preserves_nullable_int64_columns() {
+        let nodes = vec![
+            MockNode {
+                id: 1,
+                parent_id: None,
+                score: Some(10),
+            },
+            MockNode {
+                id: 2,
+                parent_id: Some(1),
+                score: None,
+            },
+        ];
+
+        let batch = ArrowBatchConverter::to_record_batch(&nodes, &MOCK_NODE_TABLE, |_| 0).unwrap();
+
+        let id_idx = batch.schema().index_of("id").unwrap();
+        let id_array = batch.column(id_idx);
+        let id_array = id_array.as_any().downcast_ref::<Int64Array>().unwrap();
+        assert_eq!(id_array.value(0), 1);
+        assert_eq!(id_array.value(1), 2);
+
+        let parent_idx = batch.schema().index_of("parent_id").unwrap();
+        let parent_array = batch.column(parent_idx);
+        let parent_array = parent_array.as_any().downcast_ref::<Int64Array>().unwrap();
+        assert!(parent_array.is_null(0));
+        assert_eq!(parent_array.value(1), 1);
+
+        let score_idx = batch.schema().index_of("score").unwrap();
+        let score_array = batch.column(score_idx);
+        let score_array = score_array.as_any().downcast_ref::<Int32Array>().unwrap();
+        assert_eq!(score_array.value(0), 10);
+        assert!(score_array.is_null(1));
     }
 }
