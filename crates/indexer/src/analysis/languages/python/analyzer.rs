@@ -6,6 +6,7 @@ use crate::analysis::types::{
 };
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
+use database::schema::types::RelationshipKind;
 use internment::ArcIntern;
 use parser_core::python::types::PythonReferenceInfo;
 use parser_core::python::types::{Connector, PythonImportType, Symbol};
@@ -16,7 +17,6 @@ use parser_core::python::{
         PythonTargetResolution,
     },
 };
-use database::schema::types::RelationshipKind;
 use parser_core::references::ReferenceTarget;
 use parser_core::utils::Range;
 use std::collections::{HashMap, HashSet};

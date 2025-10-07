@@ -1,4 +1,4 @@
-use crate::schema::types::{ColumnDefinition, NodeTable, RelationshipTable, RelationshipKind};
+use crate::schema::types::{ColumnDefinition, NodeTable, RelationshipKind, RelationshipTable};
 
 // Directory nodes
 pub static DIRECTORY_TABLE: NodeTable = NodeTable {
@@ -97,8 +97,16 @@ pub static DIRECTORY_RELATIONSHIPS: RelationshipTable = RelationshipTable {
     name: "DIRECTORY_RELATIONSHIPS",
     columns: RELATIONSHIP_TABLE_COLUMNS,
     from_to_pairs: &[
-        (&DIRECTORY_TABLE, &DIRECTORY_TABLE, Some(&RelationshipKind::DirectoryToDirectory)),
-        (&DIRECTORY_TABLE, &FILE_TABLE, Some(&RelationshipKind::DirectoryToFile)),
+        (
+            &DIRECTORY_TABLE,
+            &DIRECTORY_TABLE,
+            Some(&RelationshipKind::DirectoryToDirectory),
+        ),
+        (
+            &DIRECTORY_TABLE,
+            &FILE_TABLE,
+            Some(&RelationshipKind::DirectoryToFile),
+        ),
     ],
 };
 
@@ -108,8 +116,16 @@ pub static FILE_RELATIONSHIPS: RelationshipTable = RelationshipTable {
     name: "FILE_RELATIONSHIPS",
     columns: RELATIONSHIP_TABLE_COLUMNS,
     from_to_pairs: &[
-        (&FILE_TABLE, &DEFINITION_TABLE, Some(&RelationshipKind::FileToDefinition)),
-        (&FILE_TABLE, &IMPORTED_SYMBOL_TABLE, Some(&RelationshipKind::FileToImportedSymbol)),
+        (
+            &FILE_TABLE,
+            &DEFINITION_TABLE,
+            Some(&RelationshipKind::FileToDefinition),
+        ),
+        (
+            &FILE_TABLE,
+            &IMPORTED_SYMBOL_TABLE,
+            Some(&RelationshipKind::FileToImportedSymbol),
+        ),
     ],
 };
 
@@ -119,8 +135,16 @@ pub static DEFINITION_RELATIONSHIPS: RelationshipTable = RelationshipTable {
     name: "DEFINITION_RELATIONSHIPS",
     columns: RELATIONSHIP_TABLE_COLUMNS,
     from_to_pairs: &[
-        (&DEFINITION_TABLE, &DEFINITION_TABLE, Some(&RelationshipKind::DefinitionToDefinition)),
-        (&DEFINITION_TABLE, &IMPORTED_SYMBOL_TABLE, Some(&RelationshipKind::DefinitionToImportedSymbol)),
+        (
+            &DEFINITION_TABLE,
+            &DEFINITION_TABLE,
+            Some(&RelationshipKind::DefinitionToDefinition),
+        ),
+        (
+            &DEFINITION_TABLE,
+            &IMPORTED_SYMBOL_TABLE,
+            Some(&RelationshipKind::DefinitionToImportedSymbol),
+        ),
     ],
 };
 
@@ -130,9 +154,21 @@ pub static IMPORTED_SYMBOL_RELATIONSHIPS: RelationshipTable = RelationshipTable 
     name: "IMPORTED_SYMBOL_RELATIONSHIPS",
     columns: RELATIONSHIP_TABLE_COLUMNS,
     from_to_pairs: &[
-        (&IMPORTED_SYMBOL_TABLE, &IMPORTED_SYMBOL_TABLE, Some(&RelationshipKind::ImportedSymbolToImportedSymbol)),
-        (&IMPORTED_SYMBOL_TABLE, &DEFINITION_TABLE, Some(&RelationshipKind::ImportedSymbolToDefinition)),
-        (&IMPORTED_SYMBOL_TABLE, &FILE_TABLE, Some(&RelationshipKind::ImportedSymbolToFile)),
+        (
+            &IMPORTED_SYMBOL_TABLE,
+            &IMPORTED_SYMBOL_TABLE,
+            Some(&RelationshipKind::ImportedSymbolToImportedSymbol),
+        ),
+        (
+            &IMPORTED_SYMBOL_TABLE,
+            &DEFINITION_TABLE,
+            Some(&RelationshipKind::ImportedSymbolToDefinition),
+        ),
+        (
+            &IMPORTED_SYMBOL_TABLE,
+            &FILE_TABLE,
+            Some(&RelationshipKind::ImportedSymbolToFile),
+        ),
     ],
 };
 

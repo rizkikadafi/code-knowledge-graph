@@ -1,14 +1,15 @@
+use crate::analysis::types::rels_by_kind;
 use crate::analysis::types::{
     ConsolidatedRelationship, DefinitionNode, DirectoryNode, FileNode, GraphData,
     ImportedSymbolNode,
 };
-use crate::analysis::types::{get_relationships_for_pair, rels_by_kind};
 use crate::mutation::utils::{GraphMapper, NodeIdGenerator};
 use anyhow::{Context, Error, Result};
 use arrow::{datatypes::Schema, record_batch::RecordBatch};
 use database::schema::init::RELATIONSHIP_TABLES;
 use database::schema::types::{
-    ArrowBatchConverter, RelationshipTable, ToArrowBatch, ToArrowRelationshipBatch, RelationshipKind,
+    ArrowBatchConverter, RelationshipKind, RelationshipTable, ToArrowBatch,
+    ToArrowRelationshipBatch,
 };
 use parquet::{arrow::ArrowWriter, basic::Compression, file::properties::WriterProperties};
 use std::{
@@ -220,22 +221,28 @@ impl WriterService {
 
         for table in RELATIONSHIP_TABLES.iter() {
             for (from, to, kind) in table.from_to_pairs {
-                let (filename, relationships) = get_relationships_for_pair(&graph_data.relationships, from, to, kind.copied())?;
-                if let Some(filename) = &filename {
-                    let relationships = relationships.collect::<Vec<_>>();
-                    let rel_count = relationships.len();
-                    let file_path = self.output_directory.join(filename);
-                    if rel_count == 0 {
-                        continue;
-                    }
-                    self.write_consolidated_relationships(&file_path, relationships.as_slice(), table)?;
-                    files_written.push(WrittenFile {
-                        file_path: file_path.clone(),
-                        file_type: filename.clone(),
-                        record_count: rel_count,
-                        file_size_bytes: self.get_file_size(&file_path)?,
-                    });
+                let filename = from.relationship_filename(to);
+                if kind.is_none() {
+                    log::error!(
+                        "Kind is required for relationship table in the schema definition, skipping: {}",
+                        filename
+                    );
+                    continue;
                 }
+                let rel_iter = rels_by_kind(&graph_data.relationships, *kind.unwrap());
+                let relationships = rel_iter.collect::<Vec<_>>();
+                let rel_count = relationships.len();
+                let file_path = self.output_directory.join(&filename);
+                if rel_count == 0 {
+                    continue;
+                }
+                self.write_consolidated_relationships(&file_path, relationships.as_slice(), table)?;
+                files_written.push(WrittenFile {
+                    file_path: file_path.clone(),
+                    file_type: filename.clone(),
+                    record_count: rel_count,
+                    file_size_bytes: self.get_file_size(&file_path)?,
+                });
             }
         }
 
@@ -258,7 +265,8 @@ impl WriterService {
                 RelationshipKind::DirectoryToDirectory,
             )
             .count()
-                + rels_by_kind(&graph_data.relationships, RelationshipKind::DirectoryToFile).count(),
+                + rels_by_kind(&graph_data.relationships, RelationshipKind::DirectoryToFile)
+                    .count(),
             total_file_definition_relationships: rels_by_kind(
                 &graph_data.relationships,
                 RelationshipKind::FileToDefinition,

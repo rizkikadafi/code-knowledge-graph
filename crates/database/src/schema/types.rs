@@ -289,7 +289,6 @@ impl NodeTable {
     }
 }
 
-
 // TODO: We're gonna use macros to generate code for querying nodes
 // E.g table-level actions like loads will derive FROM the table
 
@@ -300,7 +299,11 @@ impl NodeTable {
 pub struct RelationshipTable {
     pub name: &'static str,
     pub columns: &'static [ColumnDefinition],
-    pub from_to_pairs: &'static [(&'static NodeTable, &'static NodeTable, Option<&'static RelationshipKind>)],
+    pub from_to_pairs: &'static [(
+        &'static NodeTable,
+        &'static NodeTable,
+        Option<&'static RelationshipKind>,
+    )],
 }
 
 impl RelationshipTable {

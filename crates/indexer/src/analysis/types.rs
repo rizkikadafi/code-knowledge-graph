@@ -6,7 +6,7 @@ use std::{
 use internment::ArcIntern;
 
 use database::graph::RelationshipType;
-use database::schema::types::{NodeFieldAccess, NodeTable, RelationshipKind};
+use database::schema::types::{NodeFieldAccess, RelationshipKind};
 use parser_core::{
     csharp::types::{CSharpDefinitionType, CSharpFqn, CSharpImportType},
     definitions::DefinitionTypeInfo,
@@ -138,7 +138,6 @@ impl ConsolidatedRelationship {
     }
 }
 
-
 pub fn rels_by_kind(
     relationships: &[ConsolidatedRelationship],
     kind: RelationshipKind,
@@ -147,21 +146,6 @@ pub fn rels_by_kind(
         .iter()
         .filter(move |rel| rel.kind == kind)
         .cloned()
-}
-
-pub fn get_relationships_for_pair<'a>(
-    relationships: &'a [ConsolidatedRelationship],
-    from_table: &NodeTable,
-    to_table: &NodeTable,
-    kind: Option<RelationshipKind>,
-) -> Result<(Option<String>, impl Iterator<Item = ConsolidatedRelationship> + 'a), anyhow::Error> {
-    let filename = from_table.relationship_filename(to_table);
-    if let Some(kind) = kind {
-        let rel_iter = rels_by_kind(relationships, kind);
-        Ok((Some(filename), rel_iter))
-    } else {
-        Err(anyhow::anyhow!("Kind is required for relationship table in the schema definition: {}", filename))
-    }
 }
 
 impl NodeFieldAccess for ConsolidatedRelationship {

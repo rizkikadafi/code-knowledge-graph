@@ -3,9 +3,9 @@ use crate::analysis::types::{
     ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportType,
     ImportedSymbolNode,
 };
-use database::schema::types::RelationshipKind;
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
+use database::schema::types::RelationshipKind;
 use internment::ArcIntern;
 use parser_core::typescript::{
     ast::typescript_fqn_to_string,
