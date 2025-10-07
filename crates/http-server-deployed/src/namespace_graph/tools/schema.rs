@@ -52,9 +52,11 @@ pub struct NodeSelector {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<NodeLabel>,
 
-    /// Simple key-value filters
+    /// Property filters - supports both simple equality and advanced operators
+    /// Simple: {"state": "opened"}
+    /// Advanced: {"created_at": {"op": "gte", "value": "2024-01-01"}}
     #[serde(default)]
-    pub filters: HashMap<String, FilterValue>,
+    pub filters: HashMap<String, Filter>,
 
     /// Specific node IDs to filter by
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -69,30 +71,25 @@ pub struct NodeSelector {
     pub id_property: Option<String>,
 }
 
-/// GitLab entity labels
+/// GitLab entity labels - synchronized with data_model.rs NAMESPACE_NODE_TABLES
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum NodeLabel {
+    Group,
+    Project,
+    User,
     Issue,
     MergeRequest,
-    Epic,
-    Project,
-    Group,
-    User,
-    Note,
-    Member,
+    // Future: Epic, Note when added to data_model.rs
 }
 
 impl NodeLabel {
     pub fn as_str(&self) -> &'static str {
         match self {
+            NodeLabel::Group => "Group",
+            NodeLabel::Project => "Project",
+            NodeLabel::User => "User",
             NodeLabel::Issue => "Issue",
             NodeLabel::MergeRequest => "MergeRequest",
-            NodeLabel::Epic => "Epic",
-            NodeLabel::Project => "Project",
-            NodeLabel::Group => "Group",
-            NodeLabel::User => "User",
-            NodeLabel::Note => "Note",
-            NodeLabel::Member => "Member",
         }
     }
 }
@@ -104,6 +101,62 @@ pub enum FilterValue {
     String(String),
     Boolean(bool),
     List(Vec<FilterValue>),
+}
+
+/// Advanced filter operators for property matching
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "op", content = "value", rename_all = "lowercase")]
+pub enum PropertyFilter {
+    /// Equality: property = value
+    Eq(FilterValue),
+
+    /// Greater than: property > value
+    Gt(FilterValue),
+
+    /// Less than: property < value
+    Lt(FilterValue),
+
+    /// Greater than or equal: property >= value
+    Gte(FilterValue),
+
+    /// Less than or equal: property <= value
+    Lte(FilterValue),
+
+    /// In list: property IN [values]
+    In(Vec<FilterValue>),
+
+    /// String contains (case-insensitive in Kuzu)
+    Contains(String),
+
+    /// String starts with
+    #[serde(rename = "starts_with")]
+    StartsWith(String),
+
+    /// String ends with
+    #[serde(rename = "ends_with")]
+    EndsWith(String),
+
+    /// Is null
+    #[serde(rename = "is_null")]
+    IsNull,
+
+    /// Is not null
+    #[serde(rename = "is_not_null")]
+    IsNotNull,
+}
+
+/// Unified filter that supports both simple equality and advanced operators
+/// This maintains backward compatibility with existing simple filters
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(untagged)]
+pub enum Filter {
+    /// Simple value = equality filter (backward compatible)
+    /// Example: {"state": "opened"}
+    Simple(FilterValue),
+
+    /// Advanced operator-based filter
+    /// Example: {"created_at": {"op": "gte", "value": "2024-01-01"}}
+    Advanced(PropertyFilter),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -139,7 +192,7 @@ pub struct RelationshipSelector {
 
     /// Optional filters on relationship properties
     #[serde(default)]
-    pub filters: HashMap<String, FilterValue>,
+    pub filters: HashMap<String, Filter>,
 }
 
 fn default_min_hops() -> u32 {

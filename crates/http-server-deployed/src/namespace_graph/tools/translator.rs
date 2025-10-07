@@ -294,8 +294,9 @@ impl ToolTranslator {
         for (idx, rel) in tool_call.relationships.iter().enumerate() {
             if !rel.filters.is_empty() {
                 let rel_var = format!("r{}", idx);
-                for (key, value) in &rel.filters {
-                    conditions.push(format!("{}.{} = {}", rel_var, key, self.format_filter_value(value)));
+                for (key, filter) in &rel.filters {
+                    let predicate = self.build_filter_predicate(&rel_var, key, filter)?;
+                    conditions.push(predicate);
                 }
             }
         }
@@ -324,12 +325,53 @@ impl ToolTranslator {
                 node.id, id_prop, range.end));
         }
 
-        // Handle property filters
-        for (key, value) in &node.filters {
-            conditions.push(format!("{}.{} = {}", node.id, key, self.format_filter_value(value)));
+        // Handle property filters (supports both simple and advanced)
+        for (key, filter) in &node.filters {
+            let predicate = self.build_filter_predicate(&node.id, key, filter)?;
+            conditions.push(predicate);
         }
 
         Ok(conditions.join(" AND "))
+    }
+
+    /// Build a filter predicate for a single property
+    fn build_filter_predicate(&self, node_var: &str, property: &str, filter: &Filter) -> Result<String> {
+        let prop_ref = format!("{}.{}", node_var, property);
+
+        Ok(match filter {
+            Filter::Simple(value) => {
+                // Simple equality filter (backward compatible)
+                format!("{} = {}", prop_ref, self.format_filter_value(value))
+            }
+            Filter::Advanced(prop_filter) => {
+                // Advanced operator-based filter
+                match prop_filter {
+                    PropertyFilter::Eq(v) => format!("{} = {}", prop_ref, self.format_filter_value(v)),
+                    PropertyFilter::Gt(v) => format!("{} > {}", prop_ref, self.format_filter_value(v)),
+                    PropertyFilter::Lt(v) => format!("{} < {}", prop_ref, self.format_filter_value(v)),
+                    PropertyFilter::Gte(v) => format!("{} >= {}", prop_ref, self.format_filter_value(v)),
+                    PropertyFilter::Lte(v) => format!("{} <= {}", prop_ref, self.format_filter_value(v)),
+                    PropertyFilter::In(values) => {
+                        let vals = values.iter()
+                            .map(|v| self.format_filter_value(v))
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        format!("{} IN [{}]", prop_ref, vals)
+                    }
+                    PropertyFilter::Contains(s) => {
+                        format!("{} CONTAINS '{}'", prop_ref, s.replace('\'', "\\'"))
+                    }
+                    PropertyFilter::StartsWith(s) => {
+                        format!("{} STARTS WITH '{}'", prop_ref, s.replace('\'', "\\'"))
+                    }
+                    PropertyFilter::EndsWith(s) => {
+                        format!("{} ENDS WITH '{}'", prop_ref, s.replace('\'', "\\'"))
+                    }
+                    PropertyFilter::IsNull => format!("{} IS NULL", prop_ref),
+                    PropertyFilter::IsNotNull => format!("{} IS NOT NULL", prop_ref),
+                }
+            }
+        })
     }
 
     fn format_filter_value(&self, value: &FilterValue) -> String {
@@ -451,7 +493,7 @@ mod tests {
                 NodeSelector {
                     id: "i".to_string(),
                     label: Some(NodeLabel::Issue),
-                    filters: [("state".to_string(), FilterValue::String("opened".to_string()))]
+                    filters: [("state".to_string(), Filter::Simple(FilterValue::String("opened".to_string())))]
                         .iter().cloned().collect(),
                     node_ids: None,
                     id_range: None,
@@ -1077,8 +1119,8 @@ mod tests {
     #[test]
     fn test_multiple_filters() {
         let mut filters = HashMap::new();
-        filters.insert("state".to_string(), FilterValue::String("opened".to_string()));
-        filters.insert("project_id".to_string(), FilterValue::Int64(123));
+        filters.insert("state".to_string(), Filter::Simple(FilterValue::String("opened".to_string())));
+        filters.insert("project_id".to_string(), Filter::Simple(FilterValue::Int64(123)));
 
         let tool_call = GraphToolCall {
             query_type: QueryType::Traversal,
