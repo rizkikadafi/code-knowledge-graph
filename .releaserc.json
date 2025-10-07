@@ -150,7 +150,11 @@
           { "path": "gkg-darwin-x86_64.tar.gz", "type": "package", "target": "generic_package", "filepath": "/gkg-darwin-x86_64.tar.gz", "label": "gkg-darwin-x86_64.tar.gz"},
           { "path": "gkg-darwin-x86_64.tar.gz.sha256", "type": "other", "target": "generic_package", "filepath": "/gkg-darwin-x86_64.tar.gz.sha256", "label": "gkg-darwin-x86_64.tar.gz.sha256"},
           { "path": "gkg-windows-x86_64.tar.gz", "type": "package", "target": "generic_package", "filepath": "/gkg-windows-x86_64.tar.gz", "label": "gkg-windows-x86_64.tar.gz"},
-          { "path": "gkg-windows-x86_64.tar.gz.sha256", "type": "other", "target": "generic_package", "filepath": "/gkg-windows-x86_64.tar.gz.sha256", "label": "gkg-windows-x86_64.tar.gz.sha256"}
+          { "path": "gkg-windows-x86_64.tar.gz.sha256", "type": "other", "target": "generic_package", "filepath": "/gkg-windows-x86_64.tar.gz.sha256", "label": "gkg-windows-x86_64.tar.gz.sha256"},
+          { "path": "gkg-server-aarch64.tar.gz", "type": "package", "target": "generic_package", "filepath": "/gkg-server-aarch64.tar.gz", "label": "gkg-server-aarch64.tar.gz"},
+          { "path": "gkg-server-aarch64.tar.gz.sha256", "type": "other", "target": "generic_package", "filepath": "/gkg-server-aarch64.tar.gz.sha256", "label": "gkg-server-aarch64.tar.gz.sha256"},
+          { "path": "gkg-server-x86_64.tar.gz", "type": "package", "target": "generic_package", "filepath": "/gkg-server-x86_64.tar.gz", "label": "gkg-server-x86_64.tar.gz"},
+          { "path": "gkg-server-x86_64.tar.gz.sha256", "type": "other", "target": "generic_package", "filepath": "/gkg-server-x86_64.tar.gz.sha256", "label": "gkg-server-x86_64.tar.gz.sha256"}
         ]
       }
     ],
