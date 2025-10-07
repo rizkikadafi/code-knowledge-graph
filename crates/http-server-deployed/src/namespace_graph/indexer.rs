@@ -83,10 +83,11 @@ impl NamespaceIndexer {
             create_parquet_writer(&projects_path, Arc::clone(&project_schema))?;
         let mut project_relationship_writer =
             create_parquet_writer(&project_relationships_path, Arc::clone(&project_rel_schema))?;
+        // Export Group and User namespaces (but not Project namespaces which are auto-created)
         let groups_df = ctx
             .table("namespaces")
             .await?
-            .filter(col("type").eq(lit("Group")))?
+            .filter(col("type").not_eq(lit("Project")))?
             .select(vec![
                 col("id").alias("group_id"),
                 col("path").alias("full_path"),
@@ -128,6 +129,7 @@ impl NamespaceIndexer {
             .close()
             .context("Failed to finalise group relationships Parquet file")?;
 
+        // Export all projects (they can belong to both groups and user namespaces)
         let projects_df = ctx.table("projects").await?.select(vec![
             col("id"),
             col("name"),
@@ -402,13 +404,14 @@ mod tests {
     fn assert_groups(export: &GroupIndexData) -> Result<()> {
         let batches = read_parquet(&export.groups_path)?;
         let ids = collect_i64_column(&batches, "group_id");
-        assert_eq!(ids, vec![Some(1), Some(2)]);
+        // Now exports all namespaces (Groups and Users): IDs 1, 2, 99
+        assert_eq!(ids, vec![Some(1), Some(2), Some(99)]);
 
         let root_namespace_ids = collect_i64_column(&batches, "root_namespace_id");
-        assert_eq!(root_namespace_ids, vec![Some(1), Some(2)]);
+        assert_eq!(root_namespace_ids, vec![Some(1), Some(2), Some(99)]);
 
         let visibilities = collect_i64_column(&batches, "visibility_level");
-        assert_eq!(visibilities, vec![Some(20), Some(10)]);
+        assert_eq!(visibilities, vec![Some(20), Some(10), Some(30)]);
 
         Ok(())
     }

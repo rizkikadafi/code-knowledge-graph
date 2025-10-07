@@ -31,10 +31,14 @@ pub struct SiphonListenerConfig {
     pub stream_name: String,
     pub subjects: Vec<String>,
     pub reconnect_delay: Duration,
+    pub delta_lake_root: PathBuf,
 }
 
 impl Default for SiphonListenerConfig {
     fn default() -> Self {
+        let home = dirs::home_dir().unwrap_or_else(std::env::temp_dir);
+        let delta_root = home.join(".gkg").join("delta");
+
         Self {
             nats_url: "nats://127.0.0.1:4222".to_string(),
             stream_name: "gkg_siphon_stream".to_string(),
@@ -46,6 +50,7 @@ impl Default for SiphonListenerConfig {
                 "shards".to_string(),
             ],
             reconnect_delay: Duration::from_secs(5),
+            delta_lake_root: delta_root,
         }
     }
 }
@@ -83,17 +88,11 @@ async fn run_once(config: Arc<SiphonListenerConfig>) -> Result<()> {
         data_root.clone(),
     )));
 
-    let delta_root = std::env::var("DELTA_LAKE_ROOT")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| {
-            let home = dirs::home_dir().unwrap_or(std::env::temp_dir());
-            home.join(".gkg").join("delta")
-        });
+    tokio::fs::create_dir_all(&config.delta_lake_root).await?;
+    info!(path = %config.delta_lake_root.display(), "Delta Lake root directory");
 
-    tokio::fs::create_dir_all(&delta_root).await?;
-    info!(path = %delta_root.display(), "Delta Lake root directory");
-
-    let namespace_processor = Arc::new(Mutex::new(GitLabLakeProcessor::new(delta_root)));
+    let namespace_processor =
+        Arc::new(Mutex::new(GitLabLakeProcessor::new(config.delta_lake_root.clone())));
 
     let client = async_nats::connect(&config.nats_url)
         .await

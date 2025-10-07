@@ -1,6 +1,7 @@
 mod builder;
 mod data_model;
 mod indexer;
+mod scheduler;
 
 pub use builder::build_namespace_graph;
 pub use data_model::{
@@ -10,3 +11,4 @@ pub use data_model::{
     PROJECT_TO_GROUP_RELATIONSHIP_TABLE, USER_NODE_COLUMNS, USER_NODE_TABLE,
 };
 pub use indexer::{GroupIndexData, NamespaceIndexer};
+pub use scheduler::{spawn_namespace_indexer_scheduler, NamespaceIndexerConfig};

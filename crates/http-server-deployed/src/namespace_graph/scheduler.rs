@@ -1,0 +1,197 @@
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use tokio::time::{interval, sleep};
+use tracing::{error, info, warn};
+
+use crate::namespace_graph::builder::build_namespace_graph;
+
+#[derive(Clone, Debug)]
+pub struct NamespaceIndexerConfig {
+    pub delta_lake_root: PathBuf,
+    pub kuzu_database_path: PathBuf,
+    pub interval: Duration,
+    pub reconnect_delay: Duration,
+}
+
+impl Default for NamespaceIndexerConfig {
+    fn default() -> Self {
+        let home = dirs::home_dir().unwrap_or_else(std::env::temp_dir);
+        let delta_root = home.join(".gkg").join("delta");
+        let kuzu_db_path = home.join(".gkg").join("namespace_graph.kz");
+
+        Self {
+            delta_lake_root: delta_root,
+            kuzu_database_path: kuzu_db_path,
+            interval: Duration::from_secs(60), // 1 minute
+            reconnect_delay: Duration::from_secs(5),
+        }
+    }
+}
+
+/// Spawns a background task that runs the namespace indexer on a periodic interval
+pub fn spawn_namespace_indexer_scheduler(config: NamespaceIndexerConfig) {
+    let cfg = Arc::new(config);
+    tokio::spawn(async move {
+        loop {
+            match run_scheduler_loop(cfg.clone()).await {
+                Ok(()) => {
+                    info!("Namespace indexer scheduler exited cleanly");
+                    break;
+                }
+                Err(err) => {
+                    warn!(?err, "Namespace indexer scheduler error, retrying");
+                    sleep(cfg.reconnect_delay).await;
+                }
+            }
+        }
+    });
+}
+
+async fn run_scheduler_loop(config: Arc<NamespaceIndexerConfig>) -> anyhow::Result<()> {
+    info!(
+        interval_secs = config.interval.as_secs(),
+        delta_root = %config.delta_lake_root.display(),
+        kuzu_db = %config.kuzu_database_path.display(),
+        "Starting namespace indexer scheduler"
+    );
+
+    let mut ticker = interval(config.interval);
+
+    loop {
+        ticker.tick().await;
+
+        info!("Running scheduled namespace indexer");
+        match run_indexer_cycle(&config).await {
+            Ok(()) => {
+                info!("Namespace indexer cycle completed successfully");
+            }
+            Err(err) => {
+                error!(?err, "Namespace indexer cycle failed");
+                // Continue running despite errors
+            }
+        }
+    }
+}
+
+async fn run_indexer_cycle(config: &NamespaceIndexerConfig) -> anyhow::Result<()> {
+    // Create temporary directory for parquet outputs
+    let temp_dir = tempfile::tempdir()?;
+    let parquet_output = temp_dir.path().to_path_buf();
+
+    info!(
+        parquet_dir = %parquet_output.display(),
+        "Created temporary directory for parquet files"
+    );
+
+    // Build the namespace graph in Kuzu (this internally creates the indexer and exports)
+    build_namespace_graph(
+        &config.delta_lake_root,
+        &parquet_output,
+        &config.kuzu_database_path,
+    )
+    .await?;
+
+    info!("Built namespace graph in Kuzu database");
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gitlab_lake::delta_writer::{ColumnValue, DeltaLakeWriter, RawChange, TableKind};
+    use std::time::Duration;
+    use tempfile::TempDir;
+
+    #[tokio::test]
+    async fn scheduler_runs_indexer_cycle() -> anyhow::Result<()> {
+        let delta_dir = TempDir::new()?;
+        let kuzu_dir = TempDir::new()?;
+
+        seed_delta(&delta_dir).await?;
+
+        let config = NamespaceIndexerConfig {
+            delta_lake_root: delta_dir.path().to_path_buf(),
+            kuzu_database_path: kuzu_dir.path().join("namespace_graph.db"),
+            interval: Duration::from_secs(1),
+            reconnect_delay: Duration::from_secs(1),
+        };
+
+        // Run one cycle directly (not via spawn, to keep test synchronous)
+        run_indexer_cycle(&config).await?;
+
+        // Verify the Kuzu database was created
+        assert!(config.kuzu_database_path.exists());
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn scheduler_continues_on_error() -> anyhow::Result<()> {
+        // Use an empty delta directory without seeding it to trigger an error
+        let delta_dir = TempDir::new()?;
+        let kuzu_dir = TempDir::new()?;
+
+        let config = NamespaceIndexerConfig {
+            delta_lake_root: delta_dir.path().to_path_buf(),
+            kuzu_database_path: kuzu_dir.path().join("namespace_graph.db"),
+            interval: Duration::from_millis(100),
+            reconnect_delay: Duration::from_millis(50),
+        };
+
+        // Spawn the scheduler and verify it doesn't panic even with errors
+        spawn_namespace_indexer_scheduler(config);
+
+        // Let it run for a brief moment (should log errors but continue)
+        tokio::time::sleep(Duration::from_millis(300)).await;
+
+        // If we reach here without panic, the test passes
+        Ok(())
+    }
+
+    async fn seed_delta(temp_dir: &TempDir) -> anyhow::Result<()> {
+        let writer = DeltaLakeWriter::new(temp_dir.path().to_path_buf());
+
+        let namespaces = vec![
+            RawChange::upsert(1)
+                .set("name", Some(ColumnValue::String("Root".into())))
+                .set("path", Some(ColumnValue::String("root".into())))
+                .set(
+                    "description",
+                    Some(ColumnValue::String("Root group".into())),
+                )
+                .set("type", Some(ColumnValue::String("Group".into())))
+                .set("visibility_level", Some(ColumnValue::Int64(20)))
+                .set("traversal_ids", Some(ColumnValue::Int64List(vec![1])))
+                .set("parent_id", None)
+                .set("organization_id", Some(ColumnValue::Int64(1)))
+                .set("created_at", Some(ColumnValue::String("2024-01-01".into())))
+                .set("updated_at", Some(ColumnValue::String("2024-01-02".into()))),
+        ];
+        writer
+            .apply_changes(TableKind::Namespaces, namespaces)
+            .await?;
+
+        let projects = vec![RawChange::upsert(10)
+            .set("name", Some(ColumnValue::String("Root Project".into())))
+            .set("path", Some(ColumnValue::String("root/project".into())))
+            .set(
+                "description",
+                Some(ColumnValue::String("Root project".into())),
+            )
+            .set("namespace_id", Some(ColumnValue::Int64(1)))
+            .set("visibility_level", Some(ColumnValue::Int64(20)))
+            .set("archived", Some(ColumnValue::Boolean(false)))
+            .set("created_at", Some(ColumnValue::String("2024-02-01".into())))
+            .set("updated_at", Some(ColumnValue::String("2024-02-02".into())))
+            .set(
+                "last_activity_at",
+                Some(ColumnValue::String("2024-02-03".into())),
+            )];
+        writer.apply_changes(TableKind::Projects, projects).await?;
+
+        Ok(())
+    }
+}

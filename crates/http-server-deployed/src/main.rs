@@ -22,6 +22,10 @@ mod siphon_proto;
 use gitlab_siphon::siphon::{spawn as spawn_siphon_listener, SiphonListenerConfig};
 mod gitlab_client;
 mod gitlab_lake;
+mod namespace_graph;
+mod config;
+
+use config::AppConfig;
 
 #[derive(Clone)]
 struct AppState {
@@ -86,7 +90,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
         database,
     };
 
-    start_siphon_listener();
+    let app_config = AppConfig::from_env();
+    start_siphon_listener(&app_config);
+    start_namespace_indexer_scheduler(&app_config);
 
     let app = Router::new()
         .route("/api/v1/tasks", post(handle_tasks))
@@ -100,7 +106,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn start_siphon_listener() {
+fn start_siphon_listener(app_config: &AppConfig) {
     let enabled = std::env::var("SIPHON_LISTENER_ENABLED")
         .map(|value| value != "0" && value.to_lowercase() != "false")
         .unwrap_or(true);
@@ -128,9 +134,35 @@ fn start_siphon_listener() {
         stream_name,
         subjects,
         reconnect_delay: Duration::from_secs(5),
+        delta_lake_root: app_config.delta_lake_root().clone(),
     };
 
     spawn_siphon_listener(config);
+}
+
+fn start_namespace_indexer_scheduler(app_config: &AppConfig) {
+    let enabled = std::env::var("NAMESPACE_INDEXER_ENABLED")
+        .map(|value| value != "0" && value.to_lowercase() != "false")
+        .unwrap_or(true);
+
+    if !enabled {
+        info!("Namespace indexer scheduler disabled");
+        return;
+    }
+
+    let interval_secs = std::env::var("NAMESPACE_INDEXER_INTERVAL_SECS")
+        .ok()
+        .and_then(|s| s.parse::<u64>().ok())
+        .unwrap_or(60);
+
+    let config = namespace_graph::NamespaceIndexerConfig {
+        delta_lake_root: app_config.delta_lake_root().clone(),
+        kuzu_database_path: app_config.kuzu_database_path().clone(),
+        interval: Duration::from_secs(interval_secs),
+        reconnect_delay: Duration::from_secs(5),
+    };
+
+    namespace_graph::spawn_namespace_indexer_scheduler(config);
 }
 
 async fn handle_tasks(
