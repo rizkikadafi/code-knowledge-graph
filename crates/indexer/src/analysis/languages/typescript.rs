@@ -1,14 +1,16 @@
+use crate::analysis::common::{create_imported_symbol_identifier, create_imported_symbol_location};
 use crate::analysis::types::{
-    ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
-    ImportType, ImportedSymbolLocation, ImportedSymbolNode, RelationshipKind,
+    ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportType,
+    ImportedSymbolNode,
 };
+use database::schema::types::RelationshipKind;
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
 use internment::ArcIntern;
 use parser_core::typescript::{
     ast::typescript_fqn_to_string,
     references::types::{TypeScriptReferenceTarget, TypeScriptTargetResolution},
-    types::{TypeScriptDefinitionType, TypeScriptImportedSymbolInfo},
+    types::TypeScriptDefinitionType,
 };
 use parser_core::utils::Range;
 use std::collections::HashMap;
@@ -89,8 +91,9 @@ impl TypeScriptAnalyzer {
         {
             for imported_symbol in imports {
                 let location =
-                    self.create_imported_symbol_location(imported_symbol, relative_file_path);
-                let identifier = self.create_imported_symbol_identifier(imported_symbol);
+                    create_imported_symbol_location(imported_symbol.range, relative_file_path);
+                let identifier =
+                    create_imported_symbol_identifier(imported_symbol.identifier.as_ref());
                 let scope_fqn_string = if let Some(ref scope) = imported_symbol.scope {
                     typescript_fqn_to_string(scope)
                 } else {
@@ -228,37 +231,6 @@ impl TypeScriptAnalyzer {
                 relationships.push(relationship);
             }
         }
-    }
-
-    /// Create an imported symbol location from an imported symbol info
-    fn create_imported_symbol_location(
-        &self,
-        imported_symbol: &TypeScriptImportedSymbolInfo,
-        file_path: &str,
-    ) -> ImportedSymbolLocation {
-        ImportedSymbolLocation {
-            file_path: file_path.to_string(),
-            start_byte: imported_symbol.range.byte_offset.0 as i64,
-            end_byte: imported_symbol.range.byte_offset.1 as i64,
-            start_line: imported_symbol.range.start.line as i32,
-            end_line: imported_symbol.range.end.line as i32,
-            start_col: imported_symbol.range.start.column as i32,
-            end_col: imported_symbol.range.end.column as i32,
-        }
-    }
-
-    fn create_imported_symbol_identifier(
-        &self,
-        imported_symbol: &TypeScriptImportedSymbolInfo,
-    ) -> Option<ImportIdentifier> {
-        if imported_symbol.identifier.is_some() {
-            return Some(ImportIdentifier {
-                name: imported_symbol.identifier.as_ref().unwrap().name.clone(),
-                alias: imported_symbol.identifier.as_ref().unwrap().alias.clone(),
-            });
-        }
-
-        None
     }
 
     /// Extract parent FQN string from a given FQN

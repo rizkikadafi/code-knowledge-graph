@@ -3,15 +3,16 @@ use std::collections::HashMap;
 use database::graph::RelationshipType;
 use parser_core::java::{
     ast::java_fqn_to_string,
-    types::{JavaDefinitionType, JavaFqn, JavaFqnPartType, JavaImportedSymbolInfo},
+    types::{JavaDefinitionType, JavaFqn, JavaFqnPartType},
 };
 
 use crate::{
     analysis::{
+        common::{create_imported_symbol_identifier, create_imported_symbol_location},
         languages::java::{expression_resolver::ExpressionResolver, utils::full_import_path},
         types::{
-            ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
-            ImportType, ImportedSymbolLocation, ImportedSymbolNode,
+            ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportType,
+            ImportedSymbolNode,
         },
     },
     parsing::processor::{FileProcessingResult, References},
@@ -102,8 +103,9 @@ impl JavaAnalyzer {
         {
             for imported_symbol in imports {
                 let location =
-                    self.create_imported_symbol_location(imported_symbol, relative_file_path);
-                let identifier = self.create_imported_symbol_identifier(imported_symbol);
+                    create_imported_symbol_location(imported_symbol.range, relative_file_path);
+                let identifier =
+                    create_imported_symbol_identifier(imported_symbol.identifier.as_ref());
 
                 let imported_symbol_node = ImportedSymbolNode::new(
                     ImportType::Java(imported_symbol.import_type),
@@ -284,36 +286,5 @@ impl JavaAnalyzer {
 
     fn is_top_level_definition(&self, fqn: &JavaFqn) -> bool {
         fqn.len() == 1 || (fqn.len() == 2 && fqn[0].node_type == JavaFqnPartType::Package)
-    }
-
-    /// Create an imported symbol location from an imported symbol info
-    fn create_imported_symbol_location(
-        &self,
-        imported_symbol: &JavaImportedSymbolInfo,
-        file_path: &str,
-    ) -> ImportedSymbolLocation {
-        ImportedSymbolLocation {
-            file_path: file_path.to_string(),
-            start_byte: imported_symbol.range.byte_offset.0 as i64,
-            end_byte: imported_symbol.range.byte_offset.1 as i64,
-            start_line: imported_symbol.range.start.line as i32,
-            end_line: imported_symbol.range.end.line as i32,
-            start_col: imported_symbol.range.start.column as i32,
-            end_col: imported_symbol.range.end.column as i32,
-        }
-    }
-
-    fn create_imported_symbol_identifier(
-        &self,
-        imported_symbol: &JavaImportedSymbolInfo,
-    ) -> Option<ImportIdentifier> {
-        if imported_symbol.identifier.is_some() {
-            return Some(ImportIdentifier {
-                name: imported_symbol.identifier.as_ref().unwrap().name.clone(),
-                alias: imported_symbol.identifier.as_ref().unwrap().alias.clone(),
-            });
-        }
-
-        None
     }
 }

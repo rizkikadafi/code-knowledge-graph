@@ -1,12 +1,13 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::analysis::types::{DefinitionType, GraphData, RelationshipKind};
+use crate::analysis::types::{DefinitionType, GraphData};
 use crate::indexer::{IndexingConfig, RepositoryIndexer};
 use crate::parsing::changes::FileChanges;
 use crate::project::file_info::FileInfo;
 use crate::project::source::{GitaliskFileSource, PathFileSource};
 use database::graph::RelationshipType;
+use database::schema::types::RelationshipKind;
 use database::kuzu::connection::KuzuConnection;
 use database::kuzu::database::KuzuDatabase;
 use database::kuzu::service::NodeDatabaseService;
