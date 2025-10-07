@@ -25,30 +25,18 @@ impl CSharpAnalyzer {
         &self,
         file_result: &FileProcessingResult,
         relative_file_path: &str,
-        definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
+        definition_nodes: &mut Vec<DefinitionNode>,
         relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         if let Some(defs) = file_result.definitions.iter_csharp() {
             for definition in defs {
-                let fqn_string = self.csharp_fqn_to_string(&definition.fqn);
                 let definition_node = DefinitionNode::new(
-                    fqn_string.clone(),
+                    FqnType::CSharp(definition.fqn.clone()),
                     definition.name.clone(),
                     DefinitionType::CSharp(definition.definition_type),
                     definition.range,
                     relative_file_path.to_string(),
                 );
-
-                let key = (fqn_string, relative_file_path.to_string());
-
-                if definition_map.contains_key(&key) {
-                    log::warn!(
-                        "Duplicate definition found for CSharp: {} in file {}",
-                        definition.name,
-                        relative_file_path
-                    );
-                    continue;
-                }
 
                 if self.is_top_level_definition(&definition.fqn) {
                     let mut relationship = ConsolidatedRelationship::file_to_definition(
@@ -61,13 +49,7 @@ impl CSharpAnalyzer {
                     relationships.push(relationship);
                 }
 
-                definition_map.insert(
-                    key,
-                    (
-                        definition_node.clone(),
-                        FqnType::CSharp(definition.fqn.clone()),
-                    ),
-                );
+                definition_nodes.push(definition_node);
             }
         }
     }

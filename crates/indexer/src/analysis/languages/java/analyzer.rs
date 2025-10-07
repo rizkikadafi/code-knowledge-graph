@@ -2,7 +2,6 @@ use std::collections::HashMap;
 
 use database::graph::RelationshipType;
 use parser_core::java::{
-    ast::java_fqn_to_string,
     types::{JavaDefinitionType, JavaFqn, JavaFqnPartType},
 };
 
@@ -36,7 +35,7 @@ impl JavaAnalyzer {
         &mut self,
         file_result: &FileProcessingResult,
         relative_file_path: &str,
-        definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
+        definition_nodes: &mut Vec<DefinitionNode>,
         relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         if let Some(defs) = file_result.definitions.iter_java() {
@@ -47,14 +46,14 @@ impl JavaAnalyzer {
                     continue;
                 }
 
-                let fqn_string = java_fqn_to_string(&definition.fqn);
                 let definition_node = DefinitionNode::new(
-                    fqn_string.clone(),
+                    FqnType::Java(definition.fqn.clone()),
                     definition.name.clone(),
                     DefinitionType::Java(definition.definition_type),
                     definition.range,
                     relative_file_path.to_string(),
                 );
+                definition_nodes.push(definition_node.clone());
 
                 self.expression_resolver.add_definition(
                     relative_file_path.to_string(),
@@ -81,11 +80,6 @@ impl JavaAnalyzer {
                     relationship.target_range = ArcIntern::new(definition.range);
                     relationships.push(relationship);
                 }
-
-                definition_map.insert(
-                    (fqn_string.clone(), relative_file_path.to_string()),
-                    (definition_node, FqnType::Java(definition.fqn.clone())),
-                );
             }
         }
     }

@@ -38,7 +38,7 @@ impl KotlinAnalyzer {
         &mut self,
         file_result: &FileProcessingResult,
         relative_file_path: &str,
-        definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
+        definition_nodes: &mut Vec<DefinitionNode>,
         relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         if let Some(defs) = file_result.definitions.iter_kotlin() {
@@ -49,14 +49,14 @@ impl KotlinAnalyzer {
                     continue;
                 }
 
-                let fqn_string = kotlin_fqn_to_string(&definition.fqn);
                 let definition_node = DefinitionNode::new(
-                    fqn_string.clone(),
+                    FqnType::Kotlin(definition.fqn.clone()),
                     definition.name.clone(),
                     DefinitionType::Kotlin(definition.definition_type),
                     definition.range,
                     relative_file_path.to_string(),
                 );
+                definition_nodes.push(definition_node.clone());
 
                 self.expression_resolver.add_definition(
                     relative_file_path.to_string(),
@@ -80,15 +80,6 @@ impl KotlinAnalyzer {
                     relationship.target_range = ArcIntern::new(definition.range);
                     relationships.push(relationship);
                 }
-
-                let key = (fqn_string.clone(), relative_file_path.to_string());
-                definition_map.insert(
-                    key,
-                    (
-                        definition_node.clone(),
-                        FqnType::Kotlin(definition.fqn.clone()),
-                    ),
-                );
             }
         }
     }

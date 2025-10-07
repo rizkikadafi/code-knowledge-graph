@@ -35,7 +35,7 @@ impl TypeScriptAnalyzer {
         &self,
         file_result: &FileProcessingResult,
         relative_file_path: &str,
-        definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
+        definition_nodes: &mut Vec<DefinitionNode>,
         relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         if let Some(defs) = file_result.definitions.iter_typescript() {
@@ -44,14 +44,14 @@ impl TypeScriptAnalyzer {
                     continue;
                 }
 
-                let fqn_string = typescript_fqn_to_string(&definition.fqn);
                 let definition_node = DefinitionNode::new(
-                    fqn_string.clone(),
+                    FqnType::TypeScript(definition.fqn.clone()),
                     definition.name.clone(),
                     DefinitionType::TypeScript(definition.definition_type),
                     definition.range,
                     relative_file_path.to_string(),
                 );
+                definition_nodes.push(definition_node);
 
                 // If top-level definition, add file-to-definition relationship
                 if definition.fqn.len() == 1 {
@@ -66,14 +66,6 @@ impl TypeScriptAnalyzer {
                     };
                     relationships.push(relationship);
                 }
-
-                definition_map.insert(
-                    (fqn_string.clone(), relative_file_path.to_string()),
-                    (
-                        definition_node.clone(),
-                        FqnType::TypeScript(definition.fqn.clone()),
-                    ),
-                );
             }
         }
     }
@@ -159,6 +151,7 @@ impl TypeScriptAnalyzer {
                         relationships.push(relationship);
                         continue;
                     };
+
 
                     let Some(scope_range) = scope.last().map(|part| part.range) else {
                         continue;

@@ -587,6 +587,7 @@ mod tests {
     use super::*;
     use crate::analysis::types::DefinitionType;
     use parser_core::utils::{Position, Range};
+    use crate::analysis::types::FqnType;
 
     #[test]
     fn test_definition_map_method_lookup() {
@@ -594,7 +595,28 @@ mod tests {
 
         // Create a test definition
         let node = DefinitionNode::new(
-            "User#save".to_string(),
+            FqnType::Ruby(RubyFqn {
+                parts: std::sync::Arc::new(smallvec::SmallVec::from_vec(vec![
+                    parser_core::ruby::types::RubyFqnPart::new(
+                        parser_core::ruby::types::RubyFqnPartType::Class,
+                        "User".to_string(),
+                        parser_core::utils::Range::new(
+                            parser_core::utils::Position { line: 1, column: 0 },
+                            parser_core::utils::Position { line: 1, column: 10 },
+                            (0, 10),
+                        ),
+                    ),
+                    parser_core::ruby::types::RubyFqnPart::new(
+                        parser_core::ruby::types::RubyFqnPartType::Method,
+                        "save".to_string(),
+                        parser_core::utils::Range::new(
+                            parser_core::utils::Position { line: 2, column: 0 },
+                            parser_core::utils::Position { line: 2, column: 4 },
+                            (20, 24),
+                        ),
+                    ),
+                ])),
+            }),
             "save".to_string(),
             DefinitionType::Ruby(RubyDefinitionType::Method),
             Range::new(Position::new(1, 0), Position::new(1, 10), (0, 10)),

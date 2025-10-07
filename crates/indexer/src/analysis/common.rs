@@ -3,22 +3,14 @@
 //! This module provides generic implementations of commonly duplicated functionality
 //! to reduce code duplication and ensure consistency across language analyzers.
 
-use crate::analysis::types::{ImportIdentifier, ImportedSymbolLocation};
-use parser_core::utils::Range;
-
-/// Trait for FQN types to support parent extraction
-pub trait FqnLike {
-    /// Get the number of parts in the FQN
-    fn len(&self) -> usize;
-
-    /// Check if the FQN is empty
-    fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
-
-    /// Get parts of the FQN as strings
-    fn parts_as_strings(&self) -> Vec<String>;
-}
+use crate::analysis::types::{
+    ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
+    ImportedSymbolLocation,
+};
+use database::graph::RelationshipType;
+use internment::ArcIntern;
+use parser_core::utils::{IntervalTree, Range};
+use std::collections::HashMap;
 
 /// Generic function to create an ImportedSymbolLocation from any type with a range
 ///
@@ -63,145 +55,221 @@ pub fn create_imported_symbol_identifier(
     })
 }
 
-/// Generic function to get parent FQN string from any FQN-like type
-///
-/// This eliminates near-duplicate implementations across analyzers.
-/// Used by: Ruby, Python, Kotlin, Java, TypeScript, CSharp analyzers
-///
-/// # Arguments
-/// * `fqn` - The FQN to get the parent from
-/// * `separator` - The separator to join parts with ("::" for Ruby/TypeScript, "." for others)
-///
-/// # Example
-/// ```ignore
-/// // For Ruby with "::" separator
-/// let parent = get_parent_fqn_string(&ruby_fqn, "::");
-///
-/// // For Python with "." separator  
-/// let parent = get_parent_fqn_string(&python_fqn, ".");
-/// ```
-pub fn get_parent_fqn_string<F: FqnLike>(fqn: &F, separator: &str) -> Option<String> {
-    if fqn.len() <= 1 {
-        return None;
-    }
-
-    let parts = fqn.parts_as_strings();
-    let parent_parts: Vec<String> = parts[..parts.len() - 1].to_vec();
-
-    if parent_parts.is_empty() {
-        None
-    } else {
-        Some(parent_parts.join(separator))
-    }
-}
-
-/// Helper to check if a definition is top-level based on FQN length
-///
-/// Common pattern across analyzers with slight variations for packages/namespaces.
-/// Used by: Python, Kotlin, Java, CSharp analyzers
-///
-/// # Arguments
-/// * `fqn_len` - Length of the FQN
-/// * `has_package_prefix` - Whether the FQN might have a package/namespace prefix
-pub fn is_top_level_definition(fqn_len: usize, has_package_prefix: bool) -> bool {
-    if has_package_prefix {
-        // For languages with package/namespace (Java, Kotlin, CSharp)
-        fqn_len == 1 || fqn_len == 2
-    } else {
-        // For languages without package prefix (Python)
-        fqn_len == 1
-    }
-}
-
 // ============================================================================
-// FqnLike implementations for language FQN types
+// Interval Tree-based Definition Index
+// ============================================================================
+//
+// ## Migration from HashMap to Interval Trees
+//
+// ### Problem with the Old Approach
+//
+// Previously, all analyzers used:
+// ```rust
+// HashMap<(String, String), (DefinitionNode, FqnType)>
+// //      ^FQN   ^FilePath    ^Node         ^Type
+// ```
+//
+// Finding parent definitions required:
+// 1. Parsing the FQN string to extract parent components
+// 2. Iterating through the HashMap to find matches
+// 3. String comparisons and prefix matching
+// **Complexity: O(n) where n = total definitions**
+//
+// ### Solution: Interval Trees
+//
+// Interval trees provide O(log n) lookups for range-based queries:
+// - **Find parent**: Given a definition's byte range, find the smallest containing range
+// - **Find children**: Given a definition's byte range, find all contained ranges
+// - **Scope resolution**: Find the definition containing a reference's byte position
+//
+// ### Architecture
+//
+// 1. **`IndexedDefinition`**: A wrapper around DefinitionNode that implements `HasRange`
+//    - Enables storage in interval trees
+//    - Equality based on FQN + file path (unique identifier)
+//
+// 2. **`FileDefinitionIndex`**: Per-file interval tree + FQN map
+//    - Interval tree for O(log n) range queries
+//    - FQN HashMap for O(1) exact lookups
+//    - All queries scoped to a single file
+//
+// 3. **`DefinitionIndex`**: Multi-file index
+//    - Maps file_path -> FileDefinitionIndex
+//    - Provides convenience methods for cross-file queries
+//    - Can be built from old definition_map format for migration
+//
+// ### Migration Strategy
+//
+// **Phase 1: Dual Indexing** (Current - Ruby Analyzer)
+// - Analyzers maintain BOTH old definition_map and new DefinitionIndex
+// - `process_definitions`: Insert into both structures
+// - `add_definition_relationships`: Use new index, ignore old map
+// - **Status**: Ruby analyzer migrated ✓
+//
+// **Phase 2: Migrate All Analyzers**
+// - Port Python, Java, Kotlin, TypeScript, CSharp, Rust analyzers
+// - Each analyzer adds interval tree support
+// - Keep definition_map parameter for compatibility
+//
+// **Phase 3: Remove definition_map**
+// - Update mod.rs to stop passing definition_map
+// - Remove definition_map parameters from all analyzer methods
+// - Update add_nodes() to extract from DefinitionIndex
+//
+// ### Example Usage
+//
+// ```rust
+// // Building the index
+// let mut index = DefinitionIndex::new();
+// index.add_definition(
+//     "path/to/file.rs".to_string(),
+//     definition_node,
+//     fqn_type,
+// );
+//
+// // Finding parent scope (O(log n))
+// if let Some(parent) = index.find_parent("path/to/file.rs", child_range) {
+//     println!("Parent: {}", parent.definition_node.fqn);
+// }
+//
+// // Finding all children (O(log n + k))
+// let children = index.find_children("path/to/file.rs", parent_range);
+//
+// // Finding definition at cursor position (O(log n))
+// let def = index.find_containing_at_position("file.rs", byte_pos);
+// ```
+//
 // ============================================================================
 
-impl FqnLike for parser_core::python::types::PythonFqn {
-    fn len(&self) -> usize {
-        self.parts.len()
+// Note: DefinitionNode now directly implements HasRange, PartialEq, and Eq
+// in types.rs, so we can use it directly in the interval tree without a wrapper!
+
+/// Per-file definition index using interval trees for O(log n) scope lookups
+///
+/// This replaces the inefficient HashMap-based approach where we had to:
+/// 1. Parse FQNs to extract parent components
+/// 2. Iterate through all definitions to find matches
+///
+/// With interval trees, we can:
+/// 1. Find the containing scope in O(log n) time
+/// 2. Find all child definitions in O(log n + k) where k is the number of children
+/// 3. Support byte-range-based lookups for reference resolution
+///
+/// **Key Point**: Uses `DefinitionNode` directly - no wrapper needed!
+pub struct FileDefinitionIndex {
+    /// File path this index covers
+    pub file_path: String,
+    /// Interval tree for efficient range-based lookups (keyed by byte ranges)
+    pub interval_tree: IntervalTree<DefinitionNode>,
+}
+
+impl FileDefinitionIndex {
+    /// Create a new file definition index from definitions and optional FQN types
+    pub fn new(
+        file_path: String,
+        definitions: Vec<DefinitionNode>,
+    ) -> Self {
+        // Build interval tree for range-based lookups
+        let intervals: Vec<(Range, DefinitionNode)> =
+            definitions.into_iter().map(|def| (def.range, def)).collect();
+
+        let interval_tree = IntervalTree::new(intervals);
+
+        Self {
+            file_path,
+            interval_tree
+        }
     }
 
-    fn parts_as_strings(&self) -> Vec<String> {
-        self.parts
-            .iter()
-            .map(|part| part.node_name.replace('.', "#"))
-            .collect()
+    /// Find the immediate parent definition containing the given range
+    pub fn find_parent(&self, range: Range) -> Option<&DefinitionNode> {
+        self.interval_tree.find_immediate_parent(
+            range.byte_offset.0 as u64,
+            range.byte_offset.1 as u64,
+        )
+    }
+
+    /// Find all definitions contained within the given range
+    pub fn find_children(&self, range: Range) -> Vec<&DefinitionNode> {
+        self.interval_tree.find_immediate_children(
+            range.byte_offset.0 as u64,
+            range.byte_offset.1 as u64,
+        )
+    }
+
+    /// Find the definition containing the given byte position
+    pub fn find_containing_at_position(&self, byte_position: u64) -> Option<&DefinitionNode> {
+        self.interval_tree
+            .find_immediate_parent(byte_position, byte_position)
     }
 }
 
-impl FqnLike for parser_core::kotlin::types::KotlinFqn {
-    fn len(&self) -> usize {
-        // Kotlin FQN is a Vec-like type, use its len via deref
-        <[_]>::len(self)
-    }
-
-    fn parts_as_strings(&self) -> Vec<String> {
-        self.iter().map(|part| part.node_name.clone()).collect()
-    }
+/// Multi-file definition index for cross-file lookups
+///
+/// This is the main data structure that analyzers should use instead of
+/// the HashMap<(String, String), (DefinitionNode, FqnType)> approach.
+#[derive(Default)]
+pub struct DefinitionIndex {
+    /// Per-file indexes
+    pub file_indexes: HashMap<String, FileDefinitionIndex>,
 }
 
-impl FqnLike for parser_core::java::types::JavaFqn {
-    fn len(&self) -> usize {
-        // Java FQN is a Vec-like type, use its len via deref
-        <[_]>::len(self)
+impl DefinitionIndex {
+    /// Create a new empty definition index
+    pub fn new() -> Self {
+        Self {
+            file_indexes: HashMap::new(),
+        }
     }
 
-    fn parts_as_strings(&self) -> Vec<String> {
-        self.iter().map(|part| part.node_name.clone()).collect()
-    }
-}
+    /// Build index from a list of definitions per file
+    ///
+    /// This is the preferred method - collect all definitions first, then build indices.
+    /// This avoids rebuilding the interval tree on every insertion.
+    pub fn build_from_definitions(
+        definitions_by_file: HashMap<String, Vec<DefinitionNode>>,
+    ) -> Self {
+        
+        let file_indexes = definitions_by_file
+            .into_iter()
+            .map(|(file_path, defs)| {
+                let index = FileDefinitionIndex::new(file_path.clone(), defs);
+                (file_path, index)
+            })
+            .collect();
 
-impl FqnLike for parser_core::typescript::types::TypeScriptFqn {
-    fn len(&self) -> usize {
-        // TypeScript FQN is a Vec-like type, use its len via deref
-        <[_]>::len(self)
-    }
-
-    fn parts_as_strings(&self) -> Vec<String> {
-        self.iter()
-            .map(|part| part.node_name.as_str().to_string())
-            .collect()
-    }
-}
-
-impl FqnLike for parser_core::csharp::types::CSharpFqn {
-    fn len(&self) -> usize {
-        // CSharp FQN is a Vec-like type, use its len via deref
-        <[_]>::len(self)
+        Self { file_indexes }
     }
 
-    fn parts_as_strings(&self) -> Vec<String> {
-        self.iter().map(|part| part.node_name.clone()).collect()
-    }
-}
-
-impl FqnLike for parser_core::ruby::types::RubyFqn {
-    fn len(&self) -> usize {
-        self.parts.len()
+    /// Get the file index for a specific file
+    pub fn get_file_index(&self, file_path: &str) -> Option<&FileDefinitionIndex> {
+        self.file_indexes.get(file_path)
     }
 
-    fn parts_as_strings(&self) -> Vec<String> {
-        self.parts
-            .iter()
-            .map(|part| part.node_name.to_string())
-            .collect()
+    /// Find the parent definition containing the given range in a specific file
+    pub fn find_parent(&self, file_path: &str, range: Range) -> Option<&DefinitionNode> {
+        self.get_file_index(file_path)?.find_parent(range)
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+    /// Find all child definitions within the given range in a specific file
+    pub fn find_children(&self, file_path: &str, range: Range) -> Vec<&DefinitionNode> {
+        self.get_file_index(file_path)
+            .map(|idx| idx.find_children(range))
+            .unwrap_or_default()
+    }
 
-    #[test]
-    fn test_is_top_level_definition() {
-        // Python style (no package prefix)
-        assert!(is_top_level_definition(1, false));
-        assert!(!is_top_level_definition(2, false));
+    /// Find the definition containing a specific byte position in a file
+    pub fn find_containing_at_position(
+        &self,
+        file_path: &str,
+        byte_position: u64,
+    ) -> Option<&DefinitionNode> {
+        self.get_file_index(file_path)?
+            .find_containing_at_position(byte_position)
+    }
 
-        // Java/Kotlin/CSharp style (with package prefix)
-        assert!(is_top_level_definition(1, true));
-        assert!(is_top_level_definition(2, true));
-        assert!(!is_top_level_definition(3, true));
+    /// Get all file paths that have definitions
+    pub fn file_paths(&self) -> Vec<&String> {
+        self.file_indexes.keys().collect()
     }
 }

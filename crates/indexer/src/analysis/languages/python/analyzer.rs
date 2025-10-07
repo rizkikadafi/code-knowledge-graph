@@ -49,19 +49,19 @@ impl PythonAnalyzer {
         &self,
         file_result: &FileProcessingResult,
         relative_file_path: &str,
-        definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
+        definition_nodes: &mut Vec<DefinitionNode>,
         relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         if let Some(defs) = file_result.definitions.iter_python() {
             for definition in defs {
-                let fqn_string = python_fqn_to_string(&definition.fqn);
                 let definition_node = DefinitionNode::new(
-                    fqn_string.clone(),
+                    FqnType::Python(definition.fqn.clone()),
                     definition.name.clone(),
                     DefinitionType::Python(definition.definition_type),
                     definition.range,
                     relative_file_path.to_string(),
                 );
+                definition_nodes.push(definition_node);
 
                 if self.is_top_level_definition(&definition.fqn) {
                     let mut relationship = ConsolidatedRelationship::file_to_definition(
@@ -73,24 +73,6 @@ impl PythonAnalyzer {
                     relationship.relationship_type = RelationshipType::FileDefines;
                     relationships.push(relationship);
                 }
-                let key = (fqn_string.clone(), relative_file_path.to_string());
-
-                if definition_map.contains_key(&key) {
-                    log::warn!(
-                        "Duplicate definition found for Python: {} in file {}",
-                        definition.name,
-                        relative_file_path
-                    );
-                    continue;
-                }
-
-                definition_map.insert(
-                    key,
-                    (
-                        definition_node.clone(),
-                        FqnType::Python(definition.fqn.clone()),
-                    ),
-                );
             }
         }
     }
@@ -486,7 +468,7 @@ impl PythonAnalyzer {
                             }
                         }
                         ResolvedTarget::Definition(definition_node) => {
-                            let fqn = format!("{}.{}", definition_node.fqn, &identifier);
+                            let fqn = format!("{}.{}", definition_node.fqn.to_string(), &identifier);
                             if let Some(matched_target) = self
                                 .get_matching_definition_or_imported_symbol(
                                     definition_map,
@@ -666,7 +648,6 @@ impl PythonAnalyzer {
                     let possible_files = get_possible_symbol_locations(
                         imported_symbol_node,
                         file_tree,
-                        definition_map,
                     );
 
                     match import_type {
