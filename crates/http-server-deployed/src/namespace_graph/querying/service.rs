@@ -1,3 +1,4 @@
+use super::schema_introspection::{GraphSchema, SchemaIntrospector};
 use super::types::{QueryError, QueryMetadata, QueryResponse};
 use crate::namespace_graph::tools::{GraphToolCall, ToolTranslator};
 use anyhow::{Context, Result};
@@ -20,6 +21,12 @@ impl QueryingService {
             translator: ToolTranslator::new(),
             db_service,
         }
+    }
+
+    /// Get the schema of the graph database via introspection
+    pub fn get_schema(&self, db_path: PathBuf) -> Result<GraphSchema, QueryError> {
+        SchemaIntrospector::get_schema(self.db_service.as_ref(), db_path)
+            .map_err(|e| QueryError::new(format!("Schema introspection failed: {}", e)))
     }
 
     /// Execute a tool call against a namespace graph
@@ -256,7 +263,7 @@ mod tests {
             nodes: vec![NodeSelector {
                 id: "i".to_string(),
                 label: Some(NodeLabel::Issue),
-                filters: [("state".to_string(), FilterValue::String("opened".to_string()))]
+                filters: [("state".to_string(), Filter::Simple(FilterValue::String("opened".to_string())))]
                     .iter()
                     .cloned()
                     .collect(),
