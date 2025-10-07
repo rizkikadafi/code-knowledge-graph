@@ -27,7 +27,7 @@ struct Args {
     secret_path: String,
     // Data directory for persistent storage (required)
     #[arg(long)]
-    data_dir: PathBuf,
+    data_dir: Option<PathBuf>,
 }
 
 #[tokio::main]
@@ -43,7 +43,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
 
     // Initialize data directory
-    let data_directory = match DataDirectory::new(args.data_dir) {
+    let data_directory = match DataDirectory::new_as_path_or_default(args.data_dir) {
         Ok(data_dir) => data_dir,
         Err(e) => {
             error!("Failed to initialize data directory: {}", e);
