@@ -1,4 +1,4 @@
-use http_server_deployed::{authentication, endpoints, metrics};
+use http_server_deployed::{authentication, endpoints, metrics, telemetry};
 
 use axum::{middleware, Router};
 use clap::Parser;
@@ -36,6 +36,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let args = Args::parse();
 
+    // Initialize OpenTelemetry tracing
+    if let Err(e) = telemetry::init_otel(&args.mode) {
+        error!("Failed to initialize OpenTelemetry: {}", e);
+        // Continue without OTEL rather than failing the entire service
+    }
+
     // Initialize data directory
     let data_directory = match DataDirectory::new(args.data_dir) {
         Ok(data_dir) => data_dir,
@@ -61,7 +67,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     // Create routes and apply middleware layers
     let app = endpoints::get_routes(args.mode.clone())
-        // Apply metrics middleware first (before auth) to track all requests
+        // Apply tracing middleware first to create spans for all requests
+        .layer(middleware::from_fn(telemetry::tracing_middleware))
+        // Apply metrics middleware (before auth) to track all requests
         .layer(middleware::from_fn(metrics::request_metrics_middleware))
         // Then apply JWT authentication
         .layer(middleware::from_fn_with_state(
