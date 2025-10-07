@@ -29,16 +29,10 @@ impl ToolRegistry {
     fn get_graph_schema() -> ToolDefinition {
         ToolDefinition {
             name: "get_graph_schema".to_string(),
-            description: "Retrieve the complete schema of the knowledge graph including all node types (labels), their properties, and available relationship types. This is essential for understanding what data exists in the graph and how entities are connected. Use this first when exploring an unfamiliar graph to discover available node labels like Issue, MergeRequest, Project, User, Group, etc., and relationship types like BELONGS_TO, BLOCKS, RELATES_TO, etc.".to_string(),
+            description: "Retrieve the complete schema of the knowledge graph by introspecting the actual database. Returns all node types (tables) with their properties, and all relationship types connecting them. This is essential for understanding what data exists in the graph and how entities are connected. Use this first when exploring an unfamiliar graph to discover available node labels (e.g., Group, Project, User, Issue, MergeRequest) and relationship types (e.g., PROJECT_TO_GROUP, AUTHORED_ISSUE, CLOSES, etc.). The schema is dynamically retrieved from the database, ensuring accuracy.".to_string(),
             parameters: json!({
                 "type": "object",
-                "properties": {
-                    "include_counts": {
-                        "type": "boolean",
-                        "description": "Include counts of nodes for each label",
-                        "default": false
-                    }
-                }
+                "properties": {}
             })
         }
     }
@@ -47,14 +41,14 @@ impl ToolRegistry {
     fn find_nodes() -> ToolDefinition {
         ToolDefinition {
             name: "find_nodes".to_string(),
-            description: "Find nodes in the graph by label (type) and property filters. This is the most flexible way to search for entities. You can filter by any combination of node properties like id, state, name, etc. Returns all matching nodes with their full property sets. Use this to find any type of entity: Issues, MergeRequests, Projects, Users, Groups, or any other node type in the graph. Always specify the node_label to narrow your search.".to_string(),
+            description: "Find nodes in the graph by label (type) and property filters. This is the most flexible way to search for entities. You can filter by any combination of node properties like id, state, name, title, etc. Returns all matching nodes with their full property sets. Use this to find any type of entity in the graph: Groups, Projects, Users, Issues, MergeRequests, or any other node type. Always specify the node_label to narrow your search. Use get_graph_schema first to see available node types.".to_string(),
             parameters: json!({
                 "type": "object",
                 "required": ["node_label"],
                 "properties": {
                     "node_label": {
                         "type": "string",
-                        "description": "The type/label of nodes to find (e.g., 'Issue', 'MergeRequest', 'Project', 'User', 'Group'). Use get_graph_schema first to see available labels."
+                        "description": "The type/label of nodes to find (e.g., 'Group', 'Project', 'User', 'Issue', 'MergeRequest'). Use get_graph_schema first to see all available node types in the database."
                     },
                     "node_ids": {
                         "type": "array",

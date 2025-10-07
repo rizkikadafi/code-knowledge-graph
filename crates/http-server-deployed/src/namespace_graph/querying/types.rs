@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::fmt;
 
 /// Response from a graph query
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -61,3 +62,18 @@ impl QueryError {
         self
     }
 }
+
+impl fmt::Display for QueryError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.error)?;
+        if let Some(cypher) = &self.cypher {
+            write!(f, " (cypher: {})", cypher)?;
+        }
+        if let Some(details) = &self.details {
+            write!(f, " (details: {})", details)?;
+        }
+        Ok(())
+    }
+}
+
+impl std::error::Error for QueryError {}
