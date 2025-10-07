@@ -56,6 +56,19 @@ services:
       - prometheus
       - mimir
 
+  # Jaeger - Distributed tracing with OTLP support
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    container_name: gkg-jaeger
+    ports:
+      - "16686:16686"  # Jaeger UI
+      - "4317:4317"    # OTLP gRPC receiver (default)
+      - "4318:4318"    # OTLP HTTP receiver
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+    networks:
+      - gkg-observability
+
 networks:
   gkg-observability:
     driver: bridge
