@@ -5,6 +5,10 @@ mod path_builder;
 mod scheduler;
 mod transformations;
 
+// New querying modules
+pub mod querying;
+pub mod tools;
+
 pub use builder::build_namespace_graph;
 pub use data_model::{
     GroupParentRelationship, ProjectToGroupRelationship,
@@ -15,4 +19,6 @@ pub use data_model::{
     PROJECT_TO_GROUP_RELATIONSHIP_TABLE, USER_NODE_COLUMNS, USER_NODE_TABLE,
 };
 pub use indexer::{GroupIndexData, NamespaceIndexer};
+pub use querying::QueryingService;
 pub use scheduler::{spawn_namespace_indexer_scheduler, NamespaceIndexerConfig};
+pub use tools::{GraphToolCall, ToolRegistry, ToolTranslator};
