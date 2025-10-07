@@ -1,0 +1,329 @@
+//! Column transformation utilities for converting raw Delta Lake values into human-readable formats.
+//!
+//! This module provides a reusable framework for transforming columns during the indexing process:
+//! - Integer codes to human-readable strings (e.g., visibility_level: 20 -> "public")
+//! - Timestamp strings to ISO 8601 datetime strings
+//! - Building hierarchical paths from parent relationships
+
+use anyhow::{Context, Result};
+use deltalake::arrow::array::{Array, Int64Array, StringArray};
+use deltalake::arrow::datatypes::{DataType, Field, Schema};
+use deltalake::arrow::record_batch::RecordBatch;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+/// Defines a mapping from integer codes to human-readable string values
+#[derive(Debug, Clone)]
+pub struct IntToStringMapping {
+    pub column_name: &'static str,
+    pub mappings: HashMap<i64, &'static str>,
+    pub default_value: &'static str,
+}
+
+impl IntToStringMapping {
+    /// Create a new integer-to-string mapping
+    pub fn new(
+        column_name: &'static str,
+        mappings: Vec<(i64, &'static str)>,
+        default_value: &'static str,
+    ) -> Self {
+        Self {
+            column_name,
+            mappings: mappings.into_iter().collect(),
+            default_value,
+        }
+    }
+
+    /// Apply this mapping to a RecordBatch, replacing the integer column with string values
+    pub fn apply(&self, batch: RecordBatch) -> Result<RecordBatch> {
+        let schema = batch.schema();
+        let column_index = schema
+            .index_of(self.column_name)
+            .with_context(|| format!("Column '{}' not found in batch", self.column_name))?;
+
+        // Get the integer column
+        let int_column = batch
+            .column(column_index)
+            .as_any()
+            .downcast_ref::<Int64Array>()
+            .with_context(|| format!("Column '{}' is not an Int64Array", self.column_name))?;
+
+        // Transform to strings
+        let string_values: Vec<Option<String>> = int_column
+            .iter()
+            .map(|opt_val| {
+                opt_val.map(|val| {
+                    self.mappings
+                        .get(&val)
+                        .unwrap_or(&self.default_value)
+                        .to_string()
+                })
+            })
+            .collect();
+
+        let string_column = Arc::new(StringArray::from(string_values));
+
+        // Build new schema with the column as String
+        let new_fields: Vec<Field> = schema
+            .fields()
+            .iter()
+            .enumerate()
+            .map(|(i, field)| {
+                if i == column_index {
+                    Field::new(field.name(), DataType::Utf8, field.is_nullable())
+                } else {
+                    field.as_ref().clone()
+                }
+            })
+            .collect();
+
+        let new_schema = Arc::new(Schema::new(new_fields));
+
+        // Build new columns
+        let mut new_columns: Vec<Arc<dyn Array>> = Vec::new();
+        for i in 0..batch.num_columns() {
+            if i == column_index {
+                new_columns.push(string_column.clone());
+            } else {
+                new_columns.push(batch.column(i).clone());
+            }
+        }
+
+        RecordBatch::try_new(new_schema, new_columns).context("Failed to create transformed batch")
+    }
+}
+
+/// Defines a timestamp column transformation from GitLab's string format to ISO 8601
+#[derive(Debug, Clone)]
+pub struct TimestampTransformation {
+    pub column_name: &'static str,
+}
+
+impl TimestampTransformation {
+    /// Create a new timestamp transformation
+    pub fn new(column_name: &'static str) -> Self {
+        Self { column_name }
+    }
+
+    /// Parse GitLab's timestamp format: "seconds_nanoseconds" (e.g., "1758217776_178863000")
+    /// Convert to ISO 8601: "2025-10-07T12:34:56.178863Z"
+    fn parse_timestamp(value: &str) -> Option<String> {
+        let parts: Vec<&str> = value.split('_').collect();
+        if parts.len() != 2 {
+            return None;
+        }
+
+        let seconds: i64 = parts[0].parse().ok()?;
+        let nanos: u32 = parts[1].parse().ok()?;
+
+        // Use chrono to convert to ISO 8601
+        use chrono::{DateTime, Utc};
+        let dt = DateTime::<Utc>::from_timestamp(seconds, nanos)?;
+        Some(dt.to_rfc3339())
+    }
+
+    /// Apply this transformation to a RecordBatch, replacing the timestamp string column
+    pub fn apply(&self, batch: RecordBatch) -> Result<RecordBatch> {
+        let schema = batch.schema();
+        let column_index = schema
+            .index_of(self.column_name)
+            .with_context(|| format!("Column '{}' not found in batch", self.column_name))?;
+
+        // Get the string column
+        let string_column = batch
+            .column(column_index)
+            .as_any()
+            .downcast_ref::<StringArray>()
+            .with_context(|| format!("Column '{}' is not a StringArray", self.column_name))?;
+
+        // Transform timestamps
+        let transformed_values: Vec<Option<String>> = string_column
+            .iter()
+            .map(|opt_val| opt_val.and_then(|val| Self::parse_timestamp(val)))
+            .collect();
+
+        let new_column = Arc::new(StringArray::from(transformed_values));
+
+        // Build new columns (same schema, just replace values)
+        let mut new_columns: Vec<Arc<dyn Array>> = Vec::new();
+        for i in 0..batch.num_columns() {
+            if i == column_index {
+                new_columns.push(new_column.clone());
+            } else {
+                new_columns.push(batch.column(i).clone());
+            }
+        }
+
+        RecordBatch::try_new(schema.clone(), new_columns)
+            .context("Failed to create transformed batch")
+    }
+}
+
+/// A single transformation operation that can be applied to a RecordBatch
+pub enum Transformation {
+    IntToString(IntToStringMapping),
+    Timestamp(TimestampTransformation),
+    // Note: Hierarchical path building cannot be done at RecordBatch level
+    // It requires cross-batch joins and must be done at the DataFrame level
+}
+
+impl Transformation {
+    /// Apply this transformation to a RecordBatch
+    pub fn apply(&self, batch: RecordBatch) -> Result<RecordBatch> {
+        match self {
+            Transformation::IntToString(mapping) => mapping.apply(batch),
+            Transformation::Timestamp(transformation) => transformation.apply(batch),
+        }
+    }
+
+    /// Check if this transformation applies to the given batch (i.e., column exists)
+    pub fn applies_to(&self, batch: &RecordBatch) -> bool {
+        let column_name = match self {
+            Transformation::IntToString(mapping) => mapping.column_name,
+            Transformation::Timestamp(transformation) => transformation.column_name,
+        };
+        batch.schema().index_of(column_name).is_ok()
+    }
+}
+
+/// A pipeline of transformations that can be applied to record batches
+#[derive(Default)]
+pub struct TransformationPipeline {
+    transformations: Vec<Transformation>,
+}
+
+impl TransformationPipeline {
+    /// Create a new empty transformation pipeline
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Add a transformation to the pipeline
+    pub fn add(mut self, transformation: Transformation) -> Self {
+        self.transformations.push(transformation);
+        self
+    }
+
+    /// Add an int-to-string mapping transformation
+    pub fn add_int_to_string(
+        self,
+        column_name: &'static str,
+        mappings: Vec<(i64, &'static str)>,
+        default_value: &'static str,
+    ) -> Self {
+        self.add(Transformation::IntToString(IntToStringMapping::new(
+            column_name,
+            mappings,
+            default_value,
+        )))
+    }
+
+    /// Add a timestamp transformation
+    pub fn add_timestamp(self, column_name: &'static str) -> Self {
+        self.add(Transformation::Timestamp(TimestampTransformation::new(
+            column_name,
+        )))
+    }
+
+    /// Apply all transformations in the pipeline to a RecordBatch
+    pub fn apply(&self, batch: RecordBatch) -> Result<RecordBatch> {
+        let mut result = batch;
+        for transformation in &self.transformations {
+            if transformation.applies_to(&result) {
+                result = transformation.apply(result)?;
+            }
+        }
+        Ok(result)
+    }
+}
+
+/// Standard transformation pipeline for GitLab namespace/project data
+pub fn gitlab_namespace_pipeline() -> TransformationPipeline {
+    TransformationPipeline::new()
+        .add_int_to_string(
+            "visibility_level",
+            vec![(0, "private"), (10, "internal"), (20, "public")],
+            "unknown",
+        )
+        .add_timestamp("created_at")
+        .add_timestamp("updated_at")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use deltalake::arrow::array::{Int64Array, StringArray};
+    use deltalake::arrow::datatypes::{DataType, Field, Schema};
+    use deltalake::arrow::record_batch::RecordBatch;
+    use std::sync::Arc;
+
+    #[test]
+    fn transforms_visibility_level_to_strings() {
+        let schema = Arc::new(Schema::new(vec![
+            Field::new("id", DataType::Int64, false),
+            Field::new("visibility_level", DataType::Int64, true),
+        ]));
+
+        let batch = RecordBatch::try_new(
+            schema,
+            vec![
+                Arc::new(Int64Array::from(vec![1, 2, 3, 4])),
+                Arc::new(Int64Array::from(vec![Some(0), Some(10), Some(20), None])),
+            ],
+        )
+        .unwrap();
+
+        let mapping = IntToStringMapping::new(
+            "visibility_level",
+            vec![(0, "private"), (10, "internal"), (20, "public")],
+            "unknown",
+        );
+        let transformed = mapping.apply(batch).unwrap();
+
+        let visibility_col = transformed
+            .column(1)
+            .as_any()
+            .downcast_ref::<StringArray>()
+            .unwrap();
+
+        assert_eq!(visibility_col.value(0), "private");
+        assert_eq!(visibility_col.value(1), "internal");
+        assert_eq!(visibility_col.value(2), "public");
+        assert!(visibility_col.is_null(3));
+    }
+
+    #[test]
+    fn transforms_timestamps_to_iso8601() {
+        let schema = Arc::new(Schema::new(vec![
+            Field::new("id", DataType::Int64, false),
+            Field::new("created_at", DataType::Utf8, true),
+        ]));
+
+        let batch = RecordBatch::try_new(
+            schema,
+            vec![
+                Arc::new(Int64Array::from(vec![1, 2])),
+                Arc::new(StringArray::from(vec![
+                    Some("1758217776_178863000"),
+                    None,
+                ])),
+            ],
+        )
+        .unwrap();
+
+        let transformation = TimestampTransformation::new("created_at");
+        let transformed = transformation.apply(batch).unwrap();
+
+        let created_col = transformed
+            .column(1)
+            .as_any()
+            .downcast_ref::<StringArray>()
+            .unwrap();
+
+        // Should be an ISO 8601 string
+        let result = created_col.value(0);
+        assert!(result.contains("T"));
+        assert!(result.ends_with("Z") || result.contains("+00:00"));
+        assert!(created_col.is_null(1));
+    }
+}

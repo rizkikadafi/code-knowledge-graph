@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use anyhow::{Context, Result};
 use arrow::compute::{filter_record_batch, is_not_null};
 use arrow::datatypes::Schema;
-use deltalake::datafusion::prelude::{col, lit, SessionContext};
+use deltalake::datafusion::prelude::SessionContext;
 use deltalake::delta_datafusion::{DeltaScanConfigBuilder, DeltaTableProvider};
 use deltalake::DeltaTableBuilder;
 use futures::TryStreamExt;
@@ -18,6 +18,10 @@ use crate::namespace_graph::data_model::{
     GROUP_NODE_TABLE, PARENT_GROUP_RELATIONSHIP_TABLE, PROJECT_NODE_TABLE,
     PROJECT_TO_GROUP_RELATIONSHIP_TABLE,
 };
+use crate::namespace_graph::path_builder::{
+    build_namespace_hierarchical_paths, build_project_hierarchical_paths,
+};
+use crate::namespace_graph::transformations::gitlab_namespace_pipeline;
 
 pub struct NamespaceIndexer {
     delta_root: PathBuf,
@@ -83,28 +87,21 @@ impl NamespaceIndexer {
             create_parquet_writer(&projects_path, Arc::clone(&project_schema))?;
         let mut project_relationship_writer =
             create_parquet_writer(&project_relationships_path, Arc::clone(&project_rel_schema))?;
-        // Export Group and User namespaces (but not Project namespaces which are auto-created)
-        let groups_df = ctx
-            .table("namespaces")
-            .await?
-            .filter(col("type").not_eq(lit("Project")))?
-            .select(vec![
-                col("id").alias("group_id"),
-                col("path").alias("full_path"),
-                col("parent_id"),
-                col("id").alias("root_namespace_id"),
-                col("name"),
-                col("visibility_level"),
-                col("description"),
-                col("created_at"),
-                col("updated_at"),
-            ])?;
+
+        // Build hierarchical paths for namespaces (e.g., "gitlab-org/my-subgroup")
+        let groups_df = build_namespace_hierarchical_paths(Arc::clone(&ctx))
+            .await
+            .context("Failed to build namespace hierarchical paths")?;
 
         let mut group_stream = groups_df.execute_stream().await?;
         while let Some(batch) = group_stream.try_next().await? {
             if batch.num_rows() == 0 {
                 continue;
             }
+
+            // Apply transformations
+            let batch = apply_transformations(batch)?;
+
             group_writer
                 .write(&batch)
                 .context("Failed to write groups batch")?;
@@ -129,24 +126,20 @@ impl NamespaceIndexer {
             .close()
             .context("Failed to finalise group relationships Parquet file")?;
 
-        // Export all projects (they can belong to both groups and user namespaces)
-        let projects_df = ctx.table("projects").await?.select(vec![
-            col("id"),
-            col("name"),
-            col("path"),
-            col("path").alias("full_path"),
-            col("description"),
-            col("namespace_id"),
-            col("visibility_level"),
-            col("created_at"),
-            col("updated_at"),
-        ])?;
+        // Build hierarchical paths for projects (e.g., "gitlab-org/my-subgroup/my-project")
+        let projects_df = build_project_hierarchical_paths(Arc::clone(&ctx))
+            .await
+            .context("Failed to build project hierarchical paths")?;
 
         let mut project_stream = projects_df.execute_stream().await?;
         while let Some(batch) = project_stream.try_next().await? {
             if batch.num_rows() == 0 {
                 continue;
             }
+
+            // Apply transformations
+            let batch = apply_transformations(batch)?;
+
             project_writer
                 .write(&batch)
                 .context("Failed to write projects batch")?;
@@ -276,8 +269,17 @@ fn build_relationship_batch(
     Ok(Some(rel_batch))
 }
 
-/// Reorders/casts the DataFusion batch so it exactly matches the node/relationship
-/// schema required by our Parquet writers (e.g. namespaces `INT64` -> model `INT32`).
+/// Apply GitLab namespace transformations to a record batch using the configured pipeline:
+/// - Transform visibility_level from int to human-readable string (0->private, 10->internal, 20->public)
+/// - Transform timestamp columns (created_at, updated_at) to ISO 8601 format
+fn apply_transformations(
+    batch: arrow::record_batch::RecordBatch,
+) -> Result<arrow::record_batch::RecordBatch> {
+    gitlab_namespace_pipeline()
+        .apply(batch)
+        .context("Failed to apply transformation pipeline")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -410,8 +412,9 @@ mod tests {
         let root_namespace_ids = collect_i64_column(&batches, "root_namespace_id");
         assert_eq!(root_namespace_ids, vec![Some(1), Some(2), Some(99)]);
 
-        let visibilities = collect_i64_column(&batches, "visibility_level");
-        assert_eq!(visibilities, vec![Some(20), Some(10), Some(30)]);
+        // Check that visibility_level has been transformed to human-readable strings
+        let visibilities = collect_string_column(&batches, "visibility_level");
+        assert_eq!(visibilities, vec![Some("public".to_string()), Some("internal".to_string()), Some("unknown".to_string())]);
 
         Ok(())
     }
@@ -434,6 +437,13 @@ mod tests {
 
         let namespaces = collect_i64_column(&batches, "namespace_id");
         assert_eq!(namespaces, vec![Some(1), Some(2)]);
+
+        // Check that full_path column exists and contains hierarchical paths
+        let full_paths = collect_string_column(&batches, "full_path");
+        assert_eq!(full_paths.len(), 2);
+        // Projects should have full hierarchical paths (namespace + project path)
+        assert!(full_paths[0].as_ref().unwrap().contains("/"));
+        assert!(full_paths[1].as_ref().unwrap().contains("/"));
 
         Ok(())
     }
@@ -476,6 +486,29 @@ mod tests {
                     None
                 } else {
                     Some(array.value(row))
+                }
+            }));
+        }
+        result
+    }
+
+    fn collect_string_column(batches: &[RecordBatch], column: &str) -> Vec<Option<String>> {
+        let mut result = Vec::new();
+        for batch in batches {
+            let index = batch
+                .schema()
+                .index_of(column)
+                .expect("column should exist in batch");
+            let array = batch.column(index);
+            let array = array
+                .as_any()
+                .downcast_ref::<arrow::array::StringArray>()
+                .expect("column should be String");
+            result.extend((0..array.len()).map(|row| {
+                if array.is_null(row) {
+                    None
+                } else {
+                    Some(array.value(row).to_string())
                 }
             }));
         }
