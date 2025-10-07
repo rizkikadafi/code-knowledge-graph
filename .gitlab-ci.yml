@@ -364,11 +364,13 @@ cargo-update:
     - apt-get update && apt-get install -y build-essential cmake gcc g++ python3 libclang-dev
     - rustup target add ${ARCH}-unknown-linux-gnu
     - ./scripts/build.sh
+    - BIN_NAME=http-server-deployed ./scripts/build.sh
   variables:
     PLATFORM: Linux
   artifacts:
     paths:
       - ./gkg-linux-${ARCH}.tar.gz
+      - ./gkg-server-${ARCH}.tar.gz
     expire_in: 7 days
 
 .darwin-build-template:
