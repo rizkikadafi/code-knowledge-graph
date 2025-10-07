@@ -1,6 +1,5 @@
-use crate::gitlab_lake::delta_writer::{ColumnSpec, ColumnType};
 use crate::gitlab_lake::delta_writer::TableSpec;
-
+use crate::gitlab_lake::delta_writer::{ColumnSpec, ColumnType};
 
 pub static USERS_COLUMNS: &[ColumnSpec] = &[
     ColumnSpec::new("username", ColumnType::String, true),

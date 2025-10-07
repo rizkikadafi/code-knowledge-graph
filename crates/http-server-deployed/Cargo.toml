@@ -37,6 +37,7 @@ async-nats = { workspace = true }
 reqwest = { workspace = true, features = ["json"] }
 zstd = { workspace = true }
 parquet = { workspace = true }
+arrow = { workspace = true }
 
 
 [dev-dependencies]

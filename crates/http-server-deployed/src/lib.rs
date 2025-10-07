@@ -1,4 +1,3 @@
-
 pub mod authentication;
 pub mod endpoints;
 pub mod gitlab_client;

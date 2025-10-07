@@ -1,15 +1,10 @@
 use std::{net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
 
-use axum::{middleware, Router};
-use clap::Parser;
-use logging::{init, LogMode};
-use std::error::Error;
-use std::path::PathBuf;
-use tokio::net::{TcpListener, UnixListener};
-use tokio::signal;
 use anyhow::Result;
 use axum::{extract::State, http::StatusCode, response::IntoResponse, routing::post, Json, Router};
+use logging::{init, LogMode};
 use serde::Deserialize;
+use std::error::Error;
 use tracing::{error, info};
 
 use gitaly::GitalyConfig;

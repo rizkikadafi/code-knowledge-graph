@@ -285,11 +285,15 @@ fn presence_field_name(column: &str) -> String {
 
 pub struct DeltaLakeWriter {
     delta_root: PathBuf,
+    session: Arc<SessionContext>,
 }
 
 impl DeltaLakeWriter {
     pub fn new(delta_root: PathBuf) -> Self {
-        Self { delta_root }
+        Self {
+            delta_root,
+            session: Arc::new(SessionContext::new()),
+        }
     }
 
     fn table_path(&self, table: TableKind) -> PathBuf {
@@ -311,8 +315,7 @@ impl DeltaLakeWriter {
             Err(_) => self.create_table(&uri, spec).await?,
         };
 
-        let ctx = SessionContext::new();
-        let source_df = ctx.read_batch(batch.clone())?;
+        let source_df = self.session.read_batch(batch.clone())?;
 
         let predicate = build_merge_predicate(spec);
 

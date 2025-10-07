@@ -80,7 +80,10 @@ pub async fn get_symbols(
 
     match querying.execute_query(db_path_buf.clone(), top_level_query.to_string(), top_params) {
         Ok(mut result) => {
-            println!("[get_symbols] loading top-level definitions via FILE_RELATIONSHIPS for file_path={}", req.file_path);
+            println!(
+                "[get_symbols] loading top-level definitions via FILE_RELATIONSHIPS for file_path={}",
+                req.file_path
+            );
             let mut row_count: usize = 0;
             while let Some(row) = result.next() {
                 // indices per query return order

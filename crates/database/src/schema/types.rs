@@ -139,17 +139,31 @@ where
         let mut arrays: Vec<Arc<dyn Array>> = Vec::new();
 
         // First, add source_id and target_id arrays
-        let source_id_values: Vec<u32> = relationships
-            .iter()
-            .map(|rel| rel.get_u32_field("source_id").unwrap_or(0))
-            .collect();
-        arrays.push(Arc::new(UInt32Array::from(source_id_values)));
+        if table.use_int64_ids {
+            let source_id_values: Vec<Option<i64>> = relationships
+                .iter()
+                .map(|rel| rel.get_i64_field("source_id"))
+                .collect();
+            arrays.push(Arc::new(Int64Array::from(source_id_values)));
 
-        let target_id_values: Vec<u32> = relationships
-            .iter()
-            .map(|rel| rel.get_u32_field("target_id").unwrap_or(0))
-            .collect();
-        arrays.push(Arc::new(UInt32Array::from(target_id_values)));
+            let target_id_values: Vec<Option<i64>> = relationships
+                .iter()
+                .map(|rel| rel.get_i64_field("target_id"))
+                .collect();
+            arrays.push(Arc::new(Int64Array::from(target_id_values)));
+        } else {
+            let source_id_values: Vec<u32> = relationships
+                .iter()
+                .map(|rel| rel.get_u32_field("source_id").unwrap_or(0))
+                .collect();
+            arrays.push(Arc::new(UInt32Array::from(source_id_values)));
+
+            let target_id_values: Vec<u32> = relationships
+                .iter()
+                .map(|rel| rel.get_u32_field("target_id").unwrap_or(0))
+                .collect();
+            arrays.push(Arc::new(UInt32Array::from(target_id_values)));
+        }
 
         // Then add the custom relationship columns
         for column in table.columns {
@@ -266,6 +280,7 @@ pub struct RelationshipTable {
     pub name: &'static str,
     pub columns: &'static [ColumnDefinition],
     pub from_to_pairs: &'static [(&'static NodeTable, &'static NodeTable)],
+    pub use_int64_ids: bool,
 }
 
 impl RelationshipTable {
@@ -273,8 +288,13 @@ impl RelationshipTable {
         let mut fields: Vec<Field> = Vec::new();
 
         // Add source_id and target_id fields (these are implicit in Kuzu relationships)
-        fields.push(Field::new("source_id", DataType::UInt32, false));
-        fields.push(Field::new("target_id", DataType::UInt32, false));
+        let id_data_type = if self.use_int64_ids {
+            DataType::Int64
+        } else {
+            DataType::UInt32
+        };
+        fields.push(Field::new("source_id", id_data_type.clone(), false));
+        fields.push(Field::new("target_id", id_data_type, false));
 
         // Add the custom relationship columns
         for col in self.columns {

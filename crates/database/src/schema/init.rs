@@ -100,6 +100,7 @@ pub static DIRECTORY_RELATIONSHIPS: RelationshipTable = RelationshipTable {
         (&DIRECTORY_TABLE, &DIRECTORY_TABLE),
         (&DIRECTORY_TABLE, &FILE_TABLE),
     ],
+    use_int64_ids: false,
 };
 
 // File relationships (FILE_DEFINES + FILE_IMPORTS)
@@ -111,6 +112,7 @@ pub static FILE_RELATIONSHIPS: RelationshipTable = RelationshipTable {
         (&FILE_TABLE, &DEFINITION_TABLE),
         (&FILE_TABLE, &IMPORTED_SYMBOL_TABLE),
     ],
+    use_int64_ids: false,
 };
 
 // Definition relationships (DEFINES_IMPORTED_SYMBOL, all MODULE_TO_*, CLASS_TO_*, METHOD_*)
@@ -122,6 +124,7 @@ pub static DEFINITION_RELATIONSHIPS: RelationshipTable = RelationshipTable {
         (&DEFINITION_TABLE, &DEFINITION_TABLE),
         (&DEFINITION_TABLE, &IMPORTED_SYMBOL_TABLE),
     ],
+    use_int64_ids: false,
 };
 
 // Imported symbol relationships (IMPORTED_SYMBOL_TO_IMPORTED_SYMBOL, IMPORTED_SYMBOL_TO_DEFINITION, IMPORTED_SYMBOL_TO_FILE)
@@ -134,6 +137,7 @@ pub static IMPORTED_SYMBOL_RELATIONSHIPS: RelationshipTable = RelationshipTable 
         (&IMPORTED_SYMBOL_TABLE, &DEFINITION_TABLE),
         (&IMPORTED_SYMBOL_TABLE, &FILE_TABLE),
     ],
+    use_int64_ids: false,
 };
 
 pub static RELATIONSHIP_TABLES: &[RelationshipTable] = &[
