@@ -11,6 +11,7 @@ members = [
   "crates/database",
   "crates/event-bus",
   "crates/testing",
+  "crates/gitaly",
 ]
 resolver = "2"
 
@@ -39,7 +40,7 @@ tracing = "0.1.41"
 tracing-subscriber = { version = "0.3.19", features = ["env-filter"] }
 tempfile = "3.20.0"
 parquet = "56.0.0"
-arrow = "56.0.0"
+arrow = "56.2.0"
 kuzu = "=0.11.2"
 thiserror = "2.0.14"
 dirs = "6.0.0"
@@ -94,13 +95,32 @@ lazy_static = "1.5.0"
 internment = "0.8.6"
 
 
+# gRPC / Protobuf for Gitaly client
+tonic = { version = "0.14.2" }
+tonic-prost = { version = "0.14.2" }
+prost = "0.14.1"
+prost-types = "0.14.1"
+tonic-build = "0.14.2"
+bytes = "1.7.2"
+tar = "0.4.43"
+protoc-bin-vendored = "3.0.0"
+prost-build = "0.14.1"
+flate2 = { version = "1.0.35", default-features = false, features = ["zlib"] }
+hyper-util = { version = "0.1.16", features = ["client", "tokio"] }
+
+# data lake stuff
+deltalake = { version = "0.28.1", features = ["datafusion"] }
+datafusion = "50.1.0"
+async-nats = "0.44.1"
+reqwest = "0.12.23"
+zstd = "0.13.3"
+
 # Test dependencies
 axum-test = "17.3.0"
 tokio-test = "0.4.4"
-reqwest = "0.12.23"
 urlencoding = "2.1.3"
 test-log = "0.2.18"
-zip = "4.3.0"
+zip = { version = "5.1.1", default-features = false, features = ["deflate"] }
 tracing-test = "0.2.5"
 
 [profile.release]
