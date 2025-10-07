@@ -1,3 +1,11 @@
+## [0.20.0](https://gitlab.com/gitlab-org/rust/knowledge-graph/compare/v0.19.0...v0.20.0) (2025-10-07)
+
+### :sparkles: Features
+
+* **deployed:** add binary builds to the CI ([b5bda0d](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/b5bda0de6e9132b53d69db31f394500c8552daa8)) by Bohdan Parkhomchuk
+* **deployed:** initial otel setup ([8474a09](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/8474a09195b0314a9bb244d7099a92d34bdc2f09)) by Bohdan Parkhomchuk
+* **observability:** add http-server metrics and create example dashboards ([f4e1880](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/f4e1880ab13b82755ae0d5bc288109d8fa552594)) by Jean-Gabriel Doyon
+
 ## [0.19.0](https://gitlab.com/gitlab-org/rust/knowledge-graph/compare/v0.18.1...v0.19.0) (2025-10-07)
 
 ### :sparkles: Features
