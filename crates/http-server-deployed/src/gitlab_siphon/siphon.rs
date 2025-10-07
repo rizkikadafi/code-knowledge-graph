@@ -209,29 +209,29 @@ async fn handle_message(
 
     log_event(subject, &events);
 
+    // Process events based on table type
+    // Events and push_event_payloads are reserved for future branch push processing
+    // All other tables go to Delta Lake via namespace processor
     match events.table.as_str() {
         "events" | "push_event_payloads" => {
+            // Reserved for branch push processing (currently disabled)
             // let mut proc = branch_processor.lock().await;
             // proc.process_events(&events);
         }
-        "users"
-        | "namespaces"
-        | "projects"
-        | "issues"
-        | "merge_requests"
-        | "merge_requests_closing_issues"
-        | "issue_links"
-        | "notes" => {
+        "" => {
+            // Skip empty table names
+        }
+        _ => {
+            // Process all other tables through Delta Lake processor
             let proc = namespace_processor.lock().await;
             if let Err(e) = proc.process_events(&events).await {
                 warn!(
                     ?e,
                     table = %events.table,
-                    "Failed to process namespace graph events"
+                    "Failed to process events to Delta Lake"
                 );
             }
         }
-        _ => {}
     }
 
     Ok(())

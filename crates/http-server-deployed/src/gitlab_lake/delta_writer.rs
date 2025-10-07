@@ -125,6 +125,7 @@ pub enum TableKind {
     MergeRequestsClosingIssues,
     IssueLinks,
     Notes,
+    Members,
 }
 
 impl TableKind {
@@ -138,6 +139,7 @@ impl TableKind {
             TableKind::MergeRequestsClosingIssues,
             TableKind::IssueLinks,
             TableKind::Notes,
+            TableKind::Members,
         ]
     }
 
@@ -155,6 +157,7 @@ impl TableKind {
             TableKind::MergeRequestsClosingIssues => &MR_CLOSES_ISSUES_TABLE,
             TableKind::IssueLinks => &ISSUE_LINKS_TABLE,
             TableKind::Notes => &NOTES_TABLE,
+            TableKind::Members => &MEMBERS_TABLE,
         }
     }
 }

@@ -121,7 +121,7 @@ fn start_siphon_listener(app_config: &AppConfig) {
     let stream_name =
         std::env::var("SIPHON_STREAM_NAME").unwrap_or_else(|_| "gkg_siphon_stream".to_string());
     let subjects_env = std::env::var("SIPHON_SUBJECTS")
-        .unwrap_or_else(|_| "projects,namespaces,project_repositories,routes,shards,events,push_event_payloads,users,issues,merge_requests,merge_requests_closing_issues,issue_links,notes".to_string());
+        .unwrap_or_else(|_| "projects,namespaces,project_repositories,routes,shards,events,push_event_payloads,users,issues,merge_requests,merge_requests_closing_issues,issue_links,notes,members".to_string());
     let subjects = subjects_env
         .split(',')
         .map(|s| s.trim())

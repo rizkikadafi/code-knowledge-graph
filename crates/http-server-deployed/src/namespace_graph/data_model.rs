@@ -49,11 +49,13 @@ pub static PROJECT_TO_GROUP_RELATIONSHIP_TABLE: RelationshipTable = Relationship
     use_int64_ids: true,
 };
 
-pub static NAMESPACE_NODE_TABLES: &[NodeTable] = &[GROUP_NODE_TABLE, PROJECT_NODE_TABLE];
+pub static NAMESPACE_NODE_TABLES: &[NodeTable] = &[GROUP_NODE_TABLE, PROJECT_NODE_TABLE, USER_NODE_TABLE];
 
 pub static NAMESPACE_RELATIONSHIP_TABLES: &[RelationshipTable] = &[
     PARENT_GROUP_RELATIONSHIP_TABLE,
     PROJECT_TO_GROUP_RELATIONSHIP_TABLE,
+    PROJECT_MEMBER_RELATIONSHIP_TABLE,
+    GROUP_MEMBER_RELATIONSHIP_TABLE,
 ];
 
 pub static USER_NODE_COLUMNS: &[ColumnDefinition] = &[
@@ -70,6 +72,34 @@ pub static USER_NODE_TABLE: NodeTable = NodeTable {
     name: "User",
     parquet_filename: "users.parquet",
     columns: USER_NODE_COLUMNS,
+};
+
+// Relationship: User -> Project (PROJECT_MEMBER)
+pub static PROJECT_MEMBER_RELATIONSHIP_COLUMNS: &[ColumnDefinition] = &[
+    ColumnDefinition::new("access_level").int64(),
+    ColumnDefinition::new("created_at").string().nullable(),
+    ColumnDefinition::new("expires_at").string().nullable(),
+];
+
+pub static PROJECT_MEMBER_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {
+    name: "PROJECT_MEMBER",
+    columns: PROJECT_MEMBER_RELATIONSHIP_COLUMNS,
+    from_to_pairs: &[(&USER_NODE_TABLE, &PROJECT_NODE_TABLE)],
+    use_int64_ids: true,
+};
+
+// Relationship: User -> Group (GROUP_MEMBER)
+pub static GROUP_MEMBER_RELATIONSHIP_COLUMNS: &[ColumnDefinition] = &[
+    ColumnDefinition::new("access_level").int64(),
+    ColumnDefinition::new("created_at").string().nullable(),
+    ColumnDefinition::new("expires_at").string().nullable(),
+];
+
+pub static GROUP_MEMBER_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {
+    name: "GROUP_MEMBER",
+    columns: GROUP_MEMBER_RELATIONSHIP_COLUMNS,
+    from_to_pairs: &[(&USER_NODE_TABLE, &GROUP_NODE_TABLE)],
+    use_int64_ids: true,
 };
 
 #[allow(dead_code)]

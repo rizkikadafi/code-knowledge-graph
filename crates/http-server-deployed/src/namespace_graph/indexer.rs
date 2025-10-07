@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use anyhow::{Context, Result};
 use arrow::compute::{filter_record_batch, is_not_null};
 use arrow::datatypes::Schema;
-use deltalake::datafusion::prelude::SessionContext;
+use deltalake::datafusion::prelude::{col, lit, JoinType, SessionContext};
 use deltalake::delta_datafusion::{DeltaScanConfigBuilder, DeltaTableProvider};
 use deltalake::DeltaTableBuilder;
 use futures::TryStreamExt;
@@ -15,8 +15,9 @@ use parquet::basic::Compression;
 use parquet::file::properties::WriterProperties;
 
 use crate::namespace_graph::data_model::{
-    GROUP_NODE_TABLE, PARENT_GROUP_RELATIONSHIP_TABLE, PROJECT_NODE_TABLE,
-    PROJECT_TO_GROUP_RELATIONSHIP_TABLE,
+    GROUP_MEMBER_RELATIONSHIP_TABLE, GROUP_NODE_TABLE, PARENT_GROUP_RELATIONSHIP_TABLE,
+    PROJECT_MEMBER_RELATIONSHIP_TABLE, PROJECT_NODE_TABLE, PROJECT_TO_GROUP_RELATIONSHIP_TABLE,
+    USER_NODE_TABLE,
 };
 use crate::namespace_graph::path_builder::{
     build_namespace_hierarchical_paths, build_project_hierarchical_paths,
@@ -34,6 +35,9 @@ pub struct GroupIndexData {
     pub group_relationships_path: PathBuf,
     pub projects_path: PathBuf,
     pub project_relationships_path: PathBuf,
+    pub users_path: PathBuf,
+    pub project_member_relationships_path: PathBuf,
+    pub group_member_relationships_path: PathBuf,
 }
 
 impl NamespaceIndexer {
@@ -67,6 +71,12 @@ impl NamespaceIndexer {
         self.register_delta_table("projects", self.delta_root.join("projects"))
             .await
             .context("Failed to register projects table")?;
+        self.register_delta_table("users", self.delta_root.join("users"))
+            .await
+            .context("Failed to register users table")?;
+        self.register_delta_table("members", self.delta_root.join("members"))
+            .await
+            .context("Failed to register members table")?;
 
         let groups_path = output_dir.join(GROUP_NODE_TABLE.parquet_filename);
         let group_relationships_path =
@@ -74,11 +84,19 @@ impl NamespaceIndexer {
         let projects_path = output_dir.join(PROJECT_NODE_TABLE.parquet_filename);
         let project_relationships_path =
             output_dir.join(PROJECT_NODE_TABLE.relationship_filename(&GROUP_NODE_TABLE));
+        let users_path = output_dir.join(USER_NODE_TABLE.parquet_filename);
+        let project_member_relationships_path =
+            output_dir.join(USER_NODE_TABLE.relationship_filename(&PROJECT_NODE_TABLE));
+        let group_member_relationships_path =
+            output_dir.join(USER_NODE_TABLE.relationship_filename(&GROUP_NODE_TABLE));
 
         let group_schema = GROUP_NODE_TABLE.to_arrow_schema();
         let group_rel_schema = PARENT_GROUP_RELATIONSHIP_TABLE.to_arrow_schema();
         let project_schema = PROJECT_NODE_TABLE.to_arrow_schema();
         let project_rel_schema = PROJECT_TO_GROUP_RELATIONSHIP_TABLE.to_arrow_schema();
+        let user_schema = USER_NODE_TABLE.to_arrow_schema();
+        let project_member_rel_schema = PROJECT_MEMBER_RELATIONSHIP_TABLE.to_arrow_schema();
+        let group_member_rel_schema = GROUP_MEMBER_RELATIONSHIP_TABLE.to_arrow_schema();
 
         let mut group_writer = create_parquet_writer(&groups_path, Arc::clone(&group_schema))?;
         let mut group_relationship_writer =
@@ -87,6 +105,11 @@ impl NamespaceIndexer {
             create_parquet_writer(&projects_path, Arc::clone(&project_schema))?;
         let mut project_relationship_writer =
             create_parquet_writer(&project_relationships_path, Arc::clone(&project_rel_schema))?;
+        let mut user_writer = create_parquet_writer(&users_path, Arc::clone(&user_schema))?;
+        let mut project_member_relationship_writer =
+            create_parquet_writer(&project_member_relationships_path, Arc::clone(&project_member_rel_schema))?;
+        let mut group_member_relationship_writer =
+            create_parquet_writer(&group_member_relationships_path, Arc::clone(&group_member_rel_schema))?;
 
         // Build hierarchical paths for namespaces (e.g., "gitlab-org/my-subgroup")
         let groups_df = build_namespace_hierarchical_paths(Arc::clone(&ctx))
@@ -164,11 +187,127 @@ impl NamespaceIndexer {
             .close()
             .context("Failed to finalise project relationships Parquet file")?;
 
+        // Extract users (all unique users from members table)
+        let users_df = ctx
+            .table("users")
+            .await?
+            .join(
+                ctx.table("members").await?,
+                JoinType::Inner,
+                &["id"],
+                &["user_id"],
+                None,
+            )?
+            .select(vec![
+                col("users.id"),
+                col("users.username"),
+                col("users.name"),
+                col("users.state"),
+                col("users.email"),
+                col("users.created_at"),
+                col("users.updated_at"),
+            ])?
+            .distinct()
+            .context("Failed to query users")?;
+
+        let mut user_stream = users_df.execute_stream().await?;
+        while let Some(batch) = user_stream.try_next().await? {
+            if batch.num_rows() == 0 {
+                continue;
+            }
+
+            // Apply transformations
+            let batch = apply_transformations(batch)?;
+
+            user_writer
+                .write(&batch)
+                .context("Failed to write users batch")?;
+        }
+
+        let _ = user_writer
+            .close()
+            .context("Failed to finalise users Parquet file")?;
+
+        // Extract project memberships (members where source_type = 'Project')
+        let project_members_df = ctx
+            .table("members")
+            .await?
+            .filter(
+                col("source_type")
+                    .eq(lit("Project"))
+                    .and(col("user_id").is_not_null()),
+            )?
+            .select(vec![
+                col("user_id").alias("source_id"),
+                col("source_id").alias("target_id"),
+                col("access_level"),
+                col("created_at"),
+                col("expires_at"),
+            ])
+            .context("Failed to query project memberships")?;
+
+        let mut project_member_stream = project_members_df.execute_stream().await?;
+        while let Some(batch) = project_member_stream.try_next().await? {
+            if batch.num_rows() == 0 {
+                continue;
+            }
+
+            // Apply transformations
+            let batch = apply_transformations(batch)?;
+
+            project_member_relationship_writer
+                .write(&batch)
+                .context("Failed to write project membership batch")?;
+        }
+
+        let _ = project_member_relationship_writer
+            .close()
+            .context("Failed to finalise project membership relationships Parquet file")?;
+
+        // Extract group memberships (members where source_type = 'Group')
+        let group_members_df = ctx
+            .table("members")
+            .await?
+            .filter(
+                col("source_type")
+                    .eq(lit("Group"))
+                    .and(col("user_id").is_not_null()),
+            )?
+            .select(vec![
+                col("user_id").alias("source_id"),
+                col("source_id").alias("target_id"),
+                col("access_level"),
+                col("created_at"),
+                col("expires_at"),
+            ])
+            .context("Failed to query group memberships")?;
+
+        let mut group_member_stream = group_members_df.execute_stream().await?;
+        while let Some(batch) = group_member_stream.try_next().await? {
+            if batch.num_rows() == 0 {
+                continue;
+            }
+
+            // Apply transformations
+            let batch = apply_transformations(batch)?;
+
+            group_member_relationship_writer
+                .write(&batch)
+                .context("Failed to write group membership batch")?;
+        }
+
+        let _ = group_member_relationship_writer
+            .close()
+            .context("Failed to finalise group membership relationships Parquet file")?;
+
         Ok(GroupIndexData {
             groups_path,
             group_relationships_path,
             projects_path,
             project_relationships_path,
+            users_path,
+            project_member_relationships_path,
+            group_member_relationships_path,
         })
     }
 
@@ -308,6 +447,9 @@ mod tests {
         assert_group_relationships(&export)?;
         assert_projects(&export)?;
         assert_project_relationships(&export)?;
+        assert_users(&export)?;
+        assert_project_memberships(&export)?;
+        assert_group_memberships(&export)?;
 
         Ok(())
     }
@@ -399,6 +541,62 @@ mod tests {
                 ),
         ];
         writer.apply_changes(TableKind::Projects, projects).await?;
+
+        // Seed users
+        let users = vec![
+            RawChange::upsert(100)
+                .set("username", Some(ColumnValue::String("alice".into())))
+                .set("name", Some(ColumnValue::String("Alice Smith".into())))
+                .set("state", Some(ColumnValue::String("active".into())))
+                .set("email", Some(ColumnValue::String("alice@example.com".into())))
+                .set("created_at", Some(ColumnValue::String("2024-01-01".into())))
+                .set("updated_at", Some(ColumnValue::String("2024-01-02".into()))),
+            RawChange::upsert(101)
+                .set("username", Some(ColumnValue::String("bob".into())))
+                .set("name", Some(ColumnValue::String("Bob Jones".into())))
+                .set("state", Some(ColumnValue::String("active".into())))
+                .set("email", Some(ColumnValue::String("bob@example.com".into())))
+                .set("created_at", Some(ColumnValue::String("2024-01-03".into())))
+                .set("updated_at", Some(ColumnValue::String("2024-01-04".into()))),
+        ];
+        writer.apply_changes(TableKind::Users, users).await?;
+
+        // Seed members (project and group memberships)
+        let members = vec![
+            // Alice is a maintainer of project 10
+            RawChange::upsert(1)
+                .set("user_id", Some(ColumnValue::Int64(100)))
+                .set("source_id", Some(ColumnValue::Int64(10)))
+                .set("source_type", Some(ColumnValue::String("Project".into())))
+                .set("access_level", Some(ColumnValue::Int64(40))) // Maintainer
+                .set("notification_level", Some(ColumnValue::Int64(3)))
+                .set("created_at", Some(ColumnValue::String("2024-03-01".into()))),
+            // Bob is a developer of project 11
+            RawChange::upsert(2)
+                .set("user_id", Some(ColumnValue::Int64(101)))
+                .set("source_id", Some(ColumnValue::Int64(11)))
+                .set("source_type", Some(ColumnValue::String("Project".into())))
+                .set("access_level", Some(ColumnValue::Int64(30))) // Developer
+                .set("notification_level", Some(ColumnValue::Int64(3)))
+                .set("created_at", Some(ColumnValue::String("2024-03-02".into()))),
+            // Alice is an owner of group 1
+            RawChange::upsert(3)
+                .set("user_id", Some(ColumnValue::Int64(100)))
+                .set("source_id", Some(ColumnValue::Int64(1)))
+                .set("source_type", Some(ColumnValue::String("Group".into())))
+                .set("access_level", Some(ColumnValue::Int64(50))) // Owner
+                .set("notification_level", Some(ColumnValue::Int64(3)))
+                .set("created_at", Some(ColumnValue::String("2024-03-03".into()))),
+            // Bob is a maintainer of group 2
+            RawChange::upsert(4)
+                .set("user_id", Some(ColumnValue::Int64(101)))
+                .set("source_id", Some(ColumnValue::Int64(2)))
+                .set("source_type", Some(ColumnValue::String("Group".into())))
+                .set("access_level", Some(ColumnValue::Int64(40))) // Maintainer
+                .set("notification_level", Some(ColumnValue::Int64(3)))
+                .set("created_at", Some(ColumnValue::String("2024-03-04".into()))),
+        ];
+        writer.apply_changes(TableKind::Members, members).await?;
 
         Ok(())
     }
@@ -513,5 +711,69 @@ mod tests {
             }));
         }
         result
+    }
+
+    fn assert_users(export: &GroupIndexData) -> Result<()> {
+        let batches = read_parquet(&export.users_path)?;
+        let ids = collect_i64_column(&batches, "id");
+        // Should have 2 users: Alice (100) and Bob (101) - order may vary
+        assert_eq!(ids.len(), 2);
+        assert!(ids.contains(&Some(100)));
+        assert!(ids.contains(&Some(101)));
+
+        let usernames = collect_string_column(&batches, "username");
+        assert_eq!(usernames.len(), 2);
+        assert!(usernames.contains(&Some("alice".to_string())));
+        assert!(usernames.contains(&Some("bob".to_string())));
+
+        Ok(())
+    }
+
+    fn assert_project_memberships(export: &GroupIndexData) -> Result<()> {
+        let batches = read_parquet(&export.project_member_relationships_path)?;
+        let source_ids = collect_i64_column(&batches, "source_id"); // user_id
+        let target_ids = collect_i64_column(&batches, "target_id"); // project_id
+        let access_levels = collect_i64_column(&batches, "access_level");
+
+        // Should have 2 project memberships: Alice->Project 10, Bob->Project 11
+        assert_eq!(source_ids.len(), 2);
+        assert_eq!(target_ids.len(), 2);
+        assert_eq!(access_levels.len(), 2);
+
+        // Check that all memberships are present
+        let memberships: Vec<(i64, i64, i64)> = source_ids.iter()
+            .zip(target_ids.iter())
+            .zip(access_levels.iter())
+            .map(|((src, tgt), lvl)| (src.unwrap(), tgt.unwrap(), lvl.unwrap()))
+            .collect();
+
+        assert!(memberships.contains(&(100, 10, 40))); // Alice -> Project 10, Maintainer
+        assert!(memberships.contains(&(101, 11, 30))); // Bob -> Project 11, Developer
+
+        Ok(())
+    }
+
+    fn assert_group_memberships(export: &GroupIndexData) -> Result<()> {
+        let batches = read_parquet(&export.group_member_relationships_path)?;
+        let source_ids = collect_i64_column(&batches, "source_id"); // user_id
+        let target_ids = collect_i64_column(&batches, "target_id"); // group_id
+        let access_levels = collect_i64_column(&batches, "access_level");
+
+        // Should have 2 group memberships: Alice->Group 1, Bob->Group 2
+        assert_eq!(source_ids.len(), 2);
+        assert_eq!(target_ids.len(), 2);
+        assert_eq!(access_levels.len(), 2);
+
+        // Check that all memberships are present
+        let memberships: Vec<(i64, i64, i64)> = source_ids.iter()
+            .zip(target_ids.iter())
+            .zip(access_levels.iter())
+            .map(|((src, tgt), lvl)| (src.unwrap(), tgt.unwrap(), lvl.unwrap()))
+            .collect();
+
+        assert!(memberships.contains(&(100, 1, 50))); // Alice -> Group 1, Owner
+        assert!(memberships.contains(&(101, 2, 40))); // Bob -> Group 2, Maintainer
+
+        Ok(())
     }
 }

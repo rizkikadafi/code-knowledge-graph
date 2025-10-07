@@ -192,6 +192,29 @@ mod tests {
             )];
         writer.apply_changes(TableKind::Projects, projects).await?;
 
+        // Seed minimal users and members tables to satisfy indexer requirements
+        let users = vec![
+            RawChange::upsert(100)
+                .set("username", Some(ColumnValue::String("testuser".into())))
+                .set("name", Some(ColumnValue::String("Test User".into())))
+                .set("state", Some(ColumnValue::String("active".into())))
+                .set("email", Some(ColumnValue::String("test@example.com".into())))
+                .set("created_at", Some(ColumnValue::String("2024-01-01".into())))
+                .set("updated_at", Some(ColumnValue::String("2024-01-02".into()))),
+        ];
+        writer.apply_changes(TableKind::Users, users).await?;
+
+        let members = vec![
+            RawChange::upsert(1)
+                .set("user_id", Some(ColumnValue::Int64(100)))
+                .set("source_id", Some(ColumnValue::Int64(10)))
+                .set("source_type", Some(ColumnValue::String("Project".into())))
+                .set("access_level", Some(ColumnValue::Int64(40)))
+                .set("notification_level", Some(ColumnValue::Int64(3)))
+                .set("created_at", Some(ColumnValue::String("2024-03-01".into()))),
+        ];
+        writer.apply_changes(TableKind::Members, members).await?;
+
         Ok(())
     }
 }

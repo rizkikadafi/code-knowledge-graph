@@ -155,3 +155,28 @@ pub static NOTES_TABLE: TableSpec = TableSpec {
     columns: NOTES_COLUMNS,
     partition_columns: &["namespace_id"],
 };
+
+pub static MEMBERS_COLUMNS: &[ColumnSpec] = &[
+    ColumnSpec::new("access_level", ColumnType::Int64, false),
+    ColumnSpec::new("source_id", ColumnType::Int64, false),
+    ColumnSpec::new("source_type", ColumnType::String, false),
+    ColumnSpec::new("user_id", ColumnType::Int64, true),
+    ColumnSpec::new("notification_level", ColumnType::Int64, false),
+    ColumnSpec::new("type", ColumnType::String, true),
+    ColumnSpec::new("created_at", ColumnType::String, true),
+    ColumnSpec::new("updated_at", ColumnType::String, true),
+    ColumnSpec::new("created_by_id", ColumnType::Int64, true),
+    ColumnSpec::new("invite_email", ColumnType::String, true),
+    ColumnSpec::new("invite_accepted_at", ColumnType::String, true),
+    ColumnSpec::new("requested_at", ColumnType::String, true),
+    ColumnSpec::new("expires_at", ColumnType::String, true),
+    ColumnSpec::new("state", ColumnType::Int64, true),
+    ColumnSpec::new("member_namespace_id", ColumnType::Int64, true),
+];
+
+pub static MEMBERS_TABLE: TableSpec = TableSpec {
+    name: "members",
+    primary_key: "id",
+    columns: MEMBERS_COLUMNS,
+    partition_columns: &[],
+};
