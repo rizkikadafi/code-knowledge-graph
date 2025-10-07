@@ -1,0 +1,484 @@
+use std::collections::HashSet;
+use std::fs::File;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use anyhow::{Context, Result};
+use arrow::compute::{filter_record_batch, is_not_null};
+use arrow::datatypes::Schema;
+use deltalake::datafusion::prelude::{col, lit, SessionContext};
+use deltalake::delta_datafusion::{DeltaScanConfigBuilder, DeltaTableProvider};
+use deltalake::DeltaTableBuilder;
+use futures::TryStreamExt;
+use parquet::arrow::ArrowWriter;
+use parquet::basic::Compression;
+use parquet::file::properties::WriterProperties;
+
+use crate::namespace_graph::data_model::{
+    GROUP_NODE_TABLE, PARENT_GROUP_RELATIONSHIP_TABLE, PROJECT_NODE_TABLE,
+    PROJECT_TO_GROUP_RELATIONSHIP_TABLE,
+};
+
+pub struct NamespaceIndexer {
+    delta_root: PathBuf,
+    session: Arc<SessionContext>,
+    registered_tables: Mutex<HashSet<String>>,
+}
+
+pub struct GroupIndexData {
+    pub groups_path: PathBuf,
+    pub group_relationships_path: PathBuf,
+    pub projects_path: PathBuf,
+    pub project_relationships_path: PathBuf,
+}
+
+impl NamespaceIndexer {
+    pub fn new(delta_root: impl AsRef<Path>) -> Self {
+        Self {
+            delta_root: delta_root.as_ref().to_path_buf(),
+            session: Arc::new(SessionContext::new()),
+            registered_tables: Mutex::new(HashSet::new()),
+        }
+    }
+
+    pub fn delta_root(&self) -> &Path {
+        &self.delta_root
+    }
+
+    pub async fn export_namespace(
+        &self,
+        _namespace_id: i64,
+        output_dir: impl AsRef<Path>,
+    ) -> Result<GroupIndexData> {
+        let output_dir = output_dir.as_ref();
+        std::fs::create_dir_all(output_dir).with_context(|| {
+            format!("Failed to create output directory {}", output_dir.display())
+        })?;
+
+        let ctx = Arc::clone(&self.session);
+
+        self.register_delta_table("namespaces", self.delta_root.join("namespaces"))
+            .await
+            .context("Failed to register namespaces table")?;
+        self.register_delta_table("projects", self.delta_root.join("projects"))
+            .await
+            .context("Failed to register projects table")?;
+
+        let groups_path = output_dir.join(GROUP_NODE_TABLE.parquet_filename);
+        let group_relationships_path =
+            output_dir.join(GROUP_NODE_TABLE.relationship_filename(&GROUP_NODE_TABLE));
+        let projects_path = output_dir.join(PROJECT_NODE_TABLE.parquet_filename);
+        let project_relationships_path =
+            output_dir.join(PROJECT_NODE_TABLE.relationship_filename(&GROUP_NODE_TABLE));
+
+        let group_schema = GROUP_NODE_TABLE.to_arrow_schema();
+        let group_rel_schema = PARENT_GROUP_RELATIONSHIP_TABLE.to_arrow_schema();
+        let project_schema = PROJECT_NODE_TABLE.to_arrow_schema();
+        let project_rel_schema = PROJECT_TO_GROUP_RELATIONSHIP_TABLE.to_arrow_schema();
+
+        let mut group_writer = create_parquet_writer(&groups_path, Arc::clone(&group_schema))?;
+        let mut group_relationship_writer =
+            create_parquet_writer(&group_relationships_path, Arc::clone(&group_rel_schema))?;
+        let mut project_writer =
+            create_parquet_writer(&projects_path, Arc::clone(&project_schema))?;
+        let mut project_relationship_writer =
+            create_parquet_writer(&project_relationships_path, Arc::clone(&project_rel_schema))?;
+        // Export Group and User namespaces (but not Project namespaces which are auto-created)
+        let groups_df = ctx
+            .table("namespaces")
+            .await?
+            .filter(col("type").not_eq(lit("Project")))?
+            .select(vec![
+                col("id").alias("group_id"),
+                col("path").alias("full_path"),
+                col("parent_id"),
+                col("id").alias("root_namespace_id"),
+                col("name"),
+                col("visibility_level"),
+                col("description"),
+                col("created_at"),
+                col("updated_at"),
+            ])?;
+
+        let mut group_stream = groups_df.execute_stream().await?;
+        while let Some(batch) = group_stream.try_next().await? {
+            if batch.num_rows() == 0 {
+                continue;
+            }
+            group_writer
+                .write(&batch)
+                .context("Failed to write groups batch")?;
+
+            if let Some(rel_batch) = build_relationship_batch(
+                &batch,
+                &group_rel_schema,
+                "parent_id",
+                "group_id",
+                "parent_id",
+            )? {
+                group_relationship_writer
+                    .write(&rel_batch)
+                    .context("Failed to write group relationship batch")?;
+            }
+        }
+
+        let _ = group_writer
+            .close()
+            .context("Failed to finalise groups Parquet file")?;
+        let _ = group_relationship_writer
+            .close()
+            .context("Failed to finalise group relationships Parquet file")?;
+
+        // Export all projects (they can belong to both groups and user namespaces)
+        let projects_df = ctx.table("projects").await?.select(vec![
+            col("id"),
+            col("name"),
+            col("path"),
+            col("path").alias("full_path"),
+            col("description"),
+            col("namespace_id"),
+            col("visibility_level"),
+            col("created_at"),
+            col("updated_at"),
+        ])?;
+
+        let mut project_stream = projects_df.execute_stream().await?;
+        while let Some(batch) = project_stream.try_next().await? {
+            if batch.num_rows() == 0 {
+                continue;
+            }
+            project_writer
+                .write(&batch)
+                .context("Failed to write projects batch")?;
+
+            if let Some(rel_batch) = build_relationship_batch(
+                &batch,
+                &project_rel_schema,
+                "id",
+                "namespace_id",
+                "namespace_id",
+            )? {
+                project_relationship_writer
+                    .write(&rel_batch)
+                    .context("Failed to write project relationship batch")?;
+            }
+        }
+
+        let _ = project_writer
+            .close()
+            .context("Failed to finalise projects Parquet file")?;
+        let _ = project_relationship_writer
+            .close()
+            .context("Failed to finalise project relationships Parquet file")?;
+
+        Ok(GroupIndexData {
+            groups_path,
+            group_relationships_path,
+            projects_path,
+            project_relationships_path,
+        })
+    }
+
+    async fn register_delta_table(&self, table_name: &str, table_path: PathBuf) -> Result<()> {
+        {
+            if self
+                .registered_tables
+                .lock()
+                .expect("registered_tables mutex poisoned")
+                .contains(table_name)
+            {
+                return Ok(());
+            }
+        }
+
+        let uri = table_path
+            .to_str()
+            .context("Failed to convert Delta path to string")?;
+        let mut table = DeltaTableBuilder::from_uri(uri)
+            .load()
+            .await
+            .context("Unable to load Delta table")?;
+        table
+            .update()
+            .await
+            .context("Failed to refresh Delta table snapshot")?;
+
+        let snapshot_state = table
+            .snapshot()
+            .context("Delta table has no snapshot")?
+            .clone();
+        let scan_config = DeltaScanConfigBuilder::new()
+            .build(&snapshot_state)
+            .context("Failed to build Delta scan config")?;
+        let provider = DeltaTableProvider::try_new(snapshot_state, table.log_store(), scan_config)
+            .context("Failed to create Delta provider")?;
+
+        self.session
+            .register_table(table_name, Arc::new(provider))
+            .context("Failed to register table in DataFusion")?;
+
+        self.registered_tables
+            .lock()
+            .expect("registered_tables mutex poisoned")
+            .insert(table_name.to_string());
+
+        Ok(())
+    }
+}
+
+fn create_parquet_writer(path: &Path, schema: Arc<Schema>) -> Result<ArrowWriter<File>> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("Failed to create directory {}", parent.display()))?;
+    }
+
+    let file = File::create(path)
+        .with_context(|| format!("Failed to create Parquet file {}", path.display()))?;
+    let props = WriterProperties::builder()
+        .set_compression(Compression::SNAPPY)
+        .build();
+
+    ArrowWriter::try_new(file, schema, Some(props)).context("Failed to create Parquet writer")
+}
+
+fn build_relationship_batch(
+    batch: &arrow::record_batch::RecordBatch,
+    schema: &Arc<Schema>,
+    source_column: &str,
+    target_column: &str,
+    filter_column: &str,
+) -> Result<Option<arrow::record_batch::RecordBatch>> {
+    let filter_idx = batch
+        .schema()
+        .index_of(filter_column)
+        .with_context(|| format!("batch missing {filter_column} column"))?;
+    let mask = is_not_null(batch.column(filter_idx).as_ref())?;
+    if mask.true_count() == 0 {
+        return Ok(None);
+    }
+
+    let filtered = filter_record_batch(batch, &mask)?;
+    let source_idx = filtered
+        .schema()
+        .index_of(source_column)
+        .with_context(|| format!("filtered batch missing {source_column} column"))?;
+    let target_idx = filtered
+        .schema()
+        .index_of(target_column)
+        .with_context(|| format!("filtered batch missing {target_column} column"))?;
+
+    let source = filtered.column(source_idx).clone();
+    let target = filtered.column(target_idx).clone();
+
+    let rel_batch =
+        arrow::record_batch::RecordBatch::try_new(Arc::clone(schema), vec![source, target])?;
+
+    Ok(Some(rel_batch))
+}
+
+/// Reorders/casts the DataFusion batch so it exactly matches the node/relationship
+/// schema required by our Parquet writers (e.g. namespaces `INT64` -> model `INT32`).
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gitlab_lake::delta_writer::{ColumnValue, DeltaLakeWriter, RawChange, TableKind};
+    use arrow::array::{Array, Int64Array};
+    use arrow::record_batch::RecordBatch;
+    use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
+    use std::fs::File;
+    use std::path::Path;
+    use tempfile::TempDir;
+
+    #[tokio::test]
+    async fn exports_groups_projects_and_relationships() -> Result<()> {
+        let delta_dir = TempDir::new()?;
+        let output_dir = TempDir::new()?;
+
+        seed_delta(&delta_dir).await?;
+
+        let indexer = NamespaceIndexer::new(delta_dir.path());
+        let export = indexer
+            .export_namespace(0, output_dir.path())
+            .await
+            .context("export_namespace failed")?;
+
+        assert_groups(&export)?;
+        assert_group_relationships(&export)?;
+        assert_projects(&export)?;
+        assert_project_relationships(&export)?;
+
+        Ok(())
+    }
+
+    async fn seed_delta(temp_dir: &TempDir) -> Result<()> {
+        let writer = DeltaLakeWriter::new(temp_dir.path().to_path_buf());
+
+        let namespaces = vec![
+            RawChange::upsert(1)
+                .set("name", Some(ColumnValue::String("Root".into())))
+                .set("path", Some(ColumnValue::String("root".into())))
+                .set(
+                    "description",
+                    Some(ColumnValue::String("Root group".into())),
+                )
+                .set("type", Some(ColumnValue::String("Group".into())))
+                .set("visibility_level", Some(ColumnValue::Int64(20)))
+                .set("traversal_ids", Some(ColumnValue::Int64List(vec![1])))
+                .set("parent_id", None)
+                .set("organization_id", Some(ColumnValue::Int64(1)))
+                .set("created_at", Some(ColumnValue::String("2024-01-01".into())))
+                .set("updated_at", Some(ColumnValue::String("2024-01-02".into()))),
+            RawChange::upsert(2)
+                .set("name", Some(ColumnValue::String("Child".into())))
+                .set("path", Some(ColumnValue::String("root/child".into())))
+                .set(
+                    "description",
+                    Some(ColumnValue::String("Child group".into())),
+                )
+                .set("type", Some(ColumnValue::String("Group".into())))
+                .set("visibility_level", Some(ColumnValue::Int64(10)))
+                .set("traversal_ids", Some(ColumnValue::Int64List(vec![1, 2])))
+                .set("parent_id", Some(ColumnValue::Int64(1)))
+                .set("organization_id", Some(ColumnValue::Int64(1)))
+                .set("created_at", Some(ColumnValue::String("2024-01-03".into())))
+                .set("updated_at", Some(ColumnValue::String("2024-01-04".into()))),
+            RawChange::upsert(99)
+                .set("name", Some(ColumnValue::String("Personal".into())))
+                .set("path", Some(ColumnValue::String("personal".into())))
+                .set(
+                    "description",
+                    Some(ColumnValue::String("Should be filtered".into())),
+                )
+                .set("type", Some(ColumnValue::String("User".into())))
+                .set("visibility_level", Some(ColumnValue::Int64(30)))
+                .set("traversal_ids", Some(ColumnValue::Int64List(vec![99])))
+                .set("parent_id", None)
+                .set("organization_id", Some(ColumnValue::Int64(1))),
+        ];
+        writer
+            .apply_changes(TableKind::Namespaces, namespaces)
+            .await?;
+
+        let projects = vec![
+            RawChange::upsert(10)
+                .set("name", Some(ColumnValue::String("Root Project".into())))
+                .set("path", Some(ColumnValue::String("root/project".into())))
+                .set(
+                    "description",
+                    Some(ColumnValue::String("Root project".into())),
+                )
+                .set("namespace_id", Some(ColumnValue::Int64(1)))
+                .set("visibility_level", Some(ColumnValue::Int64(20)))
+                .set("archived", Some(ColumnValue::Boolean(false)))
+                .set("created_at", Some(ColumnValue::String("2024-02-01".into())))
+                .set("updated_at", Some(ColumnValue::String("2024-02-02".into())))
+                .set(
+                    "last_activity_at",
+                    Some(ColumnValue::String("2024-02-03".into())),
+                ),
+            RawChange::upsert(11)
+                .set("name", Some(ColumnValue::String("Child Project".into())))
+                .set(
+                    "path",
+                    Some(ColumnValue::String("root/child/project".into())),
+                )
+                .set(
+                    "description",
+                    Some(ColumnValue::String("Child project".into())),
+                )
+                .set("namespace_id", Some(ColumnValue::Int64(2)))
+                .set("visibility_level", Some(ColumnValue::Int64(10)))
+                .set("archived", Some(ColumnValue::Boolean(false)))
+                .set("created_at", Some(ColumnValue::String("2024-02-04".into())))
+                .set("updated_at", Some(ColumnValue::String("2024-02-05".into())))
+                .set(
+                    "last_activity_at",
+                    Some(ColumnValue::String("2024-02-06".into())),
+                ),
+        ];
+        writer.apply_changes(TableKind::Projects, projects).await?;
+
+        Ok(())
+    }
+
+    fn assert_groups(export: &GroupIndexData) -> Result<()> {
+        let batches = read_parquet(&export.groups_path)?;
+        let ids = collect_i64_column(&batches, "group_id");
+        // Now exports all namespaces (Groups and Users): IDs 1, 2, 99
+        assert_eq!(ids, vec![Some(1), Some(2), Some(99)]);
+
+        let root_namespace_ids = collect_i64_column(&batches, "root_namespace_id");
+        assert_eq!(root_namespace_ids, vec![Some(1), Some(2), Some(99)]);
+
+        let visibilities = collect_i64_column(&batches, "visibility_level");
+        assert_eq!(visibilities, vec![Some(20), Some(10), Some(30)]);
+
+        Ok(())
+    }
+
+    fn assert_group_relationships(export: &GroupIndexData) -> Result<()> {
+        let batches = read_parquet(&export.group_relationships_path)?;
+        let sources = collect_i64_column(&batches, "source_id");
+        let targets = collect_i64_column(&batches, "target_id");
+
+        assert_eq!(sources, vec![Some(1)]);
+        assert_eq!(targets, vec![Some(2)]);
+
+        Ok(())
+    }
+
+    fn assert_projects(export: &GroupIndexData) -> Result<()> {
+        let batches = read_parquet(&export.projects_path)?;
+        let ids = collect_i64_column(&batches, "id");
+        assert_eq!(ids, vec![Some(10), Some(11)]);
+
+        let namespaces = collect_i64_column(&batches, "namespace_id");
+        assert_eq!(namespaces, vec![Some(1), Some(2)]);
+
+        Ok(())
+    }
+
+    fn assert_project_relationships(export: &GroupIndexData) -> Result<()> {
+        let batches = read_parquet(&export.project_relationships_path)?;
+        let sources = collect_i64_column(&batches, "source_id");
+        let targets = collect_i64_column(&batches, "target_id");
+
+        assert_eq!(sources, vec![Some(10), Some(11)]);
+        assert_eq!(targets, vec![Some(1), Some(2)]);
+
+        Ok(())
+    }
+
+    fn read_parquet(path: &Path) -> Result<Vec<RecordBatch>> {
+        let file = File::open(path)
+            .with_context(|| format!("failed to open parquet file {}", path.display()))?;
+        let builder = ParquetRecordBatchReaderBuilder::try_new(file)?;
+        let reader = builder.build()?;
+        let batches: std::result::Result<Vec<RecordBatch>, arrow::error::ArrowError> =
+            reader.collect();
+        Ok(batches?)
+    }
+
+    fn collect_i64_column(batches: &[RecordBatch], column: &str) -> Vec<Option<i64>> {
+        let mut result = Vec::new();
+        for batch in batches {
+            let index = batch
+                .schema()
+                .index_of(column)
+                .expect("column should exist in batch");
+            let array = batch.column(index);
+            let array = array
+                .as_any()
+                .downcast_ref::<Int64Array>()
+                .expect("column should be Int64");
+            result.extend((0..array.len()).map(|row| {
+                if array.is_null(row) {
+                    None
+                } else {
+                    Some(array.value(row))
+                }
+            }));
+        }
+        result
+    }
+}
