@@ -6,7 +6,7 @@ use std::{
 use internment::ArcIntern;
 
 use database::graph::RelationshipType;
-use database::schema::types::{NodeFieldAccess, NodeTable};
+use database::schema::types::{NodeFieldAccess, RelationshipKind};
 use parser_core::{
     csharp::types::{CSharpDefinitionType, CSharpFqn, CSharpImportType},
     definitions::DefinitionTypeInfo,
@@ -20,40 +20,6 @@ use parser_core::{
     utils::{Position, Range},
 };
 use serde::{Deserialize, Serialize};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum RelationshipKind {
-    DirectoryToDirectory,
-    DirectoryToFile,
-    FileToDefinition,
-    FileToImportedSymbol,
-    DefinitionToDefinition,
-    DefinitionToImportedSymbol,
-    ImportedSymbolToImportedSymbol,
-    ImportedSymbolToDefinition,
-    ImportedSymbolToFile,
-    #[default]
-    Empty,
-}
-
-impl RelationshipKind {
-    pub fn as_str(&self) -> &str {
-        match self {
-            RelationshipKind::DirectoryToDirectory => "DIR_CONTAINS_DIR",
-            RelationshipKind::DirectoryToFile => "DIR_CONTAINS_FILE",
-            RelationshipKind::FileToDefinition => "FILE_DEFINES",
-            RelationshipKind::FileToImportedSymbol => "FILE_IMPORTS",
-            RelationshipKind::DefinitionToDefinition => "DEFINES_DEFINITION",
-            RelationshipKind::DefinitionToImportedSymbol => "DEFINES_IMPORTED_SYMBOL",
-            RelationshipKind::ImportedSymbolToImportedSymbol => {
-                "IMPORTED_SYMBOL_TO_IMPORTED_SYMBOL"
-            }
-            RelationshipKind::ImportedSymbolToDefinition => "IMPORTED_SYMBOL_TO_DEFINITION",
-            RelationshipKind::ImportedSymbolToFile => "IMPORTED_SYMBOL_TO_FILE",
-            RelationshipKind::Empty => "EMPTY",
-        }
-    }
-}
 
 /// Consolidated relationship data for efficient storage
 #[derive(Debug, Clone)]
@@ -175,62 +141,11 @@ impl ConsolidatedRelationship {
 pub fn rels_by_kind(
     relationships: &[ConsolidatedRelationship],
     kind: RelationshipKind,
-) -> Vec<ConsolidatedRelationship> {
+) -> impl Iterator<Item = ConsolidatedRelationship> + '_ {
     relationships
         .iter()
-        .filter(|rel| rel.kind == kind)
+        .filter(move |rel| rel.kind == kind)
         .cloned()
-        .collect()
-}
-
-pub fn get_relationships_for_pair(
-    relationships: &[ConsolidatedRelationship],
-    from_table: &NodeTable,
-    to_table: &NodeTable,
-) -> (Option<String>, Vec<ConsolidatedRelationship>) {
-    let filename = from_table.relationship_filename(to_table);
-    match (from_table.name, to_table.name) {
-        ("DirectoryNode", "DirectoryNode") => (
-            Some(filename),
-            rels_by_kind(relationships, RelationshipKind::DirectoryToDirectory),
-        ),
-        ("DirectoryNode", "FileNode") => (
-            Some(filename),
-            rels_by_kind(relationships, RelationshipKind::DirectoryToFile),
-        ),
-        ("FileNode", "DefinitionNode") => (
-            Some(filename),
-            rels_by_kind(relationships, RelationshipKind::FileToDefinition),
-        ),
-        ("FileNode", "ImportedSymbolNode") => (
-            Some(filename),
-            rels_by_kind(relationships, RelationshipKind::FileToImportedSymbol),
-        ),
-        ("DefinitionNode", "DefinitionNode") => (
-            Some(filename),
-            rels_by_kind(relationships, RelationshipKind::DefinitionToDefinition),
-        ),
-        ("DefinitionNode", "ImportedSymbolNode") => (
-            Some(filename),
-            rels_by_kind(relationships, RelationshipKind::DefinitionToImportedSymbol),
-        ),
-        ("ImportedSymbolNode", "ImportedSymbolNode") => (
-            Some(filename),
-            rels_by_kind(
-                relationships,
-                RelationshipKind::ImportedSymbolToImportedSymbol,
-            ),
-        ),
-        ("ImportedSymbolNode", "DefinitionNode") => (
-            Some(filename),
-            rels_by_kind(relationships, RelationshipKind::ImportedSymbolToDefinition),
-        ),
-        ("ImportedSymbolNode", "FileNode") => (
-            Some(filename),
-            rels_by_kind(relationships, RelationshipKind::ImportedSymbolToFile),
-        ),
-        _ => (None, vec![]),
-    }
 }
 
 impl NodeFieldAccess for ConsolidatedRelationship {

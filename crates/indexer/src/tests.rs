@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::analysis::types::{DefinitionType, GraphData, RelationshipKind};
+use crate::analysis::types::{DefinitionType, GraphData};
 use crate::indexer::{IndexingConfig, RepositoryIndexer};
 use crate::parsing::changes::FileChanges;
 use crate::project::file_info::FileInfo;
@@ -14,6 +14,7 @@ use database::kuzu::types::{
     DefinitionNodeFromKuzu, DirectoryNodeFromKuzu, FileNodeFromKuzu, ImportedSymbolNodeFromKuzu,
     KuzuNodeType,
 };
+use database::schema::types::RelationshipKind;
 use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
 use gitalisk_core::repository::testing::local::LocalGitRepository;
 use kuzu::{Database, SystemConfig};

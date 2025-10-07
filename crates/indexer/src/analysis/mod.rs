@@ -1,17 +1,19 @@
+pub mod common;
 pub mod files;
 pub mod languages;
 pub mod types;
 
+use crate::analysis::types::rels_by_kind;
 use crate::analysis::types::{
     ConsolidatedRelationship, DefinitionNode, DirectoryNode, FileNode, FqnType, GraphData,
     ImportedSymbolLocation, ImportedSymbolNode, OptimizedFileTree,
 };
-use crate::analysis::types::{RelationshipKind, rels_by_kind};
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
+use database::schema::types::RelationshipKind;
 use internment::ArcIntern;
 use parser_core::parser::SupportedLanguage;
-use parser_core::utils::{Position, Range};
+use parser_core::utils::Range;
 use std::{
     collections::{HashMap, HashSet},
     time::{Duration, Instant},
@@ -137,7 +139,6 @@ impl AnalysisService {
             if language == SupportedLanguage::Python {
                 let file_tree =
                     OptimizedFileTree::new(file_references.iter().map(|(path, _)| path));
-
                 self.extract_import_relationships(
                     language,
                     file_tree,
@@ -405,7 +406,7 @@ impl AnalysisService {
             for (source_location, target_files) in imported_symbol_to_files {
                 for target_file in target_files {
                     let source_range = source_location.range();
-                    let target_range = Range::new(Position::new(0, 0), Position::new(0, 0), (0, 0));
+                    let target_range = Range::empty();
                     let mut relationship = ConsolidatedRelationship::import_to_file(
                         source_location.file_path.clone(),
                         target_file.clone(),
@@ -619,27 +620,27 @@ impl AnalysisStats {
                 &graph_data.relationships,
                 RelationshipKind::DirectoryToDirectory,
             )
-            .len(),
+            .count(),
             total_file_definition_relationships: rels_by_kind(
                 &graph_data.relationships,
                 RelationshipKind::FileToDefinition,
             )
-            .len(),
+            .count(),
             total_file_imported_symbol_relationships: rels_by_kind(
                 &graph_data.relationships,
                 RelationshipKind::FileToImportedSymbol,
             )
-            .len(),
+            .count(),
             total_definition_relationships: rels_by_kind(
                 &graph_data.relationships,
                 RelationshipKind::DefinitionToDefinition,
             )
-            .len(),
+            .count(),
             total_definition_imported_symbol_relationships: rels_by_kind(
                 &graph_data.relationships,
                 RelationshipKind::DefinitionToImportedSymbol,
             )
-            .len(),
+            .count(),
             analysis_duration,
             files_by_language,
             definitions_by_type,
