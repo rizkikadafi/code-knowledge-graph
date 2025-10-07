@@ -264,13 +264,14 @@ impl NamespaceIndexer {
             .close()
             .context("Failed to finalise project membership relationships Parquet file")?;
 
-        // Extract group memberships (members where source_type = 'Group')
+        // Extract group memberships (members where source_type = 'Namespace')
+        // Note: Rails uses 'Namespace' as the source_type for GroupMember, not 'Group'
         let group_members_df = ctx
             .table("members")
             .await?
             .filter(
                 col("source_type")
-                    .eq(lit("Group"))
+                    .eq(lit("Namespace"))
                     .and(col("user_id").is_not_null()),
             )?
             .select(vec![
@@ -583,7 +584,7 @@ mod tests {
             RawChange::upsert(3)
                 .set("user_id", Some(ColumnValue::Int64(100)))
                 .set("source_id", Some(ColumnValue::Int64(1)))
-                .set("source_type", Some(ColumnValue::String("Group".into())))
+                .set("source_type", Some(ColumnValue::String("Namespace".into())))
                 .set("access_level", Some(ColumnValue::Int64(50))) // Owner
                 .set("notification_level", Some(ColumnValue::Int64(3)))
                 .set("created_at", Some(ColumnValue::String("2024-03-03".into()))),
@@ -591,7 +592,7 @@ mod tests {
             RawChange::upsert(4)
                 .set("user_id", Some(ColumnValue::Int64(101)))
                 .set("source_id", Some(ColumnValue::Int64(2)))
-                .set("source_type", Some(ColumnValue::String("Group".into())))
+                .set("source_type", Some(ColumnValue::String("Namespace".into())))
                 .set("access_level", Some(ColumnValue::Int64(40))) // Maintainer
                 .set("notification_level", Some(ColumnValue::Int64(3)))
                 .set("created_at", Some(ColumnValue::String("2024-03-04".into()))),
