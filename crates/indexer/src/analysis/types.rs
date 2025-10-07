@@ -6,54 +6,25 @@ use std::{
 use internment::ArcIntern;
 
 use database::graph::RelationshipType;
-use database::schema::types::{NodeFieldAccess, NodeTable};
+use database::schema::types::{NodeFieldAccess, RelationshipKind};
 use parser_core::{
     csharp::types::{CSharpDefinitionType, CSharpFqn, CSharpImportType},
     definitions::DefinitionTypeInfo,
     imports::ImportTypeInfo,
     java::types::{JavaDefinitionType, JavaFqn, JavaImportType},
     kotlin::types::{KotlinDefinitionType, KotlinFqn, KotlinImportType},
+    python::fqn::python_fqn_to_string,
+    java::ast::java_fqn_to_string,
+    kotlin::ast::kotlin_fqn_to_string,
+    typescript::ast::typescript_fqn_to_string,
+    rust::fqn::rust_fqn_to_string,
     python::types::{PythonDefinitionType, PythonFqn, PythonImportType},
-    ruby::types::{RubyDefinitionType, RubyFqn},
+    ruby::{fqn::ruby_fqn_to_string, types::{RubyDefinitionType, RubyFqn}},
     rust::types::{RustDefinitionType, RustFqn, RustImportType},
     typescript::types::{TypeScriptDefinitionType, TypeScriptFqn, TypeScriptImportType},
-    utils::{Position, Range},
+    utils::{HasRange, Position, Range},
 };
 use serde::{Deserialize, Serialize};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum RelationshipKind {
-    DirectoryToDirectory,
-    DirectoryToFile,
-    FileToDefinition,
-    FileToImportedSymbol,
-    DefinitionToDefinition,
-    DefinitionToImportedSymbol,
-    ImportedSymbolToImportedSymbol,
-    ImportedSymbolToDefinition,
-    ImportedSymbolToFile,
-    #[default]
-    Empty,
-}
-
-impl RelationshipKind {
-    pub fn as_str(&self) -> &str {
-        match self {
-            RelationshipKind::DirectoryToDirectory => "DIR_CONTAINS_DIR",
-            RelationshipKind::DirectoryToFile => "DIR_CONTAINS_FILE",
-            RelationshipKind::FileToDefinition => "FILE_DEFINES",
-            RelationshipKind::FileToImportedSymbol => "FILE_IMPORTS",
-            RelationshipKind::DefinitionToDefinition => "DEFINES_DEFINITION",
-            RelationshipKind::DefinitionToImportedSymbol => "DEFINES_IMPORTED_SYMBOL",
-            RelationshipKind::ImportedSymbolToImportedSymbol => {
-                "IMPORTED_SYMBOL_TO_IMPORTED_SYMBOL"
-            }
-            RelationshipKind::ImportedSymbolToDefinition => "IMPORTED_SYMBOL_TO_DEFINITION",
-            RelationshipKind::ImportedSymbolToFile => "IMPORTED_SYMBOL_TO_FILE",
-            RelationshipKind::Empty => "EMPTY",
-        }
-    }
-}
 
 /// Consolidated relationship data for efficient storage
 #[derive(Debug, Clone)]
@@ -175,62 +146,11 @@ impl ConsolidatedRelationship {
 pub fn rels_by_kind(
     relationships: &[ConsolidatedRelationship],
     kind: RelationshipKind,
-) -> Vec<ConsolidatedRelationship> {
+) -> impl Iterator<Item = ConsolidatedRelationship> + '_ {
     relationships
         .iter()
-        .filter(|rel| rel.kind == kind)
+        .filter(move |rel| rel.kind == kind)
         .cloned()
-        .collect()
-}
-
-pub fn get_relationships_for_pair(
-    relationships: &[ConsolidatedRelationship],
-    from_table: &NodeTable,
-    to_table: &NodeTable,
-) -> (Option<String>, Vec<ConsolidatedRelationship>) {
-    let filename = from_table.relationship_filename(to_table);
-    match (from_table.name, to_table.name) {
-        ("DirectoryNode", "DirectoryNode") => (
-            Some(filename),
-            rels_by_kind(relationships, RelationshipKind::DirectoryToDirectory),
-        ),
-        ("DirectoryNode", "FileNode") => (
-            Some(filename),
-            rels_by_kind(relationships, RelationshipKind::DirectoryToFile),
-        ),
-        ("FileNode", "DefinitionNode") => (
-            Some(filename),
-            rels_by_kind(relationships, RelationshipKind::FileToDefinition),
-        ),
-        ("FileNode", "ImportedSymbolNode") => (
-            Some(filename),
-            rels_by_kind(relationships, RelationshipKind::FileToImportedSymbol),
-        ),
-        ("DefinitionNode", "DefinitionNode") => (
-            Some(filename),
-            rels_by_kind(relationships, RelationshipKind::DefinitionToDefinition),
-        ),
-        ("DefinitionNode", "ImportedSymbolNode") => (
-            Some(filename),
-            rels_by_kind(relationships, RelationshipKind::DefinitionToImportedSymbol),
-        ),
-        ("ImportedSymbolNode", "ImportedSymbolNode") => (
-            Some(filename),
-            rels_by_kind(
-                relationships,
-                RelationshipKind::ImportedSymbolToImportedSymbol,
-            ),
-        ),
-        ("ImportedSymbolNode", "DefinitionNode") => (
-            Some(filename),
-            rels_by_kind(relationships, RelationshipKind::ImportedSymbolToDefinition),
-        ),
-        ("ImportedSymbolNode", "FileNode") => (
-            Some(filename),
-            rels_by_kind(relationships, RelationshipKind::ImportedSymbolToFile),
-        ),
-        _ => (None, vec![]),
-    }
 }
 
 impl NodeFieldAccess for ConsolidatedRelationship {
@@ -407,11 +327,30 @@ pub enum FqnType {
     Rust(RustFqn),
 }
 
+impl FqnType {
+    pub fn to_string(&self) -> String {
+        match self {
+            FqnType::Ruby(ruby_type) => ruby_fqn_to_string(ruby_type),
+            FqnType::Python(python_type) => python_fqn_to_string(python_type),
+            FqnType::Kotlin(kotlin_type) => kotlin_fqn_to_string(kotlin_type),
+            FqnType::Java(java_type) => java_fqn_to_string(java_type),
+            FqnType::CSharp(csharp_type) => {
+                csharp_type.iter()
+                .map(|part| part.node_name.as_str())
+                .collect::<Vec<_>>()
+                .join(".")
+            }
+            FqnType::TypeScript(typescript_type) => typescript_fqn_to_string(typescript_type),
+            FqnType::Rust(rust_type) => rust_fqn_to_string(rust_type),
+        }
+    }
+}
+
 /// Represents a definition node in the graph
 #[derive(Debug, Clone)]
 pub struct DefinitionNode {
     /// Fully qualified name (unique identifier)
-    pub fqn: String,
+    pub fqn: FqnType,
     /// Simple name of the definition
     pub name: String,
     /// Type of definition
@@ -421,10 +360,27 @@ pub struct DefinitionNode {
     pub file_path: String,
 }
 
+// Implement traits needed for interval tree storage
+impl PartialEq for DefinitionNode {
+    fn eq(&self, other: &Self) -> bool {
+        // Two definitions are equal if they occupy the same byte range in the same file
+        // Byte ranges are unique per file, making this a reliable key
+        self.range.byte_offset == other.range.byte_offset && self.file_path == other.file_path
+    }
+}
+
+impl Eq for DefinitionNode {}
+
+impl HasRange for DefinitionNode {
+    fn range(&self) -> Range {
+        self.range
+    }
+}
+
 impl DefinitionNode {
     /// Create a new DefinitionNode
     pub fn new(
-        fqn: String,
+        fqn: FqnType,
         name: String,
         definition_type: DefinitionType,
         range: Range,
@@ -444,7 +400,7 @@ impl DefinitionNode {
 impl NodeFieldAccess for DefinitionNode {
     fn get_string_field(&self, field_name: &str) -> Option<String> {
         match field_name {
-            "fqn" => Some(self.fqn.clone()),
+            "fqn" => Some(self.fqn.to_string()),
             "name" => Some(self.name.clone()),
             "definition_type" => Some(self.definition_type.as_str().to_string()),
             "primary_file_path" => Some(self.file_path.clone()),

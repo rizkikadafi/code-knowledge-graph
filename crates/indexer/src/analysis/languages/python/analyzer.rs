@@ -1,10 +1,12 @@
+use crate::analysis::common::create_imported_symbol_location;
 use crate::analysis::languages::python::interfile::get_possible_symbol_locations;
 use crate::analysis::types::{
     ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
-    ImportType, ImportedSymbolLocation, ImportedSymbolNode, OptimizedFileTree, RelationshipKind,
+    ImportType, ImportedSymbolLocation, ImportedSymbolNode, OptimizedFileTree,
 };
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
+use database::schema::types::RelationshipKind;
 use internment::ArcIntern;
 use parser_core::python::types::PythonReferenceInfo;
 use parser_core::python::types::{Connector, PythonImportType, Symbol};
@@ -47,19 +49,19 @@ impl PythonAnalyzer {
         &self,
         file_result: &FileProcessingResult,
         relative_file_path: &str,
-        definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
+        definition_nodes: &mut Vec<DefinitionNode>,
         relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         if let Some(defs) = file_result.definitions.iter_python() {
             for definition in defs {
-                let fqn_string = python_fqn_to_string(&definition.fqn);
                 let definition_node = DefinitionNode::new(
-                    fqn_string.clone(),
+                    FqnType::Python(definition.fqn.clone()),
                     definition.name.clone(),
                     DefinitionType::Python(definition.definition_type),
                     definition.range,
                     relative_file_path.to_string(),
                 );
+                definition_nodes.push(definition_node);
 
                 if self.is_top_level_definition(&definition.fqn) {
                     let mut relationship = ConsolidatedRelationship::file_to_definition(
@@ -71,24 +73,6 @@ impl PythonAnalyzer {
                     relationship.relationship_type = RelationshipType::FileDefines;
                     relationships.push(relationship);
                 }
-                let key = (fqn_string.clone(), relative_file_path.to_string());
-
-                if definition_map.contains_key(&key) {
-                    log::warn!(
-                        "Duplicate definition found for Python: {} in file {}",
-                        definition.name,
-                        relative_file_path
-                    );
-                    continue;
-                }
-
-                definition_map.insert(
-                    key,
-                    (
-                        definition_node.clone(),
-                        FqnType::Python(definition.fqn.clone()),
-                    ),
-                );
             }
         }
     }
@@ -106,7 +90,7 @@ impl PythonAnalyzer {
         {
             for imported_symbol in imports {
                 let location =
-                    self.create_imported_symbol_location(imported_symbol, relative_file_path);
+                    create_imported_symbol_location(imported_symbol.range, relative_file_path);
                 let identifier = self.create_imported_symbol_identifier(imported_symbol);
                 let scope_fqn_string = if let Some(ref scope) = imported_symbol.scope {
                     python_fqn_to_string(scope)
@@ -255,7 +239,7 @@ impl PythonAnalyzer {
                 let mut results = Vec::new();
                 let mut visited = HashSet::new();
                 let imported_symbol_location =
-                    self.create_imported_symbol_location(target_import_info, file_path);
+                    create_imported_symbol_location(target_import_info.range, file_path);
 
                 Self::recursively_resolve_imported_symbol(
                     imported_symbol_location.clone(),
@@ -304,8 +288,10 @@ impl PythonAnalyzer {
                         PythonImportType::Import | PythonImportType::AliasedImport => {
                             let mut results = Vec::new();
                             let mut visited = HashSet::new();
-                            let imported_symbol_location =
-                                self.create_imported_symbol_location(target_import_info, file_path);
+                            let imported_symbol_location = create_imported_symbol_location(
+                                target_import_info.range,
+                                file_path,
+                            );
 
                             Self::recursively_resolve_imported_symbol(
                                 imported_symbol_location.clone(),
@@ -324,8 +310,10 @@ impl PythonAnalyzer {
                         | PythonImportType::AliasedRelativeImport => {
                             let mut results = Vec::new();
                             let mut visited = HashSet::new();
-                            let imported_symbol_location =
-                                self.create_imported_symbol_location(target_import_info, file_path);
+                            let imported_symbol_location = create_imported_symbol_location(
+                                target_import_info.range,
+                                file_path,
+                            );
 
                             Self::recursively_resolve_imported_symbol(
                                 imported_symbol_location.clone(),
@@ -480,7 +468,7 @@ impl PythonAnalyzer {
                             }
                         }
                         ResolvedTarget::Definition(definition_node) => {
-                            let fqn = format!("{}.{}", definition_node.fqn, &identifier);
+                            let fqn = format!("{}.{}", definition_node.fqn.to_string(), &identifier);
                             if let Some(matched_target) = self
                                 .get_matching_definition_or_imported_symbol(
                                     definition_map,
@@ -660,7 +648,6 @@ impl PythonAnalyzer {
                     let possible_files = get_possible_symbol_locations(
                         imported_symbol_node,
                         file_tree,
-                        definition_map,
                     );
 
                     match import_type {
@@ -985,23 +972,6 @@ impl PythonAnalyzer {
                 ..Default::default()
             };
             relationships.push(relationship);
-        }
-    }
-
-    /// Create an imported symbol location from an imported symbol info
-    fn create_imported_symbol_location(
-        &self,
-        imported_symbol: &PythonImportedSymbolInfo,
-        file_path: &str,
-    ) -> ImportedSymbolLocation {
-        ImportedSymbolLocation {
-            file_path: file_path.to_string(),
-            start_byte: imported_symbol.range.byte_offset.0 as i64,
-            end_byte: imported_symbol.range.byte_offset.1 as i64,
-            start_line: imported_symbol.range.start.line as i32,
-            end_line: imported_symbol.range.end.line as i32,
-            start_col: imported_symbol.range.start.column as i32,
-            end_col: imported_symbol.range.end.column as i32,
         }
     }
 

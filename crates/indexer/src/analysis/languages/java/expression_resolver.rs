@@ -451,10 +451,10 @@ impl ExpressionResolver {
             if let Some(imported_definition) = self.definition_nodes.get(import_path) {
                 // If the imported symbol is a class, resolve to the class.
                 let imported_file = self.files.get(&imported_definition.file_path).unwrap();
-                if let Some(class) = imported_file.classes.get(&imported_definition.fqn) {
+                if let Some(class) = imported_file.classes.get(&imported_definition.fqn.to_string()) {
                     return Some(ResolvedType::Definition(DefinitionResolution {
                         name: class.name.clone(),
-                        fqn: class.fqn.clone(),
+                        fqn: class.fqn.to_string(),
                     }));
                 }
 
@@ -491,11 +491,11 @@ impl ExpressionResolver {
             let potential_fqn = format!("{import_path}.{name}");
             if let Some(imported_file_path) = self.definition_nodes.get(&potential_fqn)
                 && let Some(imported_file) = self.files.get(&imported_file_path.file_path)
-                && let Some(class) = imported_file.classes.get(&imported_file_path.fqn)
+                && let Some(class) = imported_file.classes.get(&imported_file_path.fqn.to_string())
             {
                 return Some(ResolvedType::Definition(DefinitionResolution {
                     name: class.name.clone(),
-                    fqn: class.fqn.clone(),
+                    fqn: class.fqn.to_string(),
                 }));
             }
         }
@@ -504,11 +504,11 @@ impl ExpressionResolver {
         let potential_fqn = format!("{}.{}", file.package_name, name);
         if let Some(class_file_path) = self.definition_nodes.get(&potential_fqn)
             && let Some(class_file) = self.files.get(&class_file_path.file_path)
-            && let Some(class) = class_file.classes.get(&class_file_path.fqn)
+            && let Some(class) = class_file.classes.get(&class_file_path.fqn.to_string())
         {
             return Some(ResolvedType::Definition(DefinitionResolution {
                 name: class.name.clone(),
-                fqn: class.fqn.clone(),
+                fqn: class.fqn.to_string(),
             }));
         }
 
@@ -684,7 +684,7 @@ impl ExpressionResolver {
         if let Some(definition) = self.definition_nodes.get(type_name) {
             return Some(ResolvedType::Definition(DefinitionResolution {
                 name: definition.name.clone(),
-                fqn: definition.fqn.clone(),
+                fqn: definition.fqn.to_string(),
             }));
         }
 
