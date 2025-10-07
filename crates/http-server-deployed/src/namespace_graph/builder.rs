@@ -101,6 +101,10 @@ mod tests {
         assert_group_relationships(&result)?;
         assert_projects(&result)?;
         assert_project_relationships(&result)?;
+        assert_issues(&result)?;
+        assert_issue_relationships(&result)?;
+        assert_merge_requests(&result)?;
+        assert_mr_relationships(&result)?;
 
         assert_kuzu_import(kuzu_dir.path().join("namespace_graph.db"), &result)?;
 
@@ -203,8 +207,94 @@ mod tests {
                 .set("access_level", Some(ColumnValue::Int64(40)))
                 .set("notification_level", Some(ColumnValue::Int64(3)))
                 .set("created_at", Some(ColumnValue::String("2024-03-01".into()))),
+            RawChange::upsert(2)
+                .set("user_id", Some(ColumnValue::Int64(100)))
+                .set("source_id", Some(ColumnValue::Int64(1)))
+                .set("source_type", Some(ColumnValue::String("Namespace".into())))
+                .set("access_level", Some(ColumnValue::Int64(50)))
+                .set("notification_level", Some(ColumnValue::Int64(3)))
+                .set("created_at", Some(ColumnValue::String("2024-03-02".into()))),
         ];
         writer.apply_changes(TableKind::Members, members).await?;
+
+        // Seed issues
+        let issues = vec![
+            RawChange::upsert(1000)
+                .set("iid", Some(ColumnValue::Int64(1)))
+                .set("title", Some(ColumnValue::String("Fix login bug".into())))
+                .set("description", Some(ColumnValue::String("Users can't login".into())))
+                .set("state_id", Some(ColumnValue::Int64(1))) // opened
+                .set("project_id", Some(ColumnValue::Int64(10)))
+                .set("author_id", Some(ColumnValue::Int64(100)))
+                .set("created_at", Some(ColumnValue::String("2024-04-01".into())))
+                .set("updated_at", Some(ColumnValue::String("2024-04-02".into()))),
+            RawChange::upsert(1001)
+                .set("iid", Some(ColumnValue::Int64(2)))
+                .set("title", Some(ColumnValue::String("Add dark mode".into())))
+                .set("description", Some(ColumnValue::String("Implement dark theme".into())))
+                .set("state_id", Some(ColumnValue::Int64(2))) // closed
+                .set("project_id", Some(ColumnValue::Int64(11)))
+                .set("author_id", Some(ColumnValue::Int64(100)))
+                .set("created_at", Some(ColumnValue::String("2024-04-03".into())))
+                .set("updated_at", Some(ColumnValue::String("2024-04-04".into())))
+                .set("closed_at", Some(ColumnValue::String("2024-04-05".into()))),
+        ];
+        writer.apply_changes(TableKind::Issues, issues).await?;
+
+        // Seed issue assignees
+        let issue_assignees = vec![
+            RawChange::upsert(1000)
+                .with_composite_key("issue_id", 1000)
+                .with_composite_key("user_id", 100)
+                .set("namespace_id", Some(ColumnValue::Int64(0))),
+        ];
+        writer.apply_changes(TableKind::IssueAssignees, issue_assignees).await?;
+
+        // Seed merge requests
+        let merge_requests = vec![
+            RawChange::upsert(2000)
+                .set("iid", Some(ColumnValue::Int64(1)))
+                .set("title", Some(ColumnValue::String("Fix login".into())))
+                .set("description", Some(ColumnValue::String("Fixes #1".into())))
+                .set("state_id", Some(ColumnValue::Int64(3))) // merged
+                .set("target_project_id", Some(ColumnValue::Int64(10)))
+                .set("source_project_id", Some(ColumnValue::Int64(10)))
+                .set("author_id", Some(ColumnValue::Int64(100)))
+                .set("created_at", Some(ColumnValue::String("2024-05-01".into())))
+                .set("updated_at", Some(ColumnValue::String("2024-05-02".into())))
+                .set("merged_at", Some(ColumnValue::String("2024-05-03".into()))),
+        ];
+        writer.apply_changes(TableKind::MergeRequests, merge_requests).await?;
+
+        // Seed MR assignees
+        let mr_assignees = vec![
+            RawChange::upsert(1)
+                .set("merge_request_id", Some(ColumnValue::Int64(2000)))
+                .set("user_id", Some(ColumnValue::Int64(100)))
+                .set("state", Some(ColumnValue::Int64(0)))
+                .set("created_at", Some(ColumnValue::String("2024-05-01".into()))),
+        ];
+        writer.apply_changes(TableKind::MergeRequestAssignees, mr_assignees).await?;
+
+        // Seed issue links
+        let issue_links = vec![
+            RawChange::upsert(1)
+                .set("source_id", Some(ColumnValue::Int64(1000)))
+                .set("target_id", Some(ColumnValue::Int64(1001)))
+                .set("link_type", Some(ColumnValue::Int64(0))) // relates_to
+                .set("created_at", Some(ColumnValue::String("2024-04-06".into()))),
+        ];
+        writer.apply_changes(TableKind::IssueLinks, issue_links).await?;
+
+        // Seed MR closes issues
+        let mr_closes_issues = vec![
+            RawChange::upsert(1)
+                .set("merge_request_id", Some(ColumnValue::Int64(2000)))
+                .set("issue_id", Some(ColumnValue::Int64(1000)))
+                .set("project_id", Some(ColumnValue::Int64(10)))
+                .set("from_mr_description", Some(ColumnValue::Boolean(true))),
+        ];
+        writer.apply_changes(TableKind::MergeRequestsClosingIssues, mr_closes_issues).await?;
 
         Ok(())
     }
@@ -253,6 +343,114 @@ mod tests {
         Ok(())
     }
 
+    fn assert_issues(result: &GroupIndexData) -> Result<()> {
+        let batches = read_parquet(&result.issues_path)?;
+        let mut ids = Vec::new();
+        for batch in &batches {
+            ids.extend(as_int64_array(batch, "id"));
+        }
+        assert_eq!(ids, vec![Some(1000), Some(1001)]);
+        Ok(())
+    }
+
+    fn assert_issue_relationships(result: &GroupIndexData) -> Result<()> {
+        // Assert issue authors
+        let batches = read_parquet(&result.issue_authors_path)?;
+        let mut author_edges = Vec::new();
+        for batch in &batches {
+            let sources = as_int64_array(batch, "source_id");
+            let targets = as_int64_array(batch, "target_id");
+            author_edges.extend(sources.into_iter().zip(targets));
+        }
+        assert_eq!(author_edges.len(), 2); // Both issues authored by user 100
+
+        // Assert issue assignees
+        let batches = read_parquet(&result.issue_assignees_path)?;
+        let mut assignee_edges = Vec::new();
+        for batch in &batches {
+            let sources = as_int64_array(batch, "source_id");
+            let targets = as_int64_array(batch, "target_id");
+            assignee_edges.extend(sources.into_iter().zip(targets));
+        }
+        assert_eq!(assignee_edges, vec![(Some(100), Some(1000))]); // User 100 assigned to issue 1000
+
+        // Assert issue->project relationships
+        let batches = read_parquet(&result.issue_project_path)?;
+        let mut project_edges = Vec::new();
+        for batch in &batches {
+            let sources = as_int64_array(batch, "source_id");
+            let targets = as_int64_array(batch, "target_id");
+            project_edges.extend(sources.into_iter().zip(targets));
+        }
+        assert_eq!(project_edges, vec![(Some(1000), Some(10)), (Some(1001), Some(11))]);
+
+        // Assert issue links
+        let batches = read_parquet(&result.issue_links_path)?;
+        let mut link_edges = Vec::new();
+        for batch in &batches {
+            let sources = as_int64_array(batch, "source_id");
+            let targets = as_int64_array(batch, "target_id");
+            link_edges.extend(sources.into_iter().zip(targets));
+        }
+        assert_eq!(link_edges, vec![(Some(1000), Some(1001))]);
+
+        Ok(())
+    }
+
+    fn assert_merge_requests(result: &GroupIndexData) -> Result<()> {
+        let batches = read_parquet(&result.merge_requests_path)?;
+        let mut ids = Vec::new();
+        for batch in &batches {
+            ids.extend(as_int64_array(batch, "id"));
+        }
+        assert_eq!(ids, vec![Some(2000)]);
+        Ok(())
+    }
+
+    fn assert_mr_relationships(result: &GroupIndexData) -> Result<()> {
+        // Assert MR authors
+        let batches = read_parquet(&result.mr_authors_path)?;
+        let mut author_edges = Vec::new();
+        for batch in &batches {
+            let sources = as_int64_array(batch, "source_id");
+            let targets = as_int64_array(batch, "target_id");
+            author_edges.extend(sources.into_iter().zip(targets));
+        }
+        assert_eq!(author_edges, vec![(Some(100), Some(2000))]);
+
+        // Assert MR assignees
+        let batches = read_parquet(&result.mr_assignees_path)?;
+        let mut assignee_edges = Vec::new();
+        for batch in &batches {
+            let sources = as_int64_array(batch, "source_id");
+            let targets = as_int64_array(batch, "target_id");
+            assignee_edges.extend(sources.into_iter().zip(targets));
+        }
+        assert_eq!(assignee_edges, vec![(Some(100), Some(2000))]); // User 100 assigned to MR 2000
+
+        // Assert MR->project relationships
+        let batches = read_parquet(&result.mr_project_path)?;
+        let mut project_edges = Vec::new();
+        for batch in &batches {
+            let sources = as_int64_array(batch, "source_id");
+            let targets = as_int64_array(batch, "target_id");
+            project_edges.extend(sources.into_iter().zip(targets));
+        }
+        assert_eq!(project_edges, vec![(Some(2000), Some(10))]);
+
+        // Assert MR closes issue
+        let batches = read_parquet(&result.mr_closes_issues_path)?;
+        let mut closes_edges = Vec::new();
+        for batch in &batches {
+            let sources = as_int64_array(batch, "source_id");
+            let targets = as_int64_array(batch, "target_id");
+            closes_edges.extend(sources.into_iter().zip(targets));
+        }
+        assert_eq!(closes_edges, vec![(Some(2000), Some(1000))]);
+
+        Ok(())
+    }
+
     fn assert_kuzu_import(database_path: PathBuf, export: &GroupIndexData) -> Result<()> {
         let path = database_path
             .to_str()
@@ -286,9 +484,84 @@ mod tests {
         )?;
         assert_eq!(project_edges, vec![(10, 1), (11, 2)]);
 
+        // Count issue and MR nodes
+        let issue_count = query_single_int(&connection, "MATCH (i:`Issue`) RETURN COUNT(*)")?;
+        let mr_count = query_single_int(&connection, "MATCH (m:`MergeRequest`) RETURN COUNT(*)")?;
+        assert_eq!(issue_count, 2);
+        assert_eq!(mr_count, 1);
+
+        // Verify issue author relationships
+        let issue_authors = query_pairs(
+            &connection,
+            "MATCH (u:`User`)-[:AUTHORED_ISSUE]->(i:`Issue`) \
+             RETURN u.id, i.id ORDER BY u.id, i.id",
+        )?;
+        assert_eq!(issue_authors.len(), 2); // User 100 authored both issues
+
+        // Verify issue assignee relationships
+        let issue_assignees = query_pairs(
+            &connection,
+            "MATCH (u:`User`)-[:ASSIGNED_TO_ISSUE]->(i:`Issue`) \
+             RETURN u.id, i.id ORDER BY u.id, i.id",
+        )?;
+        // Only issue 1000 has an assignee
+        assert_eq!(issue_assignees, vec![(100, 1000)]);
+
+        // Verify issue->project relationships
+        let issue_projects = query_pairs(
+            &connection,
+            "MATCH (i:`Issue`)-[:ISSUE_IN_PROJECT]->(p:`Project`) \
+             RETURN i.id, p.id ORDER BY i.id, p.id",
+        )?;
+        assert_eq!(issue_projects, vec![(1000, 10), (1001, 11)]);
+
+        // Verify issue links
+        let issue_links = query_pairs(
+            &connection,
+            "MATCH (i1:`Issue`)-[:LINKED_TO]->(i2:`Issue`) \
+             RETURN i1.id, i2.id ORDER BY i1.id, i2.id",
+        )?;
+        assert_eq!(issue_links, vec![(1000, 1001)]);
+
+        // Verify MR author relationships
+        let mr_authors = query_pairs(
+            &connection,
+            "MATCH (u:`User`)-[:AUTHORED_MR]->(m:`MergeRequest`) \
+             RETURN u.id, m.id ORDER BY u.id, m.id",
+        )?;
+        assert_eq!(mr_authors, vec![(100, 2000)]);
+
+        // Verify MR assignee relationships
+        let mr_assignees = query_pairs(
+            &connection,
+            "MATCH (u:`User`)-[:ASSIGNED_TO_MR]->(m:`MergeRequest`) \
+             RETURN u.id, m.id ORDER BY u.id, m.id",
+        )?;
+        assert_eq!(mr_assignees, vec![(100, 2000)]);
+
+        // Verify MR->project relationships
+        let mr_projects = query_pairs(
+            &connection,
+            "MATCH (m:`MergeRequest`)-[:MR_TO_PROJECT]->(p:`Project`) \
+             RETURN m.id, p.id ORDER BY m.id, p.id",
+        )?;
+        assert_eq!(mr_projects, vec![(2000, 10)]);
+
+        // Verify MR closes issue relationships
+        let mr_closes = query_pairs(
+            &connection,
+            "MATCH (m:`MergeRequest`)-[:CLOSES]->(i:`Issue`) \
+             RETURN m.id, i.id ORDER BY m.id, i.id",
+        )?;
+        assert_eq!(mr_closes, vec![(2000, 1000)]);
+
         // Ensure parquet and kuzu totals match to guard against partial imports
         let parquet_group_rows = count_parquet_rows(&export.groups_path)?;
+        let parquet_issue_rows = count_parquet_rows(&export.issues_path)?;
+        let parquet_mr_rows = count_parquet_rows(&export.merge_requests_path)?;
         assert_eq!(parquet_group_rows as i64, group_count);
+        assert_eq!(parquet_issue_rows as i64, issue_count);
+        assert_eq!(parquet_mr_rows as i64, mr_count);
 
         Ok(())
     }

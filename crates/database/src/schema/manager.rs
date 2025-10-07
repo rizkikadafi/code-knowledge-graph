@@ -223,41 +223,56 @@ impl<'a> SchemaManager<'a> {
     ) -> Result<(), DatabaseError> {
         for table in self.relationship_tables.iter() {
             for (from, to) in table.from_to_pairs {
-                let filename = from.relationship_filename(to);
-                let file_path = std::path::Path::new(parquet_dir).join(filename);
-                if file_path.exists() {
-                    // On Windows, `std::fs::canonicalize` can return a UNC path that is not
-                    // well-handled by some programs. `dunce::canonicalize` is a drop-in
-                    // replacement that avoids this issue. On other platforms, it's an
-                    // alias for `std::fs::canonicalize`.
-                    let canonical_path = dunce::canonicalize(&file_path).map_err(|e| {
-                        DatabaseError::Io(std::io::Error::other(format!(
-                            "Failed to canonicalize path {}: {}",
-                            file_path.display(),
-                            e
-                        )))
-                    })?;
-                    match transaction_conn.copy_relationships_from_parquet(
-                        table.name,
-                        canonical_path.to_str().unwrap(),
-                        from.name,
-                        to.name,
-                    ) {
-                        Ok(_) => info!(
-                            "Successfully imported {} ({} -> {})",
-                            table.name, from.name, to.name
-                        ),
-                        Err(e) => warn!(
-                            "Failed to import {} ({} -> {}): {}",
-                            table.name, from.name, to.name, e
-                        ),
-                    }
+                // Try new naming convention first (includes relationship name for disambiguation)
+                let new_filename = format!(
+                    "{}_{}_to_{}.parquet",
+                    table.name, from.name, to.name
+                );
+                let new_file_path = std::path::Path::new(parquet_dir).join(&new_filename);
+
+                // Fall back to old naming convention for backward compatibility
+                let old_filename = from.relationship_filename(to);
+                let old_file_path = std::path::Path::new(parquet_dir).join(&old_filename);
+
+                let file_path = if new_file_path.exists() {
+                    new_file_path
+                } else if old_file_path.exists() {
+                    old_file_path
                 } else {
                     warn!(
-                        "Parquet file not found for relationship table: {}(path: {}), skipping import",
+                        "Parquet file not found for relationship table: {} (tried {} and {}), skipping import",
                         table.name,
-                        file_path.display()
+                        new_filename,
+                        old_filename
                     );
+                    continue;
+                };
+
+                // On Windows, `std::fs::canonicalize` can return a UNC path that is not
+                // well-handled by some programs. `dunce::canonicalize` is a drop-in
+                // replacement that avoids this issue. On other platforms, it's an
+                // alias for `std::fs::canonicalize`.
+                let canonical_path = dunce::canonicalize(&file_path).map_err(|e| {
+                    DatabaseError::Io(std::io::Error::other(format!(
+                        "Failed to canonicalize path {}: {}",
+                        file_path.display(),
+                        e
+                    )))
+                })?;
+                match transaction_conn.copy_relationships_from_parquet(
+                    table.name,
+                    canonical_path.to_str().unwrap(),
+                    from.name,
+                    to.name,
+                ) {
+                    Ok(_) => info!(
+                        "Successfully imported {} ({} -> {})",
+                        table.name, from.name, to.name
+                    ),
+                    Err(e) => warn!(
+                        "Failed to import {} ({} -> {}): {}",
+                        table.name, from.name, to.name, e
+                    ),
                 }
             }
         }

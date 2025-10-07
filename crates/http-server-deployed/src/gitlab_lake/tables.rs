@@ -14,7 +14,7 @@ pub static USERS_COLUMNS: &[ColumnSpec] = &[
 
 pub static USERS_TABLE: TableSpec = TableSpec {
     name: "users",
-    primary_key: "id",
+    primary_key: &["id"],
     columns: USERS_COLUMNS,
     partition_columns: &[],
 };
@@ -34,7 +34,7 @@ pub static NAMESPACES_COLUMNS: &[ColumnSpec] = &[
 
 pub static NAMESPACES_TABLE: TableSpec = TableSpec {
     name: "namespaces",
-    primary_key: "id",
+    primary_key: &["id"],
     columns: NAMESPACES_COLUMNS,
     partition_columns: &[],
 };
@@ -53,7 +53,7 @@ pub static PROJECTS_COLUMNS: &[ColumnSpec] = &[
 
 pub static PROJECTS_TABLE: TableSpec = TableSpec {
     name: "projects",
-    primary_key: "id",
+    primary_key: &["id"],
     columns: PROJECTS_COLUMNS,
     partition_columns: &[],
 };
@@ -76,7 +76,7 @@ pub static ISSUES_COLUMNS: &[ColumnSpec] = &[
 
 pub static ISSUES_TABLE: TableSpec = TableSpec {
     name: "issues",
-    primary_key: "id",
+    primary_key: &["id"],
     columns: ISSUES_COLUMNS,
     partition_columns: &["namespace_id"],
 };
@@ -100,7 +100,7 @@ pub static MERGE_REQUESTS_COLUMNS: &[ColumnSpec] = &[
 
 pub static MERGE_REQUESTS_TABLE: TableSpec = TableSpec {
     name: "merge_requests",
-    primary_key: "id",
+    primary_key: &["id"],
     columns: MERGE_REQUESTS_COLUMNS,
     partition_columns: &["target_project_id"],
 };
@@ -115,7 +115,7 @@ pub static MR_CLOSES_ISSUES_COLUMNS: &[ColumnSpec] = &[
 
 pub static MR_CLOSES_ISSUES_TABLE: TableSpec = TableSpec {
     name: "merge_requests_closing_issues",
-    primary_key: "id",
+    primary_key: &["id"],
     columns: MR_CLOSES_ISSUES_COLUMNS,
     partition_columns: &["project_id"],
 };
@@ -130,7 +130,7 @@ pub static ISSUE_LINKS_COLUMNS: &[ColumnSpec] = &[
 
 pub static ISSUE_LINKS_TABLE: TableSpec = TableSpec {
     name: "issue_links",
-    primary_key: "id",
+    primary_key: &["id"],
     columns: ISSUE_LINKS_COLUMNS,
     partition_columns: &["namespace_id"],
 };
@@ -151,7 +151,7 @@ pub static NOTES_COLUMNS: &[ColumnSpec] = &[
 
 pub static NOTES_TABLE: TableSpec = TableSpec {
     name: "notes",
-    primary_key: "id",
+    primary_key: &["id"],
     columns: NOTES_COLUMNS,
     partition_columns: &["namespace_id"],
 };
@@ -176,7 +176,32 @@ pub static MEMBERS_COLUMNS: &[ColumnSpec] = &[
 
 pub static MEMBERS_TABLE: TableSpec = TableSpec {
     name: "members",
-    primary_key: "id",
+    primary_key: &["id"],
     columns: MEMBERS_COLUMNS,
+    partition_columns: &[],
+};
+
+pub static ISSUE_ASSIGNEES_COLUMNS: &[ColumnSpec] = &[
+    ColumnSpec::new("namespace_id", ColumnType::Int64, true),
+];
+
+pub static ISSUE_ASSIGNEES_TABLE: TableSpec = TableSpec {
+    name: "issue_assignees",
+    primary_key: &["issue_id", "user_id"],
+    columns: ISSUE_ASSIGNEES_COLUMNS,
+    partition_columns: &[],
+};
+
+pub static MERGE_REQUEST_ASSIGNEES_COLUMNS: &[ColumnSpec] = &[
+    ColumnSpec::new("merge_request_id", ColumnType::Int64, false),
+    ColumnSpec::new("user_id", ColumnType::Int64, false),
+    ColumnSpec::new("created_at", ColumnType::String, true),
+    ColumnSpec::new("project_id", ColumnType::Int64, true),
+];
+
+pub static MERGE_REQUEST_ASSIGNEES_TABLE: TableSpec = TableSpec {
+    name: "merge_request_assignees",
+    primary_key: &["id"],
+    columns: MERGE_REQUEST_ASSIGNEES_COLUMNS,
     partition_columns: &[],
 };

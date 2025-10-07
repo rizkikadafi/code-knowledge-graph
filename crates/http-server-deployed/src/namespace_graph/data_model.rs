@@ -49,13 +49,136 @@ pub static PROJECT_TO_GROUP_RELATIONSHIP_TABLE: RelationshipTable = Relationship
     use_int64_ids: true,
 };
 
-pub static NAMESPACE_NODE_TABLES: &[NodeTable] = &[GROUP_NODE_TABLE, PROJECT_NODE_TABLE, USER_NODE_TABLE];
+// Issue node
+pub static ISSUE_NODE_COLUMNS: &[ColumnDefinition] = &[
+    ColumnDefinition::new("id").int64().primary_key(),
+    ColumnDefinition::new("iid").int64(),
+    ColumnDefinition::new("title").string().nullable(),
+    ColumnDefinition::new("description").string().nullable(),
+    ColumnDefinition::new("state_id").int64(),
+    ColumnDefinition::new("project_id").int64(),
+    ColumnDefinition::new("author_id").int64().nullable(),
+    ColumnDefinition::new("created_at").string().nullable(),
+    ColumnDefinition::new("updated_at").string().nullable(),
+    ColumnDefinition::new("closed_at").string().nullable(),
+];
+
+pub static ISSUE_NODE_TABLE: NodeTable = NodeTable {
+    name: "Issue",
+    parquet_filename: "issues.parquet",
+    columns: ISSUE_NODE_COLUMNS,
+};
+
+// MergeRequest node
+pub static MERGE_REQUEST_NODE_COLUMNS: &[ColumnDefinition] = &[
+    ColumnDefinition::new("id").int64().primary_key(),
+    ColumnDefinition::new("iid").int64(),
+    ColumnDefinition::new("title").string().nullable(),
+    ColumnDefinition::new("description").string().nullable(),
+    ColumnDefinition::new("state_id").int64(),
+    ColumnDefinition::new("target_project_id").int64(),
+    ColumnDefinition::new("source_project_id").int64().nullable(),
+    ColumnDefinition::new("author_id").int64().nullable(),
+    ColumnDefinition::new("created_at").string().nullable(),
+    ColumnDefinition::new("updated_at").string().nullable(),
+    ColumnDefinition::new("merged_at").string().nullable(),
+];
+
+pub static MERGE_REQUEST_NODE_TABLE: NodeTable = NodeTable {
+    name: "MergeRequest",
+    parquet_filename: "merge_requests.parquet",
+    columns: MERGE_REQUEST_NODE_COLUMNS,
+};
+
+pub static NAMESPACE_NODE_TABLES: &[NodeTable] = &[
+    GROUP_NODE_TABLE,
+    PROJECT_NODE_TABLE,
+    USER_NODE_TABLE,
+    ISSUE_NODE_TABLE,
+    MERGE_REQUEST_NODE_TABLE,
+];
+
+// Relationship: User -> Issue (AUTHORED_ISSUE)
+pub static ISSUE_AUTHOR_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {
+    name: "AUTHORED_ISSUE",
+    columns: &[],
+    from_to_pairs: &[(&USER_NODE_TABLE, &ISSUE_NODE_TABLE)],
+    use_int64_ids: true,
+};
+
+// Relationship: User -> Issue (ASSIGNED_TO_ISSUE)
+pub static ISSUE_ASSIGNEE_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {
+    name: "ASSIGNED_TO_ISSUE",
+    columns: &[],
+    from_to_pairs: &[(&USER_NODE_TABLE, &ISSUE_NODE_TABLE)],
+    use_int64_ids: true,
+};
+
+// Relationship: User -> MergeRequest (AUTHORED_MR)
+pub static MR_AUTHOR_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {
+    name: "AUTHORED_MR",
+    columns: &[],
+    from_to_pairs: &[(&USER_NODE_TABLE, &MERGE_REQUEST_NODE_TABLE)],
+    use_int64_ids: true,
+};
+
+// Relationship: User -> MergeRequest (ASSIGNED_TO_MR)
+pub static MR_ASSIGNEE_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {
+    name: "ASSIGNED_TO_MR",
+    columns: &[],
+    from_to_pairs: &[(&USER_NODE_TABLE, &MERGE_REQUEST_NODE_TABLE)],
+    use_int64_ids: true,
+};
+
+// Relationship: Issue -> Issue (LINKED_TO)
+pub static ISSUE_LINK_RELATIONSHIP_COLUMNS: &[ColumnDefinition] = &[
+    ColumnDefinition::new("link_type").int64(),
+];
+
+pub static ISSUE_LINK_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {
+    name: "LINKED_TO",
+    columns: ISSUE_LINK_RELATIONSHIP_COLUMNS,
+    from_to_pairs: &[(&ISSUE_NODE_TABLE, &ISSUE_NODE_TABLE)],
+    use_int64_ids: true,
+};
+
+// Relationship: MergeRequest -> Issue (CLOSES)
+pub static MR_CLOSES_ISSUE_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {
+    name: "CLOSES",
+    columns: &[],
+    from_to_pairs: &[(&MERGE_REQUEST_NODE_TABLE, &ISSUE_NODE_TABLE)],
+    use_int64_ids: true,
+};
+
+// Relationship: Issue -> Project (ISSUE_IN_PROJECT)
+pub static ISSUE_PROJECT_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {
+    name: "ISSUE_IN_PROJECT",
+    columns: &[],
+    from_to_pairs: &[(&ISSUE_NODE_TABLE, &PROJECT_NODE_TABLE)],
+    use_int64_ids: true,
+};
+
+// Relationship: MergeRequest -> Project (MR_TO_PROJECT)
+pub static MR_PROJECT_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {
+    name: "MR_TO_PROJECT",
+    columns: &[],
+    from_to_pairs: &[(&MERGE_REQUEST_NODE_TABLE, &PROJECT_NODE_TABLE)],
+    use_int64_ids: true,
+};
 
 pub static NAMESPACE_RELATIONSHIP_TABLES: &[RelationshipTable] = &[
     PARENT_GROUP_RELATIONSHIP_TABLE,
     PROJECT_TO_GROUP_RELATIONSHIP_TABLE,
     PROJECT_MEMBER_RELATIONSHIP_TABLE,
     GROUP_MEMBER_RELATIONSHIP_TABLE,
+    ISSUE_AUTHOR_RELATIONSHIP_TABLE,
+    ISSUE_ASSIGNEE_RELATIONSHIP_TABLE,
+    MR_AUTHOR_RELATIONSHIP_TABLE,
+    MR_ASSIGNEE_RELATIONSHIP_TABLE,
+    ISSUE_LINK_RELATIONSHIP_TABLE,
+    MR_CLOSES_ISSUE_RELATIONSHIP_TABLE,
+    ISSUE_PROJECT_RELATIONSHIP_TABLE,
+    MR_PROJECT_RELATIONSHIP_TABLE,
 ];
 
 pub static USER_NODE_COLUMNS: &[ColumnDefinition] = &[

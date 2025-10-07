@@ -146,9 +146,15 @@ pub use data_model::{
 
 ### 6. Update the Indexer to Extract Data
 
-Edit `crates/http-server-deployed/src/namespace_graph/indexer.rs`:
+The indexer is organized into modules:
+- `indexer/mod.rs` - Main orchestration and test infrastructure
+- `indexer/extractors.rs` - Groups, projects, users, and members extraction
+- `indexer/issues.rs` - Issue nodes and relationships
+- `indexer/merge_requests.rs` - MergeRequest nodes and relationships
 
-#### Register the Delta Table:
+Create extraction functions in the appropriate module or add a new one:
+
+#### Register the Delta Table (in `indexer/mod.rs`):
 
 ```rust
 pub async fn export_namespace(&self, ...) -> Result<GroupIndexData> {
@@ -158,25 +164,20 @@ pub async fn export_namespace(&self, ...) -> Result<GroupIndexData> {
         .context("Failed to register your_table")?;
 ```
 
-#### Add Output Paths:
+#### Create Extraction Function (in appropriate module):
 
 ```rust
+pub async fn extract_your_entities(
+    ctx: Arc<SessionContext>,
+    output_dir: &Path,
+) -> Result<PathBuf> {
     let your_nodes_path = output_dir.join(YOUR_NODE_TABLE.parquet_filename);
-    let your_relationships_path =
-        output_dir.join(SOURCE_NODE_TABLE.relationship_filename(&TARGET_NODE_TABLE));
-```
-
-#### Create Writers:
-
-```rust
     let your_node_schema = YOUR_NODE_TABLE.to_arrow_schema();
-    let your_rel_schema = YOUR_RELATIONSHIP_TABLE.to_arrow_schema();
 
     let mut your_node_writer =
         create_parquet_writer(&your_nodes_path, Arc::clone(&your_node_schema))?;
-    let mut your_rel_writer =
-        create_parquet_writer(&your_relationships_path, Arc::clone(&your_rel_schema))?;
 ```
+
 
 #### Query and Extract Data using DataFusion API:
 
@@ -239,18 +240,51 @@ pub async fn export_namespace(&self, ...) -> Result<GroupIndexData> {
     }
 
     your_rel_writer.close()?;
+
+    Ok(your_relationships_path)
+}
 ```
 
-#### Update Return Type:
+#### Call Extraction Function (in `indexer/mod.rs`):
 
 ```rust
+pub async fn export_namespace(&self, ...) -> Result<GroupIndexData> {
+    // ... register tables
+
+    // Extract your entities
+    let your_nodes_path = extract_your_entities(Arc::clone(&ctx), output_dir).await?;
+
+    // Update return type
     Ok(GroupIndexData {
         // ... existing fields
         your_nodes_path,
-        your_relationships_path,
     })
 }
 ```
+
+**Important**: For relationships between the same pair of nodes with different relationship types, use the naming convention `{RELATIONSHIP_NAME}_{FROM}_to_{TO}.parquet`:
+
+```rust
+// When multiple relationship types exist between User and Issue:
+// AUTHORED_ISSUE and ASSIGNED_TO_ISSUE
+let issue_authors_path = output_dir.join(format!(
+    "{}_{}_to_{}.parquet",
+    ISSUE_AUTHOR_RELATIONSHIP_TABLE.name,    // "AUTHORED_ISSUE"
+    USER_NODE_TABLE.name,                     // "User"
+    ISSUE_NODE_TABLE.name                     // "Issue"
+));
+// Results in: "AUTHORED_ISSUE_User_to_Issue.parquet"
+
+let issue_assignees_path = output_dir.join(format!(
+    "{}_{}_to_{}.parquet",
+    ISSUE_ASSIGNEE_RELATIONSHIP_TABLE.name,  // "ASSIGNED_TO_ISSUE"
+    USER_NODE_TABLE.name,                     // "User"
+    ISSUE_NODE_TABLE.name                     // "Issue"
+));
+// Results in: "ASSIGNED_TO_ISSUE_User_to_Issue.parquet"
+```
+
+The schema manager automatically tries this naming convention first, then falls back to the generic `{from}_to_{to}_relationships.parquet` for backward compatibility.
 
 **Important Notes**:
 - Always use DataFusion API (`.table()`, `.filter()`, `.select()`, etc.) instead of raw SQL strings
@@ -384,17 +418,27 @@ The snapshot trigger tool reads its default table list from `cmd/snapshot_trigge
 - Look for "listening for Siphon events via JetStream" log messages for your table
 - Verify Siphon has merged the snapshot into the main stream (check Siphon logs)
 
-## Example: Adding Project Memberships
+## Example: Adding Issues and Merge Requests
 
-See the git history for a complete example of adding User nodes and project/group membership relationships:
+See the git history for a complete example of adding Issue and MergeRequest nodes with their relationships:
 
-1. Added `members` table to `siphon/config.yml`
-2. Defined `MEMBERS_TABLE` in `gitlab_lake/tables.rs`
-3. Added `TableKind::Members` to `delta_writer.rs`
-4. Created `PROJECT_MEMBER_RELATIONSHIP_TABLE` and `GROUP_MEMBER_RELATIONSHIP_TABLE` in `data_model.rs`
-5. Updated indexer to extract users and memberships using DataFusion API
-6. Added comprehensive tests validating the extraction
+1. Added `issues`, `issue_assignees`, `issue_links`, `merge_requests`, `merge_request_assignees`, and `merge_requests_closing_issues` tables to `siphon/config.yml`
+2. Defined table specs in `gitlab_lake/tables.rs`
+3. Added corresponding `TableKind` variants to `delta_writer.rs`
+4. Created node and relationship tables in `data_model.rs`:
+   - `ISSUE_NODE_TABLE`, `MERGE_REQUEST_NODE_TABLE`
+   - `ISSUE_AUTHOR_RELATIONSHIP_TABLE`, `ISSUE_ASSIGNEE_RELATIONSHIP_TABLE`
+   - `MR_AUTHOR_RELATIONSHIP_TABLE`, `MR_ASSIGNEE_RELATIONSHIP_TABLE`
+   - `ISSUE_LINK_RELATIONSHIP_TABLE`, `MR_CLOSES_ISSUE_RELATIONSHIP_TABLE`
+   - `ISSUE_PROJECT_RELATIONSHIP_TABLE`, `MR_PROJECT_RELATIONSHIP_TABLE`
+5. Created extraction modules:
+   - `indexer/issues.rs` - Issue extraction with 5 relationship types
+   - `indexer/merge_requests.rs` - MR extraction with 5 relationship types
+6. Updated `indexer/mod.rs` to orchestrate extraction
+7. Added comprehensive tests in both `indexer/mod.rs` and `builder.rs`
 
 Key files to reference:
-- `crates/http-server-deployed/src/namespace_graph/indexer.rs` (lines 190-282)
-- `crates/http-server-deployed/src/namespace_graph/data_model.rs` (lines 75-101)
+- `crates/http-server-deployed/src/namespace_graph/indexer/issues.rs`
+- `crates/http-server-deployed/src/namespace_graph/indexer/merge_requests.rs`
+- `crates/http-server-deployed/src/namespace_graph/data_model.rs`
+- `crates/database/src/schema/manager.rs` (relationship filename resolution)

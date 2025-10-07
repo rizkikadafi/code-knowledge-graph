@@ -1,0 +1,253 @@
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use anyhow::{Context, Result};
+use deltalake::datafusion::prelude::{col, SessionContext};
+use futures::TryStreamExt;
+
+use crate::namespace_graph::data_model::{
+    ISSUE_NODE_TABLE, MERGE_REQUEST_NODE_TABLE, MR_ASSIGNEE_RELATIONSHIP_TABLE,
+    MR_AUTHOR_RELATIONSHIP_TABLE, MR_CLOSES_ISSUE_RELATIONSHIP_TABLE,
+    MR_PROJECT_RELATIONSHIP_TABLE, PROJECT_NODE_TABLE, USER_NODE_TABLE,
+};
+
+use super::{apply_transformations, create_parquet_writer};
+
+/// Extract merge requests and all MR-related relationships
+pub async fn extract_mr_relationships(
+    ctx: Arc<SessionContext>,
+    output_dir: &Path,
+) -> Result<(PathBuf, PathBuf, PathBuf, PathBuf, PathBuf)> {
+    // Extract MR nodes
+    let merge_requests_path = extract_merge_requests(Arc::clone(&ctx), output_dir).await?;
+
+    // Extract MR author relationships
+    let mr_authors_path = extract_mr_authors(Arc::clone(&ctx), output_dir).await?;
+
+    // Extract MR assignee relationships
+    let mr_assignees_path = extract_mr_assignees(Arc::clone(&ctx), output_dir).await?;
+
+    // Extract MR -> project relationships
+    let mr_project_path = extract_mr_project(Arc::clone(&ctx), output_dir).await?;
+
+    // Extract MR closes issue relationships
+    let mr_closes_issues_path = extract_mr_closes_issues(Arc::clone(&ctx), output_dir).await?;
+
+    Ok((
+        merge_requests_path,
+        mr_authors_path,
+        mr_assignees_path,
+        mr_project_path,
+        mr_closes_issues_path,
+    ))
+}
+
+/// Extract merge request nodes
+pub async fn extract_merge_requests(
+    ctx: Arc<SessionContext>,
+    output_dir: &Path,
+) -> Result<PathBuf> {
+    let merge_requests_path = output_dir.join(MERGE_REQUEST_NODE_TABLE.parquet_filename);
+    let merge_requests_schema = MERGE_REQUEST_NODE_TABLE.to_arrow_schema();
+
+    let mut merge_requests_writer =
+        create_parquet_writer(&merge_requests_path, Arc::clone(&merge_requests_schema))?;
+
+    let merge_requests_df = ctx
+        .table("merge_requests")
+        .await?
+        .select(vec![
+            col("id"),
+            col("iid"),
+            col("title"),
+            col("description"),
+            col("state_id"),
+            col("target_project_id"),
+            col("source_project_id"),
+            col("author_id"),
+            col("created_at"),
+            col("updated_at"),
+            col("merged_at"),
+        ])
+        .context("Failed to query merge requests")?;
+
+    let mut merge_requests_stream = merge_requests_df.execute_stream().await?;
+    while let Some(batch) = merge_requests_stream.try_next().await? {
+        if batch.num_rows() == 0 {
+            continue;
+        }
+
+        // Apply transformations
+        let batch = apply_transformations(batch)?;
+
+        merge_requests_writer
+            .write(&batch)
+            .context("Failed to write merge requests batch")?;
+    }
+
+    let _ = merge_requests_writer
+        .close()
+        .context("Failed to finalise merge requests Parquet file")?;
+
+    Ok(merge_requests_path)
+}
+
+/// Extract MR author relationships (User -> MergeRequest)
+pub async fn extract_mr_authors(ctx: Arc<SessionContext>, output_dir: &Path) -> Result<PathBuf> {
+    let mr_authors_path = output_dir.join(format!(
+        "{}_{}_to_{}.parquet",
+        MR_AUTHOR_RELATIONSHIP_TABLE.name,
+        USER_NODE_TABLE.name,
+        MERGE_REQUEST_NODE_TABLE.name
+    ));
+    let mr_author_schema = MR_AUTHOR_RELATIONSHIP_TABLE.to_arrow_schema();
+
+    let mut mr_authors_writer =
+        create_parquet_writer(&mr_authors_path, Arc::clone(&mr_author_schema))?;
+
+    let mr_authors_df = ctx
+        .table("merge_requests")
+        .await?
+        .filter(col("author_id").is_not_null())?
+        .select(vec![
+            col("author_id").alias("source_id"),
+            col("id").alias("target_id"),
+        ])
+        .context("Failed to query MR authors")?;
+
+    let mut mr_authors_stream = mr_authors_df.execute_stream().await?;
+    while let Some(batch) = mr_authors_stream.try_next().await? {
+        if batch.num_rows() == 0 {
+            continue;
+        }
+
+        mr_authors_writer
+            .write(&batch)
+            .context("Failed to write MR authors batch")?;
+    }
+
+    let _ = mr_authors_writer
+        .close()
+        .context("Failed to finalise MR authors Parquet file")?;
+
+    Ok(mr_authors_path)
+}
+
+/// Extract MR assignee relationships (User -> MergeRequest)
+pub async fn extract_mr_assignees(
+    ctx: Arc<SessionContext>,
+    output_dir: &Path,
+) -> Result<PathBuf> {
+    let mr_assignees_path = output_dir.join(format!(
+        "{}_{}_to_{}.parquet",
+        MR_ASSIGNEE_RELATIONSHIP_TABLE.name,
+        USER_NODE_TABLE.name,
+        MERGE_REQUEST_NODE_TABLE.name
+    ));
+    let mr_assignee_schema = MR_ASSIGNEE_RELATIONSHIP_TABLE.to_arrow_schema();
+
+    let mut mr_assignees_writer =
+        create_parquet_writer(&mr_assignees_path, Arc::clone(&mr_assignee_schema))?;
+
+    let mr_assignees_df = ctx
+        .table("merge_request_assignees")
+        .await?
+        .select(vec![
+            col("user_id").alias("source_id"),
+            col("merge_request_id").alias("target_id"),
+        ])
+        .context("Failed to query MR assignees")?;
+
+    let mut mr_assignees_stream = mr_assignees_df.execute_stream().await?;
+    while let Some(batch) = mr_assignees_stream.try_next().await? {
+        if batch.num_rows() == 0 {
+            continue;
+        }
+
+        mr_assignees_writer
+            .write(&batch)
+            .context("Failed to write MR assignees batch")?;
+    }
+
+    let _ = mr_assignees_writer
+        .close()
+        .context("Failed to finalise MR assignees Parquet file")?;
+
+    Ok(mr_assignees_path)
+}
+
+/// Extract MR -> project relationships (based on target_project_id)
+pub async fn extract_mr_project(ctx: Arc<SessionContext>, output_dir: &Path) -> Result<PathBuf> {
+    let mr_project_path =
+        output_dir.join(MERGE_REQUEST_NODE_TABLE.relationship_filename(&PROJECT_NODE_TABLE));
+    let mr_project_schema = MR_PROJECT_RELATIONSHIP_TABLE.to_arrow_schema();
+
+    let mut mr_project_writer =
+        create_parquet_writer(&mr_project_path, Arc::clone(&mr_project_schema))?;
+
+    let mr_project_df = ctx
+        .table("merge_requests")
+        .await?
+        .filter(col("target_project_id").is_not_null())?
+        .select(vec![
+            col("id").alias("source_id"),
+            col("target_project_id").alias("target_id"),
+        ])
+        .context("Failed to query MR project relationships")?;
+
+    let mut mr_project_stream = mr_project_df.execute_stream().await?;
+    while let Some(batch) = mr_project_stream.try_next().await? {
+        if batch.num_rows() == 0 {
+            continue;
+        }
+
+        mr_project_writer
+            .write(&batch)
+            .context("Failed to write MR project batch")?;
+    }
+
+    let _ = mr_project_writer
+        .close()
+        .context("Failed to finalise MR project Parquet file")?;
+
+    Ok(mr_project_path)
+}
+
+/// Extract MR closes issue relationships (MergeRequest -> Issue)
+pub async fn extract_mr_closes_issues(
+    ctx: Arc<SessionContext>,
+    output_dir: &Path,
+) -> Result<PathBuf> {
+    let mr_closes_issues_path =
+        output_dir.join(MERGE_REQUEST_NODE_TABLE.relationship_filename(&ISSUE_NODE_TABLE));
+    let mr_closes_issue_schema = MR_CLOSES_ISSUE_RELATIONSHIP_TABLE.to_arrow_schema();
+
+    let mut mr_closes_issues_writer =
+        create_parquet_writer(&mr_closes_issues_path, Arc::clone(&mr_closes_issue_schema))?;
+
+    let mr_closes_issues_df = ctx
+        .table("merge_requests_closing_issues")
+        .await?
+        .select(vec![
+            col("merge_request_id").alias("source_id"),
+            col("issue_id").alias("target_id"),
+        ])
+        .context("Failed to query MR closes issues")?;
+
+    let mut mr_closes_issues_stream = mr_closes_issues_df.execute_stream().await?;
+    while let Some(batch) = mr_closes_issues_stream.try_next().await? {
+        if batch.num_rows() == 0 {
+            continue;
+        }
+
+        mr_closes_issues_writer
+            .write(&batch)
+            .context("Failed to write MR closes issues batch")?;
+    }
+
+    let _ = mr_closes_issues_writer
+        .close()
+        .context("Failed to finalise MR closes issues Parquet file")?;
+
+    Ok(mr_closes_issues_path)
+}

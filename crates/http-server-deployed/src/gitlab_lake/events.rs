@@ -29,7 +29,10 @@ pub fn parse_change(
     fields: &HashMap<String, String>,
     operation: RowOp,
 ) -> Result<Option<RawChange>> {
-    let id_value = match fields.get(spec.primary_key) {
+    // For single primary key, use the key field
+    // For composite keys, use the first key as the main key and add others to composite_key
+    let first_pk = spec.primary_key.first().ok_or_else(|| anyhow!("No primary key defined"))?;
+    let id_value = match fields.get(*first_pk) {
         Some(value) if value != "NULL" => value,
         _ => return Ok(None),
     };
@@ -38,9 +41,37 @@ pub fn parse_change(
         .with_context(|| format!("Failed to parse primary key '{}'", id_value))?;
 
     match operation {
-        RowOp::Delete => Ok(Some(RawChange::delete(key))),
+        RowOp::Delete => {
+            let mut change = RawChange::delete(key);
+            // For composite keys, add all key fields including the first one
+            if spec.primary_key.len() > 1 {
+                for pk in spec.primary_key {
+                    if let Some(value) = fields.get(*pk) {
+                        if value != "NULL" {
+                            let pk_value = value.parse::<i64>()
+                                .with_context(|| format!("Failed to parse composite key field '{}'", pk))?;
+                            change = change.with_composite_key(pk, pk_value);
+                        }
+                    }
+                }
+            }
+            Ok(Some(change))
+        }
         RowOp::Upsert => {
             let mut change = RawChange::upsert(key);
+            // For composite keys, add all key fields including the first one
+            if spec.primary_key.len() > 1 {
+                for pk in spec.primary_key {
+                    if let Some(value) = fields.get(*pk) {
+                        if value != "NULL" {
+                            let pk_value = value.parse::<i64>()
+                                .with_context(|| format!("Failed to parse composite key field '{}'", pk))?;
+                            change = change.with_composite_key(pk, pk_value);
+                        }
+                    }
+                }
+            }
+            // Add regular column updates (excluding primary key columns)
             for column in spec.columns {
                 if let Some(raw_value) = fields.get(column.name) {
                     let parsed = parse_column_value(column.ty, raw_value)?;
@@ -135,7 +166,7 @@ mod tests {
 
     const TEST_SPEC: TableSpec = TableSpec {
         name: "issues",
-        primary_key: "id",
+        primary_key: &["id"],
         columns: TEST_COLUMNS,
         partition_columns: &[],
     };

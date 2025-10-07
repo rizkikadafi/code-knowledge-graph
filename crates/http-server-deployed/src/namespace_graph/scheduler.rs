@@ -215,6 +215,71 @@ mod tests {
         ];
         writer.apply_changes(TableKind::Members, members).await?;
 
+        // Seed minimal issues table
+        let issues = vec![
+            RawChange::upsert(1000)
+                .set("title", Some(ColumnValue::String("Test Issue".into())))
+                .set("project_id", Some(ColumnValue::Int64(10)))
+                .set("namespace_id", Some(ColumnValue::Int64(1)))
+                .set("author_id", Some(ColumnValue::Int64(100)))
+                .set("state_id", Some(ColumnValue::Int64(1)))
+                .set("iid", Some(ColumnValue::Int64(1)))
+                .set("created_at", Some(ColumnValue::String("2024-04-01".into()))),
+        ];
+        writer.apply_changes(TableKind::Issues, issues).await?;
+
+        // Seed minimal merge_requests table
+        let merge_requests = vec![
+            RawChange::upsert(2000)
+                .set("title", Some(ColumnValue::String("Test MR".into())))
+                .set("target_project_id", Some(ColumnValue::Int64(10)))
+                .set("source_project_id", Some(ColumnValue::Int64(10)))
+                .set("author_id", Some(ColumnValue::Int64(100)))
+                .set("state_id", Some(ColumnValue::Int64(1)))
+                .set("iid", Some(ColumnValue::Int64(1)))
+                .set("created_at", Some(ColumnValue::String("2024-05-01".into()))),
+        ];
+        writer.apply_changes(TableKind::MergeRequests, merge_requests).await?;
+
+        // Seed minimal issue_assignees table
+        let issue_assignees = vec![
+            RawChange::upsert(1000)
+                .with_composite_key("issue_id", 1000)
+                .with_composite_key("user_id", 100)
+                .set("namespace_id", Some(ColumnValue::Int64(1))),
+        ];
+        writer.apply_changes(TableKind::IssueAssignees, issue_assignees).await?;
+
+        // Seed minimal merge_request_assignees table
+        let mr_assignees = vec![
+            RawChange::upsert(1)
+                .set("merge_request_id", Some(ColumnValue::Int64(2000)))
+                .set("user_id", Some(ColumnValue::Int64(100)))
+                .set("created_at", Some(ColumnValue::String("2024-05-01".into()))),
+        ];
+        writer.apply_changes(TableKind::MergeRequestAssignees, mr_assignees).await?;
+
+        // Seed minimal issue_links table
+        let issue_links = vec![
+            RawChange::upsert(1)
+                .set("source_id", Some(ColumnValue::Int64(1000)))
+                .set("target_id", Some(ColumnValue::Int64(1000)))
+                .set("link_type", Some(ColumnValue::Int64(0)))
+                .set("namespace_id", Some(ColumnValue::Int64(1)))
+                .set("created_at", Some(ColumnValue::String("2024-04-01".into()))),
+        ];
+        writer.apply_changes(TableKind::IssueLinks, issue_links).await?;
+
+        // Seed minimal merge_requests_closing_issues table
+        let mr_closes_issues = vec![
+            RawChange::upsert(1)
+                .set("merge_request_id", Some(ColumnValue::Int64(2000)))
+                .set("issue_id", Some(ColumnValue::Int64(1000)))
+                .set("project_id", Some(ColumnValue::Int64(10)))
+                .set("created_at", Some(ColumnValue::String("2024-05-01".into()))),
+        ];
+        writer.apply_changes(TableKind::MergeRequestsClosingIssues, mr_closes_issues).await?;
+
         Ok(())
     }
 }

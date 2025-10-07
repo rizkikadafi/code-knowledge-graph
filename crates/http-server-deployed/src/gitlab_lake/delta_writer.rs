@@ -69,19 +69,22 @@ impl ColumnSpec {
 #[derive(Debug, Clone)]
 pub struct TableSpec {
     pub name: &'static str,
-    pub primary_key: &'static str,
+    pub primary_key: &'static [&'static str],
     pub columns: &'static [ColumnSpec],
     pub partition_columns: &'static [&'static str],
 }
 
 impl TableSpec {
     fn delta_fields(&self) -> Vec<StructField> {
-        let mut fields = Vec::with_capacity(1 + self.columns.len());
-        fields.push(StructField::new(
-            self.primary_key.to_string(),
-            KernelDataType::LONG,
-            false,
-        ));
+        let mut fields = Vec::with_capacity(self.primary_key.len() + self.columns.len());
+
+        for pk in self.primary_key {
+            fields.push(StructField::new(
+                pk.to_string(),
+                KernelDataType::LONG,
+                false,
+            ));
+        }
 
         for column in self.columns {
             fields.push(StructField::new(
@@ -95,8 +98,11 @@ impl TableSpec {
     }
 
     fn source_arrow_schema(&self) -> SchemaRef {
-        let mut fields = Vec::with_capacity(2 + self.columns.len() * 2);
-        fields.push(Field::new(self.primary_key, DataType::Int64, false));
+        let mut fields = Vec::with_capacity(self.primary_key.len() + 1 + self.columns.len() * 2);
+
+        for pk in self.primary_key {
+            fields.push(Field::new(*pk, DataType::Int64, false));
+        }
         fields.push(Field::new("op", DataType::Utf8, false));
 
         for column in self.columns {
@@ -126,6 +132,8 @@ pub enum TableKind {
     IssueLinks,
     Notes,
     Members,
+    IssueAssignees,
+    MergeRequestAssignees,
 }
 
 impl TableKind {
@@ -140,6 +148,8 @@ impl TableKind {
             TableKind::IssueLinks,
             TableKind::Notes,
             TableKind::Members,
+            TableKind::IssueAssignees,
+            TableKind::MergeRequestAssignees,
         ]
     }
 
@@ -158,6 +168,8 @@ impl TableKind {
             TableKind::IssueLinks => &ISSUE_LINKS_TABLE,
             TableKind::Notes => &NOTES_TABLE,
             TableKind::Members => &MEMBERS_TABLE,
+            TableKind::IssueAssignees => &ISSUE_ASSIGNEES_TABLE,
+            TableKind::MergeRequestAssignees => &MERGE_REQUEST_ASSIGNEES_TABLE,
         }
     }
 }
@@ -186,6 +198,7 @@ pub struct ColumnUpdate {
 #[derive(Debug, Clone)]
 pub struct RawChange {
     pub key: i64,
+    pub composite_key: HashMap<&'static str, i64>,
     pub op: RowOp,
     pub updates: Vec<ColumnUpdate>,
 }
@@ -194,6 +207,7 @@ impl RawChange {
     pub fn upsert(key: i64) -> Self {
         Self {
             key,
+            composite_key: HashMap::new(),
             op: RowOp::Upsert,
             updates: Vec::new(),
         }
@@ -202,9 +216,15 @@ impl RawChange {
     pub fn delete(key: i64) -> Self {
         Self {
             key,
+            composite_key: HashMap::new(),
             op: RowOp::Delete,
             updates: Vec::new(),
         }
+    }
+
+    pub fn with_composite_key(mut self, key_name: &'static str, value: i64) -> Self {
+        self.composite_key.insert(key_name, value);
+        self
     }
 
     pub fn set(mut self, name: &'static str, value: Option<ColumnValue>) -> Self {
@@ -344,7 +364,9 @@ impl DeltaLakeWriter {
 
         merge_builder = merge_builder.when_not_matched_insert(|mut insert| {
             insert = insert.predicate("source.op != 'DELETE'");
-            insert = insert.set(spec.primary_key, format!("source.{}", spec.primary_key));
+            for pk in spec.primary_key {
+                insert = insert.set(*pk, format!("source.{}", pk));
+            }
             for column in spec.columns {
                 insert = insert.set(column.name, format!("source.{}", column.name));
             }
@@ -359,7 +381,11 @@ impl DeltaLakeWriter {
         let len = changes.len();
         let schema = spec.source_arrow_schema();
 
-        let mut pk_values = Vec::with_capacity(len);
+        let mut pk_values: HashMap<&'static str, Vec<i64>> = spec
+            .primary_key
+            .iter()
+            .map(|pk| (*pk, Vec::with_capacity(len)))
+            .collect();
         let mut op_values = Vec::with_capacity(len);
 
         let mut column_builders: HashMap<&'static str, ColumnArrayBuilder> = spec
@@ -375,7 +401,27 @@ impl DeltaLakeWriter {
             .collect();
 
         for change in changes {
-            pk_values.push(change.key);
+            // Handle composite keys
+            // If composite_key is empty, treat as single-key table using the key field
+            if change.composite_key.is_empty() {
+                // Single primary key - use the key field
+                if spec.primary_key.len() != 1 {
+                    panic!(
+                        "Table {} has {} primary keys but RawChange has no composite_key set. Use with_composite_key() to set all key fields.",
+                        spec.name, spec.primary_key.len()
+                    );
+                }
+                pk_values.get_mut(spec.primary_key[0]).unwrap().push(change.key);
+            } else {
+                // Composite key - use composite_key map for all keys
+                for pk in spec.primary_key {
+                    let value = change.composite_key.get(pk)
+                        .copied()
+                        .unwrap_or_else(|| panic!("Missing composite key field '{}' for table {}", pk, spec.name));
+                    pk_values.get_mut(pk).unwrap().push(value);
+                }
+            }
+
             match change.op {
                 RowOp::Upsert => op_values.push("UPSERT".to_string()),
                 RowOp::Delete => op_values.push("DELETE".to_string()),
@@ -403,7 +449,10 @@ impl DeltaLakeWriter {
         }
 
         let mut columns: Vec<ArrayRef> = Vec::with_capacity(schema.fields().len());
-        columns.push(Arc::new(Int64Array::from(pk_values)) as ArrayRef);
+        for pk in spec.primary_key {
+            let values = pk_values.remove(pk).unwrap();
+            columns.push(Arc::new(Int64Array::from(values)) as ArrayRef);
+        }
         columns.push(Arc::new(StringArray::from(op_values)) as ArrayRef);
 
         for column in spec.columns {
@@ -438,7 +487,11 @@ impl DeltaLakeWriter {
 }
 
 fn build_merge_predicate(spec: &TableSpec) -> String {
-    format!("target.{pk} = source.{pk}", pk = spec.primary_key)
+    spec.primary_key
+        .iter()
+        .map(|pk| format!("target.{pk} = source.{pk}"))
+        .collect::<Vec<_>>()
+        .join(" and ")
 }
 
 // ---- Tests --------------------------------------------------------------

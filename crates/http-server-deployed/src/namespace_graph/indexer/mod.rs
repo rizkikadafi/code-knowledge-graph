@@ -6,23 +6,22 @@ use std::sync::{Arc, Mutex};
 use anyhow::{Context, Result};
 use arrow::compute::{filter_record_batch, is_not_null};
 use arrow::datatypes::Schema;
-use deltalake::datafusion::prelude::{col, lit, JoinType, SessionContext};
+use deltalake::datafusion::prelude::SessionContext;
 use deltalake::delta_datafusion::{DeltaScanConfigBuilder, DeltaTableProvider};
 use deltalake::DeltaTableBuilder;
-use futures::TryStreamExt;
 use parquet::arrow::ArrowWriter;
 use parquet::basic::Compression;
 use parquet::file::properties::WriterProperties;
 
-use crate::namespace_graph::data_model::{
-    GROUP_MEMBER_RELATIONSHIP_TABLE, GROUP_NODE_TABLE, PARENT_GROUP_RELATIONSHIP_TABLE,
-    PROJECT_MEMBER_RELATIONSHIP_TABLE, PROJECT_NODE_TABLE, PROJECT_TO_GROUP_RELATIONSHIP_TABLE,
-    USER_NODE_TABLE,
-};
-use crate::namespace_graph::path_builder::{
-    build_namespace_hierarchical_paths, build_project_hierarchical_paths,
-};
 use crate::namespace_graph::transformations::gitlab_namespace_pipeline;
+
+mod namespaces;
+mod issues;
+mod merge_requests;
+
+pub use namespaces::{extract_groups, extract_projects, extract_users, extract_project_members, extract_group_members};
+pub use issues::extract_issue_relationships;
+pub use merge_requests::extract_mr_relationships;
 
 pub struct NamespaceIndexer {
     delta_root: PathBuf,
@@ -38,6 +37,16 @@ pub struct GroupIndexData {
     pub users_path: PathBuf,
     pub project_member_relationships_path: PathBuf,
     pub group_member_relationships_path: PathBuf,
+    pub issues_path: PathBuf,
+    pub issue_authors_path: PathBuf,
+    pub issue_assignees_path: PathBuf,
+    pub issue_project_path: PathBuf,
+    pub issue_links_path: PathBuf,
+    pub merge_requests_path: PathBuf,
+    pub mr_authors_path: PathBuf,
+    pub mr_assignees_path: PathBuf,
+    pub mr_project_path: PathBuf,
+    pub mr_closes_issues_path: PathBuf,
 }
 
 impl NamespaceIndexer {
@@ -65,6 +74,7 @@ impl NamespaceIndexer {
 
         let ctx = Arc::clone(&self.session);
 
+        // Register all required delta tables
         self.register_delta_table("namespaces", self.delta_root.join("namespaces"))
             .await
             .context("Failed to register namespaces table")?;
@@ -77,229 +87,51 @@ impl NamespaceIndexer {
         self.register_delta_table("members", self.delta_root.join("members"))
             .await
             .context("Failed to register members table")?;
+        self.register_delta_table("issues", self.delta_root.join("issues"))
+            .await
+            .context("Failed to register issues table")?;
+        self.register_delta_table("merge_requests", self.delta_root.join("merge_requests"))
+            .await
+            .context("Failed to register merge_requests table")?;
+        self.register_delta_table("issue_assignees", self.delta_root.join("issue_assignees"))
+            .await
+            .context("Failed to register issue_assignees table")?;
+        self.register_delta_table("merge_request_assignees", self.delta_root.join("merge_request_assignees"))
+            .await
+            .context("Failed to register merge_request_assignees table")?;
+        self.register_delta_table("issue_links", self.delta_root.join("issue_links"))
+            .await
+            .context("Failed to register issue_links table")?;
+        self.register_delta_table("merge_requests_closing_issues", self.delta_root.join("merge_requests_closing_issues"))
+            .await
+            .context("Failed to register merge_requests_closing_issues table")?;
 
-        let groups_path = output_dir.join(GROUP_NODE_TABLE.parquet_filename);
-        let group_relationships_path =
-            output_dir.join(GROUP_NODE_TABLE.relationship_filename(&GROUP_NODE_TABLE));
-        let projects_path = output_dir.join(PROJECT_NODE_TABLE.parquet_filename);
-        let project_relationships_path =
-            output_dir.join(PROJECT_NODE_TABLE.relationship_filename(&GROUP_NODE_TABLE));
-        let users_path = output_dir.join(USER_NODE_TABLE.parquet_filename);
+        // Extract groups and group relationships
+        let (groups_path, group_relationships_path) =
+            extract_groups(Arc::clone(&ctx), output_dir).await?;
+
+        // Extract projects and project relationships
+        let (projects_path, project_relationships_path) =
+            extract_projects(Arc::clone(&ctx), output_dir).await?;
+
+        // Extract users
+        let users_path = extract_users(Arc::clone(&ctx), output_dir).await?;
+
+        // Extract project memberships
         let project_member_relationships_path =
-            output_dir.join(USER_NODE_TABLE.relationship_filename(&PROJECT_NODE_TABLE));
+            extract_project_members(Arc::clone(&ctx), output_dir).await?;
+
+        // Extract group memberships
         let group_member_relationships_path =
-            output_dir.join(USER_NODE_TABLE.relationship_filename(&GROUP_NODE_TABLE));
+            extract_group_members(Arc::clone(&ctx), output_dir).await?;
 
-        let group_schema = GROUP_NODE_TABLE.to_arrow_schema();
-        let group_rel_schema = PARENT_GROUP_RELATIONSHIP_TABLE.to_arrow_schema();
-        let project_schema = PROJECT_NODE_TABLE.to_arrow_schema();
-        let project_rel_schema = PROJECT_TO_GROUP_RELATIONSHIP_TABLE.to_arrow_schema();
-        let user_schema = USER_NODE_TABLE.to_arrow_schema();
-        let project_member_rel_schema = PROJECT_MEMBER_RELATIONSHIP_TABLE.to_arrow_schema();
-        let group_member_rel_schema = GROUP_MEMBER_RELATIONSHIP_TABLE.to_arrow_schema();
+        // Extract issues and issue relationships
+        let (issues_path, issue_authors_path, issue_assignees_path, issue_project_path, issue_links_path) =
+            extract_issue_relationships(Arc::clone(&ctx), output_dir).await?;
 
-        let mut group_writer = create_parquet_writer(&groups_path, Arc::clone(&group_schema))?;
-        let mut group_relationship_writer =
-            create_parquet_writer(&group_relationships_path, Arc::clone(&group_rel_schema))?;
-        let mut project_writer =
-            create_parquet_writer(&projects_path, Arc::clone(&project_schema))?;
-        let mut project_relationship_writer =
-            create_parquet_writer(&project_relationships_path, Arc::clone(&project_rel_schema))?;
-        let mut user_writer = create_parquet_writer(&users_path, Arc::clone(&user_schema))?;
-        let mut project_member_relationship_writer =
-            create_parquet_writer(&project_member_relationships_path, Arc::clone(&project_member_rel_schema))?;
-        let mut group_member_relationship_writer =
-            create_parquet_writer(&group_member_relationships_path, Arc::clone(&group_member_rel_schema))?;
-
-        // Build hierarchical paths for namespaces (e.g., "gitlab-org/my-subgroup")
-        let groups_df = build_namespace_hierarchical_paths(Arc::clone(&ctx))
-            .await
-            .context("Failed to build namespace hierarchical paths")?;
-
-        let mut group_stream = groups_df.execute_stream().await?;
-        while let Some(batch) = group_stream.try_next().await? {
-            if batch.num_rows() == 0 {
-                continue;
-            }
-
-            // Apply transformations
-            let batch = apply_transformations(batch)?;
-
-            group_writer
-                .write(&batch)
-                .context("Failed to write groups batch")?;
-
-            if let Some(rel_batch) = build_relationship_batch(
-                &batch,
-                &group_rel_schema,
-                "parent_id",
-                "group_id",
-                "parent_id",
-            )? {
-                group_relationship_writer
-                    .write(&rel_batch)
-                    .context("Failed to write group relationship batch")?;
-            }
-        }
-
-        let _ = group_writer
-            .close()
-            .context("Failed to finalise groups Parquet file")?;
-        let _ = group_relationship_writer
-            .close()
-            .context("Failed to finalise group relationships Parquet file")?;
-
-        // Build hierarchical paths for projects (e.g., "gitlab-org/my-subgroup/my-project")
-        let projects_df = build_project_hierarchical_paths(Arc::clone(&ctx))
-            .await
-            .context("Failed to build project hierarchical paths")?;
-
-        let mut project_stream = projects_df.execute_stream().await?;
-        while let Some(batch) = project_stream.try_next().await? {
-            if batch.num_rows() == 0 {
-                continue;
-            }
-
-            // Apply transformations
-            let batch = apply_transformations(batch)?;
-
-            project_writer
-                .write(&batch)
-                .context("Failed to write projects batch")?;
-
-            if let Some(rel_batch) = build_relationship_batch(
-                &batch,
-                &project_rel_schema,
-                "id",
-                "namespace_id",
-                "namespace_id",
-            )? {
-                project_relationship_writer
-                    .write(&rel_batch)
-                    .context("Failed to write project relationship batch")?;
-            }
-        }
-
-        let _ = project_writer
-            .close()
-            .context("Failed to finalise projects Parquet file")?;
-        let _ = project_relationship_writer
-            .close()
-            .context("Failed to finalise project relationships Parquet file")?;
-
-        // Extract users (all unique users from members table)
-        let users_df = ctx
-            .table("users")
-            .await?
-            .join(
-                ctx.table("members").await?,
-                JoinType::Inner,
-                &["id"],
-                &["user_id"],
-                None,
-            )?
-            .select(vec![
-                col("users.id"),
-                col("users.username"),
-                col("users.name"),
-                col("users.state"),
-                col("users.email"),
-                col("users.created_at"),
-                col("users.updated_at"),
-            ])?
-            .distinct()
-            .context("Failed to query users")?;
-
-        let mut user_stream = users_df.execute_stream().await?;
-        while let Some(batch) = user_stream.try_next().await? {
-            if batch.num_rows() == 0 {
-                continue;
-            }
-
-            // Apply transformations
-            let batch = apply_transformations(batch)?;
-
-            user_writer
-                .write(&batch)
-                .context("Failed to write users batch")?;
-        }
-
-        let _ = user_writer
-            .close()
-            .context("Failed to finalise users Parquet file")?;
-
-        // Extract project memberships (members where source_type = 'Project')
-        let project_members_df = ctx
-            .table("members")
-            .await?
-            .filter(
-                col("source_type")
-                    .eq(lit("Project"))
-                    .and(col("user_id").is_not_null()),
-            )?
-            .select(vec![
-                col("user_id").alias("source_id"),
-                col("source_id").alias("target_id"),
-                col("access_level"),
-                col("created_at"),
-                col("expires_at"),
-            ])
-            .context("Failed to query project memberships")?;
-
-        let mut project_member_stream = project_members_df.execute_stream().await?;
-        while let Some(batch) = project_member_stream.try_next().await? {
-            if batch.num_rows() == 0 {
-                continue;
-            }
-
-            // Apply transformations
-            let batch = apply_transformations(batch)?;
-
-            project_member_relationship_writer
-                .write(&batch)
-                .context("Failed to write project membership batch")?;
-        }
-
-        let _ = project_member_relationship_writer
-            .close()
-            .context("Failed to finalise project membership relationships Parquet file")?;
-
-        // Extract group memberships (members where source_type = 'Namespace')
-        // Note: Rails uses 'Namespace' as the source_type for GroupMember, not 'Group'
-        let group_members_df = ctx
-            .table("members")
-            .await?
-            .filter(
-                col("source_type")
-                    .eq(lit("Namespace"))
-                    .and(col("user_id").is_not_null()),
-            )?
-            .select(vec![
-                col("user_id").alias("source_id"),
-                col("source_id").alias("target_id"),
-                col("access_level"),
-                col("created_at"),
-                col("expires_at"),
-            ])
-            .context("Failed to query group memberships")?;
-
-        let mut group_member_stream = group_members_df.execute_stream().await?;
-        while let Some(batch) = group_member_stream.try_next().await? {
-            if batch.num_rows() == 0 {
-                continue;
-            }
-
-            // Apply transformations
-            let batch = apply_transformations(batch)?;
-
-            group_member_relationship_writer
-                .write(&batch)
-                .context("Failed to write group membership batch")?;
-        }
-
-        let _ = group_member_relationship_writer
-            .close()
-            .context("Failed to finalise group membership relationships Parquet file")?;
+        // Extract merge requests and MR relationships
+        let (merge_requests_path, mr_authors_path, mr_assignees_path, mr_project_path, mr_closes_issues_path) =
+            extract_mr_relationships(Arc::clone(&ctx), output_dir).await?;
 
         Ok(GroupIndexData {
             groups_path,
@@ -309,6 +141,16 @@ impl NamespaceIndexer {
             users_path,
             project_member_relationships_path,
             group_member_relationships_path,
+            issues_path,
+            issue_authors_path,
+            issue_assignees_path,
+            issue_project_path,
+            issue_links_path,
+            merge_requests_path,
+            mr_authors_path,
+            mr_assignees_path,
+            mr_project_path,
+            mr_closes_issues_path,
         })
     }
 
@@ -359,7 +201,7 @@ impl NamespaceIndexer {
     }
 }
 
-fn create_parquet_writer(path: &Path, schema: Arc<Schema>) -> Result<ArrowWriter<File>> {
+pub fn create_parquet_writer(path: &Path, schema: Arc<Schema>) -> Result<ArrowWriter<File>> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .with_context(|| format!("Failed to create directory {}", parent.display()))?;
@@ -374,7 +216,7 @@ fn create_parquet_writer(path: &Path, schema: Arc<Schema>) -> Result<ArrowWriter
     ArrowWriter::try_new(file, schema, Some(props)).context("Failed to create Parquet writer")
 }
 
-fn build_relationship_batch(
+pub fn build_relationship_batch(
     batch: &arrow::record_batch::RecordBatch,
     schema: &Arc<Schema>,
     source_column: &str,
@@ -412,7 +254,7 @@ fn build_relationship_batch(
 /// Apply GitLab namespace transformations to a record batch using the configured pipeline:
 /// - Transform visibility_level from int to human-readable string (0->private, 10->internal, 20->public)
 /// - Transform timestamp columns (created_at, updated_at) to ISO 8601 format
-fn apply_transformations(
+pub fn apply_transformations(
     batch: arrow::record_batch::RecordBatch,
 ) -> Result<arrow::record_batch::RecordBatch> {
     gitlab_namespace_pipeline()
@@ -451,9 +293,143 @@ mod tests {
         assert_users(&export)?;
         assert_project_memberships(&export)?;
         assert_group_memberships(&export)?;
+        assert_issues(&export)?;
+        assert_issue_authors(&export)?;
+        assert_issue_assignees(&export)?;
+        assert_issue_links(&export)?;
+        assert_merge_requests(&export)?;
+        assert_mr_authors(&export)?;
+        assert_mr_assignees(&export)?;
+        assert_mr_closes_issues(&export)?;
 
         Ok(())
     }
+
+    #[tokio::test]
+    async fn test_issue_link_with_type() -> Result<()> {
+        let delta_dir = TempDir::new()?;
+        let output_dir = TempDir::new()?;
+
+        seed_delta(&delta_dir).await?;
+
+        let indexer = NamespaceIndexer::new(delta_dir.path());
+        let export = indexer.export_namespace(0, output_dir.path()).await?;
+
+        // Verify issue links have link_type column
+        let batches = read_parquet(&export.issue_links_path)?;
+        let link_types = collect_i64_column(&batches, "link_type");
+
+        assert_eq!(link_types.len(), 1);
+        assert_eq!(link_types[0], Some(0)); // relates_to = 0
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_transformations_applied_to_issues() -> Result<()> {
+        let delta_dir = TempDir::new()?;
+        let output_dir = TempDir::new()?;
+
+        seed_delta(&delta_dir).await?;
+
+        let indexer = NamespaceIndexer::new(delta_dir.path());
+        let export = indexer.export_namespace(0, output_dir.path()).await?;
+
+        // Verify that timestamp transformations ARE NOT applied to issues
+        // (they remain as simple date strings "2024-01-01" format)
+        let batches = read_parquet(&export.issues_path)?;
+        let created_at_values = collect_string_column(&batches, "created_at");
+
+        // Check that we have created_at values and they're in simple format
+        assert!(created_at_values.len() > 0);
+        for created_at in created_at_values.iter().flatten() {
+            // Should be simple "2024-01-01" format, not ISO 8601
+            assert!(!created_at.contains("T"), "Timestamp should not be transformed to ISO 8601 for issues");
+        }
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_transformations_applied_to_merge_requests() -> Result<()> {
+        let delta_dir = TempDir::new()?;
+        let output_dir = TempDir::new()?;
+
+        seed_delta(&delta_dir).await?;
+
+        let indexer = NamespaceIndexer::new(delta_dir.path());
+        let export = indexer.export_namespace(0, output_dir.path()).await?;
+
+        // Verify that timestamp transformations ARE NOT applied to merge requests
+        // (they remain as simple date strings "2024-01-01" format)
+        let batches = read_parquet(&export.merge_requests_path)?;
+        let created_at_values = collect_string_column(&batches, "created_at");
+
+        // Check that we have created_at values and they're in simple format
+        assert!(created_at_values.len() > 0);
+        for created_at in created_at_values.iter().flatten() {
+            // Should be simple "2024-01-01" format, not ISO 8601
+            assert!(!created_at.contains("T"), "Timestamp should not be transformed to ISO 8601 for MRs");
+        }
+
+        Ok(())
+    }
+
+
+    #[tokio::test]
+    async fn test_issue_project_relationship() -> Result<()> {
+        let delta_dir = TempDir::new()?;
+        let output_dir = TempDir::new()?;
+
+        seed_delta(&delta_dir).await?;
+
+        let indexer = NamespaceIndexer::new(delta_dir.path());
+        let export = indexer.export_namespace(0, output_dir.path()).await?;
+
+        // Verify issue→project relationships
+        let batches = read_parquet(&export.issue_project_path)?;
+        let source_ids = collect_i64_column(&batches, "source_id"); // issue_id
+        let target_ids = collect_i64_column(&batches, "target_id"); // project_id
+
+        assert_eq!(source_ids.len(), 2);
+        let relationships: Vec<(i64, i64)> = source_ids.iter()
+            .zip(target_ids.iter())
+            .map(|(src, tgt)| (src.unwrap(), tgt.unwrap()))
+            .collect();
+
+        assert!(relationships.contains(&(1000, 10))); // Issue 1000 → Project 10
+        assert!(relationships.contains(&(1001, 11))); // Issue 1001 → Project 11
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_mr_project_relationship() -> Result<()> {
+        let delta_dir = TempDir::new()?;
+        let output_dir = TempDir::new()?;
+
+        seed_delta(&delta_dir).await?;
+
+        let indexer = NamespaceIndexer::new(delta_dir.path());
+        let export = indexer.export_namespace(0, output_dir.path()).await?;
+
+        // Verify MR→project relationships
+        let batches = read_parquet(&export.mr_project_path)?;
+        let source_ids = collect_i64_column(&batches, "source_id"); // mr_id
+        let target_ids = collect_i64_column(&batches, "target_id"); // project_id
+
+        assert_eq!(source_ids.len(), 2);
+        let relationships: Vec<(i64, i64)> = source_ids.iter()
+            .zip(target_ids.iter())
+            .map(|(src, tgt)| (src.unwrap(), tgt.unwrap()))
+            .collect();
+
+        assert!(relationships.contains(&(2000, 10))); // MR 2000 → Project 10
+        assert!(relationships.contains(&(2001, 11))); // MR 2001 → Project 11
+
+        Ok(())
+    }
+
 
     async fn seed_delta(temp_dir: &TempDir) -> Result<()> {
         let writer = DeltaLakeWriter::new(temp_dir.path().to_path_buf());
@@ -598,6 +574,112 @@ mod tests {
                 .set("created_at", Some(ColumnValue::String("2024-03-04".into()))),
         ];
         writer.apply_changes(TableKind::Members, members).await?;
+
+        // Seed issues
+        let issues = vec![
+            // Issue 1000 in project 10, authored by Alice
+            RawChange::upsert(1000)
+                .set("iid", Some(ColumnValue::Int64(1)))
+                .set("title", Some(ColumnValue::String("Fix bug in login".into())))
+                .set("description", Some(ColumnValue::String("Users cannot log in".into())))
+                .set("state_id", Some(ColumnValue::Int64(1))) // opened
+                .set("project_id", Some(ColumnValue::Int64(10)))
+                .set("author_id", Some(ColumnValue::Int64(100)))
+                .set("created_at", Some(ColumnValue::String("2024-04-01".into())))
+                .set("updated_at", Some(ColumnValue::String("2024-04-02".into()))),
+            // Issue 1001 in project 11, authored by Bob
+            RawChange::upsert(1001)
+                .set("iid", Some(ColumnValue::Int64(1)))
+                .set("title", Some(ColumnValue::String("Add new feature".into())))
+                .set("description", Some(ColumnValue::String("Implement dark mode".into())))
+                .set("state_id", Some(ColumnValue::Int64(2))) // closed
+                .set("project_id", Some(ColumnValue::Int64(11)))
+                .set("author_id", Some(ColumnValue::Int64(101)))
+                .set("created_at", Some(ColumnValue::String("2024-04-03".into())))
+                .set("updated_at", Some(ColumnValue::String("2024-04-04".into())))
+                .set("closed_at", Some(ColumnValue::String("2024-04-05".into()))),
+        ];
+        writer.apply_changes(TableKind::Issues, issues).await?;
+
+        // Seed issue assignees
+        let issue_assignees = vec![
+            // Bob is assigned to issue 1000
+            RawChange::upsert(1000)
+                .with_composite_key("issue_id", 1000)
+                .with_composite_key("user_id", 101)
+                .set("namespace_id", Some(ColumnValue::Int64(0))),
+            // Alice is assigned to issue 1001
+            RawChange::upsert(1001)
+                .with_composite_key("issue_id", 1001)
+                .with_composite_key("user_id", 100)
+                .set("namespace_id", Some(ColumnValue::Int64(0))),
+        ];
+        writer.apply_changes(TableKind::IssueAssignees, issue_assignees).await?;
+
+        // Seed merge requests
+        let merge_requests = vec![
+            // MR 2000 in project 10, authored by Bob, targets project 10
+            RawChange::upsert(2000)
+                .set("iid", Some(ColumnValue::Int64(1)))
+                .set("title", Some(ColumnValue::String("Fix login bug".into())))
+                .set("description", Some(ColumnValue::String("Fixes #1".into())))
+                .set("state_id", Some(ColumnValue::Int64(3))) // merged
+                .set("target_project_id", Some(ColumnValue::Int64(10)))
+                .set("source_project_id", Some(ColumnValue::Int64(10)))
+                .set("author_id", Some(ColumnValue::Int64(101)))
+                .set("created_at", Some(ColumnValue::String("2024-05-01".into())))
+                .set("updated_at", Some(ColumnValue::String("2024-05-02".into())))
+                .set("merged_at", Some(ColumnValue::String("2024-05-03".into()))),
+            // MR 2001 in project 11, authored by Alice
+            RawChange::upsert(2001)
+                .set("iid", Some(ColumnValue::Int64(1)))
+                .set("title", Some(ColumnValue::String("Implement dark mode".into())))
+                .set("description", Some(ColumnValue::String("Adds dark mode support".into())))
+                .set("state_id", Some(ColumnValue::Int64(1))) // opened
+                .set("target_project_id", Some(ColumnValue::Int64(11)))
+                .set("source_project_id", Some(ColumnValue::Int64(11)))
+                .set("author_id", Some(ColumnValue::Int64(100)))
+                .set("created_at", Some(ColumnValue::String("2024-05-04".into())))
+                .set("updated_at", Some(ColumnValue::String("2024-05-05".into()))),
+        ];
+        writer.apply_changes(TableKind::MergeRequests, merge_requests).await?;
+
+        // Seed MR assignees
+        let mr_assignees = vec![
+            // Alice is assigned to MR 2000
+            RawChange::upsert(1)
+                .set("merge_request_id", Some(ColumnValue::Int64(2000)))
+                .set("user_id", Some(ColumnValue::Int64(100)))
+                .set("state", Some(ColumnValue::Int64(0)))
+                .set("created_at", Some(ColumnValue::String("2024-05-01".into()))),
+            // Bob is assigned to MR 2001
+            RawChange::upsert(2)
+                .set("merge_request_id", Some(ColumnValue::Int64(2001)))
+                .set("user_id", Some(ColumnValue::Int64(101)))
+                .set("state", Some(ColumnValue::Int64(0)))
+                .set("created_at", Some(ColumnValue::String("2024-05-04".into()))),
+        ];
+        writer.apply_changes(TableKind::MergeRequestAssignees, mr_assignees).await?;
+
+        // Seed issue links (1000 is related to 1001)
+        let issue_links = vec![
+            RawChange::upsert(1)
+                .set("source_id", Some(ColumnValue::Int64(1000)))
+                .set("target_id", Some(ColumnValue::Int64(1001)))
+                .set("link_type", Some(ColumnValue::Int64(0))) // relates_to
+                .set("created_at", Some(ColumnValue::String("2024-04-06".into()))),
+        ];
+        writer.apply_changes(TableKind::IssueLinks, issue_links).await?;
+
+        // Seed MR closes issues (MR 2000 closes issue 1000)
+        let mr_closes_issues = vec![
+            RawChange::upsert(1)
+                .set("merge_request_id", Some(ColumnValue::Int64(2000)))
+                .set("issue_id", Some(ColumnValue::Int64(1000)))
+                .set("project_id", Some(ColumnValue::Int64(10)))
+                .set("from_mr_description", Some(ColumnValue::Boolean(true))),
+        ];
+        writer.apply_changes(TableKind::MergeRequestsClosingIssues, mr_closes_issues).await?;
 
         Ok(())
     }
@@ -774,6 +856,126 @@ mod tests {
 
         assert!(memberships.contains(&(100, 1, 50))); // Alice -> Group 1, Owner
         assert!(memberships.contains(&(101, 2, 40))); // Bob -> Group 2, Maintainer
+
+        Ok(())
+    }
+
+    fn assert_issues(export: &GroupIndexData) -> Result<()> {
+        let batches = read_parquet(&export.issues_path)?;
+        let ids = collect_i64_column(&batches, "id");
+        assert_eq!(ids.len(), 2);
+        assert!(ids.contains(&Some(1000)));
+        assert!(ids.contains(&Some(1001)));
+
+        let project_ids = collect_i64_column(&batches, "project_id");
+        assert!(project_ids.contains(&Some(10)));
+        assert!(project_ids.contains(&Some(11)));
+
+        Ok(())
+    }
+
+    fn assert_issue_authors(export: &GroupIndexData) -> Result<()> {
+        let batches = read_parquet(&export.issue_authors_path)?;
+        let source_ids = collect_i64_column(&batches, "source_id"); // author_id
+        let target_ids = collect_i64_column(&batches, "target_id"); // issue_id
+
+        assert_eq!(source_ids.len(), 2);
+        let relationships: Vec<(i64, i64)> = source_ids.iter()
+            .zip(target_ids.iter())
+            .map(|(src, tgt)| (src.unwrap(), tgt.unwrap()))
+            .collect();
+
+        assert!(relationships.contains(&(100, 1000))); // Alice authored issue 1000
+        assert!(relationships.contains(&(101, 1001))); // Bob authored issue 1001
+
+        Ok(())
+    }
+
+    fn assert_issue_assignees(export: &GroupIndexData) -> Result<()> {
+        let batches = read_parquet(&export.issue_assignees_path)?;
+        let source_ids = collect_i64_column(&batches, "source_id"); // user_id
+        let target_ids = collect_i64_column(&batches, "target_id"); // issue_id
+
+        assert_eq!(source_ids.len(), 2);
+        let relationships: Vec<(i64, i64)> = source_ids.iter()
+            .zip(target_ids.iter())
+            .map(|(src, tgt)| (src.unwrap(), tgt.unwrap()))
+            .collect();
+
+        assert!(relationships.contains(&(101, 1000))); // Bob assigned to issue 1000
+        assert!(relationships.contains(&(100, 1001))); // Alice assigned to issue 1001
+
+        Ok(())
+    }
+
+    fn assert_issue_links(export: &GroupIndexData) -> Result<()> {
+        let batches = read_parquet(&export.issue_links_path)?;
+        let source_ids = collect_i64_column(&batches, "source_id");
+        let target_ids = collect_i64_column(&batches, "target_id");
+
+        assert_eq!(source_ids.len(), 1);
+        assert_eq!(source_ids[0], Some(1000));
+        assert_eq!(target_ids[0], Some(1001));
+
+        Ok(())
+    }
+
+    fn assert_merge_requests(export: &GroupIndexData) -> Result<()> {
+        let batches = read_parquet(&export.merge_requests_path)?;
+        let ids = collect_i64_column(&batches, "id");
+        assert_eq!(ids.len(), 2);
+        assert!(ids.contains(&Some(2000)));
+        assert!(ids.contains(&Some(2001)));
+
+        let target_project_ids = collect_i64_column(&batches, "target_project_id");
+        assert!(target_project_ids.contains(&Some(10)));
+        assert!(target_project_ids.contains(&Some(11)));
+
+        Ok(())
+    }
+
+    fn assert_mr_authors(export: &GroupIndexData) -> Result<()> {
+        let batches = read_parquet(&export.mr_authors_path)?;
+        let source_ids = collect_i64_column(&batches, "source_id"); // author_id
+        let target_ids = collect_i64_column(&batches, "target_id"); // mr_id
+
+        assert_eq!(source_ids.len(), 2);
+        let relationships: Vec<(i64, i64)> = source_ids.iter()
+            .zip(target_ids.iter())
+            .map(|(src, tgt)| (src.unwrap(), tgt.unwrap()))
+            .collect();
+
+        assert!(relationships.contains(&(101, 2000))); // Bob authored MR 2000
+        assert!(relationships.contains(&(100, 2001))); // Alice authored MR 2001
+
+        Ok(())
+    }
+
+    fn assert_mr_assignees(export: &GroupIndexData) -> Result<()> {
+        let batches = read_parquet(&export.mr_assignees_path)?;
+        let source_ids = collect_i64_column(&batches, "source_id"); // user_id
+        let target_ids = collect_i64_column(&batches, "target_id"); // mr_id
+
+        assert_eq!(source_ids.len(), 2);
+        let relationships: Vec<(i64, i64)> = source_ids.iter()
+            .zip(target_ids.iter())
+            .map(|(src, tgt)| (src.unwrap(), tgt.unwrap()))
+            .collect();
+
+        assert!(relationships.contains(&(100, 2000))); // Alice assigned to MR 2000
+        assert!(relationships.contains(&(101, 2001))); // Bob assigned to MR 2001
+
+        Ok(())
+    }
+
+    fn assert_mr_closes_issues(export: &GroupIndexData) -> Result<()> {
+        let batches = read_parquet(&export.mr_closes_issues_path)?;
+        let source_ids = collect_i64_column(&batches, "source_id"); // mr_id
+        let target_ids = collect_i64_column(&batches, "target_id"); // issue_id
+
+        assert_eq!(source_ids.len(), 1);
+        assert_eq!(source_ids[0], Some(2000)); // MR 2000
+        assert_eq!(target_ids[0], Some(1000)); // closes issue 1000
 
         Ok(())
     }
