@@ -1,7 +1,8 @@
 use std::collections::HashMap;
 use tracing::warn;
 
-use crate::analysis::types::{GraphData, ImportedSymbolLocation, RelationshipKind};
+use crate::analysis::types::{GraphData, ImportedSymbolLocation};
+use database::schema::types::RelationshipKind;
 use parser_core::utils::Range;
 
 pub enum RelationshipIdType {

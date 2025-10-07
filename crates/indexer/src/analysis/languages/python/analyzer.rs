@@ -2,7 +2,7 @@ use crate::analysis::common::create_imported_symbol_location;
 use crate::analysis::languages::python::interfile::get_possible_symbol_locations;
 use crate::analysis::types::{
     ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
-    ImportType, ImportedSymbolLocation, ImportedSymbolNode, OptimizedFileTree, RelationshipKind,
+    ImportType, ImportedSymbolLocation, ImportedSymbolNode, OptimizedFileTree,
 };
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
@@ -16,6 +16,7 @@ use parser_core::python::{
         PythonTargetResolution,
     },
 };
+use database::schema::types::RelationshipKind;
 use parser_core::references::ReferenceTarget;
 use parser_core::utils::Range;
 use std::collections::{HashMap, HashSet};

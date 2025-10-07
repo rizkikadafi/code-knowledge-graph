@@ -1,8 +1,9 @@
 use crate::analysis::common::{create_imported_symbol_identifier, create_imported_symbol_location};
 use crate::analysis::types::{
     ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportType,
-    ImportedSymbolNode, RelationshipKind,
+    ImportedSymbolNode,
 };
+use database::schema::types::RelationshipKind;
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
 use internment::ArcIntern;
