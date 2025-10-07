@@ -8,39 +8,124 @@ use deltalake::datafusion::prelude::*;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// Build full hierarchical paths for namespaces by traversing parent relationships
+/// Minimal in-memory lookup structure for namespace and project full paths
+/// Only stores IDs and computed paths - minimal memory footprint
+pub struct PathLookup {
+    /// Maps namespace_id -> full_path (e.g., 24 -> "gitlab-org")
+    pub namespace_paths: HashMap<i64, String>,
+    /// Maps project_id -> full_path (e.g., 37 -> "gitlab-org/my-project")
+    pub project_paths: HashMap<i64, String>,
+}
+
+impl PathLookup {
+    /// Register lookup tables in DataFusion SessionContext for SQL joins
+    /// Skips registration if tables already exist
+    pub async fn register_in_context(&self, ctx: Arc<SessionContext>) -> Result<()> {
+        // Register namespace_full_paths table if not already registered and if we have data
+        if !self.namespace_paths.is_empty() && ctx.table("namespace_full_paths").await.is_err() {
+            let namespace_df = self.create_namespace_dataframe(Arc::clone(&ctx))?;
+            ctx.register_table("namespace_full_paths", namespace_df.into_view())
+                .context("Failed to register namespace_full_paths table")?;
+        }
+
+        // Register project_full_path_lookup table if not already registered and if we have data
+        if !self.project_paths.is_empty() && ctx.table("project_full_path_lookup").await.is_err() {
+            let project_df = self.create_project_dataframe(Arc::clone(&ctx))?;
+            ctx.register_table("project_full_path_lookup", project_df.into_view())
+                .context("Failed to register project_full_path_lookup table")?;
+        }
+
+        Ok(())
+    }
+
+    fn create_namespace_dataframe(&self, ctx: Arc<SessionContext>) -> Result<DataFrame> {
+        use arrow::array::{Int64Array, StringArray};
+        use arrow::datatypes::{DataType, Field, Schema};
+        use arrow::record_batch::RecordBatch;
+
+        let ids: Vec<i64> = self.namespace_paths.keys().copied().collect();
+        let full_paths: Vec<String> = ids.iter().map(|id| self.namespace_paths[id].clone()).collect();
+
+        let schema = Arc::new(Schema::new(vec![
+            Field::new("id", DataType::Int64, false),
+            Field::new("computed_full_path", DataType::Utf8, false),
+        ]));
+
+        let batch = RecordBatch::try_new(
+            schema.clone(),
+            vec![
+                Arc::new(Int64Array::from(ids)),
+                Arc::new(StringArray::from(full_paths)),
+            ],
+        )
+        .context("Failed to create RecordBatch for namespace full paths")?;
+
+        ctx.read_batch(batch)
+            .context("Failed to create DataFrame from namespace full paths")
+    }
+
+    fn create_project_dataframe(&self, ctx: Arc<SessionContext>) -> Result<DataFrame> {
+        use arrow::array::{Int64Array, StringArray};
+        use arrow::datatypes::{DataType, Field, Schema};
+        use arrow::record_batch::RecordBatch;
+
+        let project_ids: Vec<i64> = self.project_paths.keys().copied().collect();
+        let project_full_paths: Vec<String> = project_ids
+            .iter()
+            .map(|id| self.project_paths[id].clone())
+            .collect();
+
+        let schema = Arc::new(Schema::new(vec![
+            Field::new("project_id", DataType::Int64, false),
+            Field::new("project_full_path", DataType::Utf8, false),
+        ]));
+
+        let batch = RecordBatch::try_new(
+            schema.clone(),
+            vec![
+                Arc::new(Int64Array::from(project_ids)),
+                Arc::new(StringArray::from(project_full_paths)),
+            ],
+        )
+        .context("Failed to create RecordBatch for project full path lookup")?;
+
+        ctx.read_batch(batch)
+            .context("Failed to create DataFrame from project full path lookup")
+    }
+}
+
+/// Build PathLookup containing namespace and project full paths
 ///
-/// Transforms:
-/// - Namespace id=24, path="gitlab-org", parent_id=None → full_path="gitlab-org"
-/// - Namespace id=95, path="my-sub-group", parent_id=24 → full_path="gitlab-org/my-sub-group"
-///
-/// This uses an iterative approach since DataFusion doesn't support recursive CTEs.
-pub async fn build_namespace_hierarchical_paths(ctx: Arc<SessionContext>) -> Result<DataFrame> {
-    // Load all namespaces into memory for path resolution
-    // This is acceptable because namespace count is relatively small (thousands, not millions)
+/// This loads namespaces and projects into memory to compute hierarchical paths,
+/// then returns a minimal lookup structure with only IDs and computed full paths.
+pub async fn build_path_lookup(ctx: Arc<SessionContext>) -> Result<PathLookup> {
+    // Step 1: Build namespace full paths
+    let namespace_paths = build_namespace_paths(Arc::clone(&ctx)).await?;
+
+    // Step 2: Build project full paths using namespace paths
+    let project_paths = build_project_paths(Arc::clone(&ctx), &namespace_paths).await?;
+
+    Ok(PathLookup {
+        namespace_paths,
+        project_paths,
+    })
+}
+
+/// Build namespace_id -> full_path mapping
+async fn build_namespace_paths(ctx: Arc<SessionContext>) -> Result<HashMap<i64, String>> {
     let namespaces_df = ctx
         .table("namespaces")
         .await
         .context("Failed to get namespaces table")?
         .filter(col("type").not_eq(lit("Project")))?
-        .select(vec![
-            col("id"),
-            col("path"),
-            col("parent_id"),
-            col("name"),
-            col("visibility_level"),
-            col("description"),
-            col("created_at"),
-            col("updated_at"),
-        ])?;
+        .select(vec![col("id"), col("path"), col("parent_id")])?;
 
-    // Collect into memory to build hierarchy map
     let batches = namespaces_df
         .collect()
         .await
         .context("Failed to collect namespaces")?;
 
-    // Build parent-to-children and id-to-data maps
+    // Only keep minimal data: id, path, parent_id
     let mut id_to_path: HashMap<i64, String> = HashMap::new();
     let mut id_to_parent: HashMap<i64, Option<i64>> = HashMap::new();
 
@@ -83,43 +168,109 @@ pub async fn build_namespace_hierarchical_paths(ctx: Arc<SessionContext>) -> Res
     }
 
     // Build full paths by recursively traversing parents
-    let mut id_to_full_path: HashMap<i64, String> = HashMap::new();
+    let mut namespace_paths: HashMap<i64, String> = HashMap::new();
     for &id in id_to_path.keys() {
         let full_path = build_full_path(id, &id_to_path, &id_to_parent);
-        id_to_full_path.insert(id, full_path);
+        namespace_paths.insert(id, full_path);
     }
 
-    // Register the full paths as a new table
-    // We'll create a DataFrame with the mapping and join it back
-    use arrow::array::{Int64Array, StringArray};
-    use arrow::datatypes::{DataType, Field, Schema};
-    use arrow::record_batch::RecordBatch;
+    Ok(namespace_paths)
+}
 
-    let ids: Vec<i64> = id_to_full_path.keys().copied().collect();
-    let full_paths: Vec<String> = ids.iter().map(|id| id_to_full_path[id].clone()).collect();
+/// Build project_id -> full_path mapping
+async fn build_project_paths(
+    ctx: Arc<SessionContext>,
+    namespace_paths: &HashMap<i64, String>,
+) -> Result<HashMap<i64, String>> {
+    let projects_df = ctx
+        .table("projects")
+        .await
+        .context("Failed to get projects table")?
+        .select(vec![col("id"), col("path"), col("namespace_id")])?;
 
-    let schema = Arc::new(Schema::new(vec![
-        Field::new("id", DataType::Int64, false),
-        Field::new("computed_full_path", DataType::Utf8, false),
-    ]));
+    let batches = projects_df
+        .collect()
+        .await
+        .context("Failed to collect projects")?;
 
-    let batch = RecordBatch::try_new(
-        schema.clone(),
-        vec![
-            Arc::new(Int64Array::from(ids)),
-            Arc::new(StringArray::from(full_paths)),
-        ],
-    )
-    .context("Failed to create RecordBatch for full paths")?;
+    let mut project_paths: HashMap<i64, String> = HashMap::new();
 
-    let full_paths_df = ctx
-        .read_batch(batch)
-        .context("Failed to create DataFrame from full paths")?;
+    for batch in &batches {
+        let id_array = batch
+            .column_by_name("id")
+            .context("Missing id column")?
+            .as_any()
+            .downcast_ref::<arrow::array::Int64Array>()
+            .context("id column is not Int64")?;
 
-    ctx.register_table("namespace_full_paths", full_paths_df.into_view())
-        .context("Failed to register namespace_full_paths table")?;
+        let path_array = batch
+            .column_by_name("path")
+            .context("Missing path column")?
+            .as_any()
+            .downcast_ref::<arrow::array::StringArray>()
+            .context("path column is not String")?;
 
-    // Join back with original namespaces
+        let namespace_id_array = batch
+            .column_by_name("namespace_id")
+            .context("Missing namespace_id column")?
+            .as_any()
+            .downcast_ref::<arrow::array::Int64Array>()
+            .context("namespace_id column is not Int64")?;
+
+        use arrow::array::Array;
+
+        for row in 0..batch.num_rows() {
+            let project_id = id_array.value(row);
+            let project_path = path_array.value(row);
+            let namespace_id = namespace_id_array.value(row);
+
+            // Only store project_id -> full_path (minimal memory)
+            if let Some(namespace_full_path) = namespace_paths.get(&namespace_id) {
+                let full_path = format!("{}/{}", namespace_full_path, project_path);
+                project_paths.insert(project_id, full_path);
+            }
+        }
+    }
+
+    Ok(project_paths)
+}
+
+/// Recursively build full path by traversing parents
+fn build_full_path(
+    id: i64,
+    id_to_path: &HashMap<i64, String>,
+    id_to_parent: &HashMap<i64, Option<i64>>,
+) -> String {
+    let path = id_to_path.get(&id).map(|s| s.as_str()).unwrap_or("");
+
+    match id_to_parent.get(&id).and_then(|&parent_id| parent_id) {
+        Some(parent_id) => {
+            let parent_full_path = build_full_path(parent_id, id_to_path, id_to_parent);
+            format!("{}/{}", parent_full_path, path)
+        }
+        None => path.to_string(),
+    }
+}
+
+/// Build full hierarchical paths for namespaces by traversing parent relationships
+///
+/// Transforms:
+/// - Namespace id=24, path="gitlab-org", parent_id=None → full_path="gitlab-org"
+/// - Namespace id=95, path="my-sub-group", parent_id=24 → full_path="gitlab-org/my-sub-group"
+///
+/// This uses an iterative approach since DataFusion doesn't support recursive CTEs.
+pub async fn build_namespace_hierarchical_paths(ctx: Arc<SessionContext>) -> Result<DataFrame> {
+    // Reuse the build_namespace_paths function
+    let namespace_paths = build_namespace_paths(Arc::clone(&ctx)).await?;
+
+    // Create PathLookup and register tables
+    let path_lookup = PathLookup {
+        namespace_paths,
+        project_paths: HashMap::new(), // Not needed for this function
+    };
+    path_lookup.register_in_context(Arc::clone(&ctx)).await?;
+
+    // Load full namespace data and join with computed paths
     let result_df = ctx
         .table("namespaces")
         .await?
@@ -144,23 +295,6 @@ pub async fn build_namespace_hierarchical_paths(ctx: Arc<SessionContext>) -> Res
         ])?;
 
     Ok(result_df)
-}
-
-/// Recursively build full path by traversing parents
-fn build_full_path(
-    id: i64,
-    id_to_path: &HashMap<i64, String>,
-    id_to_parent: &HashMap<i64, Option<i64>>,
-) -> String {
-    let path = id_to_path.get(&id).map(|s| s.as_str()).unwrap_or("");
-
-    match id_to_parent.get(&id).and_then(|&parent_id| parent_id) {
-        Some(parent_id) => {
-            let parent_full_path = build_full_path(parent_id, id_to_path, id_to_parent);
-            format!("{}/{}", parent_full_path, path)
-        }
-        None => path.to_string(),
-    }
 }
 
 /// Build full hierarchical paths for projects by joining with namespace hierarchy

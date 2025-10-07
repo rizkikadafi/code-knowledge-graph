@@ -53,21 +53,30 @@ pub async fn extract_merge_requests(
     let mut merge_requests_writer =
         create_parquet_writer(&merge_requests_path, Arc::clone(&merge_requests_schema))?;
 
+    // Join with project_full_path_lookup to get project full path (based on target_project_id)
     let merge_requests_df = ctx
         .table("merge_requests")
         .await?
+        .join(
+            ctx.table("project_full_path_lookup").await?,
+            deltalake::datafusion::prelude::JoinType::Left,
+            &["target_project_id"],
+            &["project_id"],
+            None,
+        )?
         .select(vec![
-            col("id"),
-            col("iid"),
-            col("title"),
-            col("description"),
-            col("state_id"),
-            col("target_project_id"),
-            col("source_project_id"),
-            col("author_id"),
-            col("created_at"),
-            col("updated_at"),
-            col("merged_at"),
+            col("merge_requests.id").alias("id"),
+            col("merge_requests.iid").alias("iid"),
+            col("merge_requests.title").alias("title"),
+            col("merge_requests.description").alias("description"),
+            col("merge_requests.state_id").alias("state_id"),
+            col("merge_requests.target_project_id").alias("target_project_id"),
+            col("project_full_path_lookup.project_full_path").alias("project_full_path"),
+            col("merge_requests.source_project_id").alias("source_project_id"),
+            col("merge_requests.author_id").alias("author_id"),
+            col("merge_requests.created_at").alias("created_at"),
+            col("merge_requests.updated_at").alias("updated_at"),
+            col("merge_requests.merged_at").alias("merged_at"),
         ])
         .context("Failed to query merge requests")?;
 

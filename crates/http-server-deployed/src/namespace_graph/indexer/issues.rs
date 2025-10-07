@@ -49,20 +49,29 @@ pub async fn extract_issues(ctx: Arc<SessionContext>, output_dir: &Path) -> Resu
 
     let mut issues_writer = create_parquet_writer(&issues_path, Arc::clone(&issues_schema))?;
 
+    // Join with project_full_path_lookup to get project full path
     let issues_df = ctx
         .table("issues")
         .await?
+        .join(
+            ctx.table("project_full_path_lookup").await?,
+            deltalake::datafusion::prelude::JoinType::Left,
+            &["project_id"],
+            &["project_id"],
+            None,
+        )?
         .select(vec![
-            col("id"),
-            col("iid"),
-            col("title"),
-            col("description"),
-            col("state_id"),
-            col("project_id"),
-            col("author_id"),
-            col("created_at"),
-            col("updated_at"),
-            col("closed_at"),
+            col("issues.id").alias("id"),
+            col("issues.iid").alias("iid"),
+            col("issues.title").alias("title"),
+            col("issues.description").alias("description"),
+            col("issues.state_id").alias("state_id"),
+            col("issues.project_id").alias("project_id"),
+            col("project_full_path_lookup.project_full_path").alias("project_full_path"),
+            col("issues.author_id").alias("author_id"),
+            col("issues.created_at").alias("created_at"),
+            col("issues.updated_at").alias("updated_at"),
+            col("issues.closed_at").alias("closed_at"),
         ])
         .context("Failed to query issues")?;
 

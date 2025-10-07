@@ -125,6 +125,17 @@ impl NamespaceIndexer {
         let group_member_relationships_path =
             extract_group_members(Arc::clone(&ctx), output_dir).await?;
 
+        // Build path lookup for namespaces and projects (minimal memory footprint)
+        use crate::namespace_graph::path_builder::build_path_lookup;
+        let path_lookup = build_path_lookup(Arc::clone(&ctx))
+            .await
+            .context("Failed to build path lookup")?;
+
+        // Register lookup tables in DataFusion for SQL joins
+        path_lookup.register_in_context(Arc::clone(&ctx))
+            .await
+            .context("Failed to register path lookup tables")?;
+
         // Extract issues and issue relationships
         let (issues_path, issue_authors_path, issue_assignees_path, issue_project_path, issue_links_path) =
             extract_issue_relationships(Arc::clone(&ctx), output_dir).await?;
@@ -451,7 +462,7 @@ mod tests {
                 .set("updated_at", Some(ColumnValue::String("2024-01-02".into()))),
             RawChange::upsert(2)
                 .set("name", Some(ColumnValue::String("Child".into())))
-                .set("path", Some(ColumnValue::String("root/child".into())))
+                .set("path", Some(ColumnValue::String("child".into())))
                 .set(
                     "description",
                     Some(ColumnValue::String("Child group".into())),
@@ -483,7 +494,7 @@ mod tests {
         let projects = vec![
             RawChange::upsert(10)
                 .set("name", Some(ColumnValue::String("Root Project".into())))
-                .set("path", Some(ColumnValue::String("root/project".into())))
+                .set("path", Some(ColumnValue::String("root-project".into())))
                 .set(
                     "description",
                     Some(ColumnValue::String("Root project".into())),
@@ -501,7 +512,7 @@ mod tests {
                 .set("name", Some(ColumnValue::String("Child Project".into())))
                 .set(
                     "path",
-                    Some(ColumnValue::String("root/child/project".into())),
+                    Some(ColumnValue::String("child-project".into())),
                 )
                 .set(
                     "description",
@@ -871,6 +882,28 @@ mod tests {
         assert!(project_ids.contains(&Some(10)));
         assert!(project_ids.contains(&Some(11)));
 
+        // Verify project_full_path is populated
+        let project_full_paths = collect_string_column(&batches, "project_full_path");
+        assert_eq!(project_full_paths.len(), 2, "Should have project_full_path for all issues");
+
+        // Verify no nulls in project_full_path
+        for (i, path) in project_full_paths.iter().enumerate() {
+            assert!(path.is_some(), "Issue at index {} should have non-null project_full_path", i);
+        }
+
+        // Issue 1000 belongs to project 10 (namespace 1 "root" + project path "root-project") = "root/root-project"
+        // Issue 1001 belongs to project 11 (namespace 2 parent=1, path="child" + project path "child-project") = "root/child/child-project"
+        // Note: The full path is computed from namespace hierarchy + project path segment
+        let has_root_path = project_full_paths.iter().any(|p|
+            p.as_ref().map(|s| s == "root/root-project").unwrap_or(false)
+        );
+        let has_child_path = project_full_paths.iter().any(|p|
+            p.as_ref().map(|s| s == "root/child/child-project").unwrap_or(false)
+        );
+
+        assert!(has_root_path, "Should have issue with project_full_path='root/root-project'. Got: {:?}", project_full_paths);
+        assert!(has_child_path, "Should have issue with project_full_path='root/child/child-project'. Got: {:?}", project_full_paths);
+
         Ok(())
     }
 
@@ -930,6 +963,28 @@ mod tests {
         let target_project_ids = collect_i64_column(&batches, "target_project_id");
         assert!(target_project_ids.contains(&Some(10)));
         assert!(target_project_ids.contains(&Some(11)));
+
+        // Verify project_full_path is populated (based on target_project_id)
+        let project_full_paths = collect_string_column(&batches, "project_full_path");
+        assert_eq!(project_full_paths.len(), 2, "Should have project_full_path for all merge requests");
+
+        // Verify no nulls in project_full_path
+        for (i, path) in project_full_paths.iter().enumerate() {
+            assert!(path.is_some(), "MR at index {} should have non-null project_full_path", i);
+        }
+
+        // MR 2000 targets project 10 (namespace 1 "root" + project path "root-project") = "root/root-project"
+        // MR 2001 targets project 11 (namespace 2 parent=1, path="child" + project path "child-project") = "root/child/child-project"
+        // Note: The full path is computed from namespace hierarchy + project path segment
+        let has_root_path = project_full_paths.iter().any(|p|
+            p.as_ref().map(|s| s == "root/root-project").unwrap_or(false)
+        );
+        let has_child_path = project_full_paths.iter().any(|p|
+            p.as_ref().map(|s| s == "root/child/child-project").unwrap_or(false)
+        );
+
+        assert!(has_root_path, "Should have MR with project_full_path='root/root-project'. Got: {:?}", project_full_paths);
+        assert!(has_child_path, "Should have MR with project_full_path='root/child/child-project'. Got: {:?}", project_full_paths);
 
         Ok(())
     }
