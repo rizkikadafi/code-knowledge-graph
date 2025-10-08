@@ -4,13 +4,11 @@
 //! to reduce code duplication and ensure consistency across language analyzers.
 
 use crate::analysis::types::{
-    ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
+    DefinitionNode, ImportIdentifier,
     ImportedSymbolLocation,
 };
-use database::graph::RelationshipType;
-use internment::ArcIntern;
-use parser_core::utils::{IntervalTree, Range};
-use std::collections::HashMap;
+use parser_core::utils::{HasRange, IntervalTree, Range};
+use std::sync::Arc;
 
 /// Generic function to create an ImportedSymbolLocation from any type with a range
 ///
@@ -144,6 +142,24 @@ pub fn create_imported_symbol_identifier(
 // Note: DefinitionNode now directly implements HasRange, PartialEq, and Eq
 // in types.rs, so we can use it directly in the interval tree without a wrapper!
 
+/// Newtype wrapper for Arc<DefinitionNode> to implement HasRange
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArcDefinitionNode(pub Arc<DefinitionNode>);
+
+impl HasRange for ArcDefinitionNode {
+    fn range(&self) -> Range {
+        self.0.range()
+    }
+}
+
+impl std::ops::Deref for ArcDefinitionNode {
+    type Target = DefinitionNode;
+    
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
 /// Per-file definition index using interval trees for O(log n) scope lookups
 ///
 /// This replaces the inefficient HashMap-based approach where we had to:
@@ -160,18 +176,20 @@ pub struct FileDefinitionIndex {
     /// File path this index covers
     pub file_path: String,
     /// Interval tree for efficient range-based lookups (keyed by byte ranges)
-    pub interval_tree: IntervalTree<DefinitionNode>,
+    pub interval_tree: IntervalTree<ArcDefinitionNode>,
 }
 
 impl FileDefinitionIndex {
     /// Create a new file definition index from definitions and optional FQN types
     pub fn new(
         file_path: String,
-        definitions: Vec<DefinitionNode>,
+        definitions: Vec<ArcDefinitionNode>,
     ) -> Self {
         // Build interval tree for range-based lookups
-        let intervals: Vec<(Range, DefinitionNode)> =
-            definitions.into_iter().map(|def| (def.range, def)).collect();
+        let intervals: Vec<(Range, ArcDefinitionNode)> = definitions
+            .into_iter()
+            .map(|def| (def.range(), def))
+            .collect();
 
         let interval_tree = IntervalTree::new(intervals);
 
@@ -182,7 +200,7 @@ impl FileDefinitionIndex {
     }
 
     /// Find the immediate parent definition containing the given range
-    pub fn find_parent(&self, range: Range) -> Option<&DefinitionNode> {
+    pub fn find_parent(&self, range: Range) -> Option<&ArcDefinitionNode> {
         self.interval_tree.find_immediate_parent(
             range.byte_offset.0 as u64,
             range.byte_offset.1 as u64,
@@ -190,7 +208,7 @@ impl FileDefinitionIndex {
     }
 
     /// Find all definitions contained within the given range
-    pub fn find_children(&self, range: Range) -> Vec<&DefinitionNode> {
+    pub fn find_children(&self, range: Range) -> Vec<&ArcDefinitionNode> {
         self.interval_tree.find_immediate_children(
             range.byte_offset.0 as u64,
             range.byte_offset.1 as u64,
@@ -198,78 +216,8 @@ impl FileDefinitionIndex {
     }
 
     /// Find the definition containing the given byte position
-    pub fn find_containing_at_position(&self, byte_position: u64) -> Option<&DefinitionNode> {
+    pub fn find_containing_at_position(&self, byte_position: u64) -> Option<&ArcDefinitionNode> {
         self.interval_tree
             .find_immediate_parent(byte_position, byte_position)
-    }
-}
-
-/// Multi-file definition index for cross-file lookups
-///
-/// This is the main data structure that analyzers should use instead of
-/// the HashMap<(String, String), (DefinitionNode, FqnType)> approach.
-#[derive(Default)]
-pub struct DefinitionIndex {
-    /// Per-file indexes
-    pub file_indexes: HashMap<String, FileDefinitionIndex>,
-}
-
-impl DefinitionIndex {
-    /// Create a new empty definition index
-    pub fn new() -> Self {
-        Self {
-            file_indexes: HashMap::new(),
-        }
-    }
-
-    /// Build index from a list of definitions per file
-    ///
-    /// This is the preferred method - collect all definitions first, then build indices.
-    /// This avoids rebuilding the interval tree on every insertion.
-    pub fn build_from_definitions(
-        definitions_by_file: HashMap<String, Vec<DefinitionNode>>,
-    ) -> Self {
-        
-        let file_indexes = definitions_by_file
-            .into_iter()
-            .map(|(file_path, defs)| {
-                let index = FileDefinitionIndex::new(file_path.clone(), defs);
-                (file_path, index)
-            })
-            .collect();
-
-        Self { file_indexes }
-    }
-
-    /// Get the file index for a specific file
-    pub fn get_file_index(&self, file_path: &str) -> Option<&FileDefinitionIndex> {
-        self.file_indexes.get(file_path)
-    }
-
-    /// Find the parent definition containing the given range in a specific file
-    pub fn find_parent(&self, file_path: &str, range: Range) -> Option<&DefinitionNode> {
-        self.get_file_index(file_path)?.find_parent(range)
-    }
-
-    /// Find all child definitions within the given range in a specific file
-    pub fn find_children(&self, file_path: &str, range: Range) -> Vec<&DefinitionNode> {
-        self.get_file_index(file_path)
-            .map(|idx| idx.find_children(range))
-            .unwrap_or_default()
-    }
-
-    /// Find the definition containing a specific byte position in a file
-    pub fn find_containing_at_position(
-        &self,
-        file_path: &str,
-        byte_position: u64,
-    ) -> Option<&DefinitionNode> {
-        self.get_file_index(file_path)?
-            .find_containing_at_position(byte_position)
-    }
-
-    /// Get all file paths that have definitions
-    pub fn file_paths(&self) -> Vec<&String> {
-        self.file_indexes.keys().collect()
     }
 }

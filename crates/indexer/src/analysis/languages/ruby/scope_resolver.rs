@@ -95,22 +95,20 @@ impl DefinitionMap {
     }
 
     /// Add a definition with optimized indexing
-    pub fn add_definition(&mut self, fqn: String, node: DefinitionNode, fqn_type: &FqnType) {
+    pub fn add_definition(&mut self, fqn: String, node: Arc<DefinitionNode>, fqn_type: &FqnType) {
         let fqn_arc: Arc<str> = fqn.into();
-        let node_arc = Arc::new(node);
-
-        self.definitions.insert(fqn_arc.clone(), node_arc.clone());
+        self.definitions.insert(fqn_arc.clone(), node.clone());
 
         // Index by type for efficient lookups
         if let FqnType::Ruby(ruby_fqn) = fqn_type {
-            match node_arc.definition_type {
+            match node.definition_type {
                 crate::analysis::types::DefinitionType::Ruby(RubyDefinitionType::Method) => {
-                    self.index_method(ruby_fqn, &node_arc.name, false);
+                    self.index_method(ruby_fqn, &node.name, false);
                 }
                 crate::analysis::types::DefinitionType::Ruby(
                     RubyDefinitionType::SingletonMethod,
                 ) => {
-                    self.index_method(ruby_fqn, &node_arc.name, true);
+                    self.index_method(ruby_fqn, &node.name, true);
                 }
                 crate::analysis::types::DefinitionType::Ruby(RubyDefinitionType::Class) => {
                     self.index_class(ruby_fqn);
@@ -319,7 +317,7 @@ impl ScopeResolver {
     }
 
     /// Add a definition to the resolver
-    pub fn add_definition(&mut self, fqn: String, node: DefinitionNode, fqn_type: &FqnType) {
+    pub fn add_definition(&mut self, fqn: String, node: Arc<DefinitionNode>, fqn_type: &FqnType) {
         self.definition_map.add_definition(fqn, node, fqn_type);
     }
 
@@ -647,7 +645,7 @@ mod tests {
             ])),
         };
 
-        def_map.add_definition("User#save".to_string(), node, &FqnType::Ruby(ruby_fqn));
+        def_map.add_definition("User#save".to_string(), Arc::new(node), &FqnType::Ruby(ruby_fqn));
 
         // Test lookup
         let result = def_map.find_instance_method("User", "save");

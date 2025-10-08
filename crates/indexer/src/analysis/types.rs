@@ -1,6 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use internment::ArcIntern;
@@ -198,7 +199,7 @@ pub struct GraphData {
     /// File nodes to be written to files.parquet
     pub file_nodes: Vec<FileNode>,
     /// Definition nodes to be written to definitions.parquet  
-    pub definition_nodes: Vec<DefinitionNode>,
+    pub definition_nodes: Vec<Arc<DefinitionNode>>,
     /// Imported symbol nodes to be written to imported_symbols.parquet
     pub imported_symbol_nodes: Vec<ImportedSymbolNode>,
     /// Relationships to be written to parquet files based on their kind
@@ -368,7 +369,6 @@ impl PartialEq for DefinitionNode {
         self.range.byte_offset == other.range.byte_offset && self.file_path == other.file_path
     }
 }
-
 impl Eq for DefinitionNode {}
 
 impl HasRange for DefinitionNode {

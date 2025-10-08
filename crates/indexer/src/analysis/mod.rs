@@ -16,6 +16,7 @@ use parser_core::parser::SupportedLanguage;
 use parser_core::utils::Range;
 use std::{
     collections::{HashMap, HashSet},
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -27,7 +28,7 @@ pub use files::FileSystemAnalyzer;
 // pub use languages::python::PythonAnalyzer;
 pub use languages::ruby::RubyAnalyzer;
 // pub use languages::rust::RustAnalyzer;
-// pub use languages::typescript::TypeScriptAnalyzer;
+pub use languages::typescript::TypeScriptAnalyzer;
 
 /// Analysis service that orchestrates the transformation of parsing results into graph data
 pub struct AnalysisService {
@@ -39,7 +40,7 @@ pub struct AnalysisService {
     // kotlin_analyzer: KotlinAnalyzer,
     // java_analyzer: JavaAnalyzer,
     // csharp_analyzer: CSharpAnalyzer,
-    // typescript_analyzer: TypeScriptAnalyzer,
+    typescript_analyzer: TypeScriptAnalyzer,
     // rust_analyzer: RustAnalyzer,
 }
 
@@ -53,7 +54,7 @@ impl AnalysisService {
         // let kotlin_analyzer = KotlinAnalyzer::new();
         // let java_analyzer = JavaAnalyzer::new();
         // let csharp_analyzer = CSharpAnalyzer::new();
-        // let typescript_analyzer = TypeScriptAnalyzer::new();
+        let typescript_analyzer = TypeScriptAnalyzer::new();
         // let rust_analyzer = RustAnalyzer::new();
 
         Self {
@@ -65,7 +66,7 @@ impl AnalysisService {
             // kotlin_analyzer,
             // java_analyzer,
             // csharp_analyzer,
-            // typescript_analyzer,
+            typescript_analyzer,
             // rust_analyzer,
         }
     }
@@ -83,7 +84,7 @@ impl AnalysisService {
             self.repository_path
         );
 
-        let mut definition_nodes: Vec<DefinitionNode> = Vec::new();
+        let mut definition_nodes: Vec<Arc<DefinitionNode>> = Vec::new();
         let mut imported_symbol_nodes: Vec<ImportedSymbolNode> = Vec::new();
         let mut directory_nodes: Vec<DirectoryNode> = Vec::new();
         let mut file_nodes: Vec<FileNode> = Vec::new();
@@ -237,7 +238,7 @@ impl AnalysisService {
     fn extract_language_entities(
         &mut self,
         file_result: &FileProcessingResult,
-        definition_nodes: &mut Vec<DefinitionNode>,
+        definition_nodes: &mut Vec<Arc<DefinitionNode>>,
         imported_symbol_map: &mut HashMap<(String, String), Vec<ImportedSymbolNode>>,
         relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
@@ -253,7 +254,6 @@ impl AnalysisService {
                     relationships,
                 );
             }
-            _ => {}
             // SupportedLanguage::Python => {
             //     self.python_analyzer.process_definitions(
             //         file_result,
@@ -317,12 +317,12 @@ impl AnalysisService {
             //         definition_nodes,
             //         relationships,
             //     );
-            //     self.typescript_analyzer.process_imports(
-            //         file_result,
-            //         &relative_path,
-            //         imported_symbol_map,
-            //         relationships,
-            //     );
+            //     // self.typescript_analyzer.process_imports(
+            //     //     file_result,
+            //     //     &relative_path,
+            //     //     imported_symbol_map,
+            //     //     relationships,
+            //     // );
             // }
             // SupportedLanguage::Rust => {
             //     self.rust_analyzer.process_definitions(
@@ -338,6 +338,7 @@ impl AnalysisService {
             //         relationships,
             //     );
             // } 
+            _ => {}
             // Note: use _ => {} as a catch-all if you want to disable some analyzers
         }
     }
@@ -501,16 +502,15 @@ impl AnalysisService {
     fn add_definition_relationships(
         &self,
         language: SupportedLanguage,
-        definition_nodes: &mut Vec<DefinitionNode>,
+        definition_nodes: &mut Vec<Arc<DefinitionNode>>,
         imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
         relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         match language {
-            SupportedLanguage::Ruby => {
-                self.ruby_analyzer
-                    .add_definition_relationships(definition_nodes, relationships);
-            }
-            _ => {}
+            // SupportedLanguage::Ruby => {
+            //     self.ruby_analyzer
+            //         .add_definition_relationships(definition_nodes, relationships);
+            // }
             // SupportedLanguage::Python => {
             //     self.python_analyzer.add_definition_relationships(
             //         definition_nodes,
@@ -537,6 +537,7 @@ impl AnalysisService {
             //         relationships,
             //     );
             // }
+            _ => {}
             // SupportedLanguage::Rust => {
             //     self.rust_analyzer.add_definition_relationships(
             //         definition_nodes,

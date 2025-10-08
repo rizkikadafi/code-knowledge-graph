@@ -573,7 +573,7 @@ impl ExpressionResolver {
     pub fn add_definition(
         &mut self,
         fqn: String,
-        node: DefinitionNode,
+        node: Arc<DefinitionNode>,
         fqn_type: &crate::analysis::types::FqnType,
     ) {
         self.scope_resolver.add_definition(fqn, node, fqn_type);
@@ -699,7 +699,7 @@ mod tests {
 
         resolver.add_definition(
             "User#save".to_string(),
-            node,
+            Arc::new(node),
             &crate::analysis::types::FqnType::Ruby(ruby_fqn),
         );
 

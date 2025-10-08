@@ -1,4 +1,4 @@
-use crate::analysis::common::{create_imported_symbol_identifier, create_imported_symbol_location};
+use crate::analysis::common::{create_imported_symbol_identifier, create_imported_symbol_location, FileDefinitionIndex};
 use crate::analysis::types::{
     ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportType,
     ImportedSymbolNode,
@@ -7,6 +7,7 @@ use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
 use database::schema::types::RelationshipKind;
 use internment::ArcIntern;
+use crate::analysis::common::ArcDefinitionNode;
 use parser_core::typescript::{
     ast::typescript_fqn_to_string,
     references::types::{TypeScriptReferenceTarget, TypeScriptTargetResolution},
@@ -14,9 +15,13 @@ use parser_core::typescript::{
 };
 use parser_core::utils::Range;
 use std::collections::HashMap;
+use std::sync::Arc;
 
-// Handles Python-specific analysis operations
-pub struct TypeScriptAnalyzer;
+// Handles TypeScript-specific analysis operations
+pub struct TypeScriptAnalyzer {
+    /// Interval tree-based index for efficient O(log n) scope lookups
+    index: HashMap<String, Arc<FileDefinitionIndex>>,
+}
 
 impl Default for TypeScriptAnalyzer {
     fn default() -> Self {
@@ -27,31 +32,39 @@ impl Default for TypeScriptAnalyzer {
 impl TypeScriptAnalyzer {
     /// Create a new TypeScript analyzer
     pub fn new() -> Self {
-        Self
+        Self {
+            index: HashMap::new(),
+        }
     }
 
-    /// Process definitions from a file result and update the definitions map
+    /// Process definitions from a file result and update the definition index
     pub fn process_definitions(
-        &self,
+        &mut self,
         file_result: &FileProcessingResult,
         relative_file_path: &str,
-        definition_nodes: &mut Vec<DefinitionNode>,
+        definition_nodes: &mut Vec<Arc<DefinitionNode>>,
         relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         if let Some(defs) = file_result.definitions.iter_typescript() {
+            // Collect all definitions for this file first (for efficient batch indexing)
+
+            let mut file_defns = Vec::new();
+
             for definition in defs {
                 if definition.definition_type == TypeScriptDefinitionType::Namespace {
                     continue;
                 }
 
-                let definition_node = DefinitionNode::new(
+                let definition_node = Arc::new(DefinitionNode::new(
                     FqnType::TypeScript(definition.fqn.clone()),
                     definition.name.clone(),
                     DefinitionType::TypeScript(definition.definition_type),
                     definition.range,
                     relative_file_path.to_string(),
-                );
-                definition_nodes.push(definition_node);
+                ));
+
+                file_defns.push(ArcDefinitionNode(definition_node.clone()));
+                definition_nodes.push(definition_node.clone());
 
                 // If top-level definition, add file-to-definition relationship
                 if definition.fqn.len() == 1 {
@@ -67,6 +80,9 @@ impl TypeScriptAnalyzer {
                     relationships.push(relationship);
                 }
             }
+
+            let file_index = Arc::new(FileDefinitionIndex::new(relative_file_path.to_string(), file_defns));
+            self.index.insert(relative_file_path.to_string(), file_index);
         }
     }
 
@@ -175,76 +191,70 @@ impl TypeScriptAnalyzer {
         }
     }
 
-    /// Create definition-to-definition and definition-to-imported-symbol relationships using definitions map
+    /// Create definition-to-definition and definition-to-imported-symbol relationships using interval tree-based index
+    ///
+    /// This replaces the old FQN-parsing approach with efficient O(log n) range lookups.
+    /// **No FQN string parsing needed** - just byte range queries!
     pub fn add_definition_relationships(
         &self,
-        definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
+        definition_nodes: &mut Vec<DefinitionNode>,
         imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
         relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
-        for ((child_fqn_string, child_file_path), (child_def, child_fqn)) in definition_map {
-            // Handle definition-to-imported-symbol relationships
-            if let Some(imported_symbol_nodes) =
-                imported_symbol_map.get(&(child_fqn_string.clone(), child_file_path.to_string()))
-            {
-                for imported_symbol in imported_symbol_nodes {
-                    let relationship = ConsolidatedRelationship {
-                        source_path: Some(ArcIntern::new(child_file_path.to_string())),
-                        target_path: Some(ArcIntern::new(
-                            imported_symbol.location.file_path.clone(),
-                        )),
-                        kind: RelationshipKind::DefinitionToImportedSymbol,
-                        relationship_type: RelationshipType::DefinesImportedSymbol,
-                        source_range: ArcIntern::new(child_def.range),
-                        target_range: ArcIntern::new(imported_symbol.location.range()),
-                        ..Default::default()
-                    };
-                    relationships.push(relationship);
+        // Iterate through all files in the index
+        for file_path in self.index.keys() {
+            if let Some(file_index) = self.index.get(file_path) {
+                // For each definition in this file
+                for child_def in definition_nodes.iter() {
+                    // Skip if this definition is not in the current file
+                    if child_def.file_path != *file_path {
+                        continue;
+                    }
+
+                    // Handle definition-to-imported-symbol relationships
+                    // Use the FQN string for lookup in imported_symbol_map
+                    let child_fqn_string = child_def.fqn.to_string();
+                    if let Some(imported_symbol_nodes) =
+                        imported_symbol_map.get(&(child_fqn_string, child_def.file_path.clone()))
+                    {
+                        for imported_symbol in imported_symbol_nodes {
+                            let relationship = ConsolidatedRelationship {
+                                source_path: Some(ArcIntern::new(child_def.file_path.clone())),
+                                target_path: Some(ArcIntern::new(
+                                    imported_symbol.location.file_path.clone(),
+                                )),
+                                kind: RelationshipKind::DefinitionToImportedSymbol,
+                                relationship_type: RelationshipType::DefinesImportedSymbol,
+                                source_range: ArcIntern::new(child_def.range),
+                                target_range: ArcIntern::new(imported_symbol.location.range()),
+                                ..Default::default()
+                            };
+                            relationships.push(relationship);
+                        }
+                    }
+
+                    // Handle definition-to-definition relationships
+                    // Use interval tree to find the immediate parent definition (O(log n))
+                    if let Some(parent_def) = file_index.find_parent(child_def.range) {
+                        // Determine relationship type based on parent and child types
+                        if let Some(relationship_type) = self.get_definition_relationship_type(
+                            &parent_def.definition_type,
+                            &child_def.definition_type,
+                        ) {
+                            let relationship = ConsolidatedRelationship {
+                                source_path: Some(ArcIntern::new(parent_def.file_path.clone())),
+                                target_path: Some(ArcIntern::new(child_def.file_path.clone())),
+                                kind: RelationshipKind::DefinitionToDefinition,
+                                relationship_type,
+                                source_range: ArcIntern::new(parent_def.range),
+                                target_range: ArcIntern::new(child_def.range),
+                                ..Default::default()
+                            };
+                            relationships.push(relationship);
+                        }
+                    }
                 }
             }
-
-            // Handle definition-to-definition relationships
-            if let Some(parent_fqn_string) = self.get_parent_fqn_string(child_fqn)
-                && let Some((parent_def, _)) =
-                    definition_map.get(&(parent_fqn_string.clone(), child_file_path.to_string()))
-                && let Some(relationship_type) = self.get_definition_relationship_type(
-                    &parent_def.definition_type,
-                    &child_def.definition_type,
-                )
-            {
-                let relationship = ConsolidatedRelationship {
-                    source_path: Some(ArcIntern::new(parent_def.file_path.clone())),
-                    target_path: Some(ArcIntern::new(child_def.file_path.clone())),
-                    kind: RelationshipKind::DefinitionToDefinition,
-                    relationship_type,
-                    source_range: ArcIntern::new(parent_def.range),
-                    target_range: ArcIntern::new(child_def.range),
-                    ..Default::default()
-                };
-                relationships.push(relationship);
-            }
-        }
-    }
-
-    /// Extract parent FQN string from a given FQN
-    fn get_parent_fqn_string(&self, fqn: &FqnType) -> Option<String> {
-        match fqn {
-            FqnType::TypeScript(typescript_fqn) => {
-                let parts_len = typescript_fqn.len();
-                if parts_len <= 1 {
-                    return None;
-                }
-
-                // Build parent string directly without creating new Vec
-                Some(
-                    typescript_fqn[..parts_len - 1]
-                        .iter()
-                        .map(|part| part.node_name.as_str())
-                        .collect::<Vec<_>>()
-                        .join("::"),
-                )
-            }
-            _ => None,
         }
     }
 

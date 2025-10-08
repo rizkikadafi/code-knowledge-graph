@@ -4,11 +4,12 @@
 //! Ruby code analysis process, transforming parsed structural data into a semantic
 //! Knowledge Graph with accurate cross-references.
 
-use crate::analysis::common::DefinitionIndex;
+use crate::analysis::common::{FileDefinitionIndex, ArcDefinitionNode};
 use crate::analysis::types::{ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType};
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
 use internment::ArcIntern;
+use std::sync::Arc;
 use parser_core::utils::Range;
 use parser_core::{
     references::ReferenceInfo,
@@ -18,6 +19,7 @@ use parser_core::{
     },
 };
 use std::collections::HashMap;
+use tracing::warn;
 
 // Import the new Ruby-specific analyzers
 use super::ExpressionResolver;
@@ -28,7 +30,7 @@ pub type RubyReference =
 pub struct RubyAnalyzer {
     expression_resolver: Option<ExpressionResolver>,
     /// Interval tree-based index for efficient O(log n) scope lookups
-    definition_index: DefinitionIndex,
+    index: HashMap<String, Arc<FileDefinitionIndex>>,
     stats: AnalyzerStats,
 }
 
@@ -49,7 +51,7 @@ impl RubyAnalyzer {
     pub fn new() -> Self {
         Self {
             expression_resolver: Some(ExpressionResolver::new()),
-            definition_index: DefinitionIndex::new(),
+            index: HashMap::new(),
             stats: AnalyzerStats::default(),
         }
     }
@@ -58,37 +60,31 @@ impl RubyAnalyzer {
         &self.stats
     }
 
-    /// Get a reference to the definition index for advanced queries
-    pub fn definition_index(&self) -> &DefinitionIndex {
-        &self.definition_index
-    }
-
     pub fn process_definitions(
         &mut self,
         file_result: &FileProcessingResult,
         relative_file_path: &str,
-        definition_nodes: &mut Vec<DefinitionNode>,
+        definition_nodes: &mut Vec<Arc<DefinitionNode>>,
         relationships: &mut Vec<ConsolidatedRelationship>,
     ) -> Result<(), String> {
         if let Some(defs) = file_result.definitions.iter_ruby() {
             // Collect all definitions for this file first (for efficient batch indexing)
-            let mut file_definitions = Vec::new();
 
+            let mut file_defns = Vec::new();
             for definition in defs {
                 // Process all definition types including modules for better scope resolution
                 // Modules provide namespace context that's important for method resolution
-                let definition_node = DefinitionNode::new(
+                let definition_node = Arc::new(DefinitionNode::new(
                     FqnType::Ruby(definition.fqn.clone()),
                     definition.name.clone(),
                     DefinitionType::Ruby(definition.definition_type),
                     definition.range,
                     relative_file_path.to_string(),
-                );
+                ));
+                definition_nodes.push(definition_node.clone());
+                file_defns.push(ArcDefinitionNode(definition_node.clone()));
 
                 let fqn_type: FqnType = FqnType::Ruby(definition.fqn.clone());
-
-                // Collect for batch indexing (store definition + fqn_type separately)
-                file_definitions.push((definition_node.clone(), fqn_type.clone()));
 
                 let mut relationship = ConsolidatedRelationship::file_to_definition(
                     relative_file_path.to_string(),
@@ -101,39 +97,19 @@ impl RubyAnalyzer {
 
                 // Add definition to expression resolver if available
                 if let Some(ref mut resolver) = self.expression_resolver {
-                    resolver.add_definition(fqn_type.to_string(), definition_node, &fqn_type);
+                    resolver.add_definition(fqn_type.to_string(), definition_node.clone(), &fqn_type);
                 }
 
                 self.stats.definitions_processed += 1;
             }
 
-            // Batch build interval tree for this file (O(n log n) instead of O(n²))
-            if !file_definitions.is_empty() {
-                // Split into DefinitionNodes and FqnTypes
-                let mut def_nodes = Vec::new();
-                let mut fqn_types = HashMap::new();
-                
-                for (def_node, fqn_type) in file_definitions {
-                    fqn_types.insert(def_node.fqn.clone(), fqn_type);
-                    def_nodes.push(def_node);
-                }
-                
-                let mut definitions_by_file = HashMap::new();
-                definitions_by_file.insert(relative_file_path.to_string(), def_nodes);
-                
-                let mut fqn_types_by_file = HashMap::new();
-                fqn_types_by_file.insert(relative_file_path.to_string(), fqn_types);
-                
-                let file_index =
-                    crate::analysis::common::DefinitionIndex::build_from_definitions(
-                        definitions_by_file
-                    );
-                
-                // Merge into main index
-                for (file_path, index) in file_index.file_indexes {
-                    self.definition_index.file_indexes.insert(file_path, index);
-                }
-            }
+            let file_index = Arc::new(FileDefinitionIndex::new(
+                relative_file_path.to_string(),
+                file_defns,
+            ));
+
+            self.index.insert(relative_file_path.to_string(), file_index);
+            // warn!("Insterted file index for {}", relative_file_path);
         }
 
         Ok(())
@@ -145,12 +121,12 @@ impl RubyAnalyzer {
     /// **No FQN string parsing needed** - just byte range queries!
     pub fn add_definition_relationships(
         &self,
-        definition_nodes: &mut Vec<DefinitionNode>,
+        definition_nodes: &mut Vec<Arc<DefinitionNode>>,
         relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         // Iterate through all files in the index
-        for file_path in self.definition_index.file_paths() {
-            if let Some(file_index) = self.definition_index.get_file_index(file_path) {
+        for file_path in self.index.keys() {
+            if let Some(file_index) = self.index.get(file_path) {
                 // For each definition in this file
                 for child_def in definition_nodes.iter() {
                     // Use interval tree to find the immediate parent definition (O(log n))
