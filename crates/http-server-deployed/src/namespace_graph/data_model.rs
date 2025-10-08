@@ -59,6 +59,9 @@ pub static PROJECT_TO_GROUP_RELATIONSHIP_TABLE: RelationshipTable = Relationship
 pub static BRANCH_NODE_COLUMNS: &[ColumnDefinition] = &[
     ColumnDefinition::new("id").int64().primary_key(),
     ColumnDefinition::new("project_id").int64(),
+    ColumnDefinition::new("project_full_path")
+        .string()
+        .nullable(),
     ColumnDefinition::new("name").string(),
     ColumnDefinition::new("head_sha").string().nullable(),
 ];

@@ -418,6 +418,38 @@ The snapshot trigger tool reads its default table list from `cmd/snapshot_trigge
 - Look for "listening for Siphon events via JetStream" log messages for your table
 - Verify Siphon has merged the snapshot into the main stream (check Siphon logs)
 
+## Node Schema Notes
+
+### Branch Nodes
+
+Branch nodes include `project_full_path` for easy identification and filtering:
+
+```rust
+pub static BRANCH_NODE_COLUMNS: &[ColumnDefinition] = &[
+    ColumnDefinition::new("id").int64().primary_key(),
+    ColumnDefinition::new("project_id").int64(),
+    ColumnDefinition::new("project_full_path").string().nullable(),  // Joined from projects table
+    ColumnDefinition::new("name").string(),
+    ColumnDefinition::new("head_sha").string().nullable(),
+];
+```
+
+The `project_full_path` is populated by joining with the `projects` table during branch extraction. This allows queries to filter branches by project path without additional joins.
+
+### Issue and MergeRequest Nodes
+
+Issue and MergeRequest nodes also include `project_full_path` for the same reason:
+
+```rust
+// In ISSUE_NODE_COLUMNS
+ColumnDefinition::new("project_full_path").string().nullable(),
+
+// In MERGE_REQUEST_NODE_COLUMNS
+ColumnDefinition::new("project_full_path").string().nullable(),
+```
+
+This pattern should be followed for any entity that belongs to a project.
+
 ## Example: Adding Issues and Merge Requests
 
 See the git history for a complete example of adding Issue and MergeRequest nodes with their relationships:
@@ -440,5 +472,6 @@ See the git history for a complete example of adding Issue and MergeRequest node
 Key files to reference:
 - `crates/http-server-deployed/src/namespace_graph/indexer/issues.rs`
 - `crates/http-server-deployed/src/namespace_graph/indexer/merge_requests.rs`
+- `crates/http-server-deployed/src/namespace_graph/indexer/branches.rs`
 - `crates/http-server-deployed/src/namespace_graph/data_model.rs`
 - `crates/database/src/schema/manager.rs` (relationship filename resolution)

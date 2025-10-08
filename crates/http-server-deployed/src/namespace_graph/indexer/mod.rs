@@ -1730,6 +1730,12 @@ mod tests {
                 .as_any()
                 .downcast_ref::<arrow::array::Int64Array>()
                 .expect("project_id should be Int64");
+            let project_full_path_col = batch
+                .column_by_name("project_full_path")
+                .expect("project_full_path column")
+                .as_any()
+                .downcast_ref::<arrow::array::StringArray>()
+                .expect("project_full_path should be String");
             let name_col = batch
                 .column_by_name("name")
                 .expect("name column")
@@ -1739,9 +1745,15 @@ mod tests {
 
             for row in 0..batch.num_rows() {
                 if !id_col.is_null(row) && !project_id_col.is_null(row) && !name_col.is_null(row) {
+                    let project_full_path = if !project_full_path_col.is_null(row) {
+                        Some(project_full_path_col.value(row).to_string())
+                    } else {
+                        None
+                    };
                     branches.push((
                         id_col.value(row),
                         project_id_col.value(row),
+                        project_full_path,
                         name_col.value(row).to_string(),
                     ));
                 }
@@ -1750,7 +1762,7 @@ mod tests {
 
         branches.sort();
 
-        // We should have 3 unique branches:
+        // We should have 4 unique branches:
         // 1. (10, "fix-login")
         // 2. (10, "main")
         // 3. (11, "feature/dark-mode")
@@ -1758,10 +1770,15 @@ mod tests {
         assert_eq!(branches.len(), 4);
 
         // Verify branch names
-        let branch_names: Vec<String> = branches.iter().map(|(_, _, name)| name.clone()).collect();
+        let branch_names: Vec<String> = branches.iter().map(|(_, _, _, name)| name.clone()).collect();
         assert!(branch_names.contains(&"fix-login".to_string()));
         assert!(branch_names.contains(&"main".to_string()));
         assert!(branch_names.contains(&"feature/dark-mode".to_string()));
+
+        // Verify that project_full_path is populated for all branches
+        for (_, _, project_full_path, _) in &branches {
+            assert!(project_full_path.is_some(), "project_full_path should be populated");
+        }
 
         Ok(())
     }

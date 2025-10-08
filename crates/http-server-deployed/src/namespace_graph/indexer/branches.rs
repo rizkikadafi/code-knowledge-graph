@@ -69,18 +69,39 @@ async fn extract_branches(ctx: Arc<SessionContext>, output_dir: &Path) -> Result
         .distinct()
         .context("Failed to deduplicate target branches")?;
 
-    // Union both source and target branches
+    // Union both source and target branches and alias to avoid ambiguity
     let all_branches_df = source_branches_df
         .union(target_branches_df)
         .context("Failed to union source and target branches")?
         .distinct()
-        .context("Failed to deduplicate all branches")?;
+        .context("Failed to deduplicate all branches")?
+        .select(vec![
+            col("project_id").alias("branch_project_id"),
+            col("name").alias("branch_name"),
+        ])
+        .context("Failed to alias branch columns")?;
 
-    // Collect into a HashMap to assign unique IDs
-    let mut branch_map: HashMap<(i64, String), i64> = HashMap::new();
+    // Join with project_full_path_lookup to get project full path
+    let all_branches_with_path_df = all_branches_df
+        .join(
+            ctx.table("project_full_path_lookup").await?,
+            JoinType::Left,
+            &["branch_project_id"],
+            &["project_id"],
+            None,
+        )?
+        .select(vec![
+            col("branch_project_id").alias("project_id"),
+            col("branch_name").alias("name"),
+            col("project_full_path"),
+        ])
+        .context("Failed to join branches with project_full_path_lookup")?;
+
+    // Collect into a HashMap to assign unique IDs and store project_full_path
+    let mut branch_map: HashMap<(i64, String), (i64, Option<String>)> = HashMap::new();
     let mut next_id = 1i64;
 
-    let mut stream = all_branches_df.execute_stream().await?;
+    let mut stream = all_branches_with_path_df.execute_stream().await?;
     while let Some(batch) = stream.try_next().await? {
         if batch.num_rows() == 0 {
             continue;
@@ -100,16 +121,28 @@ async fn extract_branches(ctx: Arc<SessionContext>, output_dir: &Path) -> Result
             .downcast_ref::<arrow::array::StringArray>()
             .context("name should be String")?;
 
+        let project_full_path_col = batch
+            .column_by_name("project_full_path")
+            .context("Missing project_full_path column")?
+            .as_any()
+            .downcast_ref::<arrow::array::StringArray>()
+            .context("project_full_path should be String")?;
+
         for row in 0..batch.num_rows() {
             if !project_id_col.is_null(row) && !name_col.is_null(row) {
                 let project_id = project_id_col.value(row);
                 let name = name_col.value(row).to_string();
+                let project_full_path = if !project_full_path_col.is_null(row) {
+                    Some(project_full_path_col.value(row).to_string())
+                } else {
+                    None
+                };
                 let key = (project_id, name);
 
                 branch_map.entry(key).or_insert_with(|| {
                     let id = next_id;
                     next_id += 1;
-                    id
+                    (id, project_full_path)
                 });
             }
         }
@@ -118,11 +151,13 @@ async fn extract_branches(ctx: Arc<SessionContext>, output_dir: &Path) -> Result
     // Write branches with assigned IDs to parquet
     let mut id_vec = Vec::with_capacity(branch_map.len());
     let mut project_id_vec = Vec::with_capacity(branch_map.len());
+    let mut project_full_path_vec = Vec::with_capacity(branch_map.len());
     let mut name_vec = Vec::with_capacity(branch_map.len());
 
-    for ((project_id, name), id) in branch_map.iter() {
+    for ((project_id, name), (id, project_full_path)) in branch_map.iter() {
         id_vec.push(Some(*id));
         project_id_vec.push(Some(*project_id));
+        project_full_path_vec.push(project_full_path.as_deref());
         name_vec.push(Some(name.as_str()));
     }
 
@@ -135,6 +170,7 @@ async fn extract_branches(ctx: Arc<SessionContext>, output_dir: &Path) -> Result
             vec![
                 Arc::new(Int64Array::from(id_vec)),
                 Arc::new(Int64Array::from(project_id_vec)),
+                Arc::new(StringArray::from(project_full_path_vec)),
                 Arc::new(StringArray::from(name_vec)),
                 Arc::new(StringArray::from(vec![None::<&str>; branch_map.len()])), // head_sha nullable
             ],
