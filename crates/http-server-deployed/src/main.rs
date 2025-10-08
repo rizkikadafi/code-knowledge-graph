@@ -2,7 +2,7 @@ use http_server_deployed::{authentication, endpoints, metrics, telemetry};
 
 use axum::{middleware, Router};
 use clap::Parser;
-use logging::{init, LogMode};
+use monitoring::{init_logging, LogMode};
 use std::error::Error;
 use std::path::PathBuf;
 use tokio::net::{TcpListener, UnixListener};
@@ -32,7 +32,7 @@ struct Args {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
-    init(LogMode::ServerDeployed, false)?;
+    init_logging(LogMode::ServerDeployed, false)?;
 
     let args = Args::parse();
 

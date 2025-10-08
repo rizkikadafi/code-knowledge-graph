@@ -2,7 +2,7 @@ use anyhow::Result;
 use database::kuzu::database::KuzuDatabase;
 use event_bus::EventBus;
 use http_server_desktop::{find_unused_port, run};
-use logging::{LogMode, init};
+use monitoring::{LogMode, init_logging};
 use std::env;
 use std::sync::Arc;
 use tracing::info;
@@ -10,7 +10,7 @@ use workspace_manager::WorkspaceManager;
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    init(LogMode::Cli, true).unwrap();
+    init_logging(LogMode::Cli, true).unwrap();
 
     let port = env::var("DEV_PORT")
         .ok()
