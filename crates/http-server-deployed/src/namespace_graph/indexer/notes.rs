@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use arrow::array::{Array, Int64Array};
-use arrow::datatypes::{DataType, Field, Schema};
+use arrow::datatypes::{DataType, Field, Schema, TimeUnit};
 use arrow::record_batch::RecordBatch;
 use deltalake::datafusion::prelude::{col, lit, SessionContext};
 use futures::TryStreamExt;
@@ -13,6 +13,7 @@ use crate::namespace_graph::data_model::{
     ISSUE_NODE_TABLE, ISSUE_NOTES_NODE_TABLE, MERGE_REQUEST_NODE_TABLE, MR_NOTES_NODE_TABLE,
     NOTE_AUTHOR_RELATIONSHIP_TABLE, NOTE_ON_RELATIONSHIP_TABLE, USER_NODE_TABLE,
 };
+use crate::namespace_graph::transformations::TimestampTransformation;
 
 pub struct NotesExport {
     pub issue_notes_path: PathBuf,
@@ -79,8 +80,16 @@ async fn extract_issue_notes_stream(
         Field::new("author_id", DataType::Int64, true),
         Field::new("system", DataType::Boolean, false),
         Field::new("internal", DataType::Boolean, false),
-        Field::new("created_at", DataType::Utf8, true),
-        Field::new("updated_at", DataType::Utf8, true),
+        Field::new(
+            "created_at",
+            DataType::Timestamp(TimeUnit::Microsecond, None),
+            true,
+        ),
+        Field::new(
+            "updated_at",
+            DataType::Timestamp(TimeUnit::Microsecond, None),
+            true,
+        ),
     ]));
 
     let relationship_schema = Arc::new(Schema::new(vec![
@@ -114,8 +123,8 @@ async fn extract_issue_notes_stream(
             col("notes.author_id"),
             col("notes.system"),
             col("notes.internal"),
-            col("notes.created_at"),
-            col("notes.updated_at"),
+            col("notes.created_at").alias("created_at"),
+            col("notes.updated_at").alias("updated_at"),
         ])?;
 
     let mut stream = notes_df.execute_stream().await?;
@@ -129,6 +138,8 @@ async fn extract_issue_notes_stream(
         }
 
         // Write notes batch directly
+        let batch = convert_note_timestamps(batch)?;
+
         notes_writer
             .write(&batch)
             .context("Failed to write issue notes batch")?;
@@ -191,8 +202,16 @@ async fn extract_mr_notes_stream(
         Field::new("author_id", DataType::Int64, true),
         Field::new("system", DataType::Boolean, false),
         Field::new("internal", DataType::Boolean, false),
-        Field::new("created_at", DataType::Utf8, true),
-        Field::new("updated_at", DataType::Utf8, true),
+        Field::new(
+            "created_at",
+            DataType::Timestamp(TimeUnit::Microsecond, None),
+            true,
+        ),
+        Field::new(
+            "updated_at",
+            DataType::Timestamp(TimeUnit::Microsecond, None),
+            true,
+        ),
     ]));
 
     let relationship_schema = Arc::new(Schema::new(vec![
@@ -226,8 +245,8 @@ async fn extract_mr_notes_stream(
             col("notes.author_id"),
             col("notes.system"),
             col("notes.internal"),
-            col("notes.created_at"),
-            col("notes.updated_at"),
+            col("notes.created_at").alias("created_at"),
+            col("notes.updated_at").alias("updated_at"),
         ])?;
 
     let mut stream = notes_df.execute_stream().await?;
@@ -241,6 +260,8 @@ async fn extract_mr_notes_stream(
         }
 
         // Write notes batch directly
+        let batch = convert_note_timestamps(batch)?;
+
         notes_writer
             .write(&batch)
             .context("Failed to write MR notes batch")?;
@@ -343,6 +364,11 @@ fn extract_authored_batch(batch: &RecordBatch) -> Result<Option<RecordBatch>> {
     )?))
 }
 
+fn convert_note_timestamps(batch: RecordBatch) -> Result<RecordBatch> {
+    let batch = TimestampTransformation::new("created_at").apply(batch)?;
+    TimestampTransformation::new("updated_at").apply(batch)
+}
+
 async fn create_empty_note_files(output_dir: &Path) -> Result<NotesExport> {
     // Create empty parquet files with correct schemas
     let issue_notes_schema = Arc::new(Schema::new(vec![
@@ -352,8 +378,16 @@ async fn create_empty_note_files(output_dir: &Path) -> Result<NotesExport> {
         Field::new("author_id", DataType::Int64, true),
         Field::new("system", DataType::Boolean, false),
         Field::new("internal", DataType::Boolean, false),
-        Field::new("created_at", DataType::Utf8, true),
-        Field::new("updated_at", DataType::Utf8, true),
+        Field::new(
+            "created_at",
+            DataType::Timestamp(TimeUnit::Microsecond, None),
+            true,
+        ),
+        Field::new(
+            "updated_at",
+            DataType::Timestamp(TimeUnit::Microsecond, None),
+            true,
+        ),
     ]));
 
     let relationship_schema = Arc::new(Schema::new(vec![

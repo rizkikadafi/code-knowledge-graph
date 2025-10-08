@@ -291,6 +291,8 @@ pub async fn extract_issue_descriptions(
             continue;
         }
 
+        let batch = apply_transformations(batch)?;
+
         issue_descriptions_writer
             .write(&batch)
             .context("Failed to write issue descriptions batch")?;

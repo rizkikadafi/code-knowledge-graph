@@ -11,8 +11,8 @@ pub static GROUP_NODE_COLUMNS: &[ColumnDefinition] = &[
         .string()
         .nullable(),
     ColumnDefinition::new("description").string().nullable(),
-    ColumnDefinition::new("created_at").string().nullable(),
-    ColumnDefinition::new("updated_at").string().nullable(),
+    ColumnDefinition::new("created_at").timestamp().nullable(),
+    ColumnDefinition::new("updated_at").timestamp().nullable(),
 ];
 
 pub static GROUP_NODE_TABLE: NodeTable = NodeTable {
@@ -37,8 +37,8 @@ pub static PROJECT_NODE_COLUMNS: &[ColumnDefinition] = &[
     ColumnDefinition::new("visibility_level")
         .string()
         .nullable(),
-    ColumnDefinition::new("created_at").string().nullable(),
-    ColumnDefinition::new("updated_at").string().nullable(),
+    ColumnDefinition::new("created_at").timestamp().nullable(),
+    ColumnDefinition::new("updated_at").timestamp().nullable(),
     ColumnDefinition::new("namespace_id").int64(),
 ];
 
@@ -66,9 +66,9 @@ pub static ISSUE_NODE_COLUMNS: &[ColumnDefinition] = &[
         .string()
         .nullable(),
     ColumnDefinition::new("author_id").int64().nullable(),
-    ColumnDefinition::new("created_at").string().nullable(),
-    ColumnDefinition::new("updated_at").string().nullable(),
-    ColumnDefinition::new("closed_at").string().nullable(),
+    ColumnDefinition::new("created_at").timestamp().nullable(),
+    ColumnDefinition::new("updated_at").timestamp().nullable(),
+    ColumnDefinition::new("closed_at").timestamp().nullable(),
 ];
 
 pub static ISSUE_NODE_TABLE: NodeTable = NodeTable {
@@ -81,7 +81,7 @@ pub static ISSUE_NODE_TABLE: NodeTable = NodeTable {
 pub static ISSUE_DESCRIPTION_NODE_COLUMNS: &[ColumnDefinition] = &[
     ColumnDefinition::new("issue_id").int64().primary_key(),
     ColumnDefinition::new("description").string().nullable(),
-    ColumnDefinition::new("updated_at").string().nullable(),
+    ColumnDefinition::new("updated_at").timestamp().nullable(),
 ];
 
 pub static ISSUE_DESCRIPTION_NODE_TABLE: NodeTable = NodeTable {
@@ -104,13 +104,13 @@ pub static MERGE_REQUEST_NODE_COLUMNS: &[ColumnDefinition] = &[
         .int64()
         .nullable(),
     ColumnDefinition::new("author_id").int64().nullable(),
-    ColumnDefinition::new("created_at").string().nullable(),
-    ColumnDefinition::new("updated_at").string().nullable(),
-    ColumnDefinition::new("merged_at").string().nullable(),
+    ColumnDefinition::new("created_at").timestamp().nullable(),
+    ColumnDefinition::new("updated_at").timestamp().nullable(),
+    ColumnDefinition::new("merged_at").timestamp().nullable(),
 ];
 
 pub static MERGE_REQUEST_NODE_TABLE: NodeTable = NodeTable {
-    name: "gl_merge_request",
+    name: "gl_mr",
     parquet_filename: "merge_requests.parquet",
     columns: MERGE_REQUEST_NODE_COLUMNS,
 };
@@ -121,7 +121,7 @@ pub static MR_DESCRIPTION_NODE_COLUMNS: &[ColumnDefinition] = &[
         .int64()
         .primary_key(),
     ColumnDefinition::new("description").string().nullable(),
-    ColumnDefinition::new("updated_at").string().nullable(),
+    ColumnDefinition::new("updated_at").timestamp().nullable(),
 ];
 
 pub static MR_DESCRIPTION_NODE_TABLE: NodeTable = NodeTable {
@@ -138,8 +138,8 @@ pub static ISSUE_NOTES_NODE_COLUMNS: &[ColumnDefinition] = &[
     ColumnDefinition::new("author_id").int64().nullable(),
     ColumnDefinition::new("system").boolean(),
     ColumnDefinition::new("internal").boolean(),
-    ColumnDefinition::new("created_at").string().nullable(),
-    ColumnDefinition::new("updated_at").string().nullable(),
+    ColumnDefinition::new("created_at").timestamp().nullable(),
+    ColumnDefinition::new("updated_at").timestamp().nullable(),
 ];
 
 pub static ISSUE_NOTES_NODE_TABLE: NodeTable = NodeTable {
@@ -156,8 +156,8 @@ pub static MR_NOTES_NODE_COLUMNS: &[ColumnDefinition] = &[
     ColumnDefinition::new("author_id").int64().nullable(),
     ColumnDefinition::new("system").boolean(),
     ColumnDefinition::new("internal").boolean(),
-    ColumnDefinition::new("created_at").string().nullable(),
-    ColumnDefinition::new("updated_at").string().nullable(),
+    ColumnDefinition::new("created_at").timestamp().nullable(),
+    ColumnDefinition::new("updated_at").timestamp().nullable(),
 ];
 
 pub static MR_NOTES_NODE_TABLE: NodeTable = NodeTable {
@@ -302,8 +302,8 @@ pub static USER_NODE_COLUMNS: &[ColumnDefinition] = &[
     ColumnDefinition::new("name").string().nullable(),
     ColumnDefinition::new("state").string().nullable(),
     ColumnDefinition::new("email").string().nullable(),
-    ColumnDefinition::new("created_at").string().nullable(),
-    ColumnDefinition::new("updated_at").string().nullable(),
+    ColumnDefinition::new("created_at").timestamp().nullable(),
+    ColumnDefinition::new("updated_at").timestamp().nullable(),
 ];
 
 pub static USER_NODE_TABLE: NodeTable = NodeTable {
@@ -315,8 +315,8 @@ pub static USER_NODE_TABLE: NodeTable = NodeTable {
 // Relationship: User -> Project (PROJECT_MEMBER)
 pub static PROJECT_MEMBER_RELATIONSHIP_COLUMNS: &[ColumnDefinition] = &[
     ColumnDefinition::new("access_level").int64(),
-    ColumnDefinition::new("created_at").string().nullable(),
-    ColumnDefinition::new("expires_at").string().nullable(),
+    ColumnDefinition::new("created_at").timestamp().nullable(),
+    ColumnDefinition::new("expires_at").timestamp().nullable(),
 ];
 
 pub static PROJECT_MEMBER_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {
@@ -329,8 +329,8 @@ pub static PROJECT_MEMBER_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTa
 // Relationship: User -> Group (GROUP_MEMBER)
 pub static GROUP_MEMBER_RELATIONSHIP_COLUMNS: &[ColumnDefinition] = &[
     ColumnDefinition::new("access_level").int64(),
-    ColumnDefinition::new("created_at").string().nullable(),
-    ColumnDefinition::new("expires_at").string().nullable(),
+    ColumnDefinition::new("created_at").timestamp().nullable(),
+    ColumnDefinition::new("expires_at").timestamp().nullable(),
 ];
 
 pub static GROUP_MEMBER_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {

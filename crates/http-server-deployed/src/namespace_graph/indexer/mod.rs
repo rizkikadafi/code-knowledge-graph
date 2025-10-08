@@ -319,7 +319,7 @@ pub fn build_relationship_batch(
 
 /// Apply GitLab namespace transformations to a record batch using the configured pipeline:
 /// - Transform visibility_level from int to human-readable string (0->private, 10->internal, 20->public)
-/// - Transform timestamp columns (created_at, updated_at) to ISO 8601 format
+/// - Transform timestamp columns (e.g. created_at, updated_at) into Arrow `Timestamp(Microsecond)` values
 pub fn apply_transformations(
     batch: arrow::record_batch::RecordBatch,
 ) -> Result<arrow::record_batch::RecordBatch> {
@@ -332,7 +332,7 @@ pub fn apply_transformations(
 mod tests {
     use super::*;
     use crate::gitlab_lake::delta_writer::{ColumnValue, DeltaLakeWriter, RawChange, TableKind};
-    use arrow::array::{Array, Int64Array};
+    use arrow::array::{Array, Int64Array, TimestampMicrosecondArray};
     use arrow::record_batch::RecordBatch;
     use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
     use std::fs::File;
@@ -583,20 +583,34 @@ mod tests {
         let indexer = NamespaceIndexer::new(delta_dir.path());
         let export = indexer.export_namespace(0, output_dir.path()).await?;
 
-        // Verify that timestamp transformations ARE NOT applied to issues
-        // (they remain as simple date strings "2024-01-01" format)
+        // Verify that timestamp transformations convert GitLab strings into Arrow timestamps
         let batches = read_parquet(&export.issues_path)?;
-        let created_at_values = collect_string_column(&batches, "created_at");
+        let schema = batches[0].schema();
+        let created_field = schema
+            .field_with_name("created_at")
+            .expect("created_at column should exist");
+        assert_eq!(
+            created_field.data_type(),
+            &arrow::datatypes::DataType::Timestamp(arrow::datatypes::TimeUnit::Microsecond, None)
+        );
 
-        // Check that we have created_at values and they're in simple format
-        assert!(created_at_values.len() > 0);
-        for created_at in created_at_values.iter().flatten() {
-            // Should be simple "2024-01-01" format, not ISO 8601
-            assert!(
-                !created_at.contains("T"),
-                "Timestamp should not be transformed to ISO 8601 for issues"
-            );
-        }
+        let created_at_values = collect_timestamp_column(&batches, "created_at");
+        assert!(!created_at_values.is_empty());
+
+        let mut created_at_iso: Vec<String> = created_at_values
+            .into_iter()
+            .map(|opt| opt.expect("created_at should be present"))
+            .map(micros_to_iso_string)
+            .collect();
+        created_at_iso.sort();
+
+        assert_eq!(
+            created_at_iso,
+            vec![
+                "2024-04-01T00:00:00.000000Z".to_string(),
+                "2024-04-03T00:00:00.000000Z".to_string()
+            ]
+        );
 
         Ok(())
     }
@@ -611,20 +625,34 @@ mod tests {
         let indexer = NamespaceIndexer::new(delta_dir.path());
         let export = indexer.export_namespace(0, output_dir.path()).await?;
 
-        // Verify that timestamp transformations ARE NOT applied to merge requests
-        // (they remain as simple date strings "2024-01-01" format)
+        // Verify that timestamp transformations convert GitLab strings into Arrow timestamps
         let batches = read_parquet(&export.merge_requests_path)?;
-        let created_at_values = collect_string_column(&batches, "created_at");
+        let schema = batches[0].schema();
+        let created_field = schema
+            .field_with_name("created_at")
+            .expect("created_at column should exist");
+        assert_eq!(
+            created_field.data_type(),
+            &arrow::datatypes::DataType::Timestamp(arrow::datatypes::TimeUnit::Microsecond, None)
+        );
 
-        // Check that we have created_at values and they're in simple format
-        assert!(created_at_values.len() > 0);
-        for created_at in created_at_values.iter().flatten() {
-            // Should be simple "2024-01-01" format, not ISO 8601
-            assert!(
-                !created_at.contains("T"),
-                "Timestamp should not be transformed to ISO 8601 for MRs"
-            );
-        }
+        let created_at_values = collect_timestamp_column(&batches, "created_at");
+        assert!(!created_at_values.is_empty());
+
+        let mut created_at_iso: Vec<String> = created_at_values
+            .into_iter()
+            .map(|opt| opt.expect("created_at should be present"))
+            .map(micros_to_iso_string)
+            .collect();
+        created_at_iso.sort();
+
+        assert_eq!(
+            created_at_iso,
+            vec![
+                "2024-05-01T00:00:00.000000Z".to_string(),
+                "2024-05-04T00:00:00.000000Z".to_string()
+            ]
+        );
 
         Ok(())
     }
@@ -701,8 +729,8 @@ mod tests {
                 .set("traversal_ids", Some(ColumnValue::Int64List(vec![1])))
                 .set("parent_id", None)
                 .set("organization_id", Some(ColumnValue::Int64(1)))
-                .set("created_at", Some(ColumnValue::String("2024-01-01".into())))
-                .set("updated_at", Some(ColumnValue::String("2024-01-02".into()))),
+                .set("created_at", Some(gitlab_timestamp("2024-01-01")))
+                .set("updated_at", Some(gitlab_timestamp("2024-01-02"))),
             RawChange::upsert(2)
                 .set("name", Some(ColumnValue::String("Child".into())))
                 .set("path", Some(ColumnValue::String("child".into())))
@@ -715,8 +743,8 @@ mod tests {
                 .set("traversal_ids", Some(ColumnValue::Int64List(vec![1, 2])))
                 .set("parent_id", Some(ColumnValue::Int64(1)))
                 .set("organization_id", Some(ColumnValue::Int64(1)))
-                .set("created_at", Some(ColumnValue::String("2024-01-03".into())))
-                .set("updated_at", Some(ColumnValue::String("2024-01-04".into()))),
+                .set("created_at", Some(gitlab_timestamp("2024-01-03")))
+                .set("updated_at", Some(gitlab_timestamp("2024-01-04"))),
             RawChange::upsert(99)
                 .set("name", Some(ColumnValue::String("Personal".into())))
                 .set("path", Some(ColumnValue::String("personal".into())))
@@ -745,11 +773,11 @@ mod tests {
                 .set("namespace_id", Some(ColumnValue::Int64(1)))
                 .set("visibility_level", Some(ColumnValue::Int64(20)))
                 .set("archived", Some(ColumnValue::Boolean(false)))
-                .set("created_at", Some(ColumnValue::String("2024-02-01".into())))
-                .set("updated_at", Some(ColumnValue::String("2024-02-02".into())))
+                .set("created_at", Some(gitlab_timestamp("2024-02-01")))
+                .set("updated_at", Some(gitlab_timestamp("2024-02-02")))
                 .set(
                     "last_activity_at",
-                    Some(ColumnValue::String("2024-02-03".into())),
+                    Some(gitlab_timestamp("2024-02-03")),
                 ),
             RawChange::upsert(11)
                 .set("name", Some(ColumnValue::String("Child Project".into())))
@@ -761,11 +789,11 @@ mod tests {
                 .set("namespace_id", Some(ColumnValue::Int64(2)))
                 .set("visibility_level", Some(ColumnValue::Int64(10)))
                 .set("archived", Some(ColumnValue::Boolean(false)))
-                .set("created_at", Some(ColumnValue::String("2024-02-04".into())))
-                .set("updated_at", Some(ColumnValue::String("2024-02-05".into())))
+                .set("created_at", Some(gitlab_timestamp("2024-02-04")))
+                .set("updated_at", Some(gitlab_timestamp("2024-02-05")))
                 .set(
                     "last_activity_at",
-                    Some(ColumnValue::String("2024-02-06".into())),
+                    Some(gitlab_timestamp("2024-02-06")),
                 ),
         ];
         writer.apply_changes(TableKind::Projects, projects).await?;
@@ -780,15 +808,15 @@ mod tests {
                     "email",
                     Some(ColumnValue::String("alice@example.com".into())),
                 )
-                .set("created_at", Some(ColumnValue::String("2024-01-01".into())))
-                .set("updated_at", Some(ColumnValue::String("2024-01-02".into()))),
+                .set("created_at", Some(gitlab_timestamp("2024-01-01")))
+                .set("updated_at", Some(gitlab_timestamp("2024-01-02"))),
             RawChange::upsert(101)
                 .set("username", Some(ColumnValue::String("bob".into())))
                 .set("name", Some(ColumnValue::String("Bob Jones".into())))
                 .set("state", Some(ColumnValue::String("active".into())))
                 .set("email", Some(ColumnValue::String("bob@example.com".into())))
-                .set("created_at", Some(ColumnValue::String("2024-01-03".into())))
-                .set("updated_at", Some(ColumnValue::String("2024-01-04".into()))),
+                .set("created_at", Some(gitlab_timestamp("2024-01-03")))
+                .set("updated_at", Some(gitlab_timestamp("2024-01-04"))),
         ];
         writer.apply_changes(TableKind::Users, users).await?;
 
@@ -801,7 +829,7 @@ mod tests {
                 .set("source_type", Some(ColumnValue::String("Project".into())))
                 .set("access_level", Some(ColumnValue::Int64(40))) // Maintainer
                 .set("notification_level", Some(ColumnValue::Int64(3)))
-                .set("created_at", Some(ColumnValue::String("2024-03-01".into()))),
+                .set("created_at", Some(gitlab_timestamp("2024-03-01"))),
             // Bob is a developer of project 11
             RawChange::upsert(2)
                 .set("user_id", Some(ColumnValue::Int64(101)))
@@ -809,7 +837,7 @@ mod tests {
                 .set("source_type", Some(ColumnValue::String("Project".into())))
                 .set("access_level", Some(ColumnValue::Int64(30))) // Developer
                 .set("notification_level", Some(ColumnValue::Int64(3)))
-                .set("created_at", Some(ColumnValue::String("2024-03-02".into()))),
+                .set("created_at", Some(gitlab_timestamp("2024-03-02"))),
             // Alice is an owner of group 1
             RawChange::upsert(3)
                 .set("user_id", Some(ColumnValue::Int64(100)))
@@ -817,7 +845,7 @@ mod tests {
                 .set("source_type", Some(ColumnValue::String("Namespace".into())))
                 .set("access_level", Some(ColumnValue::Int64(50))) // Owner
                 .set("notification_level", Some(ColumnValue::Int64(3)))
-                .set("created_at", Some(ColumnValue::String("2024-03-03".into()))),
+                .set("created_at", Some(gitlab_timestamp("2024-03-03"))),
             // Bob is a maintainer of group 2
             RawChange::upsert(4)
                 .set("user_id", Some(ColumnValue::Int64(101)))
@@ -825,7 +853,7 @@ mod tests {
                 .set("source_type", Some(ColumnValue::String("Namespace".into())))
                 .set("access_level", Some(ColumnValue::Int64(40))) // Maintainer
                 .set("notification_level", Some(ColumnValue::Int64(3)))
-                .set("created_at", Some(ColumnValue::String("2024-03-04".into()))),
+                .set("created_at", Some(gitlab_timestamp("2024-03-04"))),
         ];
         writer.apply_changes(TableKind::Members, members).await?;
 
@@ -845,8 +873,8 @@ mod tests {
                 .set("state_id", Some(ColumnValue::Int64(1))) // opened
                 .set("project_id", Some(ColumnValue::Int64(10)))
                 .set("author_id", Some(ColumnValue::Int64(100)))
-                .set("created_at", Some(ColumnValue::String("2024-04-01".into())))
-                .set("updated_at", Some(ColumnValue::String("2024-04-02".into()))),
+                .set("created_at", Some(gitlab_timestamp("2024-04-01")))
+                .set("updated_at", Some(gitlab_timestamp("2024-04-02"))),
             // Issue 1001 in project 11, authored by Bob
             RawChange::upsert(1001)
                 .set("iid", Some(ColumnValue::Int64(1)))
@@ -858,9 +886,9 @@ mod tests {
                 .set("state_id", Some(ColumnValue::Int64(2))) // closed
                 .set("project_id", Some(ColumnValue::Int64(11)))
                 .set("author_id", Some(ColumnValue::Int64(101)))
-                .set("created_at", Some(ColumnValue::String("2024-04-03".into())))
-                .set("updated_at", Some(ColumnValue::String("2024-04-04".into())))
-                .set("closed_at", Some(ColumnValue::String("2024-04-05".into()))),
+                .set("created_at", Some(gitlab_timestamp("2024-04-03")))
+                .set("updated_at", Some(gitlab_timestamp("2024-04-04")))
+                .set("closed_at", Some(gitlab_timestamp("2024-04-05"))),
         ];
         writer.apply_changes(TableKind::Issues, issues).await?;
 
@@ -892,9 +920,9 @@ mod tests {
                 .set("target_project_id", Some(ColumnValue::Int64(10)))
                 .set("source_project_id", Some(ColumnValue::Int64(10)))
                 .set("author_id", Some(ColumnValue::Int64(101)))
-                .set("created_at", Some(ColumnValue::String("2024-05-01".into())))
-                .set("updated_at", Some(ColumnValue::String("2024-05-02".into())))
-                .set("merged_at", Some(ColumnValue::String("2024-05-03".into()))),
+                .set("created_at", Some(gitlab_timestamp("2024-05-01")))
+                .set("updated_at", Some(gitlab_timestamp("2024-05-02")))
+                .set("merged_at", Some(gitlab_timestamp("2024-05-03"))),
             // MR 2001 in project 11, authored by Alice
             RawChange::upsert(2001)
                 .set("iid", Some(ColumnValue::Int64(1)))
@@ -910,8 +938,8 @@ mod tests {
                 .set("target_project_id", Some(ColumnValue::Int64(11)))
                 .set("source_project_id", Some(ColumnValue::Int64(11)))
                 .set("author_id", Some(ColumnValue::Int64(100)))
-                .set("created_at", Some(ColumnValue::String("2024-05-04".into())))
-                .set("updated_at", Some(ColumnValue::String("2024-05-05".into()))),
+                .set("created_at", Some(gitlab_timestamp("2024-05-04")))
+                .set("updated_at", Some(gitlab_timestamp("2024-05-05"))),
         ];
         writer
             .apply_changes(TableKind::MergeRequests, merge_requests)
@@ -924,13 +952,13 @@ mod tests {
                 .set("merge_request_id", Some(ColumnValue::Int64(2000)))
                 .set("user_id", Some(ColumnValue::Int64(100)))
                 .set("state", Some(ColumnValue::Int64(0)))
-                .set("created_at", Some(ColumnValue::String("2024-05-01".into()))),
+                .set("created_at", Some(gitlab_timestamp("2024-05-01"))),
             // Bob is assigned to MR 2001
             RawChange::upsert(2)
                 .set("merge_request_id", Some(ColumnValue::Int64(2001)))
                 .set("user_id", Some(ColumnValue::Int64(101)))
                 .set("state", Some(ColumnValue::Int64(0)))
-                .set("created_at", Some(ColumnValue::String("2024-05-04".into()))),
+                .set("created_at", Some(gitlab_timestamp("2024-05-04"))),
         ];
         writer
             .apply_changes(TableKind::MergeRequestAssignees, mr_assignees)
@@ -941,7 +969,7 @@ mod tests {
             .set("source_id", Some(ColumnValue::Int64(1000)))
             .set("target_id", Some(ColumnValue::Int64(1001)))
             .set("link_type", Some(ColumnValue::Int64(0))) // relates_to
-            .set("created_at", Some(ColumnValue::String("2024-04-06".into())))];
+            .set("created_at", Some(gitlab_timestamp("2024-04-06")))];
         writer
             .apply_changes(TableKind::IssueLinks, issue_links)
             .await?;
@@ -1080,6 +1108,56 @@ mod tests {
             }));
         }
         result
+    }
+
+    fn collect_timestamp_column(batches: &[RecordBatch], column: &str) -> Vec<Option<i64>> {
+        let mut result = Vec::new();
+        for batch in batches {
+            let index = batch
+                .schema()
+                .index_of(column)
+                .expect("column should exist in batch");
+            let array = batch.column(index);
+            let array = array
+                .as_any()
+                .downcast_ref::<TimestampMicrosecondArray>()
+                .expect("column should be Timestamp(Microsecond)");
+            result.extend((0..array.len()).map(|row| {
+                if array.is_null(row) {
+                    None
+                } else {
+                    Some(array.value(row))
+                }
+            }));
+        }
+        result
+    }
+
+    fn micros_to_iso_string(micros: i64) -> String {
+        use chrono::{DateTime, SecondsFormat, Utc};
+
+        DateTime::<Utc>::from_timestamp_micros(micros)
+            .expect("valid microsecond timestamp")
+            .to_rfc3339_opts(SecondsFormat::Micros, true)
+    }
+
+    fn gitlab_timestamp(value: &str) -> ColumnValue {
+        use chrono::{DateTime, NaiveDate, Utc};
+
+        let dt = if value.contains('T') {
+            DateTime::parse_from_rfc3339(value)
+                .expect("valid RFC3339 timestamp")
+                .with_timezone(&Utc)
+        } else {
+            let date = NaiveDate::parse_from_str(value, "%Y-%m-%d")
+                .expect("valid YYYY-MM-DD date");
+            let naive = date
+                .and_hms_opt(0, 0, 0)
+                .expect("valid midnight timestamp");
+            DateTime::<Utc>::from_naive_utc_and_offset(naive, Utc)
+        };
+
+        ColumnValue::String(format!("{}_{:09}", dt.timestamp(), dt.timestamp_subsec_nanos()).into())
     }
 
     fn assert_users(export: &GroupIndexData) -> Result<()> {

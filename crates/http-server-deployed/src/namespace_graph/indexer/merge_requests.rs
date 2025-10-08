@@ -298,6 +298,8 @@ pub async fn extract_mr_descriptions(
             continue;
         }
 
+        let batch = apply_transformations(batch)?;
+
         mr_descriptions_writer
             .write(&batch)
             .context("Failed to write MR descriptions batch")?;

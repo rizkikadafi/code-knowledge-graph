@@ -6,8 +6,8 @@
 //! - Building hierarchical paths from parent relationships
 
 use anyhow::{Context, Result};
-use deltalake::arrow::array::{Array, Int64Array, StringArray};
-use deltalake::arrow::datatypes::{DataType, Field, Schema};
+use deltalake::arrow::array::{Array, Int64Array, StringArray, TimestampMicrosecondArray};
+use deltalake::arrow::datatypes::{DataType, Field, Schema, TimeUnit};
 use deltalake::arrow::record_batch::RecordBatch;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -107,7 +107,7 @@ impl TimestampTransformation {
 
     /// Parse GitLab's timestamp format: "seconds_nanoseconds" (e.g., "1758217776_178863000")
     /// Convert to ISO 8601: "2025-10-07T12:34:56.178863Z"
-    fn parse_timestamp(value: &str) -> Option<String> {
+    fn parse_timestamp(value: &str) -> Option<i64> {
         let parts: Vec<&str> = value.split('_').collect();
         if parts.len() != 2 {
             return None;
@@ -119,7 +119,7 @@ impl TimestampTransformation {
         // Use chrono to convert to ISO 8601
         use chrono::{DateTime, Utc};
         let dt = DateTime::<Utc>::from_timestamp(seconds, nanos)?;
-        Some(dt.to_rfc3339())
+        Some(dt.timestamp_micros())
     }
 
     /// Apply this transformation to a RecordBatch, replacing the timestamp string column
@@ -130,32 +130,52 @@ impl TimestampTransformation {
             .with_context(|| format!("Column '{}' not found in batch", self.column_name))?;
 
         // Get the string column
-        let string_column = batch
-            .column(column_index)
-            .as_any()
-            .downcast_ref::<StringArray>()
-            .with_context(|| format!("Column '{}' is not a StringArray", self.column_name))?;
+        let field = schema.field(column_index);
+        if matches!(field.data_type(), DataType::Timestamp(_, _)) {
+            return Ok(batch);
+        }
 
-        // Transform timestamps
-        let transformed_values: Vec<Option<String>> = string_column
+        let string_column = batch.column(column_index).as_any();
+        let parsed_values: Vec<Option<i64>> =
+            if let Some(col) = string_column.downcast_ref::<StringArray>() {
+                col.iter()
+                    .map(|opt_val| opt_val.and_then(Self::parse_timestamp))
+                    .collect()
+            } else {
+                return Ok(batch);
+            };
+
+        let timestamp_column: Arc<dyn Array> =
+            Arc::new(TimestampMicrosecondArray::from(parsed_values));
+
+        let new_fields: Vec<Field> = schema
+            .fields()
             .iter()
-            .map(|opt_val| opt_val.and_then(|val| Self::parse_timestamp(val)))
+            .enumerate()
+            .map(|(i, field)| {
+                if i == column_index {
+                    Field::new(
+                        field.name(),
+                        DataType::Timestamp(TimeUnit::Microsecond, None),
+                        field.is_nullable(),
+                    )
+                } else {
+                    field.as_ref().clone()
+                }
+            })
             .collect();
 
-        let new_column = Arc::new(StringArray::from(transformed_values));
-
-        // Build new columns (same schema, just replace values)
-        let mut new_columns: Vec<Arc<dyn Array>> = Vec::new();
+        let new_schema = Arc::new(Schema::new(new_fields));
+        let mut new_columns: Vec<Arc<dyn Array>> = Vec::with_capacity(batch.num_columns());
         for i in 0..batch.num_columns() {
             if i == column_index {
-                new_columns.push(new_column.clone());
+                new_columns.push(timestamp_column.clone());
             } else {
                 new_columns.push(batch.column(i).clone());
             }
         }
 
-        RecordBatch::try_new(schema.clone(), new_columns)
-            .context("Failed to create transformed batch")
+        RecordBatch::try_new(new_schema, new_columns).context("Failed to create transformed batch")
     }
 }
 
@@ -247,6 +267,12 @@ pub fn gitlab_namespace_pipeline() -> TransformationPipeline {
         )
         .add_timestamp("created_at")
         .add_timestamp("updated_at")
+        .add_timestamp("last_activity_at")
+        .add_timestamp("closed_at")
+        .add_timestamp("merged_at")
+        .add_timestamp("invite_accepted_at")
+        .add_timestamp("requested_at")
+        .add_timestamp("expires_at")
 }
 
 #[cfg(test)]
@@ -293,7 +319,7 @@ mod tests {
     }
 
     #[test]
-    fn transforms_timestamps_to_iso8601() {
+    fn transforms_timestamps_to_timestamp_array() {
         let schema = Arc::new(Schema::new(vec![
             Field::new("id", DataType::Int64, false),
             Field::new("created_at", DataType::Utf8, true),
@@ -314,13 +340,10 @@ mod tests {
         let created_col = transformed
             .column(1)
             .as_any()
-            .downcast_ref::<StringArray>()
+            .downcast_ref::<TimestampMicrosecondArray>()
             .unwrap();
 
-        // Should be an ISO 8601 string
-        let result = created_col.value(0);
-        assert!(result.contains("T"));
-        assert!(result.ends_with("Z") || result.contains("+00:00"));
+        assert_eq!(created_col.value(0), 1_758_217_776_178_863);
         assert!(created_col.is_null(1));
     }
 }

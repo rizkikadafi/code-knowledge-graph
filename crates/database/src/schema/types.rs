@@ -1,6 +1,9 @@
 use arrow::{
-    array::{Array, Int32Array, Int64Array, StringArray, UInt8Array, UInt32Array},
-    datatypes::{DataType, Field, Schema},
+    array::{
+        Array, Int32Array, Int64Array, StringArray, TimestampMicrosecondArray, UInt8Array,
+        UInt32Array,
+    },
+    datatypes::{DataType, Field, Schema, TimeUnit},
     record_batch::RecordBatch,
 };
 use std::sync::Arc;
@@ -176,6 +179,27 @@ where
                         Arc::new(UInt8Array::from(values))
                     }
                 }
+                KuzuDataType::Timestamp => {
+                    if column.nullable {
+                        let values: Vec<Option<i64>> = nodes
+                            .iter()
+                            .map(|node| node.get_i64_field(column.name))
+                            .collect();
+                        Arc::new(TimestampMicrosecondArray::from(values))
+                    } else {
+                        let mut values = Vec::with_capacity(nodes.len());
+                        for node in nodes {
+                            let value = node.get_i64_field(column.name).ok_or_else(|| {
+                                format!(
+                                    "missing required value for non-null column '{}'",
+                                    column.name
+                                )
+                            })?;
+                            values.push(value);
+                        }
+                        Arc::new(TimestampMicrosecondArray::from(values))
+                    }
+                }
                 _ => return Err(format!("Unsupported data type: {:?}", column.data_type).into()),
             };
             arrays.push(array);
@@ -262,6 +286,13 @@ where
                         .map(|rel| rel.get_u8_field(column.name).unwrap_or(0))
                         .collect();
                     Arc::new(UInt8Array::from(values))
+                }
+                KuzuDataType::Timestamp => {
+                    let values: Vec<Option<i64>> = relationships
+                        .iter()
+                        .map(|rel| rel.get_i64_field(column.name))
+                        .collect();
+                    Arc::new(TimestampMicrosecondArray::from(values))
                 }
                 _ => return Err(format!("Unsupported data type: {:?}", column.data_type).into()),
             };
@@ -458,6 +489,7 @@ impl From<KuzuDataType> for DataType {
             KuzuDataType::Double => DataType::Float64,
             KuzuDataType::Boolean => DataType::Boolean,
             KuzuDataType::Date => DataType::Date32,
+            KuzuDataType::Timestamp => DataType::Timestamp(TimeUnit::Microsecond, None),
             _ => panic!("Unsupported data type: {data_type}"),
         }
     }

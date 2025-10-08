@@ -584,7 +584,7 @@ mod tests {
 
         // Count issue and MR nodes
         let issue_count = query_single_int(&connection, "MATCH (i:gl_issue) RETURN COUNT(*)")?;
-        let mr_count = query_single_int(&connection, "MATCH (m:gl_merge_request) RETURN COUNT(*)")?;
+        let mr_count = query_single_int(&connection, "MATCH (m:gl_mr) RETURN COUNT(*)")?;
         assert_eq!(issue_count, 2);
         assert_eq!(mr_count, 1);
 
@@ -624,7 +624,7 @@ mod tests {
         // Verify MR author relationships
         let mr_authors = query_pairs(
             &connection,
-            "MATCH (u:gl_user)-[:AUTHORED_MR]->(m:gl_merge_request) \
+            "MATCH (u:gl_user)-[:AUTHORED_MR]->(m:gl_mr) \
              RETURN u.id, m.id ORDER BY u.id, m.id",
         )?;
         assert_eq!(mr_authors, vec![(100, 2000)]);
@@ -632,7 +632,7 @@ mod tests {
         // Verify MR assignee relationships
         let mr_assignees = query_pairs(
             &connection,
-            "MATCH (u:gl_user)-[:ASSIGNED_TO_MR]->(m:gl_merge_request) \
+            "MATCH (u:gl_user)-[:ASSIGNED_TO_MR]->(m:gl_mr) \
              RETURN u.id, m.id ORDER BY u.id, m.id",
         )?;
         assert_eq!(mr_assignees, vec![(100, 2000)]);
@@ -640,7 +640,7 @@ mod tests {
         // Verify MR->project relationships
         let mr_projects = query_pairs(
             &connection,
-            "MATCH (m:gl_merge_request)-[:MR_TO_PROJECT]->(p:gl_project) \
+            "MATCH (m:gl_mr)-[:MR_TO_PROJECT]->(p:gl_project) \
              RETURN m.id, p.id ORDER BY m.id, p.id",
         )?;
         assert_eq!(mr_projects, vec![(2000, 10)]);
@@ -648,7 +648,7 @@ mod tests {
         // Verify MR closes issue relationships
         let mr_closes = query_pairs(
             &connection,
-            "MATCH (m:gl_merge_request)-[:CLOSES]->(i:gl_issue) \
+            "MATCH (m:gl_mr)-[:CLOSES]->(i:gl_issue) \
              RETURN m.id, i.id ORDER BY m.id, i.id",
         )?;
         assert_eq!(mr_closes, vec![(2000, 1000)]);
