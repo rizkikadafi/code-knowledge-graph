@@ -180,6 +180,45 @@ pub static RELATED_EPIC_LINKS_TABLE: TableSpec = TableSpec {
     partition_columns: &["group_id"],
 };
 
+pub static EVENTS_COLUMNS: &[ColumnSpec] = &[
+    ColumnSpec::new("project_id", ColumnType::Int64, true),
+    ColumnSpec::new("author_id", ColumnType::Int64, true),
+    ColumnSpec::new("created_at", ColumnType::String, true),
+    ColumnSpec::new("updated_at", ColumnType::String, true),
+    ColumnSpec::new("action", ColumnType::Int64, true),
+    ColumnSpec::new("target_type", ColumnType::String, true),
+    ColumnSpec::new("target_id", ColumnType::Int64, true),
+    ColumnSpec::new("group_id", ColumnType::Int64, true),
+    ColumnSpec::new("personal_namespace_id", ColumnType::Int64, true),
+];
+
+pub static EVENTS_TABLE: TableSpec = TableSpec {
+    name: "events",
+    primary_key: &["id"],
+    columns: EVENTS_COLUMNS,
+    partition_columns: &["project_id"],
+};
+
+pub static PUSH_EVENT_PAYLOADS_COLUMNS: &[ColumnSpec] = &[
+    ColumnSpec::new("event_id", ColumnType::Int64, true),
+    ColumnSpec::new("project_id", ColumnType::Int64, true),
+    ColumnSpec::new("commit_count", ColumnType::Int64, true),
+    ColumnSpec::new("action", ColumnType::Int64, true),
+    ColumnSpec::new("ref_type", ColumnType::Int64, true),
+    ColumnSpec::new("commit_from", ColumnType::String, true),
+    ColumnSpec::new("commit_to", ColumnType::String, true),
+    ColumnSpec::new("ref", ColumnType::String, true),
+    ColumnSpec::new("commit_title", ColumnType::String, true),
+    ColumnSpec::new("ref_count", ColumnType::Int64, true),
+];
+
+pub static PUSH_EVENT_PAYLOADS_TABLE: TableSpec = TableSpec {
+    name: "push_event_payloads",
+    primary_key: &["event_id"],
+    columns: PUSH_EVENT_PAYLOADS_COLUMNS,
+    partition_columns: &["project_id"],
+};
+
 pub static MR_CLOSES_ISSUES_COLUMNS: &[ColumnSpec] = &[
     ColumnSpec::new("merge_request_id", ColumnType::Int64, true),
     ColumnSpec::new("issue_id", ColumnType::Int64, true),

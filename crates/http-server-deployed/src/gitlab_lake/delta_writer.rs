@@ -138,6 +138,8 @@ pub enum TableKind {
     EpicIssues,
     EpicUserMentions,
     RelatedEpicLinks,
+    Events,
+    PushEventPayloads,
 }
 
 impl TableKind {
@@ -158,6 +160,8 @@ impl TableKind {
             TableKind::EpicIssues,
             TableKind::EpicUserMentions,
             TableKind::RelatedEpicLinks,
+            TableKind::Events,
+            TableKind::PushEventPayloads,
         ]
     }
 
@@ -182,6 +186,8 @@ impl TableKind {
             TableKind::EpicIssues => &EPIC_ISSUES_TABLE,
             TableKind::EpicUserMentions => &EPIC_USER_MENTIONS_TABLE,
             TableKind::RelatedEpicLinks => &RELATED_EPIC_LINKS_TABLE,
+            TableKind::Events => &EVENTS_TABLE,
+            TableKind::PushEventPayloads => &PUSH_EVENT_PAYLOADS_TABLE,
         }
     }
 }

@@ -222,20 +222,14 @@ async fn handle_message(
 
     log_event(subject, &events, verbose_logging);
 
-    // Process events based on table type
-    // Events and push_event_payloads are reserved for future branch push processing
-    // All other tables go to Delta Lake via namespace processor
+    // Process events through Delta Lake processor
+    // events and push_event_payloads are now ingested to support branch relationships
     match events.table.as_str() {
-        "events" | "push_event_payloads" => {
-            // Reserved for branch push processing (currently disabled)
-            // let mut proc = branch_processor.lock().await;
-            // proc.process_events(&events);
-        }
         "" => {
             // Skip empty table names
         }
         _ => {
-            // Process all other tables through Delta Lake processor
+            // Process all tables through Delta Lake processor
             let proc = namespace_processor.lock().await;
             if let Err(e) = proc.process_events(&events).await {
                 warn!(

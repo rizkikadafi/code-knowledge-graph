@@ -55,6 +55,20 @@ pub static PROJECT_TO_GROUP_RELATIONSHIP_TABLE: RelationshipTable = Relationship
     use_int64_ids: true,
 };
 
+// ====== Branch Node ======
+pub static BRANCH_NODE_COLUMNS: &[ColumnDefinition] = &[
+    ColumnDefinition::new("id").int64().primary_key(),
+    ColumnDefinition::new("project_id").int64(),
+    ColumnDefinition::new("name").string(),
+    ColumnDefinition::new("head_sha").string().nullable(),
+];
+
+pub static BRANCH_NODE_TABLE: NodeTable = NodeTable {
+    name: "gl_branch",
+    parquet_filename: "branches.parquet",
+    columns: BRANCH_NODE_COLUMNS,
+};
+
 // ====== Issue Node (description moved to separate node) ======
 pub static ISSUE_NODE_COLUMNS: &[ColumnDefinition] = &[
     ColumnDefinition::new("id").int64().primary_key(),
@@ -207,6 +221,7 @@ pub static MR_NOTES_NODE_TABLE: NodeTable = NodeTable {
 pub static NAMESPACE_NODE_TABLES: &[NodeTable] = &[
     GROUP_NODE_TABLE,
     PROJECT_NODE_TABLE,
+    BRANCH_NODE_TABLE,
     USER_NODE_TABLE,
     ISSUE_NODE_TABLE,
     ISSUE_DESCRIPTION_NODE_TABLE,
@@ -282,6 +297,44 @@ pub static MR_PROJECT_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable 
     name: "MR_TO_PROJECT",
     columns: &[],
     from_to_pairs: &[(&MERGE_REQUEST_NODE_TABLE, &PROJECT_NODE_TABLE)],
+    use_int64_ids: true,
+};
+
+// Relationship: Project -> Branch (HAS_BRANCH)
+pub static PROJECT_BRANCH_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {
+    name: "HAS_BRANCH",
+    columns: &[],
+    from_to_pairs: &[(&PROJECT_NODE_TABLE, &BRANCH_NODE_TABLE)],
+    use_int64_ids: true,
+};
+
+// Relationship: MergeRequest -> Branch (SOURCE_BRANCH)
+pub static MR_SOURCE_BRANCH_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {
+    name: "SOURCE_BRANCH",
+    columns: &[],
+    from_to_pairs: &[(&MERGE_REQUEST_NODE_TABLE, &BRANCH_NODE_TABLE)],
+    use_int64_ids: true,
+};
+
+// Relationship: MergeRequest -> Branch (TARGET_BRANCH)
+pub static MR_TARGET_BRANCH_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {
+    name: "TARGET_BRANCH",
+    columns: &[],
+    from_to_pairs: &[(&MERGE_REQUEST_NODE_TABLE, &BRANCH_NODE_TABLE)],
+    use_int64_ids: true,
+};
+
+// Relationship: User -> Branch (PUSHED_TO_BRANCH) - from push_events
+pub static USER_PUSHED_BRANCH_RELATIONSHIP_COLUMNS: &[ColumnDefinition] = &[
+    ColumnDefinition::new("push_event_id").int64(),
+    ColumnDefinition::new("pushed_at").timestamp().nullable(),
+    ColumnDefinition::new("commit_count").int64().nullable(),
+];
+
+pub static USER_PUSHED_BRANCH_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {
+    name: "PUSHED_TO_BRANCH",
+    columns: USER_PUSHED_BRANCH_RELATIONSHIP_COLUMNS,
+    from_to_pairs: &[(&USER_NODE_TABLE, &BRANCH_NODE_TABLE)],
     use_int64_ids: true,
 };
 
@@ -383,6 +436,10 @@ pub static NAMESPACE_RELATIONSHIP_TABLES: &[RelationshipTable] = &[
     MR_CLOSES_ISSUE_RELATIONSHIP_TABLE,
     ISSUE_PROJECT_RELATIONSHIP_TABLE,
     MR_PROJECT_RELATIONSHIP_TABLE,
+    PROJECT_BRANCH_RELATIONSHIP_TABLE,
+    MR_SOURCE_BRANCH_RELATIONSHIP_TABLE,
+    MR_TARGET_BRANCH_RELATIONSHIP_TABLE,
+    USER_PUSHED_BRANCH_RELATIONSHIP_TABLE,
     EPIC_GROUP_RELATIONSHIP_TABLE,
     EPIC_PARENT_RELATIONSHIP_TABLE,
     EPIC_ISSUE_RELATIONSHIP_TABLE,

@@ -15,12 +15,14 @@ use parquet::file::properties::WriterProperties;
 
 use crate::namespace_graph::transformations::gitlab_namespace_pipeline;
 
+mod branches;
 mod epics;
 mod issues;
 mod merge_requests;
 mod namespaces;
 mod notes;
 
+use branches::extract_branch_relationships;
 use epics::extract_epic_relationships;
 pub use issues::extract_issue_relationships;
 pub use merge_requests::extract_mr_relationships;
@@ -72,6 +74,11 @@ pub struct GroupIndexData {
     pub epic_issue_path: PathBuf,
     pub epic_description_rels_path: PathBuf,
     pub related_epics_path: PathBuf,
+    pub branches_path: PathBuf,
+    pub project_branch_path: PathBuf,
+    pub mr_source_branch_path: PathBuf,
+    pub mr_target_branch_path: PathBuf,
+    pub user_pushed_branch_path: PathBuf,
 }
 
 impl NamespaceIndexer {
@@ -225,6 +232,14 @@ impl NamespaceIndexer {
             related_epics_path,
         ) = extract_epic_relationships(Arc::clone(&ctx), output_dir).await?;
 
+        let (
+            branches_path,
+            project_branch_path,
+            mr_source_branch_path,
+            mr_target_branch_path,
+            user_pushed_branch_path,
+        ) = extract_branch_relationships(Arc::clone(&ctx), output_dir).await?;
+
         Ok(GroupIndexData {
             groups_path,
             group_relationships_path,
@@ -262,6 +277,11 @@ impl NamespaceIndexer {
             epic_issue_path,
             epic_description_rels_path,
             related_epics_path,
+            branches_path,
+            project_branch_path,
+            mr_source_branch_path,
+            mr_target_branch_path,
+            user_pushed_branch_path,
         })
     }
 
@@ -414,6 +434,8 @@ mod tests {
         assert_epics(&export)?;
         assert_epic_relationships(&export)?;
         assert_related_epics(&export)?;
+        assert_branches(&export)?;
+        assert_branch_relationships(&export)?;
 
         Ok(())
     }
@@ -960,6 +982,11 @@ mod tests {
                 .set("state_id", Some(ColumnValue::Int64(3))) // merged
                 .set("target_project_id", Some(ColumnValue::Int64(10)))
                 .set("source_project_id", Some(ColumnValue::Int64(10)))
+                .set(
+                    "source_branch",
+                    Some(ColumnValue::String("fix-login".into())),
+                )
+                .set("target_branch", Some(ColumnValue::String("main".into())))
                 .set("author_id", Some(ColumnValue::Int64(101)))
                 .set("created_at", Some(gitlab_timestamp("2024-05-01")))
                 .set("updated_at", Some(gitlab_timestamp("2024-05-02")))
@@ -978,6 +1005,11 @@ mod tests {
                 .set("state_id", Some(ColumnValue::Int64(1))) // opened
                 .set("target_project_id", Some(ColumnValue::Int64(11)))
                 .set("source_project_id", Some(ColumnValue::Int64(11)))
+                .set(
+                    "source_branch",
+                    Some(ColumnValue::String("feature/dark-mode".into())),
+                )
+                .set("target_branch", Some(ColumnValue::String("main".into())))
                 .set("author_id", Some(ColumnValue::Int64(100)))
                 .set("created_at", Some(gitlab_timestamp("2024-05-04")))
                 .set("updated_at", Some(gitlab_timestamp("2024-05-05"))),
@@ -1677,6 +1709,117 @@ mod tests {
 
         relationships.sort();
         assert_eq!(relationships, vec![(3000, 3001, 0), (3001, 3000, 1)]);
+
+        Ok(())
+    }
+
+    fn assert_branches(export: &GroupIndexData) -> Result<()> {
+        let batches = read_parquet(&export.branches_path)?;
+        let mut branches = Vec::new();
+
+        for batch in batches {
+            let id_col = batch
+                .column_by_name("id")
+                .expect("id column")
+                .as_any()
+                .downcast_ref::<arrow::array::Int64Array>()
+                .expect("id should be Int64");
+            let project_id_col = batch
+                .column_by_name("project_id")
+                .expect("project_id column")
+                .as_any()
+                .downcast_ref::<arrow::array::Int64Array>()
+                .expect("project_id should be Int64");
+            let name_col = batch
+                .column_by_name("name")
+                .expect("name column")
+                .as_any()
+                .downcast_ref::<arrow::array::StringArray>()
+                .expect("name should be String");
+
+            for row in 0..batch.num_rows() {
+                if !id_col.is_null(row) && !project_id_col.is_null(row) && !name_col.is_null(row) {
+                    branches.push((
+                        id_col.value(row),
+                        project_id_col.value(row),
+                        name_col.value(row).to_string(),
+                    ));
+                }
+            }
+        }
+
+        branches.sort();
+
+        // We should have 3 unique branches:
+        // 1. (10, "fix-login")
+        // 2. (10, "main")
+        // 3. (11, "feature/dark-mode")
+        // 4. (11, "main")
+        assert_eq!(branches.len(), 4);
+
+        // Verify branch names
+        let branch_names: Vec<String> = branches.iter().map(|(_, _, name)| name.clone()).collect();
+        assert!(branch_names.contains(&"fix-login".to_string()));
+        assert!(branch_names.contains(&"main".to_string()));
+        assert!(branch_names.contains(&"feature/dark-mode".to_string()));
+
+        Ok(())
+    }
+
+    fn assert_branch_relationships(export: &GroupIndexData) -> Result<()> {
+        // Check Project -> Branch relationships
+        let project_branch_batches = read_parquet(&export.project_branch_path)?;
+        let mut project_branches = Vec::new();
+
+        for batch in project_branch_batches {
+            let source_col = batch
+                .column_by_name("source_id")
+                .expect("source_id column")
+                .as_any()
+                .downcast_ref::<arrow::array::Int64Array>()
+                .expect("source_id should be Int64");
+            let target_col = batch
+                .column_by_name("target_id")
+                .expect("target_id column")
+                .as_any()
+                .downcast_ref::<arrow::array::Int64Array>()
+                .expect("target_id should be Int64");
+
+            for row in 0..batch.num_rows() {
+                if !source_col.is_null(row) && !target_col.is_null(row) {
+                    project_branches.push((source_col.value(row), target_col.value(row)));
+                }
+            }
+        }
+
+        // Should have project -> branch relationships for all branches
+        assert!(project_branches.len() >= 4);
+        assert!(project_branches.iter().any(|(proj_id, _)| *proj_id == 10));
+        assert!(project_branches.iter().any(|(proj_id, _)| *proj_id == 11));
+
+        // Check MR -> Source Branch relationships
+        let mr_source_batches = read_parquet(&export.mr_source_branch_path)?;
+        let mr_source_count = mr_source_batches
+            .iter()
+            .map(|b| b.num_rows())
+            .sum::<usize>();
+        assert_eq!(mr_source_count, 2); // Two MRs with source branches
+
+        // Check MR -> Target Branch relationships
+        let mr_target_batches = read_parquet(&export.mr_target_branch_path)?;
+        let mr_target_count = mr_target_batches
+            .iter()
+            .map(|b| b.num_rows())
+            .sum::<usize>();
+        assert_eq!(mr_target_count, 2); // Two MRs with target branches
+
+        // Check User -> Branch push relationships (should be empty since we don't have push events)
+        let user_push_batches = read_parquet(&export.user_pushed_branch_path)?;
+        let user_push_count = user_push_batches
+            .iter()
+            .map(|b| b.num_rows())
+            .sum::<usize>();
+        assert_eq!(user_push_count, 0); // No push events seeded
 
         Ok(())
     }
