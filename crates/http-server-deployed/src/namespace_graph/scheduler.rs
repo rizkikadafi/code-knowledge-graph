@@ -81,7 +81,7 @@ async fn run_indexer_cycle(config: &NamespaceIndexerConfig) -> anyhow::Result<()
     let parquet_output = temp_dir.path().to_path_buf();
 
     info!(
-        parquet_dir = %parquet_output.display(),
+    parquet_dir = %parquet_output.display(),
         "Created temporary directory for parquet files"
     );
 
@@ -154,22 +154,20 @@ mod tests {
     async fn seed_delta(temp_dir: &TempDir) -> anyhow::Result<()> {
         let writer = DeltaLakeWriter::new(temp_dir.path().to_path_buf());
 
-        let namespaces = vec![
-            RawChange::upsert(1)
-                .set("name", Some(ColumnValue::String("Root".into())))
-                .set("path", Some(ColumnValue::String("root".into())))
-                .set(
-                    "description",
-                    Some(ColumnValue::String("Root group".into())),
-                )
-                .set("type", Some(ColumnValue::String("Group".into())))
-                .set("visibility_level", Some(ColumnValue::Int64(20)))
-                .set("traversal_ids", Some(ColumnValue::Int64List(vec![1])))
-                .set("parent_id", None)
-                .set("organization_id", Some(ColumnValue::Int64(1)))
-                .set("created_at", Some(ColumnValue::String("2024-01-01".into())))
-                .set("updated_at", Some(ColumnValue::String("2024-01-02".into()))),
-        ];
+        let namespaces = vec![RawChange::upsert(1)
+            .set("name", Some(ColumnValue::String("Root".into())))
+            .set("path", Some(ColumnValue::String("root".into())))
+            .set(
+                "description",
+                Some(ColumnValue::String("Root group".into())),
+            )
+            .set("type", Some(ColumnValue::String("Group".into())))
+            .set("visibility_level", Some(ColumnValue::Int64(20)))
+            .set("traversal_ids", Some(ColumnValue::Int64List(vec![1])))
+            .set("parent_id", None)
+            .set("organization_id", Some(ColumnValue::Int64(1)))
+            .set("created_at", Some(ColumnValue::String("2024-01-01".into())))
+            .set("updated_at", Some(ColumnValue::String("2024-01-02".into())))];
         writer
             .apply_changes(TableKind::Namespaces, namespaces)
             .await?;
@@ -193,92 +191,93 @@ mod tests {
         writer.apply_changes(TableKind::Projects, projects).await?;
 
         // Seed minimal users and members tables to satisfy indexer requirements
-        let users = vec![
-            RawChange::upsert(100)
-                .set("username", Some(ColumnValue::String("testuser".into())))
-                .set("name", Some(ColumnValue::String("Test User".into())))
-                .set("state", Some(ColumnValue::String("active".into())))
-                .set("email", Some(ColumnValue::String("test@example.com".into())))
-                .set("created_at", Some(ColumnValue::String("2024-01-01".into())))
-                .set("updated_at", Some(ColumnValue::String("2024-01-02".into()))),
-        ];
+        let users = vec![RawChange::upsert(100)
+            .set("username", Some(ColumnValue::String("testuser".into())))
+            .set("name", Some(ColumnValue::String("Test User".into())))
+            .set("state", Some(ColumnValue::String("active".into())))
+            .set(
+                "email",
+                Some(ColumnValue::String("test@example.com".into())),
+            )
+            .set("created_at", Some(ColumnValue::String("2024-01-01".into())))
+            .set("updated_at", Some(ColumnValue::String("2024-01-02".into())))];
         writer.apply_changes(TableKind::Users, users).await?;
 
-        let members = vec![
-            RawChange::upsert(1)
-                .set("user_id", Some(ColumnValue::Int64(100)))
-                .set("source_id", Some(ColumnValue::Int64(10)))
-                .set("source_type", Some(ColumnValue::String("Project".into())))
-                .set("access_level", Some(ColumnValue::Int64(40)))
-                .set("notification_level", Some(ColumnValue::Int64(3)))
-                .set("created_at", Some(ColumnValue::String("2024-03-01".into()))),
-        ];
+        let members = vec![RawChange::upsert(1)
+            .set("user_id", Some(ColumnValue::Int64(100)))
+            .set("source_id", Some(ColumnValue::Int64(10)))
+            .set("source_type", Some(ColumnValue::String("Project".into())))
+            .set("access_level", Some(ColumnValue::Int64(40)))
+            .set("notification_level", Some(ColumnValue::Int64(3)))
+            .set("created_at", Some(ColumnValue::String("2024-03-01".into())))];
         writer.apply_changes(TableKind::Members, members).await?;
 
         // Seed minimal issues table
-        let issues = vec![
-            RawChange::upsert(1000)
-                .set("title", Some(ColumnValue::String("Test Issue".into())))
-                .set("project_id", Some(ColumnValue::Int64(10)))
-                .set("namespace_id", Some(ColumnValue::Int64(1)))
-                .set("author_id", Some(ColumnValue::Int64(100)))
-                .set("state_id", Some(ColumnValue::Int64(1)))
-                .set("iid", Some(ColumnValue::Int64(1)))
-                .set("created_at", Some(ColumnValue::String("2024-04-01".into()))),
-        ];
+        let issues = vec![RawChange::upsert(1000)
+            .set("title", Some(ColumnValue::String("Test Issue".into())))
+            .set("project_id", Some(ColumnValue::Int64(10)))
+            .set("namespace_id", Some(ColumnValue::Int64(1)))
+            .set("author_id", Some(ColumnValue::Int64(100)))
+            .set("state_id", Some(ColumnValue::Int64(1)))
+            .set("iid", Some(ColumnValue::Int64(1)))
+            .set("created_at", Some(ColumnValue::String("2024-04-01".into())))];
         writer.apply_changes(TableKind::Issues, issues).await?;
 
         // Seed minimal merge_requests table
-        let merge_requests = vec![
-            RawChange::upsert(2000)
-                .set("title", Some(ColumnValue::String("Test MR".into())))
-                .set("target_project_id", Some(ColumnValue::Int64(10)))
-                .set("source_project_id", Some(ColumnValue::Int64(10)))
-                .set("author_id", Some(ColumnValue::Int64(100)))
-                .set("state_id", Some(ColumnValue::Int64(1)))
-                .set("iid", Some(ColumnValue::Int64(1)))
-                .set("created_at", Some(ColumnValue::String("2024-05-01".into()))),
-        ];
-        writer.apply_changes(TableKind::MergeRequests, merge_requests).await?;
+        let merge_requests = vec![RawChange::upsert(2000)
+            .set("title", Some(ColumnValue::String("Test MR".into())))
+            .set("target_project_id", Some(ColumnValue::Int64(10)))
+            .set("source_project_id", Some(ColumnValue::Int64(10)))
+            .set("author_id", Some(ColumnValue::Int64(100)))
+            .set("state_id", Some(ColumnValue::Int64(1)))
+            .set("iid", Some(ColumnValue::Int64(1)))
+            .set("created_at", Some(ColumnValue::String("2024-05-01".into())))];
+        writer
+            .apply_changes(TableKind::MergeRequests, merge_requests)
+            .await?;
 
         // Seed minimal issue_assignees table
-        let issue_assignees = vec![
-            RawChange::upsert(1000)
-                .with_composite_key("issue_id", 1000)
-                .with_composite_key("user_id", 100)
-                .set("namespace_id", Some(ColumnValue::Int64(1))),
-        ];
-        writer.apply_changes(TableKind::IssueAssignees, issue_assignees).await?;
+        let issue_assignees = vec![RawChange::upsert(1000)
+            .with_composite_key("issue_id", 1000)
+            .with_composite_key("user_id", 100)
+            .set("namespace_id", Some(ColumnValue::Int64(1)))];
+        writer
+            .apply_changes(TableKind::IssueAssignees, issue_assignees)
+            .await?;
 
         // Seed minimal merge_request_assignees table
-        let mr_assignees = vec![
-            RawChange::upsert(1)
-                .set("merge_request_id", Some(ColumnValue::Int64(2000)))
-                .set("user_id", Some(ColumnValue::Int64(100)))
-                .set("created_at", Some(ColumnValue::String("2024-05-01".into()))),
-        ];
-        writer.apply_changes(TableKind::MergeRequestAssignees, mr_assignees).await?;
+        let mr_assignees = vec![RawChange::upsert(1)
+            .set("merge_request_id", Some(ColumnValue::Int64(2000)))
+            .set("user_id", Some(ColumnValue::Int64(100)))
+            .set("created_at", Some(ColumnValue::String("2024-05-01".into())))];
+        writer
+            .apply_changes(TableKind::MergeRequestAssignees, mr_assignees)
+            .await?;
 
         // Seed minimal issue_links table
-        let issue_links = vec![
-            RawChange::upsert(1)
-                .set("source_id", Some(ColumnValue::Int64(1000)))
-                .set("target_id", Some(ColumnValue::Int64(1000)))
-                .set("link_type", Some(ColumnValue::Int64(0)))
-                .set("namespace_id", Some(ColumnValue::Int64(1)))
-                .set("created_at", Some(ColumnValue::String("2024-04-01".into()))),
-        ];
-        writer.apply_changes(TableKind::IssueLinks, issue_links).await?;
+        let issue_links = vec![RawChange::upsert(1)
+            .set("source_id", Some(ColumnValue::Int64(1000)))
+            .set("target_id", Some(ColumnValue::Int64(1000)))
+            .set("link_type", Some(ColumnValue::Int64(0)))
+            .set("namespace_id", Some(ColumnValue::Int64(1)))
+            .set("created_at", Some(ColumnValue::String("2024-04-01".into())))];
+        writer
+            .apply_changes(TableKind::IssueLinks, issue_links)
+            .await?;
 
         // Seed minimal merge_requests_closing_issues table
-        let mr_closes_issues = vec![
-            RawChange::upsert(1)
-                .set("merge_request_id", Some(ColumnValue::Int64(2000)))
-                .set("issue_id", Some(ColumnValue::Int64(1000)))
-                .set("project_id", Some(ColumnValue::Int64(10)))
-                .set("created_at", Some(ColumnValue::String("2024-05-01".into()))),
-        ];
-        writer.apply_changes(TableKind::MergeRequestsClosingIssues, mr_closes_issues).await?;
+        let mr_closes_issues = vec![RawChange::upsert(1)
+            .set("merge_request_id", Some(ColumnValue::Int64(2000)))
+            .set("issue_id", Some(ColumnValue::Int64(1000)))
+            .set("project_id", Some(ColumnValue::Int64(10)))
+            .set("created_at", Some(ColumnValue::String("2024-05-01".into())))];
+        writer
+            .apply_changes(TableKind::MergeRequestsClosingIssues, mr_closes_issues)
+            .await?;
+
+        // Seed empty notes table (required by indexer but no notes in this test)
+        let notes: Vec<RawChange> = vec![];
+        writer.apply_changes(TableKind::Notes, notes).await?;
 
         Ok(())
     }

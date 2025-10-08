@@ -6,20 +6,31 @@ use deltalake::datafusion::prelude::{col, SessionContext};
 use futures::TryStreamExt;
 
 use crate::namespace_graph::data_model::{
-    ISSUE_ASSIGNEE_RELATIONSHIP_TABLE, ISSUE_AUTHOR_RELATIONSHIP_TABLE,
-    ISSUE_LINK_RELATIONSHIP_TABLE, ISSUE_NODE_TABLE, ISSUE_PROJECT_RELATIONSHIP_TABLE,
-    PROJECT_NODE_TABLE, USER_NODE_TABLE,
+    DESCRIPTION_RELATIONSHIP_TABLE, ISSUE_ASSIGNEE_RELATIONSHIP_TABLE,
+    ISSUE_AUTHOR_RELATIONSHIP_TABLE, ISSUE_DESCRIPTION_NODE_TABLE, ISSUE_LINK_RELATIONSHIP_TABLE,
+    ISSUE_NODE_TABLE, ISSUE_PROJECT_RELATIONSHIP_TABLE, PROJECT_NODE_TABLE, USER_NODE_TABLE,
 };
 
 use super::{apply_transformations, create_parquet_writer};
 
-/// Extract issues and all issue-related relationships
+/// Extract issues and all issue-related relationships (excluding notes, which are extracted separately)
 pub async fn extract_issue_relationships(
     ctx: Arc<SessionContext>,
     output_dir: &Path,
-) -> Result<(PathBuf, PathBuf, PathBuf, PathBuf, PathBuf)> {
+) -> Result<(
+    PathBuf,
+    PathBuf,
+    PathBuf,
+    PathBuf,
+    PathBuf,
+    PathBuf,
+    PathBuf,
+)> {
     // Extract issue nodes
     let issues_path = extract_issues(Arc::clone(&ctx), output_dir).await?;
+
+    // Extract issue descriptions
+    let issue_descriptions_path = extract_issue_descriptions(Arc::clone(&ctx), output_dir).await?;
 
     // Extract issue author relationships
     let issue_authors_path = extract_issue_authors(Arc::clone(&ctx), output_dir).await?;
@@ -33,12 +44,18 @@ pub async fn extract_issue_relationships(
     // Extract issue link relationships
     let issue_links_path = extract_issue_links(Arc::clone(&ctx), output_dir).await?;
 
+    // Extract issue -> description relationships
+    let issue_description_rels_path =
+        extract_issue_description_relationships(Arc::clone(&ctx), output_dir).await?;
+
     Ok((
         issues_path,
+        issue_descriptions_path,
         issue_authors_path,
         issue_assignees_path,
         issue_project_path,
         issue_links_path,
+        issue_description_rels_path,
     ))
 }
 
@@ -64,7 +81,6 @@ pub async fn extract_issues(ctx: Arc<SessionContext>, output_dir: &Path) -> Resu
             col("issues.id").alias("id"),
             col("issues.iid").alias("iid"),
             col("issues.title").alias("title"),
-            col("issues.description").alias("description"),
             col("issues.state_id").alias("state_id"),
             col("issues.project_id").alias("project_id"),
             col("project_full_path_lookup.project_full_path").alias("project_full_path"),
@@ -97,15 +113,10 @@ pub async fn extract_issues(ctx: Arc<SessionContext>, output_dir: &Path) -> Resu
 }
 
 /// Extract issue author relationships (User -> Issue)
-pub async fn extract_issue_authors(
-    ctx: Arc<SessionContext>,
-    output_dir: &Path,
-) -> Result<PathBuf> {
+pub async fn extract_issue_authors(ctx: Arc<SessionContext>, output_dir: &Path) -> Result<PathBuf> {
     let issue_authors_path = output_dir.join(format!(
         "{}_{}_to_{}.parquet",
-        ISSUE_AUTHOR_RELATIONSHIP_TABLE.name,
-        USER_NODE_TABLE.name,
-        ISSUE_NODE_TABLE.name
+        ISSUE_AUTHOR_RELATIONSHIP_TABLE.name, USER_NODE_TABLE.name, ISSUE_NODE_TABLE.name
     ));
     let issue_author_schema = ISSUE_AUTHOR_RELATIONSHIP_TABLE.to_arrow_schema();
 
@@ -147,9 +158,7 @@ pub async fn extract_issue_assignees(
 ) -> Result<PathBuf> {
     let issue_assignees_path = output_dir.join(format!(
         "{}_{}_to_{}.parquet",
-        ISSUE_ASSIGNEE_RELATIONSHIP_TABLE.name,
-        USER_NODE_TABLE.name,
-        ISSUE_NODE_TABLE.name
+        ISSUE_ASSIGNEE_RELATIONSHIP_TABLE.name, USER_NODE_TABLE.name, ISSUE_NODE_TABLE.name
     ));
     let issue_assignee_schema = ISSUE_ASSIGNEE_RELATIONSHIP_TABLE.to_arrow_schema();
 
@@ -184,10 +193,7 @@ pub async fn extract_issue_assignees(
 }
 
 /// Extract issue -> project relationships
-pub async fn extract_issue_project(
-    ctx: Arc<SessionContext>,
-    output_dir: &Path,
-) -> Result<PathBuf> {
+pub async fn extract_issue_project(ctx: Arc<SessionContext>, output_dir: &Path) -> Result<PathBuf> {
     let issue_project_path =
         output_dir.join(ISSUE_NODE_TABLE.relationship_filename(&PROJECT_NODE_TABLE));
     let issue_project_schema = ISSUE_PROJECT_RELATIONSHIP_TABLE.to_arrow_schema();
@@ -224,10 +230,7 @@ pub async fn extract_issue_project(
 }
 
 /// Extract issue link relationships (Issue -> Issue)
-pub async fn extract_issue_links(
-    ctx: Arc<SessionContext>,
-    output_dir: &Path,
-) -> Result<PathBuf> {
+pub async fn extract_issue_links(ctx: Arc<SessionContext>, output_dir: &Path) -> Result<PathBuf> {
     let issue_links_path =
         output_dir.join(ISSUE_NODE_TABLE.relationship_filename(&ISSUE_NODE_TABLE));
     let issue_link_schema = ISSUE_LINK_RELATIONSHIP_TABLE.to_arrow_schema();
@@ -238,11 +241,7 @@ pub async fn extract_issue_links(
     let issue_links_df = ctx
         .table("issue_links")
         .await?
-        .select(vec![
-            col("source_id"),
-            col("target_id"),
-            col("link_type"),
-        ])
+        .select(vec![col("source_id"), col("target_id"), col("link_type")])
         .context("Failed to query issue links")?;
 
     let mut issue_links_stream = issue_links_df.execute_stream().await?;
@@ -261,4 +260,86 @@ pub async fn extract_issue_links(
         .context("Failed to finalise issue links Parquet file")?;
 
     Ok(issue_links_path)
+}
+
+/// Extract issue description nodes
+pub async fn extract_issue_descriptions(
+    ctx: Arc<SessionContext>,
+    output_dir: &Path,
+) -> Result<PathBuf> {
+    let issue_descriptions_path = output_dir.join(ISSUE_DESCRIPTION_NODE_TABLE.parquet_filename);
+    let issue_description_schema = ISSUE_DESCRIPTION_NODE_TABLE.to_arrow_schema();
+
+    let mut issue_descriptions_writer = create_parquet_writer(
+        &issue_descriptions_path,
+        Arc::clone(&issue_description_schema),
+    )?;
+
+    let issue_descriptions_df = ctx
+        .table("issues")
+        .await?
+        .select(vec![
+            col("id").alias("issue_id"),
+            col("description"),
+            col("updated_at"),
+        ])
+        .context("Failed to query issue descriptions")?;
+
+    let mut issue_descriptions_stream = issue_descriptions_df.execute_stream().await?;
+    while let Some(batch) = issue_descriptions_stream.try_next().await? {
+        if batch.num_rows() == 0 {
+            continue;
+        }
+
+        issue_descriptions_writer
+            .write(&batch)
+            .context("Failed to write issue descriptions batch")?;
+    }
+
+    let _ = issue_descriptions_writer
+        .close()
+        .context("Failed to finalise issue descriptions Parquet file")?;
+
+    Ok(issue_descriptions_path)
+}
+
+/// Extract issue -> description relationships
+pub async fn extract_issue_description_relationships(
+    ctx: Arc<SessionContext>,
+    output_dir: &Path,
+) -> Result<PathBuf> {
+    let issue_description_rels_path =
+        output_dir.join(ISSUE_NODE_TABLE.relationship_filename(&ISSUE_DESCRIPTION_NODE_TABLE));
+    let issue_description_rel_schema = DESCRIPTION_RELATIONSHIP_TABLE.to_arrow_schema();
+
+    let mut issue_description_rels_writer = create_parquet_writer(
+        &issue_description_rels_path,
+        Arc::clone(&issue_description_rel_schema),
+    )?;
+
+    let issue_description_rels_df = ctx
+        .table("issues")
+        .await?
+        .select(vec![
+            col("id").alias("source_id"),
+            col("id").alias("target_id"), // issue_id is the primary key for descriptions
+        ])
+        .context("Failed to query issue description relationships")?;
+
+    let mut issue_description_rels_stream = issue_description_rels_df.execute_stream().await?;
+    while let Some(batch) = issue_description_rels_stream.try_next().await? {
+        if batch.num_rows() == 0 {
+            continue;
+        }
+
+        issue_description_rels_writer
+            .write(&batch)
+            .context("Failed to write issue description relationships batch")?;
+    }
+
+    let _ = issue_description_rels_writer
+        .close()
+        .context("Failed to finalise issue description relationships Parquet file")?;
+
+    Ok(issue_description_rels_path)
 }

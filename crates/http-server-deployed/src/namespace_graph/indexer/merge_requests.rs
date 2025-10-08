@@ -6,20 +6,32 @@ use deltalake::datafusion::prelude::{col, SessionContext};
 use futures::TryStreamExt;
 
 use crate::namespace_graph::data_model::{
-    ISSUE_NODE_TABLE, MERGE_REQUEST_NODE_TABLE, MR_ASSIGNEE_RELATIONSHIP_TABLE,
-    MR_AUTHOR_RELATIONSHIP_TABLE, MR_CLOSES_ISSUE_RELATIONSHIP_TABLE,
-    MR_PROJECT_RELATIONSHIP_TABLE, PROJECT_NODE_TABLE, USER_NODE_TABLE,
+    DESCRIPTION_RELATIONSHIP_TABLE, ISSUE_NODE_TABLE, MERGE_REQUEST_NODE_TABLE,
+    MR_ASSIGNEE_RELATIONSHIP_TABLE, MR_AUTHOR_RELATIONSHIP_TABLE,
+    MR_CLOSES_ISSUE_RELATIONSHIP_TABLE, MR_DESCRIPTION_NODE_TABLE, MR_PROJECT_RELATIONSHIP_TABLE,
+    PROJECT_NODE_TABLE, USER_NODE_TABLE,
 };
 
 use super::{apply_transformations, create_parquet_writer};
 
-/// Extract merge requests and all MR-related relationships
+/// Extract merge requests and all MR-related relationships (excluding notes, which are extracted separately)
 pub async fn extract_mr_relationships(
     ctx: Arc<SessionContext>,
     output_dir: &Path,
-) -> Result<(PathBuf, PathBuf, PathBuf, PathBuf, PathBuf)> {
+) -> Result<(
+    PathBuf,
+    PathBuf,
+    PathBuf,
+    PathBuf,
+    PathBuf,
+    PathBuf,
+    PathBuf,
+)> {
     // Extract MR nodes
     let merge_requests_path = extract_merge_requests(Arc::clone(&ctx), output_dir).await?;
+
+    // Extract MR descriptions
+    let mr_descriptions_path = extract_mr_descriptions(Arc::clone(&ctx), output_dir).await?;
 
     // Extract MR author relationships
     let mr_authors_path = extract_mr_authors(Arc::clone(&ctx), output_dir).await?;
@@ -33,12 +45,18 @@ pub async fn extract_mr_relationships(
     // Extract MR closes issue relationships
     let mr_closes_issues_path = extract_mr_closes_issues(Arc::clone(&ctx), output_dir).await?;
 
+    // Extract MR -> description relationships
+    let mr_description_rels_path =
+        extract_mr_description_relationships(Arc::clone(&ctx), output_dir).await?;
+
     Ok((
         merge_requests_path,
+        mr_descriptions_path,
         mr_authors_path,
         mr_assignees_path,
         mr_project_path,
         mr_closes_issues_path,
+        mr_description_rels_path,
     ))
 }
 
@@ -68,7 +86,6 @@ pub async fn extract_merge_requests(
             col("merge_requests.id").alias("id"),
             col("merge_requests.iid").alias("iid"),
             col("merge_requests.title").alias("title"),
-            col("merge_requests.description").alias("description"),
             col("merge_requests.state_id").alias("state_id"),
             col("merge_requests.target_project_id").alias("target_project_id"),
             col("project_full_path_lookup.project_full_path").alias("project_full_path"),
@@ -105,9 +122,7 @@ pub async fn extract_merge_requests(
 pub async fn extract_mr_authors(ctx: Arc<SessionContext>, output_dir: &Path) -> Result<PathBuf> {
     let mr_authors_path = output_dir.join(format!(
         "{}_{}_to_{}.parquet",
-        MR_AUTHOR_RELATIONSHIP_TABLE.name,
-        USER_NODE_TABLE.name,
-        MERGE_REQUEST_NODE_TABLE.name
+        MR_AUTHOR_RELATIONSHIP_TABLE.name, USER_NODE_TABLE.name, MERGE_REQUEST_NODE_TABLE.name
     ));
     let mr_author_schema = MR_AUTHOR_RELATIONSHIP_TABLE.to_arrow_schema();
 
@@ -143,15 +158,10 @@ pub async fn extract_mr_authors(ctx: Arc<SessionContext>, output_dir: &Path) -> 
 }
 
 /// Extract MR assignee relationships (User -> MergeRequest)
-pub async fn extract_mr_assignees(
-    ctx: Arc<SessionContext>,
-    output_dir: &Path,
-) -> Result<PathBuf> {
+pub async fn extract_mr_assignees(ctx: Arc<SessionContext>, output_dir: &Path) -> Result<PathBuf> {
     let mr_assignees_path = output_dir.join(format!(
         "{}_{}_to_{}.parquet",
-        MR_ASSIGNEE_RELATIONSHIP_TABLE.name,
-        USER_NODE_TABLE.name,
-        MERGE_REQUEST_NODE_TABLE.name
+        MR_ASSIGNEE_RELATIONSHIP_TABLE.name, USER_NODE_TABLE.name, MERGE_REQUEST_NODE_TABLE.name
     ));
     let mr_assignee_schema = MR_ASSIGNEE_RELATIONSHIP_TABLE.to_arrow_schema();
 
@@ -259,4 +269,84 @@ pub async fn extract_mr_closes_issues(
         .context("Failed to finalise MR closes issues Parquet file")?;
 
     Ok(mr_closes_issues_path)
+}
+
+/// Extract MR description nodes
+pub async fn extract_mr_descriptions(
+    ctx: Arc<SessionContext>,
+    output_dir: &Path,
+) -> Result<PathBuf> {
+    let mr_descriptions_path = output_dir.join(MR_DESCRIPTION_NODE_TABLE.parquet_filename);
+    let mr_description_schema = MR_DESCRIPTION_NODE_TABLE.to_arrow_schema();
+
+    let mut mr_descriptions_writer =
+        create_parquet_writer(&mr_descriptions_path, Arc::clone(&mr_description_schema))?;
+
+    let mr_descriptions_df = ctx
+        .table("merge_requests")
+        .await?
+        .select(vec![
+            col("id").alias("merge_request_id"),
+            col("description"),
+            col("updated_at"),
+        ])
+        .context("Failed to query MR descriptions")?;
+
+    let mut mr_descriptions_stream = mr_descriptions_df.execute_stream().await?;
+    while let Some(batch) = mr_descriptions_stream.try_next().await? {
+        if batch.num_rows() == 0 {
+            continue;
+        }
+
+        mr_descriptions_writer
+            .write(&batch)
+            .context("Failed to write MR descriptions batch")?;
+    }
+
+    let _ = mr_descriptions_writer
+        .close()
+        .context("Failed to finalise MR descriptions Parquet file")?;
+
+    Ok(mr_descriptions_path)
+}
+
+/// Extract MR -> description relationships
+pub async fn extract_mr_description_relationships(
+    ctx: Arc<SessionContext>,
+    output_dir: &Path,
+) -> Result<PathBuf> {
+    let mr_description_rels_path =
+        output_dir.join(MERGE_REQUEST_NODE_TABLE.relationship_filename(&MR_DESCRIPTION_NODE_TABLE));
+    let mr_description_rel_schema = DESCRIPTION_RELATIONSHIP_TABLE.to_arrow_schema();
+
+    let mut mr_description_rels_writer = create_parquet_writer(
+        &mr_description_rels_path,
+        Arc::clone(&mr_description_rel_schema),
+    )?;
+
+    let mr_description_rels_df = ctx
+        .table("merge_requests")
+        .await?
+        .select(vec![
+            col("id").alias("source_id"),
+            col("id").alias("target_id"), // merge_request_id is the primary key for descriptions
+        ])
+        .context("Failed to query MR description relationships")?;
+
+    let mut mr_description_rels_stream = mr_description_rels_df.execute_stream().await?;
+    while let Some(batch) = mr_description_rels_stream.try_next().await? {
+        if batch.num_rows() == 0 {
+            continue;
+        }
+
+        mr_description_rels_writer
+            .write(&batch)
+            .context("Failed to write MR description relationships batch")?;
+    }
+
+    let _ = mr_description_rels_writer
+        .close()
+        .context("Failed to finalise MR description relationships Parquet file")?;
+
+    Ok(mr_description_rels_path)
 }

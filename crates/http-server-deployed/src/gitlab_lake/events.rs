@@ -31,7 +31,10 @@ pub fn parse_change(
 ) -> Result<Option<RawChange>> {
     // For single primary key, use the key field
     // For composite keys, use the first key as the main key and add others to composite_key
-    let first_pk = spec.primary_key.first().ok_or_else(|| anyhow!("No primary key defined"))?;
+    let first_pk = spec
+        .primary_key
+        .first()
+        .ok_or_else(|| anyhow!("No primary key defined"))?;
     let id_value = match fields.get(*first_pk) {
         Some(value) if value != "NULL" => value,
         _ => return Ok(None),
@@ -48,8 +51,9 @@ pub fn parse_change(
                 for pk in spec.primary_key {
                     if let Some(value) = fields.get(*pk) {
                         if value != "NULL" {
-                            let pk_value = value.parse::<i64>()
-                                .with_context(|| format!("Failed to parse composite key field '{}'", pk))?;
+                            let pk_value = value.parse::<i64>().with_context(|| {
+                                format!("Failed to parse composite key field '{}'", pk)
+                            })?;
                             change = change.with_composite_key(pk, pk_value);
                         }
                     }
@@ -64,8 +68,9 @@ pub fn parse_change(
                 for pk in spec.primary_key {
                     if let Some(value) = fields.get(*pk) {
                         if value != "NULL" {
-                            let pk_value = value.parse::<i64>()
-                                .with_context(|| format!("Failed to parse composite key field '{}'", pk))?;
+                            let pk_value = value.parse::<i64>().with_context(|| {
+                                format!("Failed to parse composite key field '{}'", pk)
+                            })?;
                             change = change.with_composite_key(pk, pk_value);
                         }
                     }

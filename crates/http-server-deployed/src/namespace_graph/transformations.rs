@@ -303,10 +303,7 @@ mod tests {
             schema,
             vec![
                 Arc::new(Int64Array::from(vec![1, 2])),
-                Arc::new(StringArray::from(vec![
-                    Some("1758217776_178863000"),
-                    None,
-                ])),
+                Arc::new(StringArray::from(vec![Some("1758217776_178863000"), None])),
             ],
         )
         .unwrap();

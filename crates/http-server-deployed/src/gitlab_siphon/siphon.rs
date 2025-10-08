@@ -98,8 +98,9 @@ async fn run_once(config: Arc<SiphonListenerConfig>) -> Result<()> {
     tokio::fs::create_dir_all(&config.delta_lake_root).await?;
     info!(path = %config.delta_lake_root.display(), "Delta Lake root directory");
 
-    let namespace_processor =
-        Arc::new(Mutex::new(GitLabLakeProcessor::new(config.delta_lake_root.clone())));
+    let namespace_processor = Arc::new(Mutex::new(GitLabLakeProcessor::new(
+        config.delta_lake_root.clone(),
+    )));
 
     let client = async_nats::connect(&config.nats_url)
         .await

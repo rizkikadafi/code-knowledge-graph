@@ -224,10 +224,7 @@ impl<'a> SchemaManager<'a> {
         for table in self.relationship_tables.iter() {
             for (from, to) in table.from_to_pairs {
                 // Try new naming convention first (includes relationship name for disambiguation)
-                let new_filename = format!(
-                    "{}_{}_to_{}.parquet",
-                    table.name, from.name, to.name
-                );
+                let new_filename = format!("{}_{}_to_{}.parquet", table.name, from.name, to.name);
                 let new_file_path = std::path::Path::new(parquet_dir).join(&new_filename);
 
                 // Fall back to old naming convention for backward compatibility
@@ -241,9 +238,7 @@ impl<'a> SchemaManager<'a> {
                 } else {
                     warn!(
                         "Parquet file not found for relationship table: {} (tried {} and {}), skipping import",
-                        table.name,
-                        new_filename,
-                        old_filename
+                        table.name, new_filename, old_filename
                     );
                     continue;
                 };

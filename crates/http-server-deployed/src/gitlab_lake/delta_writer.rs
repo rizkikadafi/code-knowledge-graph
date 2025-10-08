@@ -411,13 +411,19 @@ impl DeltaLakeWriter {
                         spec.name, spec.primary_key.len()
                     );
                 }
-                pk_values.get_mut(spec.primary_key[0]).unwrap().push(change.key);
+                pk_values
+                    .get_mut(spec.primary_key[0])
+                    .unwrap()
+                    .push(change.key);
             } else {
                 // Composite key - use composite_key map for all keys
                 for pk in spec.primary_key {
-                    let value = change.composite_key.get(pk)
-                        .copied()
-                        .unwrap_or_else(|| panic!("Missing composite key field '{}' for table {}", pk, spec.name));
+                    let value = change.composite_key.get(pk).copied().unwrap_or_else(|| {
+                        panic!(
+                            "Missing composite key field '{}' for table {}",
+                            pk, spec.name
+                        )
+                    });
                     pk_values.get_mut(pk).unwrap().push(value);
                 }
             }

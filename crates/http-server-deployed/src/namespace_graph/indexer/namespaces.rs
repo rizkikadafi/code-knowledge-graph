@@ -234,10 +234,7 @@ pub async fn extract_project_members(
 
 /// Extract group memberships (members where source_type = 'Namespace')
 /// Note: Rails uses 'Namespace' as the source_type for GroupMember, not 'Group'
-pub async fn extract_group_members(
-    ctx: Arc<SessionContext>,
-    output_dir: &Path,
-) -> Result<PathBuf> {
+pub async fn extract_group_members(ctx: Arc<SessionContext>, output_dir: &Path) -> Result<PathBuf> {
     let group_member_relationships_path =
         output_dir.join(USER_NODE_TABLE.relationship_filename(&GROUP_NODE_TABLE));
     let group_member_rel_schema = GROUP_MEMBER_RELATIONSHIP_TABLE.to_arrow_schema();

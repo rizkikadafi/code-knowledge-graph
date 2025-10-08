@@ -181,9 +181,8 @@ pub static MEMBERS_TABLE: TableSpec = TableSpec {
     partition_columns: &[],
 };
 
-pub static ISSUE_ASSIGNEES_COLUMNS: &[ColumnSpec] = &[
-    ColumnSpec::new("namespace_id", ColumnType::Int64, true),
-];
+pub static ISSUE_ASSIGNEES_COLUMNS: &[ColumnSpec] =
+    &[ColumnSpec::new("namespace_id", ColumnType::Int64, true)];
 
 pub static ISSUE_ASSIGNEES_TABLE: TableSpec = TableSpec {
     name: "issue_assignees",

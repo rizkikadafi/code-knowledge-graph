@@ -20,10 +20,10 @@ use types::GitalyConnectionInfo;
 mod gitlab_siphon;
 mod siphon_proto;
 use gitlab_siphon::siphon::{spawn as spawn_siphon_listener, SiphonListenerConfig};
+mod config;
 mod gitlab_client;
 mod gitlab_lake;
 mod namespace_graph;
-mod config;
 
 use config::AppConfig;
 

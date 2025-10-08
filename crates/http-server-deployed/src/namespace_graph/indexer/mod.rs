@@ -15,13 +15,17 @@ use parquet::file::properties::WriterProperties;
 
 use crate::namespace_graph::transformations::gitlab_namespace_pipeline;
 
-mod namespaces;
 mod issues;
 mod merge_requests;
+mod namespaces;
+mod notes;
 
-pub use namespaces::{extract_groups, extract_projects, extract_users, extract_project_members, extract_group_members};
 pub use issues::extract_issue_relationships;
 pub use merge_requests::extract_mr_relationships;
+pub use namespaces::{
+    extract_group_members, extract_groups, extract_project_members, extract_projects, extract_users,
+};
+pub use notes::extract_notes;
 
 pub struct NamespaceIndexer {
     delta_root: PathBuf,
@@ -38,15 +42,25 @@ pub struct GroupIndexData {
     pub project_member_relationships_path: PathBuf,
     pub group_member_relationships_path: PathBuf,
     pub issues_path: PathBuf,
+    pub issue_descriptions_path: PathBuf,
+    pub issue_notes_path: PathBuf,
     pub issue_authors_path: PathBuf,
     pub issue_assignees_path: PathBuf,
     pub issue_project_path: PathBuf,
     pub issue_links_path: PathBuf,
+    pub issue_description_rels_path: PathBuf,
+    pub note_on_issue_path: PathBuf,
+    pub issue_note_authors_path: PathBuf,
     pub merge_requests_path: PathBuf,
+    pub mr_descriptions_path: PathBuf,
+    pub mr_notes_path: PathBuf,
     pub mr_authors_path: PathBuf,
     pub mr_assignees_path: PathBuf,
     pub mr_project_path: PathBuf,
     pub mr_closes_issues_path: PathBuf,
+    pub mr_description_rels_path: PathBuf,
+    pub note_on_mr_path: PathBuf,
+    pub mr_note_authors_path: PathBuf,
 }
 
 impl NamespaceIndexer {
@@ -96,15 +110,29 @@ impl NamespaceIndexer {
         self.register_delta_table("issue_assignees", self.delta_root.join("issue_assignees"))
             .await
             .context("Failed to register issue_assignees table")?;
-        self.register_delta_table("merge_request_assignees", self.delta_root.join("merge_request_assignees"))
-            .await
-            .context("Failed to register merge_request_assignees table")?;
+        self.register_delta_table(
+            "merge_request_assignees",
+            self.delta_root.join("merge_request_assignees"),
+        )
+        .await
+        .context("Failed to register merge_request_assignees table")?;
         self.register_delta_table("issue_links", self.delta_root.join("issue_links"))
             .await
             .context("Failed to register issue_links table")?;
-        self.register_delta_table("merge_requests_closing_issues", self.delta_root.join("merge_requests_closing_issues"))
-            .await
-            .context("Failed to register merge_requests_closing_issues table")?;
+        self.register_delta_table(
+            "merge_requests_closing_issues",
+            self.delta_root.join("merge_requests_closing_issues"),
+        )
+        .await
+        .context("Failed to register merge_requests_closing_issues table")?;
+
+        // Register notes table if it exists (optional for tests without notes)
+        let notes_path = self.delta_root.join("notes");
+        if notes_path.exists() && notes_path.join("_delta_log").exists() {
+            self.register_delta_table("notes", notes_path)
+                .await
+                .context("Failed to register notes table")?;
+        }
 
         // Extract groups and group relationships
         let (groups_path, group_relationships_path) =
@@ -132,17 +160,35 @@ impl NamespaceIndexer {
             .context("Failed to build path lookup")?;
 
         // Register lookup tables in DataFusion for SQL joins
-        path_lookup.register_in_context(Arc::clone(&ctx))
+        path_lookup
+            .register_in_context(Arc::clone(&ctx))
             .await
             .context("Failed to register path lookup tables")?;
 
-        // Extract issues and issue relationships
-        let (issues_path, issue_authors_path, issue_assignees_path, issue_project_path, issue_links_path) =
-            extract_issue_relationships(Arc::clone(&ctx), output_dir).await?;
+        // Extract all notes in one pass (both issue and MR notes)
+        let notes_export = extract_notes(Arc::clone(&ctx), output_dir).await?;
 
-        // Extract merge requests and MR relationships
-        let (merge_requests_path, mr_authors_path, mr_assignees_path, mr_project_path, mr_closes_issues_path) =
-            extract_mr_relationships(Arc::clone(&ctx), output_dir).await?;
+        // Extract issues and issue relationships (without notes)
+        let (
+            issues_path,
+            issue_descriptions_path,
+            issue_authors_path,
+            issue_assignees_path,
+            issue_project_path,
+            issue_links_path,
+            issue_description_rels_path,
+        ) = extract_issue_relationships(Arc::clone(&ctx), output_dir).await?;
+
+        // Extract merge requests and MR relationships (without notes)
+        let (
+            merge_requests_path,
+            mr_descriptions_path,
+            mr_authors_path,
+            mr_assignees_path,
+            mr_project_path,
+            mr_closes_issues_path,
+            mr_description_rels_path,
+        ) = extract_mr_relationships(Arc::clone(&ctx), output_dir).await?;
 
         Ok(GroupIndexData {
             groups_path,
@@ -153,15 +199,25 @@ impl NamespaceIndexer {
             project_member_relationships_path,
             group_member_relationships_path,
             issues_path,
+            issue_descriptions_path,
+            issue_notes_path: notes_export.issue_notes_path,
             issue_authors_path,
             issue_assignees_path,
             issue_project_path,
             issue_links_path,
+            issue_description_rels_path,
+            note_on_issue_path: notes_export.note_on_issue_path,
+            issue_note_authors_path: notes_export.issue_note_authors_path,
             merge_requests_path,
+            mr_descriptions_path,
+            mr_notes_path: notes_export.mr_notes_path,
             mr_authors_path,
             mr_assignees_path,
             mr_project_path,
             mr_closes_issues_path,
+            mr_description_rels_path,
+            note_on_mr_path: notes_export.note_on_mr_path,
+            mr_note_authors_path: notes_export.mr_note_authors_path,
         })
     }
 
@@ -180,14 +236,13 @@ impl NamespaceIndexer {
         let uri = table_path
             .to_str()
             .context("Failed to convert Delta path to string")?;
-        let mut table = DeltaTableBuilder::from_uri(uri)
+        // Load the table without calling .update() to use the snapshot that exists
+        // at load time. This prevents race conditions where CDC events arrive between
+        // registering different tables, causing inconsistencies between node and relationship extractions.
+        let table = DeltaTableBuilder::from_uri(uri)
             .load()
             .await
             .context("Unable to load Delta table")?;
-        table
-            .update()
-            .await
-            .context("Failed to refresh Delta table snapshot")?;
 
         let snapshot_state = table
             .snapshot()
@@ -337,6 +392,188 @@ mod tests {
     }
 
     #[tokio::test]
+    #[ignore] // Run manually with: cargo test test_production_delta_consistency -- --ignored --nocapture
+    async fn test_production_delta_consistency() -> Result<()> {
+        use tracing_subscriber;
+
+        // Initialize logging
+        let _ = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::INFO)
+            .try_init();
+
+        let delta_root = std::path::PathBuf::from(std::env::var("HOME").unwrap())
+            .join(".gkg")
+            .join("delta");
+
+        if !delta_root.exists() {
+            eprintln!(
+                "⚠️  Production Delta Lake not found at: {}",
+                delta_root.display()
+            );
+            eprintln!("   Skipping test");
+            return Ok(());
+        }
+
+        let output_dir = TempDir::new()?;
+        eprintln!("📁 Output directory: {}", output_dir.path().display());
+        eprintln!("   (This directory will be preserved for inspection)");
+        eprintln!();
+
+        let indexer = NamespaceIndexer::new(&delta_root);
+        let export = indexer.export_namespace(0, output_dir.path()).await?;
+
+        eprintln!("✅ Export completed successfully");
+        eprintln!();
+
+        // Check MR notes consistency
+        eprintln!("🔍 Checking MR notes consistency...");
+        let mr_notes_batches = read_parquet(&export.mr_notes_path)?;
+        let mr_note_ids: Vec<i64> = mr_notes_batches
+            .iter()
+            .flat_map(|batch| {
+                let id_array = batch.column_by_name("id").unwrap();
+                let id_array = id_array.as_any().downcast_ref::<Int64Array>().unwrap();
+                (0..id_array.len())
+                    .filter_map(|i| {
+                        if id_array.is_valid(i) {
+                            Some(id_array.value(i))
+                        } else {
+                            None
+                        }
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+
+        eprintln!("   MR notes extracted: {} notes", mr_note_ids.len());
+        eprintln!(
+            "   Note IDs range: {} to {}",
+            mr_note_ids.iter().min().unwrap_or(&0),
+            mr_note_ids.iter().max().unwrap_or(&0)
+        );
+
+        // Check NOTE_ON relationship
+        let note_on_batches = read_parquet(&export.note_on_mr_path)?;
+        let note_on_source_ids: Vec<i64> = note_on_batches
+            .iter()
+            .flat_map(|batch| {
+                let source_array = batch.column_by_name("source_id").unwrap();
+                let source_array = source_array.as_any().downcast_ref::<Int64Array>().unwrap();
+                (0..source_array.len())
+                    .filter_map(|i| {
+                        if source_array.is_valid(i) {
+                            Some(source_array.value(i))
+                        } else {
+                            None
+                        }
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+
+        eprintln!(
+            "   NOTE_ON relationships: {} relationships",
+            note_on_source_ids.len()
+        );
+        eprintln!(
+            "   Source IDs range: {} to {}",
+            note_on_source_ids.iter().min().unwrap_or(&0),
+            note_on_source_ids.iter().max().unwrap_or(&0)
+        );
+
+        // Check AUTHORED relationship
+        let authored_batches = read_parquet(&export.mr_note_authors_path)?;
+        let authored_target_ids: Vec<i64> = authored_batches
+            .iter()
+            .flat_map(|batch| {
+                let target_array = batch.column_by_name("target_id").unwrap();
+                let target_array = target_array.as_any().downcast_ref::<Int64Array>().unwrap();
+                (0..target_array.len())
+                    .filter_map(|i| {
+                        if target_array.is_valid(i) {
+                            Some(target_array.value(i))
+                        } else {
+                            None
+                        }
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+
+        eprintln!(
+            "   AUTHORED relationships: {} relationships",
+            authored_target_ids.len()
+        );
+        eprintln!(
+            "   Target IDs range: {} to {}",
+            authored_target_ids.iter().min().unwrap_or(&0),
+            authored_target_ids.iter().max().unwrap_or(&0)
+        );
+        eprintln!();
+
+        // Check for inconsistencies
+        let mr_note_id_set: std::collections::HashSet<_> = mr_note_ids.iter().collect();
+        let note_on_orphans: Vec<_> = note_on_source_ids
+            .iter()
+            .filter(|id| !mr_note_id_set.contains(id))
+            .collect();
+        let authored_orphans: Vec<_> = authored_target_ids
+            .iter()
+            .filter(|id| !mr_note_id_set.contains(id))
+            .collect();
+
+        if !note_on_orphans.is_empty() {
+            eprintln!(
+                "❌ NOTE_ON has {} orphaned note IDs not in mr_notes:",
+                note_on_orphans.len()
+            );
+            for id in note_on_orphans.iter().take(10) {
+                eprintln!("   - Note ID: {}", id);
+            }
+            if note_on_orphans.len() > 10 {
+                eprintln!("   ... and {} more", note_on_orphans.len() - 10);
+            }
+        } else {
+            eprintln!("✅ NOTE_ON relationships are consistent");
+        }
+
+        if !authored_orphans.is_empty() {
+            eprintln!(
+                "❌ AUTHORED has {} orphaned note IDs not in mr_notes:",
+                authored_orphans.len()
+            );
+            for id in authored_orphans.iter().take(10) {
+                eprintln!("   - Note ID: {}", id);
+            }
+            if authored_orphans.len() > 10 {
+                eprintln!("   ... and {} more", authored_orphans.len() - 10);
+            }
+        } else {
+            eprintln!("✅ AUTHORED relationships are consistent");
+        }
+
+        eprintln!();
+        eprintln!("📊 Summary:");
+        eprintln!("   MR notes: {}", mr_note_ids.len());
+        eprintln!("   NOTE_ON rels: {}", note_on_source_ids.len());
+        eprintln!("   AUTHORED rels: {}", authored_target_ids.len());
+        eprintln!("   Orphaned in NOTE_ON: {}", note_on_orphans.len());
+        eprintln!("   Orphaned in AUTHORED: {}", authored_orphans.len());
+
+        // Prevent temp directory cleanup so we can inspect files
+        std::mem::forget(output_dir);
+
+        // Fail the test if there are inconsistencies
+        assert!(note_on_orphans.is_empty(), "NOTE_ON has orphaned note IDs");
+        assert!(
+            authored_orphans.is_empty(),
+            "AUTHORED has orphaned note IDs"
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn test_transformations_applied_to_issues() -> Result<()> {
         let delta_dir = TempDir::new()?;
         let output_dir = TempDir::new()?;
@@ -355,7 +592,10 @@ mod tests {
         assert!(created_at_values.len() > 0);
         for created_at in created_at_values.iter().flatten() {
             // Should be simple "2024-01-01" format, not ISO 8601
-            assert!(!created_at.contains("T"), "Timestamp should not be transformed to ISO 8601 for issues");
+            assert!(
+                !created_at.contains("T"),
+                "Timestamp should not be transformed to ISO 8601 for issues"
+            );
         }
 
         Ok(())
@@ -380,12 +620,14 @@ mod tests {
         assert!(created_at_values.len() > 0);
         for created_at in created_at_values.iter().flatten() {
             // Should be simple "2024-01-01" format, not ISO 8601
-            assert!(!created_at.contains("T"), "Timestamp should not be transformed to ISO 8601 for MRs");
+            assert!(
+                !created_at.contains("T"),
+                "Timestamp should not be transformed to ISO 8601 for MRs"
+            );
         }
 
         Ok(())
     }
-
 
     #[tokio::test]
     async fn test_issue_project_relationship() -> Result<()> {
@@ -403,7 +645,8 @@ mod tests {
         let target_ids = collect_i64_column(&batches, "target_id"); // project_id
 
         assert_eq!(source_ids.len(), 2);
-        let relationships: Vec<(i64, i64)> = source_ids.iter()
+        let relationships: Vec<(i64, i64)> = source_ids
+            .iter()
             .zip(target_ids.iter())
             .map(|(src, tgt)| (src.unwrap(), tgt.unwrap()))
             .collect();
@@ -430,7 +673,8 @@ mod tests {
         let target_ids = collect_i64_column(&batches, "target_id"); // project_id
 
         assert_eq!(source_ids.len(), 2);
-        let relationships: Vec<(i64, i64)> = source_ids.iter()
+        let relationships: Vec<(i64, i64)> = source_ids
+            .iter()
             .zip(target_ids.iter())
             .map(|(src, tgt)| (src.unwrap(), tgt.unwrap()))
             .collect();
@@ -440,7 +684,6 @@ mod tests {
 
         Ok(())
     }
-
 
     async fn seed_delta(temp_dir: &TempDir) -> Result<()> {
         let writer = DeltaLakeWriter::new(temp_dir.path().to_path_buf());
@@ -510,10 +753,7 @@ mod tests {
                 ),
             RawChange::upsert(11)
                 .set("name", Some(ColumnValue::String("Child Project".into())))
-                .set(
-                    "path",
-                    Some(ColumnValue::String("child-project".into())),
-                )
+                .set("path", Some(ColumnValue::String("child-project".into())))
                 .set(
                     "description",
                     Some(ColumnValue::String("Child project".into())),
@@ -536,7 +776,10 @@ mod tests {
                 .set("username", Some(ColumnValue::String("alice".into())))
                 .set("name", Some(ColumnValue::String("Alice Smith".into())))
                 .set("state", Some(ColumnValue::String("active".into())))
-                .set("email", Some(ColumnValue::String("alice@example.com".into())))
+                .set(
+                    "email",
+                    Some(ColumnValue::String("alice@example.com".into())),
+                )
                 .set("created_at", Some(ColumnValue::String("2024-01-01".into())))
                 .set("updated_at", Some(ColumnValue::String("2024-01-02".into()))),
             RawChange::upsert(101)
@@ -591,8 +834,14 @@ mod tests {
             // Issue 1000 in project 10, authored by Alice
             RawChange::upsert(1000)
                 .set("iid", Some(ColumnValue::Int64(1)))
-                .set("title", Some(ColumnValue::String("Fix bug in login".into())))
-                .set("description", Some(ColumnValue::String("Users cannot log in".into())))
+                .set(
+                    "title",
+                    Some(ColumnValue::String("Fix bug in login".into())),
+                )
+                .set(
+                    "description",
+                    Some(ColumnValue::String("Users cannot log in".into())),
+                )
                 .set("state_id", Some(ColumnValue::Int64(1))) // opened
                 .set("project_id", Some(ColumnValue::Int64(10)))
                 .set("author_id", Some(ColumnValue::Int64(100)))
@@ -602,7 +851,10 @@ mod tests {
             RawChange::upsert(1001)
                 .set("iid", Some(ColumnValue::Int64(1)))
                 .set("title", Some(ColumnValue::String("Add new feature".into())))
-                .set("description", Some(ColumnValue::String("Implement dark mode".into())))
+                .set(
+                    "description",
+                    Some(ColumnValue::String("Implement dark mode".into())),
+                )
                 .set("state_id", Some(ColumnValue::Int64(2))) // closed
                 .set("project_id", Some(ColumnValue::Int64(11)))
                 .set("author_id", Some(ColumnValue::Int64(101)))
@@ -625,7 +877,9 @@ mod tests {
                 .with_composite_key("user_id", 100)
                 .set("namespace_id", Some(ColumnValue::Int64(0))),
         ];
-        writer.apply_changes(TableKind::IssueAssignees, issue_assignees).await?;
+        writer
+            .apply_changes(TableKind::IssueAssignees, issue_assignees)
+            .await?;
 
         // Seed merge requests
         let merge_requests = vec![
@@ -644,8 +898,14 @@ mod tests {
             // MR 2001 in project 11, authored by Alice
             RawChange::upsert(2001)
                 .set("iid", Some(ColumnValue::Int64(1)))
-                .set("title", Some(ColumnValue::String("Implement dark mode".into())))
-                .set("description", Some(ColumnValue::String("Adds dark mode support".into())))
+                .set(
+                    "title",
+                    Some(ColumnValue::String("Implement dark mode".into())),
+                )
+                .set(
+                    "description",
+                    Some(ColumnValue::String("Adds dark mode support".into())),
+                )
                 .set("state_id", Some(ColumnValue::Int64(1))) // opened
                 .set("target_project_id", Some(ColumnValue::Int64(11)))
                 .set("source_project_id", Some(ColumnValue::Int64(11)))
@@ -653,7 +913,9 @@ mod tests {
                 .set("created_at", Some(ColumnValue::String("2024-05-04".into())))
                 .set("updated_at", Some(ColumnValue::String("2024-05-05".into()))),
         ];
-        writer.apply_changes(TableKind::MergeRequests, merge_requests).await?;
+        writer
+            .apply_changes(TableKind::MergeRequests, merge_requests)
+            .await?;
 
         // Seed MR assignees
         let mr_assignees = vec![
@@ -670,27 +932,33 @@ mod tests {
                 .set("state", Some(ColumnValue::Int64(0)))
                 .set("created_at", Some(ColumnValue::String("2024-05-04".into()))),
         ];
-        writer.apply_changes(TableKind::MergeRequestAssignees, mr_assignees).await?;
+        writer
+            .apply_changes(TableKind::MergeRequestAssignees, mr_assignees)
+            .await?;
 
         // Seed issue links (1000 is related to 1001)
-        let issue_links = vec![
-            RawChange::upsert(1)
-                .set("source_id", Some(ColumnValue::Int64(1000)))
-                .set("target_id", Some(ColumnValue::Int64(1001)))
-                .set("link_type", Some(ColumnValue::Int64(0))) // relates_to
-                .set("created_at", Some(ColumnValue::String("2024-04-06".into()))),
-        ];
-        writer.apply_changes(TableKind::IssueLinks, issue_links).await?;
+        let issue_links = vec![RawChange::upsert(1)
+            .set("source_id", Some(ColumnValue::Int64(1000)))
+            .set("target_id", Some(ColumnValue::Int64(1001)))
+            .set("link_type", Some(ColumnValue::Int64(0))) // relates_to
+            .set("created_at", Some(ColumnValue::String("2024-04-06".into())))];
+        writer
+            .apply_changes(TableKind::IssueLinks, issue_links)
+            .await?;
 
         // Seed MR closes issues (MR 2000 closes issue 1000)
-        let mr_closes_issues = vec![
-            RawChange::upsert(1)
-                .set("merge_request_id", Some(ColumnValue::Int64(2000)))
-                .set("issue_id", Some(ColumnValue::Int64(1000)))
-                .set("project_id", Some(ColumnValue::Int64(10)))
-                .set("from_mr_description", Some(ColumnValue::Boolean(true))),
-        ];
-        writer.apply_changes(TableKind::MergeRequestsClosingIssues, mr_closes_issues).await?;
+        let mr_closes_issues = vec![RawChange::upsert(1)
+            .set("merge_request_id", Some(ColumnValue::Int64(2000)))
+            .set("issue_id", Some(ColumnValue::Int64(1000)))
+            .set("project_id", Some(ColumnValue::Int64(10)))
+            .set("from_mr_description", Some(ColumnValue::Boolean(true)))];
+        writer
+            .apply_changes(TableKind::MergeRequestsClosingIssues, mr_closes_issues)
+            .await?;
+
+        // Seed empty notes table (required by indexer but no notes in this test)
+        let notes: Vec<RawChange> = vec![];
+        writer.apply_changes(TableKind::Notes, notes).await?;
 
         Ok(())
     }
@@ -706,7 +974,14 @@ mod tests {
 
         // Check that visibility_level has been transformed to human-readable strings
         let visibilities = collect_string_column(&batches, "visibility_level");
-        assert_eq!(visibilities, vec![Some("public".to_string()), Some("internal".to_string()), Some("unknown".to_string())]);
+        assert_eq!(
+            visibilities,
+            vec![
+                Some("public".to_string()),
+                Some("internal".to_string()),
+                Some("unknown".to_string())
+            ]
+        );
 
         Ok(())
     }
@@ -835,7 +1110,8 @@ mod tests {
         assert_eq!(access_levels.len(), 2);
 
         // Check that all memberships are present
-        let memberships: Vec<(i64, i64, i64)> = source_ids.iter()
+        let memberships: Vec<(i64, i64, i64)> = source_ids
+            .iter()
             .zip(target_ids.iter())
             .zip(access_levels.iter())
             .map(|((src, tgt), lvl)| (src.unwrap(), tgt.unwrap(), lvl.unwrap()))
@@ -859,7 +1135,8 @@ mod tests {
         assert_eq!(access_levels.len(), 2);
 
         // Check that all memberships are present
-        let memberships: Vec<(i64, i64, i64)> = source_ids.iter()
+        let memberships: Vec<(i64, i64, i64)> = source_ids
+            .iter()
             .zip(target_ids.iter())
             .zip(access_levels.iter())
             .map(|((src, tgt), lvl)| (src.unwrap(), tgt.unwrap(), lvl.unwrap()))
@@ -884,25 +1161,45 @@ mod tests {
 
         // Verify project_full_path is populated
         let project_full_paths = collect_string_column(&batches, "project_full_path");
-        assert_eq!(project_full_paths.len(), 2, "Should have project_full_path for all issues");
+        assert_eq!(
+            project_full_paths.len(),
+            2,
+            "Should have project_full_path for all issues"
+        );
 
         // Verify no nulls in project_full_path
         for (i, path) in project_full_paths.iter().enumerate() {
-            assert!(path.is_some(), "Issue at index {} should have non-null project_full_path", i);
+            assert!(
+                path.is_some(),
+                "Issue at index {} should have non-null project_full_path",
+                i
+            );
         }
 
         // Issue 1000 belongs to project 10 (namespace 1 "root" + project path "root-project") = "root/root-project"
         // Issue 1001 belongs to project 11 (namespace 2 parent=1, path="child" + project path "child-project") = "root/child/child-project"
         // Note: The full path is computed from namespace hierarchy + project path segment
-        let has_root_path = project_full_paths.iter().any(|p|
-            p.as_ref().map(|s| s == "root/root-project").unwrap_or(false)
-        );
-        let has_child_path = project_full_paths.iter().any(|p|
-            p.as_ref().map(|s| s == "root/child/child-project").unwrap_or(false)
-        );
+        let has_root_path = project_full_paths.iter().any(|p| {
+            p.as_ref()
+                .map(|s| s == "root/root-project")
+                .unwrap_or(false)
+        });
+        let has_child_path = project_full_paths.iter().any(|p| {
+            p.as_ref()
+                .map(|s| s == "root/child/child-project")
+                .unwrap_or(false)
+        });
 
-        assert!(has_root_path, "Should have issue with project_full_path='root/root-project'. Got: {:?}", project_full_paths);
-        assert!(has_child_path, "Should have issue with project_full_path='root/child/child-project'. Got: {:?}", project_full_paths);
+        assert!(
+            has_root_path,
+            "Should have issue with project_full_path='root/root-project'. Got: {:?}",
+            project_full_paths
+        );
+        assert!(
+            has_child_path,
+            "Should have issue with project_full_path='root/child/child-project'. Got: {:?}",
+            project_full_paths
+        );
 
         Ok(())
     }
@@ -913,7 +1210,8 @@ mod tests {
         let target_ids = collect_i64_column(&batches, "target_id"); // issue_id
 
         assert_eq!(source_ids.len(), 2);
-        let relationships: Vec<(i64, i64)> = source_ids.iter()
+        let relationships: Vec<(i64, i64)> = source_ids
+            .iter()
             .zip(target_ids.iter())
             .map(|(src, tgt)| (src.unwrap(), tgt.unwrap()))
             .collect();
@@ -930,7 +1228,8 @@ mod tests {
         let target_ids = collect_i64_column(&batches, "target_id"); // issue_id
 
         assert_eq!(source_ids.len(), 2);
-        let relationships: Vec<(i64, i64)> = source_ids.iter()
+        let relationships: Vec<(i64, i64)> = source_ids
+            .iter()
             .zip(target_ids.iter())
             .map(|(src, tgt)| (src.unwrap(), tgt.unwrap()))
             .collect();
@@ -966,25 +1265,45 @@ mod tests {
 
         // Verify project_full_path is populated (based on target_project_id)
         let project_full_paths = collect_string_column(&batches, "project_full_path");
-        assert_eq!(project_full_paths.len(), 2, "Should have project_full_path for all merge requests");
+        assert_eq!(
+            project_full_paths.len(),
+            2,
+            "Should have project_full_path for all merge requests"
+        );
 
         // Verify no nulls in project_full_path
         for (i, path) in project_full_paths.iter().enumerate() {
-            assert!(path.is_some(), "MR at index {} should have non-null project_full_path", i);
+            assert!(
+                path.is_some(),
+                "MR at index {} should have non-null project_full_path",
+                i
+            );
         }
 
         // MR 2000 targets project 10 (namespace 1 "root" + project path "root-project") = "root/root-project"
         // MR 2001 targets project 11 (namespace 2 parent=1, path="child" + project path "child-project") = "root/child/child-project"
         // Note: The full path is computed from namespace hierarchy + project path segment
-        let has_root_path = project_full_paths.iter().any(|p|
-            p.as_ref().map(|s| s == "root/root-project").unwrap_or(false)
-        );
-        let has_child_path = project_full_paths.iter().any(|p|
-            p.as_ref().map(|s| s == "root/child/child-project").unwrap_or(false)
-        );
+        let has_root_path = project_full_paths.iter().any(|p| {
+            p.as_ref()
+                .map(|s| s == "root/root-project")
+                .unwrap_or(false)
+        });
+        let has_child_path = project_full_paths.iter().any(|p| {
+            p.as_ref()
+                .map(|s| s == "root/child/child-project")
+                .unwrap_or(false)
+        });
 
-        assert!(has_root_path, "Should have MR with project_full_path='root/root-project'. Got: {:?}", project_full_paths);
-        assert!(has_child_path, "Should have MR with project_full_path='root/child/child-project'. Got: {:?}", project_full_paths);
+        assert!(
+            has_root_path,
+            "Should have MR with project_full_path='root/root-project'. Got: {:?}",
+            project_full_paths
+        );
+        assert!(
+            has_child_path,
+            "Should have MR with project_full_path='root/child/child-project'. Got: {:?}",
+            project_full_paths
+        );
 
         Ok(())
     }
@@ -995,7 +1314,8 @@ mod tests {
         let target_ids = collect_i64_column(&batches, "target_id"); // mr_id
 
         assert_eq!(source_ids.len(), 2);
-        let relationships: Vec<(i64, i64)> = source_ids.iter()
+        let relationships: Vec<(i64, i64)> = source_ids
+            .iter()
             .zip(target_ids.iter())
             .map(|(src, tgt)| (src.unwrap(), tgt.unwrap()))
             .collect();
@@ -1012,7 +1332,8 @@ mod tests {
         let target_ids = collect_i64_column(&batches, "target_id"); // mr_id
 
         assert_eq!(source_ids.len(), 2);
-        let relationships: Vec<(i64, i64)> = source_ids.iter()
+        let relationships: Vec<(i64, i64)> = source_ids
+            .iter()
             .zip(target_ids.iter())
             .map(|(src, tgt)| (src.unwrap(), tgt.unwrap()))
             .collect();

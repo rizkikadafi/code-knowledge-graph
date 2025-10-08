@@ -44,7 +44,10 @@ impl PathLookup {
         use arrow::record_batch::RecordBatch;
 
         let ids: Vec<i64> = self.namespace_paths.keys().copied().collect();
-        let full_paths: Vec<String> = ids.iter().map(|id| self.namespace_paths[id].clone()).collect();
+        let full_paths: Vec<String> = ids
+            .iter()
+            .map(|id| self.namespace_paths[id].clone())
+            .collect();
 
         let schema = Arc::new(Schema::new(vec![
             Field::new("id", DataType::Int64, false),
