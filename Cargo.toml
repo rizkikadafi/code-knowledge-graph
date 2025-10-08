@@ -7,7 +7,7 @@ members = [
   "crates/http-server-desktop",
   "crates/http-server-deployed",
   "crates/mcp",
-  "crates/logging",
+  "crates/monitoring",
   "crates/database",
   "crates/event-bus",
   "crates/testing",
@@ -92,6 +92,9 @@ async-trait = "0.1.83"
 prometheus = "0.14.0"
 lazy_static = "1.5.0"
 internment = "0.8.6"
+opentelemetry = "0.28.0"
+opentelemetry-otlp = { version = "0.28.0", features = ["grpc-tonic"] }
+opentelemetry_sdk = "0.28.0"
 
 
 # Test dependencies

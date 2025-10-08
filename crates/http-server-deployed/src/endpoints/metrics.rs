@@ -21,14 +21,15 @@ async fn handle_metrics() -> ([(header::HeaderName, &'static str); 1], String) {
 mod tests {
     use super::*;
     use axum_test::TestServer;
+    use monitoring::metrics::{HTTP_REQUEST_DURATION_SECONDS, HTTP_RESPONSES_TOTAL};
 
     #[tokio::test]
     async fn metrics_route_returns_prometheus_format() {
         // Record metrics so they appear in output
-        crate::metrics::HTTP_REQUEST_DURATION_SECONDS
+        HTTP_REQUEST_DURATION_SECONDS
             .with_label_values(&["GET", "/test"])
             .observe(0.1);
-        crate::metrics::HTTP_RESPONSES_TOTAL
+        HTTP_RESPONSES_TOTAL
             .with_label_values(&["GET", "/test", "200"])
             .inc();
 
