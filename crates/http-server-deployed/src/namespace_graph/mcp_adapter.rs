@@ -55,9 +55,13 @@ impl NamespaceGraphMcpAdapter {
     ) -> Result<CallToolResult, String> {
         debug!("MCP tool call: {} with args: {:?}", tool_name, arguments);
 
+        // Resolve latest database path (handles versioned files)
+        let actual_db_path = crate::namespace_graph::get_latest_database_path(&self.db_path);
+        debug!("Using database path: {}", actual_db_path.display());
+
         // Handle schema introspection separately (doesn't need GraphToolCall)
         if tool_name == "get_graph_schema" {
-            return self.handle_schema_introspection().await;
+            return self.handle_schema_introspection(actual_db_path).await;
         }
 
         // Parse tool-specific arguments into GraphToolCall
@@ -72,7 +76,7 @@ impl NamespaceGraphMcpAdapter {
             .map_err(|e| format!("Failed to lock service: {}", e))?;
 
         let response = service
-            .execute_tool_call(self.db_path.clone(), &tool_call)
+            .execute_tool_call(actual_db_path, &tool_call)
             .map_err(|e| format!("Query execution failed: {}", e))?;
 
         // Convert response to MCP format
@@ -83,14 +87,14 @@ impl NamespaceGraphMcpAdapter {
     }
 
     /// Handle schema introspection separately
-    async fn handle_schema_introspection(&self) -> Result<CallToolResult, String> {
+    async fn handle_schema_introspection(&self, db_path: PathBuf) -> Result<CallToolResult, String> {
         let service = self
             .querying_service
             .lock()
             .map_err(|e| format!("Failed to lock service: {}", e))?;
 
         let schema = service
-            .get_schema(self.db_path.clone())
+            .get_schema(db_path)
             .map_err(|e| format!("Schema introspection failed: {}", e))?;
 
         let schema_text = serde_json::to_string_pretty(&schema)
