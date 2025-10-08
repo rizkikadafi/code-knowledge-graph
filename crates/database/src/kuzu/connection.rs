@@ -1,10 +1,9 @@
 use crate::kuzu::types::{DatabaseError, DatabaseStats, KuzuQueryResult};
-use crate::metrics::{ActiveDatabaseOperationGuard, record_query};
+use crate::metrics::ActiveDatabaseOperationGuard;
 
 use anyhow::Error;
 use kuzu::{Connection, Database};
 use serde_json::Map;
-use std::time::Instant;
 use tracing::{debug, error, info};
 
 pub struct KuzuConnection<'a> {
@@ -31,17 +30,13 @@ impl<'a> KuzuConnection<'a> {
         query: &str,
         params: Map<String, serde_json::Value>,
     ) -> Result<KuzuQueryResult, Error> {
-        let _guard = ActiveDatabaseOperationGuard::new();
-        let start = Instant::now();
+        let mut guard = ActiveDatabaseOperationGuard::new("read");
 
         let kuzu_params = extract_kuzu_params(&params);
         let mut prepared = self.connection.prepare(query)?;
 
         let result = self.connection.execute(&mut prepared, kuzu_params);
-
-        let duration = start.elapsed().as_secs_f64();
-        let success = result.is_ok();
-        record_query("read", duration, success);
+        guard.set_success(result.is_ok());
 
         let result = result?;
 
@@ -52,8 +47,7 @@ impl<'a> KuzuConnection<'a> {
     }
 
     pub fn query(&self, query: &str) -> Result<kuzu::QueryResult<'_>, DatabaseError> {
-        let _guard = ActiveDatabaseOperationGuard::new();
-        let start = Instant::now();
+        let mut guard = ActiveDatabaseOperationGuard::new("read");
 
         let result = self
             .connection
@@ -63,8 +57,7 @@ impl<'a> KuzuConnection<'a> {
                 error: e,
             });
 
-        let duration = start.elapsed().as_secs_f64();
-        record_query("read", duration, result.is_ok());
+        guard.set_success(result.is_ok());
 
         result
     }
@@ -79,16 +72,14 @@ impl<'a> KuzuConnection<'a> {
             params.len()
         );
 
-        let _guard = ActiveDatabaseOperationGuard::new();
-        let start = Instant::now();
+        let mut guard = ActiveDatabaseOperationGuard::new("execute");
 
         let result = self
             .connection
             .execute(statement, params)
             .map_err(DatabaseError::Kuzu);
 
-        let duration = start.elapsed().as_secs_f64();
-        record_query("execute", duration, result.is_ok());
+        guard.set_success(result.is_ok());
 
         result
     }
@@ -96,21 +87,23 @@ impl<'a> KuzuConnection<'a> {
     pub fn execute_ddl(&self, query: &str) -> Result<(), DatabaseError> {
         debug!("Executing DDL: {}", query);
 
-        let _guard = ActiveDatabaseOperationGuard::new();
-        let start = Instant::now();
+        let mut guard = ActiveDatabaseOperationGuard::new("ddl");
 
         let mut prepared = self.connection.prepare(query)?;
-        let mut result = self.connection.execute(&mut prepared, vec![])?;
+        let result = self.connection.execute(&mut prepared, vec![]);
 
-        // Consume the result to ensure the query executed
-        while result.next().is_some() {
-            // DDL queries typically don't return data, but we consume any results
+        if let Ok(mut query_result) = result {
+            // Consume the result to ensure the query executed
+            while query_result.next().is_some() {
+                // DDL queries typically don't return data, but we consume any results
+            }
+
+            guard.set_success(true);
+            Ok(())
+        } else {
+            guard.set_success(false);
+            result.map(|_| ()).map_err(DatabaseError::Kuzu)
         }
-
-        let duration = start.elapsed().as_secs_f64();
-        record_query("ddl", duration, true);
-
-        Ok(())
     }
 
     fn start_transaction(&self) -> Result<(), DatabaseError> {
