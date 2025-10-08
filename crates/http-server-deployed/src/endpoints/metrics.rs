@@ -21,14 +21,17 @@ async fn handle_metrics() -> ([(header::HeaderName, &'static str); 1], String) {
 mod tests {
     use super::*;
     use axum_test::TestServer;
+    use monitoring::metrics::{HTTP_REQUEST_DURATION_SECONDS, HTTP_RESPONSES_TOTAL};
 
     #[tokio::test]
     async fn metrics_route_returns_prometheus_format() {
-        // Increment counter and record histogram observation so they appear in output
-        crate::metrics::HTTP_REQUESTS_TOTAL.inc();
-        crate::metrics::HTTP_REQUEST_DURATION_SECONDS
+        // Record metrics so they appear in output
+        HTTP_REQUEST_DURATION_SECONDS
             .with_label_values(&["GET", "/test"])
             .observe(0.1);
+        HTTP_RESPONSES_TOTAL
+            .with_label_values(&["GET", "/test", "200"])
+            .inc();
 
         let app = get_routes();
         let server = TestServer::new(app).unwrap();
@@ -43,8 +46,8 @@ mod tests {
 
         // Check body contains Prometheus metrics
         let body = response.text();
-        assert!(body.contains("gkg_http_requests_total"));
         assert!(body.contains("gkg_http_request_duration_seconds"));
+        assert!(body.contains("gkg_http_responses_total"));
         assert!(body.contains("# HELP"));
         assert!(body.contains("# TYPE"));
     }

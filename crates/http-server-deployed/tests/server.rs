@@ -117,24 +117,6 @@ fn server_start_foreground_tcp_socket_and_stop() {
 
 #[test]
 #[serial]
-fn server_requires_data_dir_argument() {
-    let bind_addr = "127.0.0.1:8834";
-    let secret_file = create_secret_file();
-
-    // Start server without --data_dir
-    let mut cmd =
-        Command::cargo_bin("http-server-deployed").expect("cargo bin http-server-deployed");
-    cmd.arg("-b")
-        .arg(bind_addr)
-        .arg("--secret-path")
-        .arg(secret_file.path());
-
-    let result = cmd.assert();
-    result.failure();
-}
-
-#[test]
-#[serial]
 fn server_creates_data_dir_if_missing() {
     let temp_home = TempDir::new().expect("temp home");
     let data_dir_path = temp_home.path().join("new_data_dir");

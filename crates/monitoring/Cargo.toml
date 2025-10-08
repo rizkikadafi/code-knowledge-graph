@@ -1,11 +1,17 @@
 [package]
-name = "logging"
+name = "monitoring"
 edition = "2024"
-version = "0.19.0"
+version = "0.20.0"
 
 [dependencies]
 anyhow = { workspace = true }
+axum = { workspace = true }
 file-rotate = { workspace = true }
+lazy_static = { workspace = true }
+opentelemetry = { workspace = true }
+opentelemetry-otlp = { workspace = true }
+opentelemetry_sdk = { workspace = true }
+prometheus = { workspace = true }
 tracing = { workspace = true }
 tracing-appender = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["env-filter", "json"] }

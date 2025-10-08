@@ -37,6 +37,12 @@ mise run observability:down
 - Configured in single-process mode for local development
 - Stores metrics in the local filesystem
 
+### Jaeger (Traces)
+- **URL**: http://localhost:16686
+- **Purpose**: Distributed tracing UI for spans sent via OTLP (gRPC or HTTP)
+- Receivers enabled on: `4317` (OTLP gRPC) and `4318` (OTLP HTTP)
+- No persistence (in-memory) for local development
+
 ## Configuration
 
 ### Prometheus Configuration
@@ -104,4 +110,51 @@ cargo run --bin http-server-deployed -- --secret-path /path/to/secret
 # Run on a different port
 cargo run --bin http-server-deployed -- --bind 127.0.0.1:9090 --secret-path /path/to/secret
 ```
+
+
+## OpenTelemetry Traces and Jaeger UI
+
+The deployed server exports traces over OTLP to Jaeger. We use the
+`opentelemetry-otlp` crate; see the docs for configuration details: [opentelemetry-otlp docs](https://docs.rs/opentelemetry-otlp/latest/opentelemetry_otlp/).
+
+### Defaults
+- **Protocol**: gRPC
+- **Endpoint**: `http://localhost:4317`
+- **Service name**: `gkg-server-deployed-{mode}` (e.g., `gkg-server-deployed-indexer`)
+
+### Environment variables
+- `OTEL_EXPORTER_OTLP_ENDPOINT` — OTLP endpoint (e.g., `http://localhost:4317` or `http://localhost:4318`)
+- `OTEL_EXPORTER_OTLP_PROTOCOL` — `grpc` or `http` (defaults to `grpc`)
+
+### Start stack and view traces
+1. Start observability stack (includes Jaeger):
+   ```bash
+   mise run observability:up
+   ```
+2. Run the server (example):
+   ```bash
+   # defaults to gRPC to localhost:4317
+   cargo run --bin http-server-deployed -- \
+     --secret-path /path/to/secret \
+     --data-dir /tmp/gkg-data
+   ```
+   Or with custom OTEL settings:
+   ```bash
+   OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 \
+   OTEL_EXPORTER_OTLP_PROTOCOL=http \
+   cargo run --bin http-server-deployed -- \
+     --secret-path /path/to/secret \
+     --data-dir /tmp/gkg-data
+   ```
+3. Generate a span:
+   ```bash
+   curl http://127.0.0.1:8080/health
+   ```
+4. Open Jaeger UI at `http://localhost:16686`:
+   - Select service: `gkg-server-deployed-{mode}`
+   - Click "Find Traces"
+
+### Notes
+- Jaeger runs in-memory locally; traces are lost on container restart.
+- If Jaeger shows no services, make one request (e.g., `/health`) and refresh.
 

@@ -1,8 +1,8 @@
-use http_server_deployed::{authentication, endpoints, metrics};
+use http_server_deployed::{authentication, endpoints, metrics, telemetry};
 
 use axum::{middleware, Router};
 use clap::Parser;
-use logging::{init, LogMode};
+use monitoring::{init_logging, LogMode};
 use std::error::Error;
 use std::path::PathBuf;
 use tokio::net::{TcpListener, UnixListener};
@@ -27,17 +27,23 @@ struct Args {
     secret_path: String,
     // Data directory for persistent storage (required)
     #[arg(long)]
-    data_dir: PathBuf,
+    data_dir: Option<PathBuf>,
 }
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
-    init(LogMode::ServerDeployed, false)?;
+    init_logging(LogMode::ServerDeployed, false)?;
 
     let args = Args::parse();
 
+    // Initialize OpenTelemetry tracing
+    if let Err(e) = telemetry::init_otel(&args.mode) {
+        error!("Failed to initialize OpenTelemetry: {}", e);
+        // Continue without OTEL rather than failing the entire service
+    }
+
     // Initialize data directory
-    let data_directory = match DataDirectory::new(args.data_dir) {
+    let data_directory = match DataDirectory::new_as_path_or_default(args.data_dir) {
         Ok(data_dir) => data_dir,
         Err(e) => {
             error!("Failed to initialize data directory: {}", e);
@@ -61,7 +67,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     // Create routes and apply middleware layers
     let app = endpoints::get_routes(args.mode.clone())
-        // Apply metrics middleware first (before auth) to track all requests
+        // Apply tracing middleware first to create spans for all requests
+        .layer(middleware::from_fn(telemetry::tracing_middleware))
+        // Apply metrics middleware (before auth) to track all requests
         .layer(middleware::from_fn(metrics::request_metrics_middleware))
         // Then apply JWT authentication
         .layer(middleware::from_fn_with_state(
