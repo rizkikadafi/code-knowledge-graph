@@ -21,6 +21,7 @@ export SIPHON_NATS_URL="nats://127.0.0.1:4222"
 export SIPHON_STREAM_NAME="gkg_siphon_stream"
 export SIPHON_SUBJECTS="projects,namespaces,project_repositories,routes,shards,events,push_event_payloads,users,issues,merge_requests,merge_requests_closing_issues,issue_links,notes,members,issue_assignees,merge_request_assignees,epics,epic_issues,related_epic_links"
 export DELTA_LAKE_ROOT="${DELTA_LAKE_ROOT:-$HOME/.gkg/delta}"
+export GKG_PARQUET_OUTPUT_DIR="${GKG_PARQUET_OUTPUT_DIR:-$HOME/.gkg/parquet}"
 
 echo "Starting Knowledge Graph HTTP Server with Siphon integration..."
 echo "GITLAB_BASE_URL: $GITLAB_BASE_URL"

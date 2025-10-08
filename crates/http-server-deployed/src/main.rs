@@ -160,9 +160,19 @@ fn start_namespace_indexer_scheduler(app_config: &AppConfig) {
         .and_then(|s| s.parse::<u64>().ok())
         .unwrap_or(60);
 
+    let parquet_output_dir = std::env::var("GKG_PARQUET_OUTPUT_DIR")
+        .ok()
+        .map(PathBuf::from)
+        .or_else(|| dirs::home_dir().map(|home| home.join(".gkg").join("parquet")));
+
+    if let Some(ref dir) = parquet_output_dir {
+        info!(parquet_output_dir = %dir.display(), "Namespace indexer using parquet output directory");
+    }
+
     let config = namespace_graph::NamespaceIndexerConfig {
         delta_lake_root: app_config.delta_lake_root().clone(),
-        kuzu_database_path: app_config.kuzu_database_path().clone(),
+        kuzu_database_path: Some(app_config.kuzu_database_path().clone()),
+        parquet_output_dir,
         interval: Duration::from_secs(interval_secs),
         reconnect_delay: Duration::from_secs(5),
     };

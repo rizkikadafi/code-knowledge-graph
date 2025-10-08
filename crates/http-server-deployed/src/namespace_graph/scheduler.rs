@@ -1,3 +1,4 @@
+use std::env;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -10,7 +11,8 @@ use crate::namespace_graph::builder::build_namespace_graph;
 #[derive(Clone, Debug)]
 pub struct NamespaceIndexerConfig {
     pub delta_lake_root: PathBuf,
-    pub kuzu_database_path: PathBuf,
+    pub parquet_output_dir: Option<PathBuf>,
+    pub kuzu_database_path: Option<PathBuf>,
     pub interval: Duration,
     pub reconnect_delay: Duration,
 }
@@ -19,10 +21,20 @@ impl Default for NamespaceIndexerConfig {
     fn default() -> Self {
         let home = dirs::home_dir().unwrap_or_else(std::env::temp_dir);
         let delta_root = home.join(".gkg").join("delta");
-        let kuzu_db_path = home.join(".gkg").join("namespace_graph.kz");
+        let kuzu_db_path = Some(home.join(".gkg").join("namespace_graph.kz"));
+        let parquet_output_dir = Some(
+            env::var("GKG_PARQUET_OUTPUT_DIR").map_or(home.join(".gkg").join("parquet"), |path| {
+                PathBuf::from(path)
+            }),
+        );
+        info!(
+            parquet_output_dir = %parquet_output_dir.as_ref().unwrap().display(),
+            "Parquet output directory"
+        );
 
         Self {
             delta_lake_root: delta_root,
+            parquet_output_dir: parquet_output_dir,
             kuzu_database_path: kuzu_db_path,
             interval: Duration::from_secs(60), // 1 minute
             reconnect_delay: Duration::from_secs(5),
@@ -53,7 +65,6 @@ async fn run_scheduler_loop(config: Arc<NamespaceIndexerConfig>) -> anyhow::Resu
     info!(
         interval_secs = config.interval.as_secs(),
         delta_root = %config.delta_lake_root.display(),
-        kuzu_db = %config.kuzu_database_path.display(),
         "Starting namespace indexer scheduler"
     );
 
@@ -78,7 +89,10 @@ async fn run_scheduler_loop(config: Arc<NamespaceIndexerConfig>) -> anyhow::Resu
 async fn run_indexer_cycle(config: &NamespaceIndexerConfig) -> anyhow::Result<()> {
     // Create temporary directory for parquet outputs
     let temp_dir = tempfile::tempdir()?;
-    let parquet_output = temp_dir.path().to_path_buf();
+    let parquet_output = config
+        .parquet_output_dir
+        .clone()
+        .unwrap_or_else(|| temp_dir.path().to_path_buf());
 
     info!(
     parquet_dir = %parquet_output.display(),
@@ -89,7 +103,10 @@ async fn run_indexer_cycle(config: &NamespaceIndexerConfig) -> anyhow::Result<()
     build_namespace_graph(
         &config.delta_lake_root,
         &parquet_output,
-        &config.kuzu_database_path,
+        &config
+            .kuzu_database_path
+            .clone()
+            .unwrap_or_else(|| temp_dir.path().to_path_buf()),
     )
     .await?;
 
@@ -109,12 +126,14 @@ mod tests {
     async fn scheduler_runs_indexer_cycle() -> anyhow::Result<()> {
         let delta_dir = TempDir::new()?;
         let kuzu_dir = TempDir::new()?;
+        let parquet_dir = TempDir::new()?;
 
         seed_delta(&delta_dir).await?;
 
         let config = NamespaceIndexerConfig {
             delta_lake_root: delta_dir.path().to_path_buf(),
-            kuzu_database_path: kuzu_dir.path().join("namespace_graph.db"),
+            kuzu_database_path: Some(kuzu_dir.path().join("namespace_graph.db")),
+            parquet_output_dir: Some(parquet_dir.path().to_path_buf()),
             interval: Duration::from_secs(1),
             reconnect_delay: Duration::from_secs(1),
         };
@@ -123,7 +142,7 @@ mod tests {
         run_indexer_cycle(&config).await?;
 
         // Verify the Kuzu database was created
-        assert!(config.kuzu_database_path.exists());
+        assert!(config.kuzu_database_path.clone().unwrap().exists());
 
         Ok(())
     }
@@ -133,10 +152,12 @@ mod tests {
         // Use an empty delta directory without seeding it to trigger an error
         let delta_dir = TempDir::new()?;
         let kuzu_dir = TempDir::new()?;
+        let parquet_dir = TempDir::new()?;
 
         let config = NamespaceIndexerConfig {
             delta_lake_root: delta_dir.path().to_path_buf(),
-            kuzu_database_path: kuzu_dir.path().join("namespace_graph.db"),
+            kuzu_database_path: Some(kuzu_dir.path().join("namespace_graph.db")),
+            parquet_output_dir: Some(parquet_dir.path().to_path_buf()),
             interval: Duration::from_millis(100),
             reconnect_delay: Duration::from_millis(50),
         };
