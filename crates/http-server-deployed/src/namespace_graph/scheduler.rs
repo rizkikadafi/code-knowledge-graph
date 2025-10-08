@@ -15,6 +15,7 @@ pub struct NamespaceIndexerConfig {
     pub kuzu_database_path: Option<PathBuf>,
     pub interval: Duration,
     pub reconnect_delay: Duration,
+    pub nats_url: Option<String>,
 }
 
 impl Default for NamespaceIndexerConfig {
@@ -38,6 +39,7 @@ impl Default for NamespaceIndexerConfig {
             kuzu_database_path: kuzu_db_path,
             interval: Duration::from_secs(60), // 1 minute
             reconnect_delay: Duration::from_secs(5),
+            nats_url: None,
         }
     }
 }
@@ -99,7 +101,36 @@ async fn run_indexer_cycle(config: &NamespaceIndexerConfig) -> anyhow::Result<()
         "Created temporary directory for parquet files"
     );
 
-    // Build the namespace graph in Kuzu (this internally creates the indexer and exports)
+    // Generate version for this build
+    let version = chrono::Utc::now().timestamp();
+    let version_str = format!("v{}", version);
+
+    // Build to versioned path
+    let base_path = &config.kuzu_database_path;
+    let parent = base_path.parent().unwrap_or_else(|| std::path::Path::new("."));
+    let filename = base_path.file_name().and_then(|n| n.to_str()).unwrap_or("namespace_graph.kz");
+
+    // Remove extension if present
+    let base_name = if let Some(pos) = filename.rfind('.') {
+        &filename[..pos]
+    } else {
+        filename
+    };
+    let extension = if let Some(pos) = filename.rfind('.') {
+        &filename[pos..]
+    } else {
+        ""
+    };
+
+    let versioned_path = parent.join(format!("{}_{}{}", base_name, version_str, extension));
+
+    info!(
+        versioned_path = %versioned_path.display(),
+        version = %version_str,
+        "Building namespace graph to versioned path"
+    );
+
+    // Build the namespace graph in Kuzu at the versioned path
     build_namespace_graph(
         &config.delta_lake_root,
         &parquet_output,
@@ -110,7 +141,82 @@ async fn run_indexer_cycle(config: &NamespaceIndexerConfig) -> anyhow::Result<()
     )
     .await?;
 
-    info!("Built namespace graph in Kuzu database");
+    info!(
+        versioned_path = %versioned_path.display(),
+        "Built namespace graph in versioned Kuzu database"
+    );
+
+    // Publish reload event if NATS is configured
+    if let Some(nats_url) = &config.nats_url {
+        info!("Publishing reload event to NATS");
+        let db_path = versioned_path.to_string_lossy().to_string();
+
+        if let Err(e) = crate::namespace_graph::reload::ReloadService::publish_reload_event(
+            nats_url,
+            &db_path,
+            Some(version_str.clone()),
+        )
+        .await
+        {
+            error!(?e, "Failed to publish reload event");
+            // Don't fail the indexing cycle if NATS publish fails
+        } else {
+            info!(version = %version_str, "Reload event published successfully");
+        }
+    }
+
+    // Clean up old versioned files (keep last 2 versions)
+    cleanup_old_versions(parent, base_name, extension, 2)?;
+
+    Ok(())
+}
+
+fn cleanup_old_versions(
+    dir: &std::path::Path,
+    base_name: &str,
+    extension: &str,
+    keep_count: usize,
+) -> anyhow::Result<()> {
+    use std::fs;
+
+    let pattern = format!("{}_v", base_name);
+
+    let mut version_files: Vec<(i64, std::path::PathBuf)> = Vec::new();
+
+    if let Ok(entries) = fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if let Some(filename) = path.file_name().and_then(|n| n.to_str()) {
+                if filename.starts_with(&pattern) && filename.ends_with(extension) {
+                    // Extract version number
+                    let version_part = &filename[pattern.len()..filename.len() - extension.len()];
+                    if let Ok(version) = version_part.parse::<i64>() {
+                        version_files.push((version, path));
+                    }
+                }
+            }
+        }
+    }
+
+    // Sort by version (newest first)
+    version_files.sort_by(|a, b| b.0.cmp(&a.0));
+
+    // Delete old versions beyond keep_count
+    for (version, path) in version_files.iter().skip(keep_count) {
+        info!(
+            path = %path.display(),
+            version = version,
+            "Deleting old versioned database"
+        );
+
+        if path.is_dir() {
+            if let Err(e) = fs::remove_dir_all(path) {
+                warn!(?e, path = %path.display(), "Failed to delete old version directory");
+            }
+        } else if let Err(e) = fs::remove_file(path) {
+            warn!(?e, path = %path.display(), "Failed to delete old version file");
+        }
+    }
 
     Ok(())
 }
@@ -136,6 +242,7 @@ mod tests {
             parquet_output_dir: Some(parquet_dir.path().to_path_buf()),
             interval: Duration::from_secs(1),
             reconnect_delay: Duration::from_secs(1),
+            nats_url: None,
         };
 
         // Run one cycle directly (not via spawn, to keep test synchronous)
@@ -160,6 +267,7 @@ mod tests {
             parquet_output_dir: Some(parquet_dir.path().to_path_buf()),
             interval: Duration::from_millis(100),
             reconnect_delay: Duration::from_millis(50),
+            nats_url: None,
         };
 
         // Spawn the scheduler and verify it doesn't panic even with errors
