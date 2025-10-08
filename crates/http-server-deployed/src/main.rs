@@ -95,7 +95,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     info!("Starting http-server-deployed in {:?} mode", args.mode);
 
     let bind_addr: SocketAddr = std::env::var("DEPLOYED_HTTP_BIND")
-        .unwrap_or_else(|_| "0.0.0.0:8088".to_string())
+        .unwrap_or_else(|_| "0.0.0.0:27495".to_string())
         .parse()
         .expect("invalid DEPLOYED_HTTP_BIND");
 

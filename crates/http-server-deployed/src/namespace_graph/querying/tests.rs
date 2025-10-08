@@ -2,15 +2,23 @@
 /// These tests create a real Kuzu database, seed it with GitLab-like data,
 /// and test the full translation and execution pipeline
 use super::service::QueryingService;
-use crate::namespace_graph::tools::schema::*;
+use crate::namespace_graph::{
+    data_model::{NAMESPACE_NODE_TABLES, NAMESPACE_RELATIONSHIP_TABLES},
+    tools::schema::*,
+};
 use database::{
-    kuzu::{database::KuzuDatabase, types::quote_identifier},
+    kuzu::database::KuzuDatabase,
     querying::service::DatabaseQueryingService as DbQueryService,
+    schema::types::KuzuDataType,
 };
 use kuzu::Connection;
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tempfile::tempdir;
+
+// Global lock to serialize database creation in tests
+// KuzuDatabase has internal state that isn't fully thread-safe during creation
+static DB_CREATION_LOCK: Mutex<()> = Mutex::new(());
 
 /// Test fixture that creates a Kuzu database with GitLab schema and test data
 struct TestDatabase {
@@ -21,12 +29,19 @@ struct TestDatabase {
 
 impl TestDatabase {
     fn new() -> Self {
+        // Serialize database creation to avoid race conditions in KuzuDatabase
+        let _lock = DB_CREATION_LOCK.lock().unwrap();
+
         let dir = tempdir().unwrap();
         let db_path = dir.path().join("test_graph.db");
 
-        // Create KuzuDatabase for the querying service
+        // Create a new KuzuDatabase instance for each test
         let kuzu_db = Arc::new(KuzuDatabase::new());
-        kuzu_db.get_or_create_database(db_path.to_str().unwrap(), None);
+
+        // Use force_new_database to create a fresh database for this test
+        let database = kuzu_db
+            .force_new_database(db_path.to_str().unwrap(), None)
+            .expect(&format!("Failed to create database at {:?}", db_path));
 
         let mut db = Self {
             _dir: dir,
@@ -34,285 +49,267 @@ impl TestDatabase {
             kuzu_db,
         };
 
-        db.create_schema();
-        db.seed_data();
+        db.create_schema_with_db(&database);
+        db.seed_data_with_db(&database);
+
         db
     }
 
-    fn create_schema(&self) {
-        let database = self.kuzu_db.get_or_create_database(self.db_path.to_str().unwrap(), None).unwrap();
-        let conn = Connection::new(&database).unwrap();
+    fn create_schema_with_db(&self, database: &Arc<kuzu::Database>) {
+        let conn = Connection::new(database).unwrap();
 
-        // Create node tables
-        conn.query(
-            "CREATE NODE TABLE IF NOT EXISTS Issue(
-                id INT64,
-                title STRING,
-                description STRING,
-                state STRING,
-                project_id INT64,
-                author_id INT64,
-                PRIMARY KEY(id)
-            )"
-        ).unwrap();
+        // Create node tables from data_model.rs
+        for node_table in NAMESPACE_NODE_TABLES {
+            let mut create_stmt = format!("CREATE NODE TABLE IF NOT EXISTS {} (", node_table.name);
 
-        conn.query(
-            "CREATE NODE TABLE IF NOT EXISTS MergeRequest(
-                id INT64,
-                title STRING,
-                state STRING,
-                target_project_id INT64,
-                author_id INT64,
-                PRIMARY KEY(id)
-            )"
-        ).unwrap();
+            let mut primary_key_col = None;
+            for (i, col) in node_table.columns.iter().enumerate() {
+                if i > 0 {
+                    create_stmt.push_str(", ");
+                }
 
-        conn.query(
-            "CREATE NODE TABLE IF NOT EXISTS Project(
-                id INT64,
-                name STRING,
-                namespace_id INT64,
-                PRIMARY KEY(id)
-            )"
-        ).unwrap();
+                let kuzu_type = match &col.data_type {
+                    KuzuDataType::String => "STRING",
+                    KuzuDataType::Int64 => "INT64",
+                    KuzuDataType::Int32 => "INT32",
+                    KuzuDataType::UInt32 => "UINT32",
+                    KuzuDataType::UInt8 => "UINT8",
+                    KuzuDataType::Float => "FLOAT",
+                    KuzuDataType::Double => "DOUBLE",
+                    KuzuDataType::Boolean => "BOOLEAN",
+                    KuzuDataType::Date => "DATE",
+                    KuzuDataType::Timestamp => "TIMESTAMP",
+                    KuzuDataType::StringArray => "STRING[]",
+                    KuzuDataType::Int64Array => "INT64[]",
+                };
 
-        conn.query(
-            "CREATE NODE TABLE IF NOT EXISTS User(
-                id INT64,
-                username STRING,
-                name STRING,
-                PRIMARY KEY(id)
-            )"
-        ).unwrap();
+                create_stmt.push_str(&format!("{} {}", col.name, kuzu_type));
 
-        conn.query(&format!(
-            "CREATE NODE TABLE IF NOT EXISTS {}(
-                id INT64,
-                name STRING,
-                path STRING,
-                PRIMARY KEY(id)
-            )", quote_identifier("Group"))
-        ).unwrap();
+                if col.is_primary_key {
+                    primary_key_col = Some(col.name);
+                }
+            }
 
-        // Create relationship tables
-        conn.query(
-            "CREATE REL TABLE IF NOT EXISTS BELONGS_TO(FROM Issue TO Project)"
-        ).unwrap();
+            if let Some(pk) = primary_key_col {
+                create_stmt.push_str(&format!(", PRIMARY KEY({})", pk));
+            }
 
-        conn.query(
-            "CREATE REL TABLE IF NOT EXISTS TARGETS(FROM MergeRequest TO Project)"
-        ).unwrap();
+            create_stmt.push(')');
+            conn.query(&create_stmt).unwrap();
+        }
 
-        conn.query(
-            "CREATE REL TABLE IF NOT EXISTS AUTHORED_BY_USER(FROM Issue TO User)"
-        ).unwrap();
+        // Create relationship tables from data_model.rs
+        for rel_table in NAMESPACE_RELATIONSHIP_TABLES {
+            for (from, to) in rel_table.from_to_pairs {
+                let mut create_stmt = format!(
+                    "CREATE REL TABLE IF NOT EXISTS {}(FROM {} TO {}",
+                    rel_table.name, from.name, to.name
+                );
 
-        conn.query(
-            "CREATE REL TABLE IF NOT EXISTS MR_AUTHORED_BY(FROM MergeRequest TO User)"
-        ).unwrap();
+                // Add relationship properties if any
+                for col in rel_table.columns {
+                    let kuzu_type = match &col.data_type {
+                        KuzuDataType::String => "STRING",
+                        KuzuDataType::Int64 => "INT64",
+                        KuzuDataType::Int32 => "INT32",
+                        KuzuDataType::UInt32 => "UINT32",
+                        KuzuDataType::UInt8 => "UINT8",
+                        KuzuDataType::Float => "FLOAT",
+                        KuzuDataType::Double => "DOUBLE",
+                        KuzuDataType::Boolean => "BOOLEAN",
+                        KuzuDataType::Date => "DATE",
+                        KuzuDataType::Timestamp => "TIMESTAMP",
+                        KuzuDataType::StringArray => "STRING[]",
+                        KuzuDataType::Int64Array => "INT64[]",
+                    };
+                    create_stmt.push_str(&format!(", {} {}", col.name, kuzu_type));
+                }
 
-        conn.query(
-            "CREATE REL TABLE IF NOT EXISTS MR_CLOSES_ISSUE(FROM MergeRequest TO Issue)"
-        ).unwrap();
-
-        conn.query(
-            "CREATE REL TABLE IF NOT EXISTS BLOCKS(FROM Issue TO Issue)"
-        ).unwrap();
-
-        conn.query(
-            "CREATE REL TABLE IF NOT EXISTS RELATES_TO(FROM Issue TO Issue)"
-        ).unwrap();
-
-        conn.query(&format!(
-            "CREATE REL TABLE IF NOT EXISTS PROJECT_IN_GROUP(FROM Project TO {})",
-            quote_identifier("Group"))
-        ).unwrap();
+                create_stmt.push(')');
+                conn.query(&create_stmt).unwrap();
+            }
+        }
     }
 
-    fn seed_data(&self) {
-        let database = self.kuzu_db.get_or_create_database(self.db_path.to_str().unwrap(), None).unwrap();
-        let conn = Connection::new(&database).unwrap();
+    fn seed_data_with_db(&self, database: &Arc<kuzu::Database>) {
+        let conn = Connection::new(database).unwrap();
 
         // Create users
         conn.query(
-            "CREATE (u:User {id: 100, username: 'alice', name: 'Alice Developer'})"
+            "CREATE (u:gl_user {id: 100, username: 'alice', name: 'Alice Developer'})"
         ).unwrap();
         conn.query(
-            "CREATE (u:User {id: 101, username: 'bob', name: 'Bob Engineer'})"
+            "CREATE (u:gl_user {id: 101, username: 'bob', name: 'Bob Engineer'})"
         ).unwrap();
         conn.query(
-            "CREATE (u:User {id: 102, username: 'charlie', name: 'Charlie Ops'})"
+            "CREATE (u:gl_user {id: 102, username: 'charlie', name: 'Charlie Ops'})"
         ).unwrap();
 
         // Create groups
-        conn.query(&format!(
-            "CREATE (g:{} {{id: 1000, name: 'gitlab-org', path: 'gitlab-org'}})",
-            quote_identifier("Group"))
+        conn.query(
+            "CREATE (g:gl_group {group_id: 1000, name: 'gitlab-org', full_path: 'gitlab-org', root_namespace_id: 1000})"
         ).unwrap();
 
         // Create projects
         conn.query(
-            "CREATE (p:Project {id: 10, name: 'Backend API', namespace_id: 1000})"
+            "CREATE (p:gl_project {id: 10, name: 'Backend API', namespace_id: 1000})"
         ).unwrap();
         conn.query(
-            "CREATE (p:Project {id: 11, name: 'Frontend', namespace_id: 1000})"
+            "CREATE (p:gl_project {id: 11, name: 'Frontend', namespace_id: 1000})"
         ).unwrap();
         conn.query(
-            "CREATE (p:Project {id: 12, name: 'Infrastructure', namespace_id: 1000})"
+            "CREATE (p:gl_project {id: 12, name: 'Infrastructure', namespace_id: 1000})"
         ).unwrap();
 
-        // Create issues
+        // Create issues (using state_id: 1=opened, 2=closed from GitLab schema)
         conn.query(
-            "CREATE (i:Issue {
+            "CREATE (i:gl_issue {
                 id: 1,
+                iid: 1,
                 title: 'Fix authentication bug',
-                description: 'Users cannot login',
-                state: 'opened',
+                state_id: 1,
                 project_id: 10,
                 author_id: 100
             })"
         ).unwrap();
 
         conn.query(
-            "CREATE (i:Issue {
+            "CREATE (i:gl_issue {
                 id: 2,
+                iid: 2,
                 title: 'Add new API endpoint',
-                description: 'Need endpoint for user profiles',
-                state: 'opened',
+                state_id: 1,
                 project_id: 10,
                 author_id: 101
             })"
         ).unwrap();
 
         conn.query(
-            "CREATE (i:Issue {
+            "CREATE (i:gl_issue {
                 id: 3,
+                iid: 3,
                 title: 'Update dependencies',
-                description: 'Security updates needed',
-                state: 'closed',
+                state_id: 2,
                 project_id: 10,
                 author_id: 102
             })"
         ).unwrap();
 
         conn.query(
-            "CREATE (i:Issue {
+            "CREATE (i:gl_issue {
                 id: 4,
+                iid: 4,
                 title: 'UI performance issue',
-                description: 'Page loads slowly',
-                state: 'opened',
+                state_id: 1,
                 project_id: 11,
                 author_id: 100
             })"
         ).unwrap();
 
         conn.query(
-            "CREATE (i:Issue {
+            "CREATE (i:gl_issue {
                 id: 5,
+                iid: 5,
                 title: 'Blocked by auth issue',
-                description: 'Cannot test until issue 1 is fixed',
-                state: 'opened',
+                state_id: 1,
                 project_id: 11,
                 author_id: 101
             })"
         ).unwrap();
 
-        // Create merge requests
+        // Create merge requests (using state_id: 1=opened, 3=merged from GitLab schema)
         conn.query(
-            "CREATE (mr:MergeRequest {
+            "CREATE (mr:gl_mr {
                 id: 100,
+                iid: 100,
                 title: 'Fix auth bug',
-                state: 'merged',
+                state_id: 3,
                 target_project_id: 10,
-                author_id: 100
+                source_project_id: 10
             })"
         ).unwrap();
 
         conn.query(
-            "CREATE (mr:MergeRequest {
+            "CREATE (mr:gl_mr {
                 id: 101,
+                iid: 101,
                 title: 'Add profile endpoint',
-                state: 'opened',
+                state_id: 1,
                 target_project_id: 10,
-                author_id: 101
+                source_project_id: 10
             })"
         ).unwrap();
 
-        // Create relationships
-        // Issues belong to projects
+        // Create relationships using correct names from data_model.rs
+        // Issues in projects (ISSUE_IN_PROJECT)
         conn.query(
-            "MATCH (i:Issue {id: 1}), (p:Project {id: 10}) CREATE (i)-[:BELONGS_TO]->(p)"
+            "MATCH (i:gl_issue {id: 1}), (p:gl_project {id: 10}) CREATE (i)-[:ISSUE_IN_PROJECT]->(p)"
         ).unwrap();
         conn.query(
-            "MATCH (i:Issue {id: 2}), (p:Project {id: 10}) CREATE (i)-[:BELONGS_TO]->(p)"
+            "MATCH (i:gl_issue {id: 2}), (p:gl_project {id: 10}) CREATE (i)-[:ISSUE_IN_PROJECT]->(p)"
         ).unwrap();
         conn.query(
-            "MATCH (i:Issue {id: 3}), (p:Project {id: 10}) CREATE (i)-[:BELONGS_TO]->(p)"
+            "MATCH (i:gl_issue {id: 3}), (p:gl_project {id: 10}) CREATE (i)-[:ISSUE_IN_PROJECT]->(p)"
         ).unwrap();
         conn.query(
-            "MATCH (i:Issue {id: 4}), (p:Project {id: 11}) CREATE (i)-[:BELONGS_TO]->(p)"
+            "MATCH (i:gl_issue {id: 4}), (p:gl_project {id: 11}) CREATE (i)-[:ISSUE_IN_PROJECT]->(p)"
         ).unwrap();
         conn.query(
-            "MATCH (i:Issue {id: 5}), (p:Project {id: 11}) CREATE (i)-[:BELONGS_TO]->(p)"
-        ).unwrap();
-
-        // Issues authored by users
-        conn.query(
-            "MATCH (i:Issue {id: 1}), (u:User {id: 100}) CREATE (i)-[:AUTHORED_BY_USER]->(u)"
-        ).unwrap();
-        conn.query(
-            "MATCH (i:Issue {id: 2}), (u:User {id: 101}) CREATE (i)-[:AUTHORED_BY_USER]->(u)"
-        ).unwrap();
-        conn.query(
-            "MATCH (i:Issue {id: 3}), (u:User {id: 102}) CREATE (i)-[:AUTHORED_BY_USER]->(u)"
-        ).unwrap();
-        conn.query(
-            "MATCH (i:Issue {id: 4}), (u:User {id: 100}) CREATE (i)-[:AUTHORED_BY_USER]->(u)"
-        ).unwrap();
-        conn.query(
-            "MATCH (i:Issue {id: 5}), (u:User {id: 101}) CREATE (i)-[:AUTHORED_BY_USER]->(u)"
+            "MATCH (i:gl_issue {id: 5}), (p:gl_project {id: 11}) CREATE (i)-[:ISSUE_IN_PROJECT]->(p)"
         ).unwrap();
 
-        // MRs target projects
+        // Issues authored by users (User -> Issue: AUTHORED_ISSUE)
         conn.query(
-            "MATCH (mr:MergeRequest {id: 100}), (p:Project {id: 10}) CREATE (mr)-[:TARGETS]->(p)"
+            "MATCH (u:gl_user {id: 100}), (i:gl_issue {id: 1}) CREATE (u)-[:AUTHORED_ISSUE]->(i)"
         ).unwrap();
         conn.query(
-            "MATCH (mr:MergeRequest {id: 101}), (p:Project {id: 10}) CREATE (mr)-[:TARGETS]->(p)"
-        ).unwrap();
-
-        // MRs close issues
-        conn.query(
-            "MATCH (mr:MergeRequest {id: 100}), (i:Issue {id: 1}) CREATE (mr)-[:MR_CLOSES_ISSUE]->(i)"
+            "MATCH (u:gl_user {id: 101}), (i:gl_issue {id: 2}) CREATE (u)-[:AUTHORED_ISSUE]->(i)"
         ).unwrap();
         conn.query(
-            "MATCH (mr:MergeRequest {id: 101}), (i:Issue {id: 2}) CREATE (mr)-[:MR_CLOSES_ISSUE]->(i)"
+            "MATCH (u:gl_user {id: 102}), (i:gl_issue {id: 3}) CREATE (u)-[:AUTHORED_ISSUE]->(i)"
         ).unwrap();
-
-        // Issue blocks issue
         conn.query(
-            "MATCH (i1:Issue {id: 1}), (i2:Issue {id: 5}) CREATE (i1)-[:BLOCKS]->(i2)"
+            "MATCH (u:gl_user {id: 100}), (i:gl_issue {id: 4}) CREATE (u)-[:AUTHORED_ISSUE]->(i)"
+        ).unwrap();
+        conn.query(
+            "MATCH (u:gl_user {id: 101}), (i:gl_issue {id: 5}) CREATE (u)-[:AUTHORED_ISSUE]->(i)"
         ).unwrap();
 
-        // Issues relate to each other
+        // MRs target projects (MR_TO_PROJECT)
         conn.query(
-            "MATCH (i1:Issue {id: 1}), (i2:Issue {id: 2}) CREATE (i1)-[:RELATES_TO]->(i2)"
+            "MATCH (mr:gl_mr {id: 100}), (p:gl_project {id: 10}) CREATE (mr)-[:MR_TO_PROJECT]->(p)"
+        ).unwrap();
+        conn.query(
+            "MATCH (mr:gl_mr {id: 101}), (p:gl_project {id: 10}) CREATE (mr)-[:MR_TO_PROJECT]->(p)"
         ).unwrap();
 
-        // Projects in groups
-        let group_label = quote_identifier("Group");
-        conn.query(&format!(
-            "MATCH (p:Project {{id: 10}}), (g:{} {{id: 1000}}) CREATE (p)-[:PROJECT_IN_GROUP]->(g)",
-            group_label
-        )).unwrap();
-        conn.query(&format!(
-            "MATCH (p:Project {{id: 11}}), (g:{} {{id: 1000}}) CREATE (p)-[:PROJECT_IN_GROUP]->(g)",
-            group_label
-        )).unwrap();
-        conn.query(&format!(
-            "MATCH (p:Project {{id: 12}}), (g:{} {{id: 1000}}) CREATE (p)-[:PROJECT_IN_GROUP]->(g)",
-            group_label
-        )).unwrap();
+        // MRs close issues (CLOSES)
+        conn.query(
+            "MATCH (mr:gl_mr {id: 100}), (i:gl_issue {id: 1}) CREATE (mr)-[:CLOSES]->(i)"
+        ).unwrap();
+        conn.query(
+            "MATCH (mr:gl_mr {id: 101}), (i:gl_issue {id: 2}) CREATE (mr)-[:CLOSES]->(i)"
+        ).unwrap();
+
+        // Issue links (LINKED_TO with link_type property from data_model.rs)
+        // link_type could represent blocks (1), relates to (2), etc.
+        conn.query(
+            "MATCH (i1:gl_issue {id: 1}), (i2:gl_issue {id: 5}) CREATE (i1)-[:LINKED_TO {link_type: 1}]->(i2)"
+        ).unwrap();
+        conn.query(
+            "MATCH (i1:gl_issue {id: 1}), (i2:gl_issue {id: 2}) CREATE (i1)-[:LINKED_TO {link_type: 2}]->(i2)"
+        ).unwrap();
+
+        // Projects in groups (PROJECT_TO_GROUP)
+        conn.query(
+            "MATCH (p:gl_project {id: 10}), (g:gl_group {group_id: 1000}) CREATE (p)-[:PROJECT_TO_GROUP]->(g)"
+        ).unwrap();
+        conn.query(
+            "MATCH (p:gl_project {id: 11}), (g:gl_group {group_id: 1000}) CREATE (p)-[:PROJECT_TO_GROUP]->(g)"
+        ).unwrap();
+        conn.query(
+            "MATCH (p:gl_project {id: 12}), (g:gl_group {group_id: 1000}) CREATE (p)-[:PROJECT_TO_GROUP]->(g)"
+        ).unwrap();
     }
 
     fn path(&self) -> &std::path::Path {
@@ -335,7 +332,7 @@ fn test_find_issues_by_state() {
         nodes: vec![NodeSelector {
             id: "i".to_string(),
             label: Some(NodeLabel::Issue),
-            filters: [("state".to_string(), Filter::Simple(FilterValue::String("opened".to_string())))]
+            filters: [("state_id".to_string(), Filter::Simple(FilterValue::Int64(1)))] // 1 = opened
                 .iter()
                 .cloned()
                 .collect(),
@@ -353,7 +350,7 @@ fn test_find_issues_by_state() {
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call).unwrap();
 
     assert_eq!(result.row_count, 4); // 4 opened issues
-    assert!(result.cypher.contains("state = 'opened'"));
+    assert!(result.cypher.contains("state_id = 1"));
 }
 
 #[test]
@@ -413,7 +410,7 @@ fn test_find_issues_with_project() {
             },
         ],
         relationships: vec![RelationshipSelector {
-            rel_type: RelationshipType::Single("BELONGS_TO".to_string()),
+            rel_type: RelationshipType::Single("ISSUE_IN_PROJECT".to_string()),
             from: "i".to_string(),
             to: "p".to_string(),
             min_hops: 1,
@@ -430,7 +427,7 @@ fn test_find_issues_with_project() {
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call).unwrap();
 
     assert_eq!(result.row_count, 3); // 3 issues in Backend API project
-    assert!(result.cypher.contains("BELONGS_TO"));
+    assert!(result.cypher.contains("ISSUE_IN_PROJECT"));
 }
 
 #[test]
@@ -450,7 +447,7 @@ fn test_find_blocking_issues() {
                 id_property: None,
             },
             NodeSelector {
-                id: "blocked".to_string(),
+                id: "linked".to_string(),
                 label: Some(NodeLabel::Issue),
                 filters: HashMap::new(),
                 node_ids: None,
@@ -459,9 +456,9 @@ fn test_find_blocking_issues() {
             },
         ],
         relationships: vec![RelationshipSelector {
-            rel_type: RelationshipType::Single("BLOCKS".to_string()),
+            rel_type: RelationshipType::Single("LINKED_TO".to_string()),
             from: "blocker".to_string(),
-            to: "blocked".to_string(),
+            to: "linked".to_string(),
             min_hops: 1,
             max_hops: 1,
             direction: Direction::Outgoing,
@@ -475,8 +472,8 @@ fn test_find_blocking_issues() {
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call).unwrap();
 
-    assert_eq!(result.row_count, 1); // Issue 1 blocks issue 5
-    assert!(result.cypher.contains("BLOCKS"));
+    assert_eq!(result.row_count, 2); // Issue 1 is linked to issues 2 and 5
+    assert!(result.cypher.contains("LINKED_TO"));
 }
 
 #[test]
@@ -505,7 +502,7 @@ fn test_find_mrs_closing_issues() {
             },
         ],
         relationships: vec![RelationshipSelector {
-            rel_type: RelationshipType::Single("MR_CLOSES_ISSUE".to_string()),
+            rel_type: RelationshipType::Single("CLOSES".to_string()),
             from: "mr".to_string(),
             to: "i".to_string(),
             min_hops: 1,
@@ -522,7 +519,7 @@ fn test_find_mrs_closing_issues() {
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call).unwrap();
 
     assert_eq!(result.row_count, 1); // MR 100 closes issue 1
-    assert!(result.cypher.contains("MR_CLOSES_ISSUE"));
+    assert!(result.cypher.contains("CLOSES"));
 }
 
 #[test]
@@ -551,7 +548,7 @@ fn test_count_issues_by_project() {
             },
         ],
         relationships: vec![RelationshipSelector {
-            rel_type: RelationshipType::Single("BELONGS_TO".to_string()),
+            rel_type: RelationshipType::Single("ISSUE_IN_PROJECT".to_string()),
             from: "i".to_string(),
             to: "p".to_string(),
             min_hops: 1,
@@ -594,7 +591,7 @@ fn test_variable_length_relationship() {
                 id_property: None,
             },
             NodeSelector {
-                id: "related".to_string(),
+                id: "linked".to_string(),
                 label: Some(NodeLabel::Issue),
                 filters: HashMap::new(),
                 node_ids: None,
@@ -603,9 +600,9 @@ fn test_variable_length_relationship() {
             },
         ],
         relationships: vec![RelationshipSelector {
-            rel_type: RelationshipType::Single("RELATES_TO".to_string()),
+            rel_type: RelationshipType::Single("LINKED_TO".to_string()),
             from: "start".to_string(),
-            to: "related".to_string(),
+            to: "linked".to_string(),
             min_hops: 1,
             max_hops: 3,
             direction: Direction::Both,
@@ -619,7 +616,7 @@ fn test_variable_length_relationship() {
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call).unwrap();
 
-    // Issue 1 relates to issue 2 (1 hop away)
+    // Issue 1 is linked to issue 2 and 5 (1 hop away)
     assert!(result.row_count >= 1);
     assert!(result.cypher.contains("*1..3"));
 }
@@ -868,8 +865,8 @@ fn test_cypher_injection_in_property_filters() {
     // Try to inject Cypher through property filters
     let mut malicious_filters = HashMap::new();
     malicious_filters.insert(
-        "state".to_string(),
-        Filter::Simple(FilterValue::String("opened' OR 1=1 --".to_string())),
+        "title".to_string(),
+        Filter::Simple(FilterValue::String("Test' OR 1=1 --".to_string())),
     );
 
     let tool_call = GraphToolCall {
@@ -922,7 +919,7 @@ fn test_sql_injection_attempts_in_relationship_types() {
             },
         ],
         relationships: vec![RelationshipSelector {
-            rel_type: RelationshipType::Single("BELONGS_TO]; DROP TABLE Issue; --".to_string()),
+            rel_type: RelationshipType::Single("ISSUE_IN_PROJECT]; DROP TABLE Issue; --".to_string()),
             from: "i".to_string(),
             to: "p".to_string(),
             min_hops: 1,
@@ -1224,8 +1221,8 @@ fn test_multiple_relationship_types_with_union() {
         ],
         relationships: vec![RelationshipSelector {
             rel_type: RelationshipType::Multiple(vec![
-                "BLOCKS".to_string(),
-                "RELATES_TO".to_string(),
+                "LINKED_TO".to_string(),
+                "CLOSES".to_string(),
             ]),
             from: "i".to_string(),
             to: "related".to_string(),
@@ -1246,7 +1243,7 @@ fn test_multiple_relationship_types_with_union() {
     let res = result.unwrap();
 
     // Should use | syntax for multiple types
-    assert!(res.cypher.contains("BLOCKS|RELATES_TO") || res.cypher.contains("RELATES_TO|BLOCKS"));
+    assert!(res.cypher.contains("LINKED_TO|CLOSES") || res.cypher.contains("CLOSES|LINKED_TO"));
 }
 
 #[test]
@@ -1395,7 +1392,7 @@ fn test_find_nodes_different_labels() {
     assert!(result.is_ok());
 
     let response = result.unwrap();
-    assert!(response.cypher.contains("u:`User`"));
+    assert!(response.cypher.contains("u:gl_user"));
     assert!(response.row_count > 0);
 }
 
@@ -1405,8 +1402,8 @@ fn test_find_nodes_with_multiple_filters() {
     let mut service = db.create_service();
 
     let mut filters = HashMap::new();
-    filters.insert("state".to_string(), Filter::Simple(FilterValue::String("opened".to_string())));
-    filters.insert("project_id".to_string(), Filter::Simple(FilterValue::Int64(1)));
+    filters.insert("state_id".to_string(), Filter::Simple(FilterValue::Int64(1))); // 1 = opened
+    filters.insert("project_id".to_string(), Filter::Simple(FilterValue::Int64(10)));
 
     let tool_call = GraphToolCall {
         query_type: QueryType::Traversal,
@@ -1427,8 +1424,8 @@ fn test_find_nodes_with_multiple_filters() {
     assert!(result.is_ok());
 
     let response = result.unwrap();
-    assert!(response.cypher.contains("i.state = 'opened'"));
-    assert!(response.cypher.contains("i.project_id = 1"));
+    assert!(response.cypher.contains("i.state_id = 1"));
+    assert!(response.cypher.contains("i.project_id = 10"));
 }
 
 // ----------------------------------------------------------------------------
@@ -1513,8 +1510,8 @@ fn test_traverse_relationships_with_multiple_types() {
         ],
         relationships: vec![RelationshipSelector {
             rel_type: RelationshipType::Multiple(vec![
-                "BLOCKS".to_string(),
-                "RELATES_TO".to_string(),
+                "LINKED_TO".to_string(),
+                "CLOSES".to_string(),
             ]),
             from: "i".to_string(),
             to: "related".to_string(),
@@ -1533,7 +1530,7 @@ fn test_traverse_relationships_with_multiple_types() {
     assert!(result.is_ok());
 
     let response = result.unwrap();
-    assert!(response.cypher.contains(":BLOCKS|RELATES_TO"));
+    assert!(response.cypher.contains(":LINKED_TO|CLOSES") || response.cypher.contains(":CLOSES|LINKED_TO"));
 }
 
 #[test]
@@ -1604,7 +1601,7 @@ fn test_traverse_relationships_with_filters() {
             },
         ],
         relationships: vec![RelationshipSelector {
-            rel_type: RelationshipType::Single("BELONGS_TO".to_string()),
+            rel_type: RelationshipType::Single("ISSUE_IN_PROJECT".to_string()),
             from: "i".to_string(),
             to: "p".to_string(),
             min_hops: 1,
@@ -1836,7 +1833,7 @@ fn test_find_paths_with_relationship_filter() {
             from: "from".to_string(),
             to: "to".to_string(),
             max_depth: 2,
-            rel_types: Some(vec!["BLOCKS".to_string(), "RELATES_TO".to_string()]),
+            rel_types: Some(vec!["LINKED_TO".to_string(), "CLOSES".to_string()]),
         }),
         limit: None,
         order_by: None,
@@ -1847,7 +1844,7 @@ fn test_find_paths_with_relationship_filter() {
     if let Err(e) = result {
         assert!(e.cypher.is_some());
         let cypher = e.cypher.unwrap();
-        assert!(cypher.contains("BLOCKS") || cypher.contains("RELATES_TO"));
+        assert!(cypher.contains("LINKED_TO") || cypher.contains("CLOSES"));
     }
 }
 
@@ -1877,7 +1874,7 @@ fn test_aggregate_nodes_sum() {
             },
         ],
         relationships: vec![RelationshipSelector {
-            rel_type: RelationshipType::Single("BELONGS_TO".to_string()),
+            rel_type: RelationshipType::Single("ISSUE_IN_PROJECT".to_string()),
             from: "i".to_string(),
             to: "p".to_string(),
             min_hops: 1,
@@ -1923,7 +1920,7 @@ fn test_aggregate_nodes_avg() {
             },
         ],
         relationships: vec![RelationshipSelector {
-            rel_type: RelationshipType::Single("BELONGS_TO".to_string()),
+            rel_type: RelationshipType::Single("ISSUE_IN_PROJECT".to_string()),
             from: "i".to_string(),
             to: "p".to_string(),
             min_hops: 1,
@@ -1969,7 +1966,7 @@ fn test_aggregate_nodes_min_max() {
             },
         ],
         relationships: vec![RelationshipSelector {
-            rel_type: RelationshipType::Single("BELONGS_TO".to_string()),
+            rel_type: RelationshipType::Single("ISSUE_IN_PROJECT".to_string()),
             from: "i".to_string(),
             to: "p".to_string(),
             min_hops: 1,
@@ -2024,7 +2021,7 @@ fn test_aggregate_nodes_collect() {
             },
         ],
         relationships: vec![RelationshipSelector {
-            rel_type: RelationshipType::Single("BELONGS_TO".to_string()),
+            rel_type: RelationshipType::Single("ISSUE_IN_PROJECT".to_string()),
             from: "i".to_string(),
             to: "p".to_string(),
             min_hops: 1,
@@ -2056,7 +2053,7 @@ fn test_aggregate_nodes_with_property_filters() {
     let mut service = db.create_service();
 
     let mut filters = HashMap::new();
-    filters.insert("state".to_string(), Filter::Simple(FilterValue::String("opened".to_string())));
+    filters.insert("state_id".to_string(), Filter::Simple(FilterValue::Int64(1))); // 1 = opened
 
     let tool_call = GraphToolCall {
         query_type: QueryType::Aggregation,
@@ -2074,7 +2071,7 @@ fn test_aggregate_nodes_with_property_filters() {
             },
         ],
         relationships: vec![RelationshipSelector {
-            rel_type: RelationshipType::Single("BELONGS_TO".to_string()),
+            rel_type: RelationshipType::Single("ISSUE_IN_PROJECT".to_string()),
             from: "i".to_string(),
             to: "p".to_string(),
             min_hops: 1,
@@ -2097,6 +2094,6 @@ fn test_aggregate_nodes_with_property_filters() {
     assert!(result.is_ok());
 
     let response = result.unwrap();
-    assert!(response.cypher.contains("i.state = 'opened'"));
+    assert!(response.cypher.contains("i.state_id = 1"));
     assert!(response.cypher.contains("COUNT(i)"));
 }

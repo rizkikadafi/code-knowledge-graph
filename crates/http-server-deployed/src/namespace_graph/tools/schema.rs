@@ -76,20 +76,53 @@ pub struct NodeSelector {
 pub enum NodeLabel {
     Group,
     Project,
+    Branch,
     User,
     Issue,
+    IssueDescription,
+    IssueNote,
     MergeRequest,
-    // Future: Epic, Note when added to data_model.rs
+    MrDescription,
+    MrNote,
+    Epic,
+    EpicDescription,
 }
 
 impl NodeLabel {
+    /// Returns the Kuzu table name for this label
     pub fn as_str(&self) -> &'static str {
         match self {
-            NodeLabel::Group => "Group",
-            NodeLabel::Project => "Project",
-            NodeLabel::User => "User",
-            NodeLabel::Issue => "Issue",
-            NodeLabel::MergeRequest => "MergeRequest",
+            NodeLabel::Group => "gl_group",
+            NodeLabel::Project => "gl_project",
+            NodeLabel::Branch => "gl_branch",
+            NodeLabel::User => "gl_user",
+            NodeLabel::Issue => "gl_issue",
+            NodeLabel::IssueDescription => "gl_issue_description",
+            NodeLabel::IssueNote => "gl_issue_note",
+            NodeLabel::MergeRequest => "gl_mr",
+            NodeLabel::MrDescription => "gl_mr_description",
+            NodeLabel::MrNote => "gl_mr_note",
+            NodeLabel::Epic => "gl_epic",
+            NodeLabel::EpicDescription => "gl_epic_description",
+        }
+    }
+
+    /// Parse from string - accepts both the enum name and the table name
+    pub fn from_str(s: &str) -> Option<Self> {
+        match s {
+            "Group" | "gl_group" => Some(NodeLabel::Group),
+            "Project" | "gl_project" => Some(NodeLabel::Project),
+            "Branch" | "gl_branch" => Some(NodeLabel::Branch),
+            "User" | "gl_user" => Some(NodeLabel::User),
+            "Issue" | "gl_issue" => Some(NodeLabel::Issue),
+            "IssueDescription" | "gl_issue_description" => Some(NodeLabel::IssueDescription),
+            "IssueNote" | "gl_issue_note" => Some(NodeLabel::IssueNote),
+            "MergeRequest" | "gl_mr" => Some(NodeLabel::MergeRequest),
+            "MrDescription" | "gl_mr_description" => Some(NodeLabel::MrDescription),
+            "MrNote" | "gl_mr_note" => Some(NodeLabel::MrNote),
+            "Epic" | "gl_epic" => Some(NodeLabel::Epic),
+            "EpicDescription" | "gl_epic_description" => Some(NodeLabel::EpicDescription),
+            _ => None,
         }
     }
 }

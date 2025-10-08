@@ -1,30 +1,81 @@
 use super::schema::*;
 use anyhow::{Context, Result};
-use database::kuzu::types::quote_identifier;
 use std::collections::HashMap;
 
 /// Translates LLM tool calls into Cypher queries
 pub struct ToolTranslator {
     /// Track which node variables have been used
     node_vars: HashMap<String, NodeLabel>,
+    /// Mapping from original node IDs to sanitized variable names
+    sanitized_ids: HashMap<String, String>,
 }
 
 impl ToolTranslator {
     pub fn new() -> Self {
         Self {
             node_vars: HashMap::new(),
+            sanitized_ids: HashMap::new(),
         }
+    }
+
+    /// Sanitize variable names to avoid Cypher reserved keywords
+    /// Kuzu/Cypher reserved keywords that cannot be used as variable names
+    fn sanitize_var_name(&self, var_name: &str) -> String {
+        const RESERVED_KEYWORDS: &[&str] = &[
+            "group", "order", "match", "return", "where", "with", "union",
+            "create", "delete", "set", "remove", "merge", "call", "yield",
+            "distinct", "as", "by", "limit", "skip", "asc", "desc",
+            "and", "or", "not", "null", "true", "false", "in", "is",
+            "starts", "ends", "contains", "case", "when", "then", "else", "end"
+        ];
+
+        let lowercase = var_name.to_lowercase();
+        if RESERVED_KEYWORDS.contains(&lowercase.as_str()) {
+            format!("{}_var", var_name)
+        } else {
+            var_name.to_string()
+        }
+    }
+
+    /// Get sanitized ID for a node/variable, using the cached mapping
+    fn get_sanitized_id(&self, original_id: &str) -> String {
+        self.sanitized_ids.get(original_id)
+            .cloned()
+            .unwrap_or_else(|| self.sanitize_var_name(original_id))
     }
 
     /// Translate a GraphToolCall into a Cypher query
     pub fn translate(&mut self, tool_call: &GraphToolCall) -> Result<String> {
         // Clear state from previous translation
         self.node_vars.clear();
+        self.sanitized_ids.clear();
 
-        // Collect node information
+        // Collect node information and sanitize IDs
         for node in &tool_call.nodes {
             if let Some(label) = &node.label {
                 self.node_vars.insert(node.id.clone(), label.clone());
+            }
+            let sanitized = self.sanitize_var_name(&node.id);
+            self.sanitized_ids.insert(node.id.clone(), sanitized);
+        }
+
+        // Also sanitize IDs used in relationships
+        for rel in &tool_call.relationships {
+            if !self.sanitized_ids.contains_key(&rel.from) {
+                let sanitized = self.sanitize_var_name(&rel.from);
+                self.sanitized_ids.insert(rel.from.clone(), sanitized);
+            }
+            if !self.sanitized_ids.contains_key(&rel.to) {
+                let sanitized = self.sanitize_var_name(&rel.to);
+                self.sanitized_ids.insert(rel.to.clone(), sanitized);
+            }
+        }
+
+        // Sanitize aggregation group_by variables
+        for agg in &tool_call.aggregations {
+            if !self.sanitized_ids.contains_key(&agg.group_by) {
+                let sanitized = self.sanitize_var_name(&agg.group_by);
+                self.sanitized_ids.insert(agg.group_by.clone(), sanitized);
             }
         }
 
@@ -80,7 +131,8 @@ impl ToolTranslator {
         for agg in &tool_call.aggregations {
             if !group_by_vars.contains(&agg.group_by) {
                 group_by_vars.push(agg.group_by.clone());
-                return_parts.push(format!("{}.*", agg.group_by));
+                let safe_id = self.get_sanitized_id(&agg.group_by);
+                return_parts.push(format!("{}.*", safe_id));
             }
         }
 
@@ -232,17 +284,14 @@ impl ToolTranslator {
     fn build_node_pattern(&self, node: &NodeSelector) -> Result<String> {
         let label_str = if let Some(label) = &node.label {
             let label_name = label.as_str();
-            // Quote reserved keywords like Group
-            if label_name == "Group" || label_name == "User" || label_name == "Project" {
-                format!(":{}", quote_identifier(label_name))
-            } else {
-                format!(":{}", label_name)
-            }
+            // No need to quote - we use gl_* prefixed names which are not reserved keywords
+            format!(":{}", label_name)
         } else {
             String::new()
         };
 
-        Ok(format!("{}{}", node.id, label_str))
+        let safe_id = self.get_sanitized_id(&node.id);
+        Ok(format!("{}{}", safe_id, label_str))
     }
 
     fn build_relationship_pattern(&self, rel: &RelationshipSelector) -> Result<String> {
@@ -262,21 +311,28 @@ impl ToolTranslator {
             format!("*{}..{}", rel.min_hops, rel.max_hops)
         };
 
-        let arrow = match rel.direction {
-            Direction::Outgoing => "->",
-            Direction::Incoming => "<-",
+        // Build the relationship pattern based on direction
+        let pattern = match rel.direction {
+            Direction::Outgoing => {
+                // Outgoing: -[:TYPE]->
+                format!("-[{}{}]->", rel_type_str, hops_str)
+            },
+            Direction::Incoming => {
+                // Incoming: <-[:TYPE]-
+                format!("<-[{}{}]-", rel_type_str, hops_str)
+            },
             Direction::Both => {
                 // Kuzu doesn't support undirected variable-length paths
                 // For variable-length, we default to outgoing
                 if !hops_str.is_empty() {
-                    "->"
+                    format!("-[{}{}]->", rel_type_str, hops_str)
                 } else {
-                    "-"
+                    format!("-[{}{}]-", rel_type_str, hops_str)
                 }
             },
         };
 
-        Ok(format!("-[{}{}]{}", rel_type_str, hops_str, arrow))
+        Ok(pattern)
     }
 
     fn build_where_clause(&self, tool_call: &GraphToolCall) -> Result<String> {
@@ -314,20 +370,23 @@ impl ToolTranslator {
                 .map(|id| id.to_string())
                 .collect::<Vec<_>>()
                 .join(", ");
-            conditions.push(format!("{}.{} IN [{}]", node.id, id_prop, ids_str));
+            let safe_id = self.get_sanitized_id(&node.id);
+            conditions.push(format!("{}.{} IN [{}]", safe_id, id_prop, ids_str));
         }
 
         // Handle id_range filter
         if let Some(range) = &node.id_range {
             let id_prop = node.id_property.as_deref().unwrap_or("id");
+            let safe_id = self.get_sanitized_id(&node.id);
             conditions.push(format!("{}.{} >= {} AND {}.{} <= {}",
-                node.id, id_prop, range.start,
-                node.id, id_prop, range.end));
+                safe_id, id_prop, range.start,
+                safe_id, id_prop, range.end));
         }
 
         // Handle property filters (supports both simple and advanced)
         for (key, filter) in &node.filters {
-            let predicate = self.build_filter_predicate(&node.id, key, filter)?;
+            let safe_id = self.get_sanitized_id(&node.id);
+            let predicate = self.build_filter_predicate(&safe_id, key, filter)?;
             conditions.push(predicate);
         }
 
@@ -394,14 +453,16 @@ impl ToolTranslator {
         let mut return_parts = Vec::new();
 
         for node in &tool_call.nodes {
+            let safe_id = self.get_sanitized_id(&node.id);
+
             // Return node ID
-            return_parts.push(format!("id({}) AS {}_id", node.id, node.id));
+            return_parts.push(format!("id({}) AS {}_id", safe_id, safe_id));
 
             // Return node labels
-            return_parts.push(format!("labels({}) AS {}_labels", node.id, node.id));
+            return_parts.push(format!("labels({}) AS {}_labels", safe_id, safe_id));
 
             // Return all node properties
-            return_parts.push(format!("{}.*", node.id));
+            return_parts.push(format!("{}.*", safe_id));
         }
 
         // Note: We don't return relationship variables because we don't name them in the MATCH clause
@@ -412,11 +473,16 @@ impl ToolTranslator {
 
     fn build_aggregation_expr(&self, agg: &Aggregation) -> Result<String> {
         let target = agg.target.as_deref().unwrap_or("");
+        let safe_target = if !target.is_empty() {
+            self.get_sanitized_id(target)
+        } else {
+            String::new()
+        };
 
         let expr = match agg.function {
             AggFunction::Count => {
                 if !target.is_empty() {
-                    format!("COUNT({}) AS {}_count", target, target)
+                    format!("COUNT({}) AS {}_count", safe_target, safe_target)
                 } else {
                     "COUNT(*) AS count".to_string()
                 }
@@ -424,29 +490,29 @@ impl ToolTranslator {
             AggFunction::Sum => {
                 let prop = agg.property.as_deref()
                     .context("Sum aggregation requires a property")?;
-                format!("SUM({}.{}) AS {}_sum", target, prop, prop)
+                format!("SUM({}.{}) AS {}_sum", safe_target, prop, prop)
             }
             AggFunction::Avg => {
                 let prop = agg.property.as_deref()
                     .context("Avg aggregation requires a property")?;
-                format!("AVG({}.{}) AS {}_avg", target, prop, prop)
+                format!("AVG({}.{}) AS {}_avg", safe_target, prop, prop)
             }
             AggFunction::Min => {
                 let prop = agg.property.as_deref()
                     .context("Min aggregation requires a property")?;
-                format!("MIN({}.{}) AS {}_min", target, prop, prop)
+                format!("MIN({}.{}) AS {}_min", safe_target, prop, prop)
             }
             AggFunction::Max => {
                 let prop = agg.property.as_deref()
                     .context("Max aggregation requires a property")?;
-                format!("MAX({}.{}) AS {}_max", target, prop, prop)
+                format!("MAX({}.{}) AS {}_max", safe_target, prop, prop)
             }
             AggFunction::Collect => {
                 let prop = agg.property.as_deref();
                 if let Some(prop) = prop {
-                    format!("COLLECT({}.{}) AS {}_list", target, prop, prop)
+                    format!("COLLECT({}.{}) AS {}_list", safe_target, prop, prop)
                 } else {
-                    format!("COLLECT({}) AS {}_list", target, target)
+                    format!("COLLECT({}) AS {}_list", safe_target, safe_target)
                 }
             }
         };
@@ -460,7 +526,8 @@ impl ToolTranslator {
                 OrderDirection::ASC => "ASC",
                 OrderDirection::DESC => "DESC",
             };
-            Ok(format!("ORDER BY {}.{} {}", order.node, order.property, direction))
+            let safe_node = self.get_sanitized_id(&order.node);
+            Ok(format!("ORDER BY {}.{} {}", safe_node, order.property, direction))
         } else {
             Ok(String::new())
         }
@@ -529,8 +596,8 @@ mod tests {
         let cypher = translator.translate(&tool_call).unwrap();
 
         assert!(cypher.contains("MATCH"));
-        assert!(cypher.contains("(i:Issue)"));
-        assert!(cypher.contains("(p:`Project`)")); // Project is a reserved keyword, gets quoted
+        assert!(cypher.contains("(i:gl_issue)"));
+        assert!(cypher.contains("(p:gl_project)"));
         assert!(cypher.contains("[:BELONGS_TO]->"));
         assert!(cypher.contains("i.state = 'opened'"));
         assert!(cypher.contains("RETURN"));
@@ -765,6 +832,8 @@ mod tests {
 
         assert!(cypher.contains("<-")); // Incoming arrow
         assert!(cypher.contains("[:BELONGS_TO]"));
+        // Verify the complete pattern: should be (p)<-[:BELONGS_TO]-(i)
+        assert!(cypher.contains("<-[:BELONGS_TO]-"));
     }
 
     #[test]
@@ -900,8 +969,8 @@ mod tests {
         let cypher = translator.translate(&tool_call).unwrap();
 
         assert!(cypher.contains("MATCH"));
-        assert!(cypher.contains("from:Issue"));
-        assert!(cypher.contains("to:Issue"));
+        assert!(cypher.contains("from:gl_issue"));
+        assert!(cypher.contains("to:gl_issue"));
         assert!(cypher.contains("*1..3")); // Variable-length path
     }
 
@@ -1149,7 +1218,7 @@ mod tests {
     }
 
     #[test]
-    fn test_reserved_keyword_quoting() {
+    fn test_table_names_with_gl_prefix() {
         let tool_call = GraphToolCall {
             query_type: QueryType::Traversal,
             nodes: vec![
@@ -1180,8 +1249,105 @@ mod tests {
         let mut translator = ToolTranslator::new();
         let cypher = translator.translate(&tool_call).unwrap();
 
-        // Reserved keywords should be quoted
-        assert!(cypher.contains("`Group`") || cypher.contains("\"Group\""));
-        assert!(cypher.contains("`User`") || cypher.contains("\"User\""));
+        // gl_* prefixed table names don't need quoting (not reserved keywords)
+        assert!(cypher.contains("gl_group"));
+        assert!(cypher.contains("gl_user"));
+    }
+
+    #[test]
+    fn test_reserved_keyword_sanitization() {
+        // Test that reserved keywords like "group", "order", "match" are sanitized
+        let tool_call = GraphToolCall {
+            query_type: QueryType::Traversal,
+            nodes: vec![
+                NodeSelector {
+                    id: "group".to_string(),  // Reserved keyword!
+                    label: Some(NodeLabel::Group),
+                    filters: HashMap::new(),
+                    node_ids: None,
+                    id_range: None,
+                    id_property: None,
+                },
+                NodeSelector {
+                    id: "order".to_string(),  // Reserved keyword!
+                    label: Some(NodeLabel::Issue),
+                    filters: HashMap::new(),
+                    node_ids: None,
+                    id_range: None,
+                    id_property: None,
+                },
+            ],
+            relationships: vec![],
+            aggregations: vec![],
+            path: None,
+            limit: None,
+            order_by: None,
+        };
+
+        let mut translator = ToolTranslator::new();
+        let cypher = translator.translate(&tool_call).unwrap();
+
+        // Should contain sanitized versions, not the reserved keywords
+        assert!(cypher.contains("group_var"));
+        assert!(cypher.contains("order_var"));
+        // Should NOT contain bare reserved keywords as variable names
+        assert!(!cypher.contains("(group:"));
+        assert!(!cypher.contains("(order:"));
+    }
+
+    #[test]
+    fn test_reserved_keyword_in_aggregation() {
+        // Test that reserved keywords in aggregations are sanitized
+        let tool_call = GraphToolCall {
+            query_type: QueryType::Aggregation,
+            nodes: vec![
+                NodeSelector {
+                    id: "i".to_string(),
+                    label: Some(NodeLabel::Issue),
+                    filters: HashMap::new(),
+                    node_ids: None,
+                    id_range: None,
+                    id_property: None,
+                },
+                NodeSelector {
+                    id: "group".to_string(),  // Reserved keyword as group_by!
+                    label: Some(NodeLabel::Group),
+                    filters: HashMap::new(),
+                    node_ids: None,
+                    id_range: None,
+                    id_property: None,
+                },
+            ],
+            relationships: vec![
+                RelationshipSelector {
+                    rel_type: RelationshipType::Single("ISSUE_IN_PROJECT".to_string()),
+                    from: "i".to_string(),
+                    to: "group".to_string(),
+                    min_hops: 1,
+                    max_hops: 1,
+                    direction: Direction::Outgoing,
+                    filters: HashMap::new(),
+                }
+            ],
+            aggregations: vec![
+                Aggregation {
+                    function: AggFunction::Count,
+                    target: Some("i".to_string()),
+                    group_by: "group".to_string(),  // Reserved keyword!
+                    property: None,
+                }
+            ],
+            path: None,
+            limit: None,
+            order_by: None,
+        };
+
+        let mut translator = ToolTranslator::new();
+        let cypher = translator.translate(&tool_call).unwrap();
+
+        // Should use sanitized version
+        assert!(cypher.contains("group_var"));
+        // Should NOT have bare "group" as a variable in RETURN
+        assert!(!cypher.to_lowercase().contains("return group."));
     }
 }
