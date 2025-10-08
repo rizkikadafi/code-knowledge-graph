@@ -105,6 +105,81 @@ pub static MERGE_REQUESTS_TABLE: TableSpec = TableSpec {
     partition_columns: &["target_project_id"],
 };
 
+pub static EPICS_COLUMNS: &[ColumnSpec] = &[
+    ColumnSpec::new("group_id", ColumnType::Int64, true),
+    ColumnSpec::new("author_id", ColumnType::Int64, true),
+    ColumnSpec::new("assignee_id", ColumnType::Int64, true),
+    ColumnSpec::new("iid", ColumnType::Int64, true),
+    ColumnSpec::new("title", ColumnType::String, true),
+    ColumnSpec::new("description", ColumnType::String, true),
+    ColumnSpec::new("state_id", ColumnType::Int64, true),
+    ColumnSpec::new("parent_id", ColumnType::Int64, true),
+    ColumnSpec::new("confidential", ColumnType::Boolean, true),
+    ColumnSpec::new("created_at", ColumnType::String, true),
+    ColumnSpec::new("updated_at", ColumnType::String, true),
+    ColumnSpec::new("closed_at", ColumnType::String, true),
+    ColumnSpec::new("start_date", ColumnType::String, true),
+    ColumnSpec::new("end_date", ColumnType::String, true),
+    ColumnSpec::new("color", ColumnType::String, true),
+    ColumnSpec::new("issue_id", ColumnType::Int64, true),
+    ColumnSpec::new("work_item_parent_link_id", ColumnType::Int64, true),
+];
+
+pub static EPICS_TABLE: TableSpec = TableSpec {
+    name: "epics",
+    primary_key: &["id"],
+    columns: EPICS_COLUMNS,
+    partition_columns: &["group_id"],
+};
+
+pub static EPIC_ISSUES_COLUMNS: &[ColumnSpec] = &[
+    ColumnSpec::new("epic_id", ColumnType::Int64, true),
+    ColumnSpec::new("issue_id", ColumnType::Int64, true),
+    ColumnSpec::new("relative_position", ColumnType::Int64, true),
+    ColumnSpec::new("namespace_id", ColumnType::Int64, true),
+    ColumnSpec::new("work_item_parent_link_id", ColumnType::Int64, true),
+];
+
+pub static EPIC_ISSUES_TABLE: TableSpec = TableSpec {
+    name: "epic_issues",
+    primary_key: &["id"],
+    columns: EPIC_ISSUES_COLUMNS,
+    partition_columns: &["namespace_id"],
+};
+
+pub static EPIC_USER_MENTIONS_COLUMNS: &[ColumnSpec] = &[
+    ColumnSpec::new("epic_id", ColumnType::Int64, true),
+    ColumnSpec::new("mentioned_users_ids", ColumnType::Int64List, true),
+    ColumnSpec::new("mentioned_projects_ids", ColumnType::Int64List, true),
+    ColumnSpec::new("mentioned_groups_ids", ColumnType::Int64List, true),
+    ColumnSpec::new("note_id", ColumnType::Int64, true),
+    ColumnSpec::new("group_id", ColumnType::Int64, true),
+];
+
+pub static EPIC_USER_MENTIONS_TABLE: TableSpec = TableSpec {
+    name: "epic_user_mentions",
+    primary_key: &["id"],
+    columns: EPIC_USER_MENTIONS_COLUMNS,
+    partition_columns: &["group_id"],
+};
+
+pub static RELATED_EPIC_LINKS_COLUMNS: &[ColumnSpec] = &[
+    ColumnSpec::new("source_id", ColumnType::Int64, true),
+    ColumnSpec::new("target_id", ColumnType::Int64, true),
+    ColumnSpec::new("link_type", ColumnType::Int64, true),
+    ColumnSpec::new("group_id", ColumnType::Int64, true),
+    ColumnSpec::new("issue_link_id", ColumnType::Int64, true),
+    ColumnSpec::new("created_at", ColumnType::String, true),
+    ColumnSpec::new("updated_at", ColumnType::String, true),
+];
+
+pub static RELATED_EPIC_LINKS_TABLE: TableSpec = TableSpec {
+    name: "related_epic_links",
+    primary_key: &["id"],
+    columns: RELATED_EPIC_LINKS_COLUMNS,
+    partition_columns: &["group_id"],
+};
+
 pub static MR_CLOSES_ISSUES_COLUMNS: &[ColumnSpec] = &[
     ColumnSpec::new("merge_request_id", ColumnType::Int64, true),
     ColumnSpec::new("issue_id", ColumnType::Int64, true),

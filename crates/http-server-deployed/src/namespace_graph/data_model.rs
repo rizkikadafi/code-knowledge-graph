@@ -130,6 +130,44 @@ pub static MR_DESCRIPTION_NODE_TABLE: NodeTable = NodeTable {
     columns: MR_DESCRIPTION_NODE_COLUMNS,
 };
 
+// ====== Epic Node ======
+pub static EPIC_NODE_COLUMNS: &[ColumnDefinition] = &[
+    ColumnDefinition::new("id").int64().primary_key(),
+    ColumnDefinition::new("iid").int64(),
+    ColumnDefinition::new("title").string().nullable(),
+    ColumnDefinition::new("state_id").int64(),
+    ColumnDefinition::new("group_id").int64(),
+    ColumnDefinition::new("group_full_path").string().nullable(),
+    ColumnDefinition::new("author_id").int64().nullable(),
+    ColumnDefinition::new("assignee_id").int64().nullable(),
+    ColumnDefinition::new("confidential").boolean(),
+    ColumnDefinition::new("color").string().nullable(),
+    ColumnDefinition::new("start_date").string().nullable(),
+    ColumnDefinition::new("end_date").string().nullable(),
+    ColumnDefinition::new("created_at").timestamp().nullable(),
+    ColumnDefinition::new("updated_at").timestamp().nullable(),
+    ColumnDefinition::new("closed_at").timestamp().nullable(),
+];
+
+pub static EPIC_NODE_TABLE: NodeTable = NodeTable {
+    name: "gl_epic",
+    parquet_filename: "epics.parquet",
+    columns: EPIC_NODE_COLUMNS,
+};
+
+// ====== Epic Description Node ======
+pub static EPIC_DESCRIPTION_NODE_COLUMNS: &[ColumnDefinition] = &[
+    ColumnDefinition::new("epic_id").int64().primary_key(),
+    ColumnDefinition::new("description").string().nullable(),
+    ColumnDefinition::new("updated_at").timestamp().nullable(),
+];
+
+pub static EPIC_DESCRIPTION_NODE_TABLE: NodeTable = NodeTable {
+    name: "gl_epic_description",
+    parquet_filename: "epic_descriptions.parquet",
+    columns: EPIC_DESCRIPTION_NODE_COLUMNS,
+};
+
 // ====== Issue Notes Node ======
 pub static ISSUE_NOTES_NODE_COLUMNS: &[ColumnDefinition] = &[
     ColumnDefinition::new("id").int64().primary_key(),
@@ -174,6 +212,8 @@ pub static NAMESPACE_NODE_TABLES: &[NodeTable] = &[
     ISSUE_DESCRIPTION_NODE_TABLE,
     MERGE_REQUEST_NODE_TABLE,
     MR_DESCRIPTION_NODE_TABLE,
+    EPIC_NODE_TABLE,
+    EPIC_DESCRIPTION_NODE_TABLE,
     ISSUE_NOTES_NODE_TABLE,
     MR_NOTES_NODE_TABLE,
 ];
@@ -245,6 +285,41 @@ pub static MR_PROJECT_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable 
     use_int64_ids: true,
 };
 
+// Relationship: Epic -> Group (EPIC_TO_GROUP)
+pub static EPIC_GROUP_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {
+    name: "EPIC_TO_GROUP",
+    columns: &[],
+    from_to_pairs: &[(&EPIC_NODE_TABLE, &GROUP_NODE_TABLE)],
+    use_int64_ids: true,
+};
+
+// Relationship: Epic -> Epic (PARENT_EPIC)
+pub static EPIC_PARENT_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {
+    name: "PARENT_EPIC",
+    columns: &[],
+    from_to_pairs: &[(&EPIC_NODE_TABLE, &EPIC_NODE_TABLE)],
+    use_int64_ids: true,
+};
+
+// Relationship: Epic -> Issue (EPIC_HAS_ISSUE)
+pub static EPIC_ISSUE_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {
+    name: "EPIC_HAS_ISSUE",
+    columns: &[],
+    from_to_pairs: &[(&EPIC_NODE_TABLE, &ISSUE_NODE_TABLE)],
+    use_int64_ids: true,
+};
+
+// Relationship: Epic -> Epic (RELATED_EPIC)
+pub static RELATED_EPIC_RELATIONSHIP_COLUMNS: &[ColumnDefinition] =
+    &[ColumnDefinition::new("link_type").int64()];
+
+pub static RELATED_EPIC_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {
+    name: "RELATED_EPIC",
+    columns: RELATED_EPIC_RELATIONSHIP_COLUMNS,
+    from_to_pairs: &[(&EPIC_NODE_TABLE, &EPIC_NODE_TABLE)],
+    use_int64_ids: true,
+};
+
 // Relationship: Issue/MR -> Description (HAS_DESCRIPTION)
 pub static DESCRIPTION_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {
     name: "HAS_DESCRIPTION",
@@ -252,6 +327,7 @@ pub static DESCRIPTION_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable
     from_to_pairs: &[
         (&ISSUE_NODE_TABLE, &ISSUE_DESCRIPTION_NODE_TABLE),
         (&MERGE_REQUEST_NODE_TABLE, &MR_DESCRIPTION_NODE_TABLE),
+        (&EPIC_NODE_TABLE, &EPIC_DESCRIPTION_NODE_TABLE),
     ],
     use_int64_ids: true,
 };
@@ -278,6 +354,22 @@ pub static NOTE_AUTHOR_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable
     use_int64_ids: true,
 };
 
+// Relationship: User -> Epic (AUTHORED_EPIC)
+pub static EPIC_AUTHOR_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {
+    name: "AUTHORED_EPIC",
+    columns: &[],
+    from_to_pairs: &[(&USER_NODE_TABLE, &EPIC_NODE_TABLE)],
+    use_int64_ids: true,
+};
+
+// Relationship: User -> Epic (ASSIGNED_TO_EPIC)
+pub static EPIC_ASSIGNEE_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {
+    name: "ASSIGNED_TO_EPIC",
+    columns: &[],
+    from_to_pairs: &[(&USER_NODE_TABLE, &EPIC_NODE_TABLE)],
+    use_int64_ids: true,
+};
+
 pub static NAMESPACE_RELATIONSHIP_TABLES: &[RelationshipTable] = &[
     PARENT_GROUP_RELATIONSHIP_TABLE,
     PROJECT_TO_GROUP_RELATIONSHIP_TABLE,
@@ -291,9 +383,15 @@ pub static NAMESPACE_RELATIONSHIP_TABLES: &[RelationshipTable] = &[
     MR_CLOSES_ISSUE_RELATIONSHIP_TABLE,
     ISSUE_PROJECT_RELATIONSHIP_TABLE,
     MR_PROJECT_RELATIONSHIP_TABLE,
+    EPIC_GROUP_RELATIONSHIP_TABLE,
+    EPIC_PARENT_RELATIONSHIP_TABLE,
+    EPIC_ISSUE_RELATIONSHIP_TABLE,
+    RELATED_EPIC_RELATIONSHIP_TABLE,
     DESCRIPTION_RELATIONSHIP_TABLE,
     NOTE_ON_RELATIONSHIP_TABLE,
     NOTE_AUTHOR_RELATIONSHIP_TABLE,
+    EPIC_AUTHOR_RELATIONSHIP_TABLE,
+    EPIC_ASSIGNEE_RELATIONSHIP_TABLE,
 ];
 
 pub static USER_NODE_COLUMNS: &[ColumnDefinition] = &[

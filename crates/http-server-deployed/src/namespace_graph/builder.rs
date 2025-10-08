@@ -307,6 +307,67 @@ mod tests {
             .apply_changes(TableKind::MergeRequestsClosingIssues, mr_closes_issues)
             .await?;
 
+        // Seed epics and relationships
+        let epics = vec![
+            RawChange::upsert(4000)
+                .set("iid", Some(ColumnValue::Int64(1)))
+                .set("title", Some(ColumnValue::String("Parent Epic".into())))
+                .set(
+                    "description",
+                    Some(ColumnValue::String("Top level epic".into())),
+                )
+                .set("state_id", Some(ColumnValue::Int64(1)))
+                .set("group_id", Some(ColumnValue::Int64(1)))
+                .set("author_id", Some(ColumnValue::Int64(100)))
+                .set("assignee_id", Some(ColumnValue::Int64(100)))
+                .set("confidential", Some(ColumnValue::Boolean(false)))
+                .set("color", Some(ColumnValue::String("#1068bf".into())))
+                .set("start_date", Some(ColumnValue::String("2024-06-01".into())))
+                .set("end_date", Some(ColumnValue::String("2024-06-30".into())))
+                .set("created_at", Some(ColumnValue::String("2024-06-01".into())))
+                .set("updated_at", Some(ColumnValue::String("2024-06-02".into()))),
+            RawChange::upsert(4001)
+                .set("iid", Some(ColumnValue::Int64(2)))
+                .set("title", Some(ColumnValue::String("Child Epic".into())))
+                .set(
+                    "description",
+                    Some(ColumnValue::String("Nested epic work".into())),
+                )
+                .set("state_id", Some(ColumnValue::Int64(2)))
+                .set("group_id", Some(ColumnValue::Int64(1)))
+                .set("author_id", Some(ColumnValue::Int64(100)))
+                .set("assignee_id", Some(ColumnValue::Int64(100)))
+                .set("parent_id", Some(ColumnValue::Int64(4000)))
+                .set("confidential", Some(ColumnValue::Boolean(false)))
+                .set("color", Some(ColumnValue::String("#004080".into())))
+                .set("start_date", Some(ColumnValue::String("2024-06-05".into())))
+                .set("end_date", Some(ColumnValue::String("2024-07-05".into())))
+                .set("created_at", Some(ColumnValue::String("2024-06-05".into())))
+                .set("updated_at", Some(ColumnValue::String("2024-06-06".into())))
+                .set("closed_at", Some(ColumnValue::String("2024-06-20".into()))),
+        ];
+        writer.apply_changes(TableKind::Epics, epics).await?;
+
+        let epic_issues = vec![RawChange::upsert(1)
+            .set("epic_id", Some(ColumnValue::Int64(4000)))
+            .set("issue_id", Some(ColumnValue::Int64(1000)))
+            .set("relative_position", Some(ColumnValue::Int64(100)))
+            .set("namespace_id", Some(ColumnValue::Int64(1)))];
+        writer
+            .apply_changes(TableKind::EpicIssues, epic_issues)
+            .await?;
+
+        let related_epics = vec![RawChange::upsert(1)
+            .set("source_id", Some(ColumnValue::Int64(4000)))
+            .set("target_id", Some(ColumnValue::Int64(4001)))
+            .set("link_type", Some(ColumnValue::Int64(0)))
+            .set("group_id", Some(ColumnValue::Int64(1)))
+            .set("created_at", Some(ColumnValue::String("2024-06-07".into())))
+            .set("updated_at", Some(ColumnValue::String("2024-06-08".into())))];
+        writer
+            .apply_changes(TableKind::RelatedEpicLinks, related_epics)
+            .await?;
+
         // Seed notes (comments on issues and MRs)
         let notes = vec![
             // Note on issue 1000

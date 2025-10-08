@@ -134,6 +134,10 @@ pub enum TableKind {
     Members,
     IssueAssignees,
     MergeRequestAssignees,
+    Epics,
+    EpicIssues,
+    EpicUserMentions,
+    RelatedEpicLinks,
 }
 
 impl TableKind {
@@ -150,6 +154,10 @@ impl TableKind {
             TableKind::Members,
             TableKind::IssueAssignees,
             TableKind::MergeRequestAssignees,
+            TableKind::Epics,
+            TableKind::EpicIssues,
+            TableKind::EpicUserMentions,
+            TableKind::RelatedEpicLinks,
         ]
     }
 
@@ -170,6 +178,10 @@ impl TableKind {
             TableKind::Members => &MEMBERS_TABLE,
             TableKind::IssueAssignees => &ISSUE_ASSIGNEES_TABLE,
             TableKind::MergeRequestAssignees => &MERGE_REQUEST_ASSIGNEES_TABLE,
+            TableKind::Epics => &EPICS_TABLE,
+            TableKind::EpicIssues => &EPIC_ISSUES_TABLE,
+            TableKind::EpicUserMentions => &EPIC_USER_MENTIONS_TABLE,
+            TableKind::RelatedEpicLinks => &RELATED_EPIC_LINKS_TABLE,
         }
     }
 }

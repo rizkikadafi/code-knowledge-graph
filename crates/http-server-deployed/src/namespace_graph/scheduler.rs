@@ -275,6 +275,43 @@ mod tests {
             .apply_changes(TableKind::MergeRequestsClosingIssues, mr_closes_issues)
             .await?;
 
+        // Seed minimal epics tables
+        let epics = vec![RawChange::upsert(4000)
+            .set("iid", Some(ColumnValue::Int64(1)))
+            .set("title", Some(ColumnValue::String("Scheduler Epic".into())))
+            .set("description", Some(ColumnValue::String("Test epic".into())))
+            .set("state_id", Some(ColumnValue::Int64(1)))
+            .set("group_id", Some(ColumnValue::Int64(1)))
+            .set("author_id", Some(ColumnValue::Int64(100)))
+            .set("assignee_id", Some(ColumnValue::Int64(100)))
+            .set("confidential", Some(ColumnValue::Boolean(false)))
+            .set("color", Some(ColumnValue::String("#1068bf".into())))
+            .set("start_date", Some(ColumnValue::String("2024-06-01".into())))
+            .set("end_date", Some(ColumnValue::String("2024-06-10".into())))
+            .set("created_at", Some(ColumnValue::String("2024-06-01".into())))
+            .set("updated_at", Some(ColumnValue::String("2024-06-02".into())))];
+        writer.apply_changes(TableKind::Epics, epics).await?;
+
+        let epic_issues = vec![RawChange::upsert(1)
+            .set("epic_id", Some(ColumnValue::Int64(4000)))
+            .set("issue_id", Some(ColumnValue::Int64(1000)))
+            .set("relative_position", Some(ColumnValue::Int64(10)))
+            .set("namespace_id", Some(ColumnValue::Int64(1)))];
+        writer
+            .apply_changes(TableKind::EpicIssues, epic_issues)
+            .await?;
+
+        let related_epics = vec![RawChange::upsert(1)
+            .set("source_id", Some(ColumnValue::Int64(4000)))
+            .set("target_id", Some(ColumnValue::Int64(4000)))
+            .set("link_type", Some(ColumnValue::Int64(0)))
+            .set("group_id", Some(ColumnValue::Int64(1)))
+            .set("created_at", Some(ColumnValue::String("2024-06-05".into())))
+            .set("updated_at", Some(ColumnValue::String("2024-06-05".into())))];
+        writer
+            .apply_changes(TableKind::RelatedEpicLinks, related_epics)
+            .await?;
+
         // Seed empty notes table (required by indexer but no notes in this test)
         let notes: Vec<RawChange> = vec![];
         writer.apply_changes(TableKind::Notes, notes).await?;

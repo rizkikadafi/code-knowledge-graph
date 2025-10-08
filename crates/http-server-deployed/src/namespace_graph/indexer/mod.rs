@@ -15,11 +15,13 @@ use parquet::file::properties::WriterProperties;
 
 use crate::namespace_graph::transformations::gitlab_namespace_pipeline;
 
+mod epics;
 mod issues;
 mod merge_requests;
 mod namespaces;
 mod notes;
 
+use epics::extract_epic_relationships;
 pub use issues::extract_issue_relationships;
 pub use merge_requests::extract_mr_relationships;
 pub use namespaces::{
@@ -61,6 +63,15 @@ pub struct GroupIndexData {
     pub mr_description_rels_path: PathBuf,
     pub note_on_mr_path: PathBuf,
     pub mr_note_authors_path: PathBuf,
+    pub epics_path: PathBuf,
+    pub epic_descriptions_path: PathBuf,
+    pub epic_authors_path: PathBuf,
+    pub epic_assignees_path: PathBuf,
+    pub epic_group_path: PathBuf,
+    pub epic_parent_path: PathBuf,
+    pub epic_issue_path: PathBuf,
+    pub epic_description_rels_path: PathBuf,
+    pub related_epics_path: PathBuf,
 }
 
 impl NamespaceIndexer {
@@ -125,6 +136,18 @@ impl NamespaceIndexer {
         )
         .await
         .context("Failed to register merge_requests_closing_issues table")?;
+        self.register_delta_table("epics", self.delta_root.join("epics"))
+            .await
+            .context("Failed to register epics table")?;
+        self.register_delta_table("epic_issues", self.delta_root.join("epic_issues"))
+            .await
+            .context("Failed to register epic_issues table")?;
+        self.register_delta_table(
+            "related_epic_links",
+            self.delta_root.join("related_epic_links"),
+        )
+        .await
+        .context("Failed to register related_epic_links table")?;
 
         // Register notes table if it exists (optional for tests without notes)
         let notes_path = self.delta_root.join("notes");
@@ -190,6 +213,18 @@ impl NamespaceIndexer {
             mr_description_rels_path,
         ) = extract_mr_relationships(Arc::clone(&ctx), output_dir).await?;
 
+        let (
+            epics_path,
+            epic_descriptions_path,
+            epic_authors_path,
+            epic_assignees_path,
+            epic_group_path,
+            epic_parent_path,
+            epic_issue_path,
+            epic_description_rels_path,
+            related_epics_path,
+        ) = extract_epic_relationships(Arc::clone(&ctx), output_dir).await?;
+
         Ok(GroupIndexData {
             groups_path,
             group_relationships_path,
@@ -218,6 +253,15 @@ impl NamespaceIndexer {
             mr_description_rels_path,
             note_on_mr_path: notes_export.note_on_mr_path,
             mr_note_authors_path: notes_export.mr_note_authors_path,
+            epics_path,
+            epic_descriptions_path,
+            epic_authors_path,
+            epic_assignees_path,
+            epic_group_path,
+            epic_parent_path,
+            epic_issue_path,
+            epic_description_rels_path,
+            related_epics_path,
         })
     }
 
@@ -367,6 +411,9 @@ mod tests {
         assert_mr_authors(&export)?;
         assert_mr_assignees(&export)?;
         assert_mr_closes_issues(&export)?;
+        assert_epics(&export)?;
+        assert_epic_relationships(&export)?;
+        assert_related_epics(&export)?;
 
         Ok(())
     }
@@ -775,10 +822,7 @@ mod tests {
                 .set("archived", Some(ColumnValue::Boolean(false)))
                 .set("created_at", Some(gitlab_timestamp("2024-02-01")))
                 .set("updated_at", Some(gitlab_timestamp("2024-02-02")))
-                .set(
-                    "last_activity_at",
-                    Some(gitlab_timestamp("2024-02-03")),
-                ),
+                .set("last_activity_at", Some(gitlab_timestamp("2024-02-03"))),
             RawChange::upsert(11)
                 .set("name", Some(ColumnValue::String("Child Project".into())))
                 .set("path", Some(ColumnValue::String("child-project".into())))
@@ -791,10 +835,7 @@ mod tests {
                 .set("archived", Some(ColumnValue::Boolean(false)))
                 .set("created_at", Some(gitlab_timestamp("2024-02-04")))
                 .set("updated_at", Some(gitlab_timestamp("2024-02-05")))
-                .set(
-                    "last_activity_at",
-                    Some(gitlab_timestamp("2024-02-06")),
-                ),
+                .set("last_activity_at", Some(gitlab_timestamp("2024-02-06"))),
         ];
         writer.apply_changes(TableKind::Projects, projects).await?;
 
@@ -984,6 +1025,83 @@ mod tests {
             .apply_changes(TableKind::MergeRequestsClosingIssues, mr_closes_issues)
             .await?;
 
+        let epics = vec![
+            RawChange::upsert(3000)
+                .set("iid", Some(ColumnValue::Int64(1)))
+                .set(
+                    "title",
+                    Some(ColumnValue::String("Platform Improvements".into())),
+                )
+                .set("state_id", Some(ColumnValue::Int64(1)))
+                .set("group_id", Some(ColumnValue::Int64(1)))
+                .set("author_id", Some(ColumnValue::Int64(100)))
+                .set("assignee_id", Some(ColumnValue::Int64(101)))
+                .set(
+                    "description",
+                    Some(ColumnValue::String("Top-level platform work".into())),
+                )
+                .set("confidential", Some(ColumnValue::Boolean(false)))
+                .set("color", Some(ColumnValue::String("#1068bf".into())))
+                .set("start_date", Some(ColumnValue::String("2024-06-01".into())))
+                .set("end_date", Some(ColumnValue::String("2024-06-30".into())))
+                .set("created_at", Some(gitlab_timestamp("2024-06-01")))
+                .set("updated_at", Some(gitlab_timestamp("2024-06-02"))),
+            RawChange::upsert(3001)
+                .set("iid", Some(ColumnValue::Int64(2)))
+                .set(
+                    "title",
+                    Some(ColumnValue::String("Authentication Cleanup".into())),
+                )
+                .set("state_id", Some(ColumnValue::Int64(2)))
+                .set("group_id", Some(ColumnValue::Int64(1)))
+                .set("author_id", Some(ColumnValue::Int64(101)))
+                .set("assignee_id", Some(ColumnValue::Int64(100)))
+                .set(
+                    "description",
+                    Some(ColumnValue::String("Scope: tighten token handling".into())),
+                )
+                .set("confidential", Some(ColumnValue::Boolean(false)))
+                .set("parent_id", Some(ColumnValue::Int64(3000)))
+                .set("color", Some(ColumnValue::String("#004080".into())))
+                .set("start_date", Some(ColumnValue::String("2024-06-05".into())))
+                .set("end_date", Some(ColumnValue::String("2024-07-05".into())))
+                .set("created_at", Some(gitlab_timestamp("2024-06-05")))
+                .set("updated_at", Some(gitlab_timestamp("2024-06-06")))
+                .set("closed_at", Some(gitlab_timestamp("2024-06-20"))),
+        ];
+        writer.apply_changes(TableKind::Epics, epics).await?;
+
+        let epic_issues = vec![RawChange::upsert(1)
+            .set("epic_id", Some(ColumnValue::Int64(3000)))
+            .set("issue_id", Some(ColumnValue::Int64(1000)))
+            .set("relative_position", Some(ColumnValue::Int64(100)))
+            .set("namespace_id", Some(ColumnValue::Int64(1)))];
+        writer
+            .apply_changes(TableKind::EpicIssues, epic_issues)
+            .await?;
+
+        let related_epic_links = vec![RawChange::upsert(1)
+            .set("source_id", Some(ColumnValue::Int64(3000)))
+            .set("target_id", Some(ColumnValue::Int64(3001)))
+            .set("link_type", Some(ColumnValue::Int64(0)))
+            .set("group_id", Some(ColumnValue::Int64(1)))
+            .set("created_at", Some(gitlab_timestamp("2024-06-06")))
+            .set("updated_at", Some(gitlab_timestamp("2024-06-07")))];
+        writer
+            .apply_changes(TableKind::RelatedEpicLinks, related_epic_links)
+            .await?;
+
+        let epic_secondary_links = vec![RawChange::upsert(2)
+            .set("source_id", Some(ColumnValue::Int64(3001)))
+            .set("target_id", Some(ColumnValue::Int64(3000)))
+            .set("link_type", Some(ColumnValue::Int64(1)))
+            .set("group_id", Some(ColumnValue::Int64(1)))
+            .set("created_at", Some(gitlab_timestamp("2024-06-06")))
+            .set("updated_at", Some(gitlab_timestamp("2024-06-08")))];
+        writer
+            .apply_changes(TableKind::RelatedEpicLinks, epic_secondary_links)
+            .await?;
+
         // Seed empty notes table (required by indexer but no notes in this test)
         let notes: Vec<RawChange> = vec![];
         writer.apply_changes(TableKind::Notes, notes).await?;
@@ -1149,11 +1267,8 @@ mod tests {
                 .expect("valid RFC3339 timestamp")
                 .with_timezone(&Utc)
         } else {
-            let date = NaiveDate::parse_from_str(value, "%Y-%m-%d")
-                .expect("valid YYYY-MM-DD date");
-            let naive = date
-                .and_hms_opt(0, 0, 0)
-                .expect("valid midnight timestamp");
+            let date = NaiveDate::parse_from_str(value, "%Y-%m-%d").expect("valid YYYY-MM-DD date");
+            let naive = date.and_hms_opt(0, 0, 0).expect("valid midnight timestamp");
             DateTime::<Utc>::from_naive_utc_and_offset(naive, Utc)
         };
 
@@ -1430,6 +1545,138 @@ mod tests {
         assert_eq!(source_ids.len(), 1);
         assert_eq!(source_ids[0], Some(2000)); // MR 2000
         assert_eq!(target_ids[0], Some(1000)); // closes issue 1000
+
+        Ok(())
+    }
+
+    fn assert_epics(export: &GroupIndexData) -> Result<()> {
+        use std::collections::HashMap;
+
+        let epic_batches = read_parquet(&export.epics_path)?;
+        let epic_ids = collect_i64_column(&epic_batches, "id");
+        assert_eq!(epic_ids, vec![Some(3000), Some(3001)]);
+
+        let epic_titles = collect_string_column(&epic_batches, "title");
+        assert_eq!(
+            epic_titles,
+            vec![
+                Some("Platform Improvements".to_string()),
+                Some("Authentication Cleanup".to_string())
+            ]
+        );
+
+        let epic_authors = collect_i64_column(&epic_batches, "author_id");
+        assert_eq!(epic_authors, vec![Some(100), Some(101)]);
+
+        let epic_group_paths = collect_string_column(&epic_batches, "group_full_path");
+        assert!(epic_group_paths
+            .iter()
+            .all(|path| path.as_deref() == Some("root")));
+
+        let description_batches = read_parquet(&export.epic_descriptions_path)?;
+        let desc_ids = collect_i64_column(&description_batches, "epic_id");
+        assert_eq!(desc_ids, vec![Some(3000), Some(3001)]);
+
+        let mut description_map: HashMap<i64, String> = HashMap::new();
+        for batch in description_batches {
+            let id_col = batch
+                .column_by_name("epic_id")
+                .expect("epic_id column")
+                .as_any()
+                .downcast_ref::<arrow::array::Int64Array>()
+                .expect("epic_id should be Int64");
+            let desc_col = batch
+                .column_by_name("description")
+                .expect("description column")
+                .as_any()
+                .downcast_ref::<arrow::array::StringArray>()
+                .expect("description should be String");
+
+            for row in 0..batch.num_rows() {
+                if !id_col.is_null(row) && !desc_col.is_null(row) {
+                    description_map.insert(id_col.value(row), desc_col.value(row).to_string());
+                }
+            }
+        }
+
+        assert_eq!(
+            description_map.get(&3000).map(String::as_str),
+            Some("Top-level platform work")
+        );
+        assert_eq!(
+            description_map.get(&3001).map(String::as_str),
+            Some("Scope: tighten token handling")
+        );
+
+        Ok(())
+    }
+
+    fn assert_epic_relationships(export: &GroupIndexData) -> Result<()> {
+        let group_batches = read_parquet(&export.epic_group_path)?;
+        let mut group_sources = collect_i64_column(&group_batches, "source_id");
+        group_sources.sort();
+        assert_eq!(group_sources, vec![Some(3000), Some(3001)]);
+        let group_targets = collect_i64_column(&group_batches, "target_id");
+        assert!(group_targets.iter().all(|target| *target == Some(1)));
+
+        let parent_batches = read_parquet(&export.epic_parent_path)?;
+        let parent_sources = collect_i64_column(&parent_batches, "source_id");
+        let parent_targets = collect_i64_column(&parent_batches, "target_id");
+        assert_eq!(parent_sources, vec![Some(3001)]);
+        assert_eq!(parent_targets, vec![Some(3000)]);
+
+        let epic_issue_batches = read_parquet(&export.epic_issue_path)?;
+        let epic_issue_sources = collect_i64_column(&epic_issue_batches, "source_id");
+        let epic_issue_targets = collect_i64_column(&epic_issue_batches, "target_id");
+        assert_eq!(epic_issue_sources, vec![Some(3000)]);
+        assert_eq!(epic_issue_targets, vec![Some(1000)]);
+
+        let description_rel_batches = read_parquet(&export.epic_description_rels_path)?;
+        let description_sources = collect_i64_column(&description_rel_batches, "source_id");
+        let description_targets = collect_i64_column(&description_rel_batches, "target_id");
+        assert_eq!(description_sources, vec![Some(3000), Some(3001)]);
+        assert_eq!(description_sources, description_targets);
+
+        Ok(())
+    }
+
+    fn assert_related_epics(export: &GroupIndexData) -> Result<()> {
+        let batches = read_parquet(&export.related_epics_path)?;
+        let mut relationships = Vec::new();
+
+        for batch in batches {
+            let src_col = batch
+                .column_by_name("source_id")
+                .expect("source_id column")
+                .as_any()
+                .downcast_ref::<arrow::array::Int64Array>()
+                .expect("source_id should be Int64");
+            let tgt_col = batch
+                .column_by_name("target_id")
+                .expect("target_id column")
+                .as_any()
+                .downcast_ref::<arrow::array::Int64Array>()
+                .expect("target_id should be Int64");
+            let link_col = batch
+                .column_by_name("link_type")
+                .expect("link_type column")
+                .as_any()
+                .downcast_ref::<arrow::array::Int64Array>()
+                .expect("link_type should be Int64");
+
+            for row in 0..batch.num_rows() {
+                if !src_col.is_null(row) && !tgt_col.is_null(row) && !link_col.is_null(row) {
+                    relationships.push((
+                        src_col.value(row),
+                        tgt_col.value(row),
+                        link_col.value(row),
+                    ));
+                }
+            }
+        }
+
+        relationships.sort();
+        assert_eq!(relationships, vec![(3000, 3001, 0), (3001, 3000, 1)]);
 
         Ok(())
     }
