@@ -1,5 +1,6 @@
 pub mod graph;
 pub mod kuzu;
+pub mod metrics;
 pub mod querying;
 pub mod schema;
 

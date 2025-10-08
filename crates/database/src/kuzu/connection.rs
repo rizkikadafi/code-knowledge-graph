@@ -1,8 +1,10 @@
 use crate::kuzu::types::{DatabaseError, DatabaseStats, KuzuQueryResult};
+use crate::metrics::{ActiveDatabaseOperationGuard, record_query};
 
 use anyhow::Error;
 use kuzu::{Connection, Database};
 use serde_json::Map;
+use std::time::Instant;
 use tracing::{debug, error, info};
 
 pub struct KuzuConnection<'a> {
@@ -29,10 +31,19 @@ impl<'a> KuzuConnection<'a> {
         query: &str,
         params: Map<String, serde_json::Value>,
     ) -> Result<KuzuQueryResult, Error> {
+        let _guard = ActiveDatabaseOperationGuard::new();
+        let start = Instant::now();
+
         let kuzu_params = extract_kuzu_params(&params);
         let mut prepared = self.connection.prepare(query)?;
 
-        let result = self.connection.execute(&mut prepared, kuzu_params)?;
+        let result = self.connection.execute(&mut prepared, kuzu_params);
+
+        let duration = start.elapsed().as_secs_f64();
+        let success = result.is_ok();
+        record_query("read", duration, success);
+
+        let result = result?;
 
         Ok(KuzuQueryResult {
             column_names: result.get_column_names().to_vec(),
@@ -41,15 +52,23 @@ impl<'a> KuzuConnection<'a> {
     }
 
     pub fn query(&self, query: &str) -> Result<kuzu::QueryResult<'_>, DatabaseError> {
-        self.connection
+        let _guard = ActiveDatabaseOperationGuard::new();
+        let start = Instant::now();
+
+        let result = self
+            .connection
             .query(query)
             .map_err(|e| DatabaseError::QueryExecutionError {
                 query: query.to_string(),
                 error: e,
-            })
+            });
+
+        let duration = start.elapsed().as_secs_f64();
+        record_query("read", duration, result.is_ok());
+
+        result
     }
 
-    /// Execute a prepared statement with parameters
     pub fn execute(
         &self,
         statement: &mut kuzu::PreparedStatement,
@@ -60,13 +79,25 @@ impl<'a> KuzuConnection<'a> {
             params.len()
         );
 
-        self.connection
+        let _guard = ActiveDatabaseOperationGuard::new();
+        let start = Instant::now();
+
+        let result = self
+            .connection
             .execute(statement, params)
-            .map_err(DatabaseError::Kuzu)
+            .map_err(DatabaseError::Kuzu);
+
+        let duration = start.elapsed().as_secs_f64();
+        record_query("execute", duration, result.is_ok());
+
+        result
     }
 
     pub fn execute_ddl(&self, query: &str) -> Result<(), DatabaseError> {
         debug!("Executing DDL: {}", query);
+
+        let _guard = ActiveDatabaseOperationGuard::new();
+        let start = Instant::now();
 
         let mut prepared = self.connection.prepare(query)?;
         let mut result = self.connection.execute(&mut prepared, vec![])?;
@@ -75,6 +106,9 @@ impl<'a> KuzuConnection<'a> {
         while result.next().is_some() {
             // DDL queries typically don't return data, but we consume any results
         }
+
+        let duration = start.elapsed().as_secs_f64();
+        record_query("ddl", duration, true);
 
         Ok(())
     }
@@ -201,7 +235,8 @@ impl<'a> KuzuConnection<'a> {
 
     pub fn table_exists(&self, table_name: &str) -> Result<bool, DatabaseError> {
         let query = "CALL SHOW_TABLES() RETURN *";
-        let result = self.connection.query(query)?;
+
+        let result = self.query(query)?;
 
         for row in result {
             if let Some(kuzu::Value::String(existing_table_name)) = row.get(1) {
@@ -217,9 +252,10 @@ impl<'a> KuzuConnection<'a> {
 
     pub fn get_table_names(&self) -> Result<Vec<String>, DatabaseError> {
         let query = "CALL SHOW_TABLES() RETURN *";
-        let result = self.query(query)?;
-        let mut table_names = Vec::new();
 
+        let result = self.query(query)?;
+
+        let mut table_names = Vec::new();
         for row in result {
             if let Some(kuzu::Value::String(table_name)) = row.get(1) {
                 // Index 1 contains the table name
