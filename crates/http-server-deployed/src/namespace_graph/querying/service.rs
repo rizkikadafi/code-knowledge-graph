@@ -1,8 +1,9 @@
-use super::schema_introspection::{GraphSchema, SchemaIntrospector};
+use super::schema_from_model::get_schema_from_model;
+use super::schema_from_model::GraphSchema;
 use super::types::{QueryError, QueryMetadata, QueryResponse};
 use crate::namespace_graph::tools::{GraphToolCall, ToolTranslator};
-use anyhow::{Context, Result};
-use database::querying::{QueryingService as DatabaseQueryingService, QueryResult};
+use anyhow::Result;
+use database::querying::QueryingService as DatabaseQueryingService;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Instant;
@@ -23,10 +24,11 @@ impl QueryingService {
         }
     }
 
-    /// Get the schema of the graph database via introspection
-    pub fn get_schema(&self, db_path: PathBuf) -> Result<GraphSchema, QueryError> {
-        SchemaIntrospector::get_schema(self.db_service.as_ref(), db_path)
-            .map_err(|e| QueryError::new(format!("Schema introspection failed: {}", e)))
+    /// Get the schema of the graph database from the data model
+    /// This is more efficient and consistent than Kuzu introspection
+    pub fn get_schema(&self, _db_path: PathBuf) -> Result<GraphSchema, QueryError> {
+        get_schema_from_model()
+            .map_err(|e| QueryError::new(format!("Schema generation failed: {}", e)))
     }
 
     /// Execute a tool call against a namespace graph
