@@ -1,7 +1,7 @@
 use std::{net::SocketAddr, path::PathBuf, sync::{Arc, Mutex}, time::Duration};
 
 use anyhow::Result;
-use axum::{extract::State, http::StatusCode, response::IntoResponse, routing::post, Json, Router};
+use axum::{extract::State, http::StatusCode, response::IntoResponse, routing::{get, post}, Json, Router};
 use clap::{Parser, ValueEnum};
 use logging::{init, LogMode};
 use serde::Deserialize;
@@ -28,7 +28,7 @@ mod gitlab_lake;
 mod namespace_graph;
 
 use config::AppConfig;
-use namespace_graph::{NamespaceGraphMcpAdapter, NamespaceGraphMcpService, QueryingService as NamespaceQueryingService};
+use namespace_graph::{NamespaceGraphMcpAdapter, NamespaceGraphMcpService, QueryingService as NamespaceQueryingService, ReloadService};
 use rmcp::transport::streamable_http_server::{StreamableHttpService, session::local::LocalSessionManager};
 
 /// http-server-deployed: GitLab Knowledge Graph server
@@ -54,6 +54,7 @@ enum Mode {
 struct AppState {
     data_root: DataRoot,
     database: Arc<KuzuDatabase>,
+    reload_service: Option<Arc<ReloadService>>,
 }
 
 #[allow(non_snake_case, dead_code)]
@@ -124,9 +125,31 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     // Start web server if mode includes webserver
     if matches!(args.mode, Mode::Webserver | Mode::Both) {
+        // Initialize reload service for webserver mode
+        let reload_service = if matches!(args.mode, Mode::Webserver) {
+            // Only start subscriber in webserver-only mode
+            // In "both" mode, we're in the same process so no reload needed
+            let nats_url = std::env::var("SIPHON_NATS_URL")
+                .unwrap_or_else(|_| "nats://127.0.0.1:4222".to_string());
+            let db_path = app_config.kuzu_database_path().clone();
+            let reload_svc = Arc::new(ReloadService::new(Arc::clone(&database), db_path));
+
+            info!("Starting reload service subscriber");
+            if let Err(e) = reload_svc.clone().start_subscriber(&nats_url).await {
+                error!(?e, "Failed to start reload subscriber");
+            } else {
+                info!("Reload service subscriber started");
+            }
+
+            Some(reload_svc)
+        } else {
+            None
+        };
+
         let state = AppState {
             data_root,
             database: Arc::clone(&database),
+            reload_service,
         };
 
         // Build router based on mode
@@ -188,6 +211,8 @@ fn build_router(
                 .route("/api/v1/dependency", post(get_dependency_analysis))
                 .route("/api/v1/symbols", post(get_symbols))
                 .route("/api/v1/references", post(get_references))
+                .route("/health", get(health_check))
+                .route("/health/ready", get(readiness_check))
                 .with_state(state);
 
             // Add MCP endpoint if enabled
@@ -264,11 +289,15 @@ fn start_namespace_indexer_scheduler(app_config: &AppConfig) {
         .and_then(|s| s.parse::<u64>().ok())
         .unwrap_or(60);
 
+    // Get NATS URL for publishing reload events
+    let nats_url = std::env::var("SIPHON_NATS_URL").ok();
+
     let config = namespace_graph::NamespaceIndexerConfig {
         delta_lake_root: app_config.delta_lake_root().clone(),
         kuzu_database_path: app_config.kuzu_database_path().clone(),
         interval: Duration::from_secs(interval_secs),
         reconnect_delay: Duration::from_secs(5),
+        nats_url,
     };
 
     namespace_graph::spawn_namespace_indexer_scheduler(config);
@@ -317,4 +346,31 @@ async fn handle_index_graph(state: &AppState, payload: serde_json::Value) -> Res
     info!("indexing completed and temporary checkout cleaned");
 
     Ok(())
+}
+
+/// Health check endpoint - always returns OK if server is running
+async fn health_check() -> impl IntoResponse {
+    (StatusCode::OK, Json(serde_json::json!({
+        "status": "ok",
+        "service": "http-server-deployed"
+    })))
+}
+
+/// Readiness check endpoint - returns OK only if not reloading
+async fn readiness_check(State(state): State<AppState>) -> impl IntoResponse {
+    // Check if reload service exists and is reloading
+    if let Some(reload_service) = &state.reload_service {
+        if reload_service.is_reloading() {
+            return (StatusCode::SERVICE_UNAVAILABLE, Json(serde_json::json!({
+                "status": "unavailable",
+                "reason": "database_reloading",
+                "ready": false
+            })));
+        }
+    }
+
+    (StatusCode::OK, Json(serde_json::json!({
+        "status": "ready",
+        "ready": true
+    })))
 }
