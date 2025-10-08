@@ -1,9 +1,10 @@
-//! This crate provides logging initialization for the gkg application.
+//! Logging initialization for the gkg application.
 //!
-//! It supports three modes:
+//! It supports multiple modes:
 //! - CLI mode: logs to STDOUT.
 //! - ServerForeground mode: logs to STDERR and to a rolling file (keeps STDOUT clean for protocol output).
 //! - ServerBackground mode: logs to a rolling file in the system's data directory.
+//! - ServerDeployed mode: logs to STDOUT in JSON format.
 //!
 //! The server logs are rolled over when they reach 5 MB. Rotated logs are
 //! compressed. The maximum number of rotated logs is 20.
@@ -27,7 +28,7 @@ pub struct LoggingGuards {
     _guards: Vec<WorkerGuard>,
 }
 
-pub fn init(mode: LogMode, verbose: bool) -> Result<Option<LoggingGuards>> {
+pub fn init_logging(mode: LogMode, verbose: bool) -> Result<Option<LoggingGuards>> {
     let filter = if verbose {
         EnvFilter::new("debug")
     } else {

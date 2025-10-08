@@ -12,7 +12,7 @@ futures-util = { workspace = true }
 indexer = { path = "../indexer" }
 mcp = { path = "../mcp" }
 workspace-manager = { path = "../workspace-manager" }
-logging = { path = "../logging" }
+monitoring = { path = "../monitoring" }
 http = { workspace = true }
 rust-embed = { workspace = true }
 serde = { workspace = true, features = ["derive"] }

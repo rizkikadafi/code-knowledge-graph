@@ -13,7 +13,7 @@ indexer = { path = "../indexer" }
 workspace-manager = { path = "../workspace-manager" }
 http-server-desktop = { path = "../http-server-desktop" }
 mcp = { path = "../mcp" }
-logging = { path = "../logging" }
+monitoring = { path = "../monitoring" }
 event-bus = { path = "../event-bus" }
 clap = { workspace = true, features = ["derive"] }
 anyhow = { workspace = true }

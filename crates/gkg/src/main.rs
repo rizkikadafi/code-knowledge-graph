@@ -9,7 +9,7 @@ use crate::commands::{clean, index, list, query, server};
 use cli::{Commands, DevToolsCommands, GkgCli, ServerCommands, ServerStartArgs};
 use database::kuzu::database::KuzuDatabase;
 use event_bus::EventBus;
-use logging::LogMode;
+use monitoring::LogMode;
 use std::sync::Arc;
 use workspace_manager::WorkspaceManager;
 
@@ -49,7 +49,7 @@ async fn main() -> anyhow::Result<()> {
         Commands::DevTools { .. } => LogMode::Cli,
     };
 
-    let _guard = logging::init(mode, verbose)?;
+    let _guard = monitoring::init_logging(mode, verbose)?;
 
     let workspace_manager = Arc::new(WorkspaceManager::new_system_default()?);
     let event_bus = Arc::new(EventBus::new());
