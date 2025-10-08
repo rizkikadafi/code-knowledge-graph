@@ -1,10 +1,11 @@
 use crate::analysis::languages::python::interfile::get_possible_symbol_locations;
 use crate::analysis::types::{
     ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
-    ImportType, ImportedSymbolLocation, ImportedSymbolNode, OptimizedFileTree, RelationshipKind,
+    ImportType, ImportedSymbolLocation, ImportedSymbolNode, OptimizedFileTree,
 };
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
+use database::schema::types::RelationshipKind;
 use internment::ArcIntern;
 use parser_core::python::types::PythonReferenceInfo;
 use parser_core::python::types::{Connector, PythonImportType, Symbol};
@@ -52,9 +53,9 @@ impl PythonAnalyzer {
     ) {
         if let Some(defs) = file_result.definitions.iter_python() {
             for definition in defs {
-                let fqn_string = python_fqn_to_string(&definition.fqn);
+                let fqn = FqnType::Python(definition.fqn.clone());
                 let definition_node = DefinitionNode::new(
-                    fqn_string.clone(),
+                    fqn.clone(),
                     definition.name.clone(),
                     DefinitionType::Python(definition.definition_type),
                     definition.range,
@@ -71,7 +72,7 @@ impl PythonAnalyzer {
                     relationship.relationship_type = RelationshipType::FileDefines;
                     relationships.push(relationship);
                 }
-                let key = (fqn_string.clone(), relative_file_path.to_string());
+                let key = (fqn.to_string(), relative_file_path.to_string());
 
                 if definition_map.contains_key(&key) {
                     log::warn!(

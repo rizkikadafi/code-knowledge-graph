@@ -1,9 +1,8 @@
 use std::collections::HashMap;
 
 use database::graph::RelationshipType;
-use parser_core::java::{
-    ast::java_fqn_to_string,
-    types::{JavaDefinitionType, JavaFqn, JavaFqnPartType, JavaImportedSymbolInfo},
+use parser_core::java::types::{
+    JavaDefinitionType, JavaFqn, JavaFqnPartType, JavaImportedSymbolInfo,
 };
 
 use crate::{
@@ -46,9 +45,9 @@ impl JavaAnalyzer {
                     continue;
                 }
 
-                let fqn_string = java_fqn_to_string(&definition.fqn);
+                let fqn = FqnType::Java(definition.fqn.clone());
                 let definition_node = DefinitionNode::new(
-                    fqn_string.clone(),
+                    fqn.clone(),
                     definition.name.clone(),
                     DefinitionType::Java(definition.definition_type),
                     definition.range,
@@ -82,8 +81,8 @@ impl JavaAnalyzer {
                 }
 
                 definition_map.insert(
-                    (fqn_string.clone(), relative_file_path.to_string()),
-                    (definition_node, FqnType::Java(definition.fqn.clone())),
+                    (fqn.to_string(), relative_file_path.to_string()),
+                    (definition_node, fqn),
                 );
             }
         }

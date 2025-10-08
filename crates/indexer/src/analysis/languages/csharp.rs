@@ -32,16 +32,16 @@ impl CSharpAnalyzer {
     ) {
         if let Some(defs) = file_result.definitions.iter_csharp() {
             for definition in defs {
-                let fqn_string = self.csharp_fqn_to_string(&definition.fqn);
+                let fqn = FqnType::CSharp(definition.fqn.clone());
                 let definition_node = DefinitionNode::new(
-                    fqn_string.clone(),
+                    fqn.clone(),
                     definition.name.clone(),
                     DefinitionType::CSharp(definition.definition_type),
                     definition.range,
                     relative_file_path.to_string(),
                 );
 
-                let key = (fqn_string, relative_file_path.to_string());
+                let key = (fqn.to_string(), relative_file_path.to_string());
 
                 if definition_map.contains_key(&key) {
                     log::warn!(
@@ -329,12 +329,5 @@ impl CSharpAnalyzer {
         }
 
         None
-    }
-
-    fn csharp_fqn_to_string(&self, fqn: &CSharpFqn) -> String {
-        fqn.iter()
-            .map(|part| part.node_name.as_str())
-            .collect::<Vec<_>>()
-            .join(".")
     }
 }
