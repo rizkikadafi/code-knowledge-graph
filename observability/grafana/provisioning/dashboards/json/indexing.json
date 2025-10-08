@@ -49,7 +49,7 @@
       },
       "gridPos": {
         "h": 6,
-        "w": 12,
+        "w": 24,
         "x": 0,
         "y": 0
       },
@@ -67,69 +67,12 @@
       "pluginVersion": "9.0.0",
       "targets": [
         {
-          "expr": "gkg_active_indexing_operations{operation_type=\"index\"}",
+          "expr": "gkg_active_indexing_operations",
           "legendFormat": "Active Indexing",
           "refId": "A"
         }
       ],
       "title": "Active Indexing Operations",
-      "type": "gauge"
-    },
-    {
-      "datasource": "Prometheus",
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "yellow",
-                "value": 1
-              },
-              {
-                "color": "red",
-                "value": 5
-              }
-            ]
-          },
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 6,
-        "w": 12,
-        "x": 12,
-        "y": 0
-      },
-      "id": 2,
-      "options": {
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": ["lastNotNull"],
-          "fields": "",
-          "values": false
-        },
-        "showThresholdLabels": false,
-        "showThresholdMarkers": true
-      },
-      "pluginVersion": "9.0.0",
-      "targets": [
-        {
-          "expr": "gkg_active_indexing_operations{operation_type=\"reindex\"}",
-          "legendFormat": "Active Reindexing",
-          "refId": "A"
-        }
-      ],
-      "title": "Active Reindexing Operations",
       "type": "gauge"
     },
     {
@@ -205,17 +148,17 @@
       "pluginVersion": "9.0.0",
       "targets": [
         {
-          "expr": "histogram_quantile(0.50, rate(gkg_indexing_duration_seconds_bucket{operation_type=\"index\"}[5m]))",
+          "expr": "histogram_quantile(0.50, rate(gkg_indexing_duration_seconds_bucket[5m]))",
           "legendFormat": "p50",
           "refId": "A"
         },
         {
-          "expr": "histogram_quantile(0.95, rate(gkg_indexing_duration_seconds_bucket{operation_type=\"index\"}[5m]))",
+          "expr": "histogram_quantile(0.95, rate(gkg_indexing_duration_seconds_bucket[5m]))",
           "legendFormat": "p95",
           "refId": "B"
         },
         {
-          "expr": "histogram_quantile(0.99, rate(gkg_indexing_duration_seconds_bucket{operation_type=\"index\"}[5m]))",
+          "expr": "histogram_quantile(0.99, rate(gkg_indexing_duration_seconds_bucket[5m]))",
           "legendFormat": "p99",
           "refId": "C"
         }
@@ -366,7 +309,7 @@
               }
             ]
           },
-          "unit": "cps"
+          "unit": "ops"
         },
         "overrides": [
           {
@@ -519,7 +462,7 @@
               }
             ]
           },
-          "unit": "cps"
+          "unit": "ops"
         },
         "overrides": [
           {
@@ -702,37 +645,7 @@
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "axisCenteredZero": false,
-            "axisColorMode": "text",
-            "axisLabel": "Definitions/sec",
-            "axisPlacement": "auto",
-            "barAlignment": 0,
-            "drawStyle": "line",
-            "fillOpacity": 20,
-            "gradientMode": "none",
-            "hideFrom": {
-              "tooltip": false,
-              "viz": false,
-              "legend": false
-            },
-            "lineInterpolation": "smooth",
-            "lineWidth": 2,
-            "pointSize": 5,
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "showPoints": "never",
-            "spanNulls": true,
-            "stacking": {
-              "group": "A",
-              "mode": "none"
-            },
-            "thresholdsStyle": {
-              "mode": "off"
-            }
+            "mode": "thresholds"
           },
           "mappings": [],
           "thresholds": {
@@ -741,10 +654,18 @@
               {
                 "color": "green",
                 "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 100000
+              },
+              {
+                "color": "red",
+                "value": 1000000
               }
             ]
           },
-          "unit": "cps"
+          "unit": "short"
         },
         "overrides": []
       },
@@ -756,64 +677,34 @@
       },
       "id": 40,
       "options": {
-        "legend": {
-          "calcs": ["mean", "last"],
-          "displayMode": "table",
-          "placement": "bottom",
-          "showLegend": true
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
         },
-        "tooltip": {
-          "mode": "single",
-          "sort": "none"
-        }
+        "textMode": "value_and_name"
       },
       "pluginVersion": "9.0.0",
       "targets": [
         {
-          "expr": "rate(gkg_definitions_created_total[5m])",
-          "legendFormat": "Definitions",
+          "expr": "gkg_definitions_created_total",
+          "legendFormat": "Total Definitions",
           "refId": "A"
         }
       ],
-      "title": "Definitions Created Rate",
-      "type": "timeseries"
+      "title": "Total Definitions Created",
+      "type": "stat"
     },
     {
       "datasource": "Prometheus",
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "axisCenteredZero": false,
-            "axisColorMode": "text",
-            "axisLabel": "Relationships/sec",
-            "axisPlacement": "auto",
-            "barAlignment": 0,
-            "drawStyle": "line",
-            "fillOpacity": 20,
-            "gradientMode": "none",
-            "hideFrom": {
-              "tooltip": false,
-              "viz": false,
-              "legend": false
-            },
-            "lineInterpolation": "smooth",
-            "lineWidth": 2,
-            "pointSize": 5,
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "showPoints": "never",
-            "spanNulls": true,
-            "stacking": {
-              "group": "A",
-              "mode": "none"
-            },
-            "thresholdsStyle": {
-              "mode": "off"
-            }
+            "mode": "thresholds"
           },
           "mappings": [],
           "thresholds": {
@@ -822,10 +713,18 @@
               {
                 "color": "green",
                 "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 500000
+              },
+              {
+                "color": "red",
+                "value": 5000000
               }
             ]
           },
-          "unit": "cps"
+          "unit": "short"
         },
         "overrides": []
       },
@@ -837,27 +736,27 @@
       },
       "id": 41,
       "options": {
-        "legend": {
-          "calcs": ["mean", "last"],
-          "displayMode": "table",
-          "placement": "bottom",
-          "showLegend": true
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
         },
-        "tooltip": {
-          "mode": "single",
-          "sort": "none"
-        }
+        "textMode": "value_and_name"
       },
       "pluginVersion": "9.0.0",
       "targets": [
         {
-          "expr": "rate(gkg_relationships_created_total[5m])",
-          "legendFormat": "Relationships",
+          "expr": "gkg_relationships_created_total",
+          "legendFormat": "Total Relationships",
           "refId": "A"
         }
       ],
-      "title": "Relationships Created Rate",
-      "type": "timeseries"
+      "title": "Total Relationships Created",
+      "type": "stat"
     },
     {
       "datasource": "Prometheus",
@@ -923,78 +822,6 @@
       "datasource": "Prometheus",
       "fieldConfig": {
         "defaults": {
-          "custom": {
-            "hideFrom": {
-              "tooltip": false,
-              "viz": false,
-              "legend": false
-            },
-            "scaleDistribution": {
-              "type": "linear"
-            }
-          }
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 9,
-        "w": 24,
-        "x": 0,
-        "y": 42
-      },
-      "id": 50,
-      "options": {
-        "calculate": false,
-        "cellGap": 2,
-        "cellValues": {
-          "unit": "short"
-        },
-        "color": {
-          "exponent": 0.5,
-          "fill": "dark-orange",
-          "mode": "scheme",
-          "reverse": false,
-          "scale": "exponential",
-          "scheme": "Spectral",
-          "steps": 128
-        },
-        "exemplars": {
-          "color": "rgba(255,0,255,0.7)"
-        },
-        "filterValues": {
-          "le": 1e-9
-        },
-        "legend": {
-          "show": true
-        },
-        "rowsFrame": {
-          "layout": "auto"
-        },
-        "tooltip": {
-          "show": true,
-          "yHistogram": false
-        },
-        "yAxis": {
-          "axisPlacement": "left",
-          "reverse": false
-        }
-      },
-      "pluginVersion": "9.0.0",
-      "targets": [
-        {
-          "expr": "sum(rate(gkg_indexing_phase_duration_seconds_bucket[5m])) by (le, phase)",
-          "format": "heatmap",
-          "legendFormat": "{{phase}}",
-          "refId": "A"
-        }
-      ],
-      "title": "Phase Duration Heatmap",
-      "type": "heatmap"
-    },
-    {
-      "datasource": "Prometheus",
-      "fieldConfig": {
-        "defaults": {
           "color": {
             "mode": "palette-classic"
           },
@@ -1046,7 +873,7 @@
         "h": 9,
         "w": 12,
         "x": 0,
-        "y": 51
+        "y": 42
       },
       "id": 60,
       "options": {
@@ -1064,7 +891,7 @@
       "pluginVersion": "9.0.0",
       "targets": [
         {
-          "expr": "sum(gkg_active_indexing_operations)",
+          "expr": "gkg_active_indexing_operations",
           "legendFormat": "Total Active",
           "refId": "A"
         }
@@ -1119,7 +946,7 @@
               }
             ]
           },
-          "unit": "cps"
+          "unit": "ops"
         },
         "overrides": []
       },
@@ -1127,7 +954,7 @@
         "h": 9,
         "w": 12,
         "x": 12,
-        "y": 51
+        "y": 42
       },
       "id": 61,
       "options": {
@@ -1145,17 +972,12 @@
       "pluginVersion": "9.0.0",
       "targets": [
         {
-          "expr": "rate(gkg_indexing_duration_seconds_count{operation_type=\"index\"}[5m])",
-          "legendFormat": "Index Operations",
+          "expr": "rate(gkg_indexing_duration_seconds_count[5m])",
+          "legendFormat": "Indexing Operations",
           "refId": "A"
-        },
-        {
-          "expr": "rate(gkg_indexing_duration_seconds_count{operation_type=\"reindex\"}[5m])",
-          "legendFormat": "Reindex Operations",
-          "refId": "B"
         }
       ],
-      "title": "Operations Completed Rate",
+      "title": "Indexing Throughput (1h)",
       "type": "timeseries"
     }
   ],
@@ -1176,4 +998,3 @@
   "uid": "gkg-indexing",
   "version": 1
 }
-

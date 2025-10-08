@@ -1,4 +1,3 @@
-
 /// Helper function to determine language from file path
 pub fn determine_language_from_path(file_path: &str) -> String {
     if let Some(extension) = std::path::Path::new(file_path)

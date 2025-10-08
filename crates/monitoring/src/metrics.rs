@@ -1,7 +1,7 @@
 use lazy_static::lazy_static;
 use prometheus::{
-    Counter, CounterVec, GaugeVec, HistogramVec, register_counter, register_counter_vec,
-    register_gauge_vec, register_histogram_vec,
+    Counter, CounterVec, Gauge, Histogram, HistogramVec, register_counter, register_counter_vec,
+    register_gauge, register_histogram, register_histogram_vec,
 };
 
 lazy_static! {
@@ -19,10 +19,9 @@ lazy_static! {
     )
     .unwrap();
 
-    pub static ref INDEXING_DURATION_SECONDS: HistogramVec = register_histogram_vec!(
+    pub static ref INDEXING_DURATION_SECONDS: Histogram = register_histogram!(
         "gkg_indexing_duration_seconds",
-        "Overall indexing duration by operation type",
-        &["operation_type"],
+        "Overall indexing duration",
         vec![0.1, 0.5, 1.0, 5.0, 10.0, 30.0, 60.0]
     )
     .unwrap();
@@ -30,7 +29,7 @@ lazy_static! {
     pub static ref INDEXING_PHASE_DURATION_SECONDS: HistogramVec = register_histogram_vec!(
         "gkg_indexing_phase_duration_seconds",
         "Duration of each indexing phase",
-        &["phase", "operation_type"],
+        &["phase"],
         vec![0.1, 0.5, 1.0, 5.0, 10.0, 30.0, 60.0, 120.0]
     )
     .unwrap();
@@ -62,10 +61,9 @@ lazy_static! {
     )
     .unwrap();
 
-    pub static ref ACTIVE_INDEXING_OPERATIONS: GaugeVec = register_gauge_vec!(
+    pub static ref ACTIVE_INDEXING_OPERATIONS: Gauge = register_gauge!(
         "gkg_active_indexing_operations",
-        "Number of currently active indexing operations",
-        &["operation_type"]
+        "Number of currently active indexing operations"
     )
     .unwrap();
 }

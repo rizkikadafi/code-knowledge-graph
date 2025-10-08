@@ -24,6 +24,7 @@ use tokio::sync::Semaphore;
 
 // Simplified imports - file processing is now handled by the File module
 use crate::analysis::{AnalysisService, types::GraphData};
+use crate::metrics::ActiveIndexingGuard;
 use crate::mutation::changes::KuzuChanges;
 use crate::utils::determine_language_from_path;
 use database::kuzu::config::DatabaseConfig;
@@ -162,13 +163,8 @@ impl RepositoryIndexer {
         file_source: F,
         config: &IndexingConfig,
     ) -> Result<RepositoryIndexingResult, FatalIndexingError> {
-        metrics::ACTIVE_INDEXING_OPERATIONS
-            .with_label_values(&["index"])
-            .inc();
-
-        let _timer = metrics::INDEXING_DURATION_SECONDS
-            .with_label_values(&["index"])
-            .start_timer();
+        let _guard = ActiveIndexingGuard::new();
+        let _timer = metrics::INDEXING_DURATION_SECONDS.start_timer();
 
         let start_time = Instant::now();
         info!("Starting repository indexing for: {}", self.name);
@@ -222,10 +218,6 @@ impl RepositoryIndexer {
             errored_files_len
         );
 
-        metrics::ACTIVE_INDEXING_OPERATIONS
-            .with_label_values(&["index"])
-            .dec();
-
         Ok(indexing_result)
     }
 
@@ -235,7 +227,7 @@ impl RepositoryIndexer {
         config: &IndexingConfig,
     ) -> Result<ParseFilesResult, FatalIndexingError> {
         let _phase_timer = metrics::INDEXING_PHASE_DURATION_SECONDS
-            .with_label_values(&["parsing", "index"])
+            .with_label_values(&["parsing"])
             .start_timer();
 
         if files.is_empty() {
@@ -430,7 +422,7 @@ impl RepositoryIndexer {
 
         // Analysis phase timing
         let _analysis_timer = metrics::INDEXING_PHASE_DURATION_SECONDS
-            .with_label_values(&["analysis", "index"])
+            .with_label_values(&["analysis"])
             .start_timer();
 
         let analysis_service = AnalysisService::new(self.name.clone(), self.path.clone());
@@ -455,7 +447,7 @@ impl RepositoryIndexer {
 
         // Writing phase timing
         let _writing_timer = metrics::INDEXING_PHASE_DURATION_SECONDS
-            .with_label_values(&["writing", "index"])
+            .with_label_values(&["writing"])
             .start_timer();
 
         let writer_service = WriterService::new(output_directory).map_err(|e| {
@@ -487,7 +479,7 @@ impl RepositoryIndexer {
 
         // Database loading phase timing
         let _db_timer = metrics::INDEXING_PHASE_DURATION_SECONDS
-            .with_label_values(&["database_loading", "index"])
+            .with_label_values(&["database_loading"])
             .start_timer();
 
         info!("Loading graph data into Kuzu database at: {database_path}");
@@ -530,22 +522,13 @@ impl RepositoryIndexer {
         database_path: &str,
         output_path: &str,
     ) -> Result<RepositoryReindexingResult, FatalIndexingError> {
-        metrics::ACTIVE_INDEXING_OPERATIONS
-            .with_label_values(&["reindex"])
-            .inc();
-
-        let _timer = metrics::INDEXING_DURATION_SECONDS
-            .with_label_values(&["reindex"])
-            .start_timer();
+        let _guard = ActiveIndexingGuard::new();
+        let _timer = metrics::INDEXING_DURATION_SECONDS.start_timer();
 
         let start_time = Instant::now();
 
         if !file_changes.has_changes() {
             warn!("No files to process in repository: {}", self.name);
-
-            metrics::ACTIVE_INDEXING_OPERATIONS
-                .with_label_values(&["reindex"])
-                .dec();
 
             return Ok(RepositoryReindexingResult {
                 total_processing_time: start_time.elapsed(),
@@ -598,7 +581,7 @@ impl RepositoryIndexer {
             output_path,
         );
 
-        let result = kuzu_syncer
+        kuzu_syncer
             .sync_changes()
             .map(|writer_result| RepositoryReindexingResult {
                 total_processing_time: start_time.elapsed(),
@@ -612,13 +595,7 @@ impl RepositoryIndexer {
                 database_path: Some(database_path.to_string()),
                 database_loaded: true,
             })
-            .map_err(|e| FatalIndexingError::FailedToSyncChanges(e.to_string()));
-
-        metrics::ACTIVE_INDEXING_OPERATIONS
-            .with_label_values(&["reindex"])
-            .dec();
-
-        result
+            .map_err(|e| FatalIndexingError::FailedToSyncChanges(e.to_string()))
     }
 
     /// Load Parquet data into Kuzu database
