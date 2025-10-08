@@ -30,6 +30,7 @@ prost = { workspace = true }
 prost-types = { workspace = true }
 uuid = { workspace = true }
 kuzu = { workspace = true }
+rmcp = { workspace = true }
 
 # data lake stuff
 deltalake = { workspace = true }
