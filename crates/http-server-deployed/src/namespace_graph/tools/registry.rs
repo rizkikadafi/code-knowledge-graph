@@ -29,7 +29,7 @@ impl ToolRegistry {
     fn get_graph_schema() -> ToolDefinition {
         ToolDefinition {
             name: "get_graph_schema".to_string(),
-            description: "Retrieve the complete schema of the knowledge graph by introspecting the actual database. Returns all node types (tables) with their properties, and all relationship types connecting them. This is essential for understanding what data exists in the graph and how entities are connected. Use this first when exploring an unfamiliar graph to discover available node labels (e.g., Group, Project, User, Issue, MergeRequest) and relationship types (e.g., PROJECT_TO_GROUP, AUTHORED_ISSUE, CLOSES, etc.). The schema is dynamically retrieved from the database, ensuring accuracy.".to_string(),
+            description: "Retrieve the complete schema of the knowledge graph from the data model. Returns all node types (tables) with their properties, and all relationship types connecting them. This is essential for understanding what data exists in the graph and how entities are connected. Use this first when exploring an unfamiliar graph to discover available node labels (e.g., gl_group, gl_project, gl_user, gl_issue, gl_mr, gl_epic, gl_branch) and relationship types (e.g., PROJECT_TO_GROUP, AUTHORED_ISSUE, CLOSES, ISSUE_IN_PROJECT, etc.). The schema is generated from the static data model definition.".to_string(),
             parameters: json!({
                 "type": "object",
                 "properties": {}
@@ -41,14 +41,14 @@ impl ToolRegistry {
     fn find_nodes() -> ToolDefinition {
         ToolDefinition {
             name: "find_nodes".to_string(),
-            description: "Find nodes in the graph by label (type) and property filters. This is the most flexible way to search for entities. You can filter by any combination of node properties like id, state, name, title, etc. Returns all matching nodes with their full property sets. Use this to find any type of entity in the graph: Groups, Projects, Users, Issues, MergeRequests, or any other node type. Always specify the node_label to narrow your search. Use get_graph_schema first to see available node types.".to_string(),
+            description: "Find nodes in the graph by label (type) and property filters. This is the most flexible way to search for entities. You can filter by any combination of node properties like id, state, name, title, etc. Returns all matching nodes with their full property sets. Use this to find any type of entity in the graph: gl_group, gl_project, gl_user, gl_issue, gl_mr, gl_epic, gl_branch, and others. Always specify the node_label to narrow your search. Use get_graph_schema first to see all available node types.".to_string(),
             parameters: json!({
                 "type": "object",
                 "required": ["node_label"],
                 "properties": {
                     "node_label": {
                         "type": "string",
-                        "description": "The type/label of nodes to find (e.g., 'Group', 'Project', 'User', 'Issue', 'MergeRequest'). Use get_graph_schema first to see all available node types in the database."
+                        "description": "The table name of nodes to find (e.g., 'gl_group', 'gl_project', 'gl_user', 'gl_issue', 'gl_mr', 'gl_epic', 'gl_branch'). IMPORTANT: Use the exact table names from the schema (gl_* prefix). Use get_graph_schema first to see all available node types."
                     },
                     "node_ids": {
                         "type": "array",
@@ -90,7 +90,7 @@ impl ToolRegistry {
     fn traverse_relationships() -> ToolDefinition {
         ToolDefinition {
             name: "traverse_relationships".to_string(),
-            description: "Follow relationships between nodes to discover connected entities. Specify source nodes, relationship types to follow, and the target node labels you're looking for. Supports multi-hop traversal (variable-length paths) to explore indirect connections. Use this to answer questions like: 'What projects contain these issues?', 'Which users authored these merge requests?', 'What issues block this issue?', 'Show me the organization hierarchy', etc. This is the primary tool for navigating the graph structure.".to_string(),
+            description: "Follow relationships between nodes to discover connected entities. Specify source nodes, relationship types to follow, and the target node labels you're looking for. Supports multi-hop traversal (variable-length paths) to explore indirect connections. Use this to answer questions like: 'What projects contain these issues?', 'Which users authored these merge requests?', 'What issues block this issue?', 'Show me the organization hierarchy', etc. This is the primary tool for navigating the graph structure. Available relationship types include: PROJECT_TO_GROUP, PARENT_GROUP, PROJECT_MEMBER, GROUP_MEMBER, AUTHORED_ISSUE, ASSIGNED_TO_ISSUE, AUTHORED_MR, ASSIGNED_TO_MR, CLOSES, ISSUE_IN_PROJECT, MR_TO_PROJECT, HAS_BRANCH, SOURCE_BRANCH, TARGET_BRANCH, PUSHED_TO_BRANCH, EPIC_TO_GROUP, PARENT_EPIC, EPIC_HAS_ISSUE, RELATED_EPIC, HAS_DESCRIPTION, NOTE_ON, AUTHORED_EPIC, ASSIGNED_TO_EPIC, etc.".to_string(),
             parameters: json!({
                 "type": "object",
                 "required": ["from_nodes", "relationships"],
@@ -101,7 +101,7 @@ impl ToolRegistry {
                         "properties": {
                             "label": {
                                 "type": "string",
-                                "description": "Node label to start from (e.g., 'Issue', 'MergeRequest')"
+                                "description": "Node table name to start from (e.g., 'gl_issue', 'gl_mr', 'gl_project', 'gl_user'). Use exact table names from schema."
                             },
                             "node_ids": {
                                 "type": "array",
@@ -124,7 +124,7 @@ impl ToolRegistry {
                             "properties": {
                                 "type": {
                                     "type": "string",
-                                    "description": "Relationship type to follow (e.g., 'BELONGS_TO', 'BLOCKS', 'AUTHORED_BY'). Use '*' for any relationship type."
+                                    "description": "Relationship type to follow (e.g., 'PROJECT_TO_GROUP', 'AUTHORED_ISSUE', 'CLOSES', 'ISSUE_IN_PROJECT', 'MR_TO_PROJECT', 'HAS_DESCRIPTION', 'NOTE_ON'). Use '*' for any relationship type. See get_graph_schema for all available relationships."
                                 },
                                 "direction": {
                                     "type": "string",
@@ -155,7 +155,7 @@ impl ToolRegistry {
                         "properties": {
                             "label": {
                                 "type": "string",
-                                "description": "Target node label (e.g., 'Project', 'User'). Filters results to only nodes of this type."
+                                "description": "Target node table name (e.g., 'gl_project', 'gl_user', 'gl_issue', 'gl_mr'). Filters results to only nodes of this type. Use exact table names from schema."
                             },
                             "property_filters": {
                                 "type": "object",
@@ -192,7 +192,7 @@ impl ToolRegistry {
                         "properties": {
                             "label": {
                                 "type": "string",
-                                "description": "Label of the starting node (e.g., 'Issue', 'Project', 'User')"
+                                "description": "Table name of the starting node (e.g., 'gl_issue', 'gl_project', 'gl_user', 'gl_group'). Use exact table names from schema."
                             },
                             "node_id": {
                                 "type": "integer",
@@ -211,17 +211,17 @@ impl ToolRegistry {
                     "node_label_filter": {
                         "type": "array",
                         "items": {"type": "string"},
-                        "description": "Optional: Only return nodes with these labels. Example: ['Issue', 'MergeRequest'] to only see work items."
+                        "description": "Optional: Only return nodes with these table names. Example: ['gl_issue', 'gl_mr'] to only see work items. Use exact table names from schema."
                     },
                     "relationship_type_filter": {
                         "type": "array",
                         "items": {"type": "string"},
-                        "description": "Optional: Only follow these relationship types. Example: ['BLOCKS', 'RELATES_TO'] to only see issue dependencies."
+                        "description": "Optional: Only follow these relationship types. Example: ['CLOSES', 'ISSUE_IN_PROJECT'] to only see issue relationships. See get_graph_schema for all available relationships."
                     },
                     "exclude_node_labels": {
                         "type": "array",
                         "items": {"type": "string"},
-                        "description": "Optional: Exclude nodes with these labels from results"
+                        "description": "Optional: Exclude nodes with these table names from results. Use exact table names from schema."
                     }
                 }
             })
@@ -243,7 +243,7 @@ impl ToolRegistry {
                         "properties": {
                             "label": {
                                 "type": "string",
-                                "description": "Label of the starting node"
+                                "description": "Table name of the starting node (e.g., 'gl_issue', 'gl_project'). Use exact table names from schema."
                             },
                             "node_id": {
                                 "type": "integer",
@@ -258,7 +258,7 @@ impl ToolRegistry {
                         "properties": {
                             "label": {
                                 "type": "string",
-                                "description": "Label of the destination node"
+                                "description": "Table name of the destination node (e.g., 'gl_issue', 'gl_project'). Use exact table names from schema."
                             },
                             "node_id": {
                                 "type": "integer",
@@ -277,7 +277,7 @@ impl ToolRegistry {
                     "relationship_types": {
                         "type": "array",
                         "items": {"type": "string"},
-                        "description": "Optional: Only use these relationship types in the path. Leave empty to consider all relationships."
+                        "description": "Optional: Only use these relationship types in the path (e.g., 'PROJECT_TO_GROUP', 'AUTHORED_ISSUE', 'CLOSES', 'ISSUE_IN_PROJECT'). Leave empty to consider all relationships. See get_graph_schema for all available relationships."
                     },
                     "find_all": {
                         "type": "boolean",
@@ -300,7 +300,7 @@ impl ToolRegistry {
                 "properties": {
                     "node_label": {
                         "type": "string",
-                        "description": "Label of nodes to aggregate (e.g., 'Issue', 'MergeRequest')"
+                        "description": "Table name of nodes to aggregate (e.g., 'gl_issue', 'gl_mr', 'gl_user', 'gl_project'). Use exact table names from schema."
                     },
                     "property_filters": {
                         "type": "object",
@@ -331,11 +331,11 @@ impl ToolRegistry {
                         "properties": {
                             "relationship": {
                                 "type": "string",
-                                "description": "Relationship to follow for grouping (e.g., 'BELONGS_TO' to group Issues by Project)"
+                                "description": "Relationship to follow for grouping (e.g., 'ISSUE_IN_PROJECT' to group Issues by Project, 'PROJECT_TO_GROUP' to group Projects by Group). See get_graph_schema for all available relationships."
                             },
                             "target_label": {
                                 "type": "string",
-                                "description": "Label of nodes to group by (e.g., 'Project', 'User')"
+                                "description": "Table name of nodes to group by (e.g., 'gl_project', 'gl_user', 'gl_group'). Use exact table names from schema."
                             },
                             "direction": {
                                 "type": "string",

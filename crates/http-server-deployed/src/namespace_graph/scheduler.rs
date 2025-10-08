@@ -223,6 +223,7 @@ mod tests {
             kuzu_database_path: kuzu_dir.path().join("namespace_graph.db"),
             interval: Duration::from_secs(1),
             reconnect_delay: Duration::from_secs(1),
+            nats_url: None,
         };
 
         // Run one cycle directly (not via spawn, to keep test synchronous)
@@ -245,6 +246,7 @@ mod tests {
             kuzu_database_path: kuzu_dir.path().join("namespace_graph.db"),
             interval: Duration::from_millis(100),
             reconnect_delay: Duration::from_millis(50),
+            nats_url: None,
         };
 
         // Spawn the scheduler and verify it doesn't panic even with errors
