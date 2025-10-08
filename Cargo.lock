@@ -2622,6 +2622,7 @@ dependencies = [
  "kuzu",
  "log",
  "miette",
+ "monitoring",
  "num_cpus",
  "parquet",
  "parser-core",
