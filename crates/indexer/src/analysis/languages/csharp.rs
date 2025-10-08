@@ -1,16 +1,14 @@
 use database::graph::RelationshipType;
 use internment::ArcIntern;
+use parser_core::csharp::types::{CSharpDefinitionType, CSharpFqn, CSharpFqnPartType};
 use parser_core::utils::Range;
-use parser_core::{
-    csharp::types::{CSharpDefinitionType, CSharpFqn, CSharpFqnPartType, CSharpImportType},
-    imports::ImportedSymbolInfo,
-};
 use std::collections::HashMap;
 
 use crate::{
+    analysis::common::{create_imported_symbol_identifier, create_imported_symbol_location},
     analysis::types::{
-        ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
-        ImportType, ImportedSymbolLocation, ImportedSymbolNode,
+        ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportType,
+        ImportedSymbolNode,
     },
     parsing::processor::FileProcessingResult,
 };
@@ -27,30 +25,18 @@ impl CSharpAnalyzer {
         &self,
         file_result: &FileProcessingResult,
         relative_file_path: &str,
-        definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
+        definition_nodes: &mut Vec<DefinitionNode>,
         relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         if let Some(defs) = file_result.definitions.iter_csharp() {
             for definition in defs {
-                let fqn_string = self.csharp_fqn_to_string(&definition.fqn);
                 let definition_node = DefinitionNode::new(
-                    fqn_string.clone(),
+                    FqnType::CSharp(definition.fqn.clone()),
                     definition.name.clone(),
                     DefinitionType::CSharp(definition.definition_type),
                     definition.range,
                     relative_file_path.to_string(),
                 );
-
-                let key = (fqn_string, relative_file_path.to_string());
-
-                if definition_map.contains_key(&key) {
-                    log::warn!(
-                        "Duplicate definition found for CSharp: {} in file {}",
-                        definition.name,
-                        relative_file_path
-                    );
-                    continue;
-                }
 
                 if self.is_top_level_definition(&definition.fqn) {
                     let mut relationship = ConsolidatedRelationship::file_to_definition(
@@ -63,13 +49,7 @@ impl CSharpAnalyzer {
                     relationships.push(relationship);
                 }
 
-                definition_map.insert(
-                    key,
-                    (
-                        definition_node.clone(),
-                        FqnType::CSharp(definition.fqn.clone()),
-                    ),
-                );
+                definition_nodes.push(definition_node);
             }
         }
     }
@@ -86,8 +66,9 @@ impl CSharpAnalyzer {
         {
             for imported_symbol in imports {
                 let location =
-                    self.create_imported_symbol_location(imported_symbol, relative_file_path);
-                let identifier = self.create_imported_symbol_identifier(imported_symbol);
+                    create_imported_symbol_location(imported_symbol.range, relative_file_path);
+                let identifier =
+                    create_imported_symbol_identifier(imported_symbol.identifier.as_ref());
 
                 let imported_symbol_node = ImportedSymbolNode::new(
                     ImportType::CSharp(imported_symbol.import_type),
@@ -299,36 +280,6 @@ impl CSharpAnalyzer {
 
     fn is_top_level_definition(&self, fqn: &CSharpFqn) -> bool {
         fqn.len() == 1 || (fqn.len() == 2 && fqn[0].node_type == CSharpFqnPartType::Namespace)
-    }
-
-    fn create_imported_symbol_location(
-        &self,
-        imported_symbol: &ImportedSymbolInfo<CSharpImportType, CSharpFqn>,
-        file_path: &str,
-    ) -> ImportedSymbolLocation {
-        ImportedSymbolLocation {
-            file_path: file_path.to_string(),
-            start_byte: imported_symbol.range.byte_offset.0 as i64,
-            end_byte: imported_symbol.range.byte_offset.1 as i64,
-            start_line: imported_symbol.range.start.line as i32,
-            end_line: imported_symbol.range.end.line as i32,
-            start_col: imported_symbol.range.start.column as i32,
-            end_col: imported_symbol.range.end.column as i32,
-        }
-    }
-
-    fn create_imported_symbol_identifier(
-        &self,
-        imported_symbol: &ImportedSymbolInfo<CSharpImportType, CSharpFqn>,
-    ) -> Option<ImportIdentifier> {
-        if imported_symbol.identifier.is_some() {
-            return Some(ImportIdentifier {
-                name: imported_symbol.identifier.as_ref().unwrap().name.clone(),
-                alias: imported_symbol.identifier.as_ref().unwrap().alias.clone(),
-            });
-        }
-
-        None
     }
 
     fn csharp_fqn_to_string(&self, fqn: &CSharpFqn) -> String {

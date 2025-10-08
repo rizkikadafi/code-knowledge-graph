@@ -95,22 +95,20 @@ impl DefinitionMap {
     }
 
     /// Add a definition with optimized indexing
-    pub fn add_definition(&mut self, fqn: String, node: DefinitionNode, fqn_type: &FqnType) {
+    pub fn add_definition(&mut self, fqn: String, node: Arc<DefinitionNode>, fqn_type: &FqnType) {
         let fqn_arc: Arc<str> = fqn.into();
-        let node_arc = Arc::new(node);
-
-        self.definitions.insert(fqn_arc.clone(), node_arc.clone());
+        self.definitions.insert(fqn_arc.clone(), node.clone());
 
         // Index by type for efficient lookups
         if let FqnType::Ruby(ruby_fqn) = fqn_type {
-            match node_arc.definition_type {
+            match node.definition_type {
                 crate::analysis::types::DefinitionType::Ruby(RubyDefinitionType::Method) => {
-                    self.index_method(ruby_fqn, &node_arc.name, false);
+                    self.index_method(ruby_fqn, &node.name, false);
                 }
                 crate::analysis::types::DefinitionType::Ruby(
                     RubyDefinitionType::SingletonMethod,
                 ) => {
-                    self.index_method(ruby_fqn, &node_arc.name, true);
+                    self.index_method(ruby_fqn, &node.name, true);
                 }
                 crate::analysis::types::DefinitionType::Ruby(RubyDefinitionType::Class) => {
                     self.index_class(ruby_fqn);
@@ -319,7 +317,7 @@ impl ScopeResolver {
     }
 
     /// Add a definition to the resolver
-    pub fn add_definition(&mut self, fqn: String, node: DefinitionNode, fqn_type: &FqnType) {
+    pub fn add_definition(&mut self, fqn: String, node: Arc<DefinitionNode>, fqn_type: &FqnType) {
         self.definition_map.add_definition(fqn, node, fqn_type);
     }
 
@@ -587,6 +585,7 @@ mod tests {
     use super::*;
     use crate::analysis::types::DefinitionType;
     use parser_core::utils::{Position, Range};
+    use crate::analysis::types::FqnType;
 
     #[test]
     fn test_definition_map_method_lookup() {
@@ -594,7 +593,28 @@ mod tests {
 
         // Create a test definition
         let node = DefinitionNode::new(
-            "User#save".to_string(),
+            FqnType::Ruby(RubyFqn {
+                parts: std::sync::Arc::new(smallvec::SmallVec::from_vec(vec![
+                    parser_core::ruby::types::RubyFqnPart::new(
+                        parser_core::ruby::types::RubyFqnPartType::Class,
+                        "User".to_string(),
+                        parser_core::utils::Range::new(
+                            parser_core::utils::Position { line: 1, column: 0 },
+                            parser_core::utils::Position { line: 1, column: 10 },
+                            (0, 10),
+                        ),
+                    ),
+                    parser_core::ruby::types::RubyFqnPart::new(
+                        parser_core::ruby::types::RubyFqnPartType::Method,
+                        "save".to_string(),
+                        parser_core::utils::Range::new(
+                            parser_core::utils::Position { line: 2, column: 0 },
+                            parser_core::utils::Position { line: 2, column: 4 },
+                            (20, 24),
+                        ),
+                    ),
+                ])),
+            }),
             "save".to_string(),
             DefinitionType::Ruby(RubyDefinitionType::Method),
             Range::new(Position::new(1, 0), Position::new(1, 10), (0, 10)),
@@ -625,7 +645,7 @@ mod tests {
             ])),
         };
 
-        def_map.add_definition("User#save".to_string(), node, &FqnType::Ruby(ruby_fqn));
+        def_map.add_definition("User#save".to_string(), Arc::new(node), &FqnType::Ruby(ruby_fqn));
 
         // Test lookup
         let result = def_map.find_instance_method("User", "save");

@@ -4,20 +4,22 @@
 //! Ruby code analysis process, transforming parsed structural data into a semantic
 //! Knowledge Graph with accurate cross-references.
 
+use crate::analysis::common::{FileDefinitionIndex, ArcDefinitionNode};
 use crate::analysis::types::{ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType};
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
 use internment::ArcIntern;
+use std::sync::Arc;
 use parser_core::utils::Range;
 use parser_core::{
     references::ReferenceInfo,
     ruby::{
-        fqn::ruby_fqn_to_string,
         references::types::{RubyExpressionMetadata, RubyReferenceType, RubyTargetResolution},
         types::{RubyDefinitionType, RubyFqn},
     },
 };
 use std::collections::HashMap;
+use tracing::warn;
 
 // Import the new Ruby-specific analyzers
 use super::ExpressionResolver;
@@ -27,6 +29,8 @@ pub type RubyReference =
 
 pub struct RubyAnalyzer {
     expression_resolver: Option<ExpressionResolver>,
+    /// Interval tree-based index for efficient O(log n) scope lookups
+    index: HashMap<String, Arc<FileDefinitionIndex>>,
     stats: AnalyzerStats,
 }
 
@@ -47,6 +51,7 @@ impl RubyAnalyzer {
     pub fn new() -> Self {
         Self {
             expression_resolver: Some(ExpressionResolver::new()),
+            index: HashMap::new(),
             stats: AnalyzerStats::default(),
         }
     }
@@ -59,40 +64,28 @@ impl RubyAnalyzer {
         &mut self,
         file_result: &FileProcessingResult,
         relative_file_path: &str,
-        definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
+        definition_nodes: &mut Vec<Arc<DefinitionNode>>,
         relationships: &mut Vec<ConsolidatedRelationship>,
     ) -> Result<(), String> {
         if let Some(defs) = file_result.definitions.iter_ruby() {
+            // Collect all definitions for this file first (for efficient batch indexing)
+
+            let mut file_defns = Vec::new();
             for definition in defs {
                 // Process all definition types including modules for better scope resolution
                 // Modules provide namespace context that's important for method resolution
-                let fqn_string = ruby_fqn_to_string(&definition.fqn);
-                let definition_node = DefinitionNode::new(
-                    fqn_string.clone(),
+                let definition_node = Arc::new(DefinitionNode::new(
+                    FqnType::Ruby(definition.fqn.clone()),
                     definition.name.clone(),
                     DefinitionType::Ruby(definition.definition_type),
                     definition.range,
                     relative_file_path.to_string(),
-                );
+                ));
+                definition_nodes.push(definition_node.clone());
+                file_defns.push(ArcDefinitionNode(definition_node.clone()));
 
-                let key = (fqn_string.clone(), relative_file_path.to_string());
+                let fqn_type: FqnType = FqnType::Ruby(definition.fqn.clone());
 
-                if definition_map.contains_key(&key) {
-                    log::warn!(
-                        "Duplicate definition found for Ruby: {} in file {}",
-                        definition.name,
-                        relative_file_path
-                    );
-                    continue;
-                }
-
-                definition_map.insert(
-                    key,
-                    (
-                        definition_node.clone(),
-                        FqnType::Ruby(definition.fqn.clone()),
-                    ),
-                );
                 let mut relationship = ConsolidatedRelationship::file_to_definition(
                     relative_file_path.to_string(),
                     relative_file_path.to_string(),
@@ -104,45 +97,55 @@ impl RubyAnalyzer {
 
                 // Add definition to expression resolver if available
                 if let Some(ref mut resolver) = self.expression_resolver {
-                    resolver.add_definition(
-                        fqn_string.clone(),
-                        definition_node,
-                        &FqnType::Ruby(definition.fqn.clone()),
-                    );
+                    resolver.add_definition(fqn_type.to_string(), definition_node.clone(), &fqn_type);
                 }
 
                 self.stats.definitions_processed += 1;
             }
+
+            let file_index = Arc::new(FileDefinitionIndex::new(
+                relative_file_path.to_string(),
+                file_defns,
+            ));
+
+            self.index.insert(relative_file_path.to_string(), file_index);
+            // warn!("Insterted file index for {}", relative_file_path);
         }
 
         Ok(())
     }
 
-    /// Create definition-to-definition relationships using definitions map
+    /// Create definition-to-definition relationships using interval tree-based index
+    ///
+    /// This replaces the old FQN-parsing approach with efficient O(log n) range lookups.
+    /// **No FQN string parsing needed** - just byte range queries!
     pub fn add_definition_relationships(
         &self,
-        definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
+        definition_nodes: &mut Vec<Arc<DefinitionNode>>,
         relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
-        for ((_child_fqn_string, child_file_path), (child_def, child_fqn)) in definition_map {
-            // Find parent definition by using FQN parts directly
-            if let Some(parent_fqn_string) = self.get_parent_fqn_from_parts(child_fqn)
-                && let Some((parent_def, _)) =
-                    definition_map.get(&(parent_fqn_string.clone(), child_file_path.clone()))
-            {
-                // Determine relationship type based on parent and child types
-                if let Some(relationship_type) = self.get_definition_relationship_type(
-                    &parent_def.definition_type,
-                    &child_def.definition_type,
-                ) {
-                    let mut relationship = ConsolidatedRelationship::definition_to_definition(
-                        parent_def.file_path.clone(),
-                        child_def.file_path.clone(),
-                    );
-                    relationship.relationship_type = relationship_type;
-                    relationship.source_range = ArcIntern::new(parent_def.range);
-                    relationship.target_range = ArcIntern::new(child_def.range);
-                    relationships.push(relationship);
+        // Iterate through all files in the index
+        for file_path in self.index.keys() {
+            if let Some(file_index) = self.index.get(file_path) {
+                // For each definition in this file
+                for child_def in definition_nodes.iter() {
+                    // Use interval tree to find the immediate parent definition (O(log n))
+                    if let Some(parent_def) = file_index.find_parent(child_def.range) {
+                        // Determine relationship type based on parent and child types
+                        if let Some(relationship_type) = self.get_definition_relationship_type(
+                            &parent_def.definition_type,
+                            &child_def.definition_type,
+                        ) {
+                            let mut relationship = ConsolidatedRelationship::definition_to_definition(
+                                parent_def.file_path.clone(),
+                                child_def.file_path.clone(),
+                            );
+                            relationship.relationship_type = relationship_type;
+                            relationship.source_range = ArcIntern::new(parent_def.range);
+                            relationship.target_range = ArcIntern::new(child_def.range);
+                            relationships.push(relationship);
+                        }
+                    }
                 }
             }
         }
@@ -167,30 +170,6 @@ impl RubyAnalyzer {
         }
     }
 
-    /// Extract parent FQN from a RubyFqn by working with parts directly (more efficient)
-    fn get_parent_fqn_from_parts(&self, fqn: &FqnType) -> Option<String> {
-        match fqn {
-            FqnType::Ruby(ruby_fqn) => {
-                if ruby_fqn.parts.len() <= 1 {
-                    // No parent if FQN has only one part or is empty
-                    return None;
-                }
-
-                // Take all parts except the last one to create parent FQN
-                let parent_parts: Vec<String> = ruby_fqn.parts[..ruby_fqn.parts.len() - 1]
-                    .iter()
-                    .map(|part| part.node_name.to_string())
-                    .collect();
-
-                if parent_parts.is_empty() {
-                    None
-                } else {
-                    Some(parent_parts.join("::"))
-                }
-            }
-            _ => None,
-        }
-    }
 
     /// Determine the relationship type between parent and child definitions using proper types
     fn get_definition_relationship_type(
