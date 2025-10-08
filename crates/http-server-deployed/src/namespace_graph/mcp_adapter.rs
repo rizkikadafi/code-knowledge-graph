@@ -6,7 +6,7 @@ use crate::namespace_graph::{
         RelationshipSelector, RelationshipType, ToolRegistry,
     },
 };
-use anyhow::{Context, Result};
+use anyhow::Result;
 use rmcp::model::{CallToolResult, Content, Tool as McpTool, object};
 use serde_json::Value as JsonValue;
 use std::borrow::Cow;
@@ -214,7 +214,13 @@ impl NamespaceGraphMcpAdapter {
             .transpose()?
             .unwrap_or_default();
 
-        // Build nodes
+        // Parse relationships - create intermediate nodes for multi-hop traversals
+        let num_rels = relationships.len();
+        if num_rels == 0 {
+            return Err("At least one relationship required".to_string());
+        }
+
+        // Build nodes: start node + intermediate nodes + optional end node
         let mut nodes = vec![NodeSelector {
             id: "from".to_string(),
             label: Some(from_node_label),
@@ -224,22 +230,85 @@ impl NamespaceGraphMcpAdapter {
             id_property: None,
         }];
 
-        if to_node_label.is_some() || !to_filters.is_empty() {
-            nodes.push(NodeSelector {
-                id: "to".to_string(),
-                label: to_node_label,
-                filters: to_filters,
-                node_ids: None,
-                id_range: None,
-                id_property: None,
-            });
+        // For multi-hop, create intermediate nodes
+        if num_rels > 1 {
+            for i in 1..num_rels {
+                nodes.push(NodeSelector {
+                    id: format!("n{}", i),
+                    label: None,
+                    filters: HashMap::new(),
+                    node_ids: None,
+                    id_range: None,
+                    id_property: None,
+                });
+            }
         }
 
-        // Parse relationships
-        let rel_selectors = relationships
-            .iter()
-            .map(|rel| self.parse_relationship(rel))
-            .collect::<Result<Vec<_>, _>>()?;
+        // Add final "to" node - always create it as the endpoint
+        nodes.push(NodeSelector {
+            id: "to".to_string(),
+            label: to_node_label,
+            filters: to_filters,
+            node_ids: None,
+            id_range: None,
+            id_property: None,
+        });
+
+        // Build relationship selectors with proper chaining
+        let mut rel_selectors = Vec::new();
+        for (i, rel_json) in relationships.iter().enumerate() {
+            let from_id = if i == 0 {
+                "from".to_string()
+            } else {
+                format!("n{}", i)
+            };
+
+            let to_id = if i == num_rels - 1 {
+                "to".to_string()
+            } else {
+                format!("n{}", i + 1)
+            };
+
+            let rel_type = rel_json
+                .get("type")
+                .and_then(|v| v.as_str())
+                .ok_or("relationship missing type")?;
+
+            let direction = rel_json
+                .get("direction")
+                .and_then(|v| v.as_str())
+                .unwrap_or("outgoing");
+
+            let min_hops = rel_json
+                .get("min_hops")
+                .and_then(|v| v.as_u64())
+                .map(|v| v as u32)
+                .unwrap_or(1);
+
+            let max_hops = rel_json
+                .get("max_hops")
+                .and_then(|v| v.as_u64())
+                .map(|v| v as u32)
+                .unwrap_or(1);
+
+            rel_selectors.push(RelationshipSelector {
+                rel_type: if rel_type == "*" {
+                    RelationshipType::Wildcard
+                } else {
+                    RelationshipType::Single(rel_type.to_string())
+                },
+                from: from_id,
+                to: to_id,
+                min_hops,
+                max_hops,
+                direction: match direction {
+                    "incoming" => Direction::Incoming,
+                    "both" => Direction::Both,
+                    _ => Direction::Outgoing,
+                },
+                filters: HashMap::new(),
+            });
+        }
 
         let limit = args.get("limit").and_then(|v| v.as_u64()).map(|v| v as u32);
 
@@ -477,14 +546,12 @@ impl NamespaceGraphMcpAdapter {
     // Helper functions
 
     fn parse_node_label(&self, label: &str) -> Result<NodeLabel, String> {
-        match label {
-            "Group" => Ok(NodeLabel::Group),
-            "Project" => Ok(NodeLabel::Project),
-            "User" => Ok(NodeLabel::User),
-            "Issue" => Ok(NodeLabel::Issue),
-            "MergeRequest" => Ok(NodeLabel::MergeRequest),
-            _ => Err(format!("Unknown node label: {}", label)),
-        }
+        NodeLabel::from_str(label).ok_or_else(|| {
+            format!(
+                "Unknown node label: {}. Available labels: gl_group, gl_project, gl_branch, gl_user, gl_issue, gl_issue_description, gl_issue_note, gl_mr, gl_mr_description, gl_mr_note, gl_epic, gl_epic_description",
+                label
+            )
+        })
     }
 
     fn parse_filters(&self, filters_json: &JsonValue) -> Result<HashMap<String, Filter>, String> {

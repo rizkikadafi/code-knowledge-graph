@@ -24,4 +24,4 @@ echo "GITLAB_BASE_URL: $GITLAB_BASE_URL"
 echo "MCP endpoint: http://0.0.0.0:8088/mcp"
 echo ""
 
-cargo run --release --bin http-server-deployed -- --mode webserver
+cargo run --bin http-server-deployed -- --mode webserver
