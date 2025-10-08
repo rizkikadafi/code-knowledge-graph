@@ -34,38 +34,20 @@ impl RustAnalyzer {
         &self,
         file_result: &FileProcessingResult,
         relative_file_path: &str,
-        definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
+        definition_nodes: &mut Vec<DefinitionNode>,
         relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         if let Some(defs) = file_result.definitions.iter_rust() {
             for definition in defs {
-                let fqn_string = rust_fqn_to_string(&definition.fqn);
                 let definition_node = DefinitionNode::new(
-                    fqn_string.clone(),
+                    FqnType::Rust(definition.fqn.clone()),
                     definition.name.clone(),
                     DefinitionType::Rust(definition.definition_type),
                     definition.range,
                     relative_file_path.to_string(),
                 );
-
-                let key = (fqn_string, relative_file_path.to_string());
-
-                if definition_map.contains_key(&key) {
-                    log::warn!(
-                        "Duplicate definition found for Rust: {} in file {}",
-                        definition.name,
-                        relative_file_path
-                    );
-                    continue;
-                }
-
-                definition_map.insert(
-                    key,
-                    (
-                        definition_node.clone(),
-                        FqnType::Rust(definition.fqn.clone()),
-                    ),
-                );
+                definition_nodes.push(definition_node);
+                
                 let mut relationship = ConsolidatedRelationship::file_to_definition(
                     relative_file_path.to_string(),
                     relative_file_path.to_string(),
@@ -246,12 +228,11 @@ impl RustAnalyzer {
         for i in 1..fqn.len() {
             let parent_parts = fqn.parts[..fqn.len() - i].to_vec();
             let parent_fqn = RustFqn::new(SmallVec::from_vec(parent_parts));
-            let parent_fqn_string = rust_fqn_to_string(&parent_fqn);
 
             // Find the parent definition
             if let Some((parent_node, _)) = all_definitions
                 .iter()
-                .find(|(def_node, _)| def_node.fqn == parent_fqn_string)
+                .find(|(def_node, _)| def_node.fqn == FqnType::Rust(parent_fqn.clone()))
             {
                 let relationship_type = self.determine_rust_relationship_type(
                     &parent_node.definition_type,
