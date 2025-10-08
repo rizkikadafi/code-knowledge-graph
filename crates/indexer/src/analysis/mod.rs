@@ -6,7 +6,8 @@ use crate::analysis::types::{
     ConsolidatedRelationship, DefinitionNode, DirectoryNode, FileNode, FqnType, GraphData,
     ImportedSymbolLocation, ImportedSymbolNode, OptimizedFileTree,
 };
-use crate::analysis::types::{RelationshipKind, rels_by_kind};
+use crate::analysis::types::rels_by_kind;
+use database::schema::types::RelationshipKind;
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
 use internment::ArcIntern;
@@ -619,27 +620,27 @@ impl AnalysisStats {
                 &graph_data.relationships,
                 RelationshipKind::DirectoryToDirectory,
             )
-            .len(),
+            .count(),
             total_file_definition_relationships: rels_by_kind(
                 &graph_data.relationships,
                 RelationshipKind::FileToDefinition,
             )
-            .len(),
+            .count(),
             total_file_imported_symbol_relationships: rels_by_kind(
                 &graph_data.relationships,
                 RelationshipKind::FileToImportedSymbol,
             )
-            .len(),
+            .count(),
             total_definition_relationships: rels_by_kind(
                 &graph_data.relationships,
                 RelationshipKind::DefinitionToDefinition,
             )
-            .len(),
+            .count(),
             total_definition_imported_symbol_relationships: rels_by_kind(
                 &graph_data.relationships,
                 RelationshipKind::DefinitionToImportedSymbol,
             )
-            .len(),
+            .count(),
             analysis_duration,
             files_by_language,
             definitions_by_type,

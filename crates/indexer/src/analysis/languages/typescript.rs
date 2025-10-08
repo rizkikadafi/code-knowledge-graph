@@ -1,9 +1,10 @@
 use crate::analysis::types::{
     ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
-    ImportType, ImportedSymbolLocation, ImportedSymbolNode, RelationshipKind,
+    ImportType, ImportedSymbolLocation, ImportedSymbolNode,
 };
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
+use database::schema::types::RelationshipKind;
 use internment::ArcIntern;
 use parser_core::typescript::{
     ast::typescript_fqn_to_string,
@@ -41,10 +42,9 @@ impl TypeScriptAnalyzer {
                 if definition.definition_type == TypeScriptDefinitionType::Namespace {
                     continue;
                 }
-
-                let fqn_string = typescript_fqn_to_string(&definition.fqn);
+                let fqn = FqnType::TypeScript(definition.fqn.clone());
                 let definition_node = DefinitionNode::new(
-                    fqn_string.clone(),
+                    fqn.clone(),
                     definition.name.clone(),
                     DefinitionType::TypeScript(definition.definition_type),
                     definition.range,
@@ -66,7 +66,7 @@ impl TypeScriptAnalyzer {
                 }
 
                 definition_map.insert(
-                    (fqn_string.clone(), relative_file_path.to_string()),
+                    (fqn.to_string(), relative_file_path.to_string()),
                     (
                         definition_node.clone(),
                         FqnType::TypeScript(definition.fqn.clone()),

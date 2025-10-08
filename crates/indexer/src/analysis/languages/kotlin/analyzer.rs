@@ -48,9 +48,9 @@ impl KotlinAnalyzer {
                     continue;
                 }
 
-                let fqn_string = kotlin_fqn_to_string(&definition.fqn);
+                let fqn = FqnType::Kotlin(definition.fqn.clone());
                 let definition_node = DefinitionNode::new(
-                    fqn_string.clone(),
+                    fqn.clone(),
                     definition.name.clone(),
                     DefinitionType::Kotlin(definition.definition_type),
                     definition.range,
@@ -80,7 +80,7 @@ impl KotlinAnalyzer {
                     relationships.push(relationship);
                 }
 
-                let key = (fqn_string.clone(), relative_file_path.to_string());
+                let key = (fqn.to_string(), relative_file_path.to_string());
                 definition_map.insert(
                     key,
                     (

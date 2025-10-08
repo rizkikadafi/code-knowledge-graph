@@ -146,22 +146,19 @@ impl WriterService {
             ),
             (
                 &database::schema::init::DEFINITION_TABLE,
-                {
-                    let definitions: Vec<_> = graph_data.definition_nodes.iter().map(|arc| (**arc).clone()).collect();
-                    ArrowBatchConverter::to_record_batch(
-                        &definitions,
-                        &database::schema::init::DEFINITION_TABLE,
-                        |n: &DefinitionNode| {
-                            node_id_generator
-                                .get_definition_id(
-                                    &n.file_path,
-                                    n.range.byte_offset.0,
-                                    n.range.byte_offset.1,
-                                )
-                                .unwrap_or(0)
-                        },
-                    )
-                },
+                ArrowBatchConverter::to_record_batch(
+                    &graph_data.definition_nodes,
+                    &database::schema::init::DEFINITION_TABLE,
+                    |n: &DefinitionNode| {
+                        node_id_generator
+                            .get_definition_id(
+                                &n.file_path,
+                                n.range.byte_offset.0,
+                                n.range.byte_offset.1,
+                            )
+                            .unwrap_or(0)
+                    },
+                )
             ),
             (
                 &database::schema::init::IMPORTED_SYMBOL_TABLE,

@@ -199,7 +199,7 @@ pub struct GraphData {
     /// File nodes to be written to files.parquet
     pub file_nodes: Vec<FileNode>,
     /// Definition nodes to be written to definitions.parquet  
-    pub definition_nodes: Vec<Arc<DefinitionNode>>,
+    pub definition_nodes: Vec<DefinitionNode>,
     /// Imported symbol nodes to be written to imported_symbols.parquet
     pub imported_symbol_nodes: Vec<ImportedSymbolNode>,
     /// Relationships to be written to parquet files based on their kind

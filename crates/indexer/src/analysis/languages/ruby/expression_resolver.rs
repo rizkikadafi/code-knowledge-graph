@@ -369,7 +369,7 @@ impl ExpressionResolver {
                         ) {
                             // Create unique key to prevent duplicate relationships
                             let relationship_key =
-                                format!("{}->{}", context.current_scope.as_str(), definition.fqn);
+                                format!("{}->{}", context.current_scope.as_str(), definition.fqn.to_string());
 
                             // Only create relationship if we haven't already created it
                             if !created_relationships.contains(&relationship_key) {
@@ -504,7 +504,7 @@ impl ExpressionResolver {
                             RubyDefinitionType::Class | RubyDefinitionType::Module
                         )
                     ) {
-                        InferredType::new_concrete(definition.fqn.clone())
+                        InferredType::new_concrete(definition.fqn.to_string())
                     } else {
                         InferredType::Unknown
                     }
@@ -534,7 +534,7 @@ impl ExpressionResolver {
                             RubyDefinitionType::Class | RubyDefinitionType::Module
                         )
                     ) {
-                        InferredType::new_concrete(definition.fqn.clone())
+                        InferredType::new_concrete(definition.fqn.to_string())
                     } else {
                         InferredType::Unknown
                     }
@@ -552,7 +552,7 @@ impl ExpressionResolver {
                             RubyDefinitionType::Class | RubyDefinitionType::Module
                         )
                     ) {
-                        InferredType::new_concrete(definition.fqn.clone())
+                        InferredType::new_concrete(definition.fqn.to_string())
                     } else if let Some(receiver) = receiver_type {
                         // It's a method call
                         self.scope_resolver
@@ -641,10 +641,11 @@ impl ResolutionStats {
     }
 }
 
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::analysis::types::DefinitionType;
+    use crate::analysis::types::{DefinitionType, FqnType};
     use parser_core::ruby::types::{RubyDefinitionType, RubyFqn};
     use parser_core::utils::{Position, Range};
 
@@ -654,7 +655,20 @@ mod tests {
 
         // Add a test definition
         let node = DefinitionNode::new(
-            "User#save".to_string(),
+            FqnType::Ruby(RubyFqn {
+                parts: std::sync::Arc::new(smallvec::SmallVec::from_vec(vec![
+                    parser_core::ruby::types::RubyFqnPart::new(
+                        parser_core::ruby::types::RubyFqnPartType::Class,
+                        "User".to_string(),
+                        Range::new(Position::new(1, 0), Position::new(1, 4), (0, 4)),
+                    ),
+                    parser_core::ruby::types::RubyFqnPart::new(
+                        parser_core::ruby::types::RubyFqnPartType::Method,
+                        "save".to_string(),
+                        Range::new(Position::new(2, 0), Position::new(2, 4), (20, 24)),
+                    ),
+                ])),
+            }),
             "save".to_string(),
             DefinitionType::Ruby(RubyDefinitionType::Method),
             Range::new(Position::new(1, 0), Position::new(1, 10), (0, 10)),
@@ -721,3 +735,4 @@ mod tests {
         assert_eq!(stats.success_rate(), 0.8);
     }
 }
+

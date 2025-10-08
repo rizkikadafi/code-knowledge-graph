@@ -39,16 +39,16 @@ impl RustAnalyzer {
     ) {
         if let Some(defs) = file_result.definitions.iter_rust() {
             for definition in defs {
-                let fqn_string = rust_fqn_to_string(&definition.fqn);
+                let fqn = FqnType::Rust(definition.fqn.clone());
                 let definition_node = DefinitionNode::new(
-                    fqn_string.clone(),
+                    fqn.clone(),
                     definition.name.clone(),
                     DefinitionType::Rust(definition.definition_type),
                     definition.range,
                     relative_file_path.to_string(),
                 );
 
-                let key = (fqn_string, relative_file_path.to_string());
+                let key = (fqn.to_string(), relative_file_path.to_string());
 
                 if definition_map.contains_key(&key) {
                     log::warn!(
@@ -251,7 +251,7 @@ impl RustAnalyzer {
             // Find the parent definition
             if let Some((parent_node, _)) = all_definitions
                 .iter()
-                .find(|(def_node, _)| def_node.fqn == parent_fqn_string)
+                .find(|(def_node, _)| def_node.fqn.to_string() == parent_fqn_string)
             {
                 let relationship_type = self.determine_rust_relationship_type(
                     &parent_node.definition_type,
