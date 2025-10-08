@@ -1,9 +1,8 @@
 use std::collections::HashMap;
 
 use database::graph::RelationshipType;
-use parser_core::java::{
-    ast::java_fqn_to_string,
-    types::{JavaDefinitionType, JavaFqn, JavaFqnPartType, JavaImportedSymbolInfo},
+use parser_core::java::types::{
+    JavaDefinitionType, JavaFqn, JavaFqnPartType, JavaImportedSymbolInfo,
 };
 
 use crate::{

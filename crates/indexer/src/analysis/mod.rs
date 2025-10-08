@@ -2,14 +2,14 @@ pub mod files;
 pub mod languages;
 pub mod types;
 
+use crate::analysis::types::rels_by_kind;
 use crate::analysis::types::{
     ConsolidatedRelationship, DefinitionNode, DirectoryNode, FileNode, FqnType, GraphData,
     ImportedSymbolLocation, ImportedSymbolNode, OptimizedFileTree,
 };
-use crate::analysis::types::rels_by_kind;
-use database::schema::types::RelationshipKind;
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
+use database::schema::types::RelationshipKind;
 use internment::ArcIntern;
 use parser_core::parser::SupportedLanguage;
 use parser_core::utils::{Position, Range};

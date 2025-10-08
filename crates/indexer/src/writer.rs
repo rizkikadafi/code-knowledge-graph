@@ -158,7 +158,7 @@ impl WriterService {
                             )
                             .unwrap_or(0)
                     },
-                )
+                ),
             ),
             (
                 &database::schema::init::IMPORTED_SYMBOL_TABLE,

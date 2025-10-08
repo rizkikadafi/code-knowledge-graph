@@ -230,7 +230,8 @@ impl<'a> KuzuChanges<'a> {
             .iter()
             .filter(|kuzu_def| {
                 !self.graph_data.definition_nodes.iter().any(|def| {
-                    def.fqn.to_string() == kuzu_def.fqn && def.file_path == kuzu_def.primary_file_path
+                    def.fqn.to_string() == kuzu_def.fqn
+                        && def.file_path == kuzu_def.primary_file_path
                 })
             })
             .cloned()

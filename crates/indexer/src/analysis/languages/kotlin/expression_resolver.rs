@@ -1457,7 +1457,7 @@ impl KotlinExpressionResolver {
                     }
                 } else {
                     // Otherwise, resolve the definition constructor directly or the definition class itself.
-                    let potential_constructor_fqn = format!("{}.{}", definition.fqn.to_string(), "<init>");
+                    let potential_constructor_fqn = format!("{}.{}", definition.fqn, "<init>");
                     if let Some(constructor) = self.definition_nodes.get(&potential_constructor_fqn)
                     {
                         resolutions

@@ -1,7 +1,6 @@
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
-    sync::Arc,
 };
 
 use internment::ArcIntern;
@@ -12,16 +11,19 @@ use parser_core::{
     csharp::types::{CSharpDefinitionType, CSharpFqn, CSharpImportType},
     definitions::DefinitionTypeInfo,
     imports::ImportTypeInfo,
+    java::ast::java_fqn_to_string,
     java::types::{JavaDefinitionType, JavaFqn, JavaImportType},
+    kotlin::ast::kotlin_fqn_to_string,
     kotlin::types::{KotlinDefinitionType, KotlinFqn, KotlinImportType},
     python::fqn::python_fqn_to_string,
-    java::ast::java_fqn_to_string,
-    kotlin::ast::kotlin_fqn_to_string,
-    typescript::ast::typescript_fqn_to_string,
-    rust::fqn::rust_fqn_to_string,
     python::types::{PythonDefinitionType, PythonFqn, PythonImportType},
-    ruby::{fqn::ruby_fqn_to_string, types::{RubyDefinitionType, RubyFqn}},
+    ruby::{
+        fqn::ruby_fqn_to_string,
+        types::{RubyDefinitionType, RubyFqn},
+    },
+    rust::fqn::rust_fqn_to_string,
     rust::types::{RustDefinitionType, RustFqn, RustImportType},
+    typescript::ast::typescript_fqn_to_string,
     typescript::types::{TypeScriptDefinitionType, TypeScriptFqn, TypeScriptImportType},
     utils::{HasRange, Position, Range},
 };
@@ -328,21 +330,26 @@ pub enum FqnType {
     Rust(RustFqn),
 }
 
-impl FqnType {
-    pub fn to_string(&self) -> String {
+impl std::fmt::Display for FqnType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            FqnType::Ruby(ruby_type) => ruby_fqn_to_string(ruby_type),
-            FqnType::Python(python_type) => python_fqn_to_string(python_type),
-            FqnType::Kotlin(kotlin_type) => kotlin_fqn_to_string(kotlin_type),
-            FqnType::Java(java_type) => java_fqn_to_string(java_type),
-            FqnType::CSharp(csharp_type) => {
-                csharp_type.iter()
-                .map(|part| part.node_name.as_str())
-                .collect::<Vec<_>>()
-                .join(".")
+            FqnType::Ruby(ruby_type) => write!(f, "{}", ruby_fqn_to_string(ruby_type)),
+            FqnType::Python(python_type) => write!(f, "{}", python_fqn_to_string(python_type)),
+            FqnType::Kotlin(kotlin_type) => write!(f, "{}", kotlin_fqn_to_string(kotlin_type)),
+            FqnType::Java(java_type) => write!(f, "{}", java_fqn_to_string(java_type)),
+            FqnType::CSharp(csharp_type) => write!(
+                f,
+                "{}",
+                csharp_type
+                    .iter()
+                    .map(|part| part.node_name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(".")
+            ),
+            FqnType::TypeScript(typescript_type) => {
+                write!(f, "{}", typescript_fqn_to_string(typescript_type))
             }
-            FqnType::TypeScript(typescript_type) => typescript_fqn_to_string(typescript_type),
-            FqnType::Rust(rust_type) => rust_fqn_to_string(rust_type),
+            FqnType::Rust(rust_type) => write!(f, "{}", rust_fqn_to_string(rust_type)),
         }
     }
 }

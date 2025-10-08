@@ -12,7 +12,6 @@ use parser_core::utils::Range;
 use parser_core::{
     references::ReferenceInfo,
     ruby::{
-        fqn::ruby_fqn_to_string,
         references::types::{RubyExpressionMetadata, RubyReferenceType, RubyTargetResolution},
         types::{RubyDefinitionType, RubyFqn},
     },

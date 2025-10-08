@@ -369,7 +369,7 @@ impl ExpressionResolver {
                         ) {
                             // Create unique key to prevent duplicate relationships
                             let relationship_key =
-                                format!("{}->{}", context.current_scope.as_str(), definition.fqn.to_string());
+                                format!("{}->{}", context.current_scope.as_str(), definition.fqn);
 
                             // Only create relationship if we haven't already created it
                             if !created_relationships.contains(&relationship_key) {
@@ -641,7 +641,6 @@ impl ResolutionStats {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -735,4 +734,3 @@ mod tests {
         assert_eq!(stats.success_rate(), 0.8);
     }
 }
-

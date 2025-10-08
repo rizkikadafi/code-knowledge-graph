@@ -586,8 +586,8 @@ impl ScopeResolver {
 mod tests {
     use super::*;
     use crate::analysis::types::DefinitionType;
-    use parser_core::utils::{Position, Range};
     use crate::analysis::types::FqnType;
+    use parser_core::utils::{Position, Range};
 
     #[test]
     fn test_definition_map_method_lookup() {
@@ -602,7 +602,10 @@ mod tests {
                         "User".to_string(),
                         parser_core::utils::Range::new(
                             parser_core::utils::Position { line: 1, column: 0 },
-                            parser_core::utils::Position { line: 1, column: 10 },
+                            parser_core::utils::Position {
+                                line: 1,
+                                column: 10,
+                            },
                             (0, 10),
                         ),
                     ),
@@ -655,4 +658,3 @@ mod tests {
         assert_eq!(result.unwrap().name, "save");
     }
 }
-

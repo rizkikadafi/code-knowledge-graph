@@ -481,7 +481,7 @@ impl PythonAnalyzer {
                             }
                         }
                         ResolvedTarget::Definition(definition_node) => {
-                            let fqn = format!("{}.{}", definition_node.fqn.to_string(), &identifier);
+                            let fqn = format!("{}.{}", definition_node.fqn, &identifier);
                             if let Some(matched_target) = self
                                 .get_matching_definition_or_imported_symbol(
                                     definition_map,

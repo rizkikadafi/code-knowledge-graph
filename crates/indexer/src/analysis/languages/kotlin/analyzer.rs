@@ -1,8 +1,7 @@
 use std::collections::HashMap;
 
-use parser_core::kotlin::{
-    ast::kotlin_fqn_to_string,
-    types::{KotlinDefinitionType, KotlinFqn, KotlinFqnPartType, KotlinImportedSymbolInfo},
+use parser_core::kotlin::types::{
+    KotlinDefinitionType, KotlinFqn, KotlinFqnPartType, KotlinImportedSymbolInfo,
 };
 
 use crate::{
