@@ -21,7 +21,7 @@
 //!
 //! ```ignore
 //! // Start reload subscriber (webserver mode)
-//! let reload_service = ReloadService::new(database.clone(), db_path);
+//! let reload_service = ReloadService::new(database.clone(), Arc::new(RwLock::new(db_path)));
 //! reload_service.start_subscriber("nats://127.0.0.1:4222").await?;
 //!
 //! // Publish namespace state (indexer mode)
@@ -37,14 +37,16 @@ use anyhow::{Context, Result};
 use async_nats::jetstream;
 use database::kuzu::database::KuzuDatabase;
 use futures::TryStreamExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use tokio::time::sleep;
 use tracing::{error, info, warn};
 
-use crate::nats_kv::{CodeIndexKv, NamespaceGraphState, NAMESPACE_GRAPH_KEY};
+use crate::nats_kv::{
+    CodeIndexKv, NamespaceGraphState, NAMESPACE_GRAPH_BUCKET, NAMESPACE_GRAPH_KEY,
+};
 use async_nats::jetstream::kv::Operation;
 
 const DRAIN_TIMEOUT_SECS: u64 = 30;
@@ -53,7 +55,7 @@ const DRAIN_CHECK_INTERVAL_MS: u64 = 100;
 /// Service for managing hot-reloads of the namespace graph database
 pub struct ReloadService {
     database: Arc<KuzuDatabase>,
-    database_path: PathBuf,
+    namespace_graph_path: Arc<RwLock<PathBuf>>,
     in_flight_requests: Arc<AtomicUsize>,
     is_reloading: Arc<AtomicBool>,
 }
@@ -112,10 +114,10 @@ pub fn get_latest_database_path(base_path: &PathBuf) -> PathBuf {
 
 impl ReloadService {
     /// Create a new reload service
-    pub fn new(database: Arc<KuzuDatabase>, database_path: PathBuf) -> Self {
+    pub fn new(database: Arc<KuzuDatabase>, namespace_graph_path: Arc<RwLock<PathBuf>>) -> Self {
         Self {
             database,
-            database_path,
+            namespace_graph_path,
             in_flight_requests: Arc::new(AtomicUsize::new(0)),
             is_reloading: Arc::new(AtomicBool::new(false)),
         }
@@ -171,11 +173,15 @@ impl ReloadService {
         let js = jetstream::new(client);
         let kv = CodeIndexKv::new(js).await?;
 
-        if let Some(state) = kv.get_namespace_graph_state().await? {
-            if let Err(err) = self.apply_namespace_state(&state).await {
-                error!(?err, "Failed to apply initial namespace graph state");
-            }
-        }
+        let initial_state = kv.get_namespace_graph_state().await?;
+        let state = initial_state.ok_or_else(|| {
+            anyhow::anyhow!(
+                "Namespace graph state not found in KV bucket {}; webserver cannot serve queries",
+                NAMESPACE_GRAPH_BUCKET
+            )
+        })?;
+
+        self.apply_namespace_state(&state).await?;
 
         let store = kv.namespace_graph_store().await?;
         let mut watch = store.watch(NAMESPACE_GRAPH_KEY).await?;
@@ -222,6 +228,11 @@ impl ReloadService {
         info!("Starting database reload");
         self.is_reloading.store(true, Ordering::SeqCst);
 
+        if !Path::new(database_path).exists() {
+            self.is_reloading.store(false, Ordering::SeqCst);
+            anyhow::bail!("Namespace graph database not found at {}", database_path);
+        }
+
         // Wait for in-flight requests to complete
         let drain_start = std::time::Instant::now();
         loop {
@@ -251,7 +262,11 @@ impl ReloadService {
 
         // Drop all cached database instances
         // This ensures we pick up the new versioned file on next query
-        let old_path = self.database_path.to_string_lossy().to_string();
+        let old_path = self
+            .namespace_graph_path
+            .read()
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_else(|_| database_path.to_string());
         let new_path = database_path.to_string();
 
         info!(
@@ -278,6 +293,10 @@ impl ReloadService {
             version = ?version,
             "Database reload complete - will use new versioned path"
         );
+
+        if let Ok(mut guard) = self.namespace_graph_path.write() {
+            *guard = PathBuf::from(&new_path);
+        }
 
         self.is_reloading.store(false, Ordering::SeqCst);
         Ok(())
@@ -321,7 +340,8 @@ mod tests {
     #[test]
     fn test_reload_service_readiness() {
         let database = Arc::new(KuzuDatabase::new());
-        let service = ReloadService::new(database, PathBuf::from("/tmp/test.db"));
+        let path = Arc::new(RwLock::new(PathBuf::from("/tmp/test.db")));
+        let service = ReloadService::new(database, path);
 
         assert!(!service.is_reloading());
         assert!(service.is_ready());

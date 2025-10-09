@@ -1,6 +1,6 @@
 use std::env;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use anyhow::Context as AnyhowContext;
@@ -29,6 +29,7 @@ pub struct NamespaceIndexerConfig {
     pub reconnect_delay: Duration,
     pub nats_url: Option<String>,
     pub worker_id: String,
+    pub namespace_graph_path: Option<Arc<RwLock<PathBuf>>>,
 }
 
 impl Default for NamespaceIndexerConfig {
@@ -54,6 +55,7 @@ impl Default for NamespaceIndexerConfig {
             reconnect_delay: Duration::from_secs(5),
             nats_url: None,
             worker_id: Uuid::new_v4().to_string(),
+            namespace_graph_path: None,
         }
     }
 }
@@ -151,6 +153,12 @@ async fn run_indexer_cycle(config: &NamespaceIndexerConfig) -> anyhow::Result<()
 
     // Build the namespace graph in Kuzu at the versioned path
     build_namespace_graph(&config.delta_lake_root, &parquet_output, &versioned_path).await?;
+
+    if let Some(path_handle) = &config.namespace_graph_path {
+        if let Ok(mut guard) = path_handle.write() {
+            *guard = versioned_path.clone();
+        }
+    }
 
     info!(
         versioned_path = %versioned_path.display(),
@@ -384,6 +392,7 @@ mod tests {
             reconnect_delay: Duration::from_secs(1),
             nats_url: None,
             worker_id: Uuid::new_v4().to_string(),
+            namespace_graph_path: None,
         };
 
         // Run one cycle directly (not via spawn, to keep test synchronous)
@@ -445,6 +454,7 @@ mod tests {
             reconnect_delay: Duration::from_millis(50),
             nats_url: None,
             worker_id: Uuid::new_v4().to_string(),
+            namespace_graph_path: None,
         };
 
         // Spawn the scheduler and verify it doesn't panic even with errors
