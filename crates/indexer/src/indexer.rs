@@ -17,6 +17,7 @@ use futures::stream::{self, StreamExt};
 use gitalisk_core::repository::gitalisk_repository::FileInfo;
 use log::{info, warn};
 use monitoring::metrics;
+use parser_core::parser::detect_language_from_extension;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -322,7 +323,9 @@ impl RepositoryIndexer {
                         ProcessingError::Error(file_path, error_msg) => {
                             IndexingProcessingResult::Error(ErroredFile {
                                 file_path,
-                                language: None,
+                                language: detect_language_from_extension(
+                                    file_info.extension(),
+                                ).ok(),
                                 error_message: error_msg,
                                 error_stage: ProcessingStage::FileSystem,
                             })
