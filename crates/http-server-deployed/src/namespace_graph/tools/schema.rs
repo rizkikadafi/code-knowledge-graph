@@ -151,10 +151,18 @@ impl NodeLabel {
             "CiRunner" | "gl_ci_runner" => Some(NodeLabel::CiRunner),
             "CiRunnerMachine" | "gl_ci_runner_machine" => Some(NodeLabel::CiRunnerMachine),
             "Vulnerability" | "gl_vulnerability" => Some(NodeLabel::Vulnerability),
-            "VulnerabilityFinding" | "gl_vulnerability_finding" => Some(NodeLabel::VulnerabilityFinding),
-            "VulnerabilityScanner" | "gl_vulnerability_scanner" => Some(NodeLabel::VulnerabilityScanner),
-            "VulnerabilityIdentifier" | "gl_vulnerability_identifier" => Some(NodeLabel::VulnerabilityIdentifier),
-            "VulnerabilityFeedback" | "gl_vulnerability_feedback" => Some(NodeLabel::VulnerabilityFeedback),
+            "VulnerabilityFinding" | "gl_vulnerability_finding" => {
+                Some(NodeLabel::VulnerabilityFinding)
+            }
+            "VulnerabilityScanner" | "gl_vulnerability_scanner" => {
+                Some(NodeLabel::VulnerabilityScanner)
+            }
+            "VulnerabilityIdentifier" | "gl_vulnerability_identifier" => {
+                Some(NodeLabel::VulnerabilityIdentifier)
+            }
+            "VulnerabilityFeedback" | "gl_vulnerability_feedback" => {
+                Some(NodeLabel::VulnerabilityFeedback)
+            }
             _ => None,
         }
     }

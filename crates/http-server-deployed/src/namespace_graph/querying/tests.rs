@@ -7,8 +7,7 @@ use crate::namespace_graph::{
     tools::schema::*,
 };
 use database::{
-    kuzu::database::KuzuDatabase,
-    querying::service::DatabaseQueryingService as DbQueryService,
+    kuzu::database::KuzuDatabase, querying::service::DatabaseQueryingService as DbQueryService,
     schema::types::KuzuDataType,
 };
 use kuzu::Connection;
@@ -135,15 +134,12 @@ impl TestDatabase {
         let conn = Connection::new(database).unwrap();
 
         // Create users
-        conn.query(
-            "CREATE (u:gl_user {id: 100, username: 'alice', name: 'Alice Developer'})"
-        ).unwrap();
-        conn.query(
-            "CREATE (u:gl_user {id: 101, username: 'bob', name: 'Bob Engineer'})"
-        ).unwrap();
-        conn.query(
-            "CREATE (u:gl_user {id: 102, username: 'charlie', name: 'Charlie Ops'})"
-        ).unwrap();
+        conn.query("CREATE (u:gl_user {id: 100, username: 'alice', name: 'Alice Developer'})")
+            .unwrap();
+        conn.query("CREATE (u:gl_user {id: 101, username: 'bob', name: 'Bob Engineer'})")
+            .unwrap();
+        conn.query("CREATE (u:gl_user {id: 102, username: 'charlie', name: 'Charlie Ops'})")
+            .unwrap();
 
         // Create groups
         conn.query(
@@ -151,15 +147,12 @@ impl TestDatabase {
         ).unwrap();
 
         // Create projects
-        conn.query(
-            "CREATE (p:gl_project {id: 10, name: 'Backend API', namespace_id: 1000})"
-        ).unwrap();
-        conn.query(
-            "CREATE (p:gl_project {id: 11, name: 'Frontend', namespace_id: 1000})"
-        ).unwrap();
-        conn.query(
-            "CREATE (p:gl_project {id: 12, name: 'Infrastructure', namespace_id: 1000})"
-        ).unwrap();
+        conn.query("CREATE (p:gl_project {id: 10, name: 'Backend API', namespace_id: 1000})")
+            .unwrap();
+        conn.query("CREATE (p:gl_project {id: 11, name: 'Frontend', namespace_id: 1000})")
+            .unwrap();
+        conn.query("CREATE (p:gl_project {id: 12, name: 'Infrastructure', namespace_id: 1000})")
+            .unwrap();
 
         // Create issues (using state_id: 1=opened, 2=closed from GitLab schema)
         conn.query(
@@ -170,8 +163,9 @@ impl TestDatabase {
                 state_id: 1,
                 project_id: 10,
                 author_id: 100
-            })"
-        ).unwrap();
+            })",
+        )
+        .unwrap();
 
         conn.query(
             "CREATE (i:gl_issue {
@@ -181,8 +175,9 @@ impl TestDatabase {
                 state_id: 1,
                 project_id: 10,
                 author_id: 101
-            })"
-        ).unwrap();
+            })",
+        )
+        .unwrap();
 
         conn.query(
             "CREATE (i:gl_issue {
@@ -192,8 +187,9 @@ impl TestDatabase {
                 state_id: 2,
                 project_id: 10,
                 author_id: 102
-            })"
-        ).unwrap();
+            })",
+        )
+        .unwrap();
 
         conn.query(
             "CREATE (i:gl_issue {
@@ -203,8 +199,9 @@ impl TestDatabase {
                 state_id: 1,
                 project_id: 11,
                 author_id: 100
-            })"
-        ).unwrap();
+            })",
+        )
+        .unwrap();
 
         conn.query(
             "CREATE (i:gl_issue {
@@ -214,8 +211,9 @@ impl TestDatabase {
                 state_id: 1,
                 project_id: 11,
                 author_id: 101
-            })"
-        ).unwrap();
+            })",
+        )
+        .unwrap();
 
         // Create merge requests (using state_id: 1=opened, 3=merged from GitLab schema)
         conn.query(
@@ -226,8 +224,9 @@ impl TestDatabase {
                 state_id: 3,
                 target_project_id: 10,
                 source_project_id: 10
-            })"
-        ).unwrap();
+            })",
+        )
+        .unwrap();
 
         conn.query(
             "CREATE (mr:gl_mr {
@@ -237,8 +236,9 @@ impl TestDatabase {
                 state_id: 1,
                 target_project_id: 10,
                 source_project_id: 10
-            })"
-        ).unwrap();
+            })",
+        )
+        .unwrap();
 
         // Create relationships using correct names from data_model.rs
         // Issues in projects (ISSUE_IN_PROJECT)
@@ -260,36 +260,41 @@ impl TestDatabase {
 
         // Issues authored by users (User -> Issue: AUTHORED_ISSUE)
         conn.query(
-            "MATCH (u:gl_user {id: 100}), (i:gl_issue {id: 1}) CREATE (u)-[:AUTHORED_ISSUE]->(i)"
-        ).unwrap();
+            "MATCH (u:gl_user {id: 100}), (i:gl_issue {id: 1}) CREATE (u)-[:AUTHORED_ISSUE]->(i)",
+        )
+        .unwrap();
         conn.query(
-            "MATCH (u:gl_user {id: 101}), (i:gl_issue {id: 2}) CREATE (u)-[:AUTHORED_ISSUE]->(i)"
-        ).unwrap();
+            "MATCH (u:gl_user {id: 101}), (i:gl_issue {id: 2}) CREATE (u)-[:AUTHORED_ISSUE]->(i)",
+        )
+        .unwrap();
         conn.query(
-            "MATCH (u:gl_user {id: 102}), (i:gl_issue {id: 3}) CREATE (u)-[:AUTHORED_ISSUE]->(i)"
-        ).unwrap();
+            "MATCH (u:gl_user {id: 102}), (i:gl_issue {id: 3}) CREATE (u)-[:AUTHORED_ISSUE]->(i)",
+        )
+        .unwrap();
         conn.query(
-            "MATCH (u:gl_user {id: 100}), (i:gl_issue {id: 4}) CREATE (u)-[:AUTHORED_ISSUE]->(i)"
-        ).unwrap();
+            "MATCH (u:gl_user {id: 100}), (i:gl_issue {id: 4}) CREATE (u)-[:AUTHORED_ISSUE]->(i)",
+        )
+        .unwrap();
         conn.query(
-            "MATCH (u:gl_user {id: 101}), (i:gl_issue {id: 5}) CREATE (u)-[:AUTHORED_ISSUE]->(i)"
-        ).unwrap();
+            "MATCH (u:gl_user {id: 101}), (i:gl_issue {id: 5}) CREATE (u)-[:AUTHORED_ISSUE]->(i)",
+        )
+        .unwrap();
 
         // MRs target projects (MR_TO_PROJECT)
         conn.query(
-            "MATCH (mr:gl_mr {id: 100}), (p:gl_project {id: 10}) CREATE (mr)-[:MR_TO_PROJECT]->(p)"
-        ).unwrap();
+            "MATCH (mr:gl_mr {id: 100}), (p:gl_project {id: 10}) CREATE (mr)-[:MR_TO_PROJECT]->(p)",
+        )
+        .unwrap();
         conn.query(
-            "MATCH (mr:gl_mr {id: 101}), (p:gl_project {id: 10}) CREATE (mr)-[:MR_TO_PROJECT]->(p)"
-        ).unwrap();
+            "MATCH (mr:gl_mr {id: 101}), (p:gl_project {id: 10}) CREATE (mr)-[:MR_TO_PROJECT]->(p)",
+        )
+        .unwrap();
 
         // MRs close issues (CLOSES)
-        conn.query(
-            "MATCH (mr:gl_mr {id: 100}), (i:gl_issue {id: 1}) CREATE (mr)-[:CLOSES]->(i)"
-        ).unwrap();
-        conn.query(
-            "MATCH (mr:gl_mr {id: 101}), (i:gl_issue {id: 2}) CREATE (mr)-[:CLOSES]->(i)"
-        ).unwrap();
+        conn.query("MATCH (mr:gl_mr {id: 100}), (i:gl_issue {id: 1}) CREATE (mr)-[:CLOSES]->(i)")
+            .unwrap();
+        conn.query("MATCH (mr:gl_mr {id: 101}), (i:gl_issue {id: 2}) CREATE (mr)-[:CLOSES]->(i)")
+            .unwrap();
 
         // Issue links (LINKED_TO with link_type property from data_model.rs)
         // link_type could represent blocks (1), relates to (2), etc.
@@ -332,10 +337,13 @@ fn test_find_issues_by_state() {
         nodes: vec![NodeSelector {
             id: "i".to_string(),
             label: Some(NodeLabel::Issue),
-            filters: [("state_id".to_string(), Filter::Simple(FilterValue::Int64(1)))] // 1 = opened
-                .iter()
-                .cloned()
-                .collect(),
+            filters: [(
+                "state_id".to_string(),
+                Filter::Simple(FilterValue::Int64(1)),
+            )] // 1 = opened
+            .iter()
+            .cloned()
+            .collect(),
             node_ids: None,
             id_range: None,
             id_property: None,
@@ -347,7 +355,9 @@ fn test_find_issues_by_state() {
         order_by: None,
     };
 
-    let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call).unwrap();
+    let result = service
+        .execute_tool_call(db.path().to_path_buf(), &tool_call)
+        .unwrap();
 
     assert_eq!(result.row_count, 4); // 4 opened issues
     assert!(result.cypher.contains("state_id = 1"));
@@ -375,7 +385,9 @@ fn test_find_issues_by_id_list() {
         order_by: None,
     };
 
-    let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call).unwrap();
+    let result = service
+        .execute_tool_call(db.path().to_path_buf(), &tool_call)
+        .unwrap();
 
     assert_eq!(result.row_count, 3);
     assert!(result.cypher.contains("IN [1, 2, 3]"));
@@ -400,10 +412,13 @@ fn test_find_issues_with_project() {
             NodeSelector {
                 id: "p".to_string(),
                 label: Some(NodeLabel::Project),
-                filters: [("name".to_string(), Filter::Simple(FilterValue::String("Backend API".to_string())))]
-                    .iter()
-                    .cloned()
-                    .collect(),
+                filters: [(
+                    "name".to_string(),
+                    Filter::Simple(FilterValue::String("Backend API".to_string())),
+                )]
+                .iter()
+                .cloned()
+                .collect(),
                 node_ids: None,
                 id_range: None,
                 id_property: None,
@@ -424,7 +439,9 @@ fn test_find_issues_with_project() {
         order_by: None,
     };
 
-    let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call).unwrap();
+    let result = service
+        .execute_tool_call(db.path().to_path_buf(), &tool_call)
+        .unwrap();
 
     assert_eq!(result.row_count, 3); // 3 issues in Backend API project
     assert!(result.cypher.contains("ISSUE_IN_PROJECT"));
@@ -470,7 +487,9 @@ fn test_find_blocking_issues() {
         order_by: None,
     };
 
-    let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call).unwrap();
+    let result = service
+        .execute_tool_call(db.path().to_path_buf(), &tool_call)
+        .unwrap();
 
     assert_eq!(result.row_count, 2); // Issue 1 is linked to issues 2 and 5
     assert!(result.cypher.contains("LINKED_TO"));
@@ -516,7 +535,9 @@ fn test_find_mrs_closing_issues() {
         order_by: None,
     };
 
-    let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call).unwrap();
+    let result = service
+        .execute_tool_call(db.path().to_path_buf(), &tool_call)
+        .unwrap();
 
     assert_eq!(result.row_count, 1); // MR 100 closes issue 1
     assert!(result.cypher.contains("CLOSES"));
@@ -567,7 +588,9 @@ fn test_count_issues_by_project() {
         order_by: None,
     };
 
-    let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call).unwrap();
+    let result = service
+        .execute_tool_call(db.path().to_path_buf(), &tool_call)
+        .unwrap();
 
     // Should have 2 projects with issues (Backend API: 3, Frontend: 2)
     assert_eq!(result.row_count, 2);
@@ -614,7 +637,9 @@ fn test_variable_length_relationship() {
         order_by: None,
     };
 
-    let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call).unwrap();
+    let result = service
+        .execute_tool_call(db.path().to_path_buf(), &tool_call)
+        .unwrap();
 
     // Issue 1 is linked to issue 2 and 5 (1 hop away)
     assert!(result.row_count >= 1);
@@ -650,7 +675,7 @@ fn test_path_finding() {
         relationships: vec![],
         aggregations: vec![],
         path: Some(PathConfig {
-            path_type: PathType::Any,  // Changed from Shortest since Kuzu doesn't support it
+            path_type: PathType::Any, // Changed from Shortest since Kuzu doesn't support it
             from: "start".to_string(),
             to: "end".to_string(),
             max_depth: 5,
@@ -660,7 +685,9 @@ fn test_path_finding() {
         order_by: None,
     };
 
-    let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call).unwrap();
+    let result = service
+        .execute_tool_call(db.path().to_path_buf(), &tool_call)
+        .unwrap();
 
     // Should find a path from issue 1 to user 100 (issue 1 is authored by user 100)
     assert!(result.row_count >= 1);
@@ -709,7 +736,9 @@ fn test_expand_from_issue() {
         order_by: None,
     };
 
-    let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call).unwrap();
+    let result = service
+        .execute_tool_call(db.path().to_path_buf(), &tool_call)
+        .unwrap();
 
     // Should find multiple connected entities
     assert!(result.row_count > 0);
@@ -763,7 +792,10 @@ fn test_max_hops_enforcement_rejects_excessive_hops() {
     // Either should fail validation OR execute safely with reasonable limit
     if let Ok(res) = result {
         // If it succeeds, verify it didn't return an unreasonable number of results
-        assert!(res.row_count < 1000, "Query should not return excessive results");
+        assert!(
+            res.row_count < 1000,
+            "Query should not return excessive results"
+        );
     }
 }
 
@@ -894,7 +926,10 @@ fn test_cypher_injection_in_property_filters() {
     assert!(res.cypher.contains("\\'") || res.cypher.contains("opened' OR 1=1 --"));
 
     // Should return 0 results (no issue has this exact state value)
-    assert_eq!(res.row_count, 0, "Injection attempt should not return results");
+    assert_eq!(
+        res.row_count, 0,
+        "Injection attempt should not return results"
+    );
 }
 
 #[test]
@@ -919,7 +954,9 @@ fn test_sql_injection_attempts_in_relationship_types() {
             },
         ],
         relationships: vec![RelationshipSelector {
-            rel_type: RelationshipType::Single("ISSUE_IN_PROJECT]; DROP TABLE Issue; --".to_string()),
+            rel_type: RelationshipType::Single(
+                "ISSUE_IN_PROJECT]; DROP TABLE Issue; --".to_string(),
+            ),
             from: "i".to_string(),
             to: "p".to_string(),
             min_hops: 1,
@@ -1139,7 +1176,10 @@ fn test_filter_value_escaping_special_chars() {
 
     for special_str in special_strings {
         let mut filters = HashMap::new();
-        filters.insert("title".to_string(), Filter::Simple(FilterValue::String(special_str.to_string())));
+        filters.insert(
+            "title".to_string(),
+            Filter::Simple(FilterValue::String(special_str.to_string())),
+        );
 
         let tool_call = GraphToolCall {
             query_type: QueryType::Traversal,
@@ -1159,7 +1199,11 @@ fn test_filter_value_escaping_special_chars() {
         let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
 
         // Should execute without Cypher syntax errors
-        assert!(result.is_ok(), "Should handle special string: {}", special_str);
+        assert!(
+            result.is_ok(),
+            "Should handle special string: {}",
+            special_str
+        );
     }
 
     // TODO: Add proper escaping for backslashes, newlines, and tabs in the translator
@@ -1402,8 +1446,14 @@ fn test_find_nodes_with_multiple_filters() {
     let mut service = db.create_service();
 
     let mut filters = HashMap::new();
-    filters.insert("state_id".to_string(), Filter::Simple(FilterValue::Int64(1))); // 1 = opened
-    filters.insert("project_id".to_string(), Filter::Simple(FilterValue::Int64(10)));
+    filters.insert(
+        "state_id".to_string(),
+        Filter::Simple(FilterValue::Int64(1)),
+    ); // 1 = opened
+    filters.insert(
+        "project_id".to_string(),
+        Filter::Simple(FilterValue::Int64(10)),
+    );
 
     let tool_call = GraphToolCall {
         query_type: QueryType::Traversal,
@@ -1530,7 +1580,10 @@ fn test_traverse_relationships_with_multiple_types() {
     assert!(result.is_ok());
 
     let response = result.unwrap();
-    assert!(response.cypher.contains(":LINKED_TO|CLOSES") || response.cypher.contains(":CLOSES|LINKED_TO"));
+    assert!(
+        response.cypher.contains(":LINKED_TO|CLOSES")
+            || response.cypher.contains(":CLOSES|LINKED_TO")
+    );
 }
 
 #[test]
@@ -1584,7 +1637,10 @@ fn test_traverse_relationships_with_filters() {
     // Note: Our current schema doesn't have relationship properties,
     // but we can test that the filter is properly added to the query
     let mut rel_filters = HashMap::new();
-    rel_filters.insert("created_at".to_string(), Filter::Simple(FilterValue::String("2024-01-01".to_string())));
+    rel_filters.insert(
+        "created_at".to_string(),
+        Filter::Simple(FilterValue::String("2024-01-01".to_string())),
+    );
 
     let tool_call = GraphToolCall {
         query_type: QueryType::Traversal,
@@ -2053,7 +2109,10 @@ fn test_aggregate_nodes_with_property_filters() {
     let mut service = db.create_service();
 
     let mut filters = HashMap::new();
-    filters.insert("state_id".to_string(), Filter::Simple(FilterValue::Int64(1))); // 1 = opened
+    filters.insert(
+        "state_id".to_string(),
+        Filter::Simple(FilterValue::Int64(1)),
+    ); // 1 = opened
 
     let tool_call = GraphToolCall {
         query_type: QueryType::Aggregation,

@@ -35,7 +35,6 @@ pub struct PropertyInfo {
     pub data_type: String,
 }
 
-
 /// Generate schema from data_model.rs instead of querying Kuzu
 /// This is more efficient, consistent, and LLM-friendly
 pub fn get_schema_from_model() -> Result<GraphSchema> {
@@ -157,6 +156,9 @@ mod tests {
 
         // Schema should be reasonably compact (adjust threshold as needed)
         // This is just to ensure we're not generating unnecessarily verbose output
-        assert!(json.len() < 50000, "Schema JSON should be compact for LLM token efficiency");
+        assert!(
+            json.len() < 50000,
+            "Schema JSON should be compact for LLM token efficiency"
+        );
     }
 }

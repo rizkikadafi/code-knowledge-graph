@@ -5,8 +5,8 @@
 //!
 //! ## Architecture
 //!
-//! 1. **Indexer Side**: After building a new graph, publishes to `gkg.namespace_graph.reload`
-//! 2. **Webserver Side**: Subscribes to reload events and atomically swaps database connection
+//! 1. **Indexer Side**: After building a new graph, writes the path to JetStream KV
+//! 2. **Webserver Side**: Watches the KV entry and atomically swaps database connection
 //! 3. **Request Draining**: Tracks in-flight requests and waits for completion before reload
 //! 4. **Health Checks**: Reports readiness during reload
 //!
@@ -19,20 +19,24 @@
 //!
 //! ## Usage
 //!
-//! ```rust
+//! ```ignore
 //! // Start reload subscriber (webserver mode)
 //! let reload_service = ReloadService::new(database.clone(), db_path);
 //! reload_service.start_subscriber("nats://127.0.0.1:4222").await?;
 //!
-//! // Publish reload event (indexer mode)
-//! ReloadService::publish_reload_event("nats://127.0.0.1:4222", &db_path).await?;
+//! // Publish namespace state (indexer mode)
+//! let kv = CodeIndexKv::new(async_nats::jetstream::new(async_nats::connect("nats://127.0.0.1:4222").await?)).await?;
+//! kv.put_namespace_graph_state(&NamespaceGraphState {
+//!     database_path: db_path,
+//!     version: None,
+//!     updated_at: chrono::Utc::now(),
+//! }).await?;
 //! ```
 
 use anyhow::{Context, Result};
-use async_nats::Subject;
+use async_nats::jetstream;
 use database::kuzu::database::KuzuDatabase;
-use futures::StreamExt;
-use serde::{Deserialize, Serialize};
+use futures::TryStreamExt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -40,20 +44,11 @@ use std::time::Duration;
 use tokio::time::sleep;
 use tracing::{error, info, warn};
 
-const RELOAD_SUBJECT: &str = "gkg.namespace_graph.reload";
+use crate::nats_kv::{CodeIndexKv, NamespaceGraphState, NAMESPACE_GRAPH_KEY};
+use async_nats::jetstream::kv::Operation;
+
 const DRAIN_TIMEOUT_SECS: u64 = 30;
 const DRAIN_CHECK_INTERVAL_MS: u64 = 100;
-
-/// Reload event published when namespace graph indexing completes
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ReloadEvent {
-    /// Path to the database that was updated
-    pub database_path: String,
-    /// Timestamp of the event
-    pub timestamp: i64,
-    /// Optional version identifier
-    pub version: Option<String>,
-}
 
 /// Service for managing hot-reloads of the namespace graph database
 pub struct ReloadService {
@@ -67,7 +62,9 @@ pub struct ReloadService {
 pub fn get_latest_database_path(base_path: &PathBuf) -> PathBuf {
     use std::fs;
 
-    let parent = base_path.parent().unwrap_or_else(|| std::path::Path::new("."));
+    let parent = base_path
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."));
     let filename = base_path
         .file_name()
         .and_then(|n| n.to_str())
@@ -171,35 +168,39 @@ impl ReloadService {
         let client = async_nats::connect(nats_url)
             .await
             .with_context(|| format!("connecting to NATS at {}", nats_url))?;
+        let js = jetstream::new(client);
+        let kv = CodeIndexKv::new(js).await?;
 
-        info!(subject = RELOAD_SUBJECT, "Subscribing to reload events");
+        if let Some(state) = kv.get_namespace_graph_state().await? {
+            if let Err(err) = self.apply_namespace_state(&state).await {
+                error!(?err, "Failed to apply initial namespace graph state");
+            }
+        }
 
-        let mut subscriber = client.subscribe(RELOAD_SUBJECT.to_string()).await?;
+        let store = kv.namespace_graph_store().await?;
+        let mut watch = store.watch(NAMESPACE_GRAPH_KEY).await?;
 
-        while let Some(msg) = subscriber.next().await {
-            match serde_json::from_slice::<ReloadEvent>(&msg.payload) {
-                Ok(event) => {
-                    info!(
-                        database_path = %event.database_path,
-                        version = ?event.version,
-                        "Received reload event"
-                    );
+        while let Some(entry) = watch.try_next().await? {
+            if entry.key != NAMESPACE_GRAPH_KEY {
+                continue;
+            }
 
-                    // Only reload if this event is for our database
-                    if event.database_path == self.database_path.to_string_lossy() {
-                        if let Err(e) = self.handle_reload(&event).await {
-                            error!(?e, "Failed to handle reload");
+            match entry.operation {
+                Operation::Put => {
+                    if entry.value.is_empty() {
+                        continue;
+                    }
+                    match serde_json::from_slice::<NamespaceGraphState>(&entry.value) {
+                        Ok(state) => {
+                            if let Err(err) = self.apply_namespace_state(&state).await {
+                                error!(?err, "Failed to apply namespace graph state update");
+                            }
                         }
-                    } else {
-                        info!(
-                            expected = %self.database_path.display(),
-                            received = %event.database_path,
-                            "Ignoring reload event for different database"
-                        );
+                        Err(err) => warn!(?err, "Failed to deserialize namespace graph state"),
                     }
                 }
-                Err(e) => {
-                    warn!(?e, "Failed to parse reload event");
+                Operation::Delete | Operation::Purge => {
+                    warn!("Namespace graph state entry removed; waiting for next update");
                 }
             }
         }
@@ -207,8 +208,17 @@ impl ReloadService {
         Ok(())
     }
 
-    /// Handle a reload event by draining requests and reloading the database
-    async fn handle_reload(&self, event: &ReloadEvent) -> Result<()> {
+    async fn apply_namespace_state(&self, state: &NamespaceGraphState) -> Result<()> {
+        info!(
+            database_path = %state.database_path,
+            version = ?state.version,
+            "Applying namespace graph state update"
+        );
+        self.reload_from_path(&state.database_path, state.version.as_deref())
+            .await
+    }
+
+    async fn reload_from_path(&self, database_path: &str, version: Option<&str>) -> Result<()> {
         info!("Starting database reload");
         self.is_reloading.store(true, Ordering::SeqCst);
 
@@ -242,7 +252,7 @@ impl ReloadService {
         // Drop all cached database instances
         // This ensures we pick up the new versioned file on next query
         let old_path = self.database_path.to_string_lossy().to_string();
-        let new_path = event.database_path.clone();
+        let new_path = database_path.to_string();
 
         info!(
             old_path = %old_path,
@@ -265,49 +275,11 @@ impl ReloadService {
         // The next query will use the new versioned path and create a fresh Database instance
         info!(
             new_path = %new_path,
-            version = ?event.version,
+            version = ?version,
             "Database reload complete - will use new versioned path"
         );
 
         self.is_reloading.store(false, Ordering::SeqCst);
-        Ok(())
-    }
-
-    /// Publish a reload event to NATS
-    ///
-    /// This should be called by the indexer after successfully building a new graph.
-    pub async fn publish_reload_event(
-        nats_url: &str,
-        database_path: &str,
-        version: Option<String>,
-    ) -> Result<()> {
-        let client = async_nats::connect(nats_url)
-            .await
-            .with_context(|| format!("connecting to NATS at {}", nats_url))?;
-
-        let event = ReloadEvent {
-            database_path: database_path.to_string(),
-            timestamp: chrono::Utc::now().timestamp(),
-            version,
-        };
-
-        let payload = serde_json::to_vec(&event)?;
-
-        info!(
-            subject = RELOAD_SUBJECT,
-            database_path = %database_path,
-            version = ?event.version,
-            "Publishing reload event"
-        );
-
-        client
-            .publish(Subject::from(RELOAD_SUBJECT), payload.into())
-            .await?;
-
-        // Flush to ensure delivery
-        client.flush().await?;
-
-        info!("Reload event published successfully");
         Ok(())
     }
 }
@@ -357,21 +329,5 @@ mod tests {
         service.is_reloading.store(true, Ordering::SeqCst);
         assert!(service.is_reloading());
         assert!(!service.is_ready());
-    }
-
-    #[tokio::test]
-    async fn test_reload_event_serialization() {
-        let event = ReloadEvent {
-            database_path: "/tmp/test.db".to_string(),
-            timestamp: 1234567890,
-            version: Some("v1".to_string()),
-        };
-
-        let serialized = serde_json::to_vec(&event).unwrap();
-        let deserialized: ReloadEvent = serde_json::from_slice(&serialized).unwrap();
-
-        assert_eq!(event.database_path, deserialized.database_path);
-        assert_eq!(event.timestamp, deserialized.timestamp);
-        assert_eq!(event.version, deserialized.version);
     }
 }

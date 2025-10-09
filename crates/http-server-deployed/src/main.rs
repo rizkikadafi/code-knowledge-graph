@@ -1,18 +1,31 @@
-use std::{net::SocketAddr, path::PathBuf, sync::{Arc, Mutex}, time::Duration};
+use std::{
+    net::SocketAddr,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
-use anyhow::Result;
-use axum::{extract::State, http::StatusCode, response::IntoResponse, routing::{get, post}, Json, Router};
+use anyhow::{anyhow, Result};
+use axum::{
+    extract::State,
+    http::StatusCode,
+    response::IntoResponse,
+    routing::{get, post},
+    Json, Router,
+};
 use clap::{Parser, ValueEnum};
 use logging::{init, LogMode};
 use serde::Deserialize;
 use std::error::Error;
 use tracing::{error, info};
+use uuid::Uuid;
 
 use gitaly::GitalyConfig;
 mod index;
+mod nats_kv;
 use database::kuzu::database::KuzuDatabase;
 use database::querying::service::DatabaseQueryingService;
-use index::{fetch_and_index_full, DataRoot};
+use index::DataRoot;
 mod querying;
 use querying::dependencies::get_dependency_analysis;
 use querying::references::get_references;
@@ -28,8 +41,13 @@ mod gitlab_lake;
 mod namespace_graph;
 
 use config::AppConfig;
-use namespace_graph::{NamespaceGraphMcpAdapter, NamespaceGraphMcpService, QueryingService as NamespaceQueryingService, ReloadService};
-use rmcp::transport::streamable_http_server::{StreamableHttpService, session::local::LocalSessionManager};
+use namespace_graph::{
+    NamespaceGraphMcpAdapter, NamespaceGraphMcpService,
+    QueryingService as NamespaceQueryingService, ReloadService,
+};
+use rmcp::transport::streamable_http_server::{
+    session::local::LocalSessionManager, StreamableHttpService,
+};
 
 /// http-server-deployed: GitLab Knowledge Graph server
 #[derive(Parser, Debug)]
@@ -310,6 +328,7 @@ fn start_namespace_indexer_scheduler(app_config: &AppConfig) {
         interval: Duration::from_secs(interval_secs),
         reconnect_delay: Duration::from_secs(5),
         nats_url,
+        worker_id: Uuid::new_v4().to_string(),
     };
 
     namespace_graph::spawn_namespace_indexer_scheduler(config);
@@ -344,28 +363,29 @@ struct GraphIndexPayload {
     Callback: Option<serde_json::Value>,
 }
 
-async fn handle_index_graph(state: &AppState, payload: serde_json::Value) -> Result<()> {
+async fn handle_index_graph(_state: &AppState, payload: serde_json::Value) -> Result<()> {
     let p: GraphIndexPayload = serde_json::from_value(payload)?;
 
-    let cfg = GitalyConfig {
-        address: p.GitalyConnectionInfo.address,
-        storage_name: p.GitalyConnectionInfo.storage,
-        relative_path: p.GitalyConnectionInfo.path,
-        token: p.GitalyConnectionInfo.token,
-    };
-    info!(?cfg, "connecting to gitaly");
-    fetch_and_index_full(&cfg, p.RepoId, None, &state.data_root).await?;
-    info!("indexing completed and temporary checkout cleaned");
+    info!(
+        repo_id = p.RepoId,
+        namespace_id = p.NamespaceId,
+        "Received legacy index_graph task; returning unsupported"
+    );
 
-    Ok(())
+    Err(anyhow!(
+        "legacy index_graph task is no longer supported; use push-driven branch indexing"
+    ))
 }
 
 /// Health check endpoint - always returns OK if server is running
 async fn health_check() -> impl IntoResponse {
-    (StatusCode::OK, Json(serde_json::json!({
-        "status": "ok",
-        "service": "http-server-deployed"
-    })))
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "status": "ok",
+            "service": "http-server-deployed"
+        })),
+    )
 }
 
 /// Readiness check endpoint - returns OK only if not reloading
@@ -373,16 +393,22 @@ async fn readiness_check(State(state): State<AppState>) -> impl IntoResponse {
     // Check if reload service exists and is reloading
     if let Some(reload_service) = &state.reload_service {
         if reload_service.is_reloading() {
-            return (StatusCode::SERVICE_UNAVAILABLE, Json(serde_json::json!({
-                "status": "unavailable",
-                "reason": "database_reloading",
-                "ready": false
-            })));
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({
+                    "status": "unavailable",
+                    "reason": "database_reloading",
+                    "ready": false
+                })),
+            );
         }
     }
 
-    (StatusCode::OK, Json(serde_json::json!({
-        "status": "ready",
-        "ready": true
-    })))
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "status": "ready",
+            "ready": true
+        })),
+    )
 }
