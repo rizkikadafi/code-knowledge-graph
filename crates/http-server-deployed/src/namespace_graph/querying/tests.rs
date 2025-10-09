@@ -559,7 +559,7 @@ fn test_count_issues_by_project() {
         aggregations: vec![Aggregation {
             function: AggFunction::Count,
             target: Some("i".to_string()),
-            group_by: "p".to_string(),
+            group_by: Some("p".to_string()),
             property: None,
         }],
         path: None,
@@ -1107,7 +1107,7 @@ fn test_aggregation_without_group_by_safe() {
         aggregations: vec![Aggregation {
             function: AggFunction::Count,
             target: Some("i".to_string()),
-            group_by: "i".to_string(), // Note: this is required by schema but shouldn't cause issues
+            group_by: None, // No grouping - aggregates all matching nodes
             property: None,
         }],
         path: None,
@@ -1885,7 +1885,7 @@ fn test_aggregate_nodes_sum() {
         aggregations: vec![Aggregation {
             function: AggFunction::Sum,
             target: Some("i".to_string()),
-            group_by: "p".to_string(),
+            group_by: Some("p".to_string()),
             property: Some("id".to_string()),
         }],
         path: None,
@@ -1931,7 +1931,7 @@ fn test_aggregate_nodes_avg() {
         aggregations: vec![Aggregation {
             function: AggFunction::Avg,
             target: Some("i".to_string()),
-            group_by: "p".to_string(),
+            group_by: Some("p".to_string()),
             property: Some("id".to_string()),
         }],
         path: None,
@@ -1978,13 +1978,13 @@ fn test_aggregate_nodes_min_max() {
             Aggregation {
                 function: AggFunction::Min,
                 target: Some("i".to_string()),
-                group_by: "p".to_string(),
+                group_by: Some("p".to_string()),
                 property: Some("id".to_string()),
             },
             Aggregation {
                 function: AggFunction::Max,
                 target: Some("i".to_string()),
-                group_by: "p".to_string(),
+                group_by: Some("p".to_string()),
                 property: Some("id".to_string()),
             },
         ],
@@ -2032,7 +2032,7 @@ fn test_aggregate_nodes_collect() {
         aggregations: vec![Aggregation {
             function: AggFunction::Collect,
             target: Some("i".to_string()),
-            group_by: "p".to_string(),
+            group_by: Some("p".to_string()),
             property: Some("title".to_string()),
         }],
         path: None,
@@ -2082,7 +2082,7 @@ fn test_aggregate_nodes_with_property_filters() {
         aggregations: vec![Aggregation {
             function: AggFunction::Count,
             target: Some("i".to_string()),
-            group_by: "p".to_string(),
+            group_by: Some("p".to_string()),
             property: None,
         }],
         path: None,
