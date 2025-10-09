@@ -68,6 +68,8 @@ impl KnowledgeGraphTool for GetReferencesTool {
             input_schema: Arc::new(object(input_schema)),
             output_schema: None,
             annotations: None,
+            icons: None,
+            title: None,
         }
     }
 
@@ -126,7 +128,7 @@ mod tests {
             .await
             .unwrap();
 
-        let content = result.content.expect("Expected content in result");
+        let content = result.content;
         let rmcp::model::Annotated { raw, .. } = &content[0];
         let xml_str = match raw {
             rmcp::model::RawContent::Text(text_content) => &text_content.text,
@@ -243,7 +245,7 @@ mod tests {
             .await
             .unwrap();
 
-        let content = result.content.expect("Expected content in result");
+        let content = result.content;
         let rmcp::model::Annotated { raw, .. } = &content[0];
         let xml_str = match raw {
             rmcp::model::RawContent::Text(text_content) => &text_content.text,
@@ -345,7 +347,7 @@ mod tests {
             .await
             .unwrap();
 
-        let content_all = result_all.content.expect("Expected content in result");
+        let content_all = result_all.content;
         let rmcp::model::Annotated { raw, .. } = &content_all[0];
         let xml_str_all = match raw {
             rmcp::model::RawContent::Text(text_content) => &text_content.text,
@@ -377,7 +379,7 @@ mod tests {
             .await
             .unwrap();
 
-        let content_limited = result_limited.content.expect("Expected content in result");
+        let content_limited = result_limited.content;
         let rmcp::model::Annotated { raw, .. } = &content_limited[0];
         let xml_str_limited = match raw {
             rmcp::model::RawContent::Text(text_content) => &text_content.text,
@@ -428,7 +430,7 @@ mod tests {
             .await
             .unwrap();
 
-        let content = result.content.expect("Expected content in result");
+        let content = result.content;
         assert!(!content.is_empty(), "Expected non-empty content");
 
         let rmcp::model::Annotated { raw, .. } = &content[0];

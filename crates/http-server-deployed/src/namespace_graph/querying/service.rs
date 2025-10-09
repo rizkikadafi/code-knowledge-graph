@@ -68,6 +68,14 @@ impl QueryingService {
                 .with_details(format!("Relationship from '{}' to '{}'", rel.from, rel.to)));
             }
 
+            if rel.min_hops == 0 {
+                return Err(QueryError::new(
+                    "Invalid hop range: min_hops cannot be 0. Use min_hops=1 for single \
+                    or variable-length relationships.".to_string()
+                )
+                .with_details(format!("Relationship from '{}' to '{}'", rel.from, rel.to)));
+            }
+
             if rel.min_hops > rel.max_hops {
                 return Err(QueryError::new(format!(
                     "Invalid hop range: min_hops ({}) > max_hops ({})",
@@ -229,24 +237,24 @@ mod tests {
             .unwrap();
         let conn = KuzuConnection::new(&database).unwrap();
 
-        // Create schema
-        conn.query("CREATE NODE TABLE IF NOT EXISTS Issue(id INT64, title STRING, state STRING, PRIMARY KEY(id))")
+        // Create schema using correct GitLab table names (gl_issue, gl_project)
+        conn.query("CREATE NODE TABLE IF NOT EXISTS gl_issue(id INT64, title STRING, state STRING, PRIMARY KEY(id))")
             .unwrap();
-        conn.query("CREATE NODE TABLE IF NOT EXISTS Project(id INT64, name STRING, PRIMARY KEY(id))")
+        conn.query("CREATE NODE TABLE IF NOT EXISTS gl_project(id INT64, name STRING, PRIMARY KEY(id))")
             .unwrap();
-        conn.query("CREATE REL TABLE IF NOT EXISTS BELONGS_TO(FROM Issue TO Project)")
+        conn.query("CREATE REL TABLE IF NOT EXISTS BELONGS_TO(FROM gl_issue TO gl_project)")
             .unwrap();
 
         // Seed data
-        conn.query("CREATE (i:Issue {id: 1, title: 'Test Issue 1', state: 'opened'})")
+        conn.query("CREATE (i:gl_issue {id: 1, title: 'Test Issue 1', state: 'opened'})")
             .unwrap();
-        conn.query("CREATE (i:Issue {id: 2, title: 'Test Issue 2', state: 'closed'})")
+        conn.query("CREATE (i:gl_issue {id: 2, title: 'Test Issue 2', state: 'closed'})")
             .unwrap();
-        conn.query("CREATE (p:Project {id: 10, name: 'Test Project'})")
+        conn.query("CREATE (p:gl_project {id: 10, name: 'Test Project'})")
             .unwrap();
-        conn.query("MATCH (i:Issue {id: 1}), (p:Project {id: 10}) CREATE (i)-[:BELONGS_TO]->(p)")
+        conn.query("MATCH (i:gl_issue {id: 1}), (p:gl_project {id: 10}) CREATE (i)-[:BELONGS_TO]->(p)")
             .unwrap();
-        conn.query("MATCH (i:Issue {id: 2}), (p:Project {id: 10}) CREATE (i)-[:BELONGS_TO]->(p)")
+        conn.query("MATCH (i:gl_issue {id: 2}), (p:gl_project {id: 10}) CREATE (i)-[:BELONGS_TO]->(p)")
             .unwrap();
 
         let db_service = Box::new(DbQueryService::new(kuzu_db));
@@ -281,10 +289,106 @@ mod tests {
         };
 
         let result = service.execute_tool_call(db_path, &tool_call);
-        assert!(result.is_ok());
+        assert!(result.is_ok(), "Query failed: {:?}", result.err());
 
         let response = result.unwrap();
         assert!(response.row_count > 0);
         assert!(response.cypher.contains("state = 'opened'"));
+    }
+
+    #[test]
+    fn test_validate_min_hops_zero_rejected() {
+        let (_dir, mut service) = create_test_service();
+        let db_path = _dir.path().join("test.db");
+
+        // Create a tool call with min_hops = 0 (should be rejected)
+        let tool_call = GraphToolCall {
+            query_type: QueryType::Traversal,
+            nodes: vec![
+                NodeSelector {
+                    id: "i".to_string(),
+                    label: Some(NodeLabel::Issue),
+                    filters: HashMap::new(),
+                    node_ids: None,
+                    id_range: None,
+                    id_property: None,
+                },
+                NodeSelector {
+                    id: "p".to_string(),
+                    label: Some(NodeLabel::Project),
+                    filters: HashMap::new(),
+                    node_ids: None,
+                    id_range: None,
+                    id_property: None,
+                },
+            ],
+            relationships: vec![RelationshipSelector {
+                rel_type: RelationshipType::Single("BELONGS_TO".to_string()),
+                from: "i".to_string(),
+                to: "p".to_string(),
+                min_hops: 0, // Invalid!
+                max_hops: 3,
+                direction: Direction::Outgoing,
+                filters: HashMap::new(),
+            }],
+            aggregations: vec![],
+            path: None,
+            limit: None,
+            order_by: None,
+        };
+
+        let result = service.execute_tool_call(db_path, &tool_call);
+        assert!(result.is_err());
+
+        let err = result.unwrap_err();
+        assert!(err.error.contains("min_hops cannot be 0"));
+    }
+
+    #[test]
+    fn test_validate_max_hops_exceeded() {
+        let (_dir, mut service) = create_test_service();
+        let db_path = _dir.path().join("test.db");
+
+        // Create a tool call with max_hops > 3 (should be rejected)
+        let tool_call = GraphToolCall {
+            query_type: QueryType::Traversal,
+            nodes: vec![
+                NodeSelector {
+                    id: "i".to_string(),
+                    label: Some(NodeLabel::Issue),
+                    filters: HashMap::new(),
+                    node_ids: None,
+                    id_range: None,
+                    id_property: None,
+                },
+                NodeSelector {
+                    id: "p".to_string(),
+                    label: Some(NodeLabel::Project),
+                    filters: HashMap::new(),
+                    node_ids: None,
+                    id_range: None,
+                    id_property: None,
+                },
+            ],
+            relationships: vec![RelationshipSelector {
+                rel_type: RelationshipType::Single("BELONGS_TO".to_string()),
+                from: "i".to_string(),
+                to: "p".to_string(),
+                min_hops: 1,
+                max_hops: 5, // Too many!
+                direction: Direction::Outgoing,
+                filters: HashMap::new(),
+            }],
+            aggregations: vec![],
+            path: None,
+            limit: None,
+            order_by: None,
+        };
+
+        let result = service.execute_tool_call(db_path, &tool_call);
+        assert!(result.is_err());
+
+        let err = result.unwrap_err();
+        assert!(err.error.contains("Maximum hops exceeded"));
     }
 }

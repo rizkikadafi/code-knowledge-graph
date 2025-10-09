@@ -398,6 +398,8 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
             input_schema: Arc::new(object(input_schema)),
             output_schema: None,
             annotations: None,
+            title: None,
+            icons: None,
         }
     }
 
@@ -468,7 +470,7 @@ mod tests {
             .await
             .unwrap();
 
-        let content = result.content.expect("Expected content in result");
+        let content = &result.content;
         assert_eq!(content.len(), 1, "Expected single JSON object in response");
 
         let content_item = &content[0];
@@ -580,9 +582,7 @@ mod tests {
             .await
             .unwrap();
 
-        let content = first_page_result
-            .content
-            .expect("Expected content in result");
+        let content = &first_page_result.content;
         assert_eq!(content.len(), 1, "Expected single JSON object in response");
 
         let content_item = &content[0];
@@ -626,9 +626,7 @@ mod tests {
             .await
             .unwrap();
 
-        let content = second_page_result
-            .content
-            .expect("Expected content in result");
+        let content = &second_page_result.content;
         assert_eq!(content.len(), 1, "Expected single JSON object in response");
 
         let content_item = &content[0];
