@@ -76,9 +76,25 @@ pub struct TableSpec {
 
 impl TableSpec {
     fn delta_fields(&self) -> Vec<StructField> {
+        use tracing::info;
+
         let mut fields = Vec::with_capacity(self.primary_key.len() + self.columns.len());
 
+        info!(
+            table = %self.name,
+            primary_keys = ?self.primary_key,
+            column_count = self.columns.len(),
+            "delta_fields: Starting schema generation"
+        );
+
         for pk in self.primary_key {
+            info!(
+                table = %self.name,
+                field = pk,
+                field_type = "LONG",
+                nullable = false,
+                "delta_fields: Adding primary key field"
+            );
             fields.push(StructField::new(
                 pk.to_string(),
                 KernelDataType::LONG,
@@ -87,12 +103,29 @@ impl TableSpec {
         }
 
         for column in self.columns {
-            fields.push(StructField::new(
-                column.name.to_string(),
-                column.ty.kernel_type(),
-                column.nullable,
-            ));
+            // Skip columns that are already in the primary key to avoid duplicates
+            if !self.primary_key.contains(&column.name) {
+                fields.push(StructField::new(
+                    column.name.to_string(),
+                    column.ty.kernel_type(),
+                    column.nullable,
+                ));
+            } else {
+                info!(
+                    table = %self.name,
+                    field = column.name,
+                    "delta_fields: SKIPPING column (already in primary key)"
+                );
+            }
         }
+
+        let field_names: Vec<&String> = fields.iter().map(|f| f.name()).collect();
+        info!(
+            table = %self.name,
+            final_field_count = fields.len(),
+            final_fields = ?field_names,
+            "delta_fields: Schema generation complete"
+        );
 
         fields
     }
@@ -105,15 +138,20 @@ impl TableSpec {
         }
         fields.push(Field::new("op", DataType::Utf8, false));
 
+        // Skip columns that are already in the primary key to avoid duplicates
         for column in self.columns {
-            fields.push(column.arrow_field());
+            if !self.primary_key.contains(&column.name) {
+                fields.push(column.arrow_field());
+            }
         }
         for column in self.columns {
-            fields.push(Field::new(
-                presence_field_name(column.name),
-                DataType::Boolean,
-                false,
-            ));
+            if !self.primary_key.contains(&column.name) {
+                fields.push(Field::new(
+                    presence_field_name(column.name),
+                    DataType::Boolean,
+                    false,
+                ));
+            }
         }
 
         Arc::new(Schema::new(fields))
@@ -140,6 +178,26 @@ pub enum TableKind {
     RelatedEpicLinks,
     Events,
     PushEventPayloads,
+    CiPipelines,
+    CiStages,
+    CiBuilds,
+    CiPipelineVariables,
+    CiRunnerMachineBuilds,
+    CiRunningBuilds,
+    CiRunners,
+    CiRunnerMachines,
+    CiRunnerProjects,
+    CiRunnerNamespaces,
+    CiRunnerTaggings,
+    CiPipelineMetadata,
+    Vulnerabilities,
+    VulnerabilityOccurrences,
+    VulnerabilityScanners,
+    VulnerabilityIdentifiers,
+    VulnerabilityFeedback,
+    VulnerabilityMergeRequestLinks,
+    VulnerabilityIssueLinks,
+    VulnerabilityReads,
 }
 
 impl TableKind {
@@ -162,6 +220,26 @@ impl TableKind {
             TableKind::RelatedEpicLinks,
             TableKind::Events,
             TableKind::PushEventPayloads,
+            TableKind::CiPipelines,
+            TableKind::CiStages,
+            TableKind::CiBuilds,
+            TableKind::CiPipelineVariables,
+            TableKind::CiRunnerMachineBuilds,
+            TableKind::CiRunningBuilds,
+            TableKind::CiRunners,
+            TableKind::CiRunnerMachines,
+            TableKind::CiRunnerProjects,
+            TableKind::CiRunnerNamespaces,
+            TableKind::CiRunnerTaggings,
+            TableKind::CiPipelineMetadata,
+            TableKind::Vulnerabilities,
+            TableKind::VulnerabilityOccurrences,
+            TableKind::VulnerabilityScanners,
+            TableKind::VulnerabilityIdentifiers,
+            TableKind::VulnerabilityFeedback,
+            TableKind::VulnerabilityMergeRequestLinks,
+            TableKind::VulnerabilityIssueLinks,
+            TableKind::VulnerabilityReads,
         ]
     }
 
@@ -188,6 +266,26 @@ impl TableKind {
             TableKind::RelatedEpicLinks => &RELATED_EPIC_LINKS_TABLE,
             TableKind::Events => &EVENTS_TABLE,
             TableKind::PushEventPayloads => &PUSH_EVENT_PAYLOADS_TABLE,
+            TableKind::CiPipelines => &CI_PIPELINES_TABLE,
+            TableKind::CiStages => &CI_STAGES_TABLE,
+            TableKind::CiBuilds => &CI_BUILDS_TABLE,
+            TableKind::CiPipelineVariables => &CI_PIPELINE_VARIABLES_TABLE,
+            TableKind::CiRunnerMachineBuilds => &CI_RUNNER_MACHINE_BUILDS_TABLE,
+            TableKind::CiRunningBuilds => &CI_RUNNING_BUILDS_TABLE,
+            TableKind::CiRunners => &CI_RUNNERS_TABLE,
+            TableKind::CiRunnerMachines => &CI_RUNNER_MACHINES_TABLE,
+            TableKind::CiRunnerProjects => &CI_RUNNER_PROJECTS_TABLE,
+            TableKind::CiRunnerNamespaces => &CI_RUNNER_NAMESPACES_TABLE,
+            TableKind::CiRunnerTaggings => &CI_RUNNER_TAGGINGS_TABLE,
+            TableKind::CiPipelineMetadata => &CI_PIPELINE_METADATA_TABLE,
+            TableKind::Vulnerabilities => &VULNERABILITIES_TABLE,
+            TableKind::VulnerabilityOccurrences => &VULNERABILITY_OCCURRENCES_TABLE,
+            TableKind::VulnerabilityScanners => &VULNERABILITY_SCANNERS_TABLE,
+            TableKind::VulnerabilityIdentifiers => &VULNERABILITY_IDENTIFIERS_TABLE,
+            TableKind::VulnerabilityFeedback => &VULNERABILITY_FEEDBACK_TABLE,
+            TableKind::VulnerabilityMergeRequestLinks => &VULNERABILITY_MERGE_REQUEST_LINKS_TABLE,
+            TableKind::VulnerabilityIssueLinks => &VULNERABILITY_ISSUE_LINKS_TABLE,
+            TableKind::VulnerabilityReads => &VULNERABILITY_READS_TABLE,
         }
     }
 }
@@ -370,12 +468,15 @@ impl DeltaLakeWriter {
 
         merge_builder = merge_builder.when_matched_update(|mut update| {
             update = update.predicate("source.op != 'DELETE'");
+            // Skip primary key columns as they cannot be updated
             for column in spec.columns {
-                let expr = format!(
-                    "CASE WHEN source.{col}_present THEN source.{col} ELSE target.{col} END",
-                    col = column.name
-                );
-                update = update.update(column.name, expr);
+                if !spec.primary_key.contains(&column.name) {
+                    let expr = format!(
+                        "CASE WHEN source.{col}_present THEN source.{col} ELSE target.{col} END",
+                        col = column.name
+                    );
+                    update = update.update(column.name, expr);
+                }
             }
             update
         })?;
@@ -385,8 +486,11 @@ impl DeltaLakeWriter {
             for pk in spec.primary_key {
                 insert = insert.set(*pk, format!("source.{}", pk));
             }
+            // Skip primary key columns as they're already set above
             for column in spec.columns {
-                insert = insert.set(column.name, format!("source.{}", column.name));
+                if !spec.primary_key.contains(&column.name) {
+                    insert = insert.set(column.name, format!("source.{}", column.name));
+                }
             }
             insert
         })?;
@@ -479,13 +583,18 @@ impl DeltaLakeWriter {
         }
         columns.push(Arc::new(StringArray::from(op_values)) as ArrayRef);
 
+        // Skip columns that are already in the primary key to match the schema
         for column in spec.columns {
-            let builder = column_builders.remove(column.name).unwrap();
-            columns.push(builder.build());
+            if !spec.primary_key.contains(&column.name) {
+                let builder = column_builders.remove(column.name).unwrap();
+                columns.push(builder.build());
+            }
         }
         for column in spec.columns {
-            let presence = presence_values.remove(column.name).unwrap();
-            columns.push(Arc::new(BooleanArray::from(presence)) as ArrayRef);
+            if !spec.primary_key.contains(&column.name) {
+                let presence = presence_values.remove(column.name).unwrap();
+                columns.push(Arc::new(BooleanArray::from(presence)) as ArrayRef);
+            }
         }
 
         RecordBatch::try_new(schema, columns).context("Failed to construct MERGE batch")

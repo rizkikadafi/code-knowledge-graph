@@ -270,6 +270,60 @@ table_mapping:
   - table: notes
     schema: public
     subject: notes
+  - table: p_ci_pipelines
+    schema: gitlab_ci
+    subject: p_ci_pipelines
+  - table: p_ci_stages
+    schema: gitlab_ci
+    subject: p_ci_stages
+  - table: p_ci_builds
+    schema: gitlab_ci
+    subject: p_ci_builds
+  - table: p_ci_runner_machine_builds
+    schema: gitlab_ci
+    subject: p_ci_runner_machine_builds
+  - table: p_ci_pipeline_variables
+    schema: gitlab_ci
+    subject: p_ci_pipeline_variables
+  - table: ci_running_builds
+    schema: gitlab_ci
+    subject: ci_running_builds
+  - table: ci_runners
+    schema: gitlab_ci
+    subject: ci_runners
+  - table: ci_runner_machines
+    schema: gitlab_ci
+    subject: ci_runner_machines
+  - table: ci_runner_projects
+    schema: gitlab_ci
+    subject: ci_runner_projects
+  - table: ci_runner_namespaces
+    schema: gitlab_ci
+    subject: ci_runner_namespaces
+  - table: ci_pipeline_metadata
+    schema: gitlab_ci
+    subject: ci_pipeline_metadata
+  - table: vulnerabilities
+    schema: public
+    subject: vulnerabilities
+  - table: vulnerability_occurrences
+    schema: public
+    subject: vulnerability_occurrences
+  - table: vulnerability_scanners
+    schema: public
+    subject: vulnerability_scanners
+  - table: vulnerability_identifiers
+    schema: public
+    subject: vulnerability_identifiers
+  - table: vulnerability_feedback
+    schema: public
+    subject: vulnerability_feedback
+  - table: vulnerability_merge_request_links
+    schema: public
+    subject: vulnerability_merge_request_links
+  - table: vulnerability_issue_links
+    schema: public
+    subject: vulnerability_issue_links
 ```
 
 ### Grant Permissions
@@ -284,6 +338,24 @@ GRANT SELECT ON public.merge_requests TO siphon;
 GRANT SELECT ON public.merge_requests_closing_issues TO siphon;
 GRANT SELECT ON public.issue_links TO siphon;
 GRANT SELECT ON public.notes TO siphon;
+GRANT SELECT ON public.vulnerabilities TO siphon;
+GRANT SELECT ON public.vulnerability_occurrences TO siphon;
+GRANT SELECT ON public.vulnerability_scanners TO siphon;
+GRANT SELECT ON public.vulnerability_identifiers TO siphon;
+GRANT SELECT ON public.vulnerability_feedback TO siphon;
+GRANT SELECT ON public.vulnerability_merge_request_links TO siphon;
+GRANT SELECT ON public.vulnerability_issue_links TO siphon;
+GRANT SELECT ON gitlab_ci.p_ci_pipelines TO siphon;
+GRANT SELECT ON gitlab_ci.p_ci_stages TO siphon;
+GRANT SELECT ON gitlab_ci.p_ci_builds TO siphon;
+GRANT SELECT ON gitlab_ci.p_ci_runner_machine_builds TO siphon;
+GRANT SELECT ON gitlab_ci.p_ci_pipeline_variables TO siphon;
+GRANT SELECT ON gitlab_ci.ci_running_builds TO siphon;
+GRANT SELECT ON gitlab_ci.ci_runners TO siphon;
+GRANT SELECT ON gitlab_ci.ci_runner_machines TO siphon;
+GRANT SELECT ON gitlab_ci.ci_runner_projects TO siphon;
+GRANT SELECT ON gitlab_ci.ci_runner_namespaces TO siphon;
+GRANT SELECT ON gitlab_ci.ci_pipeline_metadata TO siphon;
 
 -- Add tables to publication
 ALTER PUBLICATION siphon_publication_main_1 
@@ -292,7 +364,27 @@ ALTER PUBLICATION siphon_publication_main_1
   ADD TABLE public.merge_requests,
   ADD TABLE public.merge_requests_closing_issues,
   ADD TABLE public.issue_links,
-  ADD TABLE public.notes;
+  ADD TABLE public.notes,
+  ADD TABLE public.vulnerabilities,
+  ADD TABLE public.vulnerability_occurrences,
+  ADD TABLE public.vulnerability_scanners,
+  ADD TABLE public.vulnerability_identifiers,
+  ADD TABLE public.vulnerability_feedback,
+  ADD TABLE public.vulnerability_merge_request_links,
+  ADD TABLE public.vulnerability_issue_links;
+
+ALTER PUBLICATION siphon_publication_gitlab_ci_1
+  ADD TABLE gitlab_ci.p_ci_pipelines,
+  ADD TABLE gitlab_ci.p_ci_stages,
+  ADD TABLE gitlab_ci.p_ci_builds,
+  ADD TABLE gitlab_ci.p_ci_runner_machine_builds,
+  ADD TABLE gitlab_ci.p_ci_pipeline_variables,
+  ADD TABLE gitlab_ci.ci_running_builds,
+  ADD TABLE gitlab_ci.ci_runners,
+  ADD TABLE gitlab_ci.ci_runner_machines,
+  ADD TABLE gitlab_ci.ci_runner_projects,
+  ADD TABLE gitlab_ci.ci_runner_namespaces,
+  ADD TABLE gitlab_ci.ci_pipeline_metadata;
 ```
 
 ## Graph Schema Design
@@ -518,4 +610,3 @@ Based on GitLab.com scale:
 - Namespace graph worker (periodic rebuild)
 - Namespace indexer (DataFusion → Parquet → Kuzu pipeline)
 - Query API integration
-

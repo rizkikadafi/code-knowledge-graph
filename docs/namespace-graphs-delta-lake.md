@@ -44,8 +44,9 @@ flowchart TB
 
 ## Subscribed Tables
 
-The system subscribes to 8 GitLab tables via Siphon:
+The system now ingests the core namespace entities together with CI/CD and vulnerability-management domains. All tables are captured through Siphon logical replication and materialised as Delta tables.
 
+#### Core Namespace Tables
 | Table | Purpose | Primary Key | Delta Table |
 |-------|---------|-------------|-------------|
 | `users` | User entities | `id` | `users/` |
@@ -57,7 +58,36 @@ The system subscribes to 8 GitLab tables via Siphon:
 | `issue_links` | Issue-to-issue relationships | `id` | `issue_links/` |
 | `notes` | Comments on issues/MRs | `id` | `notes/` |
 
+#### CI/CD Tables
+| Table | Purpose | Primary Key | Delta Table |
+|-------|---------|-------------|-------------|
+| `p_ci_pipelines` | Pipeline snapshots | `(id, partition_id)` | `p_ci_pipelines/` |
+| `p_ci_stages` | Stage rows windowed by partition | `(id, partition_id)` | `p_ci_stages/` |
+| `p_ci_builds` | CI jobs/builds | `(id, partition_id)` | `p_ci_builds/` |
+| `p_ci_pipeline_variables` | Pipeline variables | `(id, partition_id)` | `p_ci_pipeline_variables/` |
+| `p_ci_runner_machine_builds` | Job ↔ runner machine joins | `(build_id, runner_machine_id, partition_id)` | `p_ci_runner_machine_builds/` |
+| `ci_running_builds` | Active job/runner assignments | `id` | `ci_running_builds/` |
+| `ci_runners` | Runner inventory | `id` | `ci_runners/` |
+| `ci_runner_machines` | Runner machine instances | `id` | `ci_runner_machines/` |
+| `ci_runner_projects` | Runner-to-project scope | `id` | `ci_runner_projects/` |
+| `ci_runner_namespaces` | Runner-to-namespace scope | `id` | `ci_runner_namespaces/` |
+| `ci_pipeline_metadata` | Pipeline metadata extensions | `(pipeline_id, partition_id)` | `ci_pipeline_metadata/` |
+
+#### Vulnerability Tables
+| Table | Purpose | Primary Key | Delta Table |
+|-------|---------|-------------|-------------|
+| `vulnerabilities` | Vulnerability facts | `id` | `vulnerabilities/` |
+| `vulnerability_occurrences` | Scanner findings | `id` | `vulnerability_occurrences/` |
+| `vulnerability_scanners` | Scanner dimension | `id` | `vulnerability_scanners/` |
+| `vulnerability_identifiers` | Identifier dimension (CVE/CWE, etc.) | `id` | `vulnerability_identifiers/` |
+| `vulnerability_feedback` | User feedback (dismiss/issue/MR) | `id` | `vulnerability_feedback/` |
+| `vulnerability_merge_request_links` | Vulnerability ↔ MR junction | `id` | `vulnerability_merge_request_links/` |
+| `vulnerability_issue_links` | Vulnerability ↔ issue junction | `id` | `vulnerability_issue_links/` |
+
+
 ## Current Implementation
+
+All integer-backed enums exposed by the CI and vulnerability exports are normalised to human-readable strings (for example pipeline status, runner type, vulnerability severity/state/report type, and feedback dismissal reason). This keeps the downstream Kùzu schema legible without requiring lookup tables.
 
 ### 1. Event Ingestion and Transformation
 
@@ -173,19 +203,23 @@ The codebase will be organized into three main modules that handle distinct phas
 
 ```
 crates/http-server-deployed/src/
-├── gitlab_lake/          # Phase 1: Event ingestion and Delta Lake writes
+├── gitlab_lake/               # Phase 1: Event ingestion and Delta Lake writes
 │   ├── mod.rs
 │   ├── events.rs
 │   ├── delta_writer.rs
-│   └── handlers/         # One handler per table
-├── namespace_graph/      # Phase 2: Graph building from Delta Lake
+│   └── handlers/
+├── namespace_graph/           # Phase 2: Graph building from Delta Lake
 │   ├── mod.rs
 │   ├── worker.rs
-│   └── indexer.rs
-└── siphon_listener.rs    # Event routing
+│   ├── indexer/
+│   │   ├── ci.rs              # CI/CD extraction
+│   │   ├── vulnerabilities.rs # Vulnerability extraction
+│   │   ├── ...
+│   └── builder.rs
+└── siphon_listener.rs         # Event routing
 ```
 
-The `gitlab_lake` module contains handlers for each subscribed table (users, namespaces, projects, issues, merge_requests, merge_requests_closing_issues, issue_links, notes) and the Delta Lake writer that performs MERGE and DELETE operations. The `namespace_graph` module contains the worker that periodically discovers namespaces and triggers builds, plus the indexer that queries Delta Lake and constructs Kuzu graphs.
+The `gitlab_lake` module now covers the extended table set while still funnelling every micro-batch through a uniform MERGE pipeline. The `namespace_graph::indexer` sub-modules (`ci.rs` and `vulnerabilities.rs`) stream the Delta tables with DataFusion, materialise node/edge Parquet files, and expose their outputs through the main `GroupIndexData` manifest so that Kùzu imports can remain schema-driven.
 
 ### Architecture Diagram
 

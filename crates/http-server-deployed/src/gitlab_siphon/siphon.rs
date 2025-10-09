@@ -29,6 +29,7 @@ use crate::gitlab_siphon::handlers::branch_push_handler::BranchPushProcessor;
 pub struct SiphonListenerConfig {
     pub nats_url: String,
     pub stream_name: String,
+    pub ci_stream_name: String,
     pub subjects: Vec<String>,
     pub reconnect_delay: Duration,
     pub delta_lake_root: PathBuf,
@@ -48,6 +49,7 @@ impl Default for SiphonListenerConfig {
         Self {
             nats_url: "nats://127.0.0.1:4222".to_string(),
             stream_name: "gkg_siphon_stream".to_string(),
+            ci_stream_name: "gkg_siphon_stream_ci".to_string(),
             subjects: vec![
                 "projects".to_string(),
                 "namespaces".to_string(),
@@ -112,7 +114,12 @@ async fn run_once(config: Arc<SiphonListenerConfig>) -> Result<()> {
     for subject in &config.subjects {
         let js_clone = js.clone();
         let subject_clone = subject.clone();
-        let stream_name = config.stream_name.clone();
+        // Determine which stream this subject belongs to
+        let stream_name = if is_ci_table(&subject) {
+            config.ci_stream_name.clone()
+        } else {
+            config.stream_name.clone()
+        };
         let branch_processor_clone = Arc::clone(&branch_processor);
         let namespace_processor_clone = Arc::clone(&namespace_processor);
         let verbose_logging = config.verbose_logging;
@@ -384,4 +391,22 @@ fn render_value(proto_value: &Value) -> String {
         Some(value::Value::ToastMarker(_)) => "TOASTED".to_string(),
         None => "NULL".to_string(),
     }
+}
+
+/// Determines if a subject (table name) belongs to the CI database
+fn is_ci_table(subject: &str) -> bool {
+    matches!(
+        subject,
+        "p_ci_pipelines"
+            | "p_ci_stages"
+            | "p_ci_builds"
+            | "p_ci_runner_machine_builds"
+            | "p_ci_pipeline_variables"
+            | "ci_runners"
+            | "ci_runner_machines"
+            | "ci_runner_projects"
+            | "ci_runner_namespaces"
+            | "ci_pipeline_metadata"
+            | "ci_running_builds"
+    )
 }

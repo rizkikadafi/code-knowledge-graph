@@ -13,6 +13,8 @@ PostgreSQL → Siphon CDC → Delta Lake → Namespace Indexer → Kuzu Graph DB
 3. **Namespace Indexer** queries Delta Lake using DataFusion and exports to parquet
 4. **Kuzu** bulk-loads the parquet files to create queryable graph databases
 
+The indexer is split into focused extractors: `indexer/ci.rs` produces CI/CD nodes and edges (pipelines, jobs, runners), while `indexer/vulnerabilities.rs` shapes vulnerability facts (vulnerabilities, findings, scanners, feedback). Each extractor streams the corresponding Delta tables, writes Parquet files declared in `data_model.rs`, and exposes the output paths through `GroupIndexData`.
+
 ## Adding New Data Types
 
 Follow these steps to add new nodes or relationships to the namespace graph:

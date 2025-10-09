@@ -16,13 +16,16 @@ use parquet::file::properties::WriterProperties;
 use crate::namespace_graph::transformations::gitlab_namespace_pipeline;
 
 mod branches;
+mod ci;
 mod epics;
 mod issues;
 mod merge_requests;
 mod namespaces;
 mod notes;
+mod vulnerabilities;
 
 use branches::extract_branch_relationships;
+use ci::CiIndexData;
 use epics::extract_epic_relationships;
 pub use issues::extract_issue_relationships;
 pub use merge_requests::extract_mr_relationships;
@@ -30,6 +33,7 @@ pub use namespaces::{
     extract_group_members, extract_groups, extract_project_members, extract_projects, extract_users,
 };
 pub use notes::extract_notes;
+use vulnerabilities::VulnerabilityIndexData;
 
 pub struct NamespaceIndexer {
     delta_root: PathBuf,
@@ -37,6 +41,7 @@ pub struct NamespaceIndexer {
     registered_tables: Mutex<HashSet<String>>,
 }
 
+#[allow(dead_code)]
 pub struct GroupIndexData {
     pub groups_path: PathBuf,
     pub group_relationships_path: PathBuf,
@@ -79,6 +84,8 @@ pub struct GroupIndexData {
     pub mr_source_branch_path: PathBuf,
     pub mr_target_branch_path: PathBuf,
     pub user_pushed_branch_path: PathBuf,
+    pub ci: CiIndexData,
+    pub vulnerabilities: VulnerabilityIndexData,
 }
 
 impl NamespaceIndexer {
@@ -155,6 +162,51 @@ impl NamespaceIndexer {
         )
         .await
         .context("Failed to register related_epic_links table")?;
+
+        let ci_tables = [
+            ("p_ci_pipelines", "p_ci_pipelines"),
+            ("p_ci_stages", "p_ci_stages"),
+            ("p_ci_builds", "p_ci_builds"),
+            ("p_ci_pipeline_variables", "p_ci_pipeline_variables"),
+            ("p_ci_runner_machine_builds", "p_ci_runner_machine_builds"),
+            ("ci_running_builds", "ci_running_builds"),
+            ("ci_runners", "ci_runners"),
+            ("ci_runner_machines", "ci_runner_machines"),
+            ("ci_runner_projects", "ci_runner_projects"),
+            ("ci_runner_namespaces", "ci_runner_namespaces"),
+            ("ci_pipeline_metadata", "ci_pipeline_metadata"),
+        ];
+
+        for (table_name, description) in ci_tables {
+            let path = self.delta_root.join(table_name);
+            if path.exists() && path.join("_delta_log").exists() {
+                self.register_delta_table(table_name, path)
+                    .await
+                    .with_context(|| format!("Failed to register {description} table"))?;
+            }
+        }
+
+        let vulnerability_tables = [
+            ("vulnerabilities", "vulnerabilities"),
+            ("vulnerability_occurrences", "vulnerability_occurrences"),
+            ("vulnerability_scanners", "vulnerability_scanners"),
+            ("vulnerability_identifiers", "vulnerability_identifiers"),
+            ("vulnerability_feedback", "vulnerability_feedback"),
+            (
+                "vulnerability_merge_request_links",
+                "vulnerability_merge_request_links",
+            ),
+            ("vulnerability_issue_links", "vulnerability_issue_links"),
+        ];
+
+        for (table_name, description) in vulnerability_tables {
+            let path = self.delta_root.join(table_name);
+            if path.exists() && path.join("_delta_log").exists() {
+                self.register_delta_table(table_name, path)
+                    .await
+                    .with_context(|| format!("Failed to register {description} table"))?;
+            }
+        }
 
         // Register notes table if it exists (optional for tests without notes)
         let notes_path = self.delta_root.join("notes");
@@ -240,6 +292,10 @@ impl NamespaceIndexer {
             user_pushed_branch_path,
         ) = extract_branch_relationships(Arc::clone(&ctx), output_dir).await?;
 
+        let vulnerabilities =
+            vulnerabilities::extract_vulnerability_data(Arc::clone(&ctx), output_dir).await?;
+        let ci = ci::extract_ci_data(Arc::clone(&ctx), output_dir).await?;
+
         Ok(GroupIndexData {
             groups_path,
             group_relationships_path,
@@ -282,6 +338,8 @@ impl NamespaceIndexer {
             mr_source_branch_path,
             mr_target_branch_path,
             user_pushed_branch_path,
+            ci,
+            vulnerabilities,
         })
     }
 
@@ -1770,14 +1828,20 @@ mod tests {
         assert_eq!(branches.len(), 4);
 
         // Verify branch names
-        let branch_names: Vec<String> = branches.iter().map(|(_, _, _, name)| name.clone()).collect();
+        let branch_names: Vec<String> = branches
+            .iter()
+            .map(|(_, _, _, name)| name.clone())
+            .collect();
         assert!(branch_names.contains(&"fix-login".to_string()));
         assert!(branch_names.contains(&"main".to_string()));
         assert!(branch_names.contains(&"feature/dark-mode".to_string()));
 
         // Verify that project_full_path is populated for all branches
         for (_, _, project_full_path, _) in &branches {
-            assert!(project_full_path.is_some(), "project_full_path should be populated");
+            assert!(
+                project_full_path.is_some(),
+                "project_full_path should be populated"
+            );
         }
 
         Ok(())
