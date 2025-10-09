@@ -323,9 +323,8 @@ impl RepositoryIndexer {
                         ProcessingError::Error(file_path, error_msg) => {
                             IndexingProcessingResult::Error(ErroredFile {
                                 file_path,
-                                language: detect_language_from_extension(
-                                    file_info.extension(),
-                                ).ok(),
+                                language: detect_language_from_extension(file_info.extension())
+                                    .ok(),
                                 error_message: error_msg,
                                 error_stage: ProcessingStage::FileSystem,
                             })
