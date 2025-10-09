@@ -629,7 +629,7 @@ impl NamespaceGraphMcpAdapter {
     fn parse_node_label(&self, label: &str) -> Result<NodeLabel, String> {
         NodeLabel::from_str(label).ok_or_else(|| {
             format!(
-                "Unknown node label: {}. Available labels: gl_group, gl_project, gl_branch, gl_user, gl_issue, gl_issue_description, gl_issue_note, gl_mr, gl_mr_description, gl_mr_note, gl_epic, gl_epic_description",
+                "Unknown node label: {}. Available labels: gl_group, gl_project, gl_branch, gl_user, gl_issue, gl_issue_description, gl_issue_note, gl_mr, gl_mr_description, gl_mr_note, gl_epic, gl_epic_description, gl_ci_pipeline, gl_ci_stage, gl_ci_job, gl_ci_pipeline_variable, gl_ci_runner, gl_ci_runner_machine, gl_vulnerability, gl_vulnerability_finding, gl_vulnerability_scanner, gl_vulnerability_identifier, gl_vulnerability_feedback",
                 label
             )
         })
@@ -653,7 +653,12 @@ impl NamespaceGraphMcpAdapter {
         if let Some(obj) = value.as_object() {
             if let Some(op) = obj.get("op").and_then(|v| v.as_str()) {
                 // Advanced filter
-                let val = obj.get("value").ok_or("Advanced filter missing value")?;
+                // For unary operators (is_null, is_not_null), value field is optional
+                let val = if op == "is_null" || op == "is_not_null" {
+                    obj.get("value").unwrap_or(&JsonValue::Null)
+                } else {
+                    obj.get("value").ok_or("Advanced filter missing value")?
+                };
                 return self.parse_advanced_filter(op, val);
             }
         }
@@ -665,6 +670,10 @@ impl NamespaceGraphMcpAdapter {
 
     fn parse_advanced_filter(&self, op: &str, value: &JsonValue) -> Result<Filter, String> {
         let prop_filter = match op {
+            // Unary operators that don't need a value
+            "is_null" => PropertyFilter::IsNull,
+            "is_not_null" => PropertyFilter::IsNotNull,
+            // Binary operators that need a value
             "eq" => PropertyFilter::Eq(self.parse_simple_value(value)?),
             "gt" => PropertyFilter::Gt(self.parse_simple_value(value)?),
             "lt" => PropertyFilter::Lt(self.parse_simple_value(value)?),
@@ -696,8 +705,6 @@ impl NamespaceGraphMcpAdapter {
                     .ok_or("ends_with operator expects string")?
                     .to_string(),
             ),
-            "is_null" => PropertyFilter::IsNull,
-            "is_not_null" => PropertyFilter::IsNotNull,
             _ => return Err(format!("Unknown filter operator: {}", op)),
         };
 
@@ -724,48 +731,6 @@ impl NamespaceGraphMcpAdapter {
             }
             _ => Err(format!("Unsupported value type: {:?}", value)),
         }
-    }
-
-    fn parse_relationship(&self, rel_json: &JsonValue) -> Result<RelationshipSelector, String> {
-        let rel_type = rel_json
-            .get("type")
-            .and_then(|v| v.as_str())
-            .ok_or("relationship missing type")?;
-
-        let direction = rel_json
-            .get("direction")
-            .and_then(|v| v.as_str())
-            .unwrap_or("outgoing");
-
-        let min_hops = rel_json
-            .get("min_hops")
-            .and_then(|v| v.as_u64())
-            .map(|v| v as u32)
-            .unwrap_or(1);
-
-        let max_hops = rel_json
-            .get("max_hops")
-            .and_then(|v| v.as_u64())
-            .map(|v| v as u32)
-            .unwrap_or(1);
-
-        Ok(RelationshipSelector {
-            rel_type: if rel_type == "*" {
-                RelationshipType::Wildcard
-            } else {
-                RelationshipType::Single(rel_type.to_string())
-            },
-            from: "from".to_string(),
-            to: "to".to_string(),
-            min_hops,
-            max_hops,
-            direction: match direction {
-                "incoming" => Direction::Incoming,
-                "both" => Direction::Both,
-                _ => Direction::Outgoing,
-            },
-            filters: HashMap::new(),
-        })
     }
 
     fn parse_aggregation(&self, agg_json: &JsonValue, has_group_by: bool) -> Result<Aggregation, String> {
@@ -946,5 +911,103 @@ mod tests {
         assert_eq!(tool_call.relationships[1].to, "to_1");
         assert_eq!(tool_call.relationships[2].from, "from");
         assert_eq!(tool_call.relationships[2].to, "to_2");
+    }
+
+    #[test]
+    fn test_is_not_null_filter_without_value() {
+        let adapter = create_test_adapter();
+
+        // Test that is_not_null filter works without a value field
+        let args = serde_json::json!({
+            "node_label": "gl_mr",
+            "property_filters": {
+                "merged_at": {
+                    "op": "is_not_null"
+                }
+            }
+        });
+
+        let result = adapter.parse_find_nodes(args);
+        assert!(result.is_ok(), "Expected successful parsing of is_not_null filter without value");
+
+        let tool_call = result.unwrap();
+        assert_eq!(tool_call.nodes.len(), 1);
+        assert!(tool_call.nodes[0].filters.contains_key("merged_at"));
+
+        // Verify the filter is correctly parsed as IsNotNull
+        match tool_call.nodes[0].filters.get("merged_at") {
+            Some(Filter::Advanced(PropertyFilter::IsNotNull)) => {},
+            _ => panic!("Expected IsNotNull filter"),
+        }
+    }
+
+    #[test]
+    fn test_is_null_filter_without_value() {
+        let adapter = create_test_adapter();
+
+        // Test that is_null filter works without a value field
+        let args = serde_json::json!({
+            "node_label": "gl_mr",
+            "property_filters": {
+                "merged_at": {
+                    "op": "is_null"
+                }
+            }
+        });
+
+        let result = adapter.parse_find_nodes(args);
+        assert!(result.is_ok(), "Expected successful parsing of is_null filter without value");
+
+        let tool_call = result.unwrap();
+        assert_eq!(tool_call.nodes.len(), 1);
+        assert!(tool_call.nodes[0].filters.contains_key("merged_at"));
+
+        // Verify the filter is correctly parsed as IsNull
+        match tool_call.nodes[0].filters.get("merged_at") {
+            Some(Filter::Advanced(PropertyFilter::IsNull)) => {},
+            _ => panic!("Expected IsNull filter"),
+        }
+    }
+
+    #[test]
+    fn test_ci_and_vulnerability_node_labels() {
+        let adapter = create_test_adapter();
+
+        // Test CI pipeline node label
+        let ci_pipeline_args = serde_json::json!({
+            "node_label": "gl_ci_pipeline",
+            "property_filters": {
+                "status": "success"
+            }
+        });
+
+        let result = adapter.parse_find_nodes(ci_pipeline_args);
+        assert!(result.is_ok(), "Expected successful parsing of gl_ci_pipeline label");
+        let tool_call = result.unwrap();
+        assert_eq!(tool_call.nodes[0].label, Some(NodeLabel::CiPipeline));
+
+        // Test vulnerability node label
+        let vulnerability_args = serde_json::json!({
+            "node_label": "gl_vulnerability",
+            "property_filters": {
+                "severity": "critical"
+            }
+        });
+
+        let result = adapter.parse_find_nodes(vulnerability_args);
+        assert!(result.is_ok(), "Expected successful parsing of gl_vulnerability label");
+        let tool_call = result.unwrap();
+        assert_eq!(tool_call.nodes[0].label, Some(NodeLabel::Vulnerability));
+
+        // Test vulnerability finding node label
+        let finding_args = serde_json::json!({
+            "node_label": "gl_vulnerability_finding",
+            "limit": 10
+        });
+
+        let result = adapter.parse_find_nodes(finding_args);
+        assert!(result.is_ok(), "Expected successful parsing of gl_vulnerability_finding label");
+        let tool_call = result.unwrap();
+        assert_eq!(tool_call.nodes[0].label, Some(NodeLabel::VulnerabilityFinding));
     }
 }

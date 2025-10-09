@@ -106,7 +106,7 @@ async fn run_indexer_cycle(config: &NamespaceIndexerConfig) -> anyhow::Result<()
     let version_str = format!("v{}", version);
 
     // Build to versioned path
-    let base_path = &config.kuzu_database_path;
+    let base_path = config.kuzu_database_path.as_ref().unwrap();
     let parent = base_path.parent().unwrap_or_else(|| std::path::Path::new("."));
     let filename = base_path.file_name().and_then(|n| n.to_str()).unwrap_or("namespace_graph.kz");
 
@@ -251,10 +251,14 @@ mod tests {
         // Verify a versioned Kuzu database was created
         let parent = config
             .kuzu_database_path
+            .as_ref()
+            .expect("kuzu_database_path should be set")
             .parent()
             .expect("kuzu path should have parent");
         let filename = config
             .kuzu_database_path
+            .as_ref()
+            .expect("kuzu_database_path should be set")
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("namespace_graph.db");

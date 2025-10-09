@@ -86,6 +86,17 @@ pub enum NodeLabel {
     MrNote,
     Epic,
     EpicDescription,
+    CiPipeline,
+    CiStage,
+    CiJob,
+    CiPipelineVariable,
+    CiRunner,
+    CiRunnerMachine,
+    Vulnerability,
+    VulnerabilityFinding,
+    VulnerabilityScanner,
+    VulnerabilityIdentifier,
+    VulnerabilityFeedback,
 }
 
 impl NodeLabel {
@@ -104,6 +115,17 @@ impl NodeLabel {
             NodeLabel::MrNote => "gl_mr_note",
             NodeLabel::Epic => "gl_epic",
             NodeLabel::EpicDescription => "gl_epic_description",
+            NodeLabel::CiPipeline => "gl_ci_pipeline",
+            NodeLabel::CiStage => "gl_ci_stage",
+            NodeLabel::CiJob => "gl_ci_job",
+            NodeLabel::CiPipelineVariable => "gl_ci_pipeline_variable",
+            NodeLabel::CiRunner => "gl_ci_runner",
+            NodeLabel::CiRunnerMachine => "gl_ci_runner_machine",
+            NodeLabel::Vulnerability => "gl_vulnerability",
+            NodeLabel::VulnerabilityFinding => "gl_vulnerability_finding",
+            NodeLabel::VulnerabilityScanner => "gl_vulnerability_scanner",
+            NodeLabel::VulnerabilityIdentifier => "gl_vulnerability_identifier",
+            NodeLabel::VulnerabilityFeedback => "gl_vulnerability_feedback",
         }
     }
 
@@ -122,6 +144,17 @@ impl NodeLabel {
             "MrNote" | "gl_mr_note" => Some(NodeLabel::MrNote),
             "Epic" | "gl_epic" => Some(NodeLabel::Epic),
             "EpicDescription" | "gl_epic_description" => Some(NodeLabel::EpicDescription),
+            "CiPipeline" | "gl_ci_pipeline" => Some(NodeLabel::CiPipeline),
+            "CiStage" | "gl_ci_stage" => Some(NodeLabel::CiStage),
+            "CiJob" | "gl_ci_job" => Some(NodeLabel::CiJob),
+            "CiPipelineVariable" | "gl_ci_pipeline_variable" => Some(NodeLabel::CiPipelineVariable),
+            "CiRunner" | "gl_ci_runner" => Some(NodeLabel::CiRunner),
+            "CiRunnerMachine" | "gl_ci_runner_machine" => Some(NodeLabel::CiRunnerMachine),
+            "Vulnerability" | "gl_vulnerability" => Some(NodeLabel::Vulnerability),
+            "VulnerabilityFinding" | "gl_vulnerability_finding" => Some(NodeLabel::VulnerabilityFinding),
+            "VulnerabilityScanner" | "gl_vulnerability_scanner" => Some(NodeLabel::VulnerabilityScanner),
+            "VulnerabilityIdentifier" | "gl_vulnerability_identifier" => Some(NodeLabel::VulnerabilityIdentifier),
+            "VulnerabilityFeedback" | "gl_vulnerability_feedback" => Some(NodeLabel::VulnerabilityFeedback),
             _ => None,
         }
     }
