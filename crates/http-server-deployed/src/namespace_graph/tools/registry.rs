@@ -58,7 +58,7 @@ impl ToolRegistry {
                     "property_filters": {
                         "type": "object",
                         "additionalProperties": true,
-                        "description": "Filter nodes by property values. Keys are property names, values are the expected values. Example: {'state': 'opened', 'title': 'Bug fix'}"
+                        "description": "Filter nodes by property values. SIMPLE FILTERS: Use property name as key and expected value directly. Example: {'state_id': 1, 'title': 'Bug fix'}. ADVANCED FILTERS: Use object with 'op' and 'value' fields. Supported operators: 'eq' (equal), 'gt' (greater than), 'lt' (less than), 'gte' (>=), 'lte' (<=), 'in' (value in list), 'contains' (string contains), 'starts_with', 'ends_with', 'is_null', 'is_not_null'. Example: {'created_at': {'op': 'gte', 'value': '2024-01-01'}, 'state_id': {'op': 'in', 'value': [1, 2]}}. NOTE: Do NOT use MongoDB-style operators like $ne, $gt, $lt - use the 'op' field syntax instead."
                     },
                     "limit": {
                         "type": "integer",

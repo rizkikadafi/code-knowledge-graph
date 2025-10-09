@@ -180,6 +180,18 @@ impl QueryingService {
 
         for (idx, column_name) in columns.iter().enumerate() {
             let value = self.extract_value(row, idx)?;
+
+            // Skip null values and empty strings to reduce column bloat from union types
+            // Kuzu returns all properties from union types, most as empty strings
+            if value.is_null() {
+                continue;
+            }
+            if let Some(s) = value.as_str() {
+                if s.is_empty() {
+                    continue;
+                }
+            }
+
             row_data.insert(column_name.clone(), value);
         }
 

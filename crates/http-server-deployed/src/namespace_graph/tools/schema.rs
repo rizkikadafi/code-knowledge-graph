@@ -263,8 +263,9 @@ pub struct Aggregation {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
 
-    /// Node variable to group by
-    pub group_by: String,
+    /// Node variable to group by (optional - if None, aggregates all matching nodes)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group_by: Option<String>,
 
     /// Property to aggregate (for sum, avg, min, max)
     #[serde(skip_serializing_if = "Option::is_none")]
