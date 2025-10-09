@@ -18,5 +18,9 @@ dunce = { workspace = true }
 tempfile = { workspace = true }
 tracing-subscriber = { workspace = true }
 
+# Kuzu requires cxx-build to be exact version 1.0.138
+[build-dependencies]
+cxx-build = "=1.0.138"
+
 [features]
 test-utils = []
