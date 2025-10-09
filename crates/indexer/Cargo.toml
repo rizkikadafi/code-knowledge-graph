@@ -13,6 +13,7 @@ test-utils = []
 parser-core = { workspace = true }
 gitalisk-core = { workspace = true }
 workspace-manager = { path = "../workspace-manager" }
+monitoring = { path = "../monitoring" }
 anyhow = { workspace = true }
 log = { workspace = true }
 num_cpus = { workspace = true }
