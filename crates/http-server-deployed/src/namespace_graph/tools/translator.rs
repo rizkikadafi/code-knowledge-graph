@@ -73,9 +73,11 @@ impl ToolTranslator {
 
         // Sanitize aggregation group_by variables
         for agg in &tool_call.aggregations {
-            if !self.sanitized_ids.contains_key(&agg.group_by) {
-                let sanitized = self.sanitize_var_name(&agg.group_by);
-                self.sanitized_ids.insert(agg.group_by.clone(), sanitized);
+            if let Some(ref group_by) = agg.group_by {
+                if !self.sanitized_ids.contains_key(group_by) {
+                    let sanitized = self.sanitize_var_name(group_by);
+                    self.sanitized_ids.insert(group_by.clone(), sanitized);
+                }
             }
         }
 
@@ -126,13 +128,15 @@ impl ToolTranslator {
         // Build aggregation return clause
         let mut return_parts = Vec::new();
 
-        // Group by variables - only return .* (which includes id)
+        // Group by variables - only return .* (which includes id) if grouping exists
         let mut group_by_vars = Vec::new();
         for agg in &tool_call.aggregations {
-            if !group_by_vars.contains(&agg.group_by) {
-                group_by_vars.push(agg.group_by.clone());
-                let safe_id = self.get_sanitized_id(&agg.group_by);
-                return_parts.push(format!("{}.*", safe_id));
+            if let Some(ref group_by) = agg.group_by {
+                if !group_by_vars.contains(group_by) {
+                    group_by_vars.push(group_by.clone());
+                    let safe_id = self.get_sanitized_id(group_by);
+                    return_parts.push(format!("{}.*", safe_id));
+                }
             }
         }
 
@@ -702,7 +706,7 @@ mod tests {
                 Aggregation {
                     function: AggFunction::Count,
                     target: Some("i".to_string()),
-                    group_by: "p".to_string(),
+                    group_by: Some("p".to_string()),
                     property: None,
                 }
             ],
@@ -1042,7 +1046,7 @@ mod tests {
                 Aggregation {
                     function: AggFunction::Sum,
                     target: Some("i".to_string()),
-                    group_by: "p".to_string(),
+                    group_by: Some("p".to_string()),
                     property: Some("weight".to_string()),
                 }
             ],
@@ -1094,19 +1098,19 @@ mod tests {
                 Aggregation {
                     function: AggFunction::Avg,
                     target: Some("i".to_string()),
-                    group_by: "p".to_string(),
+                    group_by: Some("p".to_string()),
                     property: Some("id".to_string()),
                 },
                 Aggregation {
                     function: AggFunction::Min,
                     target: Some("i".to_string()),
-                    group_by: "p".to_string(),
+                    group_by: Some("p".to_string()),
                     property: Some("id".to_string()),
                 },
                 Aggregation {
                     function: AggFunction::Max,
                     target: Some("i".to_string()),
-                    group_by: "p".to_string(),
+                    group_by: Some("p".to_string()),
                     property: Some("id".to_string()),
                 },
             ],
@@ -1160,7 +1164,7 @@ mod tests {
                 Aggregation {
                     function: AggFunction::Collect,
                     target: Some("i".to_string()),
-                    group_by: "p".to_string(),
+                    group_by: Some("p".to_string()),
                     property: Some("title".to_string()),
                 }
             ],
@@ -1286,6 +1290,50 @@ mod tests {
     }
 
     #[test]
+    fn test_aggregation_without_grouping() {
+        // Test aggregation without group_by - should just return aggregate values
+        let tool_call = GraphToolCall {
+            query_type: QueryType::Aggregation,
+            nodes: vec![
+                NodeSelector {
+                    id: "i".to_string(),
+                    label: Some(NodeLabel::Issue),
+                    filters: [("state".to_string(), Filter::Simple(FilterValue::String("opened".to_string())))]
+                        .iter()
+                        .cloned()
+                        .collect(),
+                    node_ids: None,
+                    id_range: None,
+                    id_property: None,
+                },
+            ],
+            relationships: vec![],
+            aggregations: vec![
+                Aggregation {
+                    function: AggFunction::Count,
+                    target: Some("i".to_string()),
+                    group_by: None,  // No grouping!
+                    property: None,
+                }
+            ],
+            path: None,
+            limit: None,
+            order_by: None,
+        };
+
+        let mut translator = ToolTranslator::new();
+        let cypher = translator.translate(&tool_call).unwrap();
+
+        // Should contain COUNT(i) but NOT return any group_var
+        assert!(cypher.contains("COUNT(i)"));
+        assert!(!cypher.contains("group_var"));
+        assert!(!cypher.contains("p.*"));
+        // Should have MATCH and WHERE for state filter
+        assert!(cypher.contains("MATCH"));
+        assert!(cypher.contains("state = 'opened'"));
+    }
+
+    #[test]
     fn test_reserved_keyword_in_aggregation() {
         // Test that reserved keywords in aggregations are sanitized
         let tool_call = GraphToolCall {
@@ -1323,7 +1371,7 @@ mod tests {
                 Aggregation {
                     function: AggFunction::Count,
                     target: Some("i".to_string()),
-                    group_by: "group".to_string(),  // Reserved keyword!
+                    group_by: Some("group".to_string()),  // Reserved keyword!
                     property: None,
                 }
             ],

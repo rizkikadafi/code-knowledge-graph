@@ -563,13 +563,15 @@ impl NamespaceGraphMcpAdapter {
             .and_then(|v| v.as_array())
             .ok_or("Missing required field: aggregations")?;
 
+        // Parse group_by if present to determine if we have grouping
+        let group_by = args.get("group_by");
+        let has_group_by = group_by.is_some();
+
         let aggregations = aggregations_arr
             .iter()
-            .map(|agg| self.parse_aggregation(agg))
+            .map(|agg| self.parse_aggregation(agg, has_group_by))
             .collect::<Result<Vec<_>, _>>()?;
 
-        // Parse group_by if present
-        let group_by = args.get("group_by");
         let mut nodes = vec![NodeSelector {
             id: "n".to_string(),
             label: Some(label),
@@ -766,7 +768,7 @@ impl NamespaceGraphMcpAdapter {
         })
     }
 
-    fn parse_aggregation(&self, agg_json: &JsonValue) -> Result<Aggregation, String> {
+    fn parse_aggregation(&self, agg_json: &JsonValue, has_group_by: bool) -> Result<Aggregation, String> {
         let function = agg_json
             .get("function")
             .and_then(|v| v.as_str())
@@ -790,7 +792,7 @@ impl NamespaceGraphMcpAdapter {
         Ok(Aggregation {
             function: agg_func,
             target: Some("n".to_string()),
-            group_by: "group".to_string(),
+            group_by: if has_group_by { Some("group".to_string()) } else { None },
             property,
         })
     }
