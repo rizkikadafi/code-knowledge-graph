@@ -175,12 +175,6 @@ impl ToolTranslator {
             String::new()
         };
 
-        let path_modifier = match path_config.path_type {
-            PathType::Shortest => "SHORTEST",
-            PathType::AllShortest => "ALL SHORTEST",
-            PathType::Any => "",
-        };
-
         let depth_pattern = if path_config.max_depth > 1 {
             format!("*1..{}", path_config.max_depth)
         } else {
@@ -188,10 +182,11 @@ impl ToolTranslator {
         };
 
         // Build the relationship pattern for path finding
-        // For now, we don't use SHORTEST keyword as Kuzu has different syntax
-        // Just use variable-length paths which should work fine
-        // Note: Kuzu requires direction arrows for variable-length paths, so we use ->
-        // Also need to give the relationship a variable name
+        // NOTE: Kuzu doesn't support SHORTEST/ALL SHORTEST path modifiers in the same way as Neo4j
+        // The path_type field (Shortest, AllShortest, Any) is currently ignored
+        // All path queries use variable-length paths which return all matching paths
+        // TODO: Implement proper shortest path support when Kuzu adds this feature
+        // See: https://docs.kuzudb.com/cypher/query-clauses/match/#variable-length-relationships
         let pattern = format!(
             "({from}:{from_label})-[r{rel_pattern}{depth_pattern}]->({to}:{to_label})",
             from = path_config.from,
@@ -305,8 +300,6 @@ impl ToolTranslator {
             String::new()
         } else if rel.min_hops == rel.max_hops {
             format!("*{}", rel.min_hops)
-        } else if rel.min_hops == 0 {
-            format!("*..{}", rel.max_hops)
         } else {
             format!("*{}..{}", rel.min_hops, rel.max_hops)
         };
@@ -322,13 +315,10 @@ impl ToolTranslator {
                 format!("<-[{}{}]-", rel_type_str, hops_str)
             },
             Direction::Both => {
-                // Kuzu doesn't support undirected variable-length paths
-                // For variable-length, we default to outgoing
-                if !hops_str.is_empty() {
-                    format!("-[{}{}]->", rel_type_str, hops_str)
-                } else {
-                    format!("-[{}{}]-", rel_type_str, hops_str)
-                }
+                // Kuzu supports undirected relationships for both single-hop and variable-length paths
+                // See: https://docs.kuzudb.com/cypher/query-clauses/match/#match-undirected-relationships
+                // Example: MATCH (a:User)-[e*2..2]-(b) works correctly
+                format!("-[{}{}]-", rel_type_str, hops_str)
             },
         };
 
@@ -1349,5 +1339,106 @@ mod tests {
         assert!(cypher.contains("group_var"));
         // Should NOT have bare "group" as a variable in RETURN
         assert!(!cypher.to_lowercase().contains("return group."));
+    }
+
+    #[test]
+    fn test_direction_both_single_hop_allowed() {
+        // Direction::Both should be allowed for single-hop relationships
+        let tool_call = GraphToolCall {
+            query_type: QueryType::Traversal,
+            nodes: vec![
+                NodeSelector {
+                    id: "i1".to_string(),
+                    label: Some(NodeLabel::Issue),
+                    filters: HashMap::new(),
+                    node_ids: None,
+                    id_range: None,
+                    id_property: None,
+                },
+                NodeSelector {
+                    id: "i2".to_string(),
+                    label: Some(NodeLabel::Issue),
+                    filters: HashMap::new(),
+                    node_ids: None,
+                    id_range: None,
+                    id_property: None,
+                },
+            ],
+            relationships: vec![
+                RelationshipSelector {
+                    rel_type: RelationshipType::Single("RELATES_TO".to_string()),
+                    from: "i1".to_string(),
+                    to: "i2".to_string(),
+                    min_hops: 1,
+                    max_hops: 1,  // Single hop
+                    direction: Direction::Both,
+                    filters: HashMap::new(),
+                }
+            ],
+            aggregations: vec![],
+            path: None,
+            limit: None,
+            order_by: None,
+        };
+
+        let mut translator = ToolTranslator::new();
+        let result = translator.translate(&tool_call);
+
+        // Should succeed
+        assert!(result.is_ok());
+        let cypher = result.unwrap();
+        // Should use undirected pattern -[:TYPE]-
+        assert!(cypher.contains("-[:RELATES_TO]-"));
+    }
+
+    #[test]
+    fn test_direction_both_variable_length_allowed() {
+        // Direction::Both is now supported for variable-length relationships in Kuzu
+        // See: https://docs.kuzudb.com/cypher/query-clauses/match/#match-undirected-relationships
+        let tool_call = GraphToolCall {
+            query_type: QueryType::Traversal,
+            nodes: vec![
+                NodeSelector {
+                    id: "i1".to_string(),
+                    label: Some(NodeLabel::Issue),
+                    filters: HashMap::new(),
+                    node_ids: None,
+                    id_range: None,
+                    id_property: None,
+                },
+                NodeSelector {
+                    id: "i2".to_string(),
+                    label: Some(NodeLabel::Issue),
+                    filters: HashMap::new(),
+                    node_ids: None,
+                    id_range: None,
+                    id_property: None,
+                },
+            ],
+            relationships: vec![
+                RelationshipSelector {
+                    rel_type: RelationshipType::Single("RELATES_TO".to_string()),
+                    from: "i1".to_string(),
+                    to: "i2".to_string(),
+                    min_hops: 1,
+                    max_hops: 3,  // Variable length!
+                    direction: Direction::Both,
+                    filters: HashMap::new(),
+                }
+            ],
+            aggregations: vec![],
+            path: None,
+            limit: None,
+            order_by: None,
+        };
+
+        let mut translator = ToolTranslator::new();
+        let result = translator.translate(&tool_call);
+
+        // Should succeed
+        assert!(result.is_ok());
+        let cypher = result.unwrap();
+        // Should use undirected variable-length pattern -[:TYPE*1..3]-
+        assert!(cypher.contains("-[:RELATES_TO*1..3]-"));
     }
 }

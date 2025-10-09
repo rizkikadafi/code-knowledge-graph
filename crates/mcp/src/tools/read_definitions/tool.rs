@@ -76,6 +76,8 @@ impl KnowledgeGraphTool for ReadDefinitionsTool {
             input_schema: Arc::new(object(input_schema)),
             output_schema: None,
             annotations: None,
+            title: None,
+            icons: None,  
         }
     }
 
@@ -135,7 +137,7 @@ mod tests {
             .await
             .unwrap();
 
-        let content = result.content.expect("Expected content in result");
+        let content = &result.content;
         let rmcp::model::Annotated { raw, .. } = &content[0];
         let xml_str = match raw {
             rmcp::model::RawContent::Text(text_content) => &text_content.text,
@@ -239,7 +241,7 @@ mod tests {
             .await
             .unwrap();
 
-        let content = result.content.expect("Expected content in result");
+        let content = &result.content;
         let rmcp::model::Annotated { raw, .. } = &content[0];
         let xml_str = match raw {
             rmcp::model::RawContent::Text(text_content) => &text_content.text,
@@ -311,7 +313,7 @@ mod tests {
             .await
             .unwrap();
 
-        let content = result.content.expect("Expected content in result");
+        let content = &result.content;
         let rmcp::model::Annotated { raw, .. } = &content[0];
         let xml_str = match raw {
             rmcp::model::RawContent::Text(text_content) => &text_content.text,
@@ -375,7 +377,7 @@ mod tests {
             .await
             .unwrap();
 
-        let content = result.content.expect("Expected content in result");
+        let content = &result.content;
         let rmcp::model::Annotated { raw, .. } = &content[0];
         let xml_str = match raw {
             rmcp::model::RawContent::Text(text_content) => &text_content.text,

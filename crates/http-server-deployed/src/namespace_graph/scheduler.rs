@@ -229,8 +229,39 @@ mod tests {
         // Run one cycle directly (not via spawn, to keep test synchronous)
         run_indexer_cycle(&config).await?;
 
-        // Verify the Kuzu database was created
-        assert!(config.kuzu_database_path.exists());
+        // Verify a versioned Kuzu database was created
+        let parent = config
+            .kuzu_database_path
+            .parent()
+            .expect("kuzu path should have parent");
+        let filename = config
+            .kuzu_database_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("namespace_graph.db");
+        let base_name = if let Some(pos) = filename.rfind('.') {
+            &filename[..pos]
+        } else {
+            filename
+        };
+
+        let mut found_versioned_file = false;
+        if let Ok(entries) = std::fs::read_dir(parent) {
+            for entry in entries.flatten() {
+                if let Some(name) = entry.file_name().to_str() {
+                    if name.starts_with(&format!("{}_v", base_name)) {
+                        found_versioned_file = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        assert!(
+            found_versioned_file,
+            "Expected to find a versioned database file matching pattern {}_v*",
+            base_name
+        );
 
         Ok(())
     }
