@@ -26,7 +26,6 @@ use tokio::sync::Semaphore;
 use crate::analysis::{AnalysisService, types::GraphData};
 use crate::metrics::ActiveIndexingGuard;
 use crate::mutation::changes::KuzuChanges;
-use crate::utils::determine_language_from_path;
 use database::kuzu::config::DatabaseConfig;
 
 use crate::parsing::processor::FileProcessor;
@@ -285,11 +284,9 @@ impl RepositoryIndexer {
                     Ok(content) => {
                         // Acquire CPU permit then parse in blocking pool
                         let _permit = cpu_sem.acquire_owned().await.expect("semaphore closed");
-                        let file_path_for_error = file_info.path.to_string_lossy().to_string();
-                        let fi_for_parse = file_info;
 
                         let parse_res = tokio_rayon::spawn(move || {
-                            let processor = FileProcessor::from_file_info(fi_for_parse, &content);
+                            let processor = FileProcessor::from_file_info(file_info, &content);
                             processor.process()
                         })
                         .await;
@@ -303,7 +300,8 @@ impl RepositoryIndexer {
                             }
                             crate::parsing::processor::ProcessingResult::Error(errored) => {
                                 IndexingProcessingResult::Error(ErroredFile {
-                                    file_path: file_path_for_error,
+                                    file_path: errored.file_path,
+                                    language: errored.language,
                                     error_message: format!(
                                         "Task execution failed: {:?}",
                                         errored.error_message
@@ -324,6 +322,7 @@ impl RepositoryIndexer {
                         ProcessingError::Error(file_path, error_msg) => {
                             IndexingProcessingResult::Error(ErroredFile {
                                 file_path,
+                                language: None,
                                 error_message: error_msg,
                                 error_stage: ProcessingStage::FileSystem,
                             })
@@ -386,7 +385,11 @@ impl RepositoryIndexer {
         }
 
         for errored in &errored_files {
-            let language = determine_language_from_path(&errored.file_path);
+            let language = match errored.language {
+                Some(language) => format!("{:?}", language).to_lowercase(),
+                None => "unknown".to_string(),
+            };
+
             metrics::FILES_ERRORED_TOTAL
                 .with_label_values(&[&language])
                 .inc();
