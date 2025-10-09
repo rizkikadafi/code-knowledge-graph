@@ -52,6 +52,7 @@ pub struct SkippedFile {
 #[derive(Debug, Clone)]
 pub struct ErroredFile {
     pub file_path: String,
+    pub language: Option<SupportedLanguage>,
     pub error_message: String,
     pub error_stage: ProcessingStage,
 }
@@ -185,6 +186,7 @@ impl<'a> FileProcessor<'a> {
             Err(e) => {
                 return ProcessingResult::Error(ErroredFile {
                     file_path: self.path.clone(),
+                    language: None,
                     error_message: format!("Failed to detect language: {e}"),
                     error_stage: ProcessingStage::Parsing,
                 });
@@ -233,6 +235,7 @@ impl<'a> FileProcessor<'a> {
                 Err(e) => {
                     return ProcessingResult::Error(ErroredFile {
                         file_path: self.path.clone(),
+                        language: Some(language),
                         error_message: format!("Failed to parse: {e}"),
                         error_stage: ProcessingStage::Parsing,
                     });
@@ -254,6 +257,7 @@ impl<'a> FileProcessor<'a> {
                     Err(e) => {
                         return ProcessingResult::Error(ErroredFile {
                             file_path: self.path.clone(),
+                            language: Some(language),
                             error_message: format!("Failed to analyze: {e}"),
                             error_stage: ProcessingStage::Parsing,
                         });
