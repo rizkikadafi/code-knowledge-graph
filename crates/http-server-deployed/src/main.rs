@@ -1,7 +1,7 @@
 use std::{
     net::SocketAddr,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, RwLock},
     time::Duration,
 };
 
@@ -20,7 +20,6 @@ use std::error::Error;
 use tracing::{error, info};
 use uuid::Uuid;
 
-use gitaly::GitalyConfig;
 mod index;
 mod nats_kv;
 use database::kuzu::database::KuzuDatabase;
@@ -73,6 +72,7 @@ struct AppState {
     data_root: DataRoot,
     database: Arc<KuzuDatabase>,
     reload_service: Option<Arc<ReloadService>>,
+    namespace_graph_path: Arc<RwLock<PathBuf>>,
 }
 
 #[allow(non_snake_case, dead_code)]
@@ -132,11 +132,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let database = Arc::new(KuzuDatabase::new());
 
     let app_config = AppConfig::from_env();
+    let namespace_graph_path = Arc::new(RwLock::new(app_config.kuzu_database_path().clone()));
 
     // Start siphon listener if mode includes indexing
     if matches!(args.mode, Mode::Indexer | Mode::Both) {
         start_siphon_listener(&app_config);
-        start_namespace_indexer_scheduler(&app_config);
+        start_namespace_indexer_scheduler(&app_config, Some(namespace_graph_path.clone()));
     } else {
         info!("Indexer mode disabled - skipping siphon and namespace indexer");
     }
@@ -149,8 +150,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
             // In "both" mode, we're in the same process so no reload needed
             let nats_url = std::env::var("SIPHON_NATS_URL")
                 .unwrap_or_else(|_| "nats://127.0.0.1:4222".to_string());
-            let db_path = app_config.kuzu_database_path().clone();
-            let reload_svc = Arc::new(ReloadService::new(Arc::clone(&database), db_path));
+            let reload_svc = Arc::new(ReloadService::new(
+                Arc::clone(&database),
+                namespace_graph_path.clone(),
+            ));
 
             info!("Starting reload service subscriber");
             if let Err(e) = reload_svc.clone().start_subscriber(&nats_url).await {
@@ -168,6 +171,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             data_root,
             database: Arc::clone(&database),
             reload_service,
+            namespace_graph_path: namespace_graph_path.clone(),
         };
 
         // Build router based on mode
@@ -214,7 +218,7 @@ fn build_router(
                 let querying_service = NamespaceQueryingService::new(db_querying_service);
                 let adapter = Arc::new(NamespaceGraphMcpAdapter::new(
                     Arc::new(Mutex::new(querying_service)),
-                    app_config.kuzu_database_path().clone(),
+                    state.namespace_graph_path.clone(),
                 ));
 
                 let mcp_service = mcp_http_service(adapter);
@@ -295,7 +299,10 @@ fn start_siphon_listener(app_config: &AppConfig) {
     spawn_siphon_listener(config);
 }
 
-fn start_namespace_indexer_scheduler(app_config: &AppConfig) {
+fn start_namespace_indexer_scheduler(
+    app_config: &AppConfig,
+    namespace_graph_path: Option<Arc<RwLock<PathBuf>>>,
+) {
     let enabled = std::env::var("NAMESPACE_INDEXER_ENABLED")
         .map(|value| value != "0" && value.to_lowercase() != "false")
         .unwrap_or(true);
@@ -329,6 +336,7 @@ fn start_namespace_indexer_scheduler(app_config: &AppConfig) {
         reconnect_delay: Duration::from_secs(5),
         nats_url,
         worker_id: Uuid::new_v4().to_string(),
+        namespace_graph_path,
     };
 
     namespace_graph::spawn_namespace_indexer_scheduler(config);

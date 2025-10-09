@@ -11,22 +11,25 @@ use rmcp::model::{object, CallToolResult, Content, Tool as McpTool};
 use serde_json::Value as JsonValue;
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, RwLock};
 use tracing::{debug, info};
 
 /// MCP adapter that exposes namespace graph tools via MCP protocol
 pub struct NamespaceGraphMcpAdapter {
     querying_service: Arc<Mutex<QueryingService>>,
-    db_path: PathBuf,
+    current_path: Arc<RwLock<PathBuf>>,
 }
 
 impl NamespaceGraphMcpAdapter {
-    pub fn new(querying_service: Arc<Mutex<QueryingService>>, db_path: PathBuf) -> Self {
+    pub fn new(
+        querying_service: Arc<Mutex<QueryingService>>,
+        namespace_graph_path: Arc<RwLock<PathBuf>>,
+    ) -> Self {
         info!("Initializing NamespaceGraphMcpAdapter");
         Self {
             querying_service,
-            db_path,
+            current_path: namespace_graph_path,
         }
     }
 
@@ -58,7 +61,20 @@ impl NamespaceGraphMcpAdapter {
         debug!("MCP tool call: {} with args: {:?}", tool_name, arguments);
 
         // Resolve latest database path (handles versioned files)
-        let actual_db_path = crate::namespace_graph::get_latest_database_path(&self.db_path);
+        let base_path = self
+            .current_path
+            .read()
+            .map(|p| p.clone())
+            .map_err(|e| format!("Failed to read namespace graph path: {e}"))?;
+
+        let actual_db_path = base_path;
+        if !Path::new(&actual_db_path).exists() {
+            return Err(format!(
+                "Namespace graph database does not exist at {}",
+                actual_db_path.display()
+            )
+            .into());
+        }
         debug!("Using database path: {}", actual_db_path.display());
 
         // Handle schema introspection separately (doesn't need GraphToolCall)
@@ -104,7 +120,7 @@ impl NamespaceGraphMcpAdapter {
             .map_err(|e| format!("Failed to lock service: {}", e))?;
 
         let schema = service
-            .get_schema(db_path)
+            .get_schema(db_path.clone())
             .map_err(|e| format!("Schema introspection failed: {}", e))?;
 
         let schema_text = serde_json::to_string_pretty(&schema)
@@ -795,12 +811,12 @@ mod tests {
     use database::{
         kuzu::database::KuzuDatabase, querying::service::DatabaseQueryingService as DbQueryService,
     };
-    use std::sync::Arc;
+    use std::sync::{Arc, RwLock};
     use tempfile::tempdir;
 
     fn create_test_adapter() -> NamespaceGraphMcpAdapter {
         let dir = tempdir().unwrap();
-        let db_path = dir.path().join("test.db");
+        let db_path = Arc::new(RwLock::new(dir.path().join("test.db")));
 
         // Create KuzuDatabase
         let kuzu_db = Arc::new(KuzuDatabase::new());
