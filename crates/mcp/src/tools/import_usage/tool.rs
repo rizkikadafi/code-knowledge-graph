@@ -7,7 +7,7 @@ use serde_json::json;
 use workspace_manager::WorkspaceManager;
 
 use crate::tools::import_usage::constants::{
-    IMPORT_USAGE_TOOL_DESCRIPTION, IMPORT_USAGE_TOOL_NAME,
+    IMPORT_USAGE_TOOL_DESCRIPTION, IMPORT_USAGE_TOOL_NAME, IMPORT_USAGE_TOOL_TITLE,
 };
 use crate::tools::import_usage::input::ImportUsageInput;
 use crate::tools::import_usage::service::ImportUsageService;
@@ -68,10 +68,12 @@ impl KnowledgeGraphTool for ImportUsageTool {
 
         Tool {
             name: Cow::Borrowed(IMPORT_USAGE_TOOL_NAME),
+            title: Some(IMPORT_USAGE_TOOL_TITLE.to_string()),
             description: Some(Cow::Borrowed(IMPORT_USAGE_TOOL_DESCRIPTION)),
             input_schema: Arc::new(object(input_schema)),
             output_schema: None,
             annotations: None,
+            icons: None,
         }
     }
 
@@ -176,7 +178,7 @@ mod tests {
             .await
             .unwrap();
 
-        let xml = match &result.content.unwrap()[0].raw {
+        let xml = match &result.content[0].raw {
             rmcp::model::RawContent::Text(t) => t.text.clone(),
             _ => panic!("Expected text content"),
         };
@@ -209,12 +211,7 @@ mod tests {
             .await
             .unwrap();
 
-        let xml = result.content.unwrap()[0]
-            .raw
-            .as_text()
-            .unwrap()
-            .text
-            .clone();
+        let xml = result.content[0].raw.as_text().unwrap().text.clone();
         assert!(xml.contains("import org.apache.logging.log4j"));
         assert!(xml.contains("UserController.java"));
         assert!(xml.contains("getUserById"));
@@ -242,12 +239,7 @@ mod tests {
             .await
             .unwrap();
 
-        let xml = result.content.unwrap()[0]
-            .raw
-            .as_text()
-            .unwrap()
-            .text
-            .clone();
+        let xml = result.content[0].raw.as_text().unwrap().text.clone();
         assert!(xml.contains("import org.apache.logging.log4j"));
     }
 
@@ -301,12 +293,7 @@ mod tests {
             .await
             .unwrap();
 
-        let xml = result.content.unwrap()[0]
-            .raw
-            .as_text()
-            .unwrap()
-            .text
-            .clone();
+        let xml = result.content[0].raw.as_text().unwrap().text.clone();
         assert!(xml.contains("import "));
         assert!(xml.contains("crypto"));
         assert!(xml.contains(" L"));
@@ -323,12 +310,7 @@ mod tests {
             .await
             .unwrap();
 
-        let xml = result.content.unwrap()[0]
-            .raw
-            .as_text()
-            .unwrap()
-            .text
-            .clone();
+        let xml = result.content[0].raw.as_text().unwrap().text.clone();
         assert!(xml.contains("myRandomUUID"));
         assert!(xml.contains("base_model.ts"));
     }
@@ -356,12 +338,7 @@ mod tests {
             .await
             .unwrap();
 
-        let xml = result.content.unwrap()[0]
-            .raw
-            .as_text()
-            .unwrap()
-            .text
-            .clone();
+        let xml = result.content[0].raw.as_text().unwrap().text.clone();
         assert!(xml.contains("import "));
         assert!(xml.contains("./app/models/user_model"));
         assert!(xml.contains(" L"));
@@ -388,12 +365,7 @@ mod tests {
             })))
             .await
             .unwrap();
-        let xml1 = page1.content.as_ref().unwrap()[0]
-            .raw
-            .as_text()
-            .unwrap()
-            .text
-            .clone();
+        let xml1 = page1.content[0].raw.as_text().unwrap().text.clone();
         // extract the file path from the xml
         let xml1_file_path = xml1
             .split("<path>")
@@ -415,12 +387,7 @@ mod tests {
             })))
             .await
             .unwrap();
-        let xml2 = page2.content.as_ref().unwrap()[0]
-            .raw
-            .as_text()
-            .unwrap()
-            .text
-            .clone();
+        let xml2 = page2.content[0].raw.as_text().unwrap().text.clone();
         assert!(
             !xml2.contains(xml1_file_path.as_str()),
             "second page should not contain the same file"

@@ -13,7 +13,7 @@ use crate::tools::utils::get_database_path;
 
 use super::constants::{
     DEFAULT_DEPTH, DEFAULT_PAGE, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, MIN_PAGE,
-    REPO_MAP_TOOL_DESCRIPTION, REPO_MAP_TOOL_NAME,
+    REPO_MAP_TOOL_DESCRIPTION, REPO_MAP_TOOL_NAME, REPO_MAP_TOOL_TITLE,
 };
 use super::input::RepoMapInput;
 use super::output::{RepoMapItem, build_repo_map_xml};
@@ -64,11 +64,13 @@ impl KnowledgeGraphTool for RepoMapTool {
 
     fn to_mcp_tool(&self) -> Tool {
         Tool {
+            title: Some(REPO_MAP_TOOL_TITLE.to_string()),
             name: Cow::Borrowed(REPO_MAP_TOOL_NAME),
             description: Some(Cow::Borrowed(REPO_MAP_TOOL_DESCRIPTION)),
             input_schema: Arc::new(object(self.build_input_schema())),
             output_schema: None,
             annotations: None,
+            icons: None,
         }
     }
 
@@ -334,7 +336,7 @@ mod tests {
             })))
             .await
             .unwrap();
-        let xml = match &result.content.unwrap()[0].raw {
+        let xml = match &result.content[0].raw {
             rmcp::model::RawContent::Text(t) => t.text.clone(),
             _ => panic!("Expected text content"),
         };
@@ -372,12 +374,7 @@ mod tests {
             })))
             .await
             .unwrap();
-        let xml = result.content.unwrap()[0]
-            .raw
-            .as_text()
-            .unwrap()
-            .text
-            .clone();
+        let xml = result.content[0].raw.as_text().unwrap().text.clone();
         assert!(xml.contains("<directories>"));
         assert!(!xml.contains("<files>"));
 
@@ -392,12 +389,7 @@ mod tests {
             })))
             .await
             .unwrap();
-        let xml = result.content.unwrap()[0]
-            .raw
-            .as_text()
-            .unwrap()
-            .text
-            .clone();
+        let xml = result.content[0].raw.as_text().unwrap().text.clone();
         assert!(!xml.contains("<directories>"));
         assert!(xml.contains("<files>"));
     }
@@ -422,12 +414,7 @@ mod tests {
             })))
             .await
             .unwrap();
-        let xml_d1 = result.content.unwrap()[0]
-            .raw
-            .as_text()
-            .unwrap()
-            .text
-            .clone();
+        let xml_d1 = result.content[0].raw.as_text().unwrap().text.clone();
         assert!(!xml_d1.contains("app/models/user_model.ts"));
 
         // Depth = 2: nested app/models should be included
@@ -441,12 +428,7 @@ mod tests {
             })))
             .await
             .unwrap();
-        let xml_d2 = result.content.unwrap()[0]
-            .raw
-            .as_text()
-            .unwrap()
-            .text
-            .clone();
+        let xml_d2 = result.content[0].raw.as_text().unwrap().text.clone();
         assert!(xml_d2.contains("app/models/user_model.ts"));
     }
 }

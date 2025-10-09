@@ -1,4 +1,5 @@
 pub const GET_DEFINITION_TOOL_NAME: &str = "get_definition";
+pub const GET_DEFINITION_TOOL_TITLE: &str = "Get Definition";
 pub const GET_DEFINITION_TOOL_DESCRIPTION: &str = r#"Go to definition for callable symbols (methods/functions) referenced on a specific line.
 
 Behavior:
