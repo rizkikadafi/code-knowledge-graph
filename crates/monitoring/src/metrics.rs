@@ -19,6 +19,7 @@ lazy_static! {
     )
     .unwrap();
 
+    // Indexing Metrics
     pub static ref INDEXING_DURATION_SECONDS: Histogram = register_histogram!(
         "gkg_indexing_duration_seconds",
         "Overall indexing duration",
@@ -34,7 +35,6 @@ lazy_static! {
     )
     .unwrap();
 
-    // Indexing Throughput Metrics
     pub static ref FILES_PROCESSED_TOTAL: CounterVec = register_counter_vec!(
         "gkg_files_processed_total",
         "Total files successfully processed by language",
@@ -64,6 +64,28 @@ lazy_static! {
     pub static ref ACTIVE_INDEXING_OPERATIONS: Gauge = register_gauge!(
         "gkg_active_indexing_operations",
         "Number of currently active indexing operations"
+    )
+    .unwrap();
+
+    // Database Metrics
+    pub static ref DATABASE_QUERY_DURATION_SECONDS: HistogramVec = register_histogram_vec!(
+        "gkg_database_query_duration_seconds",
+        "Database query execution duration by operation type",
+        &["operation_type"],
+        vec![0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0]
+    )
+    .unwrap();
+
+    pub static ref DATABASE_QUERIES_TOTAL: CounterVec = register_counter_vec!(
+        "gkg_database_queries_total",
+        "Total number of database queries by status",
+        &["status"]
+    )
+    .unwrap();
+
+    pub static ref DATABASE_OPERATIONS_ACTIVE: Gauge = register_gauge!(
+        "gkg_database_operations_active",
+        "Number of currently active database operations"
     )
     .unwrap();
 }
