@@ -22,11 +22,10 @@ impl ToolTranslator {
     /// Kuzu/Cypher reserved keywords that cannot be used as variable names
     fn sanitize_var_name(&self, var_name: &str) -> String {
         const RESERVED_KEYWORDS: &[&str] = &[
-            "group", "order", "match", "return", "where", "with", "union",
-            "create", "delete", "set", "remove", "merge", "call", "yield",
-            "distinct", "as", "by", "limit", "skip", "asc", "desc",
-            "and", "or", "not", "null", "true", "false", "in", "is",
-            "starts", "ends", "contains", "case", "when", "then", "else", "end"
+            "group", "order", "match", "return", "where", "with", "union", "create", "delete",
+            "set", "remove", "merge", "call", "yield", "distinct", "as", "by", "limit", "skip",
+            "asc", "desc", "and", "or", "not", "null", "true", "false", "in", "is", "starts",
+            "ends", "contains", "case", "when", "then", "else", "end",
         ];
 
         let lowercase = var_name.to_lowercase();
@@ -39,7 +38,8 @@ impl ToolTranslator {
 
     /// Get sanitized ID for a node/variable, using the cached mapping
     fn get_sanitized_id(&self, original_id: &str) -> String {
-        self.sanitized_ids.get(original_id)
+        self.sanitized_ids
+            .get(original_id)
             .cloned()
             .unwrap_or_else(|| self.sanitize_var_name(original_id))
     }
@@ -152,20 +152,30 @@ impl ToolTranslator {
     }
 
     fn translate_path_finding(&self, tool_call: &GraphToolCall) -> Result<String> {
-        let path_config = tool_call.path.as_ref()
+        let path_config = tool_call
+            .path
+            .as_ref()
             .context("PathFinding query requires path configuration")?;
 
-        let from_node = tool_call.nodes.iter()
+        let from_node = tool_call
+            .nodes
+            .iter()
             .find(|n| n.id == path_config.from)
             .context("Path 'from' node not found")?;
 
-        let to_node = tool_call.nodes.iter()
+        let to_node = tool_call
+            .nodes
+            .iter()
             .find(|n| n.id == path_config.to)
             .context("Path 'to' node not found")?;
 
-        let from_label = from_node.label.as_ref()
+        let from_label = from_node
+            .label
+            .as_ref()
             .context("Path 'from' node must have a label")?;
-        let to_label = to_node.label.as_ref()
+        let to_label = to_node
+            .label
+            .as_ref()
             .context("Path 'to' node must have a label")?;
 
         // Build node filters
@@ -213,7 +223,10 @@ impl ToolTranslator {
             query.push_str(&format!("\nWHERE {}", where_parts.join(" AND ")));
         }
 
-        query.push_str(&format!("\nRETURN {}.*,  {}.*", path_config.from, path_config.to));
+        query.push_str(&format!(
+            "\nRETURN {}.*,  {}.*",
+            path_config.from, path_config.to
+        ));
 
         if let Some(limit) = tool_call.limit {
             query.push_str(&format!("\nLIMIT {}", limit));
@@ -230,7 +243,9 @@ impl ToolTranslator {
     fn build_match_clause(&self, tool_call: &GraphToolCall) -> Result<String> {
         if tool_call.relationships.is_empty() {
             // Simple node match without relationships - wrap each node in parentheses
-            let node_patterns: Vec<String> = tool_call.nodes.iter()
+            let node_patterns: Vec<String> = tool_call
+                .nodes
+                .iter()
                 .map(|node| Ok(format!("({})", self.build_node_pattern(node)?)))
                 .collect::<Result<Vec<_>>>()?;
             return Ok(node_patterns.join(", "));
@@ -246,7 +261,9 @@ impl ToolTranslator {
                 if idx > 0 {
                     pattern.push_str(", ");
                 }
-                let from_node = tool_call.nodes.iter()
+                let from_node = tool_call
+                    .nodes
+                    .iter()
                     .find(|n| n.id == rel.from)
                     .context(format!("Node '{}' not found", rel.from))?;
                 pattern.push_str(&format!("({})", self.build_node_pattern(from_node)?));
@@ -259,7 +276,9 @@ impl ToolTranslator {
 
             // Add 'to' node if not yet processed
             if !processed_nodes.contains(&rel.to) {
-                let to_node = tool_call.nodes.iter()
+                let to_node = tool_call
+                    .nodes
+                    .iter()
                     .find(|n| n.id == rel.to)
                     .context(format!("Node '{}' not found", rel.to))?;
                 pattern.push_str(&format!("({})", self.build_node_pattern(to_node)?));
@@ -313,17 +332,17 @@ impl ToolTranslator {
             Direction::Outgoing => {
                 // Outgoing: -[:TYPE]->
                 format!("-[{}{}]->", rel_type_str, hops_str)
-            },
+            }
             Direction::Incoming => {
                 // Incoming: <-[:TYPE]-
                 format!("<-[{}{}]-", rel_type_str, hops_str)
-            },
+            }
             Direction::Both => {
                 // Kuzu supports undirected relationships for both single-hop and variable-length paths
                 // See: https://docs.kuzudb.com/cypher/query-clauses/match/#match-undirected-relationships
                 // Example: MATCH (a:User)-[e*2..2]-(b) works correctly
                 format!("-[{}{}]-", rel_type_str, hops_str)
-            },
+            }
         };
 
         Ok(pattern)
@@ -360,7 +379,8 @@ impl ToolTranslator {
         // Handle node_ids filter
         if let Some(ids) = &node.node_ids {
             let id_prop = node.id_property.as_deref().unwrap_or("id");
-            let ids_str = ids.iter()
+            let ids_str = ids
+                .iter()
                 .map(|id| id.to_string())
                 .collect::<Vec<_>>()
                 .join(", ");
@@ -372,9 +392,10 @@ impl ToolTranslator {
         if let Some(range) = &node.id_range {
             let id_prop = node.id_property.as_deref().unwrap_or("id");
             let safe_id = self.get_sanitized_id(&node.id);
-            conditions.push(format!("{}.{} >= {} AND {}.{} <= {}",
-                safe_id, id_prop, range.start,
-                safe_id, id_prop, range.end));
+            conditions.push(format!(
+                "{}.{} >= {} AND {}.{} <= {}",
+                safe_id, id_prop, range.start, safe_id, id_prop, range.end
+            ));
         }
 
         // Handle property filters (supports both simple and advanced)
@@ -388,7 +409,12 @@ impl ToolTranslator {
     }
 
     /// Build a filter predicate for a single property
-    fn build_filter_predicate(&self, node_var: &str, property: &str, filter: &Filter) -> Result<String> {
+    fn build_filter_predicate(
+        &self,
+        node_var: &str,
+        property: &str,
+        filter: &Filter,
+    ) -> Result<String> {
         let prop_ref = format!("{}.{}", node_var, property);
 
         Ok(match filter {
@@ -399,13 +425,24 @@ impl ToolTranslator {
             Filter::Advanced(prop_filter) => {
                 // Advanced operator-based filter
                 match prop_filter {
-                    PropertyFilter::Eq(v) => format!("{} = {}", prop_ref, self.format_filter_value(v)),
-                    PropertyFilter::Gt(v) => format!("{} > {}", prop_ref, self.format_filter_value(v)),
-                    PropertyFilter::Lt(v) => format!("{} < {}", prop_ref, self.format_filter_value(v)),
-                    PropertyFilter::Gte(v) => format!("{} >= {}", prop_ref, self.format_filter_value(v)),
-                    PropertyFilter::Lte(v) => format!("{} <= {}", prop_ref, self.format_filter_value(v)),
+                    PropertyFilter::Eq(v) => {
+                        format!("{} = {}", prop_ref, self.format_filter_value(v))
+                    }
+                    PropertyFilter::Gt(v) => {
+                        format!("{} > {}", prop_ref, self.format_filter_value(v))
+                    }
+                    PropertyFilter::Lt(v) => {
+                        format!("{} < {}", prop_ref, self.format_filter_value(v))
+                    }
+                    PropertyFilter::Gte(v) => {
+                        format!("{} >= {}", prop_ref, self.format_filter_value(v))
+                    }
+                    PropertyFilter::Lte(v) => {
+                        format!("{} <= {}", prop_ref, self.format_filter_value(v))
+                    }
                     PropertyFilter::In(values) => {
-                        let vals = values.iter()
+                        let vals = values
+                            .iter()
                             .map(|v| self.format_filter_value(v))
                             .collect::<Vec<_>>()
                             .join(", ");
@@ -433,7 +470,8 @@ impl ToolTranslator {
             FilterValue::String(s) => format!("'{}'", s.replace('\'', "\\'")),
             FilterValue::Boolean(b) => b.to_string(),
             FilterValue::List(items) => {
-                let items_str = items.iter()
+                let items_str = items
+                    .iter()
                     .map(|item| self.format_filter_value(item))
                     .collect::<Vec<_>>()
                     .join(", ");
@@ -482,22 +520,30 @@ impl ToolTranslator {
                 }
             }
             AggFunction::Sum => {
-                let prop = agg.property.as_deref()
+                let prop = agg
+                    .property
+                    .as_deref()
                     .context("Sum aggregation requires a property")?;
                 format!("SUM({}.{}) AS {}_sum", safe_target, prop, prop)
             }
             AggFunction::Avg => {
-                let prop = agg.property.as_deref()
+                let prop = agg
+                    .property
+                    .as_deref()
                     .context("Avg aggregation requires a property")?;
                 format!("AVG({}.{}) AS {}_avg", safe_target, prop, prop)
             }
             AggFunction::Min => {
-                let prop = agg.property.as_deref()
+                let prop = agg
+                    .property
+                    .as_deref()
                     .context("Min aggregation requires a property")?;
                 format!("MIN({}.{}) AS {}_min", safe_target, prop, prop)
             }
             AggFunction::Max => {
-                let prop = agg.property.as_deref()
+                let prop = agg
+                    .property
+                    .as_deref()
                     .context("Max aggregation requires a property")?;
                 format!("MAX({}.{}) AS {}_max", safe_target, prop, prop)
             }
@@ -521,7 +567,10 @@ impl ToolTranslator {
                 OrderDirection::DESC => "DESC",
             };
             let safe_node = self.get_sanitized_id(&order.node);
-            Ok(format!("ORDER BY {}.{} {}", safe_node, order.property, direction))
+            Ok(format!(
+                "ORDER BY {}.{} {}",
+                safe_node, order.property, direction
+            ))
         } else {
             Ok(String::new())
         }
@@ -554,8 +603,13 @@ mod tests {
                 NodeSelector {
                     id: "i".to_string(),
                     label: Some(NodeLabel::Issue),
-                    filters: [("state".to_string(), Filter::Simple(FilterValue::String("opened".to_string())))]
-                        .iter().cloned().collect(),
+                    filters: [(
+                        "state".to_string(),
+                        Filter::Simple(FilterValue::String("opened".to_string())),
+                    )]
+                    .iter()
+                    .cloned()
+                    .collect(),
                     node_ids: None,
                     id_range: None,
                     id_property: None,
@@ -569,17 +623,15 @@ mod tests {
                     id_property: None,
                 },
             ],
-            relationships: vec![
-                RelationshipSelector {
-                    rel_type: RelationshipType::Single("BELONGS_TO".to_string()),
-                    from: "i".to_string(),
-                    to: "p".to_string(),
-                    min_hops: 1,
-                    max_hops: 1,
-                    direction: Direction::Outgoing,
-                    filters: HashMap::new(),
-                }
-            ],
+            relationships: vec![RelationshipSelector {
+                rel_type: RelationshipType::Single("BELONGS_TO".to_string()),
+                from: "i".to_string(),
+                to: "p".to_string(),
+                min_hops: 1,
+                max_hops: 1,
+                direction: Direction::Outgoing,
+                filters: HashMap::new(),
+            }],
             aggregations: vec![],
             path: None,
             limit: None,
@@ -601,16 +653,14 @@ mod tests {
     fn test_node_ids_filter() {
         let tool_call = GraphToolCall {
             query_type: QueryType::Traversal,
-            nodes: vec![
-                NodeSelector {
-                    id: "i".to_string(),
-                    label: Some(NodeLabel::Issue),
-                    filters: HashMap::new(),
-                    node_ids: Some(vec![100, 200, 300]),
-                    id_range: None,
-                    id_property: None,
-                },
-            ],
+            nodes: vec![NodeSelector {
+                id: "i".to_string(),
+                label: Some(NodeLabel::Issue),
+                filters: HashMap::new(),
+                node_ids: Some(vec![100, 200, 300]),
+                id_range: None,
+                id_property: None,
+            }],
             relationships: vec![],
             aggregations: vec![],
             path: None,
@@ -646,17 +696,15 @@ mod tests {
                     id_property: None,
                 },
             ],
-            relationships: vec![
-                RelationshipSelector {
-                    rel_type: RelationshipType::Single("BLOCKS".to_string()),
-                    from: "start".to_string(),
-                    to: "blocked".to_string(),
-                    min_hops: 1,
-                    max_hops: 3,
-                    direction: Direction::Outgoing,
-                    filters: HashMap::new(),
-                }
-            ],
+            relationships: vec![RelationshipSelector {
+                rel_type: RelationshipType::Single("BLOCKS".to_string()),
+                from: "start".to_string(),
+                to: "blocked".to_string(),
+                min_hops: 1,
+                max_hops: 3,
+                direction: Direction::Outgoing,
+                filters: HashMap::new(),
+            }],
             aggregations: vec![],
             path: None,
             limit: None,
@@ -691,25 +739,21 @@ mod tests {
                     id_property: None,
                 },
             ],
-            relationships: vec![
-                RelationshipSelector {
-                    rel_type: RelationshipType::Single("BELONGS_TO".to_string()),
-                    from: "i".to_string(),
-                    to: "p".to_string(),
-                    min_hops: 1,
-                    max_hops: 1,
-                    direction: Direction::Outgoing,
-                    filters: HashMap::new(),
-                }
-            ],
-            aggregations: vec![
-                Aggregation {
-                    function: AggFunction::Count,
-                    target: Some("i".to_string()),
-                    group_by: Some("p".to_string()),
-                    property: None,
-                }
-            ],
+            relationships: vec![RelationshipSelector {
+                rel_type: RelationshipType::Single("BELONGS_TO".to_string()),
+                from: "i".to_string(),
+                to: "p".to_string(),
+                min_hops: 1,
+                max_hops: 1,
+                direction: Direction::Outgoing,
+                filters: HashMap::new(),
+            }],
+            aggregations: vec![Aggregation {
+                function: AggFunction::Count,
+                target: Some("i".to_string()),
+                group_by: Some("p".to_string()),
+                property: None,
+            }],
             path: None,
             limit: None,
             order_by: None,
@@ -726,16 +770,14 @@ mod tests {
     fn test_order_by_clause() {
         let tool_call = GraphToolCall {
             query_type: QueryType::Traversal,
-            nodes: vec![
-                NodeSelector {
-                    id: "i".to_string(),
-                    label: Some(NodeLabel::Issue),
-                    filters: HashMap::new(),
-                    node_ids: None,
-                    id_range: None,
-                    id_property: None,
-                },
-            ],
+            nodes: vec![NodeSelector {
+                id: "i".to_string(),
+                label: Some(NodeLabel::Issue),
+                filters: HashMap::new(),
+                node_ids: None,
+                id_range: None,
+                id_property: None,
+            }],
             relationships: vec![],
             aggregations: vec![],
             path: None,
@@ -758,16 +800,14 @@ mod tests {
     fn test_id_range_filter() {
         let tool_call = GraphToolCall {
             query_type: QueryType::Traversal,
-            nodes: vec![
-                NodeSelector {
-                    id: "i".to_string(),
-                    label: Some(NodeLabel::Issue),
-                    filters: HashMap::new(),
-                    node_ids: None,
-                    id_range: Some(IdRange { start: 10, end: 20 }),
-                    id_property: None,
-                },
-            ],
+            nodes: vec![NodeSelector {
+                id: "i".to_string(),
+                label: Some(NodeLabel::Issue),
+                filters: HashMap::new(),
+                node_ids: None,
+                id_range: Some(IdRange { start: 10, end: 20 }),
+                id_property: None,
+            }],
             relationships: vec![],
             aggregations: vec![],
             path: None,
@@ -804,17 +844,15 @@ mod tests {
                     id_property: None,
                 },
             ],
-            relationships: vec![
-                RelationshipSelector {
-                    rel_type: RelationshipType::Single("BELONGS_TO".to_string()),
-                    from: "p".to_string(),
-                    to: "i".to_string(),
-                    min_hops: 1,
-                    max_hops: 1,
-                    direction: Direction::Incoming,
-                    filters: HashMap::new(),
-                }
-            ],
+            relationships: vec![RelationshipSelector {
+                rel_type: RelationshipType::Single("BELONGS_TO".to_string()),
+                from: "p".to_string(),
+                to: "i".to_string(),
+                min_hops: 1,
+                max_hops: 1,
+                direction: Direction::Incoming,
+                filters: HashMap::new(),
+            }],
             aggregations: vec![],
             path: None,
             limit: None,
@@ -852,20 +890,18 @@ mod tests {
                     id_property: None,
                 },
             ],
-            relationships: vec![
-                RelationshipSelector {
-                    rel_type: RelationshipType::Multiple(vec![
-                        "BLOCKS".to_string(),
-                        "RELATES_TO".to_string(),
-                    ]),
-                    from: "i1".to_string(),
-                    to: "i2".to_string(),
-                    min_hops: 1,
-                    max_hops: 1,
-                    direction: Direction::Outgoing,
-                    filters: HashMap::new(),
-                }
-            ],
+            relationships: vec![RelationshipSelector {
+                rel_type: RelationshipType::Multiple(vec![
+                    "BLOCKS".to_string(),
+                    "RELATES_TO".to_string(),
+                ]),
+                from: "i1".to_string(),
+                to: "i2".to_string(),
+                min_hops: 1,
+                max_hops: 1,
+                direction: Direction::Outgoing,
+                filters: HashMap::new(),
+            }],
             aggregations: vec![],
             path: None,
             limit: None,
@@ -900,17 +936,15 @@ mod tests {
                     id_property: None,
                 },
             ],
-            relationships: vec![
-                RelationshipSelector {
-                    rel_type: RelationshipType::Wildcard,
-                    from: "start".to_string(),
-                    to: "end".to_string(),
-                    min_hops: 1,
-                    max_hops: 2,
-                    direction: Direction::Outgoing,
-                    filters: HashMap::new(),
-                }
-            ],
+            relationships: vec![RelationshipSelector {
+                rel_type: RelationshipType::Wildcard,
+                from: "start".to_string(),
+                to: "end".to_string(),
+                min_hops: 1,
+                max_hops: 2,
+                direction: Direction::Outgoing,
+                filters: HashMap::new(),
+            }],
             aggregations: vec![],
             path: None,
             limit: None,
@@ -1031,25 +1065,21 @@ mod tests {
                     id_property: None,
                 },
             ],
-            relationships: vec![
-                RelationshipSelector {
-                    rel_type: RelationshipType::Single("BELONGS_TO".to_string()),
-                    from: "i".to_string(),
-                    to: "p".to_string(),
-                    min_hops: 1,
-                    max_hops: 1,
-                    direction: Direction::Outgoing,
-                    filters: HashMap::new(),
-                }
-            ],
-            aggregations: vec![
-                Aggregation {
-                    function: AggFunction::Sum,
-                    target: Some("i".to_string()),
-                    group_by: Some("p".to_string()),
-                    property: Some("weight".to_string()),
-                }
-            ],
+            relationships: vec![RelationshipSelector {
+                rel_type: RelationshipType::Single("BELONGS_TO".to_string()),
+                from: "i".to_string(),
+                to: "p".to_string(),
+                min_hops: 1,
+                max_hops: 1,
+                direction: Direction::Outgoing,
+                filters: HashMap::new(),
+            }],
+            aggregations: vec![Aggregation {
+                function: AggFunction::Sum,
+                target: Some("i".to_string()),
+                group_by: Some("p".to_string()),
+                property: Some("weight".to_string()),
+            }],
             path: None,
             limit: None,
             order_by: None,
@@ -1083,17 +1113,15 @@ mod tests {
                     id_property: None,
                 },
             ],
-            relationships: vec![
-                RelationshipSelector {
-                    rel_type: RelationshipType::Single("BELONGS_TO".to_string()),
-                    from: "i".to_string(),
-                    to: "p".to_string(),
-                    min_hops: 1,
-                    max_hops: 1,
-                    direction: Direction::Outgoing,
-                    filters: HashMap::new(),
-                }
-            ],
+            relationships: vec![RelationshipSelector {
+                rel_type: RelationshipType::Single("BELONGS_TO".to_string()),
+                from: "i".to_string(),
+                to: "p".to_string(),
+                min_hops: 1,
+                max_hops: 1,
+                direction: Direction::Outgoing,
+                filters: HashMap::new(),
+            }],
             aggregations: vec![
                 Aggregation {
                     function: AggFunction::Avg,
@@ -1149,25 +1177,21 @@ mod tests {
                     id_property: None,
                 },
             ],
-            relationships: vec![
-                RelationshipSelector {
-                    rel_type: RelationshipType::Single("BELONGS_TO".to_string()),
-                    from: "i".to_string(),
-                    to: "p".to_string(),
-                    min_hops: 1,
-                    max_hops: 1,
-                    direction: Direction::Outgoing,
-                    filters: HashMap::new(),
-                }
-            ],
-            aggregations: vec![
-                Aggregation {
-                    function: AggFunction::Collect,
-                    target: Some("i".to_string()),
-                    group_by: Some("p".to_string()),
-                    property: Some("title".to_string()),
-                }
-            ],
+            relationships: vec![RelationshipSelector {
+                rel_type: RelationshipType::Single("BELONGS_TO".to_string()),
+                from: "i".to_string(),
+                to: "p".to_string(),
+                min_hops: 1,
+                max_hops: 1,
+                direction: Direction::Outgoing,
+                filters: HashMap::new(),
+            }],
+            aggregations: vec![Aggregation {
+                function: AggFunction::Collect,
+                target: Some("i".to_string()),
+                group_by: Some("p".to_string()),
+                property: Some("title".to_string()),
+            }],
             path: None,
             limit: None,
             order_by: None,
@@ -1182,21 +1206,25 @@ mod tests {
     #[test]
     fn test_multiple_filters() {
         let mut filters = HashMap::new();
-        filters.insert("state".to_string(), Filter::Simple(FilterValue::String("opened".to_string())));
-        filters.insert("project_id".to_string(), Filter::Simple(FilterValue::Int64(123)));
+        filters.insert(
+            "state".to_string(),
+            Filter::Simple(FilterValue::String("opened".to_string())),
+        );
+        filters.insert(
+            "project_id".to_string(),
+            Filter::Simple(FilterValue::Int64(123)),
+        );
 
         let tool_call = GraphToolCall {
             query_type: QueryType::Traversal,
-            nodes: vec![
-                NodeSelector {
-                    id: "i".to_string(),
-                    label: Some(NodeLabel::Issue),
-                    filters,
-                    node_ids: None,
-                    id_range: None,
-                    id_property: None,
-                },
-            ],
+            nodes: vec![NodeSelector {
+                id: "i".to_string(),
+                label: Some(NodeLabel::Issue),
+                filters,
+                node_ids: None,
+                id_range: None,
+                id_property: None,
+            }],
             relationships: vec![],
             aggregations: vec![],
             path: None,
@@ -1255,7 +1283,7 @@ mod tests {
             query_type: QueryType::Traversal,
             nodes: vec![
                 NodeSelector {
-                    id: "group".to_string(),  // Reserved keyword!
+                    id: "group".to_string(), // Reserved keyword!
                     label: Some(NodeLabel::Group),
                     filters: HashMap::new(),
                     node_ids: None,
@@ -1263,7 +1291,7 @@ mod tests {
                     id_property: None,
                 },
                 NodeSelector {
-                    id: "order".to_string(),  // Reserved keyword!
+                    id: "order".to_string(), // Reserved keyword!
                     label: Some(NodeLabel::Issue),
                     filters: HashMap::new(),
                     node_ids: None,
@@ -1294,28 +1322,27 @@ mod tests {
         // Test aggregation without group_by - should just return aggregate values
         let tool_call = GraphToolCall {
             query_type: QueryType::Aggregation,
-            nodes: vec![
-                NodeSelector {
-                    id: "i".to_string(),
-                    label: Some(NodeLabel::Issue),
-                    filters: [("state".to_string(), Filter::Simple(FilterValue::String("opened".to_string())))]
-                        .iter()
-                        .cloned()
-                        .collect(),
-                    node_ids: None,
-                    id_range: None,
-                    id_property: None,
-                },
-            ],
+            nodes: vec![NodeSelector {
+                id: "i".to_string(),
+                label: Some(NodeLabel::Issue),
+                filters: [(
+                    "state".to_string(),
+                    Filter::Simple(FilterValue::String("opened".to_string())),
+                )]
+                .iter()
+                .cloned()
+                .collect(),
+                node_ids: None,
+                id_range: None,
+                id_property: None,
+            }],
             relationships: vec![],
-            aggregations: vec![
-                Aggregation {
-                    function: AggFunction::Count,
-                    target: Some("i".to_string()),
-                    group_by: None,  // No grouping!
-                    property: None,
-                }
-            ],
+            aggregations: vec![Aggregation {
+                function: AggFunction::Count,
+                target: Some("i".to_string()),
+                group_by: None, // No grouping!
+                property: None,
+            }],
             path: None,
             limit: None,
             order_by: None,
@@ -1348,7 +1375,7 @@ mod tests {
                     id_property: None,
                 },
                 NodeSelector {
-                    id: "group".to_string(),  // Reserved keyword as group_by!
+                    id: "group".to_string(), // Reserved keyword as group_by!
                     label: Some(NodeLabel::Group),
                     filters: HashMap::new(),
                     node_ids: None,
@@ -1356,25 +1383,21 @@ mod tests {
                     id_property: None,
                 },
             ],
-            relationships: vec![
-                RelationshipSelector {
-                    rel_type: RelationshipType::Single("ISSUE_IN_PROJECT".to_string()),
-                    from: "i".to_string(),
-                    to: "group".to_string(),
-                    min_hops: 1,
-                    max_hops: 1,
-                    direction: Direction::Outgoing,
-                    filters: HashMap::new(),
-                }
-            ],
-            aggregations: vec![
-                Aggregation {
-                    function: AggFunction::Count,
-                    target: Some("i".to_string()),
-                    group_by: Some("group".to_string()),  // Reserved keyword!
-                    property: None,
-                }
-            ],
+            relationships: vec![RelationshipSelector {
+                rel_type: RelationshipType::Single("ISSUE_IN_PROJECT".to_string()),
+                from: "i".to_string(),
+                to: "group".to_string(),
+                min_hops: 1,
+                max_hops: 1,
+                direction: Direction::Outgoing,
+                filters: HashMap::new(),
+            }],
+            aggregations: vec![Aggregation {
+                function: AggFunction::Count,
+                target: Some("i".to_string()),
+                group_by: Some("group".to_string()), // Reserved keyword!
+                property: None,
+            }],
             path: None,
             limit: None,
             order_by: None,
@@ -1412,17 +1435,15 @@ mod tests {
                     id_property: None,
                 },
             ],
-            relationships: vec![
-                RelationshipSelector {
-                    rel_type: RelationshipType::Single("RELATES_TO".to_string()),
-                    from: "i1".to_string(),
-                    to: "i2".to_string(),
-                    min_hops: 1,
-                    max_hops: 1,  // Single hop
-                    direction: Direction::Both,
-                    filters: HashMap::new(),
-                }
-            ],
+            relationships: vec![RelationshipSelector {
+                rel_type: RelationshipType::Single("RELATES_TO".to_string()),
+                from: "i1".to_string(),
+                to: "i2".to_string(),
+                min_hops: 1,
+                max_hops: 1, // Single hop
+                direction: Direction::Both,
+                filters: HashMap::new(),
+            }],
             aggregations: vec![],
             path: None,
             limit: None,
@@ -1463,17 +1484,15 @@ mod tests {
                     id_property: None,
                 },
             ],
-            relationships: vec![
-                RelationshipSelector {
-                    rel_type: RelationshipType::Single("RELATES_TO".to_string()),
-                    from: "i1".to_string(),
-                    to: "i2".to_string(),
-                    min_hops: 1,
-                    max_hops: 3,  // Variable length!
-                    direction: Direction::Both,
-                    filters: HashMap::new(),
-                }
-            ],
+            relationships: vec![RelationshipSelector {
+                rel_type: RelationshipType::Single("RELATES_TO".to_string()),
+                from: "i1".to_string(),
+                to: "i2".to_string(),
+                min_hops: 1,
+                max_hops: 3, // Variable length!
+                direction: Direction::Both,
+                filters: HashMap::new(),
+            }],
             aggregations: vec![],
             path: None,
             limit: None,

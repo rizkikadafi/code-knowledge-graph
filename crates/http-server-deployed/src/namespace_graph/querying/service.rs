@@ -71,7 +71,8 @@ impl QueryingService {
             if rel.min_hops == 0 {
                 return Err(QueryError::new(
                     "Invalid hop range: min_hops cannot be 0. Use min_hops=1 for single \
-                    or variable-length relationships.".to_string()
+                    or variable-length relationships."
+                        .to_string(),
                 )
                 .with_details(format!("Relationship from '{}' to '{}'", rel.from, rel.to)));
             }
@@ -252,8 +253,10 @@ mod tests {
         // Create schema using correct GitLab table names (gl_issue, gl_project)
         conn.query("CREATE NODE TABLE IF NOT EXISTS gl_issue(id INT64, title STRING, state STRING, PRIMARY KEY(id))")
             .unwrap();
-        conn.query("CREATE NODE TABLE IF NOT EXISTS gl_project(id INT64, name STRING, PRIMARY KEY(id))")
-            .unwrap();
+        conn.query(
+            "CREATE NODE TABLE IF NOT EXISTS gl_project(id INT64, name STRING, PRIMARY KEY(id))",
+        )
+        .unwrap();
         conn.query("CREATE REL TABLE IF NOT EXISTS BELONGS_TO(FROM gl_issue TO gl_project)")
             .unwrap();
 
@@ -264,10 +267,14 @@ mod tests {
             .unwrap();
         conn.query("CREATE (p:gl_project {id: 10, name: 'Test Project'})")
             .unwrap();
-        conn.query("MATCH (i:gl_issue {id: 1}), (p:gl_project {id: 10}) CREATE (i)-[:BELONGS_TO]->(p)")
-            .unwrap();
-        conn.query("MATCH (i:gl_issue {id: 2}), (p:gl_project {id: 10}) CREATE (i)-[:BELONGS_TO]->(p)")
-            .unwrap();
+        conn.query(
+            "MATCH (i:gl_issue {id: 1}), (p:gl_project {id: 10}) CREATE (i)-[:BELONGS_TO]->(p)",
+        )
+        .unwrap();
+        conn.query(
+            "MATCH (i:gl_issue {id: 2}), (p:gl_project {id: 10}) CREATE (i)-[:BELONGS_TO]->(p)",
+        )
+        .unwrap();
 
         let db_service = Box::new(DbQueryService::new(kuzu_db));
         let service = QueryingService::new(db_service);
@@ -285,10 +292,13 @@ mod tests {
             nodes: vec![NodeSelector {
                 id: "i".to_string(),
                 label: Some(NodeLabel::Issue),
-                filters: [("state".to_string(), Filter::Simple(FilterValue::String("opened".to_string())))]
-                    .iter()
-                    .cloned()
-                    .collect(),
+                filters: [(
+                    "state".to_string(),
+                    Filter::Simple(FilterValue::String("opened".to_string())),
+                )]
+                .iter()
+                .cloned()
+                .collect(),
                 node_ids: None,
                 id_range: None,
                 id_property: None,

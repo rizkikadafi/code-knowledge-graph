@@ -410,8 +410,11 @@ mod tests {
         for tool in &tools {
             assert!(!tool.name.is_empty());
             assert!(!tool.description.is_empty());
-            assert!(tool.description.len() > 100,
-                "Tool {} description should be detailed (at least 100 chars)", tool.name);
+            assert!(
+                tool.description.len() > 100,
+                "Tool {} description should be detailed (at least 100 chars)",
+                tool.name
+            );
 
             // Verify parameters is a valid JSON object
             assert!(tool.parameters.is_object());
@@ -421,7 +424,8 @@ mod tests {
     #[test]
     fn test_get_graph_schema_tool() {
         let tools = ToolRegistry::get_all_tools();
-        let schema_tool = tools.iter()
+        let schema_tool = tools
+            .iter()
             .find(|t| t.name == "get_graph_schema")
             .expect("get_graph_schema tool should exist");
 
@@ -435,7 +439,8 @@ mod tests {
     #[test]
     fn test_find_nodes_tool() {
         let tools = ToolRegistry::get_all_tools();
-        let find_nodes = tools.iter()
+        let find_nodes = tools
+            .iter()
             .find(|t| t.name == "find_nodes")
             .expect("find_nodes tool should exist");
 
@@ -455,7 +460,8 @@ mod tests {
     #[test]
     fn test_traverse_relationships_tool() {
         let tools = ToolRegistry::get_all_tools();
-        let traverse = tools.iter()
+        let traverse = tools
+            .iter()
             .find(|t| t.name == "traverse_relationships")
             .expect("traverse_relationships tool should exist");
 
@@ -475,8 +481,11 @@ mod tests {
         let mut names = std::collections::HashSet::new();
 
         for tool in &tools {
-            assert!(names.insert(&tool.name),
-                "Duplicate tool name found: {}", tool.name);
+            assert!(
+                names.insert(&tool.name),
+                "Duplicate tool name found: {}",
+                tool.name
+            );
         }
     }
 }

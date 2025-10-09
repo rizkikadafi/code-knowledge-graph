@@ -3,10 +3,22 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use anyhow::Context as AnyhowContext;
+use async_nats::jetstream;
 use tokio::time::{interval, sleep};
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 
+use crate::gitlab_client::GitLabClient;
+use crate::index::{fetch_and_index_branch, DataRoot};
 use crate::namespace_graph::builder::build_namespace_graph;
+use crate::nats_kv::{
+    CodeIndexKv, IndexState, LockEntry, LockResult, LockToken, NamespaceGraphState, PendingEntry,
+    DEFAULT_LOCK_TTL,
+};
+use crate::DATABASE_PATH;
+use chrono::Utc;
+use gitaly::GitalyConfig;
+use uuid::Uuid;
 
 #[derive(Clone, Debug)]
 pub struct NamespaceIndexerConfig {
@@ -16,6 +28,7 @@ pub struct NamespaceIndexerConfig {
     pub interval: Duration,
     pub reconnect_delay: Duration,
     pub nats_url: Option<String>,
+    pub worker_id: String,
 }
 
 impl Default for NamespaceIndexerConfig {
@@ -40,6 +53,7 @@ impl Default for NamespaceIndexerConfig {
             interval: Duration::from_secs(60), // 1 minute
             reconnect_delay: Duration::from_secs(5),
             nats_url: None,
+            worker_id: Uuid::new_v4().to_string(),
         }
     }
 }
@@ -107,8 +121,13 @@ async fn run_indexer_cycle(config: &NamespaceIndexerConfig) -> anyhow::Result<()
 
     // Build to versioned path
     let base_path = config.kuzu_database_path.as_ref().unwrap();
-    let parent = base_path.parent().unwrap_or_else(|| std::path::Path::new("."));
-    let filename = base_path.file_name().and_then(|n| n.to_str()).unwrap_or("namespace_graph.kz");
+    let parent = base_path
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."));
+    let filename = base_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("namespace_graph.kz");
 
     // Remove extension if present
     let base_name = if let Some(pos) = filename.rfind('.') {
@@ -131,44 +150,164 @@ async fn run_indexer_cycle(config: &NamespaceIndexerConfig) -> anyhow::Result<()
     );
 
     // Build the namespace graph in Kuzu at the versioned path
-    build_namespace_graph(
-        &config.delta_lake_root,
-        &parquet_output,
-        &config
-            .kuzu_database_path
-            .clone()
-            .unwrap_or_else(|| temp_dir.path().to_path_buf()),
-    )
-    .await?;
+    build_namespace_graph(&config.delta_lake_root, &parquet_output, &versioned_path).await?;
 
     info!(
         versioned_path = %versioned_path.display(),
         "Built namespace graph in versioned Kuzu database"
     );
 
-    // Publish reload event if NATS is configured
     if let Some(nats_url) = &config.nats_url {
-        info!("Publishing reload event to NATS");
-        let db_path = versioned_path.to_string_lossy().to_string();
+        let client = async_nats::connect(nats_url)
+            .await
+            .with_context(|| format!("connecting to NATS at {nats_url}"))?;
+        let js = jetstream::new(client);
+        let kv = CodeIndexKv::new(js).await?;
 
-        if let Err(e) = crate::namespace_graph::reload::ReloadService::publish_reload_event(
-            nats_url,
-            &db_path,
-            Some(version_str.clone()),
-        )
-        .await
+        if let Err(err) = kv
+            .put_namespace_graph_state(&NamespaceGraphState {
+                database_path: versioned_path.to_string_lossy().to_string(),
+                version: Some(version_str.clone()),
+                updated_at: Utc::now(),
+            })
+            .await
         {
-            error!(?e, "Failed to publish reload event");
-            // Don't fail the indexing cycle if NATS publish fails
-        } else {
-            info!(version = %version_str, "Reload event published successfully");
+            error!(?err, "Failed to update namespace graph state in KV");
         }
+
+        if let Err(err) = process_code_index_queue(&kv, &config.worker_id).await {
+            error!(?err, "Failed to process code indexing queue");
+        }
+    } else {
+        info!(
+            "NATS URL not configured; skipping code indexing queue and namespace graph state publish"
+        );
     }
 
     // Clean up old versioned files (keep last 2 versions)
     cleanup_old_versions(parent, base_name, extension, 2)?;
 
     Ok(())
+}
+
+async fn process_code_index_queue(kv: &CodeIndexKv, worker_id: &str) -> anyhow::Result<()> {
+    let pending: Vec<(String, PendingEntry)> = kv.list_all_pending().await?;
+
+    if pending.is_empty() {
+        info!("No pending code indexing jobs");
+        return Ok(());
+    }
+
+    info!(count = pending.len(), "Found pending code indexing jobs");
+
+    let gitlab_client =
+        GitLabClient::from_env().context("initializing GitLab client for code indexing")?;
+    let data_root = DataRoot::system_default();
+    data_root
+        .ensure_exists()
+        .await
+        .context("ensuring data root exists")?;
+
+    for (key, entry) in pending {
+        let lock_entry = LockEntry {
+            project_id: entry.project_id,
+            branch: entry.branch.clone(),
+            worker_id: worker_id.to_string(),
+            acquired_at: Utc::now(),
+            ttl_secs: DEFAULT_LOCK_TTL.as_secs(),
+        };
+
+        match kv.try_acquire_lock(&lock_entry, None).await? {
+            LockResult::AlreadyLocked => {
+                debug!(
+                    project_id = entry.project_id,
+                    branch = %entry.branch,
+                    "Branch already locked; skipping pending entry"
+                );
+                continue;
+            }
+            LockResult::Acquired(token) => {
+                if let Err(err) =
+                    process_pending_entry(kv, &gitlab_client, &data_root, &key, entry, token).await
+                {
+                    error!(?err, project_id = lock_entry.project_id, branch = %lock_entry.branch, "Failed to process code indexing job");
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
+async fn process_pending_entry(
+    kv: &CodeIndexKv,
+    gitlab_client: &GitLabClient,
+    data_root: &DataRoot,
+    key: &str,
+    entry: PendingEntry,
+    token: LockToken,
+) -> anyhow::Result<()> {
+    let project_id = entry.project_id;
+    let branch = entry.branch.clone();
+    info!(project_id, branch = %branch, "Starting code indexing job");
+
+    let branch_root = data_root.branch_repo_base(project_id as u64, &branch);
+    let database_path = branch_root
+        .join(DATABASE_PATH)
+        .to_string_lossy()
+        .to_string();
+
+    let result = async {
+        let gitaly_info = gitlab_client
+            .get_gitaly_connection_info(project_id)
+            .await
+            .with_context(|| format!("fetching Gitaly connection info for project {project_id}"))?;
+
+        let gitaly_cfg = GitalyConfig {
+            address: gitaly_info.address,
+            storage_name: gitaly_info.storage,
+            relative_path: gitaly_info.path,
+            token: gitaly_info.token,
+        };
+
+        fetch_and_index_branch(
+            &gitaly_cfg,
+            project_id as u64,
+            &branch,
+            entry.commit_to.as_deref(),
+            data_root,
+        )
+        .await
+        .with_context(|| format!("indexing project {project_id} branch {branch}"))?;
+
+        kv.put_state(&IndexState {
+            project_id,
+            branch: branch.clone(),
+            last_event_id: entry.event_id,
+            last_commit: entry.commit_to.clone(),
+            indexed_at: Utc::now(),
+            database_path: Some(database_path.clone()),
+        })
+        .await
+        .with_context(|| {
+            format!("updating index state for project {project_id} branch {branch}")
+        })?;
+
+        kv.delete_pending_key(key)
+            .await
+            .with_context(|| format!("removing pending key {key}"))?;
+
+        info!(project_id, branch = %branch, "Completed code indexing job");
+
+        Ok(())
+    }
+    .await;
+
+    if let Err(err) = kv.release_lock(token).await {
+        warn!(?err, project_id, branch = %branch, "Failed to release indexing lock");
+    }
+
+    result
 }
 
 fn cleanup_old_versions(
@@ -227,6 +366,7 @@ mod tests {
     use crate::gitlab_lake::delta_writer::{ColumnValue, DeltaLakeWriter, RawChange, TableKind};
     use std::time::Duration;
     use tempfile::TempDir;
+    use uuid::Uuid;
 
     #[tokio::test]
     async fn scheduler_runs_indexer_cycle() -> anyhow::Result<()> {
@@ -243,6 +383,7 @@ mod tests {
             interval: Duration::from_secs(1),
             reconnect_delay: Duration::from_secs(1),
             nats_url: None,
+            worker_id: Uuid::new_v4().to_string(),
         };
 
         // Run one cycle directly (not via spawn, to keep test synchronous)
@@ -303,6 +444,7 @@ mod tests {
             interval: Duration::from_millis(100),
             reconnect_delay: Duration::from_millis(50),
             nats_url: None,
+            worker_id: Uuid::new_v4().to_string(),
         };
 
         // Spawn the scheduler and verify it doesn't panic even with errors

@@ -7,7 +7,7 @@ use crate::namespace_graph::{
     },
 };
 use anyhow::Result;
-use rmcp::model::{CallToolResult, Content, Tool as McpTool, object};
+use rmcp::model::{object, CallToolResult, Content, Tool as McpTool};
 use serde_json::Value as JsonValue;
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -94,7 +94,10 @@ impl NamespaceGraphMcpAdapter {
     }
 
     /// Handle schema introspection separately
-    async fn handle_schema_introspection(&self, db_path: PathBuf) -> Result<CallToolResult, String> {
+    async fn handle_schema_introspection(
+        &self,
+        db_path: PathBuf,
+    ) -> Result<CallToolResult, String> {
         let service = self
             .querying_service
             .lock()
@@ -143,11 +146,7 @@ impl NamespaceGraphMcpAdapter {
         let node_ids = args
             .get("node_ids")
             .and_then(|v| v.as_array())
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|v| v.as_i64())
-                    .collect::<Vec<_>>()
-            });
+            .map(|arr| arr.iter().filter_map(|v| v.as_i64()).collect::<Vec<_>>());
 
         let limit = args.get("limit").and_then(|v| v.as_u64()).map(|v| v as u32);
 
@@ -195,11 +194,7 @@ impl NamespaceGraphMcpAdapter {
         let from_node_ids = from_nodes
             .get("node_ids")
             .and_then(|v| v.as_array())
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|v| v.as_i64())
-                    .collect::<Vec<_>>()
-            });
+            .map(|arr| arr.iter().filter_map(|v| v.as_i64()).collect::<Vec<_>>());
 
         let from_filters = from_nodes
             .get("property_filters")
@@ -229,8 +224,8 @@ impl NamespaceGraphMcpAdapter {
 
         // Detect if this should be a fan-out pattern:
         // If ALL relationships are 1-hop, treat as fan-out (all relationships from same source node)
-        let is_fan_out = num_rels > 1 &&
-            relationships.iter().all(|r| {
+        let is_fan_out = num_rels > 1
+            && relationships.iter().all(|r| {
                 let max_hops = r.get("max_hops").and_then(|v| v.as_u64()).unwrap_or(1);
                 max_hops == 1
             });
@@ -251,8 +246,8 @@ impl NamespaceGraphMcpAdapter {
         if is_fan_out {
             // Fan-out pattern: all relationships from "from" node to different targets
             for (i, rel_json) in relationships.iter().enumerate() {
-                let from_id = "from".to_string();  // All start from same node
-                let to_id = format!("to_{}", i);    // Each goes to different target
+                let from_id = "from".to_string(); // All start from same node
+                let to_id = format!("to_{}", i); // Each goes to different target
 
                 // Add target node for this relationship
                 nodes.push(NodeSelector {
@@ -733,7 +728,11 @@ impl NamespaceGraphMcpAdapter {
         }
     }
 
-    fn parse_aggregation(&self, agg_json: &JsonValue, has_group_by: bool) -> Result<Aggregation, String> {
+    fn parse_aggregation(
+        &self,
+        agg_json: &JsonValue,
+        has_group_by: bool,
+    ) -> Result<Aggregation, String> {
         let function = agg_json
             .get("function")
             .and_then(|v| v.as_str())
@@ -757,7 +756,11 @@ impl NamespaceGraphMcpAdapter {
         Ok(Aggregation {
             function: agg_func,
             target: Some("n".to_string()),
-            group_by: if has_group_by { Some("group".to_string()) } else { None },
+            group_by: if has_group_by {
+                Some("group".to_string())
+            } else {
+                None
+            },
             property,
         })
     }
@@ -790,8 +793,7 @@ mod tests {
     use super::*;
     use crate::namespace_graph::querying::QueryingService;
     use database::{
-        kuzu::database::KuzuDatabase,
-        querying::service::DatabaseQueryingService as DbQueryService,
+        kuzu::database::KuzuDatabase, querying::service::DatabaseQueryingService as DbQueryService,
     };
     use std::sync::Arc;
     use tempfile::tempdir;
@@ -928,7 +930,10 @@ mod tests {
         });
 
         let result = adapter.parse_find_nodes(args);
-        assert!(result.is_ok(), "Expected successful parsing of is_not_null filter without value");
+        assert!(
+            result.is_ok(),
+            "Expected successful parsing of is_not_null filter without value"
+        );
 
         let tool_call = result.unwrap();
         assert_eq!(tool_call.nodes.len(), 1);
@@ -936,7 +941,7 @@ mod tests {
 
         // Verify the filter is correctly parsed as IsNotNull
         match tool_call.nodes[0].filters.get("merged_at") {
-            Some(Filter::Advanced(PropertyFilter::IsNotNull)) => {},
+            Some(Filter::Advanced(PropertyFilter::IsNotNull)) => {}
             _ => panic!("Expected IsNotNull filter"),
         }
     }
@@ -956,7 +961,10 @@ mod tests {
         });
 
         let result = adapter.parse_find_nodes(args);
-        assert!(result.is_ok(), "Expected successful parsing of is_null filter without value");
+        assert!(
+            result.is_ok(),
+            "Expected successful parsing of is_null filter without value"
+        );
 
         let tool_call = result.unwrap();
         assert_eq!(tool_call.nodes.len(), 1);
@@ -964,7 +972,7 @@ mod tests {
 
         // Verify the filter is correctly parsed as IsNull
         match tool_call.nodes[0].filters.get("merged_at") {
-            Some(Filter::Advanced(PropertyFilter::IsNull)) => {},
+            Some(Filter::Advanced(PropertyFilter::IsNull)) => {}
             _ => panic!("Expected IsNull filter"),
         }
     }
@@ -982,7 +990,10 @@ mod tests {
         });
 
         let result = adapter.parse_find_nodes(ci_pipeline_args);
-        assert!(result.is_ok(), "Expected successful parsing of gl_ci_pipeline label");
+        assert!(
+            result.is_ok(),
+            "Expected successful parsing of gl_ci_pipeline label"
+        );
         let tool_call = result.unwrap();
         assert_eq!(tool_call.nodes[0].label, Some(NodeLabel::CiPipeline));
 
@@ -995,7 +1006,10 @@ mod tests {
         });
 
         let result = adapter.parse_find_nodes(vulnerability_args);
-        assert!(result.is_ok(), "Expected successful parsing of gl_vulnerability label");
+        assert!(
+            result.is_ok(),
+            "Expected successful parsing of gl_vulnerability label"
+        );
         let tool_call = result.unwrap();
         assert_eq!(tool_call.nodes[0].label, Some(NodeLabel::Vulnerability));
 
@@ -1006,8 +1020,14 @@ mod tests {
         });
 
         let result = adapter.parse_find_nodes(finding_args);
-        assert!(result.is_ok(), "Expected successful parsing of gl_vulnerability_finding label");
+        assert!(
+            result.is_ok(),
+            "Expected successful parsing of gl_vulnerability_finding label"
+        );
         let tool_call = result.unwrap();
-        assert_eq!(tool_call.nodes[0].label, Some(NodeLabel::VulnerabilityFinding));
+        assert_eq!(
+            tool_call.nodes[0].label,
+            Some(NodeLabel::VulnerabilityFinding)
+        );
     }
 }
