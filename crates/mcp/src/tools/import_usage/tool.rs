@@ -72,6 +72,8 @@ impl KnowledgeGraphTool for ImportUsageTool {
             input_schema: Arc::new(object(input_schema)),
             output_schema: None,
             annotations: None,
+            title: None,
+            icons: None,
         }
     }
 
@@ -176,7 +178,7 @@ mod tests {
             .await
             .unwrap();
 
-        let xml = match &result.content.unwrap()[0].raw {
+        let xml = match &result.content[0].raw {
             rmcp::model::RawContent::Text(t) => t.text.clone(),
             _ => panic!("Expected text content"),
         };
@@ -209,7 +211,7 @@ mod tests {
             .await
             .unwrap();
 
-        let xml = result.content.unwrap()[0]
+        let xml = result.content[0]
             .raw
             .as_text()
             .unwrap()
@@ -242,7 +244,7 @@ mod tests {
             .await
             .unwrap();
 
-        let xml = result.content.unwrap()[0]
+        let xml = result.content[0]
             .raw
             .as_text()
             .unwrap()
@@ -301,7 +303,7 @@ mod tests {
             .await
             .unwrap();
 
-        let xml = result.content.unwrap()[0]
+        let xml = result.content[0]
             .raw
             .as_text()
             .unwrap()
@@ -323,7 +325,7 @@ mod tests {
             .await
             .unwrap();
 
-        let xml = result.content.unwrap()[0]
+        let xml = result.content[0]
             .raw
             .as_text()
             .unwrap()
@@ -356,7 +358,7 @@ mod tests {
             .await
             .unwrap();
 
-        let xml = result.content.unwrap()[0]
+        let xml = result.content[0]
             .raw
             .as_text()
             .unwrap()
@@ -388,7 +390,7 @@ mod tests {
             })))
             .await
             .unwrap();
-        let xml1 = page1.content.as_ref().unwrap()[0]
+        let xml1 = page1.content[0]
             .raw
             .as_text()
             .unwrap()
@@ -415,7 +417,7 @@ mod tests {
             })))
             .await
             .unwrap();
-        let xml2 = page2.content.as_ref().unwrap()[0]
+        let xml2 = page2.content[0]
             .raw
             .as_text()
             .unwrap()
