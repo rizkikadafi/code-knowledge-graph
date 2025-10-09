@@ -25,9 +25,6 @@ workspace-manager = { path = "../workspace-manager" }
 monitoring = { path = "../monitoring" }
 opentelemetry = { workspace = true }
 opentelemetry_sdk = { workspace = true }
-indexer = { path = "../indexer" }
-database = { path = "../database" }
-event-bus = { path = "../event-bus" }
 
 [[bin]]
 name = "http-server-deployed"
