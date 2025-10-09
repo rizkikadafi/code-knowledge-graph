@@ -8,6 +8,7 @@ use crate::tools::types::KnowledgeGraphTool;
 use crate::tools::xml::XmlBuilder;
 
 pub const LIST_PROJECTS_TOOL_NAME: &str = "list_projects";
+pub const LIST_PROJECTS_TOOL_TITLE: &str = "List Projects";
 pub const LIST_PROJECTS_TOOL_DESCRIPTION: &str = r#"Get a list of all projects indexed in the knowledge graph.
 
 Useful for:
@@ -40,7 +41,9 @@ impl KnowledgeGraphTool for ListProjectsTool {
 
         Tool {
             name: Cow::Borrowed(LIST_PROJECTS_TOOL_NAME),
+            title: Some(LIST_PROJECTS_TOOL_TITLE.to_string()),
             description: Some(Cow::Borrowed(LIST_PROJECTS_TOOL_DESCRIPTION)),
+            icons: Some(Vec::new()),
             input_schema: Arc::new(object(input_schema)),
             output_schema: None,
             annotations: None,
@@ -106,7 +109,7 @@ mod tests {
         let result = futures::executor::block_on(tool.call(empty_params)).unwrap();
 
         assert!(!result.is_error.unwrap_or(false));
-        let content = result.content.as_ref().unwrap();
+        let content = result.content;
         assert_eq!(content.len(), 1);
 
         let content = &content[0];

@@ -9,7 +9,7 @@ use workspace_manager::WorkspaceManager;
 use crate::tools::get_references::constants::MIN_PAGE;
 use crate::tools::get_references::constants::{
     DEFAULT_PAGE, DEFINITION_NAME_FIELD, FILE_PATH_FIELD, GET_REFERENCES_TOOL_DESCRIPTION,
-    GET_REFERENCES_TOOL_NAME, PAGE_FIELD,
+    GET_REFERENCES_TOOL_NAME, GET_REFERENCES_TOOL_TITLE, PAGE_FIELD,
 };
 use crate::tools::get_references::input::GetReferencesToolInput;
 use crate::tools::{
@@ -64,7 +64,9 @@ impl KnowledgeGraphTool for GetReferencesTool {
 
         Tool {
             name: Cow::Borrowed(GET_REFERENCES_TOOL_NAME),
+            title: Some(GET_REFERENCES_TOOL_TITLE.to_string()),
             description: Some(Cow::Borrowed(GET_REFERENCES_TOOL_DESCRIPTION)),
+            icons: Some(Vec::new()),
             input_schema: Arc::new(object(input_schema)),
             output_schema: None,
             annotations: None,
@@ -126,7 +128,7 @@ mod tests {
             .await
             .unwrap();
 
-        let content = result.content.expect("Expected content in result");
+        let content = result.content;
         let rmcp::model::Annotated { raw, .. } = &content[0];
         let xml_str = match raw {
             rmcp::model::RawContent::Text(text_content) => &text_content.text,
@@ -243,7 +245,7 @@ mod tests {
             .await
             .unwrap();
 
-        let content = result.content.expect("Expected content in result");
+        let content = result.content;
         let rmcp::model::Annotated { raw, .. } = &content[0];
         let xml_str = match raw {
             rmcp::model::RawContent::Text(text_content) => &text_content.text,
@@ -345,7 +347,7 @@ mod tests {
             .await
             .unwrap();
 
-        let content_all = result_all.content.expect("Expected content in result");
+        let content_all = result_all.content;
         let rmcp::model::Annotated { raw, .. } = &content_all[0];
         let xml_str_all = match raw {
             rmcp::model::RawContent::Text(text_content) => &text_content.text,
@@ -377,7 +379,7 @@ mod tests {
             .await
             .unwrap();
 
-        let content_limited = result_limited.content.expect("Expected content in result");
+        let content_limited = result_limited.content;
         let rmcp::model::Annotated { raw, .. } = &content_limited[0];
         let xml_str_limited = match raw {
             rmcp::model::RawContent::Text(text_content) => &text_content.text,
@@ -428,7 +430,7 @@ mod tests {
             .await
             .unwrap();
 
-        let content = result.content.expect("Expected content in result");
+        let content = result.content;
         assert!(!content.is_empty(), "Expected non-empty content");
 
         let rmcp::model::Annotated { raw, .. } = &content[0];

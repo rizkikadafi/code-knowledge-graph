@@ -15,6 +15,7 @@ use crate::tools::{
 use workspace_manager::WorkspaceManager;
 
 pub const SEARCH_CODEBASE_DEFINITIONS_TOOL_NAME: &str = "search_codebase_definitions";
+const SEARCH_CODEBASE_DEFINITIONS_TOOL_TITLE: &str = "Search Codebase Definitions";
 const SEARCH_CODEBASE_DEFINITIONS_TOOL_DESCRIPTION: &str = r#"Searches for functions, classes, methods, constants, and interfaces in the codebase.
 
 Behavior:
@@ -394,7 +395,9 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
 
         Tool {
             name: Cow::Borrowed(SEARCH_CODEBASE_DEFINITIONS_TOOL_NAME),
+            title: Some(SEARCH_CODEBASE_DEFINITIONS_TOOL_TITLE.to_string()),
             description: Some(Cow::Borrowed(SEARCH_CODEBASE_DEFINITIONS_TOOL_DESCRIPTION)),
+            icons: Some(Vec::new()),
             input_schema: Arc::new(object(input_schema)),
             output_schema: None,
             annotations: None,
@@ -468,7 +471,7 @@ mod tests {
             .await
             .unwrap();
 
-        let content = result.content.expect("Expected content in result");
+        let content = result.content;
         assert_eq!(content.len(), 1, "Expected single JSON object in response");
 
         let content_item = &content[0];
@@ -580,9 +583,7 @@ mod tests {
             .await
             .unwrap();
 
-        let content = first_page_result
-            .content
-            .expect("Expected content in result");
+        let content = first_page_result.content;
         assert_eq!(content.len(), 1, "Expected single JSON object in response");
 
         let content_item = &content[0];
@@ -626,9 +627,7 @@ mod tests {
             .await
             .unwrap();
 
-        let content = second_page_result
-            .content
-            .expect("Expected content in result");
+        let content = second_page_result.content;
         assert_eq!(content.len(), 1, "Expected single JSON object in response");
 
         let content_item = &content[0];

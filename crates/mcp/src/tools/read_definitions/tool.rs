@@ -8,7 +8,7 @@ use workspace_manager::WorkspaceManager;
 
 use crate::tools::read_definitions::constants::{
     DEFINITIONS_FIELD, FILE_PATH_FIELD, NAMES_FIELD, READ_DEFINITIONS_TOOL_DESCRIPTION,
-    READ_DEFINITIONS_TOOL_NAME,
+    READ_DEFINITIONS_TOOL_NAME, READ_DEFINITIONS_TOOL_TITLE,
 };
 use crate::tools::read_definitions::input::ReadDefinitionsToolInput;
 use crate::tools::{
@@ -72,7 +72,9 @@ impl KnowledgeGraphTool for ReadDefinitionsTool {
 
         Tool {
             name: Cow::Borrowed(READ_DEFINITIONS_TOOL_NAME),
+            title: Some(READ_DEFINITIONS_TOOL_TITLE.to_string()),
             description: Some(Cow::Borrowed(READ_DEFINITIONS_TOOL_DESCRIPTION)),
+            icons: Some(Vec::new()),
             input_schema: Arc::new(object(input_schema)),
             output_schema: None,
             annotations: None,
@@ -135,7 +137,7 @@ mod tests {
             .await
             .unwrap();
 
-        let content = result.content.expect("Expected content in result");
+        let content = result.content;
         let rmcp::model::Annotated { raw, .. } = &content[0];
         let xml_str = match raw {
             rmcp::model::RawContent::Text(text_content) => &text_content.text,
@@ -239,7 +241,7 @@ mod tests {
             .await
             .unwrap();
 
-        let content = result.content.expect("Expected content in result");
+        let content = result.content;
         let rmcp::model::Annotated { raw, .. } = &content[0];
         let xml_str = match raw {
             rmcp::model::RawContent::Text(text_content) => &text_content.text,
@@ -311,7 +313,7 @@ mod tests {
             .await
             .unwrap();
 
-        let content = result.content.expect("Expected content in result");
+        let content = result.content;
         let rmcp::model::Annotated { raw, .. } = &content[0];
         let xml_str = match raw {
             rmcp::model::RawContent::Text(text_content) => &text_content.text,
@@ -375,7 +377,7 @@ mod tests {
             .await
             .unwrap();
 
-        let content = result.content.expect("Expected content in result");
+        let content = result.content;
         let rmcp::model::Annotated { raw, .. } = &content[0];
         let xml_str = match raw {
             rmcp::model::RawContent::Text(text_content) => &text_content.text,

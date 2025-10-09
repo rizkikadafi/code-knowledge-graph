@@ -16,6 +16,7 @@ use workspace_manager::WorkspaceManager;
 use crate::tools::types::{KnowledgeGraphTool, KnowledgeGraphToolInput};
 
 pub const INDEX_PROJECT_TOOL_NAME: &str = "index_project";
+const INDEX_PROJECT_TOOL_TITLE: &str = "Index Project";
 const INDEX_PROJECT_TOOL_DESCRIPTION: &str = r#"Rebuild the Knowledge Graph index to reflect recent changes in the project.
 
 Behavior:
@@ -195,7 +196,9 @@ impl KnowledgeGraphTool for IndexProjectTool {
 
         Tool {
             name: Cow::Borrowed(INDEX_PROJECT_TOOL_NAME),
+            title: Some(INDEX_PROJECT_TOOL_TITLE.to_string()),
             description: Some(Cow::Borrowed(INDEX_PROJECT_TOOL_DESCRIPTION)),
+            icons: Some(Vec::new()),
             input_schema: Arc::new(object(input_schema)),
             output_schema: None,
             annotations: None,
@@ -331,7 +334,7 @@ mod tests {
 
         let result =
             futures::executor::block_on(tool.call(params)).expect("tool call should succeed");
-        let text = result.content.unwrap()[0]
+        let text = result.content[0]
             .raw
             .as_text()
             .unwrap()
