@@ -369,6 +369,7 @@ fn focus_fields(table: &str, fields: &BTreeMap<String, String>) -> Vec<String> {
         "members" => &["id", "user_id", "source_id", "source_type"],
         "issue_assignees" => &["issue_id", "user_id"],
         "merge_request_assignees" => &["merge_request_id", "user_id"],
+        "merge_request_reviewers" => &["merge_request_id", "user_id"],
         _ => &[],
     };
 

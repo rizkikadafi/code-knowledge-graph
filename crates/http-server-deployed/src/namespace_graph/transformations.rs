@@ -6,6 +6,7 @@
 //! - Building hierarchical paths from parent relationships
 
 use anyhow::{Context, Result};
+use database::schema::types::{ColumnDefinition, NodeTable, RelationshipTable};
 use deltalake::arrow::array::{Array, Int64Array, StringArray, TimestampMicrosecondArray};
 use deltalake::arrow::datatypes::{DataType, Field, Schema, TimeUnit};
 use deltalake::arrow::record_batch::RecordBatch;
@@ -257,22 +258,47 @@ impl TransformationPipeline {
     }
 }
 
-/// Standard transformation pipeline for GitLab namespace/project data
-pub fn gitlab_namespace_pipeline() -> TransformationPipeline {
-    TransformationPipeline::new()
-        .add_int_to_string(
-            "visibility_level",
-            vec![(0, "private"), (10, "internal"), (20, "public")],
-            "unknown",
-        )
-        .add_timestamp("created_at")
-        .add_timestamp("updated_at")
-        .add_timestamp("last_activity_at")
-        .add_timestamp("closed_at")
-        .add_timestamp("merged_at")
-        .add_timestamp("invite_accepted_at")
-        .add_timestamp("requested_at")
-        .add_timestamp("expires_at")
+pub fn build_pipeline_for_columns(columns: &[ColumnDefinition]) -> Option<TransformationPipeline> {
+    let mut pipeline = TransformationPipeline::new();
+    let mut has_transformations = false;
+
+    for column in columns {
+        if let Some((mapping, default_value)) = column.enum_mapping() {
+            let variants = mapping.to_vec();
+            pipeline = pipeline.add_int_to_string(column.name, variants, default_value);
+            has_transformations = true;
+        }
+
+        if column.should_convert_timestamp() {
+            pipeline = pipeline.add_timestamp(column.name);
+            has_transformations = true;
+        }
+    }
+
+    if has_transformations {
+        Some(pipeline)
+    } else {
+        None
+    }
+}
+
+pub fn build_node_pipeline(table: &NodeTable) -> Option<TransformationPipeline> {
+    build_pipeline_for_columns(table.columns)
+}
+
+pub fn build_relationship_pipeline(table: &RelationshipTable) -> Option<TransformationPipeline> {
+    build_pipeline_for_columns(table.columns)
+}
+
+pub fn apply_pipeline(
+    batch: RecordBatch,
+    pipeline: Option<&TransformationPipeline>,
+) -> Result<RecordBatch> {
+    if let Some(pipeline) = pipeline {
+        pipeline.apply(batch)
+    } else {
+        Ok(batch)
+    }
 }
 
 #[cfg(test)]

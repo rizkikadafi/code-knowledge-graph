@@ -1,5 +1,32 @@
 use database::schema::types::{ColumnDefinition, NodeTable, RelationshipTable};
 
+const VISIBILITY_LEVEL_VALUES: &[(i64, &str)] = &[(0, "private"), (10, "internal"), (20, "public")];
+
+const ISSUABLE_STATE_VALUES: &[(i64, &str)] =
+    &[(1, "opened"), (2, "closed"), (3, "merged"), (4, "locked")];
+
+const ISSUE_LINK_TYPE_VALUES: &[(i64, &str)] = &[(0, "relates_to"), (1, "blocks")];
+
+const ACCESS_LEVEL_VALUES: &[(i64, &str)] = &[
+    (0, "none"),
+    (5, "minimal_access"),
+    (10, "guest"),
+    (15, "planner"),
+    (20, "reporter"),
+    (30, "developer"),
+    (40, "maintainer"),
+    (50, "owner"),
+];
+
+const MR_REVIEWER_STATE_VALUES: &[(i64, &str)] = &[
+    (0, "unreviewed"),
+    (1, "reviewed"),
+    (2, "requested_changes"),
+    (3, "approved"),
+    (4, "unapproved"),
+    (5, "review_started"),
+];
+
 // ====== Group Node (renamed to gl_group) ======
 pub static GROUP_NODE_COLUMNS: &[ColumnDefinition] = &[
     ColumnDefinition::new("group_id").int64().primary_key(),
@@ -9,7 +36,8 @@ pub static GROUP_NODE_COLUMNS: &[ColumnDefinition] = &[
     ColumnDefinition::new("name").string().nullable(),
     ColumnDefinition::new("visibility_level")
         .string()
-        .nullable(),
+        .nullable()
+        .with_enum_mapping(VISIBILITY_LEVEL_VALUES, "unknown"),
     ColumnDefinition::new("description").string().nullable(),
     ColumnDefinition::new("created_at").timestamp().nullable(),
     ColumnDefinition::new("updated_at").timestamp().nullable(),
@@ -36,7 +64,8 @@ pub static PROJECT_NODE_COLUMNS: &[ColumnDefinition] = &[
     ColumnDefinition::new("description").string().nullable(),
     ColumnDefinition::new("visibility_level")
         .string()
-        .nullable(),
+        .nullable()
+        .with_enum_mapping(VISIBILITY_LEVEL_VALUES, "unknown"),
     ColumnDefinition::new("created_at").timestamp().nullable(),
     ColumnDefinition::new("updated_at").timestamp().nullable(),
     ColumnDefinition::new("namespace_id").int64(),
@@ -77,7 +106,9 @@ pub static ISSUE_NODE_COLUMNS: &[ColumnDefinition] = &[
     ColumnDefinition::new("id").int64().primary_key(),
     ColumnDefinition::new("iid").int64(),
     ColumnDefinition::new("title").string().nullable(),
-    ColumnDefinition::new("state_id").int64(),
+    ColumnDefinition::new("state_id")
+        .string()
+        .with_enum_mapping(ISSUABLE_STATE_VALUES, "unknown"),
     ColumnDefinition::new("project_id").int64(),
     ColumnDefinition::new("project_full_path")
         .string()
@@ -112,7 +143,9 @@ pub static MERGE_REQUEST_NODE_COLUMNS: &[ColumnDefinition] = &[
     ColumnDefinition::new("id").int64().primary_key(),
     ColumnDefinition::new("iid").int64(),
     ColumnDefinition::new("title").string().nullable(),
-    ColumnDefinition::new("state_id").int64(),
+    ColumnDefinition::new("state_id")
+        .string()
+        .with_enum_mapping(ISSUABLE_STATE_VALUES, "unknown"),
     ColumnDefinition::new("target_project_id").int64(),
     ColumnDefinition::new("project_full_path")
         .string()
@@ -152,7 +185,9 @@ pub static EPIC_NODE_COLUMNS: &[ColumnDefinition] = &[
     ColumnDefinition::new("id").int64().primary_key(),
     ColumnDefinition::new("iid").int64(),
     ColumnDefinition::new("title").string().nullable(),
-    ColumnDefinition::new("state_id").int64(),
+    ColumnDefinition::new("state_id")
+        .string()
+        .with_enum_mapping(ISSUABLE_STATE_VALUES, "unknown"),
     ColumnDefinition::new("group_id").int64(),
     ColumnDefinition::new("group_full_path").string().nullable(),
     ColumnDefinition::new("author_id").int64().nullable(),
@@ -587,9 +622,26 @@ pub static MR_ASSIGNEE_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable
     use_int64_ids: true,
 };
 
+pub static MR_REVIEWER_RELATIONSHIP_COLUMNS: &[ColumnDefinition] = &[
+    ColumnDefinition::new("state")
+        .string()
+        .with_enum_mapping(MR_REVIEWER_STATE_VALUES, "unreviewed"),
+    ColumnDefinition::new("created_at").timestamp().nullable(),
+    ColumnDefinition::new("updated_at").timestamp().nullable(),
+];
+
+pub static MR_REVIEWER_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {
+    name: "REVIEWED_MR",
+    columns: MR_REVIEWER_RELATIONSHIP_COLUMNS,
+    from_to_pairs: &[(&USER_NODE_TABLE, &MERGE_REQUEST_NODE_TABLE)],
+    use_int64_ids: true,
+};
+
 // Relationship: Issue -> Issue (LINKED_TO)
 pub static ISSUE_LINK_RELATIONSHIP_COLUMNS: &[ColumnDefinition] =
-    &[ColumnDefinition::new("link_type").int64()];
+    &[ColumnDefinition::new("link_type")
+        .string()
+        .with_enum_mapping(ISSUE_LINK_TYPE_VALUES, "unknown")];
 
 pub static ISSUE_LINK_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {
     name: "LINKED_TO",
@@ -686,7 +738,9 @@ pub static EPIC_ISSUE_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable 
 
 // Relationship: Epic -> Epic (RELATED_EPIC)
 pub static RELATED_EPIC_RELATIONSHIP_COLUMNS: &[ColumnDefinition] =
-    &[ColumnDefinition::new("link_type").int64()];
+    &[ColumnDefinition::new("link_type")
+        .string()
+        .with_enum_mapping(ISSUE_LINK_TYPE_VALUES, "unknown")];
 
 pub static RELATED_EPIC_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {
     name: "RELATED_EPIC",
@@ -994,6 +1048,7 @@ pub static NAMESPACE_RELATIONSHIP_TABLES: &[RelationshipTable] = &[
     ISSUE_ASSIGNEE_RELATIONSHIP_TABLE,
     MR_AUTHOR_RELATIONSHIP_TABLE,
     MR_ASSIGNEE_RELATIONSHIP_TABLE,
+    MR_REVIEWER_RELATIONSHIP_TABLE,
     ISSUE_LINK_RELATIONSHIP_TABLE,
     MR_CLOSES_ISSUE_RELATIONSHIP_TABLE,
     ISSUE_PROJECT_RELATIONSHIP_TABLE,
@@ -1061,7 +1116,9 @@ pub static USER_NODE_TABLE: NodeTable = NodeTable {
 
 // Relationship: User -> Project (PROJECT_MEMBER)
 pub static PROJECT_MEMBER_RELATIONSHIP_COLUMNS: &[ColumnDefinition] = &[
-    ColumnDefinition::new("access_level").int64(),
+    ColumnDefinition::new("access_level")
+        .string()
+        .with_enum_mapping(ACCESS_LEVEL_VALUES, "unknown"),
     ColumnDefinition::new("created_at").timestamp().nullable(),
     ColumnDefinition::new("expires_at").timestamp().nullable(),
 ];
@@ -1075,7 +1132,9 @@ pub static PROJECT_MEMBER_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTa
 
 // Relationship: User -> Group (GROUP_MEMBER)
 pub static GROUP_MEMBER_RELATIONSHIP_COLUMNS: &[ColumnDefinition] = &[
-    ColumnDefinition::new("access_level").int64(),
+    ColumnDefinition::new("access_level")
+        .string()
+        .with_enum_mapping(ACCESS_LEVEL_VALUES, "unknown"),
     ColumnDefinition::new("created_at").timestamp().nullable(),
     ColumnDefinition::new("expires_at").timestamp().nullable(),
 ];

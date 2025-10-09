@@ -319,6 +319,22 @@ pub static MERGE_REQUEST_ASSIGNEES_TABLE: TableSpec = TableSpec {
     partition_columns: &[],
 };
 
+pub static MERGE_REQUEST_REVIEWERS_COLUMNS: &[ColumnSpec] = &[
+    ColumnSpec::new("merge_request_id", ColumnType::Int64, true),
+    ColumnSpec::new("user_id", ColumnType::Int64, true),
+    ColumnSpec::new("state", ColumnType::Int64, true),
+    ColumnSpec::new("created_at", ColumnType::String, true),
+    ColumnSpec::new("updated_at", ColumnType::String, true),
+    ColumnSpec::new("project_id", ColumnType::Int64, true),
+];
+
+pub static MERGE_REQUEST_REVIEWERS_TABLE: TableSpec = TableSpec {
+    name: "merge_request_reviewers",
+    primary_key: &["id"],
+    columns: MERGE_REQUEST_REVIEWERS_COLUMNS,
+    partition_columns: &["project_id"],
+};
+
 // ===== CI Domain Tables =====
 
 pub static CI_PIPELINES_COLUMNS: &[ColumnSpec] = &[

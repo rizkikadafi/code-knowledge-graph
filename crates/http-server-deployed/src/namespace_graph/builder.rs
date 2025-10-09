@@ -74,7 +74,7 @@ fn import_into_kuzu(export: &GroupIndexData, kuzu_database_path: &Path) -> Resul
 mod tests {
     use super::*;
     use crate::gitlab_lake::delta_writer::{ColumnValue, DeltaLakeWriter, RawChange, TableKind};
-    use arrow::array::{Array, Int64Array};
+    use arrow::array::{Array, Int64Array, StringArray};
     use arrow::record_batch::RecordBatch;
     use kuzu::Value;
     use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
@@ -285,6 +285,16 @@ mod tests {
             .set("created_at", Some(ColumnValue::String("2024-05-01".into())))];
         writer
             .apply_changes(TableKind::MergeRequestAssignees, mr_assignees)
+            .await?;
+
+        let mr_reviewers = vec![RawChange::upsert(1)
+            .set("merge_request_id", Some(ColumnValue::Int64(2000)))
+            .set("user_id", Some(ColumnValue::Int64(100)))
+            .set("state", Some(ColumnValue::Int64(3))) // approved
+            .set("created_at", Some(ColumnValue::String("2024-05-02".into())))
+            .set("updated_at", Some(ColumnValue::String("2024-05-03".into())))];
+        writer
+            .apply_changes(TableKind::MergeRequestReviewers, mr_reviewers)
             .await?;
 
         // Seed issue links
@@ -587,6 +597,26 @@ mod tests {
         }
         assert_eq!(assignee_edges, vec![(Some(100), Some(2000))]); // User 100 assigned to MR 2000
 
+        // Assert MR reviewers with state mapping applied
+        let batches = read_parquet(&result.mr_reviewers_path)?;
+        let mut reviewer_edges = Vec::new();
+        for batch in &batches {
+            let sources = as_int64_array(batch, "source_id");
+            let targets = as_int64_array(batch, "target_id");
+            let states = read_string_column(batch, "state");
+            reviewer_edges.extend(
+                sources
+                    .into_iter()
+                    .zip(targets.into_iter())
+                    .zip(states.into_iter())
+                    .map(|((src, tgt), state)| (src, tgt, state)),
+            );
+        }
+        assert_eq!(
+            reviewer_edges,
+            vec![(Some(100), Some(2000), Some("approved".into()))]
+        );
+
         // Assert MR->project relationships
         let batches = read_parquet(&result.mr_project_path)?;
         let mut project_edges = Vec::new();
@@ -780,6 +810,21 @@ mod tests {
                     None
                 } else {
                     Some(array.value(i))
+                }
+            })
+            .collect()
+    }
+
+    fn read_string_column(batch: &RecordBatch, column: &str) -> Vec<Option<String>> {
+        let index = batch.schema().index_of(column).unwrap();
+        let array = batch.column(index);
+        let array = array.as_any().downcast_ref::<StringArray>().unwrap();
+        (0..array.len())
+            .map(|i| {
+                if array.is_null(i) {
+                    None
+                } else {
+                    Some(array.value(i).to_string())
                 }
             })
             .collect()

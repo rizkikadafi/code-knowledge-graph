@@ -416,7 +416,13 @@ async fn extract_ci_pipelines(
     };
 
     let joined = pipelines_df
-        .join(metadata_df, JoinType::Left, &["id", "partition_id"], &["pipeline_id", "metadata_partition_id"], None)?
+        .join(
+            metadata_df,
+            JoinType::Left,
+            &["id", "partition_id"],
+            &["pipeline_id", "metadata_partition_id"],
+            None,
+        )?
         .join(
             ctx.table("project_full_path_lookup").await?,
             JoinType::Left,

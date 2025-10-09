@@ -11,7 +11,9 @@ use crate::namespace_graph::data_model::{
     ISSUE_NODE_TABLE, ISSUE_PROJECT_RELATIONSHIP_TABLE, PROJECT_NODE_TABLE, USER_NODE_TABLE,
 };
 
-use super::{apply_transformations, create_parquet_writer};
+use super::{
+    apply_table_pipeline, create_parquet_writer, pipeline_for_node, pipeline_for_relationship,
+};
 
 /// Extract issues and all issue-related relationships (excluding notes, which are extracted separately)
 pub async fn extract_issue_relationships(
@@ -65,6 +67,7 @@ pub async fn extract_issues(ctx: Arc<SessionContext>, output_dir: &Path) -> Resu
     let issues_schema = ISSUE_NODE_TABLE.to_arrow_schema();
 
     let mut issues_writer = create_parquet_writer(&issues_path, Arc::clone(&issues_schema))?;
+    let issue_pipeline = pipeline_for_node(&ISSUE_NODE_TABLE);
 
     // Join with project_full_path_lookup to get project full path
     let issues_df = ctx
@@ -98,7 +101,7 @@ pub async fn extract_issues(ctx: Arc<SessionContext>, output_dir: &Path) -> Resu
         }
 
         // Apply transformations
-        let batch = apply_transformations(batch)?;
+        let batch = apply_table_pipeline(batch, issue_pipeline.as_ref())?;
 
         issues_writer
             .write(&batch)
@@ -119,6 +122,7 @@ pub async fn extract_issue_authors(ctx: Arc<SessionContext>, output_dir: &Path) 
         ISSUE_AUTHOR_RELATIONSHIP_TABLE.name, USER_NODE_TABLE.name, ISSUE_NODE_TABLE.name
     ));
     let issue_author_schema = ISSUE_AUTHOR_RELATIONSHIP_TABLE.to_arrow_schema();
+    let issue_author_pipeline = pipeline_for_relationship(&ISSUE_AUTHOR_RELATIONSHIP_TABLE);
 
     let mut issue_authors_writer =
         create_parquet_writer(&issue_authors_path, Arc::clone(&issue_author_schema))?;
@@ -138,6 +142,8 @@ pub async fn extract_issue_authors(ctx: Arc<SessionContext>, output_dir: &Path) 
         if batch.num_rows() == 0 {
             continue;
         }
+
+        let batch = apply_table_pipeline(batch, issue_author_pipeline.as_ref())?;
 
         issue_authors_writer
             .write(&batch)
@@ -161,6 +167,7 @@ pub async fn extract_issue_assignees(
         ISSUE_ASSIGNEE_RELATIONSHIP_TABLE.name, USER_NODE_TABLE.name, ISSUE_NODE_TABLE.name
     ));
     let issue_assignee_schema = ISSUE_ASSIGNEE_RELATIONSHIP_TABLE.to_arrow_schema();
+    let issue_assignee_pipeline = pipeline_for_relationship(&ISSUE_ASSIGNEE_RELATIONSHIP_TABLE);
 
     let mut issue_assignees_writer =
         create_parquet_writer(&issue_assignees_path, Arc::clone(&issue_assignee_schema))?;
@@ -180,6 +187,8 @@ pub async fn extract_issue_assignees(
             continue;
         }
 
+        let batch = apply_table_pipeline(batch, issue_assignee_pipeline.as_ref())?;
+
         issue_assignees_writer
             .write(&batch)
             .context("Failed to write issue assignees batch")?;
@@ -197,6 +206,7 @@ pub async fn extract_issue_project(ctx: Arc<SessionContext>, output_dir: &Path) 
     let issue_project_path =
         output_dir.join(ISSUE_NODE_TABLE.relationship_filename(&PROJECT_NODE_TABLE));
     let issue_project_schema = ISSUE_PROJECT_RELATIONSHIP_TABLE.to_arrow_schema();
+    let issue_project_pipeline = pipeline_for_relationship(&ISSUE_PROJECT_RELATIONSHIP_TABLE);
 
     let mut issue_project_writer =
         create_parquet_writer(&issue_project_path, Arc::clone(&issue_project_schema))?;
@@ -217,6 +227,8 @@ pub async fn extract_issue_project(ctx: Arc<SessionContext>, output_dir: &Path) 
             continue;
         }
 
+        let batch = apply_table_pipeline(batch, issue_project_pipeline.as_ref())?;
+
         issue_project_writer
             .write(&batch)
             .context("Failed to write issue project batch")?;
@@ -234,6 +246,7 @@ pub async fn extract_issue_links(ctx: Arc<SessionContext>, output_dir: &Path) ->
     let issue_links_path =
         output_dir.join(ISSUE_NODE_TABLE.relationship_filename(&ISSUE_NODE_TABLE));
     let issue_link_schema = ISSUE_LINK_RELATIONSHIP_TABLE.to_arrow_schema();
+    let issue_link_pipeline = pipeline_for_relationship(&ISSUE_LINK_RELATIONSHIP_TABLE);
 
     let mut issue_links_writer =
         create_parquet_writer(&issue_links_path, Arc::clone(&issue_link_schema))?;
@@ -249,6 +262,8 @@ pub async fn extract_issue_links(ctx: Arc<SessionContext>, output_dir: &Path) ->
         if batch.num_rows() == 0 {
             continue;
         }
+
+        let batch = apply_table_pipeline(batch, issue_link_pipeline.as_ref())?;
 
         issue_links_writer
             .write(&batch)
@@ -274,6 +289,7 @@ pub async fn extract_issue_descriptions(
         &issue_descriptions_path,
         Arc::clone(&issue_description_schema),
     )?;
+    let issue_description_pipeline = pipeline_for_node(&ISSUE_DESCRIPTION_NODE_TABLE);
 
     let issue_descriptions_df = ctx
         .table("issues")
@@ -291,7 +307,7 @@ pub async fn extract_issue_descriptions(
             continue;
         }
 
-        let batch = apply_transformations(batch)?;
+        let batch = apply_table_pipeline(batch, issue_description_pipeline.as_ref())?;
 
         issue_descriptions_writer
             .write(&batch)
@@ -318,6 +334,7 @@ pub async fn extract_issue_description_relationships(
         &issue_description_rels_path,
         Arc::clone(&issue_description_rel_schema),
     )?;
+    let issue_description_rel_pipeline = pipeline_for_relationship(&DESCRIPTION_RELATIONSHIP_TABLE);
 
     let issue_description_rels_df = ctx
         .table("issues")
@@ -333,6 +350,8 @@ pub async fn extract_issue_description_relationships(
         if batch.num_rows() == 0 {
             continue;
         }
+
+        let batch = apply_table_pipeline(batch, issue_description_rel_pipeline.as_ref())?;
 
         issue_description_rels_writer
             .write(&batch)

@@ -120,10 +120,10 @@ fn start_siphon_listener(app_config: &AppConfig) {
         std::env::var("SIPHON_NATS_URL").unwrap_or_else(|_| "nats://127.0.0.1:4222".to_string());
     let stream_name =
         std::env::var("SIPHON_STREAM_NAME").unwrap_or_else(|_| "gkg_siphon_stream".to_string());
-    let ci_stream_name =
-        std::env::var("SIPHON_CI_STREAM_NAME").unwrap_or_else(|_| "gkg_siphon_stream_ci".to_string());
+    let ci_stream_name = std::env::var("SIPHON_CI_STREAM_NAME")
+        .unwrap_or_else(|_| "gkg_siphon_stream_ci".to_string());
     let subjects_env = std::env::var("SIPHON_SUBJECTS")
-        .unwrap_or_else(|_| "projects,namespaces,project_repositories,routes,shards,events,push_event_payloads,users,issues,merge_requests,merge_requests_closing_issues,issue_links,notes,members,p_ci_pipelines,p_ci_stages,p_ci_builds,p_ci_runner_machine_builds,p_ci_pipeline_variables,ci_runners,ci_runner_machines,ci_runner_projects,ci_runner_namespaces,ci_pipeline_metadata".to_string());
+        .unwrap_or_else(|_| "projects,namespaces,project_repositories,routes,shards,events,push_event_payloads,users,issues,merge_requests,merge_requests_closing_issues,merge_request_reviewers,issue_links,notes,members,p_ci_pipelines,p_ci_stages,p_ci_builds,p_ci_runner_machine_builds,p_ci_pipeline_variables,ci_runners,ci_runner_machines,ci_runner_projects,ci_runner_namespaces,ci_pipeline_metadata".to_string());
     let subjects = subjects_env
         .split(',')
         .map(|s| s.trim())

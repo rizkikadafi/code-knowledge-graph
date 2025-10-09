@@ -275,6 +275,16 @@ mod tests {
             .apply_changes(TableKind::MergeRequestAssignees, mr_assignees)
             .await?;
 
+        let mr_reviewers = vec![RawChange::upsert(1)
+            .set("merge_request_id", Some(ColumnValue::Int64(2000)))
+            .set("user_id", Some(ColumnValue::Int64(100)))
+            .set("state", Some(ColumnValue::Int64(3)))
+            .set("created_at", Some(ColumnValue::String("2024-05-02".into())))
+            .set("updated_at", Some(ColumnValue::String("2024-05-03".into())))];
+        writer
+            .apply_changes(TableKind::MergeRequestReviewers, mr_reviewers)
+            .await?;
+
         // Seed minimal issue_links table
         let issue_links = vec![RawChange::upsert(1)
             .set("source_id", Some(ColumnValue::Int64(1000)))

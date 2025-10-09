@@ -12,7 +12,9 @@ use crate::namespace_graph::data_model::{
     GROUP_NODE_TABLE, ISSUE_NODE_TABLE, RELATED_EPIC_RELATIONSHIP_TABLE, USER_NODE_TABLE,
 };
 
-use super::{apply_transformations, create_parquet_writer};
+use super::{
+    apply_table_pipeline, create_parquet_writer, pipeline_for_node, pipeline_for_relationship,
+};
 
 pub async fn extract_epic_relationships(
     ctx: Arc<SessionContext>,
@@ -57,6 +59,7 @@ async fn extract_epics(ctx: Arc<SessionContext>, output_dir: &Path) -> Result<Pa
     let epics_schema = EPIC_NODE_TABLE.to_arrow_schema();
 
     let mut epics_writer = create_parquet_writer(&epics_path, Arc::clone(&epics_schema))?;
+    let epic_pipeline = pipeline_for_node(&EPIC_NODE_TABLE);
 
     let epics_df = ctx
         .table("epics")
@@ -93,7 +96,7 @@ async fn extract_epics(ctx: Arc<SessionContext>, output_dir: &Path) -> Result<Pa
             continue;
         }
 
-        let batch = apply_transformations(batch)?;
+        let batch = apply_table_pipeline(batch, epic_pipeline.as_ref())?;
         epics_writer
             .write(&batch)
             .context("Failed to write epics batch")?;
@@ -112,6 +115,7 @@ async fn extract_epic_descriptions(ctx: Arc<SessionContext>, output_dir: &Path) 
 
     let mut descriptions_writer =
         create_parquet_writer(&descriptions_path, Arc::clone(&descriptions_schema))?;
+    let description_pipeline = pipeline_for_node(&EPIC_DESCRIPTION_NODE_TABLE);
 
     let descriptions_df = ctx
         .table("epics")
@@ -129,7 +133,7 @@ async fn extract_epic_descriptions(ctx: Arc<SessionContext>, output_dir: &Path) 
             continue;
         }
 
-        let batch = apply_transformations(batch)?;
+        let batch = apply_table_pipeline(batch, description_pipeline.as_ref())?;
         descriptions_writer
             .write(&batch)
             .context("Failed to write epic descriptions batch")?;
@@ -148,6 +152,7 @@ async fn extract_epic_authors(ctx: Arc<SessionContext>, output_dir: &Path) -> Re
         EPIC_AUTHOR_RELATIONSHIP_TABLE.name, USER_NODE_TABLE.name, EPIC_NODE_TABLE.name
     ));
     let epic_author_schema = EPIC_AUTHOR_RELATIONSHIP_TABLE.to_arrow_schema();
+    let epic_author_pipeline = pipeline_for_relationship(&EPIC_AUTHOR_RELATIONSHIP_TABLE);
 
     let mut epic_authors_writer =
         create_parquet_writer(&epic_authors_path, Arc::clone(&epic_author_schema))?;
@@ -168,6 +173,8 @@ async fn extract_epic_authors(ctx: Arc<SessionContext>, output_dir: &Path) -> Re
             continue;
         }
 
+        let batch = apply_table_pipeline(batch, epic_author_pipeline.as_ref())?;
+
         epic_authors_writer
             .write(&batch)
             .context("Failed to write epic authors batch")?;
@@ -186,6 +193,7 @@ async fn extract_epic_assignees(ctx: Arc<SessionContext>, output_dir: &Path) -> 
         EPIC_ASSIGNEE_RELATIONSHIP_TABLE.name, USER_NODE_TABLE.name, EPIC_NODE_TABLE.name
     ));
     let epic_assignee_schema = EPIC_ASSIGNEE_RELATIONSHIP_TABLE.to_arrow_schema();
+    let epic_assignee_pipeline = pipeline_for_relationship(&EPIC_ASSIGNEE_RELATIONSHIP_TABLE);
 
     let mut epic_assignees_writer =
         create_parquet_writer(&epic_assignees_path, Arc::clone(&epic_assignee_schema))?;
@@ -206,6 +214,8 @@ async fn extract_epic_assignees(ctx: Arc<SessionContext>, output_dir: &Path) -> 
             continue;
         }
 
+        let batch = apply_table_pipeline(batch, epic_assignee_pipeline.as_ref())?;
+
         epic_assignees_writer
             .write(&batch)
             .context("Failed to write epic assignees batch")?;
@@ -224,6 +234,7 @@ async fn extract_epic_groups(ctx: Arc<SessionContext>, output_dir: &Path) -> Res
 
     let mut epic_group_writer =
         create_parquet_writer(&epic_group_path, Arc::clone(&epic_group_schema))?;
+    let epic_group_pipeline = pipeline_for_relationship(&EPIC_GROUP_RELATIONSHIP_TABLE);
 
     let epic_group_df = ctx
         .table("epics")
@@ -240,6 +251,8 @@ async fn extract_epic_groups(ctx: Arc<SessionContext>, output_dir: &Path) -> Res
         if batch.num_rows() == 0 {
             continue;
         }
+
+        let batch = apply_table_pipeline(batch, epic_group_pipeline.as_ref())?;
 
         epic_group_writer
             .write(&batch)
@@ -259,6 +272,7 @@ async fn extract_epic_parents(ctx: Arc<SessionContext>, output_dir: &Path) -> Re
 
     let mut epic_parent_writer =
         create_parquet_writer(&epic_parent_path, Arc::clone(&epic_parent_schema))?;
+    let epic_parent_pipeline = pipeline_for_relationship(&EPIC_PARENT_RELATIONSHIP_TABLE);
 
     let epic_parent_df = ctx
         .table("epics")
@@ -275,6 +289,8 @@ async fn extract_epic_parents(ctx: Arc<SessionContext>, output_dir: &Path) -> Re
         if batch.num_rows() == 0 {
             continue;
         }
+
+        let batch = apply_table_pipeline(batch, epic_parent_pipeline.as_ref())?;
 
         epic_parent_writer
             .write(&batch)
@@ -294,6 +310,7 @@ async fn extract_epic_issues(ctx: Arc<SessionContext>, output_dir: &Path) -> Res
 
     let mut epic_issue_writer =
         create_parquet_writer(&epic_issue_path, Arc::clone(&epic_issue_schema))?;
+    let epic_issue_pipeline = pipeline_for_relationship(&EPIC_ISSUE_RELATIONSHIP_TABLE);
 
     let epic_issues_df = ctx
         .table("epic_issues")
@@ -309,6 +326,8 @@ async fn extract_epic_issues(ctx: Arc<SessionContext>, output_dir: &Path) -> Res
         if batch.num_rows() == 0 {
             continue;
         }
+
+        let batch = apply_table_pipeline(batch, epic_issue_pipeline.as_ref())?;
 
         epic_issue_writer
             .write(&batch)
@@ -332,6 +351,7 @@ async fn extract_epic_description_relationships(
 
     let mut description_writer =
         create_parquet_writer(&epic_description_rel_path, Arc::clone(&description_schema))?;
+    let description_pipeline = pipeline_for_relationship(&DESCRIPTION_RELATIONSHIP_TABLE);
 
     let description_df = ctx
         .table("epics")
@@ -347,6 +367,8 @@ async fn extract_epic_description_relationships(
         if batch.num_rows() == 0 {
             continue;
         }
+
+        let batch = apply_table_pipeline(batch, description_pipeline.as_ref())?;
 
         description_writer
             .write(&batch)
@@ -366,6 +388,7 @@ async fn extract_related_epics(ctx: Arc<SessionContext>, output_dir: &Path) -> R
         RELATED_EPIC_RELATIONSHIP_TABLE.name, EPIC_NODE_TABLE.name, EPIC_NODE_TABLE.name
     ));
     let related_epics_schema = RELATED_EPIC_RELATIONSHIP_TABLE.to_arrow_schema();
+    let related_epics_pipeline = pipeline_for_relationship(&RELATED_EPIC_RELATIONSHIP_TABLE);
 
     let mut related_epics_writer =
         create_parquet_writer(&related_epics_path, Arc::clone(&related_epics_schema))?;
@@ -385,6 +408,8 @@ async fn extract_related_epics(ctx: Arc<SessionContext>, output_dir: &Path) -> R
         if batch.num_rows() == 0 {
             continue;
         }
+
+        let batch = apply_table_pipeline(batch, related_epics_pipeline.as_ref())?;
 
         related_epics_writer
             .write(&batch)

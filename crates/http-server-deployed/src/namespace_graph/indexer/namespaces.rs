@@ -14,7 +14,10 @@ use crate::namespace_graph::path_builder::{
     build_namespace_hierarchical_paths, build_project_hierarchical_paths,
 };
 
-use super::{apply_transformations, build_relationship_batch, create_parquet_writer};
+use super::{
+    apply_table_pipeline, build_relationship_batch, create_parquet_writer, pipeline_for_node,
+    pipeline_for_relationship,
+};
 
 /// Extract groups and their parent relationships
 pub async fn extract_groups(
@@ -31,6 +34,7 @@ pub async fn extract_groups(
     let mut group_writer = create_parquet_writer(&groups_path, Arc::clone(&group_schema))?;
     let mut group_relationship_writer =
         create_parquet_writer(&group_relationships_path, Arc::clone(&group_rel_schema))?;
+    let group_pipeline = pipeline_for_node(&GROUP_NODE_TABLE);
 
     // Build hierarchical paths for namespaces (e.g., "gitlab-org/my-subgroup")
     let groups_df = build_namespace_hierarchical_paths(Arc::clone(&ctx))
@@ -44,7 +48,7 @@ pub async fn extract_groups(
         }
 
         // Apply transformations
-        let batch = apply_transformations(batch)?;
+        let batch = apply_table_pipeline(batch, group_pipeline.as_ref())?;
 
         group_writer
             .write(&batch)
@@ -88,6 +92,7 @@ pub async fn extract_projects(
     let mut project_writer = create_parquet_writer(&projects_path, Arc::clone(&project_schema))?;
     let mut project_relationship_writer =
         create_parquet_writer(&project_relationships_path, Arc::clone(&project_rel_schema))?;
+    let project_pipeline = pipeline_for_node(&PROJECT_NODE_TABLE);
 
     // Build hierarchical paths for projects (e.g., "gitlab-org/my-subgroup/my-project")
     let projects_df = build_project_hierarchical_paths(Arc::clone(&ctx))
@@ -101,7 +106,7 @@ pub async fn extract_projects(
         }
 
         // Apply transformations
-        let batch = apply_transformations(batch)?;
+        let batch = apply_table_pipeline(batch, project_pipeline.as_ref())?;
 
         project_writer
             .write(&batch)
@@ -136,6 +141,7 @@ pub async fn extract_users(ctx: Arc<SessionContext>, output_dir: &Path) -> Resul
     let user_schema = USER_NODE_TABLE.to_arrow_schema();
 
     let mut user_writer = create_parquet_writer(&users_path, Arc::clone(&user_schema))?;
+    let user_pipeline = pipeline_for_node(&USER_NODE_TABLE);
 
     let users_df = ctx
         .table("users")
@@ -166,7 +172,7 @@ pub async fn extract_users(ctx: Arc<SessionContext>, output_dir: &Path) -> Resul
         }
 
         // Apply transformations
-        let batch = apply_transformations(batch)?;
+        let batch = apply_table_pipeline(batch, user_pipeline.as_ref())?;
 
         user_writer
             .write(&batch)
@@ -193,6 +199,7 @@ pub async fn extract_project_members(
         &project_member_relationships_path,
         Arc::clone(&project_member_rel_schema),
     )?;
+    let project_member_pipeline = pipeline_for_relationship(&PROJECT_MEMBER_RELATIONSHIP_TABLE);
 
     let project_members_df = ctx
         .table("members")
@@ -217,8 +224,7 @@ pub async fn extract_project_members(
             continue;
         }
 
-        // Apply transformations
-        let batch = apply_transformations(batch)?;
+        let batch = apply_table_pipeline(batch, project_member_pipeline.as_ref())?;
 
         project_member_relationship_writer
             .write(&batch)
@@ -243,6 +249,7 @@ pub async fn extract_group_members(ctx: Arc<SessionContext>, output_dir: &Path) 
         &group_member_relationships_path,
         Arc::clone(&group_member_rel_schema),
     )?;
+    let group_member_pipeline = pipeline_for_relationship(&GROUP_MEMBER_RELATIONSHIP_TABLE);
 
     let group_members_df = ctx
         .table("members")
@@ -267,8 +274,7 @@ pub async fn extract_group_members(ctx: Arc<SessionContext>, output_dir: &Path) 
             continue;
         }
 
-        // Apply transformations
-        let batch = apply_transformations(batch)?;
+        let batch = apply_table_pipeline(batch, group_member_pipeline.as_ref())?;
 
         group_member_relationship_writer
             .write(&batch)

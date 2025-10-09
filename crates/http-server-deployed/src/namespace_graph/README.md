@@ -196,13 +196,14 @@ pub async fn extract_your_entities(
         ])?;
 
     let mut your_stream = your_nodes_df.execute_stream().await?;
+    let node_pipeline = pipeline_for_node(&YOUR_NODE_TABLE);
     while let Some(batch) = your_stream.try_next().await? {
         if batch.num_rows() == 0 {
             continue;
         }
 
-        // Apply transformations if needed
-        let batch = apply_transformations(batch)?;
+        // Apply registered enum/timestamp transformations
+        let batch = apply_table_pipeline(batch, node_pipeline.as_ref())?;
 
         your_node_writer
             .write(&batch)
@@ -229,12 +230,13 @@ pub async fn extract_your_entities(
         ])?;
 
     let mut your_rel_stream = your_rels_df.execute_stream().await?;
+    let rel_pipeline = pipeline_for_relationship(&YOUR_RELATIONSHIP_TABLE);
     while let Some(batch) = your_rel_stream.try_next().await? {
         if batch.num_rows() == 0 {
             continue;
         }
 
-        let batch = apply_transformations(batch)?;
+        let batch = apply_table_pipeline(batch, rel_pipeline.as_ref())?;
 
         your_rel_writer
             .write(&batch)

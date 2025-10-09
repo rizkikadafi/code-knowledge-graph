@@ -405,6 +405,9 @@ pub struct ColumnDefinition {
     pub data_type: KuzuDataType,
     pub is_primary_key: bool,
     pub nullable: bool,
+    pub enum_mapping: Option<&'static [(i64, &'static str)]>,
+    pub enum_default: Option<&'static str>,
+    pub convert_timestamp: bool,
 }
 
 macro_rules! generate_data_type_methods {
@@ -412,6 +415,7 @@ macro_rules! generate_data_type_methods {
         $(
             pub const fn $method_name(mut self) -> Self {
                 self.data_type = KuzuDataType::$variant;
+                self.convert_timestamp = matches!(KuzuDataType::$variant, KuzuDataType::Timestamp);
                 self
             }
         )*
@@ -425,6 +429,9 @@ impl ColumnDefinition {
             data_type: KuzuDataType::String,
             is_primary_key: false,
             nullable: false,
+            enum_mapping: None,
+            enum_default: None,
+            convert_timestamp: false,
         }
     }
 
@@ -456,6 +463,36 @@ impl ColumnDefinition {
             nullable: true,
             ..self
         }
+    }
+
+    pub const fn with_enum_mapping(
+        self,
+        mapping: &'static [(i64, &'static str)],
+        default_value: &'static str,
+    ) -> Self {
+        Self {
+            enum_mapping: Some(mapping),
+            enum_default: Some(default_value),
+            ..self
+        }
+    }
+
+    pub const fn disable_timestamp_conversion(self) -> Self {
+        Self {
+            convert_timestamp: false,
+            ..self
+        }
+    }
+
+    pub const fn enum_mapping(&self) -> Option<(&'static [(i64, &'static str)], &'static str)> {
+        match (self.enum_mapping, self.enum_default) {
+            (Some(mapping), Some(default)) => Some((mapping, default)),
+            _ => None,
+        }
+    }
+
+    pub const fn should_convert_timestamp(&self) -> bool {
+        self.convert_timestamp
     }
 }
 

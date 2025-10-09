@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use anyhow::{Context, Result};
 use arrow::compute::{filter_record_batch, is_not_null};
 use arrow::datatypes::Schema;
+use database::schema::types::{NodeTable, RelationshipTable};
 use deltalake::datafusion::prelude::SessionContext;
 use deltalake::delta_datafusion::{DeltaScanConfigBuilder, DeltaTableProvider};
 use deltalake::DeltaTableBuilder;
@@ -13,7 +14,9 @@ use parquet::arrow::ArrowWriter;
 use parquet::basic::Compression;
 use parquet::file::properties::WriterProperties;
 
-use crate::namespace_graph::transformations::gitlab_namespace_pipeline;
+use crate::namespace_graph::transformations::{
+    apply_pipeline, build_node_pipeline, build_relationship_pipeline, TransformationPipeline,
+};
 
 mod branches;
 mod ci;
@@ -65,6 +68,7 @@ pub struct GroupIndexData {
     pub mr_notes_path: PathBuf,
     pub mr_authors_path: PathBuf,
     pub mr_assignees_path: PathBuf,
+    pub mr_reviewers_path: PathBuf,
     pub mr_project_path: PathBuf,
     pub mr_closes_issues_path: PathBuf,
     pub mr_description_rels_path: PathBuf,
@@ -141,6 +145,12 @@ impl NamespaceIndexer {
         )
         .await
         .context("Failed to register merge_request_assignees table")?;
+        self.register_delta_table(
+            "merge_request_reviewers",
+            self.delta_root.join("merge_request_reviewers"),
+        )
+        .await
+        .context("Failed to register merge_request_reviewers table")?;
         self.register_delta_table("issue_links", self.delta_root.join("issue_links"))
             .await
             .context("Failed to register issue_links table")?;
@@ -267,6 +277,7 @@ impl NamespaceIndexer {
             mr_descriptions_path,
             mr_authors_path,
             mr_assignees_path,
+            mr_reviewers_path,
             mr_project_path,
             mr_closes_issues_path,
             mr_description_rels_path,
@@ -319,6 +330,7 @@ impl NamespaceIndexer {
             mr_notes_path: notes_export.mr_notes_path,
             mr_authors_path,
             mr_assignees_path,
+            mr_reviewers_path,
             mr_project_path,
             mr_closes_issues_path,
             mr_description_rels_path,
@@ -353,6 +365,15 @@ impl NamespaceIndexer {
             {
                 return Ok(());
             }
+        }
+
+        if !table_path.exists() || !table_path.join("_delta_log").exists() {
+            tracing::debug!(
+                table_name,
+                path = %table_path.display(),
+                "Skipping registration for Delta table without log"
+            );
+            return Ok(());
         }
 
         let uri = table_path
@@ -442,12 +463,19 @@ pub fn build_relationship_batch(
 /// Apply GitLab namespace transformations to a record batch using the configured pipeline:
 /// - Transform visibility_level from int to human-readable string (0->private, 10->internal, 20->public)
 /// - Transform timestamp columns (e.g. created_at, updated_at) into Arrow `Timestamp(Microsecond)` values
-pub fn apply_transformations(
+pub fn pipeline_for_node(table: &NodeTable) -> Option<TransformationPipeline> {
+    build_node_pipeline(table)
+}
+
+pub fn pipeline_for_relationship(table: &RelationshipTable) -> Option<TransformationPipeline> {
+    build_relationship_pipeline(table)
+}
+
+pub fn apply_table_pipeline(
     batch: arrow::record_batch::RecordBatch,
+    pipeline: Option<&TransformationPipeline>,
 ) -> Result<arrow::record_batch::RecordBatch> {
-    gitlab_namespace_pipeline()
-        .apply(batch)
-        .context("Failed to apply transformation pipeline")
+    apply_pipeline(batch, pipeline).context("Failed to apply transformation pipeline")
 }
 
 #[cfg(test)]
@@ -488,6 +516,7 @@ mod tests {
         assert_merge_requests(&export)?;
         assert_mr_authors(&export)?;
         assert_mr_assignees(&export)?;
+        assert_mr_reviewers(&export)?;
         assert_mr_closes_issues(&export)?;
         assert_epics(&export)?;
         assert_epic_relationships(&export)?;
@@ -510,10 +539,10 @@ mod tests {
 
         // Verify issue links have link_type column
         let batches = read_parquet(&export.issue_links_path)?;
-        let link_types = collect_i64_column(&batches, "link_type");
+        let link_types = collect_string_column(&batches, "link_type");
 
         assert_eq!(link_types.len(), 1);
-        assert_eq!(link_types[0], Some(0)); // relates_to = 0
+        assert_eq!(link_types[0].as_deref(), Some("relates_to"));
 
         Ok(())
     }
@@ -1095,6 +1124,18 @@ mod tests {
             .apply_changes(TableKind::MergeRequestAssignees, mr_assignees)
             .await?;
 
+        // Seed MR reviewers
+        let mr_reviewers = vec![RawChange::upsert(1)
+            .set("merge_request_id", Some(ColumnValue::Int64(2000)))
+            .set("user_id", Some(ColumnValue::Int64(101)))
+            .set("state", Some(ColumnValue::Int64(3)))
+            .set("created_at", Some(gitlab_timestamp("2024-05-02")))
+            .set("updated_at", Some(gitlab_timestamp("2024-05-03")))
+            .set("project_id", Some(ColumnValue::Int64(10)))];
+        writer
+            .apply_changes(TableKind::MergeRequestReviewers, mr_reviewers)
+            .await?;
+
         // Seed issue links (1000 is related to 1001)
         let issue_links = vec![RawChange::upsert(1)
             .set("source_id", Some(ColumnValue::Int64(1000)))
@@ -1385,7 +1426,7 @@ mod tests {
         let batches = read_parquet(&export.project_member_relationships_path)?;
         let source_ids = collect_i64_column(&batches, "source_id"); // user_id
         let target_ids = collect_i64_column(&batches, "target_id"); // project_id
-        let access_levels = collect_i64_column(&batches, "access_level");
+        let access_levels = collect_string_column(&batches, "access_level");
 
         // Should have 2 project memberships: Alice->Project 10, Bob->Project 11
         assert_eq!(source_ids.len(), 2);
@@ -1393,15 +1434,15 @@ mod tests {
         assert_eq!(access_levels.len(), 2);
 
         // Check that all memberships are present
-        let memberships: Vec<(i64, i64, i64)> = source_ids
+        let memberships: Vec<(i64, i64, &str)> = source_ids
             .iter()
             .zip(target_ids.iter())
             .zip(access_levels.iter())
-            .map(|((src, tgt), lvl)| (src.unwrap(), tgt.unwrap(), lvl.unwrap()))
+            .map(|((src, tgt), lvl)| (src.unwrap(), tgt.unwrap(), lvl.as_deref().unwrap()))
             .collect();
 
-        assert!(memberships.contains(&(100, 10, 40))); // Alice -> Project 10, Maintainer
-        assert!(memberships.contains(&(101, 11, 30))); // Bob -> Project 11, Developer
+        assert!(memberships.contains(&(100, 10, "maintainer")));
+        assert!(memberships.contains(&(101, 11, "developer")));
 
         Ok(())
     }
@@ -1410,7 +1451,7 @@ mod tests {
         let batches = read_parquet(&export.group_member_relationships_path)?;
         let source_ids = collect_i64_column(&batches, "source_id"); // user_id
         let target_ids = collect_i64_column(&batches, "target_id"); // group_id
-        let access_levels = collect_i64_column(&batches, "access_level");
+        let access_levels = collect_string_column(&batches, "access_level");
 
         // Should have 2 group memberships: Alice->Group 1, Bob->Group 2
         assert_eq!(source_ids.len(), 2);
@@ -1418,15 +1459,15 @@ mod tests {
         assert_eq!(access_levels.len(), 2);
 
         // Check that all memberships are present
-        let memberships: Vec<(i64, i64, i64)> = source_ids
+        let memberships: Vec<(i64, i64, &str)> = source_ids
             .iter()
             .zip(target_ids.iter())
             .zip(access_levels.iter())
-            .map(|((src, tgt), lvl)| (src.unwrap(), tgt.unwrap(), lvl.unwrap()))
+            .map(|((src, tgt), lvl)| (src.unwrap(), tgt.unwrap(), lvl.as_deref().unwrap()))
             .collect();
 
-        assert!(memberships.contains(&(100, 1, 50))); // Alice -> Group 1, Owner
-        assert!(memberships.contains(&(101, 2, 40))); // Bob -> Group 2, Maintainer
+        assert!(memberships.contains(&(100, 1, "owner")));
+        assert!(memberships.contains(&(101, 2, "maintainer")));
 
         Ok(())
     }
@@ -1527,10 +1568,12 @@ mod tests {
         let batches = read_parquet(&export.issue_links_path)?;
         let source_ids = collect_i64_column(&batches, "source_id");
         let target_ids = collect_i64_column(&batches, "target_id");
+        let link_types = collect_string_column(&batches, "link_type");
 
         assert_eq!(source_ids.len(), 1);
         assert_eq!(source_ids[0], Some(1000));
         assert_eq!(target_ids[0], Some(1001));
+        assert_eq!(link_types[0].as_deref(), Some("relates_to"));
 
         Ok(())
     }
@@ -1623,6 +1666,23 @@ mod tests {
 
         assert!(relationships.contains(&(100, 2000))); // Alice assigned to MR 2000
         assert!(relationships.contains(&(101, 2001))); // Bob assigned to MR 2001
+
+        Ok(())
+    }
+
+    fn assert_mr_reviewers(export: &GroupIndexData) -> Result<()> {
+        let batches = read_parquet(&export.mr_reviewers_path)?;
+        let source_ids = collect_i64_column(&batches, "source_id");
+        let target_ids = collect_i64_column(&batches, "target_id");
+        let states = collect_string_column(&batches, "state");
+
+        assert_eq!(source_ids.len(), 1);
+        assert_eq!(target_ids.len(), 1);
+        assert_eq!(states.len(), 1);
+
+        assert_eq!(source_ids[0], Some(101));
+        assert_eq!(target_ids[0], Some(2000));
+        assert_eq!(states[0].as_deref(), Some("approved"));
 
         Ok(())
     }
@@ -1732,41 +1792,22 @@ mod tests {
 
     fn assert_related_epics(export: &GroupIndexData) -> Result<()> {
         let batches = read_parquet(&export.related_epics_path)?;
-        let mut relationships = Vec::new();
+        let sources = collect_i64_column(&batches, "source_id");
+        let targets = collect_i64_column(&batches, "target_id");
+        let link_types = collect_string_column(&batches, "link_type");
 
-        for batch in batches {
-            let src_col = batch
-                .column_by_name("source_id")
-                .expect("source_id column")
-                .as_any()
-                .downcast_ref::<arrow::array::Int64Array>()
-                .expect("source_id should be Int64");
-            let tgt_col = batch
-                .column_by_name("target_id")
-                .expect("target_id column")
-                .as_any()
-                .downcast_ref::<arrow::array::Int64Array>()
-                .expect("target_id should be Int64");
-            let link_col = batch
-                .column_by_name("link_type")
-                .expect("link_type column")
-                .as_any()
-                .downcast_ref::<arrow::array::Int64Array>()
-                .expect("link_type should be Int64");
-
-            for row in 0..batch.num_rows() {
-                if !src_col.is_null(row) && !tgt_col.is_null(row) && !link_col.is_null(row) {
-                    relationships.push((
-                        src_col.value(row),
-                        tgt_col.value(row),
-                        link_col.value(row),
-                    ));
-                }
-            }
-        }
+        let mut relationships: Vec<(i64, i64, &str)> = sources
+            .iter()
+            .zip(targets.iter())
+            .zip(link_types.iter())
+            .map(|((src, tgt), link)| (src.unwrap(), tgt.unwrap(), link.as_deref().unwrap()))
+            .collect();
 
         relationships.sort();
-        assert_eq!(relationships, vec![(3000, 3001, 0), (3001, 3000, 1)]);
+        assert_eq!(
+            relationships,
+            vec![(3000, 3001, "relates_to"), (3001, 3000, "blocks")]
+        );
 
         Ok(())
     }

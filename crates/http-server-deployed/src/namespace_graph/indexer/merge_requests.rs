@@ -9,16 +9,19 @@ use crate::namespace_graph::data_model::{
     DESCRIPTION_RELATIONSHIP_TABLE, ISSUE_NODE_TABLE, MERGE_REQUEST_NODE_TABLE,
     MR_ASSIGNEE_RELATIONSHIP_TABLE, MR_AUTHOR_RELATIONSHIP_TABLE,
     MR_CLOSES_ISSUE_RELATIONSHIP_TABLE, MR_DESCRIPTION_NODE_TABLE, MR_PROJECT_RELATIONSHIP_TABLE,
-    PROJECT_NODE_TABLE, USER_NODE_TABLE,
+    MR_REVIEWER_RELATIONSHIP_TABLE, PROJECT_NODE_TABLE, USER_NODE_TABLE,
 };
 
-use super::{apply_transformations, create_parquet_writer};
+use super::{
+    apply_table_pipeline, create_parquet_writer, pipeline_for_node, pipeline_for_relationship,
+};
 
 /// Extract merge requests and all MR-related relationships (excluding notes, which are extracted separately)
 pub async fn extract_mr_relationships(
     ctx: Arc<SessionContext>,
     output_dir: &Path,
 ) -> Result<(
+    PathBuf,
     PathBuf,
     PathBuf,
     PathBuf,
@@ -39,6 +42,9 @@ pub async fn extract_mr_relationships(
     // Extract MR assignee relationships
     let mr_assignees_path = extract_mr_assignees(Arc::clone(&ctx), output_dir).await?;
 
+    // Extract MR reviewer relationships
+    let mr_reviewers_path = extract_mr_reviewers(Arc::clone(&ctx), output_dir).await?;
+
     // Extract MR -> project relationships
     let mr_project_path = extract_mr_project(Arc::clone(&ctx), output_dir).await?;
 
@@ -54,6 +60,7 @@ pub async fn extract_mr_relationships(
         mr_descriptions_path,
         mr_authors_path,
         mr_assignees_path,
+        mr_reviewers_path,
         mr_project_path,
         mr_closes_issues_path,
         mr_description_rels_path,
@@ -70,6 +77,7 @@ pub async fn extract_merge_requests(
 
     let mut merge_requests_writer =
         create_parquet_writer(&merge_requests_path, Arc::clone(&merge_requests_schema))?;
+    let mr_pipeline = pipeline_for_node(&MERGE_REQUEST_NODE_TABLE);
 
     // Join with project_full_path_lookup to get project full path (based on target_project_id)
     let merge_requests_df = ctx
@@ -104,7 +112,7 @@ pub async fn extract_merge_requests(
         }
 
         // Apply transformations
-        let batch = apply_transformations(batch)?;
+        let batch = apply_table_pipeline(batch, mr_pipeline.as_ref())?;
 
         merge_requests_writer
             .write(&batch)
@@ -125,6 +133,7 @@ pub async fn extract_mr_authors(ctx: Arc<SessionContext>, output_dir: &Path) -> 
         MR_AUTHOR_RELATIONSHIP_TABLE.name, USER_NODE_TABLE.name, MERGE_REQUEST_NODE_TABLE.name
     ));
     let mr_author_schema = MR_AUTHOR_RELATIONSHIP_TABLE.to_arrow_schema();
+    let mr_author_pipeline = pipeline_for_relationship(&MR_AUTHOR_RELATIONSHIP_TABLE);
 
     let mut mr_authors_writer =
         create_parquet_writer(&mr_authors_path, Arc::clone(&mr_author_schema))?;
@@ -145,6 +154,8 @@ pub async fn extract_mr_authors(ctx: Arc<SessionContext>, output_dir: &Path) -> 
             continue;
         }
 
+        let batch = apply_table_pipeline(batch, mr_author_pipeline.as_ref())?;
+
         mr_authors_writer
             .write(&batch)
             .context("Failed to write MR authors batch")?;
@@ -164,6 +175,7 @@ pub async fn extract_mr_assignees(ctx: Arc<SessionContext>, output_dir: &Path) -
         MR_ASSIGNEE_RELATIONSHIP_TABLE.name, USER_NODE_TABLE.name, MERGE_REQUEST_NODE_TABLE.name
     ));
     let mr_assignee_schema = MR_ASSIGNEE_RELATIONSHIP_TABLE.to_arrow_schema();
+    let mr_assignee_pipeline = pipeline_for_relationship(&MR_ASSIGNEE_RELATIONSHIP_TABLE);
 
     let mut mr_assignees_writer =
         create_parquet_writer(&mr_assignees_path, Arc::clone(&mr_assignee_schema))?;
@@ -183,6 +195,8 @@ pub async fn extract_mr_assignees(ctx: Arc<SessionContext>, output_dir: &Path) -
             continue;
         }
 
+        let batch = apply_table_pipeline(batch, mr_assignee_pipeline.as_ref())?;
+
         mr_assignees_writer
             .write(&batch)
             .context("Failed to write MR assignees batch")?;
@@ -195,11 +209,55 @@ pub async fn extract_mr_assignees(ctx: Arc<SessionContext>, output_dir: &Path) -
     Ok(mr_assignees_path)
 }
 
+pub async fn extract_mr_reviewers(ctx: Arc<SessionContext>, output_dir: &Path) -> Result<PathBuf> {
+    let mr_reviewers_path = output_dir.join(format!(
+        "{}_{}_to_{}.parquet",
+        MR_REVIEWER_RELATIONSHIP_TABLE.name, USER_NODE_TABLE.name, MERGE_REQUEST_NODE_TABLE.name
+    ));
+    let mr_reviewer_schema = MR_REVIEWER_RELATIONSHIP_TABLE.to_arrow_schema();
+    let mr_reviewer_pipeline = pipeline_for_relationship(&MR_REVIEWER_RELATIONSHIP_TABLE);
+
+    let mut mr_reviewers_writer =
+        create_parquet_writer(&mr_reviewers_path, Arc::clone(&mr_reviewer_schema))?;
+
+    let mr_reviewers_df = ctx
+        .table("merge_request_reviewers")
+        .await?
+        .select(vec![
+            col("user_id").alias("source_id"),
+            col("merge_request_id").alias("target_id"),
+            col("state").alias("state"),
+            col("created_at").alias("created_at"),
+            col("updated_at").alias("updated_at"),
+        ])
+        .context("Failed to query MR reviewers")?;
+
+    let mut mr_reviewers_stream = mr_reviewers_df.execute_stream().await?;
+    while let Some(batch) = mr_reviewers_stream.try_next().await? {
+        if batch.num_rows() == 0 {
+            continue;
+        }
+
+        let batch = apply_table_pipeline(batch, mr_reviewer_pipeline.as_ref())?;
+
+        mr_reviewers_writer
+            .write(&batch)
+            .context("Failed to write MR reviewers batch")?;
+    }
+
+    mr_reviewers_writer
+        .close()
+        .context("Failed to finalise MR reviewers Parquet file")?;
+
+    Ok(mr_reviewers_path)
+}
+
 /// Extract MR -> project relationships (based on target_project_id)
 pub async fn extract_mr_project(ctx: Arc<SessionContext>, output_dir: &Path) -> Result<PathBuf> {
     let mr_project_path =
         output_dir.join(MERGE_REQUEST_NODE_TABLE.relationship_filename(&PROJECT_NODE_TABLE));
     let mr_project_schema = MR_PROJECT_RELATIONSHIP_TABLE.to_arrow_schema();
+    let mr_project_pipeline = pipeline_for_relationship(&MR_PROJECT_RELATIONSHIP_TABLE);
 
     let mut mr_project_writer =
         create_parquet_writer(&mr_project_path, Arc::clone(&mr_project_schema))?;
@@ -219,6 +277,8 @@ pub async fn extract_mr_project(ctx: Arc<SessionContext>, output_dir: &Path) -> 
         if batch.num_rows() == 0 {
             continue;
         }
+
+        let batch = apply_table_pipeline(batch, mr_project_pipeline.as_ref())?;
 
         mr_project_writer
             .write(&batch)
@@ -240,6 +300,7 @@ pub async fn extract_mr_closes_issues(
     let mr_closes_issues_path =
         output_dir.join(MERGE_REQUEST_NODE_TABLE.relationship_filename(&ISSUE_NODE_TABLE));
     let mr_closes_issue_schema = MR_CLOSES_ISSUE_RELATIONSHIP_TABLE.to_arrow_schema();
+    let mr_closes_pipeline = pipeline_for_relationship(&MR_CLOSES_ISSUE_RELATIONSHIP_TABLE);
 
     let mut mr_closes_issues_writer =
         create_parquet_writer(&mr_closes_issues_path, Arc::clone(&mr_closes_issue_schema))?;
@@ -258,6 +319,8 @@ pub async fn extract_mr_closes_issues(
         if batch.num_rows() == 0 {
             continue;
         }
+
+        let batch = apply_table_pipeline(batch, mr_closes_pipeline.as_ref())?;
 
         mr_closes_issues_writer
             .write(&batch)
@@ -281,6 +344,7 @@ pub async fn extract_mr_descriptions(
 
     let mut mr_descriptions_writer =
         create_parquet_writer(&mr_descriptions_path, Arc::clone(&mr_description_schema))?;
+    let mr_description_pipeline = pipeline_for_node(&MR_DESCRIPTION_NODE_TABLE);
 
     let mr_descriptions_df = ctx
         .table("merge_requests")
@@ -298,7 +362,7 @@ pub async fn extract_mr_descriptions(
             continue;
         }
 
-        let batch = apply_transformations(batch)?;
+        let batch = apply_table_pipeline(batch, mr_description_pipeline.as_ref())?;
 
         mr_descriptions_writer
             .write(&batch)
@@ -325,6 +389,7 @@ pub async fn extract_mr_description_relationships(
         &mr_description_rels_path,
         Arc::clone(&mr_description_rel_schema),
     )?;
+    let mr_description_rel_pipeline = pipeline_for_relationship(&DESCRIPTION_RELATIONSHIP_TABLE);
 
     let mr_description_rels_df = ctx
         .table("merge_requests")
@@ -340,6 +405,8 @@ pub async fn extract_mr_description_relationships(
         if batch.num_rows() == 0 {
             continue;
         }
+
+        let batch = apply_table_pipeline(batch, mr_description_rel_pipeline.as_ref())?;
 
         mr_description_rels_writer
             .write(&batch)
