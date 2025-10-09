@@ -605,7 +605,7 @@ fn test_variable_length_relationship() {
             to: "linked".to_string(),
             min_hops: 1,
             max_hops: 3,
-            direction: Direction::Both,
+            direction: Direction::Outgoing, // Changed from Both - Kuzu doesn't support bidirectional variable-length paths
             filters: HashMap::new(),
         }],
         aggregations: vec![],
@@ -700,7 +700,7 @@ fn test_expand_from_issue() {
             to: "connected".to_string(),
             min_hops: 1,
             max_hops: 2,
-            direction: Direction::Both,
+            direction: Direction::Outgoing, // Changed from Both - Kuzu doesn't support bidirectional variable-length paths
             filters: HashMap::new(),
         }],
         aggregations: vec![],

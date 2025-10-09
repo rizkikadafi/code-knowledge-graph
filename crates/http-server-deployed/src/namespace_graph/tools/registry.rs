@@ -90,7 +90,17 @@ impl ToolRegistry {
     fn traverse_relationships() -> ToolDefinition {
         ToolDefinition {
             name: "traverse_relationships".to_string(),
-            description: "Follow relationships between nodes to discover connected entities. Specify source nodes, relationship types to follow, and the target node labels you're looking for. Supports multi-hop traversal (variable-length paths) to explore indirect connections. Use this to answer questions like: 'What projects contain these issues?', 'Which users authored these merge requests?', 'What issues block this issue?', 'Show me the organization hierarchy', etc. This is the primary tool for navigating the graph structure. Available relationship types include: PROJECT_TO_GROUP, PARENT_GROUP, PROJECT_MEMBER, GROUP_MEMBER, AUTHORED_ISSUE, ASSIGNED_TO_ISSUE, AUTHORED_MR, ASSIGNED_TO_MR, CLOSES, ISSUE_IN_PROJECT, MR_TO_PROJECT, HAS_BRANCH, SOURCE_BRANCH, TARGET_BRANCH, PUSHED_TO_BRANCH, EPIC_TO_GROUP, PARENT_EPIC, EPIC_HAS_ISSUE, RELATED_EPIC, HAS_DESCRIPTION, NOTE_ON, AUTHORED_EPIC, ASSIGNED_TO_EPIC, etc.".to_string(),
+            description: "Follow relationships between nodes to discover connected entities. Specify source nodes, relationship types to follow, and the target node labels you're looking for. Supports multi-hop traversal (variable-length paths) to explore indirect connections. Use this to answer questions like: 'What projects contain these issues?', 'Which users authored these merge requests?', 'What issues block this issue?', 'Show me the organization hierarchy', etc. This is the primary tool for navigating the graph structure.
+
+MULTI-HOP CHAINS: To traverse A→B→C, provide multiple relationships in sequence. Each relationship creates the next hop.
+Example: User→Issues→Projects: [{type: 'AUTHORED_ISSUE'}, {type: 'ISSUE_IN_PROJECT'}] generates (user:gl_user)-[:AUTHORED_ISSUE]->(issue:gl_issue)-[:ISSUE_IN_PROJECT]->(project:gl_project)
+Example: Issue→Blockers→Authors: [{type: 'LINKED_TO'}, {type: 'AUTHORED_ISSUE', direction: 'incoming'}] generates (i1:gl_issue)-[:LINKED_TO]->(i2:gl_issue)<-[:AUTHORED_ISSUE]-(user:gl_user)
+Example: User→Groups→Parent Groups: [{type: 'GROUP_MEMBER'}, {type: 'PARENT_GROUP'}] generates (user:gl_user)-[:GROUP_MEMBER]->(group:gl_group)-[:PARENT_GROUP]->(parent:gl_group)
+
+VARIABLE-LENGTH: Use max_hops > 1 on a single relationship for indirect connections through repeated hops.
+Example: Find all transitive blockers: {type: 'LINKED_TO', max_hops: 3} generates (issue)-[:LINKED_TO*1..3]->(blockers:gl_issue)
+
+Available relationship types include: PROJECT_TO_GROUP, PARENT_GROUP, PROJECT_MEMBER, GROUP_MEMBER, AUTHORED_ISSUE, ASSIGNED_TO_ISSUE, AUTHORED_MR, ASSIGNED_TO_MR, CLOSES, ISSUE_IN_PROJECT, MR_TO_PROJECT, HAS_BRANCH, SOURCE_BRANCH, TARGET_BRANCH, PUSHED_TO_BRANCH, EPIC_TO_GROUP, PARENT_EPIC, EPIC_HAS_ISSUE, RELATED_EPIC, HAS_DESCRIPTION, NOTE_ON, AUTHORED_EPIC, ASSIGNED_TO_EPIC, etc.".to_string(),
             parameters: json!({
                 "type": "object",
                 "required": ["from_nodes", "relationships"],
@@ -181,7 +191,10 @@ impl ToolRegistry {
     fn explore_neighborhood() -> ToolDefinition {
         ToolDefinition {
             name: "explore_neighborhood".to_string(),
-            description: "Discover all nodes connected to a starting node within N hops, regardless of relationship type or direction. This provides a comprehensive view of everything connected to an entity, useful for understanding full context. Returns all discovered nodes grouped by their labels/types and shows the relationships between them. Use this when you want to see 'everything related to X' without knowing specific relationship types. For example: 'Show me everything connected to this project', 'What's the full context around this issue?', 'Map out this user's network'.".to_string(),
+            description: "Discover all nodes connected to a starting node within N hops, regardless of relationship type or direction. This provides a comprehensive view of everything connected to an entity, useful for understanding full context. Returns all discovered nodes grouped by their labels/types and shows the relationships between them. Use this when you want to see 'everything related to X' without knowing specific relationship types. For example: 'Show me everything connected to this project', 'What's the full context around this issue?', 'Map out this user's network'.
+
+USE WHEN: You want broad discovery around a single entity. This is exploratory - use traverse_relationships when you know which relationships to follow.
+Example: explore_neighborhood on a project with max_hops=2 finds: issues in project, MRs in project, users who authored them, groups that own it, etc.".to_string(),
             parameters: json!({
                 "type": "object",
                 "required": ["start_node"],
@@ -232,7 +245,10 @@ impl ToolRegistry {
     fn find_paths() -> ToolDefinition {
         ToolDefinition {
             name: "find_paths".to_string(),
-            description: "Find paths (sequences of nodes and relationships) connecting two nodes in the graph. This reveals how entities are related through intermediate connections. Useful for impact analysis ('how does this issue affect that project?'), dependency tracking ('what's the chain from this blocker to that feature?'), and relationship discovery ('how are these two users connected?'). Returns the path(s) as ordered sequences of nodes and relationships. The path can cross different node types and relationship types.".to_string(),
+            description: "Find paths (sequences of nodes and relationships) connecting two nodes in the graph. This reveals how entities are related through intermediate connections. Useful for impact analysis ('how does this issue affect that project?'), dependency tracking ('what's the chain from this blocker to that feature?'), and relationship discovery ('how are these two users connected?'). Returns the path(s) as ordered sequences of nodes and relationships. The path can cross different node types and relationship types.
+
+USE WHEN: You know two specific entities and want to find HOW they're connected (the path between them), not just IF they're connected.
+Example: Path from issue 42 to user 51 might reveal: issue→project→group→user through PROJECT_TO_GROUP and GROUP_MEMBER relationships.".to_string(),
             parameters: json!({
                 "type": "object",
                 "required": ["from_node", "to_node"],
@@ -293,7 +309,14 @@ impl ToolRegistry {
     fn aggregate_nodes() -> ToolDefinition {
         ToolDefinition {
             name: "aggregate_nodes".to_string(),
-            description: "Perform aggregations (count, sum, average, min, max) on nodes, optionally grouped by relationships to other nodes. Use this for analytics and metrics: 'How many issues per project?', 'What's the average age of open merge requests?', 'Count users by group', 'Sum up story points by milestone'. Supports grouping by related nodes (e.g., group Issues by their Project) and filtering by node properties. Returns aggregated metrics with group identifiers.".to_string(),
+            description: "Perform aggregations (count, sum, average, min, max) on nodes, optionally grouped by relationships to other nodes. Use this for analytics and metrics: 'How many issues per project?', 'What's the average age of open merge requests?', 'Count users by group', 'Sum up story points by milestone'. Supports grouping by related nodes (e.g., group Issues by their Project) and filtering by node properties. Returns aggregated metrics with group identifiers.
+
+COMMON PATTERNS:
+- Count by relationship: Use group_by to count nodes grouped by what they connect to. Example: Count issues per project, count MRs per user.
+- Find distributions: Use without group_by to get overall stats. Example: Total open issues, average MR age.
+- Identify outliers: Order by aggregation DESC to find top/bottom. Example: Projects with most issues, users with least activity.
+
+STRATEGY: Use aggregate first to identify interesting groups, then use find_nodes or traverse_relationships to explore details.".to_string(),
             parameters: json!({
                 "type": "object",
                 "required": ["node_label", "aggregations"],
