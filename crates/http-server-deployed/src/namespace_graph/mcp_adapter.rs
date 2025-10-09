@@ -37,7 +37,9 @@ impl NamespaceGraphMcpAdapter {
             .map(|tool_def| {
                 debug!("Registering MCP tool: {}", tool_def.name);
                 McpTool {
-                    name: Cow::Owned(tool_def.name),
+                    name: Cow::Owned(tool_def.name.clone()),
+                    title: Some(tool_def.name),
+                    icons: None,
                     description: Some(Cow::Owned(tool_def.description)),
                     input_schema: Arc::new(object(tool_def.parameters)),
                     output_schema: None,
@@ -79,8 +81,13 @@ impl NamespaceGraphMcpAdapter {
             .execute_tool_call(actual_db_path, &tool_call)
             .map_err(|e| format!("Query execution failed: {}", e))?;
 
-        // Convert response to MCP format
-        let response_text = serde_json::to_string_pretty(&response)
+        // Convert response to MCP format - only return raw results + cypher
+        let simplified_response = serde_json::json!({
+            "cypher": response.cypher,
+            "results": response.rows,
+        });
+
+        let response_text = serde_json::to_string_pretty(&simplified_response)
             .map_err(|e| format!("Failed to serialize response: {}", e))?;
 
         Ok(CallToolResult::success(vec![Content::text(response_text)]))
@@ -220,7 +227,15 @@ impl NamespaceGraphMcpAdapter {
             return Err("At least one relationship required".to_string());
         }
 
-        // Build nodes: start node + intermediate nodes + optional end node
+        // Detect if this should be a fan-out pattern:
+        // If ALL relationships are 1-hop, treat as fan-out (all relationships from same source node)
+        let is_fan_out = num_rels > 1 &&
+            relationships.iter().all(|r| {
+                let max_hops = r.get("max_hops").and_then(|v| v.as_u64()).unwrap_or(1);
+                max_hops == 1
+            });
+
+        // Build nodes based on pattern type
         let mut nodes = vec![NodeSelector {
             id: "from".to_string(),
             label: Some(from_node_label),
@@ -230,84 +245,148 @@ impl NamespaceGraphMcpAdapter {
             id_property: None,
         }];
 
-        // For multi-hop, create intermediate nodes
-        if num_rels > 1 {
-            for i in 1..num_rels {
+        // Build relationship selectors
+        let mut rel_selectors = Vec::new();
+
+        if is_fan_out {
+            // Fan-out pattern: all relationships from "from" node to different targets
+            for (i, rel_json) in relationships.iter().enumerate() {
+                let from_id = "from".to_string();  // All start from same node
+                let to_id = format!("to_{}", i);    // Each goes to different target
+
+                // Add target node for this relationship
                 nodes.push(NodeSelector {
-                    id: format!("n{}", i),
-                    label: None,
-                    filters: HashMap::new(),
+                    id: to_id.clone(),
+                    label: to_node_label.clone(),
+                    filters: to_filters.clone(),
                     node_ids: None,
                     id_range: None,
                     id_property: None,
                 });
+
+                let rel_type = rel_json
+                    .get("type")
+                    .and_then(|v| v.as_str())
+                    .ok_or("relationship missing type")?;
+
+                let direction = rel_json
+                    .get("direction")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("outgoing");
+
+                let min_hops = rel_json
+                    .get("min_hops")
+                    .and_then(|v| v.as_u64())
+                    .map(|v| v as u32)
+                    .unwrap_or(1);
+
+                let max_hops = rel_json
+                    .get("max_hops")
+                    .and_then(|v| v.as_u64())
+                    .map(|v| v as u32)
+                    .unwrap_or(1);
+
+                rel_selectors.push(RelationshipSelector {
+                    rel_type: if rel_type == "*" {
+                        RelationshipType::Wildcard
+                    } else {
+                        RelationshipType::Single(rel_type.to_string())
+                    },
+                    from: from_id,
+                    to: to_id,
+                    min_hops,
+                    max_hops,
+                    direction: match direction {
+                        "incoming" => Direction::Incoming,
+                        "both" => Direction::Both,
+                        _ => Direction::Outgoing,
+                    },
+                    filters: HashMap::new(),
+                });
             }
-        }
-
-        // Add final "to" node - always create it as the endpoint
-        nodes.push(NodeSelector {
-            id: "to".to_string(),
-            label: to_node_label,
-            filters: to_filters,
-            node_ids: None,
-            id_range: None,
-            id_property: None,
-        });
-
-        // Build relationship selectors with proper chaining
-        let mut rel_selectors = Vec::new();
-        for (i, rel_json) in relationships.iter().enumerate() {
-            let from_id = if i == 0 {
-                "from".to_string()
-            } else {
-                format!("n{}", i)
-            };
-
-            let to_id = if i == num_rels - 1 {
-                "to".to_string()
-            } else {
-                format!("n{}", i + 1)
-            };
-
-            let rel_type = rel_json
-                .get("type")
-                .and_then(|v| v.as_str())
-                .ok_or("relationship missing type")?;
-
-            let direction = rel_json
-                .get("direction")
-                .and_then(|v| v.as_str())
-                .unwrap_or("outgoing");
-
-            let min_hops = rel_json
-                .get("min_hops")
-                .and_then(|v| v.as_u64())
-                .map(|v| v as u32)
-                .unwrap_or(1);
-
-            let max_hops = rel_json
-                .get("max_hops")
-                .and_then(|v| v.as_u64())
-                .map(|v| v as u32)
-                .unwrap_or(1);
-
-            rel_selectors.push(RelationshipSelector {
-                rel_type: if rel_type == "*" {
-                    RelationshipType::Wildcard
+        } else {
+            // Chain pattern: relationships form a sequential path
+            for (i, rel_json) in relationships.iter().enumerate() {
+                let from_id = if i == 0 {
+                    "from".to_string()
                 } else {
-                    RelationshipType::Single(rel_type.to_string())
-                },
-                from: from_id,
-                to: to_id,
-                min_hops,
-                max_hops,
-                direction: match direction {
-                    "incoming" => Direction::Incoming,
-                    "both" => Direction::Both,
-                    _ => Direction::Outgoing,
-                },
-                filters: HashMap::new(),
-            });
+                    format!("n{}", i)
+                };
+
+                let to_id = if i == num_rels - 1 {
+                    "to".to_string()
+                } else {
+                    format!("n{}", i + 1)
+                };
+
+                // Add intermediate nodes (they don't exist yet in the nodes vector)
+                // For the first relationship, "from" already exists
+                // For the last relationship, we need to add "to" node
+                // For middle relationships, we need to add intermediate nodes
+                if i > 0 && i < num_rels {
+                    // Add intermediate node (no label, will be inferred)
+                    nodes.push(NodeSelector {
+                        id: from_id.clone(),
+                        label: None,
+                        filters: HashMap::new(),
+                        node_ids: None,
+                        id_range: None,
+                        id_property: None,
+                    });
+                }
+
+                // Add the final "to" node on the last relationship
+                if i == num_rels - 1 {
+                    nodes.push(NodeSelector {
+                        id: "to".to_string(),
+                        label: to_node_label.clone(),
+                        filters: to_filters.clone(),
+                        node_ids: None,
+                        id_range: None,
+                        id_property: None,
+                    });
+                }
+
+                let rel_type = rel_json
+                    .get("type")
+                    .and_then(|v| v.as_str())
+                    .ok_or("relationship missing type")?;
+
+                let direction = rel_json
+                    .get("direction")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("outgoing");
+
+                let min_hops = rel_json
+                    .get("min_hops")
+                    .and_then(|v| v.as_u64())
+                    .map(|v| v as u32)
+                    .unwrap_or(1);
+
+                let max_hops = rel_json
+                    .get("max_hops")
+                    .and_then(|v| v.as_u64())
+                    .map(|v| v as u32)
+                    .unwrap_or(1);
+
+                rel_selectors.push(RelationshipSelector {
+                    rel_type: if rel_type == "*" {
+                        RelationshipType::Wildcard
+                    } else {
+                        RelationshipType::Single(rel_type.to_string())
+                    },
+                    from: from_id,
+                    to: to_id,
+                    min_hops,
+                    max_hops,
+                    direction: match direction {
+                        "incoming" => Direction::Incoming,
+                        "both" => Direction::Both,
+                        _ => Direction::Outgoing,
+                    },
+                    filters: HashMap::new(),
+                });
+            }
         }
 
         let limit = args.get("limit").and_then(|v| v.as_u64()).map(|v| v as u32);
@@ -736,5 +815,134 @@ impl NamespaceGraphMcpAdapter {
                 OrderDirection::ASC
             },
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::namespace_graph::querying::QueryingService;
+    use database::{
+        kuzu::database::KuzuDatabase,
+        querying::service::DatabaseQueryingService as DbQueryService,
+    };
+    use std::sync::Arc;
+    use tempfile::tempdir;
+
+    fn create_test_adapter() -> NamespaceGraphMcpAdapter {
+        let dir = tempdir().unwrap();
+        let db_path = dir.path().join("test.db");
+
+        // Create KuzuDatabase
+        let kuzu_db = Arc::new(KuzuDatabase::new());
+        let db_service = Box::new(DbQueryService::new(kuzu_db));
+        let querying_service = Arc::new(Mutex::new(QueryingService::new(db_service)));
+
+        NamespaceGraphMcpAdapter::new(querying_service, db_path)
+    }
+
+    #[test]
+    fn test_chain_pattern_creates_intermediate_nodes() {
+        let adapter = create_test_adapter();
+
+        // Create a chain pattern with 3 relationships:
+        // from -> n1 -> n2 -> to
+        // This should create 4 nodes total:
+        // 1. from node (created first)
+        // 2. n1 (intermediate)
+        // 3. n2 (intermediate)
+        // 4. to node (final)
+        let args = serde_json::json!({
+            "from_nodes": {
+                "label": "gl_issue",
+                "node_ids": [1]
+            },
+            "to_nodes": {
+                "label": "gl_project"
+            },
+            "relationships": [
+                {"type": "BLOCKS", "max_hops": 2},  // Multi-hop (chain pattern)
+                {"type": "RELATES_TO", "max_hops": 2},  // Multi-hop (chain pattern)
+                {"type": "BELONGS_TO", "max_hops": 1}  // Final hop (chain pattern)
+            ]
+        });
+
+        let result = adapter.parse_traverse_relationships(args);
+        assert!(result.is_ok(), "Expected successful parsing");
+
+        let tool_call = result.unwrap();
+
+        // Should have 4 nodes: from + n1 + n2 + to
+        assert_eq!(
+            tool_call.nodes.len(),
+            4,
+            "Chain pattern with 3 relationships should create 4 nodes (from, n1, n2, to)"
+        );
+
+        // Verify node IDs are correct
+        assert_eq!(tool_call.nodes[0].id, "from");
+        assert_eq!(tool_call.nodes[1].id, "n1");
+        assert_eq!(tool_call.nodes[2].id, "n2");
+        assert_eq!(tool_call.nodes[3].id, "to");
+
+        // Verify relationships are correct
+        assert_eq!(tool_call.relationships.len(), 3);
+        assert_eq!(tool_call.relationships[0].from, "from");
+        assert_eq!(tool_call.relationships[0].to, "n1");
+        assert_eq!(tool_call.relationships[1].from, "n1");
+        assert_eq!(tool_call.relationships[1].to, "n2");
+        assert_eq!(tool_call.relationships[2].from, "n2");
+        assert_eq!(tool_call.relationships[2].to, "to");
+    }
+
+    #[test]
+    fn test_fan_out_pattern_creates_multiple_targets() {
+        let adapter = create_test_adapter();
+
+        // Create a fan-out pattern with 3 single-hop relationships:
+        // from -> to_0
+        // from -> to_1
+        // from -> to_2
+        let args = serde_json::json!({
+            "from_nodes": {
+                "label": "gl_issue",
+                "node_ids": [1]
+            },
+            "to_nodes": {
+                "label": "gl_project"
+            },
+            "relationships": [
+                {"type": "BELONGS_TO", "max_hops": 1},  // Single-hop (fan-out)
+                {"type": "RELATES_TO", "max_hops": 1},  // Single-hop (fan-out)
+                {"type": "DEPENDS_ON", "max_hops": 1}   // Single-hop (fan-out)
+            ]
+        });
+
+        let result = adapter.parse_traverse_relationships(args);
+        assert!(result.is_ok(), "Expected successful parsing");
+
+        let tool_call = result.unwrap();
+
+        // Should have 4 nodes: from + to_0 + to_1 + to_2
+        assert_eq!(
+            tool_call.nodes.len(),
+            4,
+            "Fan-out pattern with 3 relationships should create 4 nodes (from, to_0, to_1, to_2)"
+        );
+
+        // Verify node IDs are correct
+        assert_eq!(tool_call.nodes[0].id, "from");
+        assert_eq!(tool_call.nodes[1].id, "to_0");
+        assert_eq!(tool_call.nodes[2].id, "to_1");
+        assert_eq!(tool_call.nodes[3].id, "to_2");
+
+        // Verify all relationships start from "from"
+        assert_eq!(tool_call.relationships.len(), 3);
+        assert_eq!(tool_call.relationships[0].from, "from");
+        assert_eq!(tool_call.relationships[0].to, "to_0");
+        assert_eq!(tool_call.relationships[1].from, "from");
+        assert_eq!(tool_call.relationships[1].to, "to_1");
+        assert_eq!(tool_call.relationships[2].from, "from");
+        assert_eq!(tool_call.relationships[2].to, "to_2");
     }
 }

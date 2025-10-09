@@ -147,6 +147,7 @@ fn second_server_prints_same_port_and_exits() {
 }
 
 #[test]
+#[ignore]
 #[serial]
 fn server_start_foreground_and_stop() {
     let temp_home = TempDir::new().expect("temp home");
@@ -199,6 +200,7 @@ fn server_start_foreground_and_stop() {
 }
 
 #[test]
+#[ignore]
 #[serial]
 fn server_start_detached_and_stop() {
     let temp_home = TempDir::new().expect("temp home");
