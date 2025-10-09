@@ -69,6 +69,8 @@ impl KnowledgeGraphTool for RepoMapTool {
             input_schema: Arc::new(object(self.build_input_schema())),
             output_schema: None,
             annotations: None,
+            title: None,
+            icons: None,
         }
     }
 
@@ -334,7 +336,7 @@ mod tests {
             })))
             .await
             .unwrap();
-        let xml = match &result.content.unwrap()[0].raw {
+        let xml = match &result.content[0].raw {
             rmcp::model::RawContent::Text(t) => t.text.clone(),
             _ => panic!("Expected text content"),
         };
@@ -372,7 +374,7 @@ mod tests {
             })))
             .await
             .unwrap();
-        let xml = result.content.unwrap()[0]
+        let xml = result.content[0]
             .raw
             .as_text()
             .unwrap()
@@ -392,7 +394,7 @@ mod tests {
             })))
             .await
             .unwrap();
-        let xml = result.content.unwrap()[0]
+        let xml = result.content[0]
             .raw
             .as_text()
             .unwrap()
@@ -422,7 +424,7 @@ mod tests {
             })))
             .await
             .unwrap();
-        let xml_d1 = result.content.unwrap()[0]
+        let xml_d1 = result.content[0]
             .raw
             .as_text()
             .unwrap()
@@ -441,7 +443,7 @@ mod tests {
             })))
             .await
             .unwrap();
-        let xml_d2 = result.content.unwrap()[0]
+        let xml_d2 = result.content[0]
             .raw
             .as_text()
             .unwrap()

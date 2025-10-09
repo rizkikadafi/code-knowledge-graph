@@ -1,0 +1,948 @@
+use crate::namespace_graph::{
+    querying::QueryingService,
+    tools::{
+        AggFunction, Aggregation, Direction, Filter, FilterValue, GraphToolCall, NodeLabel,
+        NodeSelector, OrderBy, OrderDirection, PathConfig, PathType, PropertyFilter, QueryType,
+        RelationshipSelector, RelationshipType, ToolRegistry,
+    },
+};
+use anyhow::Result;
+use rmcp::model::{CallToolResult, Content, Tool as McpTool, object};
+use serde_json::Value as JsonValue;
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use tracing::{debug, info};
+
+/// MCP adapter that exposes namespace graph tools via MCP protocol
+pub struct NamespaceGraphMcpAdapter {
+    querying_service: Arc<Mutex<QueryingService>>,
+    db_path: PathBuf,
+}
+
+impl NamespaceGraphMcpAdapter {
+    pub fn new(querying_service: Arc<Mutex<QueryingService>>, db_path: PathBuf) -> Self {
+        info!("Initializing NamespaceGraphMcpAdapter");
+        Self {
+            querying_service,
+            db_path,
+        }
+    }
+
+    /// Get MCP tool definitions for all namespace graph tools
+    pub fn get_mcp_tools(&self) -> Vec<McpTool> {
+        ToolRegistry::get_all_tools()
+            .into_iter()
+            .map(|tool_def| {
+                debug!("Registering MCP tool: {}", tool_def.name);
+                McpTool {
+                    name: Cow::Owned(tool_def.name.clone()),
+                    title: Some(tool_def.name),
+                    icons: None,
+                    description: Some(Cow::Owned(tool_def.description)),
+                    input_schema: Arc::new(object(tool_def.parameters)),
+                    output_schema: None,
+                    annotations: None,
+                }
+            })
+            .collect()
+    }
+
+    /// Execute a tool call via MCP interface
+    pub async fn call_tool(
+        &self,
+        tool_name: &str,
+        arguments: JsonValue,
+    ) -> Result<CallToolResult, String> {
+        debug!("MCP tool call: {} with args: {:?}", tool_name, arguments);
+
+        // Resolve latest database path (handles versioned files)
+        let actual_db_path = crate::namespace_graph::get_latest_database_path(&self.db_path);
+        debug!("Using database path: {}", actual_db_path.display());
+
+        // Handle schema introspection separately (doesn't need GraphToolCall)
+        if tool_name == "get_graph_schema" {
+            return self.handle_schema_introspection(actual_db_path).await;
+        }
+
+        // Parse tool-specific arguments into GraphToolCall
+        let tool_call = self
+            .parse_tool_arguments(tool_name, arguments)
+            .map_err(|e| format!("Failed to parse arguments: {}", e))?;
+
+        // Execute via QueryingService
+        let mut service = self
+            .querying_service
+            .lock()
+            .map_err(|e| format!("Failed to lock service: {}", e))?;
+
+        let response = service
+            .execute_tool_call(actual_db_path, &tool_call)
+            .map_err(|e| format!("Query execution failed: {}", e))?;
+
+        // Convert response to MCP format - only return raw results + cypher
+        let simplified_response = serde_json::json!({
+            "cypher": response.cypher,
+            "results": response.rows,
+        });
+
+        let response_text = serde_json::to_string_pretty(&simplified_response)
+            .map_err(|e| format!("Failed to serialize response: {}", e))?;
+
+        Ok(CallToolResult::success(vec![Content::text(response_text)]))
+    }
+
+    /// Handle schema introspection separately
+    async fn handle_schema_introspection(&self, db_path: PathBuf) -> Result<CallToolResult, String> {
+        let service = self
+            .querying_service
+            .lock()
+            .map_err(|e| format!("Failed to lock service: {}", e))?;
+
+        let schema = service
+            .get_schema(db_path)
+            .map_err(|e| format!("Schema introspection failed: {}", e))?;
+
+        let schema_text = serde_json::to_string_pretty(&schema)
+            .map_err(|e| format!("Failed to serialize schema: {}", e))?;
+
+        Ok(CallToolResult::success(vec![Content::text(schema_text)]))
+    }
+
+    /// Parse tool arguments into GraphToolCall
+    fn parse_tool_arguments(
+        &self,
+        tool_name: &str,
+        args: JsonValue,
+    ) -> Result<GraphToolCall, String> {
+        match tool_name {
+            "find_nodes" => self.parse_find_nodes(args),
+            "traverse_relationships" => self.parse_traverse_relationships(args),
+            "explore_neighborhood" => self.parse_explore_neighborhood(args),
+            "find_paths" => self.parse_find_paths(args),
+            "aggregate_nodes" => self.parse_aggregate_nodes(args),
+            _ => Err(format!("Unknown tool: {}", tool_name)),
+        }
+    }
+
+    /// Parse find_nodes tool arguments
+    fn parse_find_nodes(&self, args: JsonValue) -> Result<GraphToolCall, String> {
+        let node_label = args
+            .get("node_label")
+            .and_then(|v| v.as_str())
+            .ok_or("Missing required field: node_label")?;
+
+        let label = self.parse_node_label(node_label)?;
+
+        let mut filters = HashMap::new();
+        if let Some(prop_filters) = args.get("property_filters") {
+            filters = self.parse_filters(prop_filters)?;
+        }
+
+        let node_ids = args
+            .get("node_ids")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_i64())
+                    .collect::<Vec<_>>()
+            });
+
+        let limit = args.get("limit").and_then(|v| v.as_u64()).map(|v| v as u32);
+
+        let order_by = args
+            .get("order_by")
+            .and_then(|v| self.parse_order_by(v).ok());
+
+        Ok(GraphToolCall {
+            query_type: QueryType::Traversal,
+            nodes: vec![NodeSelector {
+                id: "n".to_string(),
+                label: Some(label),
+                filters,
+                node_ids,
+                id_range: None,
+                id_property: None,
+            }],
+            relationships: vec![],
+            aggregations: vec![],
+            path: None,
+            limit,
+            order_by,
+        })
+    }
+
+    /// Parse traverse_relationships tool arguments
+    fn parse_traverse_relationships(&self, args: JsonValue) -> Result<GraphToolCall, String> {
+        let from_nodes = args
+            .get("from_nodes")
+            .ok_or("Missing required field: from_nodes")?;
+
+        let relationships = args
+            .get("relationships")
+            .and_then(|v| v.as_array())
+            .ok_or("Missing required field: relationships")?;
+
+        // Parse from nodes
+        let from_label = from_nodes
+            .get("label")
+            .and_then(|v| v.as_str())
+            .ok_or("from_nodes missing label")?;
+
+        let from_node_label = self.parse_node_label(from_label)?;
+
+        let from_node_ids = from_nodes
+            .get("node_ids")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_i64())
+                    .collect::<Vec<_>>()
+            });
+
+        let from_filters = from_nodes
+            .get("property_filters")
+            .map(|v| self.parse_filters(v))
+            .transpose()?
+            .unwrap_or_default();
+
+        // Parse to nodes (optional)
+        let to_nodes = args.get("to_nodes");
+        let to_node_label = to_nodes
+            .and_then(|n| n.get("label"))
+            .and_then(|v| v.as_str())
+            .map(|l| self.parse_node_label(l))
+            .transpose()?;
+
+        let to_filters = to_nodes
+            .and_then(|n| n.get("property_filters"))
+            .map(|v| self.parse_filters(v))
+            .transpose()?
+            .unwrap_or_default();
+
+        // Parse relationships - create intermediate nodes for multi-hop traversals
+        let num_rels = relationships.len();
+        if num_rels == 0 {
+            return Err("At least one relationship required".to_string());
+        }
+
+        // Detect if this should be a fan-out pattern:
+        // If ALL relationships are 1-hop, treat as fan-out (all relationships from same source node)
+        let is_fan_out = num_rels > 1 &&
+            relationships.iter().all(|r| {
+                let max_hops = r.get("max_hops").and_then(|v| v.as_u64()).unwrap_or(1);
+                max_hops == 1
+            });
+
+        // Build nodes based on pattern type
+        let mut nodes = vec![NodeSelector {
+            id: "from".to_string(),
+            label: Some(from_node_label),
+            filters: from_filters,
+            node_ids: from_node_ids,
+            id_range: None,
+            id_property: None,
+        }];
+
+        // Build relationship selectors
+        let mut rel_selectors = Vec::new();
+
+        if is_fan_out {
+            // Fan-out pattern: all relationships from "from" node to different targets
+            for (i, rel_json) in relationships.iter().enumerate() {
+                let from_id = "from".to_string();  // All start from same node
+                let to_id = format!("to_{}", i);    // Each goes to different target
+
+                // Add target node for this relationship
+                nodes.push(NodeSelector {
+                    id: to_id.clone(),
+                    label: to_node_label.clone(),
+                    filters: to_filters.clone(),
+                    node_ids: None,
+                    id_range: None,
+                    id_property: None,
+                });
+
+                let rel_type = rel_json
+                    .get("type")
+                    .and_then(|v| v.as_str())
+                    .ok_or("relationship missing type")?;
+
+                let direction = rel_json
+                    .get("direction")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("outgoing");
+
+                let min_hops = rel_json
+                    .get("min_hops")
+                    .and_then(|v| v.as_u64())
+                    .map(|v| v as u32)
+                    .unwrap_or(1);
+
+                let max_hops = rel_json
+                    .get("max_hops")
+                    .and_then(|v| v.as_u64())
+                    .map(|v| v as u32)
+                    .unwrap_or(1);
+
+                rel_selectors.push(RelationshipSelector {
+                    rel_type: if rel_type == "*" {
+                        RelationshipType::Wildcard
+                    } else {
+                        RelationshipType::Single(rel_type.to_string())
+                    },
+                    from: from_id,
+                    to: to_id,
+                    min_hops,
+                    max_hops,
+                    direction: match direction {
+                        "incoming" => Direction::Incoming,
+                        "both" => Direction::Both,
+                        _ => Direction::Outgoing,
+                    },
+                    filters: HashMap::new(),
+                });
+            }
+        } else {
+            // Chain pattern: relationships form a sequential path
+            for (i, rel_json) in relationships.iter().enumerate() {
+                let from_id = if i == 0 {
+                    "from".to_string()
+                } else {
+                    format!("n{}", i)
+                };
+
+                let to_id = if i == num_rels - 1 {
+                    "to".to_string()
+                } else {
+                    format!("n{}", i + 1)
+                };
+
+                // Add intermediate nodes (they don't exist yet in the nodes vector)
+                // For the first relationship, "from" already exists
+                // For the last relationship, we need to add "to" node
+                // For middle relationships, we need to add intermediate nodes
+                if i > 0 && i < num_rels {
+                    // Add intermediate node (no label, will be inferred)
+                    nodes.push(NodeSelector {
+                        id: from_id.clone(),
+                        label: None,
+                        filters: HashMap::new(),
+                        node_ids: None,
+                        id_range: None,
+                        id_property: None,
+                    });
+                }
+
+                // Add the final "to" node on the last relationship
+                if i == num_rels - 1 {
+                    nodes.push(NodeSelector {
+                        id: "to".to_string(),
+                        label: to_node_label.clone(),
+                        filters: to_filters.clone(),
+                        node_ids: None,
+                        id_range: None,
+                        id_property: None,
+                    });
+                }
+
+                let rel_type = rel_json
+                    .get("type")
+                    .and_then(|v| v.as_str())
+                    .ok_or("relationship missing type")?;
+
+                let direction = rel_json
+                    .get("direction")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("outgoing");
+
+                let min_hops = rel_json
+                    .get("min_hops")
+                    .and_then(|v| v.as_u64())
+                    .map(|v| v as u32)
+                    .unwrap_or(1);
+
+                let max_hops = rel_json
+                    .get("max_hops")
+                    .and_then(|v| v.as_u64())
+                    .map(|v| v as u32)
+                    .unwrap_or(1);
+
+                rel_selectors.push(RelationshipSelector {
+                    rel_type: if rel_type == "*" {
+                        RelationshipType::Wildcard
+                    } else {
+                        RelationshipType::Single(rel_type.to_string())
+                    },
+                    from: from_id,
+                    to: to_id,
+                    min_hops,
+                    max_hops,
+                    direction: match direction {
+                        "incoming" => Direction::Incoming,
+                        "both" => Direction::Both,
+                        _ => Direction::Outgoing,
+                    },
+                    filters: HashMap::new(),
+                });
+            }
+        }
+
+        let limit = args.get("limit").and_then(|v| v.as_u64()).map(|v| v as u32);
+
+        Ok(GraphToolCall {
+            query_type: QueryType::Traversal,
+            nodes,
+            relationships: rel_selectors,
+            aggregations: vec![],
+            path: None,
+            limit,
+            order_by: None,
+        })
+    }
+
+    /// Parse explore_neighborhood tool arguments
+    fn parse_explore_neighborhood(&self, args: JsonValue) -> Result<GraphToolCall, String> {
+        let start_node = args
+            .get("start_node")
+            .ok_or("Missing required field: start_node")?;
+
+        let label = start_node
+            .get("label")
+            .and_then(|v| v.as_str())
+            .ok_or("start_node missing label")?;
+
+        let node_id = start_node
+            .get("node_id")
+            .and_then(|v| v.as_i64())
+            .ok_or("start_node missing node_id")?;
+
+        let max_hops = args
+            .get("max_hops")
+            .and_then(|v| v.as_u64())
+            .map(|v| v as u32)
+            .unwrap_or(2);
+
+        let node_label = self.parse_node_label(label)?;
+
+        Ok(GraphToolCall {
+            query_type: QueryType::Traversal,
+            nodes: vec![
+                NodeSelector {
+                    id: "start".to_string(),
+                    label: Some(node_label),
+                    filters: HashMap::new(),
+                    node_ids: Some(vec![node_id]),
+                    id_range: None,
+                    id_property: None,
+                },
+                NodeSelector {
+                    id: "related".to_string(),
+                    label: None,
+                    filters: HashMap::new(),
+                    node_ids: None,
+                    id_range: None,
+                    id_property: None,
+                },
+            ],
+            relationships: vec![RelationshipSelector {
+                rel_type: RelationshipType::Wildcard,
+                from: "start".to_string(),
+                to: "related".to_string(),
+                min_hops: 1,
+                max_hops,
+                direction: Direction::Both,
+                filters: HashMap::new(),
+            }],
+            aggregations: vec![],
+            path: None,
+            limit: Some(30),
+            order_by: None,
+        })
+    }
+
+    /// Parse find_paths tool arguments
+    fn parse_find_paths(&self, args: JsonValue) -> Result<GraphToolCall, String> {
+        let from_node = args
+            .get("from_node")
+            .ok_or("Missing required field: from_node")?;
+        let to_node = args
+            .get("to_node")
+            .ok_or("Missing required field: to_node")?;
+
+        let from_label = self.parse_node_label(
+            from_node
+                .get("label")
+                .and_then(|v| v.as_str())
+                .ok_or("from_node missing label")?,
+        )?;
+        let from_id = from_node
+            .get("node_id")
+            .and_then(|v| v.as_i64())
+            .ok_or("from_node missing node_id")?;
+
+        let to_label = self.parse_node_label(
+            to_node
+                .get("label")
+                .and_then(|v| v.as_str())
+                .ok_or("to_node missing label")?,
+        )?;
+        let to_id = to_node
+            .get("node_id")
+            .and_then(|v| v.as_i64())
+            .ok_or("to_node missing node_id")?;
+
+        let max_depth = args
+            .get("max_depth")
+            .and_then(|v| v.as_u64())
+            .map(|v| v as u32)
+            .unwrap_or(3);
+
+        let rel_types = args
+            .get("relationship_types")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str())
+                    .map(|s| s.to_string())
+                    .collect()
+            });
+
+        Ok(GraphToolCall {
+            query_type: QueryType::PathFinding,
+            nodes: vec![
+                NodeSelector {
+                    id: "from".to_string(),
+                    label: Some(from_label),
+                    filters: HashMap::new(),
+                    node_ids: Some(vec![from_id]),
+                    id_range: None,
+                    id_property: None,
+                },
+                NodeSelector {
+                    id: "to".to_string(),
+                    label: Some(to_label),
+                    filters: HashMap::new(),
+                    node_ids: Some(vec![to_id]),
+                    id_range: None,
+                    id_property: None,
+                },
+            ],
+            relationships: vec![],
+            aggregations: vec![],
+            path: Some(PathConfig {
+                path_type: PathType::Shortest,
+                from: "from".to_string(),
+                to: "to".to_string(),
+                max_depth,
+                rel_types,
+            }),
+            limit: None,
+            order_by: None,
+        })
+    }
+
+    /// Parse aggregate_nodes tool arguments
+    fn parse_aggregate_nodes(&self, args: JsonValue) -> Result<GraphToolCall, String> {
+        let node_label = args
+            .get("node_label")
+            .and_then(|v| v.as_str())
+            .ok_or("Missing required field: node_label")?;
+
+        let label = self.parse_node_label(node_label)?;
+
+        let filters = args
+            .get("property_filters")
+            .map(|v| self.parse_filters(v))
+            .transpose()?
+            .unwrap_or_default();
+
+        let aggregations_arr = args
+            .get("aggregations")
+            .and_then(|v| v.as_array())
+            .ok_or("Missing required field: aggregations")?;
+
+        let aggregations = aggregations_arr
+            .iter()
+            .map(|agg| self.parse_aggregation(agg))
+            .collect::<Result<Vec<_>, _>>()?;
+
+        // Parse group_by if present
+        let group_by = args.get("group_by");
+        let mut nodes = vec![NodeSelector {
+            id: "n".to_string(),
+            label: Some(label),
+            filters,
+            node_ids: None,
+            id_range: None,
+            id_property: None,
+        }];
+
+        let mut relationships = vec![];
+
+        if let Some(group_by_obj) = group_by {
+            // We have a group_by relationship
+            if let Some(rel_type) = group_by_obj.get("relationship").and_then(|v| v.as_str()) {
+                if let Some(target_label) =
+                    group_by_obj.get("target_label").and_then(|v| v.as_str())
+                {
+                    let target_node_label = self.parse_node_label(target_label)?;
+
+                    nodes.push(NodeSelector {
+                        id: "group".to_string(),
+                        label: Some(target_node_label),
+                        filters: HashMap::new(),
+                        node_ids: None,
+                        id_range: None,
+                        id_property: None,
+                    });
+
+                    relationships.push(RelationshipSelector {
+                        rel_type: RelationshipType::Single(rel_type.to_string()),
+                        from: "n".to_string(),
+                        to: "group".to_string(),
+                        min_hops: 1,
+                        max_hops: 1,
+                        direction: Direction::Outgoing,
+                        filters: HashMap::new(),
+                    });
+                }
+            }
+        }
+
+        Ok(GraphToolCall {
+            query_type: QueryType::Aggregation,
+            nodes,
+            relationships,
+            aggregations,
+            path: None,
+            limit: args.get("limit").and_then(|v| v.as_u64()).map(|v| v as u32),
+            order_by: None,
+        })
+    }
+
+    // Helper functions
+
+    fn parse_node_label(&self, label: &str) -> Result<NodeLabel, String> {
+        NodeLabel::from_str(label).ok_or_else(|| {
+            format!(
+                "Unknown node label: {}. Available labels: gl_group, gl_project, gl_branch, gl_user, gl_issue, gl_issue_description, gl_issue_note, gl_mr, gl_mr_description, gl_mr_note, gl_epic, gl_epic_description",
+                label
+            )
+        })
+    }
+
+    fn parse_filters(&self, filters_json: &JsonValue) -> Result<HashMap<String, Filter>, String> {
+        let mut filters = HashMap::new();
+
+        if let Some(obj) = filters_json.as_object() {
+            for (key, value) in obj {
+                let filter = self.parse_filter_value(value)?;
+                filters.insert(key.clone(), filter);
+            }
+        }
+
+        Ok(filters)
+    }
+
+    fn parse_filter_value(&self, value: &JsonValue) -> Result<Filter, String> {
+        // Check if it's an advanced filter (has "op" field)
+        if let Some(obj) = value.as_object() {
+            if let Some(op) = obj.get("op").and_then(|v| v.as_str()) {
+                // Advanced filter
+                let val = obj.get("value").ok_or("Advanced filter missing value")?;
+                return self.parse_advanced_filter(op, val);
+            }
+        }
+
+        // Simple filter
+        let filter_val = self.parse_simple_value(value)?;
+        Ok(Filter::Simple(filter_val))
+    }
+
+    fn parse_advanced_filter(&self, op: &str, value: &JsonValue) -> Result<Filter, String> {
+        let prop_filter = match op {
+            "eq" => PropertyFilter::Eq(self.parse_simple_value(value)?),
+            "gt" => PropertyFilter::Gt(self.parse_simple_value(value)?),
+            "lt" => PropertyFilter::Lt(self.parse_simple_value(value)?),
+            "gte" => PropertyFilter::Gte(self.parse_simple_value(value)?),
+            "lte" => PropertyFilter::Lte(self.parse_simple_value(value)?),
+            "in" => {
+                let arr = value.as_array().ok_or("in operator expects array")?;
+                let vals = arr
+                    .iter()
+                    .map(|v| self.parse_simple_value(v))
+                    .collect::<Result<Vec<_>, _>>()?;
+                PropertyFilter::In(vals)
+            }
+            "contains" => PropertyFilter::Contains(
+                value
+                    .as_str()
+                    .ok_or("contains operator expects string")?
+                    .to_string(),
+            ),
+            "starts_with" => PropertyFilter::StartsWith(
+                value
+                    .as_str()
+                    .ok_or("starts_with operator expects string")?
+                    .to_string(),
+            ),
+            "ends_with" => PropertyFilter::EndsWith(
+                value
+                    .as_str()
+                    .ok_or("ends_with operator expects string")?
+                    .to_string(),
+            ),
+            "is_null" => PropertyFilter::IsNull,
+            "is_not_null" => PropertyFilter::IsNotNull,
+            _ => return Err(format!("Unknown filter operator: {}", op)),
+        };
+
+        Ok(Filter::Advanced(prop_filter))
+    }
+
+    fn parse_simple_value(&self, value: &JsonValue) -> Result<FilterValue, String> {
+        match value {
+            JsonValue::String(s) => Ok(FilterValue::String(s.clone())),
+            JsonValue::Number(n) => {
+                if let Some(i) = n.as_i64() {
+                    Ok(FilterValue::Int64(i))
+                } else {
+                    Err("Number must be i64".to_string())
+                }
+            }
+            JsonValue::Bool(b) => Ok(FilterValue::Boolean(*b)),
+            JsonValue::Array(arr) => {
+                let vals = arr
+                    .iter()
+                    .map(|v| self.parse_simple_value(v))
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(FilterValue::List(vals))
+            }
+            _ => Err(format!("Unsupported value type: {:?}", value)),
+        }
+    }
+
+    fn parse_relationship(&self, rel_json: &JsonValue) -> Result<RelationshipSelector, String> {
+        let rel_type = rel_json
+            .get("type")
+            .and_then(|v| v.as_str())
+            .ok_or("relationship missing type")?;
+
+        let direction = rel_json
+            .get("direction")
+            .and_then(|v| v.as_str())
+            .unwrap_or("outgoing");
+
+        let min_hops = rel_json
+            .get("min_hops")
+            .and_then(|v| v.as_u64())
+            .map(|v| v as u32)
+            .unwrap_or(1);
+
+        let max_hops = rel_json
+            .get("max_hops")
+            .and_then(|v| v.as_u64())
+            .map(|v| v as u32)
+            .unwrap_or(1);
+
+        Ok(RelationshipSelector {
+            rel_type: if rel_type == "*" {
+                RelationshipType::Wildcard
+            } else {
+                RelationshipType::Single(rel_type.to_string())
+            },
+            from: "from".to_string(),
+            to: "to".to_string(),
+            min_hops,
+            max_hops,
+            direction: match direction {
+                "incoming" => Direction::Incoming,
+                "both" => Direction::Both,
+                _ => Direction::Outgoing,
+            },
+            filters: HashMap::new(),
+        })
+    }
+
+    fn parse_aggregation(&self, agg_json: &JsonValue) -> Result<Aggregation, String> {
+        let function = agg_json
+            .get("function")
+            .and_then(|v| v.as_str())
+            .ok_or("aggregation missing function")?;
+
+        let agg_func = match function {
+            "count" => AggFunction::Count,
+            "sum" => AggFunction::Sum,
+            "avg" => AggFunction::Avg,
+            "min" => AggFunction::Min,
+            "max" => AggFunction::Max,
+            "collect" => AggFunction::Collect,
+            _ => return Err(format!("Unknown aggregation function: {}", function)),
+        };
+
+        let property = agg_json
+            .get("property")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+
+        Ok(Aggregation {
+            function: agg_func,
+            target: Some("n".to_string()),
+            group_by: "group".to_string(),
+            property,
+        })
+    }
+
+    fn parse_order_by(&self, order_json: &JsonValue) -> Result<OrderBy, String> {
+        let property = order_json
+            .get("property")
+            .and_then(|v| v.as_str())
+            .ok_or("order_by missing property")?;
+
+        let direction = order_json
+            .get("direction")
+            .and_then(|v| v.as_str())
+            .unwrap_or("asc");
+
+        Ok(OrderBy {
+            node: "n".to_string(),
+            property: property.to_string(),
+            direction: if direction == "desc" {
+                OrderDirection::DESC
+            } else {
+                OrderDirection::ASC
+            },
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::namespace_graph::querying::QueryingService;
+    use database::{
+        kuzu::database::KuzuDatabase,
+        querying::service::DatabaseQueryingService as DbQueryService,
+    };
+    use std::sync::Arc;
+    use tempfile::tempdir;
+
+    fn create_test_adapter() -> NamespaceGraphMcpAdapter {
+        let dir = tempdir().unwrap();
+        let db_path = dir.path().join("test.db");
+
+        // Create KuzuDatabase
+        let kuzu_db = Arc::new(KuzuDatabase::new());
+        let db_service = Box::new(DbQueryService::new(kuzu_db));
+        let querying_service = Arc::new(Mutex::new(QueryingService::new(db_service)));
+
+        NamespaceGraphMcpAdapter::new(querying_service, db_path)
+    }
+
+    #[test]
+    fn test_chain_pattern_creates_intermediate_nodes() {
+        let adapter = create_test_adapter();
+
+        // Create a chain pattern with 3 relationships:
+        // from -> n1 -> n2 -> to
+        // This should create 4 nodes total:
+        // 1. from node (created first)
+        // 2. n1 (intermediate)
+        // 3. n2 (intermediate)
+        // 4. to node (final)
+        let args = serde_json::json!({
+            "from_nodes": {
+                "label": "gl_issue",
+                "node_ids": [1]
+            },
+            "to_nodes": {
+                "label": "gl_project"
+            },
+            "relationships": [
+                {"type": "BLOCKS", "max_hops": 2},  // Multi-hop (chain pattern)
+                {"type": "RELATES_TO", "max_hops": 2},  // Multi-hop (chain pattern)
+                {"type": "BELONGS_TO", "max_hops": 1}  // Final hop (chain pattern)
+            ]
+        });
+
+        let result = adapter.parse_traverse_relationships(args);
+        assert!(result.is_ok(), "Expected successful parsing");
+
+        let tool_call = result.unwrap();
+
+        // Should have 4 nodes: from + n1 + n2 + to
+        assert_eq!(
+            tool_call.nodes.len(),
+            4,
+            "Chain pattern with 3 relationships should create 4 nodes (from, n1, n2, to)"
+        );
+
+        // Verify node IDs are correct
+        assert_eq!(tool_call.nodes[0].id, "from");
+        assert_eq!(tool_call.nodes[1].id, "n1");
+        assert_eq!(tool_call.nodes[2].id, "n2");
+        assert_eq!(tool_call.nodes[3].id, "to");
+
+        // Verify relationships are correct
+        assert_eq!(tool_call.relationships.len(), 3);
+        assert_eq!(tool_call.relationships[0].from, "from");
+        assert_eq!(tool_call.relationships[0].to, "n1");
+        assert_eq!(tool_call.relationships[1].from, "n1");
+        assert_eq!(tool_call.relationships[1].to, "n2");
+        assert_eq!(tool_call.relationships[2].from, "n2");
+        assert_eq!(tool_call.relationships[2].to, "to");
+    }
+
+    #[test]
+    fn test_fan_out_pattern_creates_multiple_targets() {
+        let adapter = create_test_adapter();
+
+        // Create a fan-out pattern with 3 single-hop relationships:
+        // from -> to_0
+        // from -> to_1
+        // from -> to_2
+        let args = serde_json::json!({
+            "from_nodes": {
+                "label": "gl_issue",
+                "node_ids": [1]
+            },
+            "to_nodes": {
+                "label": "gl_project"
+            },
+            "relationships": [
+                {"type": "BELONGS_TO", "max_hops": 1},  // Single-hop (fan-out)
+                {"type": "RELATES_TO", "max_hops": 1},  // Single-hop (fan-out)
+                {"type": "DEPENDS_ON", "max_hops": 1}   // Single-hop (fan-out)
+            ]
+        });
+
+        let result = adapter.parse_traverse_relationships(args);
+        assert!(result.is_ok(), "Expected successful parsing");
+
+        let tool_call = result.unwrap();
+
+        // Should have 4 nodes: from + to_0 + to_1 + to_2
+        assert_eq!(
+            tool_call.nodes.len(),
+            4,
+            "Fan-out pattern with 3 relationships should create 4 nodes (from, to_0, to_1, to_2)"
+        );
+
+        // Verify node IDs are correct
+        assert_eq!(tool_call.nodes[0].id, "from");
+        assert_eq!(tool_call.nodes[1].id, "to_0");
+        assert_eq!(tool_call.nodes[2].id, "to_1");
+        assert_eq!(tool_call.nodes[3].id, "to_2");
+
+        // Verify all relationships start from "from"
+        assert_eq!(tool_call.relationships.len(), 3);
+        assert_eq!(tool_call.relationships[0].from, "from");
+        assert_eq!(tool_call.relationships[0].to, "to_0");
+        assert_eq!(tool_call.relationships[1].from, "from");
+        assert_eq!(tool_call.relationships[1].to, "to_1");
+        assert_eq!(tool_call.relationships[2].from, "from");
+        assert_eq!(tool_call.relationships[2].to, "to_2");
+    }
+}
