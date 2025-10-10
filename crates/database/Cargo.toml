@@ -3,6 +3,9 @@ name = "database"
 version = "0.20.0"
 edition = "2024"
 
+[lints]
+workspace = true
+
 [dependencies]
 kuzu = { workspace = true }
 arrow = { workspace = true }
