@@ -35,7 +35,7 @@ pub fn init_otel(mode: &str) -> Result<(), Box<dyn Error>> {
         .build()?;
 
     // Create service name with mode
-    let service_name = format!("gkg-server-deployed-{}", mode);
+    let service_name = format!("gkg-server-deployed-{mode}");
 
     // Create tracer provider with batch exporter
     let tracer_provider = SdkTracerProvider::builder()

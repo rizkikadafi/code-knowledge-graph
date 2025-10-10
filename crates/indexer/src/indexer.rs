@@ -388,7 +388,7 @@ impl RepositoryIndexer {
 
         for errored in &errored_files {
             let language = match errored.language {
-                Some(language) => format!("{:?}", language).to_lowercase(),
+                Some(language) => format!("{language:?}").to_lowercase(),
                 None => "unknown".to_string(),
             };
 

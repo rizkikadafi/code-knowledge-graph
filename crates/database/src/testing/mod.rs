@@ -100,21 +100,21 @@ impl QueryResultRow for MockQueryResultRow {
         self.values
             .get(index)
             .cloned()
-            .ok_or_else(|| anyhow!("Index {} out of bounds", index))
+            .ok_or_else(|| anyhow!("Index {index} out of bounds"))
     }
 
     fn get_int_value(&self, index: usize) -> Result<i64, Error> {
         self.values
             .get(index)
             .and_then(|value| value.parse::<i64>().ok())
-            .ok_or_else(|| anyhow!("Index {} out of bounds", index))
+            .ok_or_else(|| anyhow!("Index {index} out of bounds"))
     }
 
     fn get_uint_value(&self, index: usize) -> Result<u64, Error> {
         self.values
             .get(index)
             .and_then(|value| value.parse::<u64>().ok())
-            .ok_or_else(|| anyhow!("Index {} out of bounds", index))
+            .ok_or_else(|| anyhow!("Index {index} out of bounds"))
     }
 
     fn count(&self) -> usize {
