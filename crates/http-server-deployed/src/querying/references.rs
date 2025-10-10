@@ -16,6 +16,8 @@ pub struct ReferencesRequest {
     pub definition_id: u32,
     #[serde(default)]
     pub gitaly: Option<GitalyConnectionInfo>,
+    #[serde(default)]
+    pub branch: Option<String>,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -51,14 +53,22 @@ pub(crate) async fn get_references_core(
     state: &AppState,
     req: ReferencesRequest,
 ) -> ReferencesResponse {
-    let db_path: PathBuf = state
-        .data_root
-        .nested_repo_base(req.repo_id)
-        .join(DATABASE_PATH);
+    let db_path: PathBuf = if let Some(branch) = req.branch.as_deref() {
+        state
+            .data_root
+            .branch_repo_base(req.repo_id, branch)
+            .join(DATABASE_PATH)
+    } else {
+        state
+            .data_root
+            .nested_repo_base(req.repo_id)
+            .join(DATABASE_PATH)
+    };
 
     let db_path_str = db_path.to_string_lossy().to_string();
     let db_path_buf = PathBuf::from(db_path_str);
     let querying = DatabaseQueryingService::new(state.database.clone());
+    let revision = req.branch.as_deref().unwrap_or("HEAD");
 
     let query = r#"
         MATCH (src:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(dst:DefinitionNode)
@@ -185,7 +195,7 @@ pub(crate) async fn get_references_core(
                         Some(cached.clone())
                     } else {
                         match client
-                            .get_file_at_revision(&cfg, "HEAD", &hit.source_file, None)
+                            .get_file_at_revision(&cfg, revision, &hit.source_file, None)
                             .await
                         {
                             Ok(bytes) => {

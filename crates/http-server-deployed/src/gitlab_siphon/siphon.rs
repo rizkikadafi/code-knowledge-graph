@@ -17,13 +17,13 @@ use tokio::task::JoinSet;
 use tokio::time::sleep;
 use tracing::{info, warn};
 
-use crate::gitlab_client::GitLabClient;
 use crate::gitlab_lake::GitLabLakeProcessor;
-use crate::index::DataRoot;
+use crate::nats_kv::CodeIndexKv;
 use crate::siphon_proto::siphon::v1::replication_event::Operation;
 use crate::siphon_proto::siphon::v1::{value, LogicalReplicationEvents, ReplicationEvent, Value};
 
 use crate::gitlab_siphon::handlers::branch_push_handler::BranchPushProcessor;
+use uuid::Uuid;
 
 #[derive(Clone, Debug)]
 pub struct SiphonListenerConfig {
@@ -87,16 +87,6 @@ async fn run_once(config: Arc<SiphonListenerConfig>) -> Result<()> {
         return Err(anyhow!("no Siphon subjects configured"));
     }
 
-    let gitlab_client = GitLabClient::from_env().context("Failed to initialize GitLab client")?;
-
-    let data_root = DataRoot::system_default();
-    data_root.ensure_exists().await?;
-
-    let branch_processor = Arc::new(Mutex::new(BranchPushProcessor::new(
-        gitlab_client,
-        data_root.clone(),
-    )));
-
     tokio::fs::create_dir_all(&config.delta_lake_root).await?;
     info!(path = %config.delta_lake_root.display(), "Delta Lake root directory");
 
@@ -109,6 +99,13 @@ async fn run_once(config: Arc<SiphonListenerConfig>) -> Result<()> {
         .with_context(|| format!("connecting to NATS at {}", config.nats_url))?;
 
     let js = jetstream::new(client.clone());
+    let kv = Arc::new(CodeIndexKv::new(js.clone()).await?);
+    let worker_id = format!("http-branch-worker-{}", Uuid::new_v4());
+
+    let branch_processor = Arc::new(Mutex::new(BranchPushProcessor::new(
+        Arc::clone(&kv),
+        worker_id,
+    )));
 
     let mut join_set = JoinSet::new();
     for subject in &config.subjects {
@@ -231,20 +228,25 @@ async fn handle_message(
 
     // Process events through Delta Lake processor
     // events and push_event_payloads are now ingested to support branch relationships
-    match events.table.as_str() {
-        "" => {
-            // Skip empty table names
+    if !events.table.is_empty() {
+        let proc = namespace_processor.lock().await;
+        if let Err(e) = proc.process_events(&events).await {
+            warn!(
+                ?e,
+                table = %events.table,
+                "Failed to process events to Delta Lake"
+            );
         }
-        _ => {
-            // Process all tables through Delta Lake processor
-            let proc = namespace_processor.lock().await;
-            if let Err(e) = proc.process_events(&events).await {
-                warn!(
-                    ?e,
-                    table = %events.table,
-                    "Failed to process events to Delta Lake"
-                );
-            }
+    }
+
+    {
+        let mut proc = branch_processor.lock().await;
+        if let Err(e) = proc.process_events(&events).await {
+            warn!(
+                ?e,
+                table = %events.table,
+                "Failed to process branch push events"
+            );
         }
     }
 
