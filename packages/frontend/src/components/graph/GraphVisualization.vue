@@ -18,6 +18,8 @@ import { apiClient } from '@/api/client';
 interface Props {
   projectPath: string;
   workspaceFolderPath: string;
+  projectId?: string | null;
+  branch?: string | null;
 }
 
 const props = defineProps<Props>();
@@ -69,14 +71,38 @@ const {
   error: queryError,
   refetch,
 } = useQuery({
-  queryKey: ['graph-initial', props.projectPath, props.workspaceFolderPath],
-  queryFn: () => apiClient.fetchGraphData(props.workspaceFolderPath, props.projectPath),
+  queryKey: [
+    'graph-initial',
+    props.projectPath,
+    props.workspaceFolderPath,
+    props.projectId,
+    props.branch,
+  ],
+  queryFn: () =>
+    apiClient.fetchGraphData(
+      props.workspaceFolderPath,
+      props.projectPath,
+      props.projectId,
+      props.branch,
+    ),
   enabled: computed(() => Boolean(props.projectPath) && Boolean(props.workspaceFolderPath)),
 });
 
 const { data: graphStatsData } = useQuery({
-  queryKey: ['graph-stats', props.projectPath, props.workspaceFolderPath],
-  queryFn: () => apiClient.fetchGraphStats(props.workspaceFolderPath, props.projectPath),
+  queryKey: [
+    'graph-stats',
+    props.projectPath,
+    props.workspaceFolderPath,
+    props.projectId,
+    props.branch,
+  ],
+  queryFn: () =>
+    apiClient.fetchGraphStats(
+      props.workspaceFolderPath,
+      props.projectPath,
+      props.projectId,
+      props.branch,
+    ),
   enabled: computed(() => Boolean(props.projectPath) && Boolean(props.workspaceFolderPath)),
 });
 
@@ -140,6 +166,8 @@ const handleNodeDoubleClick = async (node: TypedGraphNode) => {
       node.node_id,
       node.node_type,
       50, // limit
+      props.projectId,
+      props.branch,
     );
 
     clickedNodes.value.add(node.id);
@@ -354,6 +382,8 @@ onUnmounted(() => {
   <GraphSearch
     :project-path="props.projectPath"
     :workspace-folder-path="props.workspaceFolderPath"
+    :project-id="props.projectId"
+    :branch="props.branch"
     :visible="isSearchVisible"
     @close="handleSearchClose"
     @node-selected="handleNodeSelected"

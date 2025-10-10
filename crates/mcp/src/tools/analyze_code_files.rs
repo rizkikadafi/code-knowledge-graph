@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use workspace_manager::WorkspaceManager;
 
 use crate::tools::types::KnowledgeGraphTool;
+use crate::tools::project_resolution_helper::ProjectResolutionHelper;
 
 pub const ANALYZE_CODE_FILES_TOOL_NAME: &str = "analyze_code_files";
 const ANALYZE_CODE_FILES_TOOL_DESCRIPTION: &str = "Analyzes the structure and dependencies of one or more code files. \
@@ -171,6 +172,7 @@ impl AnalyzeCodeFilesTool {
     }
 }
 
+#[async_trait::async_trait]
 impl KnowledgeGraphTool for AnalyzeCodeFilesTool {
     fn name(&self) -> &str {
         ANALYZE_CODE_FILES_TOOL_NAME
@@ -184,6 +186,14 @@ impl KnowledgeGraphTool for AnalyzeCodeFilesTool {
                     "type": "string",
                     "description": "The absolute path to the current project directory."
                 },
+                "project_id": {
+                    "type": "string",
+                    "description": "GitLab project ID (for server mode). Use with 'branch' parameter."
+                },
+                "branch": {
+                    "type": "string",
+                    "description": "Git branch name (required with project_id for server mode)."
+                },
                 "files": {
                     "type": "array",
                     "description": "The absolute paths to the files to analyze.",
@@ -192,7 +202,7 @@ impl KnowledgeGraphTool for AnalyzeCodeFilesTool {
                     }
                 }
             },
-            "required": ["project_absolute_path", "files"]
+            "required": ["files"]
         });
 
         Tool {
@@ -204,29 +214,14 @@ impl KnowledgeGraphTool for AnalyzeCodeFilesTool {
         }
     }
 
-    fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
-        let project_absolute_path = params.get("project_absolute_path").and_then(|v| v.as_str());
-        if project_absolute_path.is_none() {
-            return Err(rmcp::ErrorData::new(
-                ErrorCode::INVALID_REQUEST,
-                "Missing project_absolute_path".to_string(),
-                None,
-            ));
-        }
-        let project_absolute_path = project_absolute_path.unwrap();
-
-        let database_path = self
-            .workspace_manager
-            .get_project_for_path(project_absolute_path)
-            .map(|p| p.database_path);
-        if database_path.is_none() {
-            return Err(rmcp::ErrorData::new(
-                ErrorCode::INVALID_REQUEST,
-                "Project not found in workspace manager".to_string(),
-                None,
-            ));
-        }
-        let database_path = database_path.unwrap();
+    async fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
+        let resolution_helper = ProjectResolutionHelper::new_local(
+            Arc::clone(&self.workspace_manager)
+        );
+        let database_path = resolution_helper
+            .get_database_path_from_json(&params)
+            .await
+            .map_err(|e| rmcp::ErrorData::new(ErrorCode::INVALID_REQUEST, e.to_string(), None))?;
 
         let files = params.get("files").and_then(|v| v.as_array());
         if files.is_none() {

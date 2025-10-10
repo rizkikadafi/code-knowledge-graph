@@ -2,7 +2,7 @@ use rmcp::model::{ErrorCode, JsonObject};
 use std::{path::PathBuf, sync::Arc};
 use workspace_manager::WorkspaceManager;
 
-use crate::tools::{types::KnowledgeGraphToolInput, utils::resolve_paths};
+use crate::tools::{types::KnowledgeGraphToolInput, utils::resolve_paths_with_helper};
 
 use super::constants::{DEFINITIONS_FIELD, FILE_PATH_FIELD, NAMES_FIELD};
 
@@ -21,11 +21,11 @@ pub struct ReadDefinitionsToolInput {
 }
 
 impl ReadDefinitionsToolInput {
-    pub fn new(
+    pub async fn new(
         object: JsonObject,
         workspace_manager: &Arc<WorkspaceManager>,
     ) -> Result<Self, rmcp::ErrorData> {
-        let input = KnowledgeGraphToolInput { params: object };
+        let input = KnowledgeGraphToolInput { params: object.clone() };
 
         // Get the definitions array
         let definitions_array = input
@@ -91,8 +91,8 @@ impl ReadDefinitionsToolInput {
                 })?
                 .to_string();
 
-            let (absolute_file_path, project_info, relative_file_path) =
-                resolve_paths(workspace_manager, &input_file_path)?;
+            let (absolute_file_path, database_path, relative_file_path, project_path) =
+                resolve_paths_with_helper(workspace_manager, &input_file_path, &object).await?;
 
             // Create a DefinitionRequest for each name in the names array
             for (name_index, name_value) in names_array.iter().enumerate() {
@@ -118,8 +118,8 @@ impl ReadDefinitionsToolInput {
 
                 definition_requests.push(DefinitionRequest {
                     name,
-                    database_path: project_info.database_path.clone(),
-                    project_path: project_info.project_path.clone().into(),
+                    database_path: database_path.clone(),
+                    project_path: project_path.clone(),
                     relative_file_path: relative_file_path.clone(),
                     absolute_file_path: absolute_file_path.clone(),
                 });

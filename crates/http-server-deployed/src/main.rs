@@ -6,6 +6,7 @@ use std::{
 };
 
 use anyhow::{anyhow, Result};
+use async_nats::jetstream;
 use axum::{
     extract::State,
     http::StatusCode,
@@ -14,39 +15,43 @@ use axum::{
     Json, Router,
 };
 use clap::{Parser, ValueEnum};
+use database::kuzu::database::KuzuDatabase;
+use database::querying::service::DatabaseQueryingService;
+use gitlab_siphon::siphon::{spawn as spawn_siphon_listener, SiphonListenerConfig};
+use http_server_deployed::{
+    config::AppConfig,
+    endpoints::{
+        graph::{
+            graph_initial::graph_initial_handler,
+            graph_neighbors::graph_neighbors_handler,
+            graph_search::graph_search_handler,
+            graph_stats::graph_stats_handler,
+        },
+        workspace_list::workspace_list_handler,
+    },
+    gitlab_siphon,
+    index::DataRoot,
+    namespace_graph::{
+        self, NamespaceGraphMcpAdapter, NamespaceGraphMcpService,
+        QueryingService as NamespaceQueryingService, ReloadService,
+    },
+    nats_kv::CodeIndexKv,
+    querying::{
+        dependencies::get_dependency_analysis, references::get_references, symbols::get_symbols,
+    },
+    types::GitalyConnectionInfo,
+    AppState,
+};
+use axum_embed::ServeEmbed;
 use logging::{init, LogMode};
+use rmcp::transport::streamable_http_server::{
+    session::local::LocalSessionManager, StreamableHttpService,
+};
+use rust_embed::Embed;
 use serde::Deserialize;
 use std::error::Error;
 use tracing::{error, info};
 use uuid::Uuid;
-
-mod index;
-mod nats_kv;
-use database::kuzu::database::KuzuDatabase;
-use database::querying::service::DatabaseQueryingService;
-use index::DataRoot;
-mod querying;
-use querying::dependencies::get_dependency_analysis;
-use querying::references::get_references;
-use querying::symbols::get_symbols;
-mod types;
-use types::GitalyConnectionInfo;
-mod gitlab_siphon;
-mod siphon_proto;
-use gitlab_siphon::siphon::{spawn as spawn_siphon_listener, SiphonListenerConfig};
-mod config;
-mod gitlab_client;
-mod gitlab_lake;
-mod namespace_graph;
-
-use config::AppConfig;
-use namespace_graph::{
-    NamespaceGraphMcpAdapter, NamespaceGraphMcpService,
-    QueryingService as NamespaceQueryingService, ReloadService,
-};
-use rmcp::transport::streamable_http_server::{
-    session::local::LocalSessionManager, StreamableHttpService,
-};
 
 /// http-server-deployed: GitLab Knowledge Graph server
 #[derive(Parser, Debug)]
@@ -67,13 +72,17 @@ enum Mode {
     Both,
 }
 
-#[derive(Clone)]
-struct AppState {
-    data_root: DataRoot,
-    database: Arc<KuzuDatabase>,
-    reload_service: Option<Arc<ReloadService>>,
-    namespace_graph_path: Arc<RwLock<PathBuf>>,
-}
+#[cfg(feature = "no-frontend")]
+#[derive(Embed, Clone)]
+#[folder = "../../packages/frontend/dist"]
+#[allow_missing = true]
+struct Assets;
+
+#[cfg(not(feature = "no-frontend"))]
+#[derive(Embed, Clone)]
+#[folder = "../../packages/frontend/dist"]
+#[allow_missing = false]
+struct Assets;
 
 #[allow(non_snake_case, dead_code)]
 #[derive(Debug, Deserialize)]
@@ -102,8 +111,6 @@ struct FetchRepoPayload {
 }
 
 // moved to types::GitalyConnectionInfo
-
-const DATABASE_PATH: &str = "database.kz";
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
@@ -134,6 +141,31 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let app_config = AppConfig::from_env();
     let namespace_graph_path = Arc::new(RwLock::new(app_config.kuzu_database_path().clone()));
 
+    let nats_url =
+        std::env::var("SIPHON_NATS_URL").unwrap_or_else(|_| "nats://127.0.0.1:4222".to_string());
+
+    let code_index_kv: Option<Arc<CodeIndexKv>> =
+        if matches!(args.mode, Mode::Webserver | Mode::Both) {
+            match async_nats::connect(&nats_url).await {
+                Ok(client) => {
+                    let js = jetstream::new(client);
+                    match CodeIndexKv::new(js).await {
+                        Ok(kv) => Some(Arc::new(kv)),
+                        Err(err) => {
+                            error!(?err, "Failed to initialize code index KV");
+                            None
+                        }
+                    }
+                }
+                Err(err) => {
+                    error!(?err, "Failed to connect to NATS for code indexing KV");
+                    None
+                }
+            }
+        } else {
+            None
+        };
+
     // Start siphon listener if mode includes indexing
     if matches!(args.mode, Mode::Indexer | Mode::Both) {
         start_siphon_listener(&app_config);
@@ -146,10 +178,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if matches!(args.mode, Mode::Webserver | Mode::Both) {
         // Initialize reload service for webserver mode
         let reload_service = if matches!(args.mode, Mode::Webserver) {
-            // Only start subscriber in webserver-only mode
-            // In "both" mode, we're in the same process so no reload needed
-            let nats_url = std::env::var("SIPHON_NATS_URL")
-                .unwrap_or_else(|_| "nats://127.0.0.1:4222".to_string());
             let reload_svc = Arc::new(ReloadService::new(
                 Arc::clone(&database),
                 namespace_graph_path.clone(),
@@ -172,10 +200,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
             database: Arc::clone(&database),
             reload_service,
             namespace_graph_path: namespace_graph_path.clone(),
+            code_index_kv: code_index_kv.clone(),
         };
 
         // Build router based on mode
-        let app = build_router(state, &args.mode, &database, &app_config);
+        let app = build_router(state, &args.mode, &database);
 
         info!(%bind_addr, "listening");
         axum::serve(tokio::net::TcpListener::bind(bind_addr).await?, app).await?;
@@ -189,12 +218,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn build_router(
-    state: AppState,
-    mode: &Mode,
-    database: &Arc<KuzuDatabase>,
-    app_config: &AppConfig,
-) -> Router {
+fn build_router(state: AppState, mode: &Mode, database: &Arc<KuzuDatabase>) -> Router {
     match mode {
         Mode::Indexer => {
             // Indexer mode: only tasks endpoint
@@ -228,19 +252,31 @@ fn build_router(
                 None
             };
 
+            let serve_assets = ServeEmbed::<Assets>::new();
+
             let mut router = Router::new()
                 .route("/api/v1/tasks", post(handle_tasks))
                 .route("/api/v1/dependency", post(get_dependency_analysis))
                 .route("/api/v1/symbols", post(get_symbols))
                 .route("/api/v1/references", post(get_references))
+                .route("/api/workspace/list", get(workspace_list_handler))
+                .route("/api/graph/initial/{workspace_folder_path}/{project_path}", get(graph_initial_handler))
+                .route("/api/graph/neighbors/{workspace_folder_path}/{project_path}/{node_type}/{node_id}", get(graph_neighbors_handler))
+                .route("/api/graph/search/{workspace_folder_path}/{project_path}", get(graph_search_handler))
+                .route("/api/graph/stats/{workspace_folder_path}/{project_path}", get(graph_stats_handler))
                 .route("/health", get(health_check))
                 .route("/health/ready", get(readiness_check))
+                .route("/api/info", get(server_info_handler))
+                .route("/api/events", get(events_handler))
                 .with_state(state);
 
             // Add MCP endpoint if enabled
             if let Some(mcp) = mcp_router {
                 router = router.nest_service("/mcp", mcp);
             }
+
+            // Serve frontend assets as fallback
+            router = router.fallback_service(serve_assets);
 
             router
         }
@@ -417,6 +453,33 @@ async fn readiness_check(State(state): State<AppState>) -> impl IntoResponse {
         Json(serde_json::json!({
             "status": "ready",
             "ready": true
+        })),
+    )
+}
+
+/// Server info endpoint - returns port and version information
+async fn server_info_handler() -> impl IntoResponse {
+    let bind_addr: SocketAddr = std::env::var("DEPLOYED_HTTP_BIND")
+        .unwrap_or_else(|_| "0.0.0.0:27495".to_string())
+        .parse()
+        .unwrap_or_else(|_| "0.0.0.0:27495".parse().unwrap());
+
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "port": bind_addr.port(),
+            "version": env!("CARGO_PKG_VERSION")
+        })),
+    )
+}
+
+/// Events endpoint - placeholder for future SSE implementation
+async fn events_handler() -> impl IntoResponse {
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "status": "ok",
+            "message": "Events endpoint available"
         })),
     )
 }

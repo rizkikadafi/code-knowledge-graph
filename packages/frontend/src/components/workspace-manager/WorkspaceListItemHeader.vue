@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { ChevronRight, AlertCircle, Database, FolderOpen, type LucideIcon } from 'lucide-vue-next';
-import StyledPath from '@/components/common/StyledPath.vue';
 import { Badge } from '@/components/ui/badge';
 
 interface Props {
@@ -68,18 +67,16 @@ const statusIcon = computed(() => getStatusIcon(props.status));
     </div>
 
     <!-- Details row with VS Code styling -->
-    <div class="pl-4 space-y-1">
-      <!-- Status and date -->
+    <div v-if="status !== 'ready'" class="pl-4 space-y-1">
+      <!-- Status and date (only show if not ready) -->
       <div class="flex items-center gap-2">
         <Badge :variant="getStatusVariant(status)" class="text-xs h-3 px-1">
           {{ status }}
         </Badge>
-        <span class="text-xs text-muted-foreground font-mono">
+        <span v-if="lastIndexedAt" class="text-xs text-muted-foreground font-mono">
           {{ formatDate(lastIndexedAt) }}
         </span>
       </div>
-      <!-- Path -->
-      <StyledPath :path="path" />
     </div>
   </div>
 </template>

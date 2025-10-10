@@ -5,7 +5,7 @@ use workspace_manager::WorkspaceManager;
 use crate::tools::{
     get_references::constants::{MIN_PAGE, PAGE_FIELD},
     types::KnowledgeGraphToolInput,
-    utils::resolve_paths,
+    utils::resolve_paths_with_helper,
 };
 
 use super::constants::{DEFAULT_PAGE, DEFINITION_NAME_FIELD, FILE_PATH_FIELD};
@@ -21,11 +21,11 @@ pub struct GetReferencesToolInput {
 }
 
 impl GetReferencesToolInput {
-    pub fn new(
+    pub async fn new(
         object: JsonObject,
         workspace_manager: &Arc<WorkspaceManager>,
     ) -> Result<Self, rmcp::ErrorData> {
-        let input = KnowledgeGraphToolInput { params: object };
+        let input = KnowledgeGraphToolInput { params: object.clone() };
         let definition_name = input.get_string(DEFINITION_NAME_FIELD)?.to_string();
         if definition_name.is_empty() {
             return Err(rmcp::ErrorData::new(
@@ -36,13 +36,13 @@ impl GetReferencesToolInput {
         }
 
         let input_file_path = input.get_string(FILE_PATH_FIELD)?.to_string();
-        let (absolute_file_path, project_info, relative_file_path) =
-            resolve_paths(workspace_manager, &input_file_path)?;
+        let (absolute_file_path, database_path, relative_file_path, project_path) =
+            resolve_paths_with_helper(workspace_manager, &input_file_path, &object).await?;
 
         let tool_input = Self {
             definition_name,
-            database_path: project_info.database_path,
-            project_path: project_info.project_path.into(),
+            database_path,
+            project_path,
             relative_file_path,
             absolute_file_path,
             page: input

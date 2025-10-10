@@ -11,7 +11,11 @@ use database::querying::{
     QueryLibrary, QueryResult, QueryingService, service::DatabaseQueryingService,
 };
 use event_bus::types::project_info::{TSProjectInfo, to_ts_project_info};
+use http_server_deployed::local_project_resolver::LocalProjectResolver;
+use http_server_deployed::project_resolution_trait::ProjectResolver;
+use http_server_deployed::project_resolver::ProjectResolverParams;
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 use std::sync::Arc;
 use tracing::{error, info};
 use ts_rs::TS;
@@ -29,6 +33,8 @@ pub struct GraphSearchPathRequest {
 pub struct GraphSearchQueryRequest {
     pub search_term: String,
     pub limit: Option<i32>,
+    pub project_id: Option<String>,
+    pub branch: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, TS, Default, Debug)]
@@ -133,6 +139,32 @@ pub async fn graph_search_handler(
         limit = limit
     );
 
+    // Use ProjectResolver for both local and server modes
+    let resolver_params = ProjectResolverParams {
+        project_id: query_params.project_id.clone(),
+        branch: query_params.branch.clone(),
+        project_absolute_path: Some(PathBuf::from(&input_project_path)),
+        workspace_path: Some(PathBuf::from(&input_workspace_folder_path)),
+    };
+
+    let local_resolver = LocalProjectResolver::new(Arc::clone(&state.workspace_manager));
+
+    let resolved_project = match local_resolver.resolve_project(&resolver_params).await {
+        Ok(resolved) => resolved,
+        Err(e) => {
+            return (
+                StatusCode::NOT_FOUND,
+                Json(GraphSearchEndpoint::create_error_response(
+                    format!("project_resolution_failed: {e}")
+                )),
+            )
+                .into_response();
+        }
+    };
+
+    let database_path = resolved_project.database_path;
+
+    // Get project_info for response metadata
     let project_info = match state
         .workspace_manager
         .get_project_info(&input_workspace_folder_path, &input_project_path)
@@ -142,7 +174,7 @@ pub async fn graph_search_handler(
             return (
                 StatusCode::NOT_FOUND,
                 Json(GraphSearchEndpoint::create_error_response(
-                    "project_not_found".to_string(),
+                    "project_not_found_in_workspace_manager".to_string(),
                 )),
             )
                 .into_response();
@@ -165,7 +197,7 @@ pub async fn graph_search_handler(
         project_info.project_path, input_workspace_folder_path, search_term, limit
     );
     let mut query_result = match query_service.execute_query(
-        project_info.database_path.clone(),
+        database_path.clone(),
         query.query,
         query_params,
     ) {

@@ -20,7 +20,7 @@ export type GraphInitialEndpointDef = { method: HttpMethod, path: "/api/graph/in
 
 export type GraphInitialPathRequest = { workspace_folder_path: string, project_path: string, };
 
-export type GraphInitialQueryRequest = { directory_limit: number | null, file_limit: number | null, definition_limit: number | null, imported_symbol_limit: number | null, };
+export type GraphInitialQueryRequest = { directory_limit: number | null, file_limit: number | null, definition_limit: number | null, imported_symbol_limit: number | null, project_id?: string | null, branch?: string | null, };
 
 export type GraphInitialResponses = { "200": GraphInitialSuccessResponse | null, "404": StatusResponse | null, "400": StatusResponse | null, "500": StatusResponse | null, };
 
@@ -30,7 +30,7 @@ export type GraphNeighborsEndpointDef = { method: HttpMethod, path: "/api/graph/
 
 export type GraphNeighborsPathRequest = { workspace_folder_path: string, project_path: string, node_type: string, node_id: string, };
 
-export type GraphNeighborsQueryRequest = { limit: number | null, };
+export type GraphNeighborsQueryRequest = { limit: number | null, project_id?: string | null, branch?: string | null, };
 
 export type GraphNeighborsResponses = { "200": GraphNeighborsSuccessResponse | null, "404": StatusResponse | null, "400": StatusResponse | null, "500": StatusResponse | null, };
 
@@ -46,7 +46,7 @@ export type GraphSearchEndpointDef = { method: HttpMethod, path: "/api/graph/sea
 
 export type GraphSearchPathRequest = { workspace_folder_path: string, project_path: string, };
 
-export type GraphSearchQueryRequest = { search_term: string, limit: number | null, };
+export type GraphSearchQueryRequest = { search_term: string, limit: number | null, project_id?: string | null, branch?: string | null, };
 
 export type GraphSearchResponses = { "200": GraphSearchSuccessResponse | null, "404": StatusResponse | null, "400": StatusResponse | null, "500": StatusResponse | null, };
 

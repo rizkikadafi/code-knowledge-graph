@@ -333,12 +333,7 @@ mod tests {
 
         let result =
             futures::executor::block_on(tool.call(params)).expect("tool call should succeed");
-        let text = result.content[0]
-            .raw
-            .as_text()
-            .unwrap()
-            .text
-            .clone();
+        let text = result.content[0].raw.as_text().unwrap().text.clone();
 
         // Parse and validate XML structure
         assert!(

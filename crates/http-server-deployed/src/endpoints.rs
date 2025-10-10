@@ -1,7 +1,10 @@
+pub mod graph;
 pub mod health;
 pub mod indexer;
 pub mod metrics;
+pub mod shared;
 pub mod webserver;
+pub mod workspace_list;
 
 use axum::Router;
 

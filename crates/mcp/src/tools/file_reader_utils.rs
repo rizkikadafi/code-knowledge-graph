@@ -23,6 +23,29 @@ pub async fn find_matching_line_numbers(path: &str, line: &str) -> io::Result<Ve
     Ok(matches)
 }
 
+/// Reads multiple line ranges using a file provider abstraction (supports both local and Gitaly).
+///
+/// This version works with the RepositoryFileProvider trait for server-side usage.
+pub async fn read_file_chunks_with_provider(
+    provider: &dyn http_server_deployed::file_provider::RepositoryFileProvider,
+    chunks: Vec<(String, usize, usize)>,
+) -> anyhow::Result<Vec<anyhow::Result<String>>> {
+    let mut results = Vec::with_capacity(chunks.len());
+
+    for (path, start_line, end_line) in chunks {
+        let result = provider
+            .read_file_lines(
+                &path,
+                Some(start_line as u32),
+                Some(end_line as u32),
+            )
+            .await;
+        results.push(result);
+    }
+
+    Ok(results)
+}
+
 /// Reads multiple line ranges from files concurrently and returns per-chunk results in input order.
 ///
 /// - Errors are isolated per chunk; one failure does not fail the whole call.

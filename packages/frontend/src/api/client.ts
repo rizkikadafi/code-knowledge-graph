@@ -245,23 +245,49 @@ export class ApiClient extends HttpClient {
   async fetchGraphData(
     workspaceFolderPath: string,
     projectPath: string,
+    projectId?: string | null,
+    branch?: string | null,
   ): Promise<GraphInitialSuccessResponse> {
     const queryParams: GraphInitialQueryRequest = {
       directory_limit: 20,
       file_limit: 100,
       definition_limit: 2000,
       imported_symbol_limit: 200,
+      project_id: projectId || undefined,
+      branch: branch || undefined,
     };
 
-    return this.get<GraphInitialSuccessResponse>(
-      endpointPaths.graph_initial,
-      undefined,
-      {
-        workspace_folder_path: workspaceFolderPath,
-        project_path: projectPath,
-      },
-      queryParams,
-    );
+    try {
+      return await this.get<GraphInitialSuccessResponse>(
+        endpointPaths.graph_initial,
+        undefined,
+        {
+          workspace_folder_path: workspaceFolderPath,
+          project_path: projectPath,
+        },
+        queryParams,
+      );
+    } catch (error) {
+      // If branch is not indexed and not already "main", retry with "main"
+      if (
+        error instanceof ApiError &&
+        error.status === 404 &&
+        error.message.includes('project_not_indexed') &&
+        branch !== 'main'
+      ) {
+        queryParams.branch = 'main';
+        return this.get<GraphInitialSuccessResponse>(
+          endpointPaths.graph_initial,
+          undefined,
+          {
+            workspace_folder_path: workspaceFolderPath,
+            project_path: projectPath,
+          },
+          queryParams,
+        );
+      }
+      throw error;
+    }
   }
 
   async fetchNodeNeighbors(
@@ -270,9 +296,13 @@ export class ApiClient extends HttpClient {
     nodeId: string,
     nodeType: string,
     limit: number = 200,
+    projectId?: string | null,
+    branch?: string | null,
   ): Promise<GraphNeighborsSuccessResponse> {
     const queryParams: GraphNeighborsQueryRequest = {
       limit,
+      project_id: projectId || undefined,
+      branch: branch || undefined,
     };
 
     return this.get<GraphNeighborsSuccessResponse>(
@@ -293,10 +323,14 @@ export class ApiClient extends HttpClient {
     projectPath: string,
     searchTerm: string,
     limit: number = 100,
+    projectId?: string | null,
+    branch?: string | null,
   ): Promise<GraphSearchSuccessResponse> {
     const queryParams: GraphSearchQueryRequest = {
       search_term: searchTerm,
       limit,
+      project_id: projectId || undefined,
+      branch: branch || undefined,
     };
 
     return this.get<GraphSearchSuccessResponse>(
@@ -313,11 +347,44 @@ export class ApiClient extends HttpClient {
   async fetchGraphStats(
     workspaceFolderPath: string,
     projectPath: string,
+    projectId?: string | null,
+    branch?: string | null,
   ): Promise<GraphStatsSuccessResponse> {
-    return this.get<GraphStatsSuccessResponse>(endpointPaths.graph_stats, undefined, {
-      workspace_folder_path: workspaceFolderPath,
-      project_path: projectPath,
-    });
+    const queryParams: Record<string, string> = {};
+    if (projectId) queryParams.project_id = projectId;
+    if (branch) queryParams.branch = branch;
+
+    try {
+      return await this.get<GraphStatsSuccessResponse>(
+        endpointPaths.graph_stats,
+        undefined,
+        {
+          workspace_folder_path: workspaceFolderPath,
+          project_path: projectPath,
+        },
+        Object.keys(queryParams).length > 0 ? queryParams : undefined,
+      );
+    } catch (error) {
+      // If branch is not indexed and not already "main", retry with "main"
+      if (
+        error instanceof ApiError &&
+        error.status === 404 &&
+        error.message.includes('project_not_indexed') &&
+        branch !== 'main'
+      ) {
+        queryParams.branch = 'main';
+        return this.get<GraphStatsSuccessResponse>(
+          endpointPaths.graph_stats,
+          undefined,
+          {
+            workspace_folder_path: workspaceFolderPath,
+            project_path: projectPath,
+          },
+          queryParams,
+        );
+      }
+      throw error;
+    }
   }
 }
 

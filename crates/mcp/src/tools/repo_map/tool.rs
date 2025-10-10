@@ -9,7 +9,7 @@ use serde_json::json;
 use workspace_manager::WorkspaceManager;
 
 use crate::tools::types::KnowledgeGraphTool;
-use crate::tools::utils::get_database_path;
+use crate::tools::project_resolution_helper::ProjectResolutionHelper;
 
 use super::constants::{
     DEFAULT_DEPTH, DEFAULT_PAGE, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, MIN_PAGE,
@@ -19,7 +19,7 @@ use super::input::RepoMapInput;
 use super::output::{RepoMapItem, build_repo_map_xml};
 use super::repository::collect_paths_ignore;
 use super::service::RepoMapService;
-use crate::tools::file_reader_utils::read_file_chunks;
+use crate::tools::file_reader_utils::{read_file_chunks, read_file_chunks_with_provider};
 use tokio::time::{Duration, timeout};
 
 pub struct RepoMapTool {
@@ -43,6 +43,8 @@ impl RepoMapTool {
             "type": "object",
             "properties": {
                 "project_absolute_path": { "type": "string", "description": "Absolute path to the project root directory." },
+                "project_id": { "type": "string", "description": "GitLab project ID (for server mode). Use with 'branch' parameter." },
+                "branch": { "type": "string", "description": "Git branch name (required with project_id for server mode)." },
                 "relative_paths": { "type": "array", "description": "Project-relative paths; each item may be a file or a directory under the project root. Directories are expanded recursively to files.", "items": { "type": "string" }, "minItems": 1 },
                 "depth": { "type": "integer", "description": "Desired nesting depth for showing definition nodes for files under directories (advisory, included in output). 1 = top-level only. Maximum 3.", "default": DEFAULT_DEPTH, "minimum": 1, "maximum": 3 },
                 "show_directories": { "type": "boolean", "description": "Whether to include the directories list.", "default": true },
@@ -50,7 +52,7 @@ impl RepoMapTool {
                 "page": { "type": "integer", "description": "Page number starting from 1.", "default": DEFAULT_PAGE, "minimum": MIN_PAGE },
                 "page_size": { "type": "integer", "description": "Number of definitions per page (global across all files).", "default": DEFAULT_PAGE_SIZE, "minimum": 1, "maximum": MAX_PAGE_SIZE }
             },
-            "required": ["project_absolute_path", "relative_paths"],
+            "required": ["relative_paths"],
             "additionalProperties": false
         })
     }
@@ -79,10 +81,17 @@ impl KnowledgeGraphTool for RepoMapTool {
             query_service: &*self.query_service,
             workspace_manager: &self.workspace_manager,
         };
-        let input = RepoMapInput::try_from(params)?;
+        let input = RepoMapInput::try_from(params.clone())?;
 
-        let database_path =
-            get_database_path(&self.workspace_manager, &input.project_absolute_path)?;
+        // Use ProjectResolutionHelper for resolution
+        let resolution_helper = ProjectResolutionHelper::new_local(Arc::clone(&self.workspace_manager));
+        let resolver_params = resolution_helper.extract_params(&params)
+            .map_err(|e| rmcp::ErrorData::new(ErrorCode::INVALID_REQUEST, e.to_string(), None))?;
+
+        let database_path = resolution_helper.get_database_path(&resolver_params)
+            .await
+            .map_err(|e| rmcp::ErrorData::new(ErrorCode::INVALID_REQUEST, e.to_string(), None))?;
+
         let project_root = Path::new(&input.project_absolute_path)
             .canonicalize()
             .map_err(|e| rmcp::ErrorData::new(ErrorCode::INVALID_REQUEST, e.to_string(), None))?;
@@ -149,11 +158,40 @@ impl KnowledgeGraphTool for RepoMapTool {
             abs_paths.push(file_abs);
         }
 
-        let file_contents: Vec<std::io::Result<String>> = if chunks.is_empty() {
+        // Read file contents using the appropriate method
+        let file_contents: Vec<Result<String, String>> = if chunks.is_empty() {
             Vec::new()
+        } else if resolver_params.is_server_mode() {
+            // Server mode: use file provider
+            let file_provider = resolution_helper.create_file_provider(&resolver_params)
+                .await
+                .map_err(|e| rmcp::ErrorData::new(ErrorCode::INTERNAL_ERROR, e.to_string(), None))?;
+
+            match timeout(Duration::from_secs(10), read_file_chunks_with_provider(&*file_provider, chunks)).await {
+                Ok(Ok(results)) => results.into_iter()
+                    .map(|r| r.map_err(|e| e.to_string()))
+                    .collect(),
+                Ok(Err(e)) => {
+                    return Err(rmcp::ErrorData::new(
+                        ErrorCode::INTERNAL_ERROR,
+                        e.to_string(),
+                        None,
+                    ));
+                }
+                Err(_) => {
+                    return Err(rmcp::ErrorData::new(
+                        ErrorCode::INTERNAL_ERROR,
+                        "File reading operation timed out.".to_string(),
+                        None,
+                    ));
+                }
+            }
         } else {
+            // Local mode: use traditional file reading
             match timeout(Duration::from_secs(10), read_file_chunks(chunks)).await {
-                Ok(Ok(results)) => results,
+                Ok(Ok(results)) => results.into_iter()
+                    .map(|r| r.map_err(|e| e.to_string()))
+                    .collect(),
                 Ok(Err(e)) => {
                     return Err(rmcp::ErrorData::new(
                         ErrorCode::INTERNAL_ERROR,
@@ -374,12 +412,7 @@ mod tests {
             })))
             .await
             .unwrap();
-        let xml = result.content[0]
-            .raw
-            .as_text()
-            .unwrap()
-            .text
-            .clone();
+        let xml = result.content[0].raw.as_text().unwrap().text.clone();
         assert!(xml.contains("<directories>"));
         assert!(!xml.contains("<files>"));
 
@@ -394,12 +427,7 @@ mod tests {
             })))
             .await
             .unwrap();
-        let xml = result.content[0]
-            .raw
-            .as_text()
-            .unwrap()
-            .text
-            .clone();
+        let xml = result.content[0].raw.as_text().unwrap().text.clone();
         assert!(!xml.contains("<directories>"));
         assert!(xml.contains("<files>"));
     }
@@ -424,12 +452,7 @@ mod tests {
             })))
             .await
             .unwrap();
-        let xml_d1 = result.content[0]
-            .raw
-            .as_text()
-            .unwrap()
-            .text
-            .clone();
+        let xml_d1 = result.content[0].raw.as_text().unwrap().text.clone();
         assert!(!xml_d1.contains("app/models/user_model.ts"));
 
         // Depth = 2: nested app/models should be included
@@ -443,12 +466,7 @@ mod tests {
             })))
             .await
             .unwrap();
-        let xml_d2 = result.content[0]
-            .raw
-            .as_text()
-            .unwrap()
-            .text
-            .clone();
+        let xml_d2 = result.content[0].raw.as_text().unwrap().text.clone();
         assert!(xml_d2.contains("app/models/user_model.ts"));
     }
 }

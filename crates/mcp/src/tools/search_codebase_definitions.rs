@@ -10,7 +10,7 @@ use tokio::time::{Duration, timeout};
 use crate::tools::{
     file_reader_utils::read_file_chunks,
     types::{KnowledgeGraphTool, KnowledgeGraphToolInput},
-    utils::get_database_path,
+    project_resolution_helper::ProjectResolutionHelper,
 };
 use workspace_manager::WorkspaceManager;
 
@@ -382,6 +382,14 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
                     "type": "string",
                     "description": "Absolute filesystem path to the project root directory where code definitions should be searched. You can use the list_projects tool to get the list of indexed projects.",
                 },
+                "project_id": {
+                    "type": "string",
+                    "description": "GitLab project ID (for server mode). Use with 'branch' parameter."
+                },
+                "branch": {
+                    "type": "string",
+                    "description": "Git branch name (required with project_id for server mode)."
+                },
                 "page": {
                     "type": "number",
                     "description": "Page number starting from 1. If the response's next_page field is greater than 1, more results are available at that page. You can use this to retrieve more results if more context is needed.",
@@ -389,7 +397,7 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
                     "minimum": MIN_PAGE,
                 }
             },
-            "required": ["search_terms", "project_absolute_path"],
+            "required": ["search_terms"],
         });
 
         Tool {
@@ -407,17 +415,32 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
         &self,
         params: rmcp::model::JsonObject,
     ) -> Result<rmcp::model::CallToolResult, rmcp::ErrorData> {
-        let input = KnowledgeGraphToolInput { params };
+        let input = KnowledgeGraphToolInput { params: params.clone() };
 
         // Extract and validate parameters with better error messages
         let search_terms = input.get_string_array("search_terms")?;
-        let project_absolute_path = input.get_string("project_absolute_path")?;
+        let project_absolute_path = input.get_string("project_absolute_path").ok();
         let page = input.get_u64("page").unwrap_or(DEFAULT_PAGE).max(MIN_PAGE);
 
-        let database_path = get_database_path(&self.workspace_manager, project_absolute_path)?;
+        // Use ProjectResolutionHelper for resolution
+        let resolution_helper = ProjectResolutionHelper::new_local(Arc::clone(&self.workspace_manager));
+        let database_path = resolution_helper.get_database_path_from_json(&params)
+            .await
+            .map_err(|e| rmcp::ErrorData::new(ErrorCode::INVALID_REQUEST, e.to_string(), None))?;
+
+        // For local mode, use the project_absolute_path; for server mode, derive it from the database path
+        let project_path_for_display = if let Some(path) = project_absolute_path {
+            path.to_string()
+        } else {
+            database_path.parent()
+                .and_then(|p| p.parent())
+                .and_then(|p| p.to_str())
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| "unknown".to_string())
+        };
 
         let output = self
-            .search_and_populate_content(project_absolute_path, &database_path, &search_terms, page)
+            .search_and_populate_content(&project_path_for_display, &database_path, &search_terms, page)
             .await
             .map_err(rmcp::ErrorData::from)?;
 

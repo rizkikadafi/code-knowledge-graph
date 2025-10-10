@@ -13,6 +13,7 @@ use super::output::{Definition, DefinitionInfo, GetDefinitionOutput, ImportedSym
 use super::repository::{self, RawHit};
 use crate::tools::file_reader_utils::{find_matching_line_numbers, read_file_chunks};
 use crate::tools::utils;
+use rmcp::model::JsonObject;
 
 pub struct GetDefinitionService {
     database: Arc<KuzuDatabase>,
@@ -30,9 +31,10 @@ impl GetDefinitionService {
     pub async fn get_definition(
         &self,
         input: GetDefinitionInput,
+        json_params: &JsonObject,
     ) -> Result<GetDefinitionOutput, rmcp::ErrorData> {
-        let (abs_path, project_info, relative_file_path) =
-            utils::resolve_paths(&self.workspace_manager, &input.file_path)?;
+        let (abs_path, database_path, relative_file_path, project_path) =
+            utils::resolve_paths_with_helper(&self.workspace_manager, &input.file_path, json_params).await?;
 
         let matching_lines = find_matching_line_numbers(abs_path.to_str().unwrap(), &input.line)
             .await
@@ -67,7 +69,7 @@ impl GetDefinitionService {
 
         let database = self
             .database
-            .get_or_create_database(&project_info.database_path.to_string_lossy(), None)
+            .get_or_create_database(&database_path.to_string_lossy(), None)
             .ok_or_else(|| {
                 rmcp::ErrorData::new(
                     ErrorCode::INTERNAL_ERROR,
@@ -126,7 +128,7 @@ impl GetDefinitionService {
         let mut definitions = Vec::new();
         let mut chunks_input = Vec::new();
         for hit in selected_hits {
-            let abs_target_path = Path::new(&project_info.project_path)
+            let abs_target_path = Path::new(&project_path)
                 .join(&hit.path)
                 .to_string_lossy()
                 .to_string();
