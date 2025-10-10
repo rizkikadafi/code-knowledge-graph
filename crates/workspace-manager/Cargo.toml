@@ -7,6 +7,9 @@ description = "Workspace management service for the GitLab Knowledge Graph frame
 repository = "https://gitlab.com/gitlab-org/rust/knowledge-graph"
 edition = "2024"
 
+[lints]
+workspace = true
+
 [dependencies]
 # Workspace dependencies
 gitalisk-core.workspace = true
