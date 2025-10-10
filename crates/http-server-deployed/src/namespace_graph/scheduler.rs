@@ -1,12 +1,24 @@
 use std::env;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
+use anyhow::Context as AnyhowContext;
+use async_nats::jetstream;
 use tokio::time::{interval, sleep};
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 
+use crate::gitlab_client::GitLabClient;
+use crate::index::{fetch_and_index_branch, DataRoot};
 use crate::namespace_graph::builder::build_namespace_graph;
+use crate::nats_kv::{
+    CodeIndexKv, IndexState, LockEntry, LockResult, LockToken, NamespaceGraphState, PendingEntry,
+    DEFAULT_LOCK_TTL,
+};
+use crate::DATABASE_PATH;
+use chrono::Utc;
+use gitaly::GitalyConfig;
+use uuid::Uuid;
 
 #[derive(Clone, Debug)]
 pub struct NamespaceIndexerConfig {
@@ -15,6 +27,9 @@ pub struct NamespaceIndexerConfig {
     pub kuzu_database_path: Option<PathBuf>,
     pub interval: Duration,
     pub reconnect_delay: Duration,
+    pub nats_url: Option<String>,
+    pub worker_id: String,
+    pub namespace_graph_path: Option<Arc<RwLock<PathBuf>>>,
 }
 
 impl Default for NamespaceIndexerConfig {
@@ -38,6 +53,9 @@ impl Default for NamespaceIndexerConfig {
             kuzu_database_path: kuzu_db_path,
             interval: Duration::from_secs(60), // 1 minute
             reconnect_delay: Duration::from_secs(5),
+            nats_url: None,
+            worker_id: Uuid::new_v4().to_string(),
+            namespace_graph_path: None,
         }
     }
 }
@@ -99,18 +117,253 @@ async fn run_indexer_cycle(config: &NamespaceIndexerConfig) -> anyhow::Result<()
         "Created temporary directory for parquet files"
     );
 
-    // Build the namespace graph in Kuzu (this internally creates the indexer and exports)
-    build_namespace_graph(
-        &config.delta_lake_root,
-        &parquet_output,
-        &config
-            .kuzu_database_path
-            .clone()
-            .unwrap_or_else(|| temp_dir.path().to_path_buf()),
-    )
-    .await?;
+    // Generate version for this build
+    let version = chrono::Utc::now().timestamp();
+    let version_str = format!("v{}", version);
 
-    info!("Built namespace graph in Kuzu database");
+    // Build to versioned path
+    let base_path = config.kuzu_database_path.as_ref().unwrap();
+    let parent = base_path
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."));
+    let filename = base_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("namespace_graph.kz");
+
+    // Remove extension if present
+    let base_name = if let Some(pos) = filename.rfind('.') {
+        &filename[..pos]
+    } else {
+        filename
+    };
+    let extension = if let Some(pos) = filename.rfind('.') {
+        &filename[pos..]
+    } else {
+        ""
+    };
+
+    let versioned_path = parent.join(format!("{}_{}{}", base_name, version_str, extension));
+
+    info!(
+        versioned_path = %versioned_path.display(),
+        version = %version_str,
+        "Building namespace graph to versioned path"
+    );
+
+    // Build the namespace graph in Kuzu at the versioned path
+    build_namespace_graph(&config.delta_lake_root, &parquet_output, &versioned_path).await?;
+
+    if let Some(path_handle) = &config.namespace_graph_path {
+        if let Ok(mut guard) = path_handle.write() {
+            *guard = versioned_path.clone();
+        }
+    }
+
+    info!(
+        versioned_path = %versioned_path.display(),
+        "Built namespace graph in versioned Kuzu database"
+    );
+
+    if let Some(nats_url) = &config.nats_url {
+        let client = async_nats::connect(nats_url)
+            .await
+            .with_context(|| format!("connecting to NATS at {nats_url}"))?;
+        let js = jetstream::new(client);
+        let kv = CodeIndexKv::new(js).await?;
+
+        if let Err(err) = kv
+            .put_namespace_graph_state(&NamespaceGraphState {
+                database_path: versioned_path.to_string_lossy().to_string(),
+                version: Some(version_str.clone()),
+                updated_at: Utc::now(),
+            })
+            .await
+        {
+            error!(?err, "Failed to update namespace graph state in KV");
+        }
+
+        if let Err(err) = process_code_index_queue(&kv, &config.worker_id).await {
+            error!(?err, "Failed to process code indexing queue");
+        }
+    } else {
+        info!(
+            "NATS URL not configured; skipping code indexing queue and namespace graph state publish"
+        );
+    }
+
+    // Clean up old versioned files (keep last 2 versions)
+    cleanup_old_versions(parent, base_name, extension, 2)?;
+
+    Ok(())
+}
+
+async fn process_code_index_queue(kv: &CodeIndexKv, worker_id: &str) -> anyhow::Result<()> {
+    let pending: Vec<(String, PendingEntry)> = kv.list_all_pending().await?;
+
+    if pending.is_empty() {
+        info!("No pending code indexing jobs");
+        return Ok(());
+    }
+
+    info!(count = pending.len(), "Found pending code indexing jobs");
+
+    let gitlab_client =
+        GitLabClient::from_env().context("initializing GitLab client for code indexing")?;
+    let data_root = DataRoot::system_default();
+    data_root
+        .ensure_exists()
+        .await
+        .context("ensuring data root exists")?;
+
+    for (key, entry) in pending {
+        let lock_entry = LockEntry {
+            project_id: entry.project_id,
+            branch: entry.branch.clone(),
+            worker_id: worker_id.to_string(),
+            acquired_at: Utc::now(),
+            ttl_secs: DEFAULT_LOCK_TTL.as_secs(),
+        };
+
+        match kv.try_acquire_lock(&lock_entry, None).await? {
+            LockResult::AlreadyLocked => {
+                debug!(
+                    project_id = entry.project_id,
+                    branch = %entry.branch,
+                    "Branch already locked; skipping pending entry"
+                );
+                continue;
+            }
+            LockResult::Acquired(token) => {
+                if let Err(err) =
+                    process_pending_entry(kv, &gitlab_client, &data_root, &key, entry, token).await
+                {
+                    error!(?err, project_id = lock_entry.project_id, branch = %lock_entry.branch, "Failed to process code indexing job");
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
+async fn process_pending_entry(
+    kv: &CodeIndexKv,
+    gitlab_client: &GitLabClient,
+    data_root: &DataRoot,
+    key: &str,
+    entry: PendingEntry,
+    token: LockToken,
+) -> anyhow::Result<()> {
+    let project_id = entry.project_id;
+    let branch = entry.branch.clone();
+    info!(project_id, branch = %branch, "Starting code indexing job");
+
+    let branch_root = data_root.branch_repo_base(project_id as u64, &branch);
+    let database_path = branch_root
+        .join(DATABASE_PATH)
+        .to_string_lossy()
+        .to_string();
+
+    let result = async {
+        let gitaly_info = gitlab_client
+            .get_gitaly_connection_info(project_id)
+            .await
+            .with_context(|| format!("fetching Gitaly connection info for project {project_id}"))?;
+
+        let gitaly_cfg = GitalyConfig {
+            address: gitaly_info.address,
+            storage_name: gitaly_info.storage,
+            relative_path: gitaly_info.path,
+            token: gitaly_info.token,
+        };
+
+        fetch_and_index_branch(
+            &gitaly_cfg,
+            project_id as u64,
+            &branch,
+            entry.commit_to.as_deref(),
+            data_root,
+        )
+        .await
+        .with_context(|| format!("indexing project {project_id} branch {branch}"))?;
+
+        kv.put_state(&IndexState {
+            project_id,
+            branch: branch.clone(),
+            last_event_id: entry.event_id,
+            last_commit: entry.commit_to.clone(),
+            indexed_at: Utc::now(),
+            database_path: Some(database_path.clone()),
+        })
+        .await
+        .with_context(|| {
+            format!("updating index state for project {project_id} branch {branch}")
+        })?;
+
+        kv.delete_pending_key(key)
+            .await
+            .with_context(|| format!("removing pending key {key}"))?;
+
+        info!(project_id, branch = %branch, "Completed code indexing job");
+
+        Ok(())
+    }
+    .await;
+
+    if let Err(err) = kv.release_lock(token).await {
+        warn!(?err, project_id, branch = %branch, "Failed to release indexing lock");
+    }
+
+    result
+}
+
+fn cleanup_old_versions(
+    dir: &std::path::Path,
+    base_name: &str,
+    extension: &str,
+    keep_count: usize,
+) -> anyhow::Result<()> {
+    use std::fs;
+
+    let pattern = format!("{}_v", base_name);
+
+    let mut version_files: Vec<(i64, std::path::PathBuf)> = Vec::new();
+
+    if let Ok(entries) = fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if let Some(filename) = path.file_name().and_then(|n| n.to_str()) {
+                if filename.starts_with(&pattern) && filename.ends_with(extension) {
+                    // Extract version number
+                    let version_part = &filename[pattern.len()..filename.len() - extension.len()];
+                    if let Ok(version) = version_part.parse::<i64>() {
+                        version_files.push((version, path));
+                    }
+                }
+            }
+        }
+    }
+
+    // Sort by version (newest first)
+    version_files.sort_by(|a, b| b.0.cmp(&a.0));
+
+    // Delete old versions beyond keep_count
+    for (version, path) in version_files.iter().skip(keep_count) {
+        info!(
+            path = %path.display(),
+            version = version,
+            "Deleting old versioned database"
+        );
+
+        if path.is_dir() {
+            if let Err(e) = fs::remove_dir_all(path) {
+                warn!(?e, path = %path.display(), "Failed to delete old version directory");
+            }
+        } else if let Err(e) = fs::remove_file(path) {
+            warn!(?e, path = %path.display(), "Failed to delete old version file");
+        }
+    }
 
     Ok(())
 }
@@ -121,6 +374,7 @@ mod tests {
     use crate::gitlab_lake::delta_writer::{ColumnValue, DeltaLakeWriter, RawChange, TableKind};
     use std::time::Duration;
     use tempfile::TempDir;
+    use uuid::Uuid;
 
     #[tokio::test]
     async fn scheduler_runs_indexer_cycle() -> anyhow::Result<()> {
@@ -136,13 +390,51 @@ mod tests {
             parquet_output_dir: Some(parquet_dir.path().to_path_buf()),
             interval: Duration::from_secs(1),
             reconnect_delay: Duration::from_secs(1),
+            nats_url: None,
+            worker_id: Uuid::new_v4().to_string(),
+            namespace_graph_path: None,
         };
 
         // Run one cycle directly (not via spawn, to keep test synchronous)
         run_indexer_cycle(&config).await?;
 
-        // Verify the Kuzu database was created
-        assert!(config.kuzu_database_path.clone().unwrap().exists());
+        // Verify a versioned Kuzu database was created
+        let parent = config
+            .kuzu_database_path
+            .as_ref()
+            .expect("kuzu_database_path should be set")
+            .parent()
+            .expect("kuzu path should have parent");
+        let filename = config
+            .kuzu_database_path
+            .as_ref()
+            .expect("kuzu_database_path should be set")
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("namespace_graph.db");
+        let base_name = if let Some(pos) = filename.rfind('.') {
+            &filename[..pos]
+        } else {
+            filename
+        };
+
+        let mut found_versioned_file = false;
+        if let Ok(entries) = std::fs::read_dir(parent) {
+            for entry in entries.flatten() {
+                if let Some(name) = entry.file_name().to_str() {
+                    if name.starts_with(&format!("{}_v", base_name)) {
+                        found_versioned_file = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        assert!(
+            found_versioned_file,
+            "Expected to find a versioned database file matching pattern {}_v*",
+            base_name
+        );
 
         Ok(())
     }
@@ -160,6 +452,9 @@ mod tests {
             parquet_output_dir: Some(parquet_dir.path().to_path_buf()),
             interval: Duration::from_millis(100),
             reconnect_delay: Duration::from_millis(50),
+            nats_url: None,
+            worker_id: Uuid::new_v4().to_string(),
+            namespace_graph_path: None,
         };
 
         // Spawn the scheduler and verify it doesn't panic even with errors

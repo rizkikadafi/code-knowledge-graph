@@ -11,6 +11,8 @@ use crate::{AppState, DATABASE_PATH};
 pub struct SymbolsRequest {
     pub repo_id: u64,
     pub file_path: String,
+    #[serde(default)]
+    pub branch: Option<String>,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -37,10 +39,17 @@ pub async fn get_symbols(
         "[get_symbols] start: repo_id={}, file_path={}",
         req.repo_id, req.file_path
     );
-    let db_path: PathBuf = state
-        .data_root
-        .nested_repo_base(req.repo_id)
-        .join(DATABASE_PATH);
+    let db_path: PathBuf = if let Some(branch) = req.branch.as_deref() {
+        state
+            .data_root
+            .branch_repo_base(req.repo_id, branch)
+            .join(DATABASE_PATH)
+    } else {
+        state
+            .data_root
+            .nested_repo_base(req.repo_id)
+            .join(DATABASE_PATH)
+    };
 
     let db_path_str = db_path.to_string_lossy().to_string();
     let db_path_buf = PathBuf::from(db_path_str);
