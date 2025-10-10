@@ -1,9 +1,15 @@
 use std::collections::HashMap;
-use tracing::{debug, error, info, warn};
+use std::sync::Arc;
 
-use crate::gitlab_client::GitLabClient;
-use crate::index::DataRoot;
-use crate::siphon_proto::siphon::v1::{value, LogicalReplicationEvents, ReplicationEvent, Value};
+use anyhow::Result;
+use chrono::Utc;
+use tracing::{debug, info, warn};
+
+use crate::nats_kv::CodeIndexKv;
+use crate::nats_kv::PendingEntry;
+use crate::siphon_proto::siphon::v1::{
+    replication_event, value, LogicalReplicationEvents, ReplicationEvent, Value,
+};
 
 #[derive(Debug, Clone)]
 #[allow(dead_code)]
@@ -43,26 +49,33 @@ struct EventInfo {
 
 pub struct BranchPushProcessor {
     events_cache: HashMap<i64, EventInfo>,
-    gitlab_client: GitLabClient,
-    data_root: DataRoot,
+    project_namespaces: HashMap<i64, i64>,
+    namespace_roots: HashMap<i64, i64>,
+    kv: Arc<CodeIndexKv>,
+    worker_id: String,
 }
 
 impl BranchPushProcessor {
-    pub fn new(gitlab_client: GitLabClient, data_root: DataRoot) -> Self {
+    pub fn new(kv: Arc<CodeIndexKv>, worker_id: String) -> Self {
         info!("Initialized BranchPushProcessor");
         Self {
             events_cache: HashMap::new(),
-            gitlab_client,
-            data_root,
+            project_namespaces: HashMap::new(),
+            namespace_roots: HashMap::new(),
+            kv,
+            worker_id,
         }
     }
 
-    pub fn process_events(&mut self, events: &LogicalReplicationEvents) {
+    pub async fn process_events(&mut self, events: &LogicalReplicationEvents) -> Result<()> {
         match events.table.as_str() {
             "events" => self.process_event_table(events),
-            "push_event_payloads" => self.process_push_payloads(events),
+            "push_event_payloads" => self.process_push_payloads(events).await?,
+            "projects" => self.process_projects(events),
+            "namespaces" => self.process_namespaces(events),
             _ => {}
         }
+        Ok(())
     }
 
     fn process_event_table(&mut self, events: &LogicalReplicationEvents) {
@@ -83,14 +96,65 @@ impl BranchPushProcessor {
                                 created_at: fields.get("created_at").cloned().unwrap_or_default(),
                             },
                         );
-                        debug!(event_id = event_id, "Cached push event");
+                        debug!(event_id, "cached push event metadata");
                     }
                 }
             }
         }
     }
 
-    fn process_push_payloads(&mut self, events: &LogicalReplicationEvents) {
+    fn process_projects(&mut self, events: &LogicalReplicationEvents) {
+        for event in &events.events {
+            let op = replication_op(event.operation);
+            let fields = collect_fields(event, &events.columns);
+            let Some(project_id) = fields.get("id").and_then(|v| v.parse::<i64>().ok()) else {
+                continue;
+            };
+
+            match op {
+                ReplicationOp::Delete => {
+                    self.project_namespaces.remove(&project_id);
+                }
+                ReplicationOp::Insert | ReplicationOp::Update | ReplicationOp::Snapshot => {
+                    if let Some(namespace_id) = fields
+                        .get("namespace_id")
+                        .and_then(|v| v.parse::<i64>().ok())
+                    {
+                        self.project_namespaces.insert(project_id, namespace_id);
+                    }
+                }
+                ReplicationOp::Other => {}
+            }
+        }
+    }
+
+    fn process_namespaces(&mut self, events: &LogicalReplicationEvents) {
+        for event in &events.events {
+            let op = replication_op(event.operation);
+            let fields = collect_fields(event, &events.columns);
+            let Some(namespace_id) = fields.get("id").and_then(|v| v.parse::<i64>().ok()) else {
+                continue;
+            };
+
+            match op {
+                ReplicationOp::Delete => {
+                    self.namespace_roots.remove(&namespace_id);
+                }
+                ReplicationOp::Insert | ReplicationOp::Update | ReplicationOp::Snapshot => {
+                    if let Some(raw) = fields.get("traversal_ids") {
+                        if let Some(ids) = parse_traversal_ids(raw) {
+                            if let Some(root) = ids.first() {
+                                self.namespace_roots.insert(namespace_id, *root);
+                            }
+                        }
+                    }
+                }
+                ReplicationOp::Other => {}
+            }
+        }
+    }
+
+    async fn process_push_payloads(&mut self, events: &LogicalReplicationEvents) -> Result<()> {
         for event in &events.events {
             let fields = collect_fields(event, &events.columns);
 
@@ -135,86 +199,116 @@ impl BranchPushProcessor {
                         created_at: event_info.map(|e| e.created_at.clone()).unwrap_or_default(),
                     };
 
-                    self.handle_branch_push(push_event);
+                    self.handle_branch_push(push_event).await?;
                 }
             }
         }
+        Ok(())
     }
 
-    fn handle_branch_push(&self, event: BranchPushEvent) {
+    async fn handle_branch_push(&mut self, event: BranchPushEvent) -> Result<()> {
         if !matches!(event.action, PushAction::Pushed) {
             debug!(
                 event_id = event.event_id,
                 action = ?event.action,
                 "Skipping non-push action"
             );
-            return;
+            return Ok(());
         }
 
         let project_id = match event.project_id {
             Some(id) => id,
             None => {
                 warn!(event_id = event.event_id, "Push event missing project_id");
-                return;
+                return Ok(());
             }
         };
 
-        let gitlab_client = self.gitlab_client.clone();
-        let data_root = self.data_root.clone();
-        let commit_sha = event.commit_to.clone();
-        let branch_name = event.ref_name.clone();
-
-        tokio::spawn(async move {
-            info!(
-                project_id = project_id,
-                branch = ?branch_name,
-                "Fetching Gitaly connection info from GitLab"
-            );
-
-            let gitaly_info = match gitlab_client.get_gitaly_connection_info(project_id).await {
-                Ok(info) => info,
-                Err(e) => {
-                    error!(
-                        ?e,
-                        project_id = project_id,
-                        "Failed to fetch Gitaly connection info from GitLab"
-                    );
-                    return;
-                }
-            };
-
-            info!(
-                project_id = project_id,
-                branch = ?branch_name,
-                commit_to = ?commit_sha,
-                gitaly_address = %gitaly_info.address,
-                gitaly_storage = %gitaly_info.storage,
-                gitaly_path = %gitaly_info.path,
-                "Triggering knowledge graph re-index for branch push"
-            );
-
-            let gitaly_config = gitaly::GitalyConfig {
-                address: gitaly_info.address,
-                storage_name: gitaly_info.storage,
-                relative_path: gitaly_info.path,
-                token: gitaly_info.token,
-            };
-
-            match crate::index::fetch_and_index_full(
-                &gitaly_config,
-                project_id as u64,
-                commit_sha.as_deref(),
-                &data_root,
-            )
-            .await
-            {
-                Ok(_) => info!(
-                    project_id = project_id,
-                    "Successfully completed knowledge graph re-index"
-                ),
-                Err(e) => error!(?e, project_id = project_id, "Failed to re-index project"),
+        let branch_name = match event.ref_name {
+            Some(name) if !name.is_empty() => name,
+            _ => {
+                warn!(event_id = event.event_id, "Push event missing branch name");
+                return Ok(());
             }
-        });
+        };
+
+        let namespace_id = match self.project_namespaces.get(&project_id) {
+            Some(id) => *id,
+            None => {
+                warn!(
+                    project_id,
+                    "push event received before project namespace was known"
+                );
+                return Ok(());
+            }
+        };
+
+        let root_namespace_id = *self
+            .namespace_roots
+            .get(&namespace_id)
+            .unwrap_or(&namespace_id);
+
+        if let Some(state) = self.kv.get_state(project_id, &branch_name).await? {
+            if event.event_id <= state.last_event_id {
+                debug!(
+                    project_id,
+                    branch = branch_name,
+                    event_id = event.event_id,
+                    last_event_id = state.last_event_id,
+                    "Skipping push event older than recorded state"
+                );
+                return Ok(());
+            }
+        }
+
+        if self.kv.has_lock(project_id, &branch_name).await? {
+            debug!(
+                project_id,
+                branch = branch_name,
+                event_id = event.event_id,
+                "Branch currently indexing; ignoring push event"
+            );
+            return Ok(());
+        }
+
+        if let Some(existing) = self
+            .kv
+            .get_pending(root_namespace_id, project_id, &branch_name)
+            .await?
+        {
+            if existing.event_id >= event.event_id {
+                debug!(
+                    project_id,
+                    branch = branch_name,
+                    event_id = event.event_id,
+                    pending_event_id = existing.event_id,
+                    "Existing pending entry is newer or equal; skipping"
+                );
+                return Ok(());
+            }
+        }
+
+        let entry = PendingEntry {
+            namespace_id: root_namespace_id,
+            project_id,
+            branch: branch_name.clone(),
+            event_id: event.event_id,
+            commit_to: event.commit_to.clone(),
+            enqueued_at: Utc::now(),
+        };
+
+        self.kv.upsert_pending(&entry).await?;
+        self.events_cache.remove(&event.event_id);
+
+        info!(
+            project_id,
+            branch = branch_name,
+            event_id = event.event_id,
+            worker_id = %self.worker_id,
+            "Queued branch for code indexing"
+        );
+
+        Ok(())
     }
 }
 
@@ -249,5 +343,45 @@ fn render_value(proto_value: &Value) -> String {
         Some(value::Value::TextArrayValue(arr)) => format!("{:?}", arr.values),
         Some(value::Value::ToastMarker(_)) => "TOASTED".to_string(),
         None => "NULL".to_string(),
+    }
+}
+
+fn parse_traversal_ids(raw: &str) -> Option<Vec<i64>> {
+    let trimmed = raw.trim();
+    if trimmed.eq_ignore_ascii_case("NULL") {
+        return None;
+    }
+    let trimmed = trimmed.trim_start_matches('[').trim_end_matches(']');
+    if trimmed.is_empty() {
+        return Some(Vec::new());
+    }
+    let mut values = Vec::new();
+    for part in trimmed.split(',') {
+        match part.trim().parse::<i64>() {
+            Ok(v) => values.push(v),
+            Err(_) => return None,
+        }
+    }
+    Some(values)
+}
+
+#[derive(Clone, Copy, Debug)]
+enum ReplicationOp {
+    Insert,
+    Update,
+    Delete,
+    Snapshot,
+    Other,
+}
+
+fn replication_op(raw: i32) -> ReplicationOp {
+    match replication_event::Operation::try_from(raw)
+        .unwrap_or(replication_event::Operation::Unspecified)
+    {
+        replication_event::Operation::Insert => ReplicationOp::Insert,
+        replication_event::Operation::Update => ReplicationOp::Update,
+        replication_event::Operation::Delete => ReplicationOp::Delete,
+        replication_event::Operation::InitialSnapshot => ReplicationOp::Snapshot,
+        replication_event::Operation::Unspecified => ReplicationOp::Other,
     }
 }

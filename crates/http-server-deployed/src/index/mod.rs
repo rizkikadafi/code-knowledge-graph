@@ -9,6 +9,7 @@ use indexer::indexer::IndexingConfig;
 use tempfile::TempDir;
 use tracing::info;
 
+use crate::nats_kv::encode_branch_component;
 use crate::DATABASE_PATH;
 
 #[derive(Clone, Debug)]
@@ -32,6 +33,13 @@ impl DataRoot {
         let nested = nested_path_for_id(repo_id);
         self.root.join("repos").join(nested)
     }
+
+    pub fn branch_repo_base(&self, repo_id: u64, branch: &str) -> PathBuf {
+        let safe_branch = encode_branch_component(branch);
+        self.nested_repo_base(repo_id)
+            .join("branches")
+            .join(safe_branch)
+    }
 }
 
 pub fn nested_path_for_id(repo_id: u64) -> PathBuf {
@@ -48,49 +56,72 @@ pub fn nested_path_for_id(repo_id: u64) -> PathBuf {
     parts.iter().collect::<PathBuf>()
 }
 
-/// Fetch into a temporary directory, run a full index, then clean up the temp directory.
-/// Output DB/parquet are written under the permanent DataRoot.
-pub async fn fetch_and_index_full(
+/// Fetch a specific branch (optionally pinned to a commit), index, and persist outputs beneath
+/// the branch-scoped directory under the DataRoot.
+pub async fn fetch_and_index_branch(
     cfg: &GitalyConfig,
     repo_id: u64,
+    branch: &str,
     commit: Option<&str>,
     root: &DataRoot,
 ) -> Result<()> {
-    // Create ephemeral temp dir for repository checkout
     let temp_dir = TempDir::new()?;
     let checkout_dir = temp_dir.path().join("repo");
     fs::create_dir_all(&checkout_dir).await?;
 
-    // Pull repository into temp location
     let client = GitalyClient::connect(cfg).await?;
+    let revision = commit.unwrap_or(branch);
     client
-        .pull_and_extract_repository(cfg, &checkout_dir, commit)
+        .pull_and_extract_repository(cfg, &checkout_dir, Some(revision))
         .await?;
 
-    // Prepare output locations under ~/.gkg (persistent)
     root.ensure_exists().await?;
-    let parquet_out = root.nested_repo_base(repo_id).join("parquet");
-    let db_out = root.nested_repo_base(repo_id).join(DATABASE_PATH);
-    // check if the database directory exists
-    if db_out.exists() {
-        fs::remove_file(&db_out).await?;
-        fs::remove_dir_all(&parquet_out).await?;
-        info!("Removed existing database file: {:?}", db_out);
-        info!("Removed existing parquet directory: {:?}", parquet_out);
+    let branch_root = root.branch_repo_base(repo_id, branch);
+
+    if branch_root.exists() {
+        if let Err(err) = fs::remove_dir_all(&branch_root).await {
+            info!(
+                ?err,
+                project_id = repo_id,
+                branch,
+                "Failed to clear existing branch directory"
+            );
+        } else {
+            info!(
+                project_id = repo_id,
+                branch, "Cleared existing branch directory"
+            );
+        }
     }
+
+    fs::create_dir_all(&branch_root).await?;
+
+    let parquet_out = branch_root.join("parquet");
+    let db_out = branch_root.join(DATABASE_PATH);
+
+    if parquet_out.exists() {
+        let _ = fs::remove_dir_all(&parquet_out).await;
+    }
+    if db_out.exists() {
+        let _ = fs::remove_dir_all(&db_out).await;
+    }
+
     fs::create_dir_all(&parquet_out).await?;
     fs::create_dir_all(&db_out).await?;
 
-    // Run full indexing via deployed executor
     let executor = DeployedIndexingExecutor::new(
         checkout_dir.clone(),
         db_out.clone(),
         parquet_out.clone(),
         IndexingConfig::default(),
     );
-    // Execute and ignore returned stats here; errors will bubble up
-    let _stats = executor.execute().await.map_err(anyhow::Error::msg)?;
 
-    // Temp dir is cleaned automatically when TempDir drops
+    executor.execute().await.map_err(anyhow::Error::msg)?;
+
+    info!(
+        project_id = repo_id,
+        branch, revision, "Indexed branch successfully"
+    );
+
     Ok(())
 }

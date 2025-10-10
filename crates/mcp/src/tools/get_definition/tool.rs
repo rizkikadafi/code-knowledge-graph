@@ -56,6 +56,8 @@ impl KnowledgeGraphTool for GetDefinitionTool {
             input_schema: Arc::new(object(input_schema)),
             output_schema: None,
             annotations: None,
+            title: None,
+            icons: None,
         }
     }
 

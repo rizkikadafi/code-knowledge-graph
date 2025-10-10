@@ -199,6 +199,8 @@ impl KnowledgeGraphTool for IndexProjectTool {
             input_schema: Arc::new(object(input_schema)),
             output_schema: None,
             annotations: None,
+            title: None,
+            icons: None,
         }
     }
 
@@ -331,7 +333,7 @@ mod tests {
 
         let result =
             futures::executor::block_on(tool.call(params)).expect("tool call should succeed");
-        let text = result.content.unwrap()[0]
+        let text = result.content[0]
             .raw
             .as_text()
             .unwrap()

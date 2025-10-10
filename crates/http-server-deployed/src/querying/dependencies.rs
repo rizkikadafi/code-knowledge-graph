@@ -16,6 +16,8 @@ pub struct DependencyAnalysisRequest {
     version: Option<String>,
     #[serde(default)]
     gitaly: Option<GitalyConnectionInfo>,
+    #[serde(default)]
+    branch: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -60,10 +62,17 @@ pub async fn get_dependency_analysis(
     Json(req): Json<DependencyAnalysisRequest>,
 ) -> impl IntoResponse {
     // Locate the database for this repo
-    let db_path = state
-        .data_root
-        .nested_repo_base(req.repo_id)
-        .join(DATABASE_PATH);
+    let db_path = if let Some(branch) = req.branch.as_deref() {
+        state
+            .data_root
+            .branch_repo_base(req.repo_id, branch)
+            .join(DATABASE_PATH)
+    } else {
+        state
+            .data_root
+            .nested_repo_base(req.repo_id)
+            .join(DATABASE_PATH)
+    };
 
     let db_dir = db_path.to_string_lossy().to_string();
     // Build deeper queries using dynamic tokenized fuzzy matching
@@ -181,6 +190,8 @@ pub async fn get_dependency_analysis(
     }
 
     // If gitaly info was provided, fetch full files and slice content for imports and references
+    let revision = req.branch.as_deref().unwrap_or("HEAD");
+
     if let Some(gi) = req.gitaly {
         let cfg = GitalyConfig {
             address: gi.address,
@@ -197,7 +208,7 @@ pub async fn get_dependency_analysis(
                     Some(cached.clone())
                 } else {
                     match client
-                        .get_file_at_revision(&cfg, "HEAD", &imp.file, None)
+                        .get_file_at_revision(&cfg, revision, &imp.file, None)
                         .await
                     {
                         Ok(bytes) => {
@@ -233,7 +244,7 @@ pub async fn get_dependency_analysis(
                     Some(cached.clone())
                 } else {
                     match client
-                        .get_file_at_revision(&cfg, "HEAD", &ref_file, None)
+                        .get_file_at_revision(&cfg, revision, &ref_file, None)
                         .await
                     {
                         Ok(bytes) => {
