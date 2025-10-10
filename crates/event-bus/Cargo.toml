@@ -4,6 +4,9 @@ edition = "2024"
 version = "0.20.0"
 description = "Event bus for the GitLab Knowledge Graph"
 
+[lints]
+workspace = true
+
 [dependencies]
 workspace-manager =  { path = "../workspace-manager" }
 serde = { workspace = true, features = ["derive"] }

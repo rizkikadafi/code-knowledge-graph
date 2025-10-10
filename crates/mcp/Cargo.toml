@@ -3,6 +3,9 @@ name = "mcp"
 version = "0.20.0"
 edition = "2024"
 
+[lints]
+workspace = true
+
 [dependencies]
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }

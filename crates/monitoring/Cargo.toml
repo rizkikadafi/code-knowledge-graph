@@ -3,6 +3,9 @@ name = "monitoring"
 edition = "2024"
 version = "0.20.0"
 
+[lints]
+workspace = true
+
 [dependencies]
 anyhow = { workspace = true }
 axum = { workspace = true }

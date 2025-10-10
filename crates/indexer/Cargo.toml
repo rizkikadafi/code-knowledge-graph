@@ -3,6 +3,9 @@ name = "indexer"
 version = "0.20.0"
 edition = "2024"
 
+[lints]
+workspace = true
+
 [lib]
 path = "src/lib.rs"
 
