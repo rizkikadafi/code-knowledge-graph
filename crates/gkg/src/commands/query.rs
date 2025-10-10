@@ -1,7 +1,6 @@
 use anyhow::Result;
-use database::kuzu::{config::DatabaseConfig, connection::KuzuConnection, database::KuzuDatabase};
+use database::kuzu::database::KuzuDatabase;
 use std::sync::Arc;
-use tracing::info;
 use workspace_manager::WorkspaceManager;
 
 pub struct QueryArgs {
@@ -15,6 +14,8 @@ pub fn run(
     database: Arc<KuzuDatabase>,
     args: QueryArgs,
 ) -> Result<()> {
+    use database::kuzu::{config::DatabaseConfig, connection::KuzuConnection};
+    use tracing::info;
     // Get the database path from the project path
     let all_projects = workspace_manager.list_all_projects();
     let project_info = all_projects
