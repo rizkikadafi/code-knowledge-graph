@@ -44,6 +44,8 @@ impl KnowledgeGraphTool for ListProjectsTool {
             input_schema: Arc::new(object(input_schema)),
             output_schema: None,
             annotations: None,
+            title: None,
+            icons: None,
         }
     }
 
@@ -106,7 +108,7 @@ mod tests {
         let result = futures::executor::block_on(tool.call(empty_params)).unwrap();
 
         assert!(!result.is_error.unwrap_or(false));
-        let content = result.content.as_ref().unwrap();
+        let content = result.content;
         assert_eq!(content.len(), 1);
 
         let content = &content[0];

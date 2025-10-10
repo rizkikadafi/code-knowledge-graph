@@ -1,16 +1,30 @@
-use std::{net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    net::SocketAddr,
+    path::PathBuf,
+    sync::{Arc, Mutex, RwLock},
+    time::Duration,
+};
 
-use anyhow::Result;
-use axum::{extract::State, http::StatusCode, response::IntoResponse, routing::post, Json, Router};
+use anyhow::{anyhow, Result};
+use axum::{
+    extract::State,
+    http::StatusCode,
+    response::IntoResponse,
+    routing::{get, post},
+    Json, Router,
+};
+use clap::{Parser, ValueEnum};
 use logging::{init, LogMode};
 use serde::Deserialize;
 use std::error::Error;
 use tracing::{error, info};
+use uuid::Uuid;
 
-use gitaly::GitalyConfig;
 mod index;
+mod nats_kv;
 use database::kuzu::database::KuzuDatabase;
-use index::{fetch_and_index_full, DataRoot};
+use database::querying::service::DatabaseQueryingService;
+use index::DataRoot;
 mod querying;
 use querying::dependencies::get_dependency_analysis;
 use querying::references::get_references;
@@ -26,11 +40,39 @@ mod gitlab_lake;
 mod namespace_graph;
 
 use config::AppConfig;
+use namespace_graph::{
+    NamespaceGraphMcpAdapter, NamespaceGraphMcpService,
+    QueryingService as NamespaceQueryingService, ReloadService,
+};
+use rmcp::transport::streamable_http_server::{
+    session::local::LocalSessionManager, StreamableHttpService,
+};
+
+/// http-server-deployed: GitLab Knowledge Graph server
+#[derive(Parser, Debug)]
+#[command(author, version, about, long_about = None)]
+struct Args {
+    /// Operation mode: indexer (builds graphs), webserver (serves queries), or both
+    #[arg(short, long, value_enum, default_value_t = Mode::Both)]
+    mode: Mode,
+}
+
+#[derive(Debug, Clone, ValueEnum)]
+enum Mode {
+    /// Only run namespace graph indexing from Delta Lake
+    Indexer,
+    /// Only run the web server for queries
+    Webserver,
+    /// Run both indexer and webserver (default)
+    Both,
+}
 
 #[derive(Clone)]
 struct AppState {
     data_root: DataRoot,
     database: Arc<KuzuDatabase>,
+    reload_service: Option<Arc<ReloadService>>,
+    namespace_graph_path: Arc<RwLock<PathBuf>>,
 }
 
 #[allow(non_snake_case, dead_code)]
@@ -67,8 +109,11 @@ const DATABASE_PATH: &str = "database.kz";
 async fn main() -> Result<(), Box<dyn Error>> {
     init(LogMode::ServerDeployed, false)?;
 
+    let args = Args::parse();
+    info!("Starting http-server-deployed in {:?} mode", args.mode);
+
     let bind_addr: SocketAddr = std::env::var("DEPLOYED_HTTP_BIND")
-        .unwrap_or_else(|_| "0.0.0.0:8088".to_string())
+        .unwrap_or_else(|_| "0.0.0.0:27495".to_string())
         .parse()
         .expect("invalid DEPLOYED_HTTP_BIND");
 
@@ -85,25 +130,131 @@ async fn main() -> Result<(), Box<dyn Error>> {
     };
 
     let database = Arc::new(KuzuDatabase::new());
-    let state = AppState {
-        data_root,
-        database,
-    };
 
     let app_config = AppConfig::from_env();
-    start_siphon_listener(&app_config);
-    start_namespace_indexer_scheduler(&app_config);
+    let namespace_graph_path = Arc::new(RwLock::new(app_config.kuzu_database_path().clone()));
 
-    let app = Router::new()
-        .route("/api/v1/tasks", post(handle_tasks))
-        .route("/api/v1/dependency", post(get_dependency_analysis))
-        .route("/api/v1/symbols", post(get_symbols))
-        .route("/api/v1/references", post(get_references))
-        .with_state(state);
+    // Start siphon listener if mode includes indexing
+    if matches!(args.mode, Mode::Indexer | Mode::Both) {
+        start_siphon_listener(&app_config);
+        start_namespace_indexer_scheduler(&app_config, Some(namespace_graph_path.clone()));
+    } else {
+        info!("Indexer mode disabled - skipping siphon and namespace indexer");
+    }
 
-    info!(%bind_addr, "listening");
-    axum::serve(tokio::net::TcpListener::bind(bind_addr).await?, app).await?;
+    // Start web server if mode includes webserver
+    if matches!(args.mode, Mode::Webserver | Mode::Both) {
+        // Initialize reload service for webserver mode
+        let reload_service = if matches!(args.mode, Mode::Webserver) {
+            // Only start subscriber in webserver-only mode
+            // In "both" mode, we're in the same process so no reload needed
+            let nats_url = std::env::var("SIPHON_NATS_URL")
+                .unwrap_or_else(|_| "nats://127.0.0.1:4222".to_string());
+            let reload_svc = Arc::new(ReloadService::new(
+                Arc::clone(&database),
+                namespace_graph_path.clone(),
+            ));
+
+            info!("Starting reload service subscriber");
+            if let Err(e) = reload_svc.clone().start_subscriber(&nats_url).await {
+                error!(?e, "Failed to start reload subscriber");
+            } else {
+                info!("Reload service subscriber started");
+            }
+
+            Some(reload_svc)
+        } else {
+            None
+        };
+
+        let state = AppState {
+            data_root,
+            database: Arc::clone(&database),
+            reload_service,
+            namespace_graph_path: namespace_graph_path.clone(),
+        };
+
+        // Build router based on mode
+        let app = build_router(state, &args.mode, &database, &app_config);
+
+        info!(%bind_addr, "listening");
+        axum::serve(tokio::net::TcpListener::bind(bind_addr).await?, app).await?;
+    } else {
+        info!("Webserver mode disabled - running in indexer-only mode");
+        // Keep process alive for indexer
+        tokio::signal::ctrl_c().await?;
+        info!("Received shutdown signal");
+    }
+
     Ok(())
+}
+
+fn build_router(
+    state: AppState,
+    mode: &Mode,
+    database: &Arc<KuzuDatabase>,
+    app_config: &AppConfig,
+) -> Router {
+    match mode {
+        Mode::Indexer => {
+            // Indexer mode: only tasks endpoint
+            info!("Building indexer router");
+            Router::new()
+                .route("/api/v1/tasks", post(handle_tasks))
+                .with_state(state)
+        }
+        Mode::Webserver | Mode::Both => {
+            // Webserver mode: all endpoints including MCP
+            info!("Building webserver router with MCP support");
+
+            // Create MCP service if enabled
+            let mcp_router = if std::env::var("NAMESPACE_GRAPH_MCP_ENABLED")
+                .map(|value| value != "0" && value.to_lowercase() != "false")
+                .unwrap_or(true)
+            {
+                info!("Initializing namespace graph MCP service");
+                let db_querying_service =
+                    Box::new(DatabaseQueryingService::new(Arc::clone(database)));
+                let querying_service = NamespaceQueryingService::new(db_querying_service);
+                let adapter = Arc::new(NamespaceGraphMcpAdapter::new(
+                    Arc::new(Mutex::new(querying_service)),
+                    state.namespace_graph_path.clone(),
+                ));
+
+                let mcp_service = mcp_http_service(adapter);
+                Some(mcp_service)
+            } else {
+                info!("Namespace graph MCP service disabled");
+                None
+            };
+
+            let mut router = Router::new()
+                .route("/api/v1/tasks", post(handle_tasks))
+                .route("/api/v1/dependency", post(get_dependency_analysis))
+                .route("/api/v1/symbols", post(get_symbols))
+                .route("/api/v1/references", post(get_references))
+                .route("/health", get(health_check))
+                .route("/health/ready", get(readiness_check))
+                .with_state(state);
+
+            // Add MCP endpoint if enabled
+            if let Some(mcp) = mcp_router {
+                router = router.nest_service("/mcp", mcp);
+            }
+
+            router
+        }
+    }
+}
+
+fn mcp_http_service(
+    adapter: Arc<NamespaceGraphMcpAdapter>,
+) -> StreamableHttpService<NamespaceGraphMcpService> {
+    StreamableHttpService::new(
+        move || Ok(NamespaceGraphMcpService::new(Arc::clone(&adapter))),
+        Arc::new(LocalSessionManager::default()),
+        Default::default(),
+    )
 }
 
 fn start_siphon_listener(app_config: &AppConfig) {
@@ -148,7 +299,10 @@ fn start_siphon_listener(app_config: &AppConfig) {
     spawn_siphon_listener(config);
 }
 
-fn start_namespace_indexer_scheduler(app_config: &AppConfig) {
+fn start_namespace_indexer_scheduler(
+    app_config: &AppConfig,
+    namespace_graph_path: Option<Arc<RwLock<PathBuf>>>,
+) {
     let enabled = std::env::var("NAMESPACE_INDEXER_ENABLED")
         .map(|value| value != "0" && value.to_lowercase() != "false")
         .unwrap_or(true);
@@ -171,6 +325,8 @@ fn start_namespace_indexer_scheduler(app_config: &AppConfig) {
     if let Some(ref dir) = parquet_output_dir {
         info!(parquet_output_dir = %dir.display(), "Namespace indexer using parquet output directory");
     }
+    // Get NATS URL for publishing reload events
+    let nats_url = std::env::var("SIPHON_NATS_URL").ok();
 
     let config = namespace_graph::NamespaceIndexerConfig {
         delta_lake_root: app_config.delta_lake_root().clone(),
@@ -178,6 +334,9 @@ fn start_namespace_indexer_scheduler(app_config: &AppConfig) {
         parquet_output_dir,
         interval: Duration::from_secs(interval_secs),
         reconnect_delay: Duration::from_secs(5),
+        nats_url,
+        worker_id: Uuid::new_v4().to_string(),
+        namespace_graph_path,
     };
 
     namespace_graph::spawn_namespace_indexer_scheduler(config);
@@ -212,18 +371,52 @@ struct GraphIndexPayload {
     Callback: Option<serde_json::Value>,
 }
 
-async fn handle_index_graph(state: &AppState, payload: serde_json::Value) -> Result<()> {
+async fn handle_index_graph(_state: &AppState, payload: serde_json::Value) -> Result<()> {
     let p: GraphIndexPayload = serde_json::from_value(payload)?;
 
-    let cfg = GitalyConfig {
-        address: p.GitalyConnectionInfo.address,
-        storage_name: p.GitalyConnectionInfo.storage,
-        relative_path: p.GitalyConnectionInfo.path,
-        token: p.GitalyConnectionInfo.token,
-    };
-    info!(?cfg, "connecting to gitaly");
-    fetch_and_index_full(&cfg, p.RepoId, None, &state.data_root).await?;
-    info!("indexing completed and temporary checkout cleaned");
+    info!(
+        repo_id = p.RepoId,
+        namespace_id = p.NamespaceId,
+        "Received legacy index_graph task; returning unsupported"
+    );
 
-    Ok(())
+    Err(anyhow!(
+        "legacy index_graph task is no longer supported; use push-driven branch indexing"
+    ))
+}
+
+/// Health check endpoint - always returns OK if server is running
+async fn health_check() -> impl IntoResponse {
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "status": "ok",
+            "service": "http-server-deployed"
+        })),
+    )
+}
+
+/// Readiness check endpoint - returns OK only if not reloading
+async fn readiness_check(State(state): State<AppState>) -> impl IntoResponse {
+    // Check if reload service exists and is reloading
+    if let Some(reload_service) = &state.reload_service {
+        if reload_service.is_reloading() {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({
+                    "status": "unavailable",
+                    "reason": "database_reloading",
+                    "ready": false
+                })),
+            );
+        }
+    }
+
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "status": "ready",
+            "ready": true
+        })),
+    )
 }

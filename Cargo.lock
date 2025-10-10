@@ -3709,7 +3709,8 @@ checksum = "07e28edb80900c19c28f1072f2e8aeca7fa06b23cd4169cefe1af5aa3260783f"
 
 [[package]]
 name = "gitalisk-core"
-version = "0.5.1"
+version = "0.6.0"
+source = "git+https://gitlab.com/gitlab-org/rust/gitalisk.git?tag=v0.6.0#cb15b81ce168483cc74bd83302f95fc144cff9dd"
 dependencies = [
  "ignore",
  "serde",
@@ -4187,6 +4188,7 @@ dependencies = [
  "async-nats",
  "axum",
  "axum-test",
+ "base64",
  "chrono",
  "clap",
  "database",
@@ -4208,6 +4210,7 @@ dependencies = [
  "prost-types",
  "protoc-bin-vendored",
  "reqwest",
+ "rmcp",
  "serde",
  "serde_json",
  "tempfile",
@@ -5681,6 +5684,7 @@ dependencies = [
 [[package]]
 name = "parser-core"
 version = "0.19.3"
+source = "git+https://gitlab.com/gitlab-org/rust/gitlab-code-parser.git?tag=v0.19.3#e1043268e04ccc58d8b2621c0b260c5babad9b5b"
 dependencies = [
  "ast-grep-config",
  "ast-grep-core",
@@ -6611,9 +6615,9 @@ dependencies = [
 
 [[package]]
 name = "rmcp"
-version = "0.5.0"
+version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2faf35b7d3c4b7f8c21c45bb014011b32a0ce6444bf6094da04daab01a8c3c34"
+checksum = "6f35acda8f89fca5fd8c96cae3c6d5b4c38ea0072df4c8030915f3b5ff469c1c"
 dependencies = [
  "axum",
  "base64",
@@ -6642,9 +6646,9 @@ dependencies = [
 
 [[package]]
 name = "rmcp-macros"
-version = "0.5.0"
+version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ad9720d9d2a943779f1dc3d47fa9072c7eeffaff4e1a82f67eb9f7ea52696091"
+checksum = "c9f1d5220aaa23b79c3d02e18f7a554403b3ccea544bbb6c69d6bcb3e854a274"
 dependencies = [
  "darling 0.21.3",
  "proc-macro2",
