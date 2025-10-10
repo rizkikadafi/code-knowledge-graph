@@ -215,6 +215,7 @@ pub async fn extract_project_members(
             col("access_level"),
             col("created_at"),
             col("expires_at"),
+            col("state"),
         ])
         .context("Failed to query project memberships")?;
 
@@ -265,6 +266,7 @@ pub async fn extract_group_members(ctx: Arc<SessionContext>, output_dir: &Path) 
             col("access_level"),
             col("created_at"),
             col("expires_at"),
+            col("state"),
         ])
         .context("Failed to query group memberships")?;
 

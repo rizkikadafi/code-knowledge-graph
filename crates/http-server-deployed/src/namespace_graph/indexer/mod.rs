@@ -978,6 +978,7 @@ mod tests {
                 .set("source_id", Some(ColumnValue::Int64(10)))
                 .set("source_type", Some(ColumnValue::String("Project".into())))
                 .set("access_level", Some(ColumnValue::Int64(40))) // Maintainer
+                .set("state", Some(ColumnValue::Int64(0)))
                 .set("notification_level", Some(ColumnValue::Int64(3)))
                 .set("created_at", Some(gitlab_timestamp("2024-03-01"))),
             // Bob is a developer of project 11
@@ -986,6 +987,7 @@ mod tests {
                 .set("source_id", Some(ColumnValue::Int64(11)))
                 .set("source_type", Some(ColumnValue::String("Project".into())))
                 .set("access_level", Some(ColumnValue::Int64(30))) // Developer
+                .set("state", Some(ColumnValue::Int64(0)))
                 .set("notification_level", Some(ColumnValue::Int64(3)))
                 .set("created_at", Some(gitlab_timestamp("2024-03-02"))),
             // Alice is an owner of group 1
@@ -994,6 +996,7 @@ mod tests {
                 .set("source_id", Some(ColumnValue::Int64(1)))
                 .set("source_type", Some(ColumnValue::String("Namespace".into())))
                 .set("access_level", Some(ColumnValue::Int64(50))) // Owner
+                .set("state", Some(ColumnValue::Int64(0)))
                 .set("notification_level", Some(ColumnValue::Int64(3)))
                 .set("created_at", Some(gitlab_timestamp("2024-03-03"))),
             // Bob is a maintainer of group 2
@@ -1002,6 +1005,7 @@ mod tests {
                 .set("source_id", Some(ColumnValue::Int64(2)))
                 .set("source_type", Some(ColumnValue::String("Namespace".into())))
                 .set("access_level", Some(ColumnValue::Int64(40))) // Maintainer
+                .set("state", Some(ColumnValue::Int64(0)))
                 .set("notification_level", Some(ColumnValue::Int64(3)))
                 .set("created_at", Some(gitlab_timestamp("2024-03-04"))),
         ];
@@ -1427,11 +1431,13 @@ mod tests {
         let source_ids = collect_i64_column(&batches, "source_id"); // user_id
         let target_ids = collect_i64_column(&batches, "target_id"); // project_id
         let access_levels = collect_string_column(&batches, "access_level");
+        let states = collect_string_column(&batches, "state");
 
         // Should have 2 project memberships: Alice->Project 10, Bob->Project 11
         assert_eq!(source_ids.len(), 2);
         assert_eq!(target_ids.len(), 2);
         assert_eq!(access_levels.len(), 2);
+        assert_eq!(states.len(), 2);
 
         // Check that all memberships are present
         let memberships: Vec<(i64, i64, &str)> = source_ids
@@ -1444,6 +1450,14 @@ mod tests {
         assert!(memberships.contains(&(100, 10, "maintainer")));
         assert!(memberships.contains(&(101, 11, "developer")));
 
+        let state_set: std::collections::HashSet<(i64, String)> = source_ids
+            .iter()
+            .zip(states.iter())
+            .filter_map(|(user, state)| user.and_then(|u| state.clone().map(|s| (u, s))))
+            .collect();
+        assert!(state_set.contains(&(100, "active".into())));
+        assert!(state_set.contains(&(101, "active".into())));
+
         Ok(())
     }
 
@@ -1452,6 +1466,7 @@ mod tests {
         let source_ids = collect_i64_column(&batches, "source_id"); // user_id
         let target_ids = collect_i64_column(&batches, "target_id"); // group_id
         let access_levels = collect_string_column(&batches, "access_level");
+        let states = collect_string_column(&batches, "state");
 
         // Should have 2 group memberships: Alice->Group 1, Bob->Group 2
         assert_eq!(source_ids.len(), 2);
@@ -1468,6 +1483,14 @@ mod tests {
 
         assert!(memberships.contains(&(100, 1, "owner")));
         assert!(memberships.contains(&(101, 2, "maintainer")));
+
+        let group_state_set: std::collections::HashSet<(i64, String)> = source_ids
+            .iter()
+            .zip(states.iter())
+            .filter_map(|(user, state)| user.and_then(|u| state.clone().map(|s| (u, s))))
+            .collect();
+        assert!(group_state_set.contains(&(100, "active".into())));
+        assert!(group_state_set.contains(&(101, "active".into())));
 
         Ok(())
     }

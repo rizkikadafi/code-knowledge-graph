@@ -1,13 +1,37 @@
 use database::schema::types::{ColumnDefinition, NodeTable, RelationshipTable};
 
-const VISIBILITY_LEVEL_VALUES: &[(i64, &str)] = &[(0, "private"), (10, "internal"), (20, "public")];
+pub const VISIBILITY_LEVEL_VALUES: &[(i64, &str)] =
+    &[(0, "private"), (10, "internal"), (20, "public")];
 
-const ISSUABLE_STATE_VALUES: &[(i64, &str)] =
+pub const ISSUABLE_STATE_VALUES: &[(i64, &str)] =
     &[(1, "opened"), (2, "closed"), (3, "merged"), (4, "locked")];
 
-const ISSUE_LINK_TYPE_VALUES: &[(i64, &str)] = &[(0, "relates_to"), (1, "blocks")];
+pub const ISSUE_LINK_TYPE_VALUES: &[(i64, &str)] = &[(0, "relates_to"), (1, "blocks")];
 
-const ACCESS_LEVEL_VALUES: &[(i64, &str)] = &[
+#[allow(dead_code)]
+pub const EVENT_ACTION_VALUES: &[(i64, &str)] = &[
+    (1, "created"),
+    (2, "updated"),
+    (3, "closed"),
+    (4, "reopened"),
+    (5, "pushed"),
+    (6, "commented"),
+    (7, "merged"),
+    (8, "joined"),
+    (9, "left"),
+    (10, "destroyed"),
+    (11, "expired"),
+    (12, "approved"),
+];
+
+#[allow(dead_code)]
+pub const PUSH_EVENT_ACTION_VALUES: &[(i64, &str)] =
+    &[(0, "created"), (1, "removed"), (2, "pushed")];
+
+#[allow(dead_code)]
+pub const PUSH_EVENT_REF_TYPE_VALUES: &[(i64, &str)] = &[(0, "branch"), (1, "tag")];
+
+pub const ACCESS_LEVEL_VALUES: &[(i64, &str)] = &[
     (0, "none"),
     (5, "minimal_access"),
     (10, "guest"),
@@ -18,7 +42,19 @@ const ACCESS_LEVEL_VALUES: &[(i64, &str)] = &[
     (50, "owner"),
 ];
 
-const MR_REVIEWER_STATE_VALUES: &[(i64, &str)] = &[
+pub const MEMBER_STATE_VALUES: &[(i64, &str)] = &[(0, "active"), (1, "awaiting")];
+
+#[allow(dead_code)]
+pub const NOTIFICATION_LEVEL_VALUES: &[(i64, &str)] = &[
+    (0, "disabled"),
+    (1, "participating"),
+    (2, "watch"),
+    (3, "global"),
+    (4, "mention"),
+    (5, "custom"),
+];
+
+pub const MR_REVIEWER_STATE_VALUES: &[(i64, &str)] = &[
     (0, "unreviewed"),
     (1, "reviewed"),
     (2, "requested_changes"),
@@ -1121,6 +1157,10 @@ pub static PROJECT_MEMBER_RELATIONSHIP_COLUMNS: &[ColumnDefinition] = &[
         .with_enum_mapping(ACCESS_LEVEL_VALUES, "unknown"),
     ColumnDefinition::new("created_at").timestamp().nullable(),
     ColumnDefinition::new("expires_at").timestamp().nullable(),
+    ColumnDefinition::new("state")
+        .string()
+        .nullable()
+        .with_enum_mapping(MEMBER_STATE_VALUES, "unknown"),
 ];
 
 pub static PROJECT_MEMBER_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {
@@ -1137,6 +1177,10 @@ pub static GROUP_MEMBER_RELATIONSHIP_COLUMNS: &[ColumnDefinition] = &[
         .with_enum_mapping(ACCESS_LEVEL_VALUES, "unknown"),
     ColumnDefinition::new("created_at").timestamp().nullable(),
     ColumnDefinition::new("expires_at").timestamp().nullable(),
+    ColumnDefinition::new("state")
+        .string()
+        .nullable()
+        .with_enum_mapping(MEMBER_STATE_VALUES, "unknown"),
 ];
 
 pub static GROUP_MEMBER_RELATIONSHIP_TABLE: RelationshipTable = RelationshipTable {

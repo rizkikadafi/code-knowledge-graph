@@ -229,6 +229,7 @@ mod tests {
             .set("source_id", Some(ColumnValue::Int64(10)))
             .set("source_type", Some(ColumnValue::String("Project".into())))
             .set("access_level", Some(ColumnValue::Int64(40)))
+            .set("state", Some(ColumnValue::Int64(0)))
             .set("notification_level", Some(ColumnValue::Int64(3)))
             .set("created_at", Some(ColumnValue::String("2024-03-01".into())))];
         writer.apply_changes(TableKind::Members, members).await?;
