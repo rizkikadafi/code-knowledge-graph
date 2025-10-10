@@ -77,7 +77,7 @@ lefthook install
 **Pre-commit hooks** (run when you `git commit`):
 
 - **Rust formatting** - Automatically applies `rustfmt` formatting to Rust code
-- **Rust linting** - Automatically applies `clippy` fixes to Rust code
+- **Rust linting** - Automatically applies `clippy` fixes to Rust code, including enforcement of strict import hygiene (unused imports fail builds)
 - **Newline verification** - Automatically fixes files to end with proper newlines
 - **Frontend linting** - Automatically fixes frontend linting issues
 - **Docs linting** - Automatically fixes documentation linting issues
