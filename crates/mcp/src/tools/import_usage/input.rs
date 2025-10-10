@@ -3,7 +3,7 @@ use std::{path::PathBuf, sync::Arc};
 use workspace_manager::WorkspaceManager;
 
 use super::constants::{DEFAULT_PAGE, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE};
-use crate::tools::{types::KnowledgeGraphToolInput, utils::get_database_path};
+use crate::tools::{types::KnowledgeGraphToolInput, project_resolution_helper::ProjectResolutionHelper};
 
 #[derive(Debug, Clone)]
 pub struct PackageCandidate {
@@ -23,14 +23,19 @@ pub struct ImportUsageInput {
 }
 
 impl ImportUsageInput {
-    pub fn new(
+    pub async fn new(
         object: JsonObject,
         workspace_manager: &Arc<WorkspaceManager>,
     ) -> Result<Self, rmcp::ErrorData> {
-        let input = KnowledgeGraphToolInput { params: object };
+        let input = KnowledgeGraphToolInput { params: object.clone() };
 
-        let project_absolute_path = input.get_string("project_absolute_path")?.to_string();
-        let database_path = get_database_path(workspace_manager, &project_absolute_path)?;
+        let project_absolute_path = input.get_string("project_absolute_path").ok().map(|s| s.to_string());
+
+        // Use ProjectResolutionHelper for resolution
+        let resolution_helper = ProjectResolutionHelper::new_local(Arc::clone(workspace_manager));
+        let database_path = resolution_helper.get_database_path_from_json(&object)
+            .await
+            .map_err(|e| rmcp::ErrorData::new(ErrorCode::INVALID_REQUEST, e.to_string(), None))?;
 
         let packages_value = input
             .params
@@ -121,7 +126,7 @@ impl ImportUsageInput {
 
         Ok(Self {
             database_path,
-            project_absolute_path,
+            project_absolute_path: project_absolute_path.unwrap_or_default(),
             packages,
             page,
             page_size,

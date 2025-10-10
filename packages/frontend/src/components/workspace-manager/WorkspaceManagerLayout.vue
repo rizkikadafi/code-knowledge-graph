@@ -15,7 +15,7 @@ import DropdownMenuContent from '@/components/ui/dropdown-menu/DropdownMenuConte
 import DropdownMenuItem from '@/components/ui/dropdown-menu/DropdownMenuItem.vue';
 import DropdownMenuTrigger from '@/components/ui/dropdown-menu/DropdownMenuTrigger.vue';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { useWorkspaceStream, useWorkspaces } from '@/hooks/api';
+import { useWorkspaceStream, useWorkspaces, useServerInfo } from '@/hooks/api';
 
 const isSmallScreen = ref(false);
 const sidebarOpen = ref(true);
@@ -23,8 +23,15 @@ const sidebarOpen = ref(true);
 // Use @vueuse/core's useColorMode for better theme management
 const mode = useColorMode();
 
-const { startStream, stopStream, isConnected, lastEvent } = useWorkspaceStream();
+const { startStream, stopStream, lastEvent } = useWorkspaceStream();
 const { data: workspacesData, isLoading: workspacesLoading } = useWorkspaces();
+
+// Health check for connection status
+const { data: serverInfo, isError: serverError, isLoading: serverLoading } = useServerInfo();
+
+const isConnected = computed(() => {
+  return  Boolean(serverInfo?.value?.port);
+});
 
 const hasWorkspaces = computed(() => {
   return workspacesData.value && workspacesData.value.workspaces.length > 0;
@@ -85,6 +92,7 @@ const openGitLabRepository = () => {
 const selectedProjectPath = ref<string | null>(null);
 
 const handleOpenProject = (projectPath: string) => {
+  console.log('projectPath', projectPath);
   selectedProjectPath.value = projectPath;
 };
 </script>

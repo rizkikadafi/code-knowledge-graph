@@ -36,7 +36,15 @@ impl KnowledgeGraphTool for GetDefinitionTool {
             "properties": {
                 "absolute_file_path": {
                     "type": "string",
-                    "description": "Absolute file path to the file that contains the symbol usage. Example: /abs/path/to/src/main/java/com/example/User.java"
+                    "description": "Absolute or relative file path to the file that contains the symbol usage. Example: /abs/path/to/src/main/java/com/example/User.java or src/main/java/com/example/User.java"
+                },
+                "project_id": {
+                    "type": "string",
+                    "description": "GitLab project ID (for server mode). Use with 'branch' parameter."
+                },
+                "branch": {
+                    "type": "string",
+                    "description": "Git branch name (required with project_id for server mode)."
                 },
                 "line": {
                     "type": "string",
@@ -62,9 +70,9 @@ impl KnowledgeGraphTool for GetDefinitionTool {
     }
 
     async fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
-        let input = GetDefinitionInput::try_from(params)?;
+        let input = GetDefinitionInput::try_from(params.clone())?;
 
-        let result = self.service.get_definition(input).await?;
+        let result = self.service.get_definition(input, &params).await?;
 
         let xml_output = result.to_xml_without_cdata().map_err(|e| {
             rmcp::ErrorData::new(

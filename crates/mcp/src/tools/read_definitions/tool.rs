@@ -59,6 +59,14 @@ impl KnowledgeGraphTool for ReadDefinitionsTool {
                             FILE_PATH_FIELD: {
                                 "type": "string",
                                 "description": "Absolute or project-relative path to the file that contains the definitions. Example: src/main/java/com/example/User.java"
+                            },
+                            "project_id": {
+                                "type": "string",
+                                "description": "GitLab project ID (for server mode). Use with 'branch' parameter."
+                            },
+                            "branch": {
+                                "type": "string",
+                                "description": "Git branch name (required with project_id for server mode)."
                             }
                         },
                         "required": [NAMES_FIELD, FILE_PATH_FIELD],
@@ -77,12 +85,12 @@ impl KnowledgeGraphTool for ReadDefinitionsTool {
             output_schema: None,
             annotations: None,
             title: None,
-            icons: None,  
+            icons: None,
         }
     }
 
     async fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
-        let input = ReadDefinitionsToolInput::new(params, &self.workspace_manager)?;
+        let input = ReadDefinitionsToolInput::new(params, &self.workspace_manager).await?;
 
         let output = self.service.read_definitions(input).await?;
 

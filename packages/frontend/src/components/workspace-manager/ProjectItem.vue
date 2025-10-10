@@ -10,9 +10,14 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 interface Props {
   project: TSProjectInfo;
   workspacePath: string;
+  showProjectName?: boolean;
+  compact?: boolean;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+  showProjectName: true,
+  compact: false,
+});
 
 const emit = defineEmits<{
   openProject: [projectPath: string];
@@ -24,12 +29,23 @@ const formatPath = (path: string) => {
   return parts[parts.length - 1] || path;
 };
 
+const displayName = computed(() => {
+  if (props.showProjectName) {
+    return (
+      formatPath(props.project?.project_path || 'Unknown project') +
+      (props.project?.branch ? ` (${props.project.branch})` : '')
+    );
+  }
+  // Show only the branch name
+  return props.project?.branch || 'main';
+});
+
 const isError = computed(() => props.project?.status?.toLowerCase() === 'error');
 const isIndexed = computed(() => props.project?.status?.toLowerCase() === 'indexed');
 
 const handleProjectClick = () => {
-  if (isIndexed.value && props.project?.project_path) {
-    emit('openProject', props.project.project_path);
+  if (isIndexed.value && props.project?.project_hash) {
+    emit('openProject', props.project.project_hash);
   }
 };
 
@@ -48,7 +64,46 @@ const handleReindexClick = async () => {
 </script>
 
 <template>
+  <!-- Compact mode: simple branch item -->
   <div
+    v-if="compact"
+    class="group/project flex items-center gap-2 px-2 py-0.5 text-xs hover:bg-accent rounded-sm transition-colors"
+    :class="{ 'cursor-pointer': isIndexed, 'opacity-50': !isIndexed }"
+    @click="handleProjectClick"
+  >
+    <svg
+      class="h-3 w-3 text-muted-foreground flex-shrink-0"
+      fill="currentColor"
+      viewBox="0 0 16 16"
+    >
+      <path
+        d="M11.5 2a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM11 3.5a.5.5 0 1 1 1 0 .5.5 0 0 1-1 0zm-7 7a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm-.5 1.5a.5.5 0 1 1 1 0 .5.5 0 0 1-1 0z"
+      />
+      <path d="M11 3h-1v3h1V3z" />
+      <path
+        d="M4.5 8H4V7h.5a.5.5 0 0 0 .5-.5v-3a.5.5 0 0 0-.5-.5H4V2h.5A1.5 1.5 0 0 1 6 3.5v3A1.5 1.5 0 0 1 4.5 8z"
+      />
+    </svg>
+    <span class="truncate">{{ displayName }}</span>
+    <svg
+      v-if="isError"
+      class="ml-auto h-3 w-3 text-destructive flex-shrink-0"
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+    >
+      <path
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="2"
+        d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+      />
+    </svg>
+  </div>
+
+  <!-- Full mode: detailed project item -->
+  <div
+    v-else
     class="group/project relative border border-border bg-card hover:bg-muted/30 transition-colors rounded-sm"
     :class="{ 'cursor-pointer': isIndexed }"
     @click="handleProjectClick"
@@ -75,7 +130,7 @@ const handleReindexClick = async () => {
 
     <div class="flex flex-col space-y-2 p-2">
       <WorkspaceListItemHeader
-        :name="formatPath(project?.project_path || 'Unknown project')"
+        :name="displayName"
         :status="project?.status || 'unknown'"
         :last-indexed-at="project?.last_indexed_at || null"
         :path="project?.project_path || 'Unknown path'"

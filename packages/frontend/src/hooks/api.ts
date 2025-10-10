@@ -13,8 +13,10 @@ export const useServerInfo = () => {
   return useQuery({
     queryKey: ['server-info'],
     queryFn: () => apiClient.getServerInfo(),
-    staleTime: 5 * 60 * 1000, // 5 minutes
-    retry: 3,
+    staleTime: 5 * 1000, // 5 seconds
+    refetchInterval: 5 * 1000, // Poll every 5 seconds
+    retry: 1,
+    retryDelay: 1000,
   });
 };
 

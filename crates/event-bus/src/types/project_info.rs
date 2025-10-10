@@ -13,6 +13,11 @@ pub struct TSProjectInfo {
     pub error_message: Option<String>,
     pub database_path: String,
     pub parquet_directory: String,
+    // Server-specific fields for GitLab deployment
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
 }
 
 pub fn to_ts_project_info(project_info: &ProjectInfo) -> TSProjectInfo {
@@ -25,5 +30,7 @@ pub fn to_ts_project_info(project_info: &ProjectInfo) -> TSProjectInfo {
         error_message: project_info.error_message.clone(),
         database_path: project_info.database_path.to_string_lossy().to_string(),
         parquet_directory: project_info.parquet_directory.to_string_lossy().to_string(),
+        project_id: None,
+        branch: None,
     }
 }

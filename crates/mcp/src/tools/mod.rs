@@ -5,6 +5,7 @@ pub mod get_references;
 pub mod import_usage;
 pub mod index_project;
 pub mod list_projects;
+pub mod project_resolution_helper;
 pub mod read_definitions;
 pub mod repo_map;
 pub mod search_codebase_definitions;

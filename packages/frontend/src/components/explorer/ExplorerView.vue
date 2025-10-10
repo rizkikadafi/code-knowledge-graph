@@ -24,7 +24,7 @@ const { data: workspacesData } = useWorkspaces();
 const availableProjects = computed(() => {
   if (!workspacesData.value?.workspaces) return [];
 
-  return workspacesData.value.workspaces
+  const allProjects = workspacesData.value.workspaces
     .flatMap(
       (workspace) =>
         workspace.projects?.map((project) => ({
@@ -33,10 +33,32 @@ const availableProjects = computed(() => {
           displayName: project.project_path || '',
           workspacePath: workspace.workspace_info?.workspace_folder_path || '',
           projectPath: project.project_path || '',
-          isIndexed: project.status?.toLowerCase() === 'indexed',
+          projectHash: project.project_hash || '',
+          projectId: project.project_id || null,
+          branch: project.branch || 'main',
+          isIndexed: project.status?.toLowerCase() === 'ready' || project.status?.toLowerCase() === 'indexed',
+          status: project.status,
         })) || [],
-    )
-    .filter((item) => item.isIndexed);
+    );
+
+  const indexedProjects = allProjects.filter((item) => item.isIndexed);
+
+  // Deduplicate by project_path - keep the first occurrence (preferring main branch)
+  const projectMap = new Map<string, typeof indexedProjects[0]>();
+  for (const project of indexedProjects) {
+    const key = `${project.workspacePath}/${project.projectPath}`;
+    if (!projectMap.has(key)) {
+      projectMap.set(key, project);
+    } else {
+      // If we already have this project, prefer the main branch
+      const existing = projectMap.get(key)!;
+      if (project.branch === 'main' && existing.branch !== 'main') {
+        projectMap.set(key, project);
+      }
+    }
+  }
+
+  return Array.from(projectMap.values());
 });
 
 const filteredProjects = computed(() => {
@@ -59,7 +81,7 @@ const defaultProject = computed(() => {
 const currentProject = computed(() => {
   if (!selectedProject.value) return defaultProject.value;
   return (
-    availableProjects.value.find((p) => p.projectPath === selectedProject.value) ||
+    availableProjects.value.find((p) => p.projectHash === selectedProject.value) ||
     defaultProject.value
   );
 });
@@ -69,8 +91,8 @@ const formatProjectName = (path: string) => {
   return parts[parts.length - 1] || path;
 };
 
-const selectProject = (projectPath: string) => {
-  selectedProject.value = projectPath;
+const selectProject = (projectHash: string) => {
+  selectedProject.value = projectHash;
   searchQuery.value = '';
   isSearchOpen.value = false;
   selectedIndex.value = -1;
@@ -91,7 +113,7 @@ const handleKeyDown = (event: KeyboardEvent) => {
     case 'Enter':
       event.preventDefault();
       if (selectedIndex.value >= 0) {
-        selectProject(filteredProjects.value[selectedIndex.value].projectPath);
+        selectProject(filteredProjects.value[selectedIndex.value].projectHash);
       }
       break;
     default:
@@ -119,8 +141,12 @@ watch(searchQuery, () => {
 watch(
   () => props.selectedProjectPath,
   (newProjectPath) => {
+    console.log('ExplorerView received selectedProjectPath:', newProjectPath);
+    console.log('Available projects:', availableProjects.value.map(p => ({ hash: p.projectHash, path: p.projectPath, branch: p.branch })));
     if (newProjectPath) {
       selectedProject.value = newProjectPath;
+      console.log('Set selectedProject to:', selectedProject.value);
+      console.log('Current project:', currentProject.value);
     }
   },
   { immediate: true },
@@ -169,7 +195,7 @@ watch(
               </div>
               <div
                 v-for="(project, index) in filteredProjects"
-                :key="project.projectPath"
+                :key="project.projectHash"
                 :class="[
                   'px-2 py-1.5 cursor-pointer outline-none hover:bg-accent hover:text-accent-foreground',
                   { 'bg-accent text-accent-foreground': selectedIndex === index },
@@ -177,7 +203,7 @@ watch(
                 role="option"
                 :aria-selected="selectedIndex === index"
                 @mousedown.prevent
-                @click="selectProject(project.projectPath)"
+                @click="selectProject(project.projectHash)"
               >
                 <div class="flex flex-col items-start w-full">
                   <div class="font-medium text-sm">
@@ -194,37 +220,14 @@ watch(
       </div>
     </div>
 
-    <!-- Project Selection -->
-    <div v-if="availableProjects.length > 0" class="space-y-3">
-      <div class="flex items-center justify-between">
-        <h3 class="text-sm font-medium text-foreground">Available Projects</h3>
-        <span class="text-xs text-muted-foreground">
-          {{ availableProjects.length }} indexed project{{
-            availableProjects.length !== 1 ? 's' : ''
-          }}
-        </span>
-      </div>
-
-      <div class="flex flex-wrap gap-2">
-        <Button
-          v-for="project in availableProjects"
-          :key="project.projectPath"
-          :variant="currentProject?.projectPath === project.projectPath ? 'default' : 'outline'"
-          size="sm"
-          class="h-7 text-xs"
-          @click="selectProject(project.projectPath)"
-        >
-          {{ formatProjectName(project.projectPath) }}
-        </Button>
-      </div>
-    </div>
-
     <!-- Graph Visualization -->
     <div v-if="currentProject" class="space-y-4">
       <GraphVisualization
         :key="currentProject.projectPath"
         :project-path="currentProject.projectPath"
         :workspace-folder-path="currentProject.workspacePath"
+        :project-id="currentProject.projectId"
+        :branch="currentProject.branch"
       />
     </div>
 

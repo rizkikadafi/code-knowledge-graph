@@ -13,6 +13,7 @@ indexer = { path = "../indexer" }
 mcp = { path = "../mcp" }
 workspace-manager = { path = "../workspace-manager" }
 logging = { path = "../logging" }
+http-server-deployed = { path = "../http-server-deployed" }
 http = { workspace = true }
 rust-embed = { workspace = true }
 serde = { workspace = true, features = ["derive"] }

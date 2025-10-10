@@ -2,13 +2,18 @@ use super::shared::create_error_response;
 use crate::contract::{EmptyRequest, EndpointConfigTypes};
 use crate::define_endpoint;
 use crate::{AppState, decode_url_param};
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json};
 use database::kuzu::service::NodeDatabaseService;
 use event_bus::types::project_info::TSProjectInfo;
 use event_bus::types::project_info::to_ts_project_info;
+use http_server_deployed::local_project_resolver::LocalProjectResolver;
+use http_server_deployed::project_resolution_trait::ProjectResolver;
+use http_server_deployed::project_resolver::ProjectResolverParams;
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use std::sync::Arc;
 use tracing::{error, info};
 use ts_rs::TS;
 
@@ -17,6 +22,13 @@ use ts_rs::TS;
 pub struct GraphStatsPathRequest {
     pub workspace_folder_path: String,
     pub project_path: String,
+}
+
+#[derive(Deserialize, Serialize, TS, Default, Clone, Debug)]
+#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
+pub struct GraphStatsQueryRequest {
+    pub project_id: Option<String>,
+    pub branch: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, TS, Default, Debug, Clone)]
@@ -64,7 +76,7 @@ pub struct GraphStatsEndpointConfig;
 impl EndpointConfigTypes for GraphStatsEndpointConfig {
     type PathRequest = GraphStatsPathRequest;
     type BodyRequest = EmptyRequest;
-    type QueryRequest = EmptyRequest;
+    type QueryRequest = GraphStatsQueryRequest;
     type Response = GraphStatsSuccessResponse;
 }
 
@@ -103,6 +115,7 @@ impl GraphStatsEndpoint {
 pub async fn graph_stats_handler(
     State(state): State<AppState>,
     Path(path_params): Path<GraphStatsPathRequest>,
+    Query(query_params): Query<GraphStatsQueryRequest>,
 ) -> impl IntoResponse {
     let input_project_path = decode_url_param!(
         &path_params.project_path,
@@ -131,6 +144,32 @@ pub async fn graph_stats_handler(
         project_path = input_project_path,
     );
 
+    // Use ProjectResolver for both local and server modes
+    let resolver_params = ProjectResolverParams {
+        project_id: query_params.project_id.clone(),
+        branch: query_params.branch.clone(),
+        project_absolute_path: Some(PathBuf::from(&input_project_path)),
+        workspace_path: Some(PathBuf::from(&input_workspace_folder_path)),
+    };
+
+    let local_resolver = LocalProjectResolver::new(Arc::clone(&state.workspace_manager));
+
+    let resolved_project = match local_resolver.resolve_project(&resolver_params).await {
+        Ok(resolved) => resolved,
+        Err(e) => {
+            return (
+                StatusCode::NOT_FOUND,
+                Json(GraphStatsEndpoint::create_error_response(
+                    format!("project_resolution_failed: {e}")
+                )),
+            )
+                .into_response();
+        }
+    };
+
+    let database_path = resolved_project.database_path;
+
+    // Get project_info for response metadata
     let project_info = match state
         .workspace_manager
         .get_project_info(&input_workspace_folder_path, &input_project_path)
@@ -140,7 +179,7 @@ pub async fn graph_stats_handler(
             return (
                 StatusCode::NOT_FOUND,
                 Json(GraphStatsEndpoint::create_error_response(
-                    "project_not_found".to_string(),
+                    "project_not_found_in_workspace_manager".to_string(),
                 )),
             )
                 .into_response();
@@ -149,7 +188,7 @@ pub async fn graph_stats_handler(
 
     let database = state
         .database
-        .get_or_create_database(project_info.database_path.to_str().unwrap(), None);
+        .get_or_create_database(database_path.to_str().unwrap(), None);
     if database.is_none() {
         error!(
             "Failed to get database for project {} at {}",

@@ -45,6 +45,14 @@ impl KnowledgeGraphTool for ImportUsageTool {
                     "type": "string",
                     "description": "Absolute path to the project root directory."
                 },
+                "project_id": {
+                    "type": "string",
+                    "description": "GitLab project ID (for server mode). Use with 'branch' parameter."
+                },
+                "branch": {
+                    "type": "string",
+                    "description": "Git branch name (required with project_id for server mode)."
+                },
                 "packages": {
                     "type": "array",
                     "items": {
@@ -62,7 +70,7 @@ impl KnowledgeGraphTool for ImportUsageTool {
                 "page": { "type": "integer", "minimum": 1, "default": 1 },
                 "page_size": { "type": "integer", "minimum": 1, "maximum": 200, "default": 50 }
             },
-            "required": ["project_absolute_path", "packages"],
+            "required": ["packages"],
             "additionalProperties": false
         });
 
@@ -78,7 +86,7 @@ impl KnowledgeGraphTool for ImportUsageTool {
     }
 
     async fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
-        let input = ImportUsageInput::new(params, &self.workspace_manager)?;
+        let input = ImportUsageInput::new(params, &self.workspace_manager).await?;
         let output = self.service.analyze(input).await?;
         let xml = output
             .to_xml_without_cdata()
@@ -211,12 +219,7 @@ mod tests {
             .await
             .unwrap();
 
-        let xml = result.content[0]
-            .raw
-            .as_text()
-            .unwrap()
-            .text
-            .clone();
+        let xml = result.content[0].raw.as_text().unwrap().text.clone();
         assert!(xml.contains("import org.apache.logging.log4j"));
         assert!(xml.contains("UserController.java"));
         assert!(xml.contains("getUserById"));
@@ -244,12 +247,7 @@ mod tests {
             .await
             .unwrap();
 
-        let xml = result.content[0]
-            .raw
-            .as_text()
-            .unwrap()
-            .text
-            .clone();
+        let xml = result.content[0].raw.as_text().unwrap().text.clone();
         assert!(xml.contains("import org.apache.logging.log4j"));
     }
 
@@ -303,12 +301,7 @@ mod tests {
             .await
             .unwrap();
 
-        let xml = result.content[0]
-            .raw
-            .as_text()
-            .unwrap()
-            .text
-            .clone();
+        let xml = result.content[0].raw.as_text().unwrap().text.clone();
         assert!(xml.contains("import "));
         assert!(xml.contains("crypto"));
         assert!(xml.contains(" L"));
@@ -325,12 +318,7 @@ mod tests {
             .await
             .unwrap();
 
-        let xml = result.content[0]
-            .raw
-            .as_text()
-            .unwrap()
-            .text
-            .clone();
+        let xml = result.content[0].raw.as_text().unwrap().text.clone();
         assert!(xml.contains("myRandomUUID"));
         assert!(xml.contains("base_model.ts"));
     }
@@ -358,12 +346,7 @@ mod tests {
             .await
             .unwrap();
 
-        let xml = result.content[0]
-            .raw
-            .as_text()
-            .unwrap()
-            .text
-            .clone();
+        let xml = result.content[0].raw.as_text().unwrap().text.clone();
         assert!(xml.contains("import "));
         assert!(xml.contains("./app/models/user_model"));
         assert!(xml.contains(" L"));
@@ -390,12 +373,7 @@ mod tests {
             })))
             .await
             .unwrap();
-        let xml1 = page1.content[0]
-            .raw
-            .as_text()
-            .unwrap()
-            .text
-            .clone();
+        let xml1 = page1.content[0].raw.as_text().unwrap().text.clone();
         // extract the file path from the xml
         let xml1_file_path = xml1
             .split("<path>")
@@ -417,12 +395,7 @@ mod tests {
             })))
             .await
             .unwrap();
-        let xml2 = page2.content[0]
-            .raw
-            .as_text()
-            .unwrap()
-            .text
-            .clone();
+        let xml2 = page2.content[0].raw.as_text().unwrap().text.clone();
         assert!(
             !xml2.contains(xml1_file_path.as_str()),
             "second page should not contain the same file"

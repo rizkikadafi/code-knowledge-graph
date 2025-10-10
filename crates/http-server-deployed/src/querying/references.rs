@@ -1,17 +1,26 @@
 use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
-use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
-use std::path::PathBuf;
-
 use database::querying::{service::DatabaseQueryingService, QueryingService};
-
-use crate::types::GitalyConnectionInfo;
-use crate::{AppState, DATABASE_PATH};
 use gitaly::{GitalyClient, GitalyConfig};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use std::collections::HashMap;
+use tracing::debug;
+
+use crate::querying::path::resolve_project_database_path;
+use crate::types::GitalyConnectionInfo;
+use crate::AppState;
 
 #[derive(Debug, Deserialize)]
 pub struct ReferencesRequest {
-    pub repo_id: u64,
+    #[serde(alias = "repo_id", alias = "projectId")]
+    pub project_id: Option<u64>,
+    #[serde(
+        default,
+        alias = "absolute_project_path",
+        alias = "projectPath",
+        alias = "project_path"
+    )]
+    pub project_path: Option<String>,
     pub file_path: String,
     pub definition_id: u32,
     #[serde(default)]
@@ -45,28 +54,24 @@ pub async fn get_references(
     State(state): State<AppState>,
     Json(req): Json<ReferencesRequest>,
 ) -> impl IntoResponse {
-    let resp = get_references_core(&state, req).await;
-    (StatusCode::OK, Json(resp))
+    match handle_references(&state, req).await {
+        Ok(response) => (StatusCode::OK, Json(response)).into_response(),
+        Err(message) => (StatusCode::BAD_REQUEST, Json(json!({"error": message}))).into_response(),
+    }
 }
 
-pub(crate) async fn get_references_core(
+async fn handle_references(
     state: &AppState,
     req: ReferencesRequest,
-) -> ReferencesResponse {
-    let db_path: PathBuf = if let Some(branch) = req.branch.as_deref() {
-        state
-            .data_root
-            .branch_repo_base(req.repo_id, branch)
-            .join(DATABASE_PATH)
-    } else {
-        state
-            .data_root
-            .nested_repo_base(req.repo_id)
-            .join(DATABASE_PATH)
-    };
-
-    let db_path_str = db_path.to_string_lossy().to_string();
-    let db_path_buf = PathBuf::from(db_path_str);
+) -> Result<ReferencesResponse, String> {
+    let (project_id, db_path) = resolve_project_database_path(
+        state,
+        req.project_id,
+        req.project_path.as_deref(),
+        req.branch.as_deref(),
+    )
+    .await?;
+    let db_path_buf = db_path;
     let querying = DatabaseQueryingService::new(state.database.clone());
     let revision = req.branch.as_deref().unwrap_or("HEAD");
 
@@ -103,83 +108,67 @@ pub(crate) async fn get_references_core(
     );
 
     let mut hits: Vec<ReferenceHit> = Vec::new();
-    match querying.execute_query(db_path_buf, query.to_string(), params) {
-        Ok(mut result) => {
-            while let Some(row) = result.next() {
-                let source_fqn = match row.get_string_value(0) {
-                    Ok(v) => v,
-                    Err(e) => {
-                        println!("[get_references] failed to read source_fqn: {}", e);
-                        continue;
-                    }
-                };
-                let source_file = match row.get_string_value(1) {
-                    Ok(v) => v,
-                    Err(e) => {
-                        println!("[get_references] failed to read source_file: {}", e);
-                        continue;
-                    }
-                };
-                let start_line = match row.get_int_value(2) {
-                    Ok(v) => match i32::try_from(v) {
-                        Ok(i) => i,
-                        Err(_) => {
-                            println!("[get_references] start_line out of range: {}", v);
-                            continue;
-                        }
-                    },
-                    Err(e) => {
-                        println!("[get_references] failed to read start_line: {}", e);
-                        continue;
-                    }
-                };
-                let end_line = match row.get_int_value(3) {
-                    Ok(v) => match i32::try_from(v) {
-                        Ok(i) => i,
-                        Err(_) => {
-                            println!("[get_references] end_line out of range: {}", v);
-                            continue;
-                        }
-                    },
-                    Err(e) => {
-                        println!("[get_references] failed to read end_line: {}", e);
-                        continue;
-                    }
-                };
+    let mut result = querying
+        .execute_query(db_path_buf.clone(), query.to_string(), params)
+        .map_err(|e| format!("Query execution failed: {e}"))?;
 
-                let target_fqn = row.get_string_value(4).ok();
-                let target_import_path = row.get_string_value(5).ok();
-                let target_import_name = row.get_string_value(6).ok();
-                let target_import = match (target_import_path, target_import_name) {
-                    (Some(path), Some(name)) if !path.is_empty() && !name.is_empty() => {
-                        Some(format!("{}:{}", path, name))
-                    }
-                    (Some(path), _) if !path.is_empty() => Some(path),
-                    _ => None,
-                };
-
-                let source_start_line = row.get_int_value(7).ok().map(|v| v as i32);
-                let source_end_line = row.get_int_value(8).ok().map(|v| v as i32);
-
-                hits.push(ReferenceHit {
-                    source_start_line: source_start_line.unwrap_or(0),
-                    source_end_line: source_end_line.unwrap_or(0),
-                    source_fqn,
-                    source_file,
-                    start_line,
-                    end_line,
-                    target_fqn,
-                    target_import,
-                    content: None,
-                });
+    while let Some(row) = result.next() {
+        let source_fqn = match row.get_string_value(0) {
+            Ok(v) => v,
+            Err(e) => {
+                debug!(error = %e, "Failed to read source FQN");
+                continue;
             }
-        }
-        Err(e) => {
-            println!("[get_references] ERROR executing references query: {}", e);
-        }
+        };
+        let source_file = match row.get_string_value(1) {
+            Ok(v) => v,
+            Err(e) => {
+                debug!(error = %e, "Failed to read source file");
+                continue;
+            }
+        };
+        let start_line = match row.get_int_value(2) {
+            Ok(v) => match i32::try_from(v) {
+                Ok(i) => i,
+                Err(_) => continue,
+            },
+            Err(_) => continue,
+        };
+        let end_line = match row.get_int_value(3) {
+            Ok(v) => match i32::try_from(v) {
+                Ok(i) => i,
+                Err(_) => continue,
+            },
+            Err(_) => continue,
+        };
+
+        let target_fqn = row.get_string_value(4).ok();
+        let target_import_path = row.get_string_value(5).ok();
+        let target_import_name = row.get_string_value(6).ok();
+        let target_import = match (target_import_path, target_import_name) {
+            (Some(path), Some(name)) if !path.is_empty() && !name.is_empty() => {
+                Some(format!("{}:{}", path, name))
+            }
+            (Some(path), _) if !path.is_empty() => Some(path),
+            _ => None,
+        };
+
+        let source_start_line = row.get_int_value(7).ok().map(|v| v as i32);
+        let source_end_line = row.get_int_value(8).ok().map(|v| v as i32);
+
+        hits.push(ReferenceHit {
+            source_start_line: source_start_line.unwrap_or(0),
+            source_end_line: source_end_line.unwrap_or(0),
+            source_fqn,
+            source_file,
+            start_line,
+            end_line,
+            target_fqn,
+            target_import,
+            content: None,
+        });
     }
 
-    // If gitaly info provided, fetch source slices only when both source_start_line and source_end_line are set
     if let Some(gi) = req.gitaly {
         let cfg = GitalyConfig {
             address: gi.address,
@@ -188,47 +177,64 @@ pub(crate) async fn get_references_core(
             token: gi.token,
         };
         if let Ok(client) = GitalyClient::connect(&cfg).await {
-            let mut file_cache: HashMap<String, String> = HashMap::new();
-            for hit in &mut hits {
-                if hit.source_start_line > 0 && hit.source_end_line > 0 {
-                    let content = if let Some(cached) = file_cache.get(&hit.source_file) {
-                        Some(cached.clone())
-                    } else {
-                        match client
-                            .get_file_at_revision(&cfg, revision, &hit.source_file, None)
-                            .await
-                        {
-                            Ok(bytes) => {
-                                let s = String::from_utf8_lossy(&bytes).to_string();
-                                file_cache.insert(hit.source_file.clone(), s.clone());
-                                Some(s)
-                            }
-                            Err(_) => None,
-                        }
-                    };
-
-                    if let Some(full) = content {
-                        let lines: Vec<&str> = full.lines().collect();
-                        let total = lines.len() as i32;
-                        let start = (hit.source_start_line.max(1))
-                            .min(total.saturating_sub(1))
-                            .max(0) as usize;
-                        let end = (hit.source_end_line.max(1))
-                            .min(total.saturating_sub(1))
-                            .max(0) as usize;
-                        if start <= end && start < lines.len() {
-                            let slice = lines[start..=end].join("\n");
-                            hit.content = Some(slice);
-                        }
-                    }
-                }
-            }
+            enrich_with_source_content(&cfg, revision, &mut hits, &client).await;
         }
     }
 
-    ReferencesResponse {
+    debug!(
+        project_id,
+        definition_id = req.definition_id,
+        reference_count = hits.len(),
+        "Reference lookup complete"
+    );
+
+    Ok(ReferencesResponse {
         file_path: req.file_path,
         definition_id: req.definition_id,
         references: hits,
+    })
+}
+
+async fn enrich_with_source_content(
+    cfg: &GitalyConfig,
+    revision: &str,
+    hits: &mut [ReferenceHit],
+    client: &GitalyClient,
+) {
+    let mut file_cache: HashMap<String, String> = HashMap::new();
+    for hit in hits {
+        if hit.source_start_line <= 0 || hit.source_end_line <= 0 {
+            continue;
+        }
+
+        let content = if let Some(cached) = file_cache.get(&hit.source_file) {
+            Some(cached.clone())
+        } else {
+            match client
+                .get_file_at_revision(cfg, revision, &hit.source_file, None)
+                .await
+            {
+                Ok(bytes) => {
+                    let text = String::from_utf8_lossy(&bytes).to_string();
+                    file_cache.insert(hit.source_file.clone(), text.clone());
+                    Some(text)
+                }
+                Err(_) => None,
+            }
+        };
+
+        if let Some(full) = content {
+            let lines: Vec<&str> = full.lines().collect();
+            let total = lines.len() as i32;
+            let start = (hit.source_start_line.max(1))
+                .min(total.saturating_sub(1))
+                .max(0) as usize;
+            let end = (hit.source_end_line.max(1))
+                .min(total.saturating_sub(1))
+                .max(0) as usize;
+            if start <= end && start < lines.len() {
+                hit.content = Some(lines[start..=end].join("\n"));
+            }
+        }
     }
 }

@@ -12,6 +12,8 @@ import { apiClient } from '@/api/client';
 interface Props {
   projectPath: string;
   workspaceFolderPath: string;
+  projectId?: string | null;
+  branch?: string | null;
   visible: boolean;
 }
 
@@ -39,13 +41,22 @@ const {
   isLoading: isSearchLoading,
   error: searchError,
 } = useQuery({
-  queryKey: ['graph-search', props.projectPath, props.workspaceFolderPath, debouncedSearchTerm],
+  queryKey: [
+    'graph-search',
+    props.projectPath,
+    props.workspaceFolderPath,
+    props.projectId,
+    props.branch,
+    debouncedSearchTerm,
+  ],
   queryFn: () => {
     return apiClient.searchNodes(
       props.workspaceFolderPath,
       props.projectPath,
       debouncedSearchTerm.value,
       50,
+      props.projectId,
+      props.branch,
     );
   },
   enabled: computed(

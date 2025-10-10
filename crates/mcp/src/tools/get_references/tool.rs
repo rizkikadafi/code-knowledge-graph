@@ -49,7 +49,15 @@ impl KnowledgeGraphTool for GetReferencesTool {
                 },
                 FILE_PATH_FIELD: {
                     "type": "string",
-                    "description": "Absolute file path to the file that contains the symbol usage. Example: /abs/path/to/src/main/java/com/example/User.java"
+                    "description": "Absolute or relative file path to the file that contains the symbol usage. Example: /abs/path/to/src/main/java/com/example/User.java or src/main/java/com/example/User.java"
+                },
+                "project_id": {
+                    "type": "string",
+                    "description": "GitLab project ID (for server mode). Use with 'branch' parameter."
+                },
+                "branch": {
+                    "type": "string",
+                    "description": "Git branch name (required with project_id for server mode)."
                 },
                 PAGE_FIELD: {
                     "type": "integer",
@@ -74,7 +82,7 @@ impl KnowledgeGraphTool for GetReferencesTool {
     }
 
     async fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
-        let input = GetReferencesToolInput::new(params, &self.workspace_manager)?;
+        let input = GetReferencesToolInput::new(params, &self.workspace_manager).await?;
 
         let output = self.service.get_references(input).await?;
 
