@@ -12,8 +12,7 @@ use crate::endpoints::{
 use serde::Serialize;
 use ts_rs::TS;
 
-#[derive(Serialize, TS)]
-#[derive(Default)]
+#[derive(Serialize, TS, Default)]
 pub struct ApiContract {
     pub info: InfoEndpointDef,
     pub workspace_index: WorkspaceIndexEndpointDef,

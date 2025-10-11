@@ -26,15 +26,18 @@ use http_server_deployed::{
             graph_initial::graph_initial_handler, graph_neighbors::graph_neighbors_handler,
             graph_search::graph_search_handler, graph_stats::graph_stats_handler,
         },
+        namespace_graph::{namespace_graph_initial_handler, namespace_graph_schema_handler},
+        namespace_graph_neighbors::namespace_graph_neighbors_handler,
+        namespace_graph_search::namespace_graph_search_handler,
         workspace_list::{workspace_list_handler, WorkspaceListCache},
     },
     gitlab_siphon,
-    project_code_index::DataRoot,
     namespace_graph::{
-        self, NamespaceGraphMcpAdapter, NamespaceGraphMcpService,
-        QueryingService as NamespaceQueryingService, ReloadService,
+        self as ns_graph, NamespaceGraphMcpAdapter, NamespaceGraphMcpService,
+        NamespaceIndexerConfig, QueryingService as NamespaceQueryingService, ReloadService,
     },
     nats_kv::CodeIndexKv,
+    project_code_index::DataRoot,
     querying::{
         dependencies::get_dependency_analysis, references::get_references, symbols::get_symbols,
     },
@@ -267,7 +270,11 @@ fn build_router(state: AppState, mode: &Mode, database: &Arc<KuzuDatabase>) -> R
                 .route("/health/ready", get(readiness_check))
                 .route("/api/info", get(server_info_handler))
                 .route("/api/events", get(events_handler))
-                .with_state(state);
+                .route("/api/namespace_graph/initial", get(namespace_graph_initial_handler))
+                .route("/api/namespace_graph/schema", get(namespace_graph_schema_handler))
+                .route("/api/namespace_graph/neighbors", get(namespace_graph_neighbors_handler))
+                .route("/api/namespace_graph/search", get(namespace_graph_search_handler))
+                .with_state(state.clone());
 
             // Add MCP endpoint if enabled
             if let Some(mcp) = mcp_router {
@@ -363,7 +370,7 @@ fn start_namespace_indexer_scheduler(
     // Get NATS URL for publishing reload events
     let nats_url = std::env::var("SIPHON_NATS_URL").ok();
 
-    let config = namespace_graph::NamespaceIndexerConfig {
+    let config = NamespaceIndexerConfig {
         delta_lake_root: app_config.delta_lake_root().clone(),
         kuzu_database_path: Some(app_config.kuzu_database_path().clone()),
         parquet_output_dir,
@@ -374,7 +381,7 @@ fn start_namespace_indexer_scheduler(
         namespace_graph_path,
     };
 
-    namespace_graph::spawn_namespace_indexer_scheduler(config);
+    ns_graph::spawn_namespace_indexer_scheduler(config);
 }
 
 async fn handle_tasks(

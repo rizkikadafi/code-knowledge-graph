@@ -13,6 +13,7 @@
     "format:check": "prettier --check \"src/**/*.{js,ts,vue,json,css,scss,md}\""
   },
   "dependencies": {
+    "@antv/g6": "^5.0.49",
     "@tailwindcss/vite": "^4.1.11",
     "@tanstack/vue-query": "^5.81.5",
     "@vueuse/core": "^13.5.0",

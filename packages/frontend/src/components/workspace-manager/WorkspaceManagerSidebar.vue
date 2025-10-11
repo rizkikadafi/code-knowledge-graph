@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
-import { FolderOpen, Plus, Loader2 } from 'lucide-vue-next';
+import { FolderOpen, Plus, Loader2, Network } from 'lucide-vue-next';
 import type { WorkspaceListSuccessResponse } from '@gitlab-org/gkg';
 import WorkspaceList from './WorkspaceList.vue';
 import WorkspaceIndexer from './WorkspaceIndexer.vue';
@@ -10,11 +10,18 @@ import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import { Separator } from '@/components/ui/separator';
 import { useWorkspaces } from '@/hooks/api';
 
+interface Props {
+  activeView?: 'explorer' | 'namespace-graph';
+}
+
+const props = defineProps<Props>();
+
 const { data: workspacesData, isLoading, error, refetch } = useWorkspaces();
 const isIndexerOpen = ref(false);
 
 const emit = defineEmits<{
   openProject: [projectPath: string];
+  viewNamespaceGraph: [];
 }>();
 
 const workspaces = computed((): WorkspaceListSuccessResponse['workspaces'] => {
@@ -36,7 +43,9 @@ const hasWorkspaces = computed(() => workspaces.value.length > 0);
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-1.5 min-w-0">
           <FolderOpen class="h-3 w-3 flex-shrink-0 text-sidebar-foreground" />
-          <h2 class="text-xs font-medium text-sidebar-foreground truncate">Workspaces</h2>
+          <h2 class="text-xs font-medium text-sidebar-foreground truncate">
+            SDLC Graph and Projects
+          </h2>
         </div>
         <Button
           variant="ghost"
@@ -61,6 +70,23 @@ const hasWorkspaces = computed(() => workspaces.value.length > 0);
     <Separator class="bg-sidebar-border" />
 
     <SidebarContent class="p-2">
+      <Button
+        variant="outline"
+        :class="[
+          'w-full justify-start text-xs mb-3 border-sidebar-border hover:bg-sidebar-accent',
+          { 'bg-sidebar-accent': props.activeView === 'namespace-graph' },
+        ]"
+        @click="emit('viewNamespaceGraph')"
+      >
+        <Network class="h-3 w-3 mr-1.5" />
+        <code class="text-xs mr-1.5 px-1 bg-muted rounded">gitlab-org</code>
+        Namespace Graph
+      </Button>
+
+      <div class="px-2">
+        <p class="text-xs font-medium text-sidebar-foreground/70">Project Code Graphs</p>
+      </div>
+
       <!-- Loading State -->
       <div v-if="isLoading" class="flex items-center justify-center py-6">
         <div class="text-center space-y-1.5">

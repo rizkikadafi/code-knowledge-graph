@@ -395,10 +395,6 @@ mod tests {
             Ok(data_dir) => {
                 assert!(data_dir.root_path.exists());
                 assert!(data_dir.workspace_folders_dir.exists());
-
-                if let Err(e) = std::fs::remove_dir_all(data_dir.root_path) {
-                    eprintln!("Warning: Failed to cleanup test data directory: {e}");
-                }
             }
             Err(WorkspaceManagerError::SystemDataDirectoryNotFound) => {
                 panic!("System data directory not found");

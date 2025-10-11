@@ -319,4 +319,3 @@ fn render_value(proto_value: &Value) -> String {
         None => "NULL".to_string(),
     }
 }
-

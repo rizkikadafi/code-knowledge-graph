@@ -13,8 +13,8 @@ use tempfile::TempDir;
 use tokio::fs;
 use tracing::{info, warn};
 
-use crate::nats_kv::encode_branch_component;
 use crate::namespace_graph::path_builder::build_path_lookup;
+use crate::nats_kv::encode_branch_component;
 use crate::DATABASE_PATH;
 
 #[derive(Clone, Debug)]
@@ -154,11 +154,13 @@ pub async fn fetch_and_index_branch(
 }
 
 async fn fetch_project_full_path_from_delta(project_id: i64) -> Result<Option<String>> {
-    let delta_root = std::env::var("DELTA_LAKE_ROOT")
-        .unwrap_or_else(|_| {
-            let home = dirs::home_dir().unwrap_or_else(std::env::temp_dir);
-            home.join(".gkg").join("delta").to_string_lossy().to_string()
-        });
+    let delta_root = std::env::var("DELTA_LAKE_ROOT").unwrap_or_else(|_| {
+        let home = dirs::home_dir().unwrap_or_else(std::env::temp_dir);
+        home.join(".gkg")
+            .join("delta")
+            .to_string_lossy()
+            .to_string()
+    });
 
     let ctx = std::sync::Arc::new(SessionContext::new());
 
@@ -236,5 +238,4 @@ mod tests {
 
         drop(guard);
     }
-
 }

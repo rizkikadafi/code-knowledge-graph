@@ -5,8 +5,7 @@ use crate::endpoints::graph::{
 use serde::Serialize;
 use ts_rs::TS;
 
-#[derive(Serialize, TS)]
-#[derive(Default)]
+#[derive(Serialize, TS, Default)]
 pub struct ApiContract {
     pub graph_initial: GraphInitialEndpointDef,
     pub graph_neighbors: GraphNeighborsEndpointDef,

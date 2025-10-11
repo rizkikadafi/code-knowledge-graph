@@ -386,6 +386,36 @@ export class ApiClient extends HttpClient {
       throw error;
     }
   }
+
+  async fetchNamespaceGraphInitial(): Promise<Record<string, unknown>> {
+    return this.get('/api/namespace_graph/initial');
+  }
+
+  async fetchNamespaceGraphSchema(): Promise<Record<string, unknown>> {
+    return this.get('/api/namespace_graph/schema');
+  }
+
+  async fetchNamespaceGraphNeighbors(
+    nodeLabel: string,
+    nodeId: number,
+    limit: number = 30,
+  ): Promise<{ nodes: Record<string, unknown>[]; relationships: Record<string, unknown>[] }> {
+    return this.get('/api/namespace_graph/neighbors', undefined, undefined, {
+      node_label: nodeLabel,
+      node_id: nodeId,
+      limit,
+    });
+  }
+
+  async searchNamespaceGraph(
+    searchTerm: string,
+    limit: number = 30,
+  ): Promise<{ nodes: Record<string, unknown>[] }> {
+    return this.get('/api/namespace_graph/search', undefined, undefined, {
+      search_term: searchTerm,
+      limit,
+    });
+  }
 }
 
 export const apiClient = new ApiClient();

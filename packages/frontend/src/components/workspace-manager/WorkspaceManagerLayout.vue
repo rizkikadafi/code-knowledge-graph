@@ -90,10 +90,15 @@ const openGitLabRepository = () => {
 };
 
 const selectedProjectPath = ref<string | null>(null);
+const activeView = ref<'explorer' | 'namespace-graph'>('namespace-graph');
 
 const handleOpenProject = (projectPath: string) => {
-  console.log('projectPath', projectPath);
   selectedProjectPath.value = projectPath;
+  activeView.value = 'explorer';
+};
+
+const handleViewNamespaceGraph = () => {
+  activeView.value = 'namespace-graph';
 };
 </script>
 
@@ -101,7 +106,11 @@ const handleOpenProject = (projectPath: string) => {
   <TooltipProvider>
     <div class="h-screen flex bg-background">
       <SidebarProvider :open="sidebarOpen" @update:open="sidebarOpen = $event">
-        <WorkspaceManagerSidebar @open-project="handleOpenProject" />
+        <WorkspaceManagerSidebar
+          :active-view="activeView"
+          @open-project="handleOpenProject"
+          @view-namespace-graph="handleViewNamespaceGraph"
+        />
 
         <SidebarInset class="flex-1 flex flex-col min-w-0">
           <!-- VS Code Style Header - More Compact -->
@@ -111,8 +120,8 @@ const handleOpenProject = (projectPath: string) => {
             <SidebarTrigger class="-ml-1 h-5 w-5" />
             <Separator orientation="vertical" class="h-3" />
             <h1 class="text-xs font-medium text-foreground truncate flex-1">
-              <span class="hidden sm:inline">Knowledge Graph Workspace Manager</span>
-              <span class="sm:hidden">Workspace Manager</span>
+              <span class="hidden sm:inline">GitLab Knowledge Graph</span>
+              <span class="sm:hidden">GitLab KG</span>
             </h1>
 
             <!-- Connection Status Indicator -->
@@ -190,9 +199,10 @@ const handleOpenProject = (projectPath: string) => {
           <!-- VS Code Style Main Content - More Compact -->
           <main class="flex-1 overflow-auto p-4 bg-background">
             <MainContent
-              v-if="hasWorkspaces"
+              v-if="hasWorkspaces || activeView === 'namespace-graph'"
               :last-event="lastEvent"
               :selected-project-path="selectedProjectPath"
+              :active-view="activeView"
             />
             <WelcomeScreen v-else />
           </main>

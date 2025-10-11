@@ -9,12 +9,12 @@ use tokio::time::{interval, sleep};
 use tracing::{debug, error, info, warn};
 
 use crate::gitlab_client::GitLabClient;
-use crate::project_code_index::{fetch_and_index_branch, DataRoot};
 use crate::namespace_graph::builder::build_namespace_graph;
 use crate::nats_kv::{
     CodeIndexKv, IndexState, LockEntry, LockResult, LockToken, NamespaceGraphState, PendingEntry,
     DEFAULT_LOCK_TTL,
 };
+use crate::project_code_index::{fetch_and_index_branch, DataRoot};
 use crate::DATABASE_PATH;
 use chrono::Utc;
 use gitaly::GitalyConfig;
@@ -330,11 +330,11 @@ async fn process_pending_entry(
                     warn!(?delete_err, project_id, branch = %branch, "Failed to remove failed job from pending queue");
                 }
             }
-            
+
             if let Err(lock_err) = kv.release_lock(token).await {
                 warn!(?lock_err, project_id, branch = %branch, "Failed to release indexing lock");
             }
-            
+
             Err(err)
         }
     }
@@ -342,7 +342,7 @@ async fn process_pending_entry(
 
 fn is_transient_error(err: &anyhow::Error) -> bool {
     let err_str = err.to_string().to_lowercase();
-    
+
     err_str.contains("delta") && err_str.contains("not found")
         || err_str.contains("projects delta table")
         || err_str.contains("namespaces delta table")
