@@ -21,13 +21,11 @@ use workspace_manager::WorkspaceFolderInfo;
 use workspace_manager::WorkspaceManager;
 
 #[derive(Deserialize, Serialize, TS, Default, Clone)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct WorkspaceIndexBodyRequest {
     pub workspace_folder_path: String,
 }
 
 #[derive(Serialize, Deserialize, TS, Default)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct WorkspaceIndexResponses {
     #[serde(rename = "200")]
     pub ok: TSWorkspaceFolderInfo,
@@ -53,7 +51,6 @@ define_endpoint! {
     "/workspace/index",
     ts_path_type = "\"/api/workspace/index\"",
     config = WorkspaceIndexEndpointConfig,
-    export_to = "../../../packages/gkg/src/api.ts"
 }
 
 impl WorkspaceIndexEndpoint {

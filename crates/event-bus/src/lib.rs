@@ -42,7 +42,6 @@ use crate::types::{project_info::TSProjectInfo, workspace_folder::TSWorkspaceFol
 pub mod types;
 
 #[derive(Clone, Debug, Serialize, TS)]
-#[ts(export, export_to = "../../../packages/gkg/src/events.ts")]
 #[serde(tag = "type", content = "payload")]
 pub enum GkgEvent {
     WorkspaceIndexing(WorkspaceIndexingEvent),
@@ -52,7 +51,6 @@ pub enum GkgEvent {
 }
 
 #[derive(Clone, Debug, Serialize, TS)]
-#[ts(export, export_to = "../../../packages/gkg/src/events.ts")]
 #[serde(tag = "status")]
 pub enum WorkspaceIndexingEvent {
     Started(WorkspaceIndexingStarted),
@@ -61,7 +59,6 @@ pub enum WorkspaceIndexingEvent {
 }
 
 #[derive(Clone, Debug, Serialize, TS)]
-#[ts(export, export_to = "../../../packages/gkg/src/events.ts")]
 pub struct WorkspaceIndexingStarted {
     pub workspace_folder_info: TSWorkspaceFolderInfo,
     pub projects_to_process: Vec<String>,
@@ -69,7 +66,6 @@ pub struct WorkspaceIndexingStarted {
 }
 
 #[derive(Clone, Debug, Serialize, TS)]
-#[ts(export, export_to = "../../../packages/gkg/src/events.ts")]
 pub struct WorkspaceIndexingCompleted {
     pub workspace_folder_info: TSWorkspaceFolderInfo,
     pub projects_indexed: Vec<String>,
@@ -77,7 +73,6 @@ pub struct WorkspaceIndexingCompleted {
 }
 
 #[derive(Clone, Debug, Serialize, TS)]
-#[ts(export, export_to = "../../../packages/gkg/src/events.ts")]
 pub struct WorkspaceIndexingFailed {
     pub workspace_folder_info: TSWorkspaceFolderInfo,
     pub projects_indexed: Vec<String>,
@@ -86,7 +81,6 @@ pub struct WorkspaceIndexingFailed {
 }
 
 #[derive(Clone, Debug, Serialize, TS)]
-#[ts(export, export_to = "../../../packages/gkg/src/events.ts")]
 #[serde(tag = "status")]
 pub enum ProjectIndexingEvent {
     Started(ProjectIndexingStarted),
@@ -95,21 +89,18 @@ pub enum ProjectIndexingEvent {
 }
 
 #[derive(Clone, Debug, Serialize, TS)]
-#[ts(export, export_to = "../../../packages/gkg/src/events.ts")]
 pub struct ProjectIndexingStarted {
     pub project_info: TSProjectInfo,
     pub started_at: DateTime<Utc>,
 }
 
 #[derive(Clone, Debug, Serialize, TS)]
-#[ts(export, export_to = "../../../packages/gkg/src/events.ts")]
 pub struct ProjectIndexingCompleted {
     pub project_info: TSProjectInfo,
     pub completed_at: DateTime<Utc>,
 }
 
 #[derive(Clone, Debug, Serialize, TS)]
-#[ts(export, export_to = "../../../packages/gkg/src/events.ts")]
 pub struct ProjectIndexingFailed {
     pub project_info: TSProjectInfo,
     pub error: String,
@@ -117,7 +108,6 @@ pub struct ProjectIndexingFailed {
 }
 
 #[derive(Clone, Debug, Serialize, TS)]
-#[ts(export, export_to = "../../../packages/gkg/src/events.ts")]
 #[serde(tag = "status")]
 pub enum WorkspaceReindexingEvent {
     Started(WorkspaceReindexingStarted),
@@ -126,7 +116,6 @@ pub enum WorkspaceReindexingEvent {
 }
 
 #[derive(Clone, Debug, Serialize, TS)]
-#[ts(export, export_to = "../../../packages/gkg/src/events.ts")]
 pub struct WorkspaceReindexingStarted {
     pub workspace_folder_info: TSWorkspaceFolderInfo,
     pub projects_to_process: Vec<String>,
@@ -134,7 +123,6 @@ pub struct WorkspaceReindexingStarted {
 }
 
 #[derive(Clone, Debug, Serialize, TS)]
-#[ts(export, export_to = "../../../packages/gkg/src/events.ts")]
 pub struct WorkspaceReindexingCompleted {
     pub workspace_folder_info: TSWorkspaceFolderInfo,
     pub projects_indexed: Vec<String>,
@@ -142,7 +130,6 @@ pub struct WorkspaceReindexingCompleted {
 }
 
 #[derive(Clone, Debug, Serialize, TS)]
-#[ts(export, export_to = "../../../packages/gkg/src/events.ts")]
 pub struct WorkspaceReindexingFailed {
     pub workspace_folder_info: TSWorkspaceFolderInfo,
     pub error: String,
@@ -150,7 +137,6 @@ pub struct WorkspaceReindexingFailed {
 }
 
 #[derive(Clone, Debug, Serialize, TS)]
-#[ts(export, export_to = "../../../packages/gkg/src/events.ts")]
 #[serde(tag = "status")]
 pub enum ProjectReindexingEvent {
     Started(ProjectReindexingStarted),
@@ -159,21 +145,18 @@ pub enum ProjectReindexingEvent {
 }
 
 #[derive(Clone, Debug, Serialize, TS)]
-#[ts(export, export_to = "../../../packages/gkg/src/events.ts")]
 pub struct ProjectReindexingStarted {
     pub project_info: TSProjectInfo,
     pub started_at: DateTime<Utc>,
 }
 
 #[derive(Clone, Debug, Serialize, TS)]
-#[ts(export, export_to = "../../../packages/gkg/src/events.ts")]
 pub struct ProjectReindexingCompleted {
     pub project_info: TSProjectInfo,
     pub completed_at: DateTime<Utc>,
 }
 
 #[derive(Clone, Debug, Serialize, TS)]
-#[ts(export, export_to = "../../../packages/gkg/src/events.ts")]
 pub struct ProjectReindexingFailed {
     pub project_info: TSProjectInfo,
     pub error: String,

@@ -13,7 +13,6 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 #[derive(Serialize, Deserialize, TS, Default)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct WorkspaceListResponses {
     #[serde(rename = "200")]
     pub ok: WorkspaceListSuccessResponse,
@@ -22,13 +21,11 @@ pub struct WorkspaceListResponses {
 }
 
 #[derive(Serialize, Deserialize, TS, Default)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct WorkspaceListSuccessResponse {
     pub workspaces: Vec<WorkspaceWithProjects>,
 }
 
 #[derive(Serialize, Deserialize, TS, Default)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct WorkspaceWithProjects {
     pub workspace_info: TSWorkspaceFolderInfo,
     pub projects: Vec<TSProjectInfo>,
@@ -50,7 +47,6 @@ define_endpoint! {
     "/workspace/list",
     ts_path_type = "\"/api/workspace/list\"",
     config = WorkspaceListEndpointConfig,
-    export_to = "../../../packages/gkg/src/api.ts"
 }
 
 impl WorkspaceListEndpoint {

@@ -194,7 +194,6 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub enum HttpMethod {
     #[serde(rename = "GET")]
     Get,
@@ -214,7 +213,6 @@ impl<T> ApiRequest for T where
 }
 
 #[derive(Serialize, Deserialize, TS, Default, Debug, Clone, PartialEq)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct EmptyRequest;
 
 pub trait ApiResponse: Serialize + TS + Default + Send + Sync + 'static {}
@@ -255,7 +253,6 @@ macro_rules! define_endpoint {
             $path,
             ts_path_type = $ts_path_type,
             config = $config_type,
-            export_to = "../../../packages/gkg/src/api.ts"
         }
     };
     (
@@ -265,7 +262,6 @@ macro_rules! define_endpoint {
         $path:literal,
         ts_path_type = $ts_path_type:literal,
         config = $config_type:ty,
-        export_to = $export_path:literal
     ) => {
         pub struct $endpoint_name;
 
@@ -279,7 +275,6 @@ macro_rules! define_endpoint {
         }
 
         #[derive(serde::Serialize, ts_rs::TS)]
-        #[ts(export, export_to = $export_path)]
         pub struct $def_name {
             pub method: $crate::contract::HttpMethod,
             #[ts(type = $ts_path_type)]

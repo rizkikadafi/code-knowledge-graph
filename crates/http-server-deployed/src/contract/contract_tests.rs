@@ -14,27 +14,23 @@ const TEST_BINDINGS_PATH: &str = "test-bindings/api.ts";
 
 // Test request/response types
 #[derive(Deserialize, Serialize, TS, Default, Debug, Clone, PartialEq)]
-#[ts(export, export_to = TEST_BINDINGS_PATH)]
 pub struct TestPathParams {
     pub id: String,
 }
 
 #[derive(Deserialize, Serialize, TS, Default, Debug, Clone, PartialEq)]
-#[ts(export, export_to = TEST_BINDINGS_PATH)]
 pub struct TestBodyRequest {
     pub name: String,
     pub email: String,
 }
 
 #[derive(Deserialize, Serialize, TS, Default, Debug, Clone, PartialEq)]
-#[ts(export, export_to = TEST_BINDINGS_PATH)]
 pub struct TestQueryParams {
     pub limit: Option<u32>,
     pub offset: Option<u32>,
 }
 
 #[derive(Deserialize, Serialize, TS, Default, Debug, Clone, PartialEq)]
-#[ts(export, export_to = TEST_BINDINGS_PATH)]
 pub struct TestResponse {
     #[serde(rename = "200")]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -45,13 +41,11 @@ pub struct TestResponse {
 }
 
 #[derive(Deserialize, Serialize, TS, Default, Debug, Clone, PartialEq)]
-#[ts(export, export_to = TEST_BINDINGS_PATH)]
 pub struct TestSuccessResponse {
     pub message: String,
 }
 
 #[derive(Deserialize, Serialize, TS, Default, Debug, Clone, PartialEq)]
-#[ts(export, export_to = TEST_BINDINGS_PATH)]
 pub struct TestErrorResponse {
     pub error: String,
 }
@@ -105,7 +99,6 @@ define_endpoint! {
     "/health",
     ts_path_type = "\"/health\"",
     config = SimpleGetConfig,
-    export_to = "test-bindings/test-api.ts"
 }
 
 define_endpoint! {
@@ -115,7 +108,6 @@ define_endpoint! {
     "/users/{id}",
     ts_path_type = "\"/users/${string}\"",
     config = PathParamsConfig,
-    export_to = "test-bindings/test-api.ts"
 }
 
 define_endpoint! {
@@ -125,7 +117,6 @@ define_endpoint! {
     "/users",
     ts_path_type = "\"/users\"",
     config = PostWithBodyConfig,
-    export_to = "test-bindings/test-api.ts"
 }
 
 define_endpoint! {
@@ -135,7 +126,6 @@ define_endpoint! {
     "/search",
     ts_path_type = "\"/search\"",
     config = QueryParamsConfig,
-    export_to = "test-bindings/test-api.ts"
 }
 
 define_endpoint! {
@@ -145,7 +135,6 @@ define_endpoint! {
     "/users/{id}/update",
     ts_path_type = "\"/users/${string}/update\"",
     config = ComplexConfig,
-    export_to = "test-bindings/test-api.ts"
 }
 
 #[cfg(test)]

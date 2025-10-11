@@ -3,7 +3,6 @@ use ts_rs::TS;
 use workspace_manager::ProjectInfo;
 
 #[derive(Serialize, Deserialize, TS, Default, Clone, Debug)]
-#[ts(export, export_to = "../../../packages/gkg/src/project_info.ts")]
 pub struct TSProjectInfo {
     pub project_path: String,
     pub workspace_folder_path: String,

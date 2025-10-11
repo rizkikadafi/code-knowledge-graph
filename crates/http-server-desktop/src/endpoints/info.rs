@@ -8,14 +8,12 @@ use ts_rs::TS;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Serialize, TS, Default)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct ServerInfoResponse {
     pub port: u16,
     pub version: String,
 }
 
 #[derive(Serialize, TS, Default)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct InfoResponses {
     #[serde(rename = "200")]
     pub ok: ServerInfoResponse,
@@ -37,7 +35,6 @@ define_endpoint! {
     "/info",
     ts_path_type = "\"/api/info\"",
     config = InfoEndpointConfig,
-    export_to = "../../../packages/gkg/src/api.ts"
 }
 
 /// Handler for the info endpoint

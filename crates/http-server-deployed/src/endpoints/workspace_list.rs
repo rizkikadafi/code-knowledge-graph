@@ -10,7 +10,6 @@ use tracing::{error, info};
 use ts_rs::TS;
 
 #[derive(Serialize, Deserialize, Default, Debug, Clone, TS)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct WorkspaceListSuccessResponse {
     pub workspaces: Vec<WorkspaceWithProjects>,
 }
@@ -54,14 +53,12 @@ impl WorkspaceListCache {
 }
 
 #[derive(Serialize, Deserialize, Default, Debug, Clone, TS)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct WorkspaceWithProjects {
     pub workspace_info: WorkspaceFolderInfo,
     pub projects: Vec<ProjectInfo>,
 }
 
 #[derive(Serialize, Deserialize, Default, Debug, Clone, TS)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct WorkspaceFolderInfo {
     pub workspace_folder_path: String,
     pub data_directory_name: String,
@@ -72,7 +69,6 @@ pub struct WorkspaceFolderInfo {
 }
 
 #[derive(Serialize, Deserialize, Default, Debug, Clone, TS)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct ProjectInfo {
     pub project_path: String,
     pub workspace_folder_path: String,

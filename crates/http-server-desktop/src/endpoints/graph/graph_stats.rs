@@ -18,21 +18,18 @@ use tracing::{error, info};
 use ts_rs::TS;
 
 #[derive(Deserialize, Serialize, TS, Default, Clone, Debug)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct GraphStatsPathRequest {
     pub workspace_folder_path: String,
     pub project_path: String,
 }
 
 #[derive(Deserialize, Serialize, TS, Default, Clone, Debug)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct GraphStatsQueryRequest {
     pub project_id: Option<String>,
     pub branch: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, TS, Default, Debug, Clone)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct GraphNodeCountsResponse {
     pub directory_count: u32,
     pub file_count: u32,
@@ -41,7 +38,6 @@ pub struct GraphNodeCountsResponse {
 }
 
 #[derive(Serialize, Deserialize, TS, Default, Debug, Clone)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct GraphRelationshipCountsResponse {
     pub directory_relationships: u32,
     pub file_relationships: u32,
@@ -49,7 +45,6 @@ pub struct GraphRelationshipCountsResponse {
 }
 
 #[derive(Serialize, Deserialize, TS, Default, Debug, Clone)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct GraphStatsSuccessResponse {
     pub total_nodes: u32,
     pub total_relationships: u32,
@@ -59,7 +54,6 @@ pub struct GraphStatsSuccessResponse {
 }
 
 #[derive(Serialize, Deserialize, TS, Default, Debug)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct GraphStatsResponses {
     #[serde(rename = "200")]
     pub ok: Option<GraphStatsSuccessResponse>,
@@ -87,7 +81,6 @@ define_endpoint! {
     "/graph/stats/{workspace_folder_path}/{project_path}",
     ts_path_type = "\"/api/graph/stats/{workspace_folder_path}/{project_path}\"",
     config = GraphStatsEndpointConfig,
-    export_to = "../../../packages/gkg/src/api.ts"
 }
 
 impl GraphStatsEndpoint {

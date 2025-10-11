@@ -8,7 +8,6 @@ use ts_rs::TS;
 /// Higher priority jobs can cancel existing lower priority jobs for the same workspace.
 /// This ensures user-triggered or high-priority operations take precedence over background tasks.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS, Default)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub enum JobPriority {
     Low = 0,
     #[default]
@@ -21,7 +20,6 @@ pub enum JobPriority {
 /// Each job variant represents a different type of work that can be performed.
 /// Jobs are routed to workspace-specific queues for sequential processing.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 #[serde(tag = "type", content = "data")]
 pub enum Job {
     /// This job triggers a full indexing of all Git repositories found within
@@ -115,7 +113,6 @@ impl Job {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct JobInfo {
     pub id: String,
     pub job: Job,
@@ -127,7 +124,6 @@ pub struct JobInfo {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub enum JobStatus {
     Pending,
     Running,

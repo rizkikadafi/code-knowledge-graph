@@ -21,7 +21,6 @@ use ts_rs::TS;
 use urlencoding;
 
 #[derive(Deserialize, Serialize, TS, Default, Clone, Debug)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct GraphNeighborsPathRequest {
     pub workspace_folder_path: String,
     pub project_path: String,
@@ -30,7 +29,6 @@ pub struct GraphNeighborsPathRequest {
 }
 
 #[derive(Deserialize, Serialize, TS, Default, Clone, Debug)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct GraphNeighborsQueryRequest {
     pub limit: Option<i32>,
     pub project_id: Option<String>,
@@ -38,7 +36,6 @@ pub struct GraphNeighborsQueryRequest {
 }
 
 #[derive(Serialize, Deserialize, TS, Default, Debug)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct GraphNeighborsSuccessResponse {
     pub nodes: Vec<TypedGraphNode>,
     pub relationships: Vec<GraphRelationship>,
@@ -46,7 +43,6 @@ pub struct GraphNeighborsSuccessResponse {
 }
 
 #[derive(Serialize, Deserialize, TS, Default, Debug)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct GraphNeighborsResponses {
     #[serde(rename = "200")]
     pub ok: Option<GraphNeighborsSuccessResponse>,
@@ -74,7 +70,6 @@ define_endpoint! {
     "/graph/neighbors/{workspace_folder_path}/{project_path}/{node_type}/{node_id}",
     ts_path_type = "\"/api/graph/neighbors/{workspace_folder_path}/{project_path}/{node_type}/{node_id}\"",
     config = GraphNeighborsEndpointConfig,
-    export_to = "../../../packages/gkg/src/api.ts"
 }
 
 impl GraphNeighborsEndpoint {

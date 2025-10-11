@@ -18,14 +18,12 @@ use ts_rs::TS;
 use urlencoding;
 
 #[derive(Deserialize, Serialize, TS, Default, Clone, Debug)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct GraphSearchPathRequest {
     pub workspace_folder_path: String,
     pub project_path: String,
 }
 
 #[derive(Deserialize, Serialize, TS, Default, Clone, Debug)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct GraphSearchQueryRequest {
     pub search_term: String,
     pub limit: Option<i32>,
@@ -34,14 +32,12 @@ pub struct GraphSearchQueryRequest {
 }
 
 #[derive(Serialize, Deserialize, TS, Default, Debug)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct GraphSearchSuccessResponse {
     pub nodes: Vec<TypedGraphNode>,
     pub project_info: TSProjectInfo,
 }
 
 #[derive(Serialize, Deserialize, TS, Default, Debug)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct GraphSearchResponses {
     #[serde(rename = "200")]
     pub ok: Option<GraphSearchSuccessResponse>,
@@ -69,7 +65,6 @@ define_endpoint! {
     "/graph/search/{workspace_folder_path}/{project_path}",
     ts_path_type = "\"/api/graph/search/{workspace_folder_path}/{project_path}\"",
     config = GraphSearchEndpointConfig,
-    export_to = "../../../packages/gkg/src/api.ts"
 }
 
 impl GraphSearchEndpoint {

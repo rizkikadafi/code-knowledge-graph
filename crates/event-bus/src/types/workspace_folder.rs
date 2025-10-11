@@ -3,7 +3,6 @@ use ts_rs::TS;
 use workspace_manager::WorkspaceFolderInfo;
 
 #[derive(Serialize, Deserialize, TS, Default, Clone, Debug)]
-#[ts(export, export_to = "../../../packages/gkg/src/workspace_folder.ts")]
 pub struct TSWorkspaceFolderInfo {
     pub workspace_folder_path: String,
     pub data_directory_name: String,

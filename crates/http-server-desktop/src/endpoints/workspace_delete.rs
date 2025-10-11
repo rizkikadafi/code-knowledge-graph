@@ -9,20 +9,17 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 #[derive(Deserialize, Serialize, TS, Default, Clone)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct WorkspaceDeleteBodyRequest {
     pub workspace_folder_path: String,
 }
 
 #[derive(Serialize, Deserialize, TS, Default)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct WorkspaceDeleteSuccessResponse {
     pub workspace_folder_path: String,
     pub removed: bool,
 }
 
 #[derive(Serialize, Deserialize, TS, Default)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct WorkspaceDeleteResponses {
     #[serde(rename = "200")]
     pub ok: WorkspaceDeleteSuccessResponse,
@@ -50,7 +47,6 @@ define_endpoint! {
     "/workspace/delete",
     ts_path_type = "\"/api/workspace/delete\"",
     config = WorkspaceDeleteEndpointConfig,
-    export_to = "../../../packages/gkg/src/api.ts"
 }
 
 impl WorkspaceDeleteEndpoint {

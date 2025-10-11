@@ -21,14 +21,12 @@ use ts_rs::TS;
 use urlencoding;
 
 #[derive(Deserialize, Serialize, TS, Default, Clone, Debug)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct GraphInitialPathRequest {
     pub workspace_folder_path: String,
     pub project_path: String,
 }
 
 #[derive(Deserialize, Serialize, TS, Default, Clone, Debug)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct GraphInitialQueryRequest {
     pub directory_limit: Option<i32>,
     pub file_limit: Option<i32>,
@@ -39,7 +37,6 @@ pub struct GraphInitialQueryRequest {
 }
 
 #[derive(Serialize, Deserialize, TS, Default, Debug)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct GraphInitialSuccessResponse {
     pub nodes: Vec<TypedGraphNode>,
     pub relationships: Vec<GraphRelationship>,
@@ -47,7 +44,6 @@ pub struct GraphInitialSuccessResponse {
 }
 
 #[derive(Serialize, Deserialize, TS, Default, Debug)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct GraphInitialResponses {
     #[serde(rename = "200")]
     pub ok: Option<GraphInitialSuccessResponse>,
@@ -75,7 +71,6 @@ define_endpoint! {
     "/graph/initial/{workspace_folder_path}/{project_path}",
     ts_path_type = "\"/api/graph/initial/{workspace_folder_path}/{project_path}\"",
     config = GraphInitialEndpointConfig,
-    export_to = "../../../packages/gkg/src/api.ts"
 }
 
 impl GraphInitialEndpoint {

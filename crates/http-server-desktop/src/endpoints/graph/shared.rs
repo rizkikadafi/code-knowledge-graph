@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 #[derive(Serialize, Deserialize, TS, Debug, Clone)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct DirectoryNodeProperties {
     pub path: String,
     pub absolute_path: String,
@@ -12,7 +11,6 @@ pub struct DirectoryNodeProperties {
 }
 
 #[derive(Serialize, Deserialize, TS, Debug, Clone)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct FileNodeProperties {
     pub path: String,
     pub absolute_path: String,
@@ -22,7 +20,6 @@ pub struct FileNodeProperties {
 }
 
 #[derive(Serialize, Deserialize, TS, Debug, Clone)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct DefinitionNodeProperties {
     pub path: String,
     pub fqn: String,
@@ -34,7 +31,6 @@ pub struct DefinitionNodeProperties {
 }
 
 #[derive(Serialize, Deserialize, TS, Debug, Clone)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct ImportedSymbolNodeProperties {
     pub path: String,
     pub start_line: i32,
@@ -46,7 +42,6 @@ pub struct ImportedSymbolNodeProperties {
 }
 
 #[derive(Serialize, Deserialize, TS, Debug, Clone)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 #[serde(tag = "node_type")]
 pub enum TypedGraphNode {
     DirectoryNode {
@@ -76,7 +71,6 @@ pub enum TypedGraphNode {
 }
 
 #[derive(Serialize, Deserialize, TS, Default, Debug)]
-#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct GraphRelationship {
     pub id: String,
     pub source: String,
