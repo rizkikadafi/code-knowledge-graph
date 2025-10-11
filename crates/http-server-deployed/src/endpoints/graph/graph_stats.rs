@@ -1,7 +1,7 @@
 use super::shared::create_error_response;
 use crate::contract::{EmptyRequest, EndpointConfigTypes};
 use crate::define_endpoint;
-use crate::{AppState, decode_url_param};
+use crate::{decode_url_param, AppState};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json};
@@ -138,20 +138,24 @@ pub async fn graph_stats_handler(
         project_path = input_project_path,
     );
 
-    let project_id = query_params.project_id.clone().unwrap_or_else(|| "0".to_string());
-    let branch = query_params.branch.clone().unwrap_or_else(|| "main".to_string());
+    let project_id = query_params
+        .project_id
+        .clone()
+        .unwrap_or_else(|| "0".to_string());
+    let branch = query_params
+        .branch
+        .clone()
+        .unwrap_or_else(|| "main".to_string());
 
     // Resolve project database path
-    let database_path = match super::shared::resolve_project_database_path(&state, &project_id, &branch) {
-        Ok(path) => path,
-        Err((status, msg)) => {
-            return (
-                status,
-                Json(GraphStatsEndpoint::create_error_response(msg)),
-            )
-                .into_response();
-        }
-    };
+    let database_path =
+        match super::shared::resolve_project_database_path(&state, &project_id, &branch) {
+            Ok(path) => path,
+            Err((status, msg)) => {
+                return (status, Json(GraphStatsEndpoint::create_error_response(msg)))
+                    .into_response();
+            }
+        };
 
     let database = state
         .database
@@ -206,8 +210,14 @@ pub async fn graph_stats_handler(
         + relationship_counts.file_relationships
         + relationship_counts.definition_relationships;
 
-    let project_id = query_params.project_id.clone().unwrap_or_else(|| "0".to_string());
-    let branch = query_params.branch.clone().unwrap_or_else(|| "main".to_string());
+    let project_id = query_params
+        .project_id
+        .clone()
+        .unwrap_or_else(|| "0".to_string());
+    let branch = query_params
+        .branch
+        .clone()
+        .unwrap_or_else(|| "main".to_string());
 
     let project_info = TSProjectInfo {
         project_path: input_project_path.clone(),

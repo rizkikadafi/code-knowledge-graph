@@ -33,10 +33,7 @@ impl ProjectResolver for LocalProjectResolver {
             )
             .ok_or_else(|| anyhow!("Project not found"))?;
 
-        let branch = params
-            .branch
-            .clone()
-            .unwrap_or_else(|| "main".to_string());
+        let branch = params.branch.clone().unwrap_or_else(|| "main".to_string());
 
         let locator = ProjectLocator::local(
             0, // project_id not relevant in local mode

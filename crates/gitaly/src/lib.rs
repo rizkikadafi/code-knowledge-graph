@@ -8,9 +8,17 @@ pub mod proto {
 }
 
 use crate::proto::commit_service_client::CommitServiceClient;
-use anyhow::Result;
+use anyhow::{Context, Result};
+use hex::encode as hex_encode;
+use hmac::{Hmac, Mac};
 use hyper_util::rt::TokioIo;
-use std::{fs::File, io::Write, path::Path};
+use sha2::Sha256;
+use std::{
+    fs::File,
+    io::Write,
+    path::Path,
+    time::{SystemTime, UNIX_EPOCH},
+};
 use tokio::net::UnixStream;
 use tonic::transport::{Channel, Endpoint};
 use tonic::{Request, metadata::MetadataValue};
@@ -63,7 +71,7 @@ impl GitalyClient {
             repository: Some(repo),
         });
         if let Some(t) = &cfg.token {
-            let auth = MetadataValue::try_from(format!("Bearer {t}"))?;
+            let auth = authorization_metadata(t)?;
             req.metadata_mut().insert("authorization", auth);
         }
         let resp = client.repository_exists(req).await?;
@@ -93,7 +101,7 @@ impl GitalyClient {
             ..Default::default()
         });
         if let Some(t) = &cfg.token {
-            let auth = MetadataValue::try_from(format!("Bearer {t}"))?;
+            let auth = authorization_metadata(t)?;
             req.metadata_mut().insert("authorization", auth);
         }
 
@@ -137,7 +145,7 @@ impl GitalyClient {
             max_size: 0,
         });
         if let Some(t) = &cfg.token {
-            let auth = MetadataValue::try_from(format!("Bearer {t}"))?;
+            let auth = authorization_metadata(t)?;
             req.metadata_mut().insert("authorization", auth);
         }
 
@@ -150,6 +158,27 @@ impl GitalyClient {
         }
         Ok(data)
     }
+}
+
+fn authorization_metadata(token: &str) -> Result<MetadataValue<tonic::metadata::Ascii>> {
+    let header_value = if token.starts_with("Bearer ") {
+        token.to_string()
+    } else if token.starts_with("v2.") {
+        format!("Bearer {token}")
+    } else {
+        let issued_at = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .context("System time is before the Unix epoch")?
+            .as_secs()
+            .to_string();
+        let mut mac = Hmac::<Sha256>::new_from_slice(token.as_bytes())
+            .context("Invalid Gitaly token length")?;
+        mac.update(issued_at.as_bytes());
+        let hmac = hex_encode(mac.finalize().into_bytes());
+        format!("Bearer v2.{hmac}.{issued_at}")
+    };
+
+    MetadataValue::try_from(header_value).context("Failed to build Gitaly authorization metadata")
 }
 
 #[cfg(test)]
@@ -178,5 +207,39 @@ mod tests {
         let exists = client.repository_exists(&cfg).await.unwrap();
         // Don't assert true/false; just ensure the call succeeds
         let _ = exists;
+    }
+
+    #[test]
+    fn authorization_metadata_wraps_raw_secret() {
+        let value = authorization_metadata("super-secret-token").unwrap();
+        let header = value.to_str().unwrap();
+        assert!(header.starts_with("Bearer v2."), "header was {header}");
+        let parts: Vec<&str> = header.trim_start_matches("Bearer ").split('.').collect();
+        assert_eq!(parts.len(), 3, "expected v2.HMAC.issued_at, got {header}");
+        assert_eq!(parts[0], "v2");
+        assert!(
+            parts[1].len() == 64,
+            "HMAC should be 64 hex chars, got {}",
+            parts[1].len()
+        );
+        assert!(
+            parts[2].parse::<u64>().is_ok(),
+            "issued_at should be unix timestamp, got {}",
+            parts[2]
+        );
+    }
+
+    #[test]
+    fn authorization_metadata_keeps_v2_token() {
+        let input = "v2.deadbeef.123";
+        let value = authorization_metadata(input).unwrap();
+        assert_eq!(value.to_str().unwrap(), format!("Bearer {input}"));
+    }
+
+    #[test]
+    fn authorization_metadata_keeps_bearer_token() {
+        let input = "Bearer some-precomputed-token";
+        let value = authorization_metadata(input).unwrap();
+        assert_eq!(value.to_str().unwrap(), input);
     }
 }

@@ -2,7 +2,6 @@
 import { ref, computed, watch } from 'vue';
 import { Network, Search } from 'lucide-vue-next';
 import { GraphVisualization } from '@/components/graph';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -24,27 +23,27 @@ const { data: workspacesData } = useWorkspaces();
 const availableProjects = computed(() => {
   if (!workspacesData.value?.workspaces) return [];
 
-  const allProjects = workspacesData.value.workspaces
-    .flatMap(
-      (workspace) =>
-        workspace.projects?.map((project) => ({
-          workspace: workspace.workspace_info,
-          project,
-          displayName: project.project_path || '',
-          workspacePath: workspace.workspace_info?.workspace_folder_path || '',
-          projectPath: project.project_path || '',
-          projectHash: project.project_hash || '',
-          projectId: project.project_id || null,
-          branch: project.branch || 'main',
-          isIndexed: project.status?.toLowerCase() === 'ready' || project.status?.toLowerCase() === 'indexed',
-          status: project.status,
-        })) || [],
-    );
+  const allProjects = workspacesData.value.workspaces.flatMap(
+    (workspace) =>
+      workspace.projects?.map((project) => ({
+        workspace: workspace.workspace_info,
+        project,
+        displayName: project.project_path || '',
+        workspacePath: workspace.workspace_info?.workspace_folder_path || '',
+        projectPath: project.project_path || '',
+        projectHash: project.project_hash || '',
+        projectId: project.project_id || null,
+        branch: project.branch || 'main',
+        isIndexed:
+          project.status?.toLowerCase() === 'ready' || project.status?.toLowerCase() === 'indexed',
+        status: project.status,
+      })) || [],
+  );
 
   const indexedProjects = allProjects.filter((item) => item.isIndexed);
 
   // Deduplicate by project_path - keep the first occurrence (preferring main branch)
-  const projectMap = new Map<string, typeof indexedProjects[0]>();
+  const projectMap = new Map<string, (typeof indexedProjects)[0]>();
   for (const project of indexedProjects) {
     const key = `${project.workspacePath}/${project.projectPath}`;
     if (!projectMap.has(key)) {
@@ -142,7 +141,14 @@ watch(
   () => props.selectedProjectPath,
   (newProjectPath) => {
     console.log('ExplorerView received selectedProjectPath:', newProjectPath);
-    console.log('Available projects:', availableProjects.value.map(p => ({ hash: p.projectHash, path: p.projectPath, branch: p.branch })));
+    console.log(
+      'Available projects:',
+      availableProjects.value.map((p) => ({
+        hash: p.projectHash,
+        path: p.projectPath,
+        branch: p.branch,
+      })),
+    );
     if (newProjectPath) {
       selectedProject.value = newProjectPath;
       console.log('Set selectedProject to:', selectedProject.value);

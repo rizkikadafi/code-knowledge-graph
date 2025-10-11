@@ -236,15 +236,14 @@ pub fn resolve_project_database_path(
     branch: &str,
 ) -> Result<PathBuf, (StatusCode, String)> {
     // Parse project_id as integer
-    let project_id_int: i64 = project_id.parse().map_err(|_| {
-        (
-            StatusCode::BAD_REQUEST,
-            "invalid_project_id".to_string(),
-        )
-    })?;
+    let project_id_int: i64 = project_id
+        .parse()
+        .map_err(|_| (StatusCode::BAD_REQUEST, "invalid_project_id".to_string()))?;
 
     // Compute database path for this project/branch
-    let branch_root = state.data_root.branch_repo_base(project_id_int as u64, branch);
+    let branch_root = state
+        .data_root
+        .branch_repo_base(project_id_int as u64, branch);
     let database_path = branch_root.join(crate::DATABASE_PATH);
 
     // Check if database exists
@@ -255,10 +254,7 @@ pub fn resolve_project_database_path(
             database_path = %database_path.display(),
             "Project database not found"
         );
-        return Err((
-            StatusCode::NOT_FOUND,
-            "project_not_indexed".to_string(),
-        ));
+        return Err((StatusCode::NOT_FOUND, "project_not_indexed".to_string()));
     }
 
     Ok(database_path)

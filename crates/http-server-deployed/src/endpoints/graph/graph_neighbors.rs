@@ -1,17 +1,17 @@
 use super::shared::{
-    GraphRelationship, TypedGraphNode, create_error_response, create_typed_node, extract_node_data,
+    create_error_response, create_typed_node, extract_node_data, GraphRelationship, TypedGraphNode,
 };
-use crate::AppState;
 use crate::contract::{EmptyRequest, EndpointConfigTypes};
 use crate::decode_url_param;
 use crate::define_endpoint;
 use crate::endpoints::shared::StatusResponse;
+use crate::AppState;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json};
 use database::querying::mappers::RELATIONSHIP_TYPE_MAPPER;
 use database::querying::{
-    QueryLibrary, QueryResult, QueryResultRow, QueryingService, service::DatabaseQueryingService,
+    service::DatabaseQueryingService, QueryLibrary, QueryResult, QueryResultRow, QueryingService,
 };
 use event_bus::types::project_info::TSProjectInfo;
 use serde::{Deserialize, Serialize};
@@ -153,20 +153,27 @@ pub async fn graph_neighbors_handler(
             .into_response();
     }
 
-    let project_id = query_params.project_id.clone().unwrap_or_else(|| "0".to_string());
-    let branch = query_params.branch.clone().unwrap_or_else(|| "main".to_string());
+    let project_id = query_params
+        .project_id
+        .clone()
+        .unwrap_or_else(|| "0".to_string());
+    let branch = query_params
+        .branch
+        .clone()
+        .unwrap_or_else(|| "main".to_string());
 
     // Resolve project database path
-    let database_path = match super::shared::resolve_project_database_path(&state, &project_id, &branch) {
-        Ok(path) => path,
-        Err((status, msg)) => {
-            return (
-                status,
-                Json(GraphNeighborsEndpoint::create_error_response(msg)),
-            )
-                .into_response();
-        }
-    };
+    let database_path =
+        match super::shared::resolve_project_database_path(&state, &project_id, &branch) {
+            Ok(path) => path,
+            Err((status, msg)) => {
+                return (
+                    status,
+                    Json(GraphNeighborsEndpoint::create_error_response(msg)),
+                )
+                    .into_response();
+            }
+        };
 
     let project_info = TSProjectInfo {
         project_path: input_project_path.clone(),
@@ -203,23 +210,21 @@ pub async fn graph_neighbors_handler(
 
     let query_service = DatabaseQueryingService::new(Arc::clone(&state.database));
 
-    let mut query_result = match query_service.execute_query(
-        database_path.clone(),
-        query.query.clone(),
-        query_params,
-    ) {
-        Ok(result) => result,
-        Err(e) => {
-            error!("Failed to execute neighbors query: {}", e);
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(GraphNeighborsEndpoint::create_error_response(format!(
-                    "Failed to execute graph query: {e}"
-                ))),
-            )
-                .into_response();
-        }
-    };
+    let mut query_result =
+        match query_service.execute_query(database_path.clone(), query.query.clone(), query_params)
+        {
+            Ok(result) => result,
+            Err(e) => {
+                error!("Failed to execute neighbors query: {}", e);
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(GraphNeighborsEndpoint::create_error_response(format!(
+                        "Failed to execute graph query: {e}"
+                    ))),
+                )
+                    .into_response();
+            }
+        };
 
     let graph_data = match convert_query_result_to_graph(&mut query_result) {
         Ok(data) => data,

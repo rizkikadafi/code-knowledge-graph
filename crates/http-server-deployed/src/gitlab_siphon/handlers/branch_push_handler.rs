@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use chrono::Utc;
@@ -45,6 +46,7 @@ struct EventInfo {
     project_id: Option<i64>,
     author_id: i64,
     created_at: String,
+    inserted_at: Instant,
 }
 
 pub struct BranchPushProcessor {
@@ -54,6 +56,8 @@ pub struct BranchPushProcessor {
     kv: Arc<CodeIndexKv>,
     worker_id: String,
 }
+
+const EVENTS_CACHE_RETENTION: Duration = Duration::from_secs(5 * 60);
 
 impl BranchPushProcessor {
     pub fn new(kv: Arc<CodeIndexKv>, worker_id: String) -> Self {
@@ -68,6 +72,8 @@ impl BranchPushProcessor {
     }
 
     pub async fn process_events(&mut self, events: &LogicalReplicationEvents) -> Result<()> {
+        self.prune_event_cache();
+
         match events.table.as_str() {
             "events" => self.process_event_table(events),
             "push_event_payloads" => self.process_push_payloads(events).await?,
@@ -94,6 +100,7 @@ impl BranchPushProcessor {
                                     .and_then(|v| v.parse().ok())
                                     .unwrap_or(0),
                                 created_at: fields.get("created_at").cloned().unwrap_or_default(),
+                                inserted_at: Instant::now(),
                             },
                         );
                         debug!(event_id, "cached push event metadata");
@@ -170,14 +177,15 @@ impl BranchPushProcessor {
                 };
 
                 if matches!(ref_type, RefType::Branch) {
-                    let event_info = self.events_cache.get(&event_id);
+                    let event_info = self.events_cache.get(&event_id).cloned();
 
                     let push_event = BranchPushEvent {
                         event_id,
                         project_id: event_info
+                            .as_ref()
                             .and_then(|e| e.project_id)
                             .or_else(|| fields.get("project_id").and_then(|v| v.parse().ok())),
-                        author_id: event_info.map(|e| e.author_id).unwrap_or(0),
+                        author_id: event_info.as_ref().map(|e| e.author_id).unwrap_or(0),
                         ref_name: fields.get("ref").cloned(),
                         ref_type,
                         action: match fields
@@ -200,6 +208,8 @@ impl BranchPushProcessor {
                     };
 
                     self.handle_branch_push(push_event).await?;
+                } else {
+                    self.forget_event(event_id);
                 }
             }
         }
@@ -207,12 +217,15 @@ impl BranchPushProcessor {
     }
 
     async fn handle_branch_push(&mut self, event: BranchPushEvent) -> Result<()> {
+        let event_id = event.event_id;
+
         if !matches!(event.action, PushAction::Pushed) {
             debug!(
                 event_id = event.event_id,
                 action = ?event.action,
                 "Skipping non-push action"
             );
+            self.forget_event(event_id);
             return Ok(());
         }
 
@@ -220,6 +233,7 @@ impl BranchPushProcessor {
             Some(id) => id,
             None => {
                 warn!(event_id = event.event_id, "Push event missing project_id");
+                self.forget_event(event_id);
                 return Ok(());
             }
         };
@@ -228,6 +242,7 @@ impl BranchPushProcessor {
             Some(name) if !name.is_empty() => name,
             _ => {
                 warn!(event_id = event.event_id, "Push event missing branch name");
+                self.forget_event(event_id);
                 return Ok(());
             }
         };
@@ -239,6 +254,7 @@ impl BranchPushProcessor {
                     project_id,
                     "push event received before project namespace was known"
                 );
+                self.forget_event(event_id);
                 return Ok(());
             }
         };
@@ -257,6 +273,7 @@ impl BranchPushProcessor {
                     last_event_id = state.last_event_id,
                     "Skipping push event older than recorded state"
                 );
+                self.forget_event(event_id);
                 return Ok(());
             }
         }
@@ -268,6 +285,7 @@ impl BranchPushProcessor {
                 event_id = event.event_id,
                 "Branch currently indexing; ignoring push event"
             );
+            self.forget_event(event_id);
             return Ok(());
         }
 
@@ -284,6 +302,7 @@ impl BranchPushProcessor {
                     pending_event_id = existing.event_id,
                     "Existing pending entry is newer or equal; skipping"
                 );
+                self.forget_event(event_id);
                 return Ok(());
             }
         }
@@ -298,7 +317,7 @@ impl BranchPushProcessor {
         };
 
         self.kv.upsert_pending(&entry).await?;
-        self.events_cache.remove(&event.event_id);
+        self.forget_event(event_id);
 
         info!(
             project_id,
@@ -309,6 +328,21 @@ impl BranchPushProcessor {
         );
 
         Ok(())
+    }
+
+    fn forget_event(&mut self, event_id: i64) {
+        self.events_cache.remove(&event_id);
+    }
+
+    fn prune_event_cache(&mut self) {
+        if self.events_cache.is_empty() {
+            return;
+        }
+        let cutoff = Instant::now()
+            .checked_sub(EVENTS_CACHE_RETENTION)
+            .unwrap_or_else(Instant::now);
+        self.events_cache
+            .retain(|_, info| info.inserted_at >= cutoff);
     }
 }
 

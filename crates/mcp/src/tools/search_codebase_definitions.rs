@@ -9,8 +9,8 @@ use tokio::time::{Duration, timeout};
 
 use crate::tools::{
     file_reader_utils::read_file_chunks,
-    types::{KnowledgeGraphTool, KnowledgeGraphToolInput},
     project_resolution_helper::ProjectResolutionHelper,
+    types::{KnowledgeGraphTool, KnowledgeGraphToolInput},
 };
 use workspace_manager::WorkspaceManager;
 
@@ -415,7 +415,9 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
         &self,
         params: rmcp::model::JsonObject,
     ) -> Result<rmcp::model::CallToolResult, rmcp::ErrorData> {
-        let input = KnowledgeGraphToolInput { params: params.clone() };
+        let input = KnowledgeGraphToolInput {
+            params: params.clone(),
+        };
 
         // Extract and validate parameters with better error messages
         let search_terms = input.get_string_array("search_terms")?;
@@ -423,8 +425,10 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
         let page = input.get_u64("page").unwrap_or(DEFAULT_PAGE).max(MIN_PAGE);
 
         // Use ProjectResolutionHelper for resolution
-        let resolution_helper = ProjectResolutionHelper::new_local(Arc::clone(&self.workspace_manager));
-        let database_path = resolution_helper.get_database_path_from_json(&params)
+        let resolution_helper =
+            ProjectResolutionHelper::new_local(Arc::clone(&self.workspace_manager));
+        let database_path = resolution_helper
+            .get_database_path_from_json(&params)
             .await
             .map_err(|e| rmcp::ErrorData::new(ErrorCode::INVALID_REQUEST, e.to_string(), None))?;
 
@@ -432,7 +436,8 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
         let project_path_for_display = if let Some(path) = project_absolute_path {
             path.to_string()
         } else {
-            database_path.parent()
+            database_path
+                .parent()
                 .and_then(|p| p.parent())
                 .and_then(|p| p.to_str())
                 .map(|s| s.to_string())
@@ -440,7 +445,12 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
         };
 
         let output = self
-            .search_and_populate_content(&project_path_for_display, &database_path, &search_terms, page)
+            .search_and_populate_content(
+                &project_path_for_display,
+                &database_path,
+                &search_terms,
+                page,
+            )
             .await
             .map_err(rmcp::ErrorData::from)?;
 

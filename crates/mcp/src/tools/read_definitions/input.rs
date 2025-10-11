@@ -25,7 +25,9 @@ impl ReadDefinitionsToolInput {
         object: JsonObject,
         workspace_manager: &Arc<WorkspaceManager>,
     ) -> Result<Self, rmcp::ErrorData> {
-        let input = KnowledgeGraphToolInput { params: object.clone() };
+        let input = KnowledgeGraphToolInput {
+            params: object.clone(),
+        };
 
         // Get the definitions array
         let definitions_array = input

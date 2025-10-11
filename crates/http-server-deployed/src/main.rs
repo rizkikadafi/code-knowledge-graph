@@ -14,6 +14,7 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
+use axum_embed::ServeEmbed;
 use clap::{Parser, ValueEnum};
 use database::kuzu::database::KuzuDatabase;
 use database::querying::service::DatabaseQueryingService;
@@ -22,10 +23,8 @@ use http_server_deployed::{
     config::AppConfig,
     endpoints::{
         graph::{
-            graph_initial::graph_initial_handler,
-            graph_neighbors::graph_neighbors_handler,
-            graph_search::graph_search_handler,
-            graph_stats::graph_stats_handler,
+            graph_initial::graph_initial_handler, graph_neighbors::graph_neighbors_handler,
+            graph_search::graph_search_handler, graph_stats::graph_stats_handler,
         },
         workspace_list::workspace_list_handler,
     },
@@ -42,7 +41,6 @@ use http_server_deployed::{
     types::GitalyConnectionInfo,
     AppState,
 };
-use axum_embed::ServeEmbed;
 use logging::{init, LogMode};
 use rmcp::transport::streamable_http_server::{
     session::local::LocalSessionManager, StreamableHttpService,

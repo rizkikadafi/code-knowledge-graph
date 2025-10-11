@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use deltalake::datafusion::prelude::{col, lit, JoinType, SessionContext};
+use deltalake::datafusion::prelude::{col, lit, SessionContext};
 use futures::TryStreamExt;
 
 use crate::namespace_graph::data_model::{
@@ -146,13 +146,6 @@ pub async fn extract_users(ctx: Arc<SessionContext>, output_dir: &Path) -> Resul
     let users_df = ctx
         .table("users")
         .await?
-        .join(
-            ctx.table("members").await?,
-            JoinType::Inner,
-            &["id"],
-            &["user_id"],
-            None,
-        )?
         .select(vec![
             col("users.id"),
             col("users.username"),

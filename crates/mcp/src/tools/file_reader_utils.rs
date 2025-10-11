@@ -34,11 +34,7 @@ pub async fn read_file_chunks_with_provider(
 
     for (path, start_line, end_line) in chunks {
         let result = provider
-            .read_file_lines(
-                &path,
-                Some(start_line as u32),
-                Some(end_line as u32),
-            )
+            .read_file_lines(&path, Some(start_line as u32), Some(end_line as u32))
             .await;
         results.push(result);
     }

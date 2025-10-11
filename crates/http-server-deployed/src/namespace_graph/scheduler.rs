@@ -266,6 +266,7 @@ async fn process_pending_entry(
         .to_string();
 
     let result = async {
+        tracing::info!(project_id, branch = %branch, "Requesting Gitaly connection info");
         let gitaly_info = gitlab_client
             .get_gitaly_connection_info(project_id)
             .await
@@ -278,6 +279,7 @@ async fn process_pending_entry(
             token: gitaly_info.token,
         };
 
+        tracing::info!(project_id, branch = %branch, address = %gitaly_cfg.address, token = ?gitaly_cfg.token, "Invoking fetch_and_index_branch");
         fetch_and_index_branch(
             &gitaly_cfg,
             project_id as u64,

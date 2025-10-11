@@ -35,6 +35,14 @@ impl DatabaseConfig {
         }
     }
 
+    pub fn read_only<P: AsRef<str>>(database_path: P) -> Self {
+        Self {
+            database_path: database_path.as_ref().to_string(),
+            read_only: Some(true),
+            ..Default::default()
+        }
+    }
+
     pub fn with_buffer_size(mut self, size: usize) -> Self {
         self.buffer_pool_size = Some(size);
         self
@@ -45,7 +53,7 @@ impl DatabaseConfig {
         self
     }
 
-    pub fn read_only(mut self) -> Self {
+    pub fn with_read_only(mut self) -> Self {
         self.read_only = Some(true);
         self
     }

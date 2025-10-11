@@ -8,8 +8,8 @@ use rmcp::model::{CallToolResult, Content, ErrorCode, JsonObject, Tool, object};
 use serde_json::json;
 use workspace_manager::WorkspaceManager;
 
-use crate::tools::types::KnowledgeGraphTool;
 use crate::tools::project_resolution_helper::ProjectResolutionHelper;
+use crate::tools::types::KnowledgeGraphTool;
 
 use super::constants::{
     DEFAULT_DEPTH, DEFAULT_PAGE, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, MIN_PAGE,
@@ -84,11 +84,14 @@ impl KnowledgeGraphTool for RepoMapTool {
         let input = RepoMapInput::try_from(params.clone())?;
 
         // Use ProjectResolutionHelper for resolution
-        let resolution_helper = ProjectResolutionHelper::new_local(Arc::clone(&self.workspace_manager));
-        let resolver_params = resolution_helper.extract_params(&params)
+        let resolution_helper =
+            ProjectResolutionHelper::new_local(Arc::clone(&self.workspace_manager));
+        let resolver_params = resolution_helper
+            .extract_params(&params)
             .map_err(|e| rmcp::ErrorData::new(ErrorCode::INVALID_REQUEST, e.to_string(), None))?;
 
-        let database_path = resolution_helper.get_database_path(&resolver_params)
+        let database_path = resolution_helper
+            .get_database_path(&resolver_params)
             .await
             .map_err(|e| rmcp::ErrorData::new(ErrorCode::INVALID_REQUEST, e.to_string(), None))?;
 
@@ -163,12 +166,21 @@ impl KnowledgeGraphTool for RepoMapTool {
             Vec::new()
         } else if resolver_params.is_server_mode() {
             // Server mode: use file provider
-            let file_provider = resolution_helper.create_file_provider(&resolver_params)
+            let file_provider = resolution_helper
+                .create_file_provider(&resolver_params)
                 .await
-                .map_err(|e| rmcp::ErrorData::new(ErrorCode::INTERNAL_ERROR, e.to_string(), None))?;
+                .map_err(|e| {
+                    rmcp::ErrorData::new(ErrorCode::INTERNAL_ERROR, e.to_string(), None)
+                })?;
 
-            match timeout(Duration::from_secs(10), read_file_chunks_with_provider(&*file_provider, chunks)).await {
-                Ok(Ok(results)) => results.into_iter()
+            match timeout(
+                Duration::from_secs(10),
+                read_file_chunks_with_provider(&*file_provider, chunks),
+            )
+            .await
+            {
+                Ok(Ok(results)) => results
+                    .into_iter()
                     .map(|r| r.map_err(|e| e.to_string()))
                     .collect(),
                 Ok(Err(e)) => {
@@ -189,7 +201,8 @@ impl KnowledgeGraphTool for RepoMapTool {
         } else {
             // Local mode: use traditional file reading
             match timeout(Duration::from_secs(10), read_file_chunks(chunks)).await {
-                Ok(Ok(results)) => results.into_iter()
+                Ok(Ok(results)) => results
+                    .into_iter()
                     .map(|r| r.map_err(|e| e.to_string()))
                     .collect(),
                 Ok(Err(e)) => {

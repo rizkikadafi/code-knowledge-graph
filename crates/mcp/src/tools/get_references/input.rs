@@ -25,7 +25,9 @@ impl GetReferencesToolInput {
         object: JsonObject,
         workspace_manager: &Arc<WorkspaceManager>,
     ) -> Result<Self, rmcp::ErrorData> {
-        let input = KnowledgeGraphToolInput { params: object.clone() };
+        let input = KnowledgeGraphToolInput {
+            params: object.clone(),
+        };
         let definition_name = input.get_string(DEFINITION_NAME_FIELD)?.to_string();
         if definition_name.is_empty() {
             return Err(rmcp::ErrorData::new(

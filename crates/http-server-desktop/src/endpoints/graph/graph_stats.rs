@@ -159,9 +159,9 @@ pub async fn graph_stats_handler(
         Err(e) => {
             return (
                 StatusCode::NOT_FOUND,
-                Json(GraphStatsEndpoint::create_error_response(
-                    format!("project_resolution_failed: {e}")
-                )),
+                Json(GraphStatsEndpoint::create_error_response(format!(
+                    "project_resolution_failed: {e}"
+                ))),
             )
                 .into_response();
         }

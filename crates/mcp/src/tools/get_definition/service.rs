@@ -34,7 +34,12 @@ impl GetDefinitionService {
         json_params: &JsonObject,
     ) -> Result<GetDefinitionOutput, rmcp::ErrorData> {
         let (abs_path, database_path, relative_file_path, project_path) =
-            utils::resolve_paths_with_helper(&self.workspace_manager, &input.file_path, json_params).await?;
+            utils::resolve_paths_with_helper(
+                &self.workspace_manager,
+                &input.file_path,
+                json_params,
+            )
+            .await?;
 
         let matching_lines = find_matching_line_numbers(abs_path.to_str().unwrap(), &input.line)
             .await

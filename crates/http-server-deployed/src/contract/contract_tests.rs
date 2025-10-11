@@ -1,11 +1,11 @@
 use crate::contract::{EmptyRequest, EndpointConfigTypes};
 use crate::define_endpoint;
 use axum::{
-    Router,
     extract::{Path, Query},
     http::StatusCode,
     response::Json,
     routing::{get, post},
+    Router,
 };
 use axum_test::TestServer;
 use serde::{Deserialize, Serialize};

@@ -48,6 +48,7 @@ chrono = { version = "0.4.41", features = ["serde"] }
 jsonwebtoken = "9.3.0"
 sha2 = "0.10.9"
 hex = "0.4.3"
+hmac = "0.12.1"
 uuid = { version = "1.18.0", features = ["v4", "serde"] }
 tokio = { version = "1.47.1", features = ["full"] }
 ctrlc = "3.4.7"

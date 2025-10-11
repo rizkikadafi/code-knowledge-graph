@@ -155,9 +155,9 @@ pub async fn graph_initial_handler(
         Err(e) => {
             return (
                 StatusCode::NOT_FOUND,
-                Json(GraphInitialEndpoint::create_error_response(
-                    format!("project_resolution_failed: {e}")
-                )),
+                Json(GraphInitialEndpoint::create_error_response(format!(
+                    "project_resolution_failed: {e}"
+                ))),
             )
                 .into_response();
         }
@@ -211,23 +211,20 @@ pub async fn graph_initial_handler(
         "Executing initial graph query for project {} and workspace folder {}, query params: {:?}",
         project_info.project_path, input_workspace_folder_path, query_params
     );
-    let mut query_result = match query_service.execute_query(
-        database_path.clone(),
-        query.query,
-        query_params,
-    ) {
-        Ok(result) => result,
-        Err(e) => {
-            error!("Failed to execute initial graph query: {}", e);
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(GraphInitialEndpoint::create_error_response(format!(
-                    "Failed to execute graph query: {e}"
-                ))),
-            )
-                .into_response();
-        }
-    };
+    let mut query_result =
+        match query_service.execute_query(database_path.clone(), query.query, query_params) {
+            Ok(result) => result,
+            Err(e) => {
+                error!("Failed to execute initial graph query: {}", e);
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(GraphInitialEndpoint::create_error_response(format!(
+                        "Failed to execute graph query: {e}"
+                    ))),
+                )
+                    .into_response();
+            }
+        };
 
     let graph_data = match convert_query_result_to_graph(&mut query_result) {
         Ok(data) => data,

@@ -51,24 +51,70 @@ impl KuzuDatabase {
             "KuzuDatabase::get_or_create_database - Database already exists in filesystem: {already_exists}"
         );
 
-        let database = if let Some(config) = config {
+        let mut config = config;
+
+        if config.is_none() {
+            if let Ok(value) = std::env::var("READ_ONLY") {
+                let should_read_only = matches!(
+                    value.trim().to_ascii_lowercase().as_str(),
+                    "1" | "true" | "yes" | "readonly"
+                );
+                if should_read_only {
+                    config = Some(DatabaseConfig::read_only(database_path));
+                }
+            }
+        }
+
+        let using_custom_config = config.is_some();
+        let database_result = if let Some(config) = config.as_ref() {
             let system_config = config.fmt_kuzu_database_config();
             Database::new(database_path, system_config)
         } else {
             Database::new(database_path, SystemConfig::default())
         };
 
-        if database.is_err() {
-            error!(
-                "KuzuDatabase::get_or_create_database - Failed to create database error: {:?}",
-                database.err()
-            );
-            return None;
-        } else {
-            info!("KuzuDatabase::get_or_create_database - Database created at: {database_path}");
-        }
+        let database = match database_result {
+            Ok(db) => {
+                info!(
+                    "KuzuDatabase::get_or_create_database - Database created at: {database_path}"
+                );
+                db
+            }
+            Err(err) => {
+                error!(
+                    "KuzuDatabase::get_or_create_database - Failed to create database error: {:?}",
+                    err
+                );
 
-        let database_arc = Arc::new(database.unwrap());
+                if already_exists && !using_custom_config {
+                    info!(
+                        "KuzuDatabase::get_or_create_database - Retrying with read-only config for {}",
+                        database_path
+                    );
+                    let ro_config = SystemConfig::default().read_only(true);
+                    match Database::new(database_path, ro_config) {
+                        Ok(db) => {
+                            info!(
+                                "KuzuDatabase::get_or_create_database - Database opened read-only at: {}",
+                                database_path
+                            );
+                            db
+                        }
+                        Err(ro_err) => {
+                            error!(
+                                "KuzuDatabase::get_or_create_database - Failed to open database read-only: {:?}",
+                                ro_err
+                            );
+                            return None;
+                        }
+                    }
+                } else {
+                    return None;
+                }
+            }
+        };
+
+        let database_arc = Arc::new(database);
         databases_guard.insert(database_path.to_string(), database_arc.clone());
         Some(database_arc)
     }

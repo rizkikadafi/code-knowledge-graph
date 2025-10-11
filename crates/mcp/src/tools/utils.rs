@@ -78,7 +78,10 @@ pub async fn resolve_paths_with_helper(
     let resolution_helper = ProjectResolutionHelper::new_local(Arc::clone(workspace_manager));
 
     // Check if we're in server mode (project_id + branch provided)
-    let has_project_id = json_params.get("project_id").and_then(|v| v.as_str()).is_some();
+    let has_project_id = json_params
+        .get("project_id")
+        .and_then(|v| v.as_str())
+        .is_some();
     let has_branch = json_params.get("branch").and_then(|v| v.as_str()).is_some();
 
     if has_project_id && has_branch {
@@ -109,7 +112,12 @@ pub async fn resolve_paths_with_helper(
         let abs_file_path = project_path.join(input_file_path);
         let relative_file_path = input_file_path.to_string();
 
-        Ok((abs_file_path, database_path, relative_file_path, project_path))
+        Ok((
+            abs_file_path,
+            database_path,
+            relative_file_path,
+            project_path,
+        ))
     } else {
         // Local mode: use traditional resolve_paths
         let (abs_path, project_info, relative) = resolve_paths(workspace_manager, input_file_path)?;

@@ -172,9 +172,9 @@ pub async fn graph_neighbors_handler(
         Err(e) => {
             return (
                 StatusCode::NOT_FOUND,
-                Json(GraphNeighborsEndpoint::create_error_response(
-                    format!("project_resolution_failed: {e}")
-                )),
+                Json(GraphNeighborsEndpoint::create_error_response(format!(
+                    "project_resolution_failed: {e}"
+                ))),
             )
                 .into_response();
         }
@@ -221,23 +221,21 @@ pub async fn graph_neighbors_handler(
 
     let query_service = DatabaseQueryingService::new(Arc::clone(&state.database));
 
-    let mut query_result = match query_service.execute_query(
-        database_path.clone(),
-        query.query.clone(),
-        query_params,
-    ) {
-        Ok(result) => result,
-        Err(e) => {
-            error!("Failed to execute neighbors query: {}", e);
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(GraphNeighborsEndpoint::create_error_response(format!(
-                    "Failed to execute graph query: {e}"
-                ))),
-            )
-                .into_response();
-        }
-    };
+    let mut query_result =
+        match query_service.execute_query(database_path.clone(), query.query.clone(), query_params)
+        {
+            Ok(result) => result,
+            Err(e) => {
+                error!("Failed to execute neighbors query: {}", e);
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(GraphNeighborsEndpoint::create_error_response(format!(
+                        "Failed to execute graph query: {e}"
+                    ))),
+                )
+                    .into_response();
+            }
+        };
 
     let graph_data = match convert_query_result_to_graph(&mut query_result) {
         Ok(data) => data,

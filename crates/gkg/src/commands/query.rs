@@ -27,7 +27,7 @@ pub fn run(
         .ok_or_else(|| anyhow::anyhow!("Failed to convert database path to string"))?;
 
     // Get the database struct, so we can create a connection to it
-    let config = DatabaseConfig::default().read_only();
+    let config = DatabaseConfig::default().with_read_only();
     let database = database
         .get_or_create_database(db_path, Some(config))
         .ok_or_else(|| anyhow::anyhow!("Failed to create database"))?;

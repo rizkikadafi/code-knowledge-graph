@@ -149,8 +149,10 @@ async fn query_workspaces_and_projects(
     "#;
 
     let mut result = conn.query(query)?;
-    let mut workspaces_map: std::collections::HashMap<i64, WorkspaceWithProjects> = std::collections::HashMap::new();
-    let mut projects_map: std::collections::HashMap<(i64, i64), Vec<String>> = std::collections::HashMap::new();
+    let mut workspaces_map: std::collections::HashMap<i64, WorkspaceWithProjects> =
+        std::collections::HashMap::new();
+    let mut projects_map: std::collections::HashMap<(i64, i64), Vec<String>> =
+        std::collections::HashMap::new();
 
     while let Some(row) = result.next() {
         let group_id = value_to_i64(&row[0]).ok_or("Missing group_id")?;
@@ -164,17 +166,19 @@ async fn query_workspaces_and_projects(
         let branch_name = value_to_string(&row[7]);
 
         // Ensure workspace entry exists
-        workspaces_map.entry(group_id).or_insert_with(|| WorkspaceWithProjects {
-            workspace_info: WorkspaceFolderInfo {
-                workspace_folder_path: group_path.clone(),
-                data_directory_name: group_name.clone(),
-                status: "ready".to_string(),
-                last_indexed_at: None,
-                project_count: 0,
-                parent_group_path: parent_group_path.clone(),
-            },
-            projects: Vec::new(),
-        });
+        workspaces_map
+            .entry(group_id)
+            .or_insert_with(|| WorkspaceWithProjects {
+                workspace_info: WorkspaceFolderInfo {
+                    workspace_folder_path: group_path.clone(),
+                    data_directory_name: group_name.clone(),
+                    status: "ready".to_string(),
+                    last_indexed_at: None,
+                    project_count: 0,
+                    parent_group_path: parent_group_path.clone(),
+                },
+                projects: Vec::new(),
+            });
 
         // If there's a project, track its branches
         if let Some(project_id) = project_id_opt {
@@ -187,7 +191,9 @@ async fn query_workspaces_and_projects(
                         .push(branch);
                 } else {
                     // Ensure project exists even without branches
-                    projects_map.entry((group_id, project_id)).or_insert_with(Vec::new);
+                    projects_map
+                        .entry((group_id, project_id))
+                        .or_insert_with(Vec::new);
                 }
             }
         }

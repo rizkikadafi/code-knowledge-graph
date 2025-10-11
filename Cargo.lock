@@ -3725,11 +3725,14 @@ name = "gitaly"
 version = "0.12.0"
 dependencies = [
  "anyhow",
+ "hex",
+ "hmac",
  "hyper-util",
  "prost 0.14.1",
  "prost-build",
  "prost-types",
  "protoc-bin-vendored",
+ "sha2",
  "tar",
  "tokio",
  "tonic",
@@ -4122,6 +4125,15 @@ name = "hex"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
+
+[[package]]
+name = "hmac"
+version = "0.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c49c37c09c17a53d937dfbb742eb3a961d65a994e6bcdcf37e7399d0cc8ab5e"
+dependencies = [
+ "digest",
+]
 
 [[package]]
 name = "home"
@@ -5692,6 +5704,7 @@ dependencies = [
 [[package]]
 name = "parser-core"
 version = "0.19.3"
+source = "git+https://gitlab.com/gitlab-org/rust/gitlab-code-parser.git?tag=v0.19.3#e1043268e04ccc58d8b2621c0b260c5babad9b5b"
 dependencies = [
  "ast-grep-config",
  "ast-grep-core",
@@ -9617,7 +9630,3 @@ dependencies = [
  "cc",
  "pkg-config",
 ]
-
-[[patch.unused]]
-name = "gitalisk-core"
-version = "0.5.1"

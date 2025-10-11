@@ -469,12 +469,12 @@ pub static CI_RUNNER_MACHINE_BUILDS_TABLE: TableSpec = TableSpec {
 };
 
 pub static CI_RUNNING_BUILDS_COLUMNS: &[ColumnSpec] = &[
-    ColumnSpec::new("build_id", ColumnType::Int64, false),
-    ColumnSpec::new("project_id", ColumnType::Int64, false),
-    ColumnSpec::new("runner_id", ColumnType::Int64, false),
-    ColumnSpec::new("created_at", ColumnType::String, false),
-    ColumnSpec::new("runner_type", ColumnType::Int64, false),
-    ColumnSpec::new("partition_id", ColumnType::Int64, false),
+    ColumnSpec::new("build_id", ColumnType::Int64, true),
+    ColumnSpec::new("project_id", ColumnType::Int64, true),
+    ColumnSpec::new("runner_id", ColumnType::Int64, true),
+    ColumnSpec::new("created_at", ColumnType::String, true),
+    ColumnSpec::new("runner_type", ColumnType::Int64, true),
+    ColumnSpec::new("partition_id", ColumnType::Int64, true),
 ];
 
 pub static CI_RUNNING_BUILDS_TABLE: TableSpec = TableSpec {

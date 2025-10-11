@@ -123,15 +123,29 @@ impl GitLabClient {
             ));
         }
 
-        let gitaly_response: GitalyConnectionResponse = response
+        let mut gitaly_response: GitalyConnectionResponse = response
             .json()
             .await
             .context("Failed to parse GitLab API response")?;
+
+        if let Ok(tcp_addr) = std::env::var("GITALY_TCP_ADDRESS") {
+            if gitaly_response
+                .gitaly_connection_info
+                .address
+                .starts_with("unix:")
+            {
+                gitaly_response.gitaly_connection_info.address = tcp_addr;
+            }
+        }
+        if let Ok(token_override) = std::env::var("GITALY_TOKEN") {
+            gitaly_response.gitaly_connection_info.token = Some(token_override);
+        }
 
         debug!(
             project_id = project_id,
             address = %gitaly_response.gitaly_connection_info.address,
             storage = %gitaly_response.gitaly_connection_info.storage,
+            token = ?gitaly_response.gitaly_connection_info.token,
             "Successfully fetched Gitaly connection info"
         );
 

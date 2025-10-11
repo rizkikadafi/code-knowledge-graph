@@ -27,10 +27,10 @@ const { startStream, stopStream, lastEvent } = useWorkspaceStream();
 const { data: workspacesData, isLoading: workspacesLoading } = useWorkspaces();
 
 // Health check for connection status
-const { data: serverInfo, isError: serverError, isLoading: serverLoading } = useServerInfo();
+const { data: serverInfo } = useServerInfo();
 
 const isConnected = computed(() => {
-  return  Boolean(serverInfo?.value?.port);
+  return Boolean(serverInfo?.value?.port);
 });
 
 const hasWorkspaces = computed(() => {

@@ -154,9 +154,9 @@ pub async fn graph_search_handler(
         Err(e) => {
             return (
                 StatusCode::NOT_FOUND,
-                Json(GraphSearchEndpoint::create_error_response(
-                    format!("project_resolution_failed: {e}")
-                )),
+                Json(GraphSearchEndpoint::create_error_response(format!(
+                    "project_resolution_failed: {e}"
+                ))),
             )
                 .into_response();
         }
@@ -196,23 +196,20 @@ pub async fn graph_search_handler(
         "Executing search query for project {} and workspace folder {}, search_term=\"{}\", limit={}",
         project_info.project_path, input_workspace_folder_path, search_term, limit
     );
-    let mut query_result = match query_service.execute_query(
-        database_path.clone(),
-        query.query,
-        query_params,
-    ) {
-        Ok(result) => result,
-        Err(e) => {
-            error!("Failed to execute search query: {}", e);
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(GraphSearchEndpoint::create_error_response(format!(
-                    "Failed to execute search query: {e}"
-                ))),
-            )
-                .into_response();
-        }
-    };
+    let mut query_result =
+        match query_service.execute_query(database_path.clone(), query.query, query_params) {
+            Ok(result) => result,
+            Err(e) => {
+                error!("Failed to execute search query: {}", e);
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(GraphSearchEndpoint::create_error_response(format!(
+                        "Failed to execute search query: {e}"
+                    ))),
+                )
+                    .into_response();
+            }
+        };
 
     let nodes = match convert_query_result_to_nodes(&mut query_result) {
         Ok(nodes) => nodes,
