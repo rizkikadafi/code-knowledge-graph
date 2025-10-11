@@ -280,7 +280,7 @@ async fn process_pending_entry(
         };
 
         tracing::info!(project_id, branch = %branch, address = %gitaly_cfg.address, token = ?gitaly_cfg.token, "Invoking fetch_and_index_branch");
-        fetch_and_index_branch(
+        let outcome = fetch_and_index_branch(
             &gitaly_cfg,
             project_id as u64,
             &branch,
@@ -297,6 +297,7 @@ async fn process_pending_entry(
             last_commit: entry.commit_to.clone(),
             indexed_at: Utc::now(),
             database_path: Some(database_path.clone()),
+            project_full_path: outcome.project_full_path.clone(),
         })
         .await
         .with_context(|| {

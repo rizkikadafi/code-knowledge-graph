@@ -228,34 +228,33 @@ pub fn create_error_response(status: String) -> StatusResponse {
     StatusResponse { status }
 }
 
-/// Helper function to resolve the project database path from project_id and branch
-/// Returns Ok(PathBuf) if successful, or Err((StatusCode, ErrorMessage)) if failed
-pub fn resolve_project_database_path(
+/// Helper function to resolve the project database path from project identifiers.
+pub async fn resolve_project_database_path(
     state: &AppState,
     project_id: &str,
     branch: &str,
+    project_path: Option<&str>,
 ) -> Result<PathBuf, (StatusCode, String)> {
-    // Parse project_id as integer
-    let project_id_int: i64 = project_id
-        .parse()
-        .map_err(|_| (StatusCode::BAD_REQUEST, "invalid_project_id".to_string()))?;
+    let numeric_id = project_id.parse::<u64>().ok();
 
-    // Compute database path for this project/branch
-    let branch_root = state
-        .data_root
-        .branch_repo_base(project_id_int as u64, branch);
-    let database_path = branch_root.join(crate::DATABASE_PATH);
-
-    // Check if database exists
-    if !database_path.exists() {
-        error!(
-            project_id = project_id_int,
-            branch = %branch,
-            database_path = %database_path.display(),
-            "Project database not found"
-        );
-        return Err((StatusCode::NOT_FOUND, "project_not_indexed".to_string()));
+    match crate::querying::path::resolve_project_database_path(
+        state,
+        numeric_id,
+        project_path,
+        Some(branch),
+    )
+    .await
+    {
+        Ok((_resolved_id, path)) => Ok(path),
+        Err(err) => {
+            error!(
+                project_id,
+                branch, project_path, "Project database not found: {err}"
+            );
+            Err(match err.as_str() {
+                "project_id or project_path is required" => (StatusCode::BAD_REQUEST, err),
+                _ => (StatusCode::NOT_FOUND, err),
+            })
+        }
     }
-
-    Ok(database_path)
 }

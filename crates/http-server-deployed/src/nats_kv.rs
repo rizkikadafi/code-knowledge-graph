@@ -18,6 +18,8 @@ pub const PENDING_BUCKET: &str = "kg_code_index_pending";
 pub const LOCK_BUCKET: &str = "kg_code_index_locks";
 /// Bucket holding last-known successful indexing state keyed by project/branch.
 pub const STATE_BUCKET: &str = "kg_code_index_state";
+/// Bucket holding lookups from project full path + branch to database metadata.
+pub const PATH_STATE_BUCKET: &str = "kg_code_index_path_state";
 /// Bucket tracking the active namespace graph database.
 pub const NAMESPACE_GRAPH_BUCKET: &str = "kg_namespace_graph";
 /// Fixed key used to publish namespace graph state updates.
@@ -69,6 +71,8 @@ pub struct IndexState {
     pub indexed_at: DateTime<Utc>,
     #[serde(default)]
     pub database_path: Option<String>,
+    #[serde(default)]
+    pub project_full_path: Option<String>,
 }
 
 impl IndexState {
@@ -84,6 +88,16 @@ pub struct NamespaceGraphState {
     #[serde(default)]
     pub version: Option<String>,
     pub updated_at: DateTime<Utc>,
+}
+
+/// Mapping from project path -> database metadata for quick lookup.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectPathState {
+    pub project_id: i64,
+    pub branch: String,
+    pub project_full_path: String,
+    pub database_path: String,
+    pub indexed_at: DateTime<Utc>,
 }
 
 /// Handle for interacting with the code-index specific KV buckets.
@@ -125,6 +139,18 @@ impl CodeIndexKv {
             kv::Config {
                 bucket: STATE_BUCKET.to_string(),
                 description: "Namespace graph code indexing last successful state".to_string(),
+                history: 5,
+                max_value_size: 256 * 1024,
+                ..Default::default()
+            },
+        )
+        .await?;
+
+        ensure_bucket(
+            &js,
+            kv::Config {
+                bucket: PATH_STATE_BUCKET.to_string(),
+                description: "Namespace graph project path lookup for code indexing".to_string(),
                 history: 5,
                 max_value_size: 256 * 1024,
                 ..Default::default()
@@ -272,6 +298,7 @@ impl CodeIndexKv {
             .put(state.key(), payload.into())
             .await
             .with_context(|| format!("updating state key {}", state.key()))?;
+        self.put_path_state_if_present(state).await?;
         Ok(())
     }
 
@@ -326,6 +353,52 @@ impl CodeIndexKv {
     pub async fn has_lock(&self, project_id: i64, branch: &str) -> Result<bool> {
         Ok(self.lock_info(project_id, branch).await?.is_some())
     }
+
+    async fn path_store(&self) -> Result<Store> {
+        self.js
+            .get_key_value(PATH_STATE_BUCKET)
+            .await
+            .with_context(|| format!("opening KV bucket {PATH_STATE_BUCKET}"))
+    }
+
+    async fn put_path_state_if_present(&self, state: &IndexState) -> Result<()> {
+        let Some(project_path) = state.project_full_path.as_deref() else {
+            return Ok(());
+        };
+        let Some(database_path) = state.database_path.as_deref() else {
+            return Ok(());
+        };
+        let store = self.path_store().await?;
+        let payload = serde_json::to_vec(&ProjectPathState {
+            project_id: state.project_id,
+            branch: state.branch.clone(),
+            project_full_path: project_path.to_string(),
+            database_path: database_path.to_string(),
+            indexed_at: state.indexed_at,
+        })?;
+
+        store
+            .put(path_state_key(project_path, &state.branch), payload.into())
+            .await
+            .with_context(|| {
+                format!(
+                    "updating path state for {project_path} branch {}",
+                    state.branch
+                )
+            })?;
+
+        Ok(())
+    }
+
+    pub async fn get_state_by_path(
+        &self,
+        project_path: &str,
+        branch: &str,
+    ) -> Result<Option<ProjectPathState>> {
+        let store = self.path_store().await?;
+        let key = path_state_key(project_path, branch);
+        read_entry::<ProjectPathState>(&store, &key).await
+    }
 }
 
 /// Result returned when attempting to acquire a lock.
@@ -359,6 +432,32 @@ pub fn lock_key(project_id: i64, branch: &str) -> String {
 
 pub fn state_key(project_id: i64, branch: &str) -> String {
     format!("{project_id}/{}", encode_branch_component(branch))
+}
+
+pub fn path_state_key(project_path: &str, branch: &str) -> String {
+    format!(
+        "{}/{}",
+        encode_branch_component(project_path),
+        encode_branch_component(branch)
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn path_state_key_encodes_components() {
+        let key = path_state_key("group/project", "feature/new");
+        assert_eq!(
+            key,
+            format!(
+                "{}/{}",
+                encode_branch_component("group/project"),
+                encode_branch_component("feature/new")
+            )
+        );
+    }
 }
 
 async fn ensure_bucket(js: &jetstream::Context, config: kv::Config) -> Result<()> {

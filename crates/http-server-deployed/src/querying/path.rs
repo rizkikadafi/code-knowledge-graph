@@ -1,4 +1,5 @@
 use crate::gitlab_client::GitLabClient;
+use crate::nats_kv::CodeIndexKv;
 use crate::project_resolver::{ProjectLocator, ProjectResolverParams};
 use crate::{AppState, DATABASE_PATH};
 use std::path::{Path, PathBuf};
@@ -9,60 +10,151 @@ pub async fn resolve_project_database_path(
     project_path: Option<&str>,
     branch: Option<&str>,
 ) -> Result<(u64, PathBuf), String> {
-    let project_id = resolve_project_id(project_id, project_path)?;
+    if project_id.is_none() && project_path.is_none() {
+        return Err("project_id or project_path is required".to_string());
+    }
 
     if let Some(kv) = &state.code_index_kv {
         let branch = branch
             .ok_or_else(|| "branch is required when querying indexed projects".to_string())?;
 
-        match kv
-            .get_state(project_id as i64, branch)
-            .await
-            .map_err(|e| format!("Failed to fetch index state: {e}"))?
-        {
-            Some(state_entry) => {
-                let db_path = state_entry
-                    .database_path
-                    .ok_or_else(|| {
-                        format!(
-                            "Index state missing database_path for project {project_id} branch {branch}"
-                        )
-                    })?;
-                let path = PathBuf::from(&db_path);
-                if !Path::new(&path).exists() {
-                    Err(format!(
-                        "Indexed database not found at {db_path} for project {project_id} branch {branch}"
-                    ))
-                } else {
-                    Ok((project_id, path))
-                }
-            }
-            None => Err(format!(
-                "No indexed data available for project {project_id} branch {branch}"
-            )),
+        if let Some(id) = project_id {
+            return resolve_from_kv_by_id(kv, id, branch).await;
         }
+
+        if let Some(path) = project_path {
+            return resolve_from_kv_by_path(kv, path, branch).await;
+        }
+    }
+
+    let project_id = resolve_project_id(project_id, project_path)?;
+
+    // Fallback to filesystem layout (local/dev mode)
+    let path = if let Some(branch) = branch {
+        state
+            .data_root
+            .branch_repo_base(project_id, branch)
+            .join(DATABASE_PATH)
     } else {
-        // Fallback to filesystem layout (local/dev mode)
-        let path = if let Some(branch) = branch {
-            state
-                .data_root
-                .branch_repo_base(project_id, branch)
-                .join(DATABASE_PATH)
-        } else {
-            state
-                .data_root
-                .nested_repo_base(project_id)
-                .join(DATABASE_PATH)
+        state
+            .data_root
+            .nested_repo_base(project_id)
+            .join(DATABASE_PATH)
+    };
+
+    if path.exists() {
+        Ok((project_id, path))
+    } else {
+        Err(format!(
+            "Database not found at {}. Provide a branch or ensure the index exists.",
+            path.display()
+        ))
+    }
+}
+
+async fn resolve_from_kv_by_id(
+    kv: &CodeIndexKv,
+    project_id: u64,
+    branch: &str,
+) -> Result<(u64, PathBuf), String> {
+    match kv
+        .get_state(project_id as i64, branch)
+        .await
+        .map_err(|e| format!("Failed to fetch index state: {e}"))?
+    {
+        Some(state_entry) => {
+            let db_path = state_entry.database_path.ok_or_else(|| {
+                format!(
+                    "Index state missing database_path for project {project_id} branch {branch}"
+                )
+            })?;
+            validate_database_path(project_id, branch, &db_path)
+        }
+        None => Err(format!(
+            "No indexed data available for project {project_id} branch {branch}"
+        )),
+    }
+}
+
+async fn resolve_from_kv_by_path(
+    kv: &CodeIndexKv,
+    project_path: &str,
+    branch: &str,
+) -> Result<(u64, PathBuf), String> {
+    match kv
+        .get_state_by_path(project_path, branch)
+        .await
+        .map_err(|e| format!("Failed to fetch index path state: {e}"))?
+    {
+        Some(path_state) => validate_database_path(
+            path_state.project_id as u64,
+            branch,
+            &path_state.database_path,
+        ),
+        None => Err(format!(
+            "No indexed data available for project {project_path} branch {branch}"
+        )),
+    }
+}
+
+fn validate_database_path(
+    project_id: u64,
+    branch: &str,
+    db_path: &str,
+) -> Result<(u64, PathBuf), String> {
+    let path = PathBuf::from(db_path);
+    if !Path::new(&path).exists() {
+        Err(format!(
+            "Indexed database not found at {db_path} for project {project_id} branch {branch}"
+        ))
+    } else {
+        Ok((project_id, path))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::index::DataRoot;
+    use crate::AppState;
+    use database::kuzu::database::KuzuDatabase;
+    use std::sync::{Arc, RwLock};
+    use tempfile::tempdir;
+
+    #[test]
+    fn validate_database_path_returns_error_when_missing() {
+        let err = validate_database_path(1, "main", "/tmp/does/not/exist").unwrap_err();
+        assert!(err.contains("Indexed database not found"));
+    }
+
+    #[tokio::test]
+    async fn resolves_via_filesystem_when_kv_absent() {
+        let tmp = tempdir().unwrap();
+        let data_root = DataRoot {
+            root: tmp.path().to_path_buf(),
         };
 
-        if path.exists() {
-            Ok((project_id, path))
-        } else {
-            Err(format!(
-                "Database not found at {}. Provide a branch or ensure the index exists.",
-                path.display()
-            ))
-        }
+        let project_id = 42u64;
+        let branch = "main";
+        let branch_root = data_root.branch_repo_base(project_id, branch);
+        std::fs::create_dir_all(branch_root.join("parquet")).unwrap();
+        std::fs::create_dir_all(branch_root.join(crate::DATABASE_PATH)).unwrap();
+
+        let app_state = AppState {
+            data_root,
+            database: Arc::new(KuzuDatabase::new()),
+            reload_service: None,
+            namespace_graph_path: Arc::new(RwLock::new(tmp.path().join("ns.kg"))),
+            code_index_kv: None,
+        };
+
+        let (_resolved_id, path) =
+            resolve_project_database_path(&app_state, Some(project_id), None, Some(branch))
+                .await
+                .expect("expected filesystem resolution to succeed");
+
+        assert!(path.ends_with(crate::DATABASE_PATH));
+        assert!(path.exists());
     }
 }
 

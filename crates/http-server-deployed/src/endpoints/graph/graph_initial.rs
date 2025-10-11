@@ -146,17 +146,23 @@ pub async fn graph_initial_handler(
         .unwrap_or_else(|| "main".to_string());
 
     // Resolve project database path
-    let database_path =
-        match super::shared::resolve_project_database_path(&state, &project_id, &branch) {
-            Ok(path) => path,
-            Err((status, msg)) => {
-                return (
-                    status,
-                    Json(GraphInitialEndpoint::create_error_response(msg)),
-                )
-                    .into_response();
-            }
-        };
+    let database_path = match super::shared::resolve_project_database_path(
+        &state,
+        &project_id,
+        &branch,
+        Some(input_project_path.as_str()),
+    )
+    .await
+    {
+        Ok(path) => path,
+        Err((status, msg)) => {
+            return (
+                status,
+                Json(GraphInitialEndpoint::create_error_response(msg)),
+            )
+                .into_response();
+        }
+    };
 
     let project_info = TSProjectInfo {
         project_path: input_project_path.clone(),
