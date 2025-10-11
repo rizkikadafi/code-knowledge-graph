@@ -82,6 +82,11 @@ impl NamespaceGraphMcpAdapter {
             return self.handle_schema_introspection(actual_db_path).await;
         }
 
+        // Handle explore_neighborhood with custom two-query implementation
+        if tool_name == "explore_neighborhood" {
+            return self.handle_explore_neighborhood(actual_db_path, arguments).await;
+        }
+
         // Parse tool-specific arguments into GraphToolCall
         let tool_call = self
             .parse_tool_arguments(tool_name, arguments)
@@ -127,6 +132,125 @@ impl NamespaceGraphMcpAdapter {
             .map_err(|e| format!("Failed to serialize schema: {}", e))?;
 
         Ok(CallToolResult::success(vec![Content::text(schema_text)]))
+    }
+
+    /// Handle explore_neighborhood with custom two-query implementation
+    async fn handle_explore_neighborhood(
+        &self,
+        db_path: PathBuf,
+        args: JsonValue,
+    ) -> Result<CallToolResult, String> {
+        let start_node = args
+            .get("start_node")
+            .ok_or("Missing required field: start_node")?;
+
+        let label = start_node
+            .get("label")
+            .and_then(|v| v.as_str())
+            .ok_or("start_node missing label")?;
+
+        let node_id = start_node
+            .get("node_id")
+            .and_then(|v| v.as_i64())
+            .ok_or("start_node missing node_id")?;
+
+        let max_hops = args
+            .get("max_hops")
+            .and_then(|v| v.as_u64())
+            .map(|v| v as u32)
+            .unwrap_or(2)
+            .min(3);
+
+        let limit = args
+            .get("limit")
+            .and_then(|v| v.as_u64())
+            .map(|v| v as u32)
+            .unwrap_or(30)
+            .min(100);
+
+        let id_property = self.get_id_property_for_label(label);
+        let node_label = self.parse_node_label(label)?;
+        let label_str = node_label.as_str();
+
+        let incoming_query = if max_hops == 1 {
+            format!(
+                "MATCH (dst)-[r]->(src:{}) WHERE src.{} = {} RETURN r, dst LIMIT {}",
+                label_str, id_property, node_id, limit
+            )
+        } else {
+            format!(
+                "MATCH (dst)-[r*1..{}]->(src:{}) WHERE src.{} = {} RETURN r, dst LIMIT {}",
+                max_hops, label_str, id_property, node_id, limit
+            )
+        };
+
+        let outgoing_query = if max_hops == 1 {
+            format!(
+                "MATCH (src:{})-[r]->(dst) WHERE src.{} = {} RETURN r, dst LIMIT {}",
+                label_str, id_property, node_id, limit
+            )
+        } else {
+            format!(
+                "MATCH (src:{})-[r*1..{}]->(dst) WHERE src.{} = {} RETURN r, dst LIMIT {}",
+                label_str, max_hops, id_property, node_id, limit
+            )
+        };
+
+        debug!("Neighborhood incoming: {}", incoming_query);
+        debug!("Neighborhood outgoing: {}", outgoing_query);
+
+        let service = self
+            .querying_service
+            .lock()
+            .map_err(|e| format!("Failed to lock service: {}", e))?;
+
+        let mut nodes_map: HashMap<String, HashMap<String, serde_json::Value>> = HashMap::new();
+        let mut relationships: Vec<HashMap<String, serde_json::Value>> = Vec::new();
+
+        for cypher in [incoming_query.clone(), outgoing_query.clone()] {
+            let response = service
+                .execute_cypher(db_path.clone(), &cypher, None)
+                .map_err(|e| format!("Neighborhood query failed: {}", e))?;
+            
+            for row in response.rows {
+                if let Some(rel_value) = row.get("r") {
+                    if let serde_json::Value::Object(rel_obj) = rel_value {
+                        relationships.push(rel_obj.clone().into_iter().collect());
+                    }
+                }
+
+                if let Some(node_value) = row.get("dst") {
+                    if let serde_json::Value::Object(node_obj) = node_value {
+                        if let Some(id_val) = node_obj.get("_id") {
+                            let key = format!("{:?}", id_val);
+                            nodes_map.entry(key).or_insert_with(|| node_obj.clone().into_iter().collect());
+                        }
+                    }
+                }
+            }
+        }
+
+        let nodes: Vec<_> = nodes_map.into_values().collect();
+
+        let result = serde_json::json!({
+            "cypher": format!("{}\nUNION\n{}", incoming_query, outgoing_query),
+            "nodes": nodes,
+            "relationships": relationships,
+            "node_count": nodes.len(),
+            "relationship_count": relationships.len(),
+        });
+
+        let response_text = serde_json::to_string_pretty(&result)
+            .map_err(|e| format!("Failed to serialize response: {}", e))?;
+
+        Ok(CallToolResult::success(vec![Content::text(response_text)]))
+    }
+
+    fn get_id_property_for_label(&self, label: &str) -> &str {
+        match label {
+            "gl_group" => "group_id",
+            _ => "id",
+        }
     }
 
     /// Parse tool arguments into GraphToolCall
@@ -1045,5 +1169,85 @@ mod tests {
             tool_call.nodes[0].label,
             Some(NodeLabel::VulnerabilityFinding)
         );
+    }
+
+    #[tokio::test]
+    async fn test_explore_neighborhood_returns_bidirectional_results() {
+        use crate::namespace_graph::data_model::{NAMESPACE_NODE_TABLES, NAMESPACE_RELATIONSHIP_TABLES};
+        use database::schema::types::KuzuDataType;
+        use kuzu::Connection;
+        
+        let dir = tempdir().unwrap();
+        let db_path = dir.path().join("test_neighborhood.db");
+        
+        let kuzu_db = Arc::new(KuzuDatabase::new());
+        let database = kuzu_db
+            .force_new_database(db_path.to_str().unwrap(), None)
+            .expect("Failed to create test database");
+
+        let conn = Connection::new(&database).unwrap();
+
+        for node_table in NAMESPACE_NODE_TABLES {
+            let mut create_stmt = format!("CREATE NODE TABLE IF NOT EXISTS {} (", node_table.name);
+            let mut primary_key_col = None;
+            for (i, col) in node_table.columns.iter().enumerate() {
+                if i > 0 { create_stmt.push_str(", "); }
+                let kuzu_type = match &col.data_type {
+                    KuzuDataType::String => "STRING",
+                    KuzuDataType::Int64 => "INT64",
+                    KuzuDataType::Int32 => "INT32",
+                    KuzuDataType::Timestamp => "TIMESTAMP",
+                    _ => "STRING",
+                };
+                create_stmt.push_str(&format!("{} {}", col.name, kuzu_type));
+                if col.is_primary_key { primary_key_col = Some(col.name); }
+            }
+            if let Some(pk) = primary_key_col {
+                create_stmt.push_str(&format!(", PRIMARY KEY({})", pk));
+            }
+            create_stmt.push(')');
+            conn.query(&create_stmt).unwrap();
+        }
+
+        for rel_table in NAMESPACE_RELATIONSHIP_TABLES {
+            for (from, to) in rel_table.from_to_pairs {
+                let create_stmt = format!(
+                    "CREATE REL TABLE IF NOT EXISTS {}(FROM {} TO {})",
+                    rel_table.name, from.name, to.name
+                );
+                conn.query(&create_stmt).unwrap();
+            }
+        }
+
+        conn.query("CREATE (u:gl_user {id: 100, username: 'alice'})").unwrap();
+        conn.query("CREATE (p:gl_project {id: 10, name: 'Test Project'})").unwrap();
+        conn.query("CREATE (i:gl_issue {id: 1, project_id: 10})").unwrap();
+        conn.query("MATCH (u:gl_user {id: 100}), (i:gl_issue {id: 1}) CREATE (u)-[:AUTHORED_ISSUE]->(i)").unwrap();
+        conn.query("MATCH (i:gl_issue {id: 1}), (p:gl_project {id: 10}) CREATE (i)-[:ISSUE_IN_PROJECT]->(p)").unwrap();
+
+        let db_service = Box::new(DbQueryService::new(kuzu_db.clone()));
+        let querying_service = Arc::new(Mutex::new(QueryingService::new(db_service)));
+        let db_path_arc = Arc::new(RwLock::new(db_path));
+
+        let adapter = NamespaceGraphMcpAdapter::new(querying_service, db_path_arc.clone());
+
+        let args = serde_json::json!({
+            "start_node": {
+                "label": "gl_issue",
+                "node_id": 1
+            },
+            "max_hops": 1
+        });
+
+        let result = adapter.handle_explore_neighborhood(
+            db_path_arc.read().unwrap().clone(),
+            args
+        ).await;
+
+        assert!(result.is_ok(), "explore_neighborhood should succeed: {:?}", result.err());
+
+        let call_result = result.unwrap();
+        assert!(!call_result.content.is_empty(), "Should return content");
+        assert!(call_result.is_error.is_none() || !call_result.is_error.unwrap(), "Should not be an error");
     }
 }

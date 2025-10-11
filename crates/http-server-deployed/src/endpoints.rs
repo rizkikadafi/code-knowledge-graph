@@ -2,6 +2,7 @@ pub mod graph;
 pub mod health;
 pub mod indexer;
 pub mod metrics;
+pub mod namespace_dashboards;
 pub mod namespace_graph;
 pub mod namespace_graph_neighbors;
 pub mod namespace_graph_search;

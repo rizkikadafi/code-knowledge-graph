@@ -26,6 +26,7 @@ use http_server_deployed::{
             graph_initial::graph_initial_handler, graph_neighbors::graph_neighbors_handler,
             graph_search::graph_search_handler, graph_stats::graph_stats_handler,
         },
+        namespace_dashboards::namespace_dashboards_handler,
         namespace_graph::{namespace_graph_initial_handler, namespace_graph_schema_handler},
         namespace_graph_neighbors::namespace_graph_neighbors_handler,
         namespace_graph_search::namespace_graph_search_handler,
@@ -274,6 +275,7 @@ fn build_router(state: AppState, mode: &Mode, database: &Arc<KuzuDatabase>) -> R
                 .route("/api/namespace_graph/schema", get(namespace_graph_schema_handler))
                 .route("/api/namespace_graph/neighbors", get(namespace_graph_neighbors_handler))
                 .route("/api/namespace_graph/search", get(namespace_graph_search_handler))
+                .route("/api/namespace_graph/dashboards", get(namespace_dashboards_handler))
                 .with_state(state.clone());
 
             // Add MCP endpoint if enabled

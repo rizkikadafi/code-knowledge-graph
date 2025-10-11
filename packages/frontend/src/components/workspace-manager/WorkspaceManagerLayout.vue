@@ -90,7 +90,7 @@ const openGitLabRepository = () => {
 };
 
 const selectedProjectPath = ref<string | null>(null);
-const activeView = ref<'explorer' | 'namespace-graph'>('namespace-graph');
+const activeView = ref<'explorer' | 'namespace-graph' | 'dashboards'>('namespace-graph');
 
 const handleOpenProject = (projectPath: string) => {
   selectedProjectPath.value = projectPath;
@@ -99,6 +99,10 @@ const handleOpenProject = (projectPath: string) => {
 
 const handleViewNamespaceGraph = () => {
   activeView.value = 'namespace-graph';
+};
+
+const handleViewDashboards = () => {
+  activeView.value = 'dashboards';
 };
 </script>
 
@@ -110,6 +114,7 @@ const handleViewNamespaceGraph = () => {
           :active-view="activeView"
           @open-project="handleOpenProject"
           @view-namespace-graph="handleViewNamespaceGraph"
+          @view-dashboards="handleViewDashboards"
         />
 
         <SidebarInset class="flex-1 flex flex-col min-w-0">
@@ -199,7 +204,9 @@ const handleViewNamespaceGraph = () => {
           <!-- VS Code Style Main Content - More Compact -->
           <main class="flex-1 overflow-auto p-4 bg-background">
             <MainContent
-              v-if="hasWorkspaces || activeView === 'namespace-graph'"
+              v-if="
+                hasWorkspaces || activeView === 'namespace-graph' || activeView === 'dashboards'
+              "
               :last-event="lastEvent"
               :selected-project-path="selectedProjectPath"
               :active-view="activeView"

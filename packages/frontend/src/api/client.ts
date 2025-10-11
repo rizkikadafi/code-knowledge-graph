@@ -416,6 +416,20 @@ export class ApiClient extends HttpClient {
       limit,
     });
   }
+
+  async fetchDashboardData(
+    dashboardType: string,
+    limit: number = 100,
+  ): Promise<{
+    dashboard_type: string;
+    rows: Record<string, unknown>[];
+    data_types: Record<string, string>;
+  }> {
+    return this.get('/api/namespace_graph/dashboards', undefined, undefined, {
+      dashboard_type: dashboardType,
+      limit,
+    });
+  }
 }
 
 export const apiClient = new ApiClient();

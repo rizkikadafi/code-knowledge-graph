@@ -29,7 +29,7 @@ impl ToolRegistry {
     fn get_graph_schema() -> ToolDefinition {
         ToolDefinition {
             name: "get_graph_schema".to_string(),
-            description: "Retrieve the complete schema of the knowledge graph from the data model. Returns all node types (tables) with their properties, and all relationship types connecting them. This is essential for understanding what data exists in the graph and how entities are connected. Use this first when exploring an unfamiliar graph to discover available node labels (e.g., gl_group, gl_project, gl_user, gl_issue, gl_mr, gl_epic, gl_branch) and relationship types (e.g., PROJECT_TO_GROUP, AUTHORED_ISSUE, CLOSES, ISSUE_IN_PROJECT, etc.). The schema is generated from the static data model definition.".to_string(),
+            description: "Retrieve the complete schema of the knowledge graph. Returns all node types with properties, and all relationship types with from_table → to_table showing stored direction. Essential for understanding what data exists and how entities connect. Use this first to discover node labels (gl_group, gl_project, gl_user, gl_issue, gl_mr, gl_epic, gl_branch) and relationship types (PROJECT_TO_GROUP, AUTHORED_ISSUE, CLOSES, ISSUE_IN_PROJECT, etc.). The from_table and to_table fields indicate relationship direction.".to_string(),
             parameters: json!({
                 "type": "object",
                 "properties": {}
@@ -90,17 +90,14 @@ impl ToolRegistry {
     fn traverse_relationships() -> ToolDefinition {
         ToolDefinition {
             name: "traverse_relationships".to_string(),
-            description: "Follow relationships between nodes to discover connected entities. Specify source nodes, relationship types to follow, and the target node labels you're looking for. Supports multi-hop traversal (variable-length paths) to explore indirect connections. Use this to answer questions like: 'What projects contain these issues?', 'Which users authored these merge requests?', 'What issues block this issue?', 'Show me the organization hierarchy', etc. This is the primary tool for navigating the graph structure.
+            description: "Follow relationships to discover connected entities. Supports multi-hop traversal and variable-length paths. Primary tool for graph navigation.
 
-MULTI-HOP CHAINS: To traverse A→B→C, provide multiple relationships in sequence. Each relationship creates the next hop.
-Example: User→Issues→Projects: [{type: 'AUTHORED_ISSUE'}, {type: 'ISSUE_IN_PROJECT'}] generates (user:gl_user)-[:AUTHORED_ISSUE]->(issue:gl_issue)-[:ISSUE_IN_PROJECT]->(project:gl_project)
-Example: Issue→Blockers→Authors: [{type: 'LINKED_TO'}, {type: 'AUTHORED_ISSUE', direction: 'incoming'}] generates (i1:gl_issue)-[:LINKED_TO]->(i2:gl_issue)<-[:AUTHORED_ISSUE]-(user:gl_user)
-Example: User→Groups→Parent Groups: [{type: 'GROUP_MEMBER'}, {type: 'PARENT_GROUP'}] generates (user:gl_user)-[:GROUP_MEMBER]->(group:gl_group)-[:PARENT_GROUP]->(parent:gl_group)
+DIRECTION: Schema shows relationships as from_table → to_table. Use 'outgoing' (default) to follow the arrow, 'incoming' to reverse it, 'both' for either.
+Examples: AUTHORED_ISSUE is gl_user → gl_issue, so from user use 'outgoing', from issue use 'incoming'. ISSUE_IN_PROJECT is gl_issue → gl_project, so from issue use 'outgoing', from project use 'incoming'.
 
-VARIABLE-LENGTH: Use max_hops > 1 on a single relationship for indirect connections through repeated hops.
-Example: Find all transitive blockers: {type: 'LINKED_TO', max_hops: 3} generates (issue)-[:LINKED_TO*1..3]->(blockers:gl_issue)
+MULTI-HOP: Chain relationships: [{type: 'AUTHORED_ISSUE'}, {type: 'ISSUE_IN_PROJECT'}] goes user→issue→project.
 
-Available relationship types include: PROJECT_TO_GROUP, PARENT_GROUP, PROJECT_MEMBER, GROUP_MEMBER, AUTHORED_ISSUE, ASSIGNED_TO_ISSUE, AUTHORED_MR, ASSIGNED_TO_MR, CLOSES, ISSUE_IN_PROJECT, MR_TO_PROJECT, HAS_BRANCH, SOURCE_BRANCH, TARGET_BRANCH, PUSHED_TO_BRANCH, EPIC_TO_GROUP, PARENT_EPIC, EPIC_HAS_ISSUE, RELATED_EPIC, HAS_DESCRIPTION, NOTE_ON, AUTHORED_EPIC, ASSIGNED_TO_EPIC, etc.".to_string(),
+VARIABLE-LENGTH: Use max_hops > 1 for indirect connections: {type: 'LINKED_TO', max_hops: 3} finds transitive relationships.".to_string(),
             parameters: json!({
                 "type": "object",
                 "required": ["from_nodes", "relationships"],
@@ -139,7 +136,7 @@ Available relationship types include: PROJECT_TO_GROUP, PARENT_GROUP, PROJECT_ME
                                 "direction": {
                                     "type": "string",
                                     "enum": ["outgoing", "incoming", "both"],
-                                    "description": "Direction to traverse",
+                                    "description": "Direction to traverse. 'outgoing' follows from_table → to_table, 'incoming' reverses to_table ← from_table. Check schema for relationship direction.",
                                     "default": "outgoing"
                                 },
                                 "min_hops": {
@@ -309,14 +306,14 @@ Example: Path from issue 42 to user 51 might reveal: issue→project→group→u
     fn aggregate_nodes() -> ToolDefinition {
         ToolDefinition {
             name: "aggregate_nodes".to_string(),
-            description: "Perform aggregations (count, sum, average, min, max) on nodes, optionally grouped by relationships to other nodes. Use this for analytics and metrics: 'How many issues per project?', 'What's the average age of open merge requests?', 'Count users by group', 'Sum up story points by milestone'. Supports grouping by related nodes (e.g., group Issues by their Project) and filtering by node properties. Returns aggregated metrics with group identifiers.
+            description: "Perform aggregations (count, sum, avg, min, max) on nodes, optionally grouped by relationships. Use for analytics: 'How many issues per project?', 'Count MRs per author', etc. Supports filtering and ordering.
 
-COMMON PATTERNS:
-- Count by relationship: Use group_by to count nodes grouped by what they connect to. Example: Count issues per project, count MRs per user.
-- Find distributions: Use without group_by to get overall stats. Example: Total open issues, average MR age.
-- Identify outliers: Order by aggregation DESC to find top/bottom. Example: Projects with most issues, users with least activity.
+DIRECTION FOR GROUPING: Use 'outgoing' to follow from_table → to_table, 'incoming' to reverse.
+- Count issues per project: ISSUE_IN_PROJECT with 'outgoing' (issue → project)
+- Count issues per author: AUTHORED_ISSUE with 'incoming' (issue ← user)
+- Count MRs per author: AUTHORED_MR with 'incoming' (MR ← user)
 
-STRATEGY: Use aggregate first to identify interesting groups, then use find_nodes or traverse_relationships to explore details.".to_string(),
+Check schema for relationship directions, then aggregate to find patterns.".to_string(),
             parameters: json!({
                 "type": "object",
                 "required": ["node_label", "aggregations"],
@@ -354,7 +351,7 @@ STRATEGY: Use aggregate first to identify interesting groups, then use find_node
                         "properties": {
                             "relationship": {
                                 "type": "string",
-                                "description": "Relationship to follow for grouping (e.g., 'ISSUE_IN_PROJECT' to group Issues by Project, 'PROJECT_TO_GROUP' to group Projects by Group). See get_graph_schema for all available relationships."
+                                "description": "Relationship for grouping. Check schema for direction (from_table → to_table)."
                             },
                             "target_label": {
                                 "type": "string",
@@ -363,7 +360,7 @@ STRATEGY: Use aggregate first to identify interesting groups, then use find_node
                             "direction": {
                                 "type": "string",
                                 "enum": ["outgoing", "incoming"],
-                                "description": "Direction to follow the relationship",
+                                "description": "Direction to follow. 'outgoing' follows from_table → to_table, 'incoming' reverses it.",
                                 "default": "outgoing"
                             }
                         },

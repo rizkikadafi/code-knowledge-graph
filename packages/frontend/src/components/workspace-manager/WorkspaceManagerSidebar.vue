@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
-import { FolderOpen, Plus, Loader2, Network } from 'lucide-vue-next';
+import { FolderOpen, Plus, Loader2, Network, BarChart3 } from 'lucide-vue-next';
 import type { WorkspaceListSuccessResponse } from '@gitlab-org/gkg';
 import WorkspaceList from './WorkspaceList.vue';
 import WorkspaceIndexer from './WorkspaceIndexer.vue';
@@ -11,7 +11,7 @@ import { Separator } from '@/components/ui/separator';
 import { useWorkspaces } from '@/hooks/api';
 
 interface Props {
-  activeView?: 'explorer' | 'namespace-graph';
+  activeView?: 'explorer' | 'namespace-graph' | 'dashboards';
 }
 
 const props = defineProps<Props>();
@@ -22,6 +22,7 @@ const isIndexerOpen = ref(false);
 const emit = defineEmits<{
   openProject: [projectPath: string];
   viewNamespaceGraph: [];
+  viewDashboards: [];
 }>();
 
 const workspaces = computed((): WorkspaceListSuccessResponse['workspaces'] => {
@@ -73,7 +74,7 @@ const hasWorkspaces = computed(() => workspaces.value.length > 0);
       <Button
         variant="outline"
         :class="[
-          'w-full justify-start text-xs mb-3 border-sidebar-border hover:bg-sidebar-accent',
+          'w-full justify-start text-xs mb-2 border-sidebar-border hover:bg-sidebar-accent',
           { 'bg-sidebar-accent': props.activeView === 'namespace-graph' },
         ]"
         @click="emit('viewNamespaceGraph')"
@@ -81,6 +82,18 @@ const hasWorkspaces = computed(() => workspaces.value.length > 0);
         <Network class="h-3 w-3 mr-1.5" />
         <code class="text-xs mr-1.5 px-1 bg-muted rounded">gitlab-org</code>
         Namespace Graph
+      </Button>
+
+      <Button
+        variant="outline"
+        :class="[
+          'w-full justify-start text-xs mb-3 border-sidebar-border hover:bg-sidebar-accent',
+          { 'bg-sidebar-accent': props.activeView === 'dashboards' },
+        ]"
+        @click="emit('viewDashboards')"
+      >
+        <BarChart3 class="h-3 w-3 mr-1.5" />
+        Graph Analytics
       </Button>
 
       <div class="px-2">

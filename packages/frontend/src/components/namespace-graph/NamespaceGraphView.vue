@@ -298,7 +298,7 @@ const isNodeExpanded = computed(() => {
 const handleSearchNodeSelected = (node: any) => {
   /* eslint-disable no-underscore-dangle */
   if (!node._id || !node._label) return;
-  
+
   const nodeId = `${node._id.table}_${node._id.offset}`;
   const color = getNodeColor(node._label);
   const primaryKey = getPrimaryKeyForLabel(node._label);
@@ -325,7 +325,7 @@ const handleSearchNodeSelected = (node: any) => {
   if (g6Graph) {
     expandedNodes.value.clear();
     expansionData.value.clear();
-    
+
     g6Graph.setData({ nodes: [nodeData], edges: [] });
     g6Graph.render();
     g6Graph.focusElement(nodeId);
