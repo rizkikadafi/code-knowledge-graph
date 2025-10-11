@@ -31,4 +31,4 @@ echo "SIPHON_STREAM_NAME: $SIPHON_STREAM_NAME"
 echo "NAMESPACE_INDEXER_INTERVAL: ${NAMESPACE_INDEXER_INTERVAL_SECS}s"
 echo ""
 
-cargo run --release --bin http-server-deployed -- --mode indexer
+cargo run --bin http-server-deployed -- --mode indexer

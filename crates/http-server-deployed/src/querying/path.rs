@@ -115,7 +115,7 @@ fn validate_database_path(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::index::DataRoot;
+    use crate::project_code_index::DataRoot;
     use crate::AppState;
     use database::kuzu::database::KuzuDatabase;
     use std::sync::{Arc, RwLock};
@@ -146,6 +146,7 @@ mod tests {
             reload_service: None,
             namespace_graph_path: Arc::new(RwLock::new(tmp.path().join("ns.kg"))),
             code_index_kv: None,
+            workspace_cache: None,
         };
 
         let (_resolved_id, path) =

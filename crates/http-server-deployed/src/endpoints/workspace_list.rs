@@ -2,24 +2,66 @@ use crate::AppState;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json};
-use database::kuzu::connection::KuzuConnection;
-use kuzu::Value;
+use chrono::SecondsFormat;
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use tracing::{error, info};
+use ts_rs::TS;
 
-#[derive(Serialize, Deserialize, Default, Debug, Clone)]
+#[derive(Serialize, Deserialize, Default, Debug, Clone, TS)]
+#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct WorkspaceListSuccessResponse {
     pub workspaces: Vec<WorkspaceWithProjects>,
 }
 
-#[derive(Serialize, Deserialize, Default, Debug, Clone)]
+#[derive(Debug, Clone)]
+pub struct CachedWorkspaceList {
+    pub workspaces: Vec<WorkspaceWithProjects>,
+    pub expires_at: std::time::Instant,
+}
+
+#[derive(Clone)]
+pub struct WorkspaceListCache {
+    pub inner: Arc<std::sync::Mutex<Option<CachedWorkspaceList>>>,
+}
+
+impl WorkspaceListCache {
+    pub fn new() -> Self {
+        Self {
+            inner: Arc::new(std::sync::Mutex::new(None)),
+        }
+    }
+
+    pub fn get(&self) -> Option<Vec<WorkspaceWithProjects>> {
+        let mut guard = self.inner.lock().unwrap();
+        if let Some(cache) = guard.as_ref() {
+            if std::time::Instant::now() < cache.expires_at {
+                return Some(cache.workspaces.clone());
+            }
+        }
+        *guard = None;
+        None
+    }
+
+    pub fn set(&self, workspaces: Vec<WorkspaceWithProjects>) {
+        let mut guard = self.inner.lock().unwrap();
+        *guard = Some(CachedWorkspaceList {
+            workspaces,
+            expires_at: std::time::Instant::now() + std::time::Duration::from_secs(5),
+        });
+    }
+}
+
+#[derive(Serialize, Deserialize, Default, Debug, Clone, TS)]
+#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct WorkspaceWithProjects {
     pub workspace_info: WorkspaceFolderInfo,
     pub projects: Vec<ProjectInfo>,
 }
 
-#[derive(Serialize, Deserialize, Default, Debug, Clone)]
+#[derive(Serialize, Deserialize, Default, Debug, Clone, TS)]
+#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct WorkspaceFolderInfo {
     pub workspace_folder_path: String,
     pub data_directory_name: String,
@@ -29,7 +71,8 @@ pub struct WorkspaceFolderInfo {
     pub parent_group_path: Option<String>,
 }
 
-#[derive(Serialize, Deserialize, Default, Debug, Clone)]
+#[derive(Serialize, Deserialize, Default, Debug, Clone, TS)]
+#[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct ProjectInfo {
     pub project_path: String,
     pub workspace_folder_path: String,
@@ -39,7 +82,6 @@ pub struct ProjectInfo {
     pub error_message: Option<String>,
     pub database_path: String,
     pub parquet_directory: String,
-    // Server-specific fields
     pub project_id: Option<String>,
     pub branch: Option<String>,
 }
@@ -49,223 +91,176 @@ pub struct ErrorResponse {
     pub status: String,
 }
 
-/// Handler for the workspace list endpoint (server deployment version)
-/// Queries the namespace graph to return groups and projects with branches
+#[derive(Default)]
+struct WorkspaceAccumulator {
+    info: WorkspaceFolderInfo,
+    projects: BTreeMap<(String, i64), Vec<ProjectInfo>>,
+}
+
 pub async fn workspace_list_handler(State(state): State<AppState>) -> impl IntoResponse {
     info!("Received workspace list request for server deployment");
 
-    // Get the namespace graph database path
-    let namespace_graph_path = state.namespace_graph_path.read().unwrap().clone();
+    if let Some(cache) = state.workspace_cache.as_ref() {
+        if let Some(workspaces) = cache.get() {
+            return (
+                StatusCode::OK,
+                Json(WorkspaceListSuccessResponse { workspaces }),
+            )
+                .into_response();
+        }
+    }
 
-    // Get or create the database
-    let database = match state
-        .database
-        .get_or_create_database(namespace_graph_path.to_str().unwrap(), None)
-    {
-        Some(db) => db,
+    let kv = match state.code_index_kv.as_ref() {
+        Some(kv) => kv.clone(),
         None => {
-            error!("Failed to access namespace graph database");
+            error!("Code index KV store is not configured");
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(ErrorResponse {
-                    status: "database_unavailable".to_string(),
+                    status: "kv_unavailable".to_string(),
                 }),
             )
                 .into_response();
         }
     };
 
-    // Query groups and projects with branches
-    match query_workspaces_and_projects(&database, &namespace_graph_path).await {
-        Ok(workspaces) => (
-            StatusCode::OK,
-            Json(WorkspaceListSuccessResponse { workspaces }),
-        )
-            .into_response(),
-        Err(e) => {
-            error!("Failed to query workspaces: {}", e);
-            (
+    let state_entries = match kv.list_all_states().await {
+        Ok(entries) => entries,
+        Err(err) => {
+            error!("Failed to list code index state: {err}");
+            return (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(ErrorResponse {
-                    status: format!("query_failed: {}", e),
+                    status: "kv_query_failed".to_string(),
                 }),
             )
-                .into_response()
+                .into_response();
         }
-    }
-}
+    };
 
-// Helper function to extract i64 from kuzu::Value
-fn value_to_i64(value: &Value) -> Option<i64> {
-    match value {
-        Value::Int64(v) => Some(*v),
-        Value::Int32(v) => Some(*v as i64),
-        Value::UInt64(v) => Some(*v as i64),
-        Value::UInt32(v) => Some(*v as i64),
-        Value::Null(_) => None,
-        _ => None,
-    }
-}
+    let mut workspaces: BTreeMap<String, WorkspaceAccumulator> = BTreeMap::new();
 
-// Helper function to extract String from kuzu::Value
-fn value_to_string(value: &Value) -> Option<String> {
-    match value {
-        Value::String(s) => Some(s.clone()),
-        Value::Null(_) => None,
-        _ => None,
-    }
-}
+    for (_, state_entry) in state_entries {
+        let project_full_path = match state_entry.project_full_path.as_deref() {
+            Some(path) if !path.is_empty() => path,
+            _ => continue,
+        };
 
-async fn query_workspaces_and_projects(
-    database: &Arc<kuzu::Database>,
-    namespace_graph_path: &std::path::Path,
-) -> Result<Vec<WorkspaceWithProjects>, Box<dyn std::error::Error>> {
-    let conn = KuzuConnection::new(database.as_ref())?;
+        let database_path = match state_entry.database_path.as_deref() {
+            Some(path) if !path.is_empty() => path,
+            _ => continue,
+        };
 
-    // Query to get all groups (excluding user namespaces) with their projects and branches
-    // User namespaces typically have full_path matching a username pattern (no slashes for root user namespaces)
-    // and don't have projects directly under them in the organizational sense
-    // We include groups that either:
-    // 1. Have a parent (subgroups), OR
-    // 2. Have projects associated with them (organizational root groups)
-    let query = r#"
-        MATCH (g:gl_group)
-        WHERE EXISTS { MATCH (g)<-[:PARENT_GROUP]-() }
-           OR EXISTS { MATCH ()-[:PROJECT_TO_GROUP]->(g) }
-        OPTIONAL MATCH (parent:gl_group)-[:PARENT_GROUP]->(g)
-        OPTIONAL MATCH (p:gl_project)-[:PROJECT_TO_GROUP]->(g)
-        OPTIONAL MATCH (b:gl_branch)<-[:HAS_BRANCH]-(p)
-        RETURN
-            g.group_id AS group_id,
-            g.full_path AS group_path,
-            g.name AS group_name,
-            parent.full_path AS parent_group_path,
-            p.id AS project_id,
-            p.full_path AS project_path,
-            p.name AS project_name,
-            b.name AS branch_name,
-            b.id AS branch_id
-        ORDER BY g.group_id, p.id, b.name
-    "#;
+        let project_id = state_entry.project_id;
+        let branch = state_entry.branch.clone();
 
-    let mut result = conn.query(query)?;
-    let mut workspaces_map: std::collections::HashMap<i64, WorkspaceWithProjects> =
-        std::collections::HashMap::new();
-    let mut projects_map: std::collections::HashMap<(i64, i64), Vec<String>> =
-        std::collections::HashMap::new();
+        let (workspace_path, project_slug) = match project_full_path.rsplit_once('/') {
+            Some((workspace, slug)) => (workspace.to_string(), slug.to_string()),
+            None => (project_full_path.to_string(), project_full_path.to_string()),
+        };
 
-    while let Some(row) = result.next() {
-        let group_id = value_to_i64(&row[0]).ok_or("Missing group_id")?;
-        let group_path = value_to_string(&row[1]).unwrap_or_else(|| "".to_string());
-        let group_name = value_to_string(&row[2]).unwrap_or_else(|| "unknown".to_string());
-        let parent_group_path = value_to_string(&row[3]);
+        let parent_group_path = workspace_path
+            .rsplit_once('/')
+            .map(|(parent, _)| parent.to_string());
+        let workspace_name = workspace_path
+            .rsplit('/')
+            .next()
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&workspace_path)
+            .to_string();
 
-        let project_id_opt = value_to_i64(&row[4]);
-        let project_path = value_to_string(&row[5]).unwrap_or_else(|| "".to_string());
-        let _project_name = value_to_string(&row[6]).unwrap_or_else(|| "".to_string());
-        let branch_name = value_to_string(&row[7]);
-
-        // Ensure workspace entry exists
-        workspaces_map
-            .entry(group_id)
-            .or_insert_with(|| WorkspaceWithProjects {
-                workspace_info: WorkspaceFolderInfo {
-                    workspace_folder_path: group_path.clone(),
-                    data_directory_name: group_name.clone(),
-                    status: "ready".to_string(),
-                    last_indexed_at: None,
-                    project_count: 0,
-                    parent_group_path: parent_group_path.clone(),
-                },
-                projects: Vec::new(),
-            });
-
-        // If there's a project, track its branches
-        if let Some(project_id) = project_id_opt {
-            if !project_path.is_empty() {
-                // Collect branches for this project
-                if let Some(branch) = branch_name {
-                    projects_map
-                        .entry((group_id, project_id))
-                        .or_insert_with(Vec::new)
-                        .push(branch);
-                } else {
-                    // Ensure project exists even without branches
-                    projects_map
-                        .entry((group_id, project_id))
-                        .or_insert_with(Vec::new);
-                }
-            }
-        }
-    }
-
-    // Now create project entries with their branches
-    for ((group_id, project_id), branches) in projects_map {
-        // Query project details
-        let project_query = format!(
-            "MATCH (p:gl_project) WHERE p.id = {} RETURN p.full_path, p.name",
-            project_id
-        );
-        let mut project_result = conn.query(&project_query)?;
-
-        if let Some(project_row) = project_result.next() {
-            let project_path = value_to_string(&project_row[0]).ok_or("Missing project path")?;
-            let _project_name = value_to_string(&project_row[1]).unwrap_or_else(|| "".to_string());
-
-            // Get the workspace for this group
-            if let Some(workspace) = workspaces_map.get_mut(&group_id) {
-                let group_path = workspace.workspace_info.workspace_folder_path.clone();
-
-                if branches.is_empty() {
-                    // Project with no branches - create one entry with no branch
-                    workspace.projects.push(ProjectInfo {
-                        project_path: project_path.clone(),
-                        workspace_folder_path: group_path.clone(),
-                        project_hash: format!("{}_{}", group_id, project_id),
+        let accumulator =
+            workspaces
+                .entry(workspace_path.clone())
+                .or_insert_with(|| WorkspaceAccumulator {
+                    info: WorkspaceFolderInfo {
+                        workspace_folder_path: workspace_path.clone(),
+                        data_directory_name: workspace_name.clone(),
                         status: "ready".to_string(),
                         last_indexed_at: None,
-                        error_message: None,
-                        database_path: namespace_graph_path.to_string_lossy().to_string(),
-                        parquet_directory: "".to_string(),
-                        project_id: Some(project_id.to_string()),
-                        branch: None,
-                    });
-                } else {
-                    // Create one entry per branch
-                    for branch in branches {
-                        workspace.projects.push(ProjectInfo {
-                            project_path: project_path.clone(),
-                            workspace_folder_path: group_path.clone(),
-                            project_hash: format!("{}_{}_{}", group_id, project_id, branch),
-                            status: "ready".to_string(),
-                            last_indexed_at: None,
-                            error_message: None,
-                            database_path: namespace_graph_path.to_string_lossy().to_string(),
-                            parquet_directory: "".to_string(),
-                            project_id: Some(project_id.to_string()),
-                            branch: Some(branch),
-                        });
-                    }
-                }
-            }
+                        project_count: 0,
+                        parent_group_path: parent_group_path.clone(),
+                    },
+                    projects: BTreeMap::new(),
+                });
+
+        let project_key = (project_full_path.to_string(), project_id);
+        let branches = accumulator
+            .projects
+            .entry(project_key)
+            .or_insert_with(Vec::new);
+
+        if branches
+            .iter()
+            .any(|info| info.branch.as_deref() == Some(branch.as_str()))
+        {
+            continue;
         }
+
+        let indexed_at = state_entry
+            .indexed_at
+            .to_rfc3339_opts(SecondsFormat::Millis, true);
+
+        let project_hash = format!(
+            "{}_{}_{}",
+            project_id,
+            project_slug.replace('/', "_"),
+            branch.replace('/', "_")
+        );
+
+        branches.push(ProjectInfo {
+            project_path: project_full_path.to_string(),
+            workspace_folder_path: accumulator.info.workspace_folder_path.clone(),
+            project_hash,
+            status: "ready".to_string(),
+            last_indexed_at: Some(indexed_at),
+            error_message: None,
+            database_path: database_path.to_string(),
+            parquet_directory: String::new(),
+            project_id: Some(project_id.to_string()),
+            branch: Some(branch),
+        });
     }
 
-    // Update project counts and collect into vector
-    let mut workspaces: Vec<WorkspaceWithProjects> = workspaces_map
-        .into_iter()
-        .map(|(_, mut ws)| {
-            ws.workspace_info.project_count = ws.projects.len();
-            ws
-        })
-        .collect();
+    let mut response_workspaces = Vec::new();
+    for (_, mut accumulator) in workspaces {
+        let mut projects_vec = Vec::new();
+        for (_, mut branch_infos) in accumulator.projects {
+            branch_infos.sort_by(|a, b| {
+                a.project_path
+                    .cmp(&b.project_path)
+                    .then(a.branch.cmp(&b.branch))
+            });
+            projects_vec.extend(branch_infos);
+        }
 
-    // Sort by workspace path
-    workspaces.sort_by(|a, b| {
+        let unique_projects = projects_vec
+            .iter()
+            .map(|project| project.project_path.clone())
+            .collect::<BTreeSet<_>>();
+        accumulator.info.project_count = unique_projects.len();
+
+        response_workspaces.push(WorkspaceWithProjects {
+            workspace_info: accumulator.info,
+            projects: projects_vec,
+        });
+    }
+
+    response_workspaces.sort_by(|a, b| {
         a.workspace_info
             .workspace_folder_path
             .cmp(&b.workspace_info.workspace_folder_path)
     });
 
-    Ok(workspaces)
+    if let Some(cache) = state.workspace_cache.as_ref() {
+        cache.set(response_workspaces.clone());
+    }
+
+    (
+        StatusCode::OK,
+        Json(WorkspaceListSuccessResponse {
+            workspaces: response_workspaces,
+        }),
+    )
+        .into_response()
 }

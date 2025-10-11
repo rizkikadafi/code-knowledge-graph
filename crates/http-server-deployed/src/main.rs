@@ -26,10 +26,10 @@ use http_server_deployed::{
             graph_initial::graph_initial_handler, graph_neighbors::graph_neighbors_handler,
             graph_search::graph_search_handler, graph_stats::graph_stats_handler,
         },
-        workspace_list::workspace_list_handler,
+        workspace_list::{workspace_list_handler, WorkspaceListCache},
     },
     gitlab_siphon,
-    index::DataRoot,
+    project_code_index::DataRoot,
     namespace_graph::{
         self, NamespaceGraphMcpAdapter, NamespaceGraphMcpService,
         QueryingService as NamespaceQueryingService, ReloadService,
@@ -199,6 +199,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             reload_service,
             namespace_graph_path: namespace_graph_path.clone(),
             code_index_kv: code_index_kv.clone(),
+            workspace_cache: Some(WorkspaceListCache::new()),
         };
 
         // Build router based on mode

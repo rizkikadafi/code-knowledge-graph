@@ -40,24 +40,7 @@ const availableProjects = computed(() => {
       })) || [],
   );
 
-  const indexedProjects = allProjects.filter((item) => item.isIndexed);
-
-  // Deduplicate by project_path - keep the first occurrence (preferring main branch)
-  const projectMap = new Map<string, (typeof indexedProjects)[0]>();
-  for (const project of indexedProjects) {
-    const key = `${project.workspacePath}/${project.projectPath}`;
-    if (!projectMap.has(key)) {
-      projectMap.set(key, project);
-    } else {
-      // If we already have this project, prefer the main branch
-      const existing = projectMap.get(key)!;
-      if (project.branch === 'main' && existing.branch !== 'main') {
-        projectMap.set(key, project);
-      }
-    }
-  }
-
-  return Array.from(projectMap.values());
+  return allProjects.filter((item) => item.isIndexed);
 });
 
 const filteredProjects = computed(() => {
@@ -68,7 +51,8 @@ const filteredProjects = computed(() => {
   return availableProjects.value.filter(
     (project) =>
       project.displayName.toLowerCase().includes(query) ||
-      project.workspacePath.toLowerCase().includes(query),
+      project.workspacePath.toLowerCase().includes(query) ||
+      project.branch.toLowerCase().includes(query),
   );
 });
 
@@ -212,8 +196,13 @@ watch(
                 @click="selectProject(project.projectHash)"
               >
                 <div class="flex flex-col items-start w-full">
-                  <div class="font-medium text-sm">
-                    {{ formatProjectName(project.projectPath) }}
+                  <div class="flex items-center gap-2">
+                    <span class="font-medium text-sm">
+                      {{ formatProjectName(project.projectPath) }}
+                    </span>
+                    <span class="text-xs text-muted-foreground font-mono">
+                      {{ project.branch }}
+                    </span>
                   </div>
                   <div class="text-xs text-muted-foreground truncate w-full">
                     {{ project.projectPath }}

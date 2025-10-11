@@ -1,7 +1,7 @@
 mod builder;
 mod data_model;
 mod indexer;
-mod path_builder;
+pub mod path_builder;
 mod scheduler;
 mod transformations;
 

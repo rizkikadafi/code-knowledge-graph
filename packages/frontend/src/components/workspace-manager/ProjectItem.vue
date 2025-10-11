@@ -41,7 +41,10 @@ const displayName = computed(() => {
 });
 
 const isError = computed(() => props.project?.status?.toLowerCase() === 'error');
-const isIndexed = computed(() => props.project?.status?.toLowerCase() === 'indexed');
+const isIndexed = computed(() => {
+  const status = props.project?.status?.toLowerCase();
+  return status === 'ready' || status === 'indexed';
+});
 
 const handleProjectClick = () => {
   if (isIndexed.value && props.project?.project_hash) {

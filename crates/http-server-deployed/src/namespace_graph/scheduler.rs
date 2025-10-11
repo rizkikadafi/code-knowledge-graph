@@ -9,7 +9,7 @@ use tokio::time::{interval, sleep};
 use tracing::{debug, error, info, warn};
 
 use crate::gitlab_client::GitLabClient;
-use crate::index::{fetch_and_index_branch, DataRoot};
+use crate::project_code_index::{fetch_and_index_branch, DataRoot};
 use crate::namespace_graph::builder::build_namespace_graph;
 use crate::nats_kv::{
     CodeIndexKv, IndexState, LockEntry, LockResult, LockToken, NamespaceGraphState, PendingEntry,
@@ -314,11 +314,40 @@ async fn process_pending_entry(
     }
     .await;
 
-    if let Err(err) = kv.release_lock(token).await {
-        warn!(?err, project_id, branch = %branch, "Failed to release indexing lock");
+    match result {
+        Ok(()) => {
+            if let Err(err) = kv.release_lock(token).await {
+                warn!(?err, project_id, branch = %branch, "Failed to release indexing lock");
+            }
+            Ok(())
+        }
+        Err(err) => {
+            if is_transient_error(&err) {
+                warn!(?err, project_id, branch = %branch, "Transient error during indexing, will retry later");
+            } else {
+                warn!(?err, project_id, branch = %branch, "Permanent error during indexing, removing from queue");
+                if let Err(delete_err) = kv.delete_pending_key(key).await {
+                    warn!(?delete_err, project_id, branch = %branch, "Failed to remove failed job from pending queue");
+                }
+            }
+            
+            if let Err(lock_err) = kv.release_lock(token).await {
+                warn!(?lock_err, project_id, branch = %branch, "Failed to release indexing lock");
+            }
+            
+            Err(err)
+        }
     }
+}
 
-    result
+fn is_transient_error(err: &anyhow::Error) -> bool {
+    let err_str = err.to_string().to_lowercase();
+    
+    err_str.contains("delta") && err_str.contains("not found")
+        || err_str.contains("projects delta table")
+        || err_str.contains("namespaces delta table")
+        || err_str.contains("failed to open projects delta table")
+        || err_str.contains("failed to open namespaces delta table")
 }
 
 fn cleanup_old_versions(

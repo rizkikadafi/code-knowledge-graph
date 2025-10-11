@@ -8,9 +8,7 @@ use tracing::{debug, info, warn};
 
 use crate::nats_kv::CodeIndexKv;
 use crate::nats_kv::PendingEntry;
-use crate::siphon_proto::siphon::v1::{
-    replication_event, value, LogicalReplicationEvents, ReplicationEvent, Value,
-};
+use crate::siphon_proto::siphon::v1::{value, LogicalReplicationEvents, ReplicationEvent, Value};
 
 #[derive(Debug, Clone)]
 #[allow(dead_code)]
@@ -51,8 +49,6 @@ struct EventInfo {
 
 pub struct BranchPushProcessor {
     events_cache: HashMap<i64, EventInfo>,
-    project_namespaces: HashMap<i64, i64>,
-    namespace_roots: HashMap<i64, i64>,
     kv: Arc<CodeIndexKv>,
     worker_id: String,
 }
@@ -64,8 +60,6 @@ impl BranchPushProcessor {
         info!("Initialized BranchPushProcessor");
         Self {
             events_cache: HashMap::new(),
-            project_namespaces: HashMap::new(),
-            namespace_roots: HashMap::new(),
             kv,
             worker_id,
         }
@@ -77,8 +71,6 @@ impl BranchPushProcessor {
         match events.table.as_str() {
             "events" => self.process_event_table(events),
             "push_event_payloads" => self.process_push_payloads(events).await?,
-            "projects" => self.process_projects(events),
-            "namespaces" => self.process_namespaces(events),
             _ => {}
         }
         Ok(())
@@ -106,57 +98,6 @@ impl BranchPushProcessor {
                         debug!(event_id, "cached push event metadata");
                     }
                 }
-            }
-        }
-    }
-
-    fn process_projects(&mut self, events: &LogicalReplicationEvents) {
-        for event in &events.events {
-            let op = replication_op(event.operation);
-            let fields = collect_fields(event, &events.columns);
-            let Some(project_id) = fields.get("id").and_then(|v| v.parse::<i64>().ok()) else {
-                continue;
-            };
-
-            match op {
-                ReplicationOp::Delete => {
-                    self.project_namespaces.remove(&project_id);
-                }
-                ReplicationOp::Insert | ReplicationOp::Update | ReplicationOp::Snapshot => {
-                    if let Some(namespace_id) = fields
-                        .get("namespace_id")
-                        .and_then(|v| v.parse::<i64>().ok())
-                    {
-                        self.project_namespaces.insert(project_id, namespace_id);
-                    }
-                }
-                ReplicationOp::Other => {}
-            }
-        }
-    }
-
-    fn process_namespaces(&mut self, events: &LogicalReplicationEvents) {
-        for event in &events.events {
-            let op = replication_op(event.operation);
-            let fields = collect_fields(event, &events.columns);
-            let Some(namespace_id) = fields.get("id").and_then(|v| v.parse::<i64>().ok()) else {
-                continue;
-            };
-
-            match op {
-                ReplicationOp::Delete => {
-                    self.namespace_roots.remove(&namespace_id);
-                }
-                ReplicationOp::Insert | ReplicationOp::Update | ReplicationOp::Snapshot => {
-                    if let Some(raw) = fields.get("traversal_ids") {
-                        if let Some(ids) = parse_traversal_ids(raw) {
-                            if let Some(root) = ids.first() {
-                                self.namespace_roots.insert(namespace_id, *root);
-                            }
-                        }
-                    }
-                }
-                ReplicationOp::Other => {}
             }
         }
     }
@@ -247,22 +188,13 @@ impl BranchPushProcessor {
             }
         };
 
-        let namespace_id = match self.project_namespaces.get(&project_id) {
-            Some(id) => *id,
-            None => {
-                warn!(
-                    project_id,
-                    "push event received before project namespace was known"
-                );
-                self.forget_event(event_id);
-                return Ok(());
-            }
-        };
-
-        let root_namespace_id = *self
-            .namespace_roots
-            .get(&namespace_id)
-            .unwrap_or(&namespace_id);
+        debug!(
+            project_id,
+            branch = branch_name,
+            event_id = event.event_id,
+            commit = ?event.commit_to,
+            "Evaluating push event for queuing"
+        );
 
         if let Some(state) = self.kv.get_state(project_id, &branch_name).await? {
             if event.event_id <= state.last_event_id {
@@ -279,11 +211,11 @@ impl BranchPushProcessor {
         }
 
         if self.kv.has_lock(project_id, &branch_name).await? {
-            debug!(
+            info!(
                 project_id,
                 branch = branch_name,
                 event_id = event.event_id,
-                "Branch currently indexing; ignoring push event"
+                "Branch currently being indexed, skipping queue"
             );
             self.forget_event(event_id);
             return Ok(());
@@ -291,7 +223,7 @@ impl BranchPushProcessor {
 
         if let Some(existing) = self
             .kv
-            .get_pending(root_namespace_id, project_id, &branch_name)
+            .get_pending(project_id, project_id, &branch_name)
             .await?
         {
             if existing.event_id >= event.event_id {
@@ -305,10 +237,17 @@ impl BranchPushProcessor {
                 self.forget_event(event_id);
                 return Ok(());
             }
+            info!(
+                project_id,
+                branch = branch_name,
+                event_id = event.event_id,
+                old_event_id = existing.event_id,
+                "Updating pending entry with newer event"
+            );
         }
 
         let entry = PendingEntry {
-            namespace_id: root_namespace_id,
+            namespace_id: project_id,
             project_id,
             branch: branch_name.clone(),
             event_id: event.event_id,
@@ -323,6 +262,7 @@ impl BranchPushProcessor {
             project_id,
             branch = branch_name,
             event_id = event.event_id,
+            commit = ?event.commit_to,
             worker_id = %self.worker_id,
             "Queued branch for code indexing"
         );
@@ -380,42 +320,3 @@ fn render_value(proto_value: &Value) -> String {
     }
 }
 
-fn parse_traversal_ids(raw: &str) -> Option<Vec<i64>> {
-    let trimmed = raw.trim();
-    if trimmed.eq_ignore_ascii_case("NULL") {
-        return None;
-    }
-    let trimmed = trimmed.trim_start_matches('[').trim_end_matches(']');
-    if trimmed.is_empty() {
-        return Some(Vec::new());
-    }
-    let mut values = Vec::new();
-    for part in trimmed.split(',') {
-        match part.trim().parse::<i64>() {
-            Ok(v) => values.push(v),
-            Err(_) => return None,
-        }
-    }
-    Some(values)
-}
-
-#[derive(Clone, Copy, Debug)]
-enum ReplicationOp {
-    Insert,
-    Update,
-    Delete,
-    Snapshot,
-    Other,
-}
-
-fn replication_op(raw: i32) -> ReplicationOp {
-    match replication_event::Operation::try_from(raw)
-        .unwrap_or(replication_event::Operation::Unspecified)
-    {
-        replication_event::Operation::Insert => ReplicationOp::Insert,
-        replication_event::Operation::Update => ReplicationOp::Update,
-        replication_event::Operation::Delete => ReplicationOp::Delete,
-        replication_event::Operation::InitialSnapshot => ReplicationOp::Snapshot,
-        replication_event::Operation::Unspecified => ReplicationOp::Other,
-    }
-}

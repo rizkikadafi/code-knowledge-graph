@@ -309,6 +309,22 @@ impl CodeIndexKv {
         Ok(read_entry::<IndexState>(&store, &key).await?)
     }
 
+    /// List all stored indexing states across projects/branches.
+    pub async fn list_all_states(&self) -> Result<Vec<(String, IndexState)>> {
+        let store = self.state_store().await?;
+        let mut keys = store.keys().await?.boxed();
+        let mut items = Vec::new();
+
+        while let Some(key) = keys.try_next().await? {
+            if let Some(value) = read_entry::<IndexState>(&store, &key).await? {
+                items.push((key, value));
+            }
+        }
+
+        items.sort_by(|a, b| a.0.cmp(&b.0));
+        Ok(items)
+    }
+
     /// Record the latest namespace graph database pointer.
     pub async fn put_namespace_graph_state(&self, state: &NamespaceGraphState) -> Result<()> {
         let store = self.namespace_graph_store().await?;
