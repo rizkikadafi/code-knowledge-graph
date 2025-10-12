@@ -496,7 +496,7 @@ async fn extract_ci_pipelines(
     )
     .await?;
 
-    let pipeline_mr_df = ctx
+    let pipeline_mr_from_pipelines = ctx
         .table("p_ci_pipelines")
         .await?
         .filter(col("merge_request_id").is_not_null())?
@@ -504,6 +504,24 @@ async fn extract_ci_pipelines(
             col("id").alias("source_id"),
             col("merge_request_id").alias("target_id"),
         ])?;
+
+    let pipeline_mr_from_mrs = match ctx.table("merge_requests").await {
+        Ok(mr_df) => mr_df
+            .filter(col("head_pipeline_id").is_not_null())?
+            .select(vec![
+                col("head_pipeline_id").alias("source_id"),
+                col("id").alias("target_id"),
+            ])?,
+        Err(_) => {
+            ctx.sql("SELECT CAST(NULL AS BIGINT) AS source_id, CAST(NULL AS BIGINT) AS target_id WHERE FALSE")
+                .await?
+        }
+    };
+
+    let pipeline_mr_df = pipeline_mr_from_pipelines
+        .union(pipeline_mr_from_mrs)?
+        .distinct()?;
+
     write_batches(
         pipeline_mr_df,
         Arc::clone(&rel_mr_schema),
@@ -1065,4 +1083,100 @@ fn write_empty_parquet(path: &Path, schema: SchemaRef) -> Result<()> {
     let writer = create_parquet_writer(path, schema)?;
     writer.close().context("Failed to finalise empty parquet")?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use arrow::array::Int64Array;
+    use deltalake::datafusion::prelude::SessionContext;
+    use tempfile::TempDir;
+
+    #[tokio::test]
+    async fn test_pipeline_mr_bidirectional_extraction() -> Result<()> {
+        use deltalake::datafusion::prelude::col;
+        
+        let _output_dir = TempDir::new()?;
+        let ctx = Arc::new(SessionContext::new());
+
+        let pipelines_df = ctx
+            .sql(
+                "SELECT 
+                    CAST(100 AS BIGINT) AS id,
+                    CAST(1 AS BIGINT) AS partition_id,
+                    CAST(10 AS BIGINT) AS project_id,
+                    CAST(77 AS BIGINT) AS merge_request_id
+                UNION ALL
+                SELECT 101, 1, 10, NULL
+                UNION ALL  
+                SELECT 102, 1, 10, 78"
+            )
+            .await?;
+        ctx.register_table("p_ci_pipelines", pipelines_df.into_view())?;
+
+        let mrs_df = ctx
+            .sql(
+                "SELECT
+                    CAST(77 AS BIGINT) AS id,
+                    CAST(101 AS BIGINT) AS head_pipeline_id
+                UNION ALL
+                SELECT 78, NULL
+                UNION ALL
+                SELECT 79, 102"
+            )
+            .await?;
+        ctx.register_table("merge_requests", mrs_df.into_view())?;
+
+        let pipeline_mr_from_pipelines = ctx
+            .table("p_ci_pipelines")
+            .await?
+            .filter(col("merge_request_id").is_not_null())?
+            .select(vec![
+                col("id").alias("source_id"),
+                col("merge_request_id").alias("target_id"),
+            ])?;
+
+        let pipeline_mr_from_mrs = ctx
+            .table("merge_requests")
+            .await?
+            .filter(col("head_pipeline_id").is_not_null())?
+            .select(vec![
+                col("head_pipeline_id").alias("source_id"),
+                col("id").alias("target_id"),
+            ])?;
+
+        let combined = pipeline_mr_from_pipelines
+            .union(pipeline_mr_from_mrs)?
+            .distinct()?;
+
+        let batches: Vec<_> = combined.collect().await?;
+        
+        let mut all_source_ids = Vec::new();
+        let mut all_target_ids = Vec::new();
+
+        for batch in batches {
+            let source_col = batch.column_by_name("source_id").unwrap();
+            let target_col = batch.column_by_name("target_id").unwrap();
+            
+            let source_array = source_col.as_any().downcast_ref::<Int64Array>().unwrap();
+            let target_array = target_col.as_any().downcast_ref::<Int64Array>().unwrap();
+
+            for i in 0..batch.num_rows() {
+                all_source_ids.push(source_array.value(i));
+                all_target_ids.push(target_array.value(i));
+            }
+        }
+
+        assert_eq!(all_source_ids.len(), 4, "Should extract 4 total relationships: {:?}", 
+            all_source_ids.iter().zip(all_target_ids.iter()).collect::<Vec<_>>());
+
+        let relationships: Vec<(i64, i64)> = all_source_ids.iter().zip(all_target_ids.iter()).map(|(&s, &t)| (s, t)).collect();
+        
+        assert!(relationships.contains(&(100, 77)), "Should have 100->77 from pipelines.merge_request_id");
+        assert!(relationships.contains(&(101, 77)), "Should have 101->77 from mrs.head_pipeline_id");
+        assert!(relationships.contains(&(102, 78)), "Should have 102->78 from pipelines.merge_request_id");
+        assert!(relationships.contains(&(102, 79)), "Should have 102->79 from mrs.head_pipeline_id");
+
+        Ok(())
+    }
 }

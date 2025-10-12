@@ -93,6 +93,7 @@ pub static MERGE_REQUESTS_COLUMNS: &[ColumnSpec] = &[
     ColumnSpec::new("source_branch", ColumnType::String, true),
     ColumnSpec::new("target_branch", ColumnType::String, true),
     ColumnSpec::new("merge_status", ColumnType::String, true),
+    ColumnSpec::new("head_pipeline_id", ColumnType::Int64, true),
     ColumnSpec::new("created_at", ColumnType::String, true),
     ColumnSpec::new("updated_at", ColumnType::String, true),
     ColumnSpec::new("merged_at", ColumnType::String, true),
