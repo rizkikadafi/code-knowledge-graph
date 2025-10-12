@@ -243,9 +243,24 @@ fn build_router(state: AppState, mode: &Mode, database: &Arc<KuzuDatabase>) -> R
                 let db_querying_service =
                     Box::new(DatabaseQueryingService::new(Arc::clone(database)));
                 let querying_service = NamespaceQueryingService::new(db_querying_service);
+
+                // Initialize GitLabClient if credentials are available
+                let gitlab_client =
+                    match http_server_deployed::gitlab_client::GitLabClient::from_env() {
+                        Ok(client) => {
+                            info!("GitLab client initialized successfully");
+                            Some(client)
+                        }
+                        Err(e) => {
+                            info!("GitLab client not available: {}. The view_merge_request_diffs tool will not be available.", e);
+                            None
+                        }
+                    };
+
                 let adapter = Arc::new(NamespaceGraphMcpAdapter::new(
                     Arc::new(Mutex::new(querying_service)),
                     state.namespace_graph_path.clone(),
+                    gitlab_client,
                 ));
 
                 let mcp_service = mcp_http_service(adapter);

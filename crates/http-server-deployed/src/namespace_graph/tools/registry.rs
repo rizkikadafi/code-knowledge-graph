@@ -22,6 +22,8 @@ impl ToolRegistry {
             Self::explore_neighborhood(),
             Self::find_paths(),
             Self::aggregate_nodes(),
+            Self::view_merge_request_diffs(),
+            Self::get_repository_files(),
         ]
     }
 
@@ -393,6 +395,76 @@ Check schema for relationship directions, then aggregate to find patterns.".to_s
             })
         }
     }
+
+    /// View merge request diffs
+    fn view_merge_request_diffs() -> ToolDefinition {
+        ToolDefinition {
+            name: "view_merge_request_diffs".to_string(),
+            description: "Fetch and view merge request diffs for multiple projects. This tool retrieves the complete diff information for specified merge requests, including file changes, additions, deletions, and the actual diff content. Use this when you need to analyze code changes in merge requests, understand what files were modified, or see the detailed diff of changes. The tool accepts an array of project paths, where each project has an array of merge request IIDs to fetch. Returns comprehensive information including: MR metadata (title, description, source/target branches, state), individual file diffs with the actual diff content, and statistics (total files changed, lines added/deleted, binary files). IMPORTANT: This is particularly useful for SDLC automation workflows where you need to analyze code changes for quality checks, dependency analysis, or automated reviews.".to_string(),
+            parameters: json!({
+                "type": "object",
+                "required": ["projects"],
+                "properties": {
+                    "projects": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": ["project_path", "merge_request_iids"],
+                            "properties": {
+                                "project_path": {
+                                    "type": "string",
+                                    "description": "Full path of the GitLab project (e.g., 'gitlab-org/gitlab', 'my-group/my-project'). This is the namespace/project_name format visible in GitLab URLs."
+                                },
+                                "merge_request_iids": {
+                                    "type": "array",
+                                    "items": {"type": "integer"},
+                                    "description": "Array of merge request IIDs (internal IDs) to fetch diffs for. These are the numbers you see in merge request URLs like /merge_requests/123 where 123 is the IID."
+                                }
+                            }
+                        },
+                        "description": "Array of projects with their merge requests to fetch. Each project can have multiple merge request IIDs. Example: [{'project_path': 'gitlab-org/gitlab', 'merge_request_iids': [1, 2, 3]}, {'project_path': 'my-group/project', 'merge_request_iids': [5]}]"
+                    }
+                }
+            })
+        }
+    }
+
+    /// Get repository files
+    fn get_repository_files() -> ToolDefinition {
+        ToolDefinition {
+            name: "get_repository_files".to_string(),
+            description: "Fetch contents of repository files from GitLab projects. This tool retrieves the actual file contents for specified file paths at a given ref (branch, tag, or commit). Use this when you need to read source code, configuration files, documentation, or any text files from GitLab repositories. The tool accepts an array of projects, where each project has an array of file paths to fetch and an optional ref. Returns comprehensive information including: file existence status, file size, mime type, encoding, and the actual file content for text files. Binary files and files exceeding the size limit are skipped with appropriate error messages. IMPORTANT: This is particularly useful for SDLC automation workflows where you need to analyze source code, review configurations, or extract information from repository files. Maximum 100 files per project per request.".to_string(),
+            parameters: json!({
+                "type": "object",
+                "required": ["projects"],
+                "properties": {
+                    "projects": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": ["project_path", "file_paths"],
+                            "properties": {
+                                "project_path": {
+                                    "type": "string",
+                                    "description": "Full path of the GitLab project (e.g., 'gitlab-org/gitlab', 'my-group/my-project'). This is the namespace/project_name format visible in GitLab URLs."
+                                },
+                                "file_paths": {
+                                    "type": "array",
+                                    "items": {"type": "string"},
+                                    "description": "Array of file paths to fetch from the repository (e.g., ['README.md', 'src/main.rs', 'package.json']). Paths are relative to the repository root. Maximum 100 files per project."
+                                },
+                                "ref": {
+                                    "type": "string",
+                                    "description": "Optional Git ref (branch name, tag, or commit SHA) to fetch files from. Defaults to 'HEAD' if not specified. Examples: 'main', 'develop', 'v1.0.0', 'abc123def456'."
+                                }
+                            }
+                        },
+                        "description": "Array of projects with their file paths to fetch. Each project can have multiple file paths and an optional ref. Example: [{'project_path': 'gitlab-org/gitlab', 'file_paths': ['README.md', 'package.json'], 'ref': 'main'}, {'project_path': 'my-group/project', 'file_paths': ['config.yml']}]"
+                    }
+                }
+            })
+        }
+    }
 }
 
 #[cfg(test)]
@@ -402,7 +474,7 @@ mod tests {
     #[test]
     fn test_all_tools_have_valid_schemas() {
         let tools = ToolRegistry::get_all_tools();
-        assert_eq!(tools.len(), 6, "Should have exactly 6 generic tools");
+        assert_eq!(tools.len(), 8, "Should have exactly 8 generic tools");
 
         for tool in &tools {
             assert!(!tool.name.is_empty());

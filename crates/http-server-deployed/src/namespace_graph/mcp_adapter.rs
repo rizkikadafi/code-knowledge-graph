@@ -1,3 +1,4 @@
+use crate::gitlab_client::GitLabClient;
 use crate::namespace_graph::{
     querying::QueryingService,
     tools::{
@@ -19,17 +20,20 @@ use tracing::{debug, info};
 pub struct NamespaceGraphMcpAdapter {
     querying_service: Arc<Mutex<QueryingService>>,
     current_path: Arc<RwLock<PathBuf>>,
+    gitlab_client: Option<GitLabClient>,
 }
 
 impl NamespaceGraphMcpAdapter {
     pub fn new(
         querying_service: Arc<Mutex<QueryingService>>,
         namespace_graph_path: Arc<RwLock<PathBuf>>,
+        gitlab_client: Option<GitLabClient>,
     ) -> Self {
         info!("Initializing NamespaceGraphMcpAdapter");
         Self {
             querying_service,
             current_path: namespace_graph_path,
+            gitlab_client,
         }
     }
 
@@ -77,6 +81,16 @@ impl NamespaceGraphMcpAdapter {
         }
         debug!("Using database path: {}", actual_db_path.display());
 
+        // Handle view_merge_request_diffs separately (uses GitLabClient, not database)
+        if tool_name == "view_merge_request_diffs" {
+            return self.handle_view_merge_request_diffs(arguments).await;
+        }
+
+        // Handle get_repository_files separately (uses GitLabClient, not database)
+        if tool_name == "get_repository_files" {
+            return self.handle_get_repository_files(arguments).await;
+        }
+
         // Handle schema introspection separately (doesn't need GraphToolCall)
         if tool_name == "get_graph_schema" {
             return self.handle_schema_introspection(actual_db_path).await;
@@ -84,7 +98,9 @@ impl NamespaceGraphMcpAdapter {
 
         // Handle explore_neighborhood with custom two-query implementation
         if tool_name == "explore_neighborhood" {
-            return self.handle_explore_neighborhood(actual_db_path, arguments).await;
+            return self
+                .handle_explore_neighborhood(actual_db_path, arguments)
+                .await;
         }
 
         // Parse tool-specific arguments into GraphToolCall
@@ -211,7 +227,7 @@ impl NamespaceGraphMcpAdapter {
             let response = service
                 .execute_cypher(db_path.clone(), &cypher, None)
                 .map_err(|e| format!("Neighborhood query failed: {}", e))?;
-            
+
             for row in response.rows {
                 if let Some(rel_value) = row.get("r") {
                     if let serde_json::Value::Object(rel_obj) = rel_value {
@@ -223,7 +239,9 @@ impl NamespaceGraphMcpAdapter {
                     if let serde_json::Value::Object(node_obj) = node_value {
                         if let Some(id_val) = node_obj.get("_id") {
                             let key = format!("{:?}", id_val);
-                            nodes_map.entry(key).or_insert_with(|| node_obj.clone().into_iter().collect());
+                            nodes_map
+                                .entry(key)
+                                .or_insert_with(|| node_obj.clone().into_iter().collect());
                         }
                     }
                 }
@@ -241,6 +259,132 @@ impl NamespaceGraphMcpAdapter {
         });
 
         let response_text = serde_json::to_string_pretty(&result)
+            .map_err(|e| format!("Failed to serialize response: {}", e))?;
+
+        Ok(CallToolResult::success(vec![Content::text(response_text)]))
+    }
+
+    /// Handle view_merge_request_diffs tool
+    async fn handle_view_merge_request_diffs(
+        &self,
+        args: JsonValue,
+    ) -> Result<CallToolResult, String> {
+        // Check if GitLabClient is available
+        let gitlab_client = self
+            .gitlab_client
+            .as_ref()
+            .ok_or("GitLab client not available. Make sure GITLAB_BASE_URL and GITLAB_SHELL_SECRET are configured.")?;
+
+        // Parse the projects array
+        let projects = args
+            .get("projects")
+            .and_then(|v| v.as_array())
+            .ok_or("Missing required field: projects")?;
+
+        // Convert to format expected by GitLabClient
+        let mut requests = Vec::new();
+        for project in projects {
+            let project_path = project
+                .get("project_path")
+                .and_then(|v| v.as_str())
+                .ok_or("Project missing project_path")?;
+
+            let mr_iids = project
+                .get("merge_request_iids")
+                .and_then(|v| v.as_array())
+                .ok_or("Project missing merge_request_iids")?
+                .iter()
+                .filter_map(|v| v.as_i64())
+                .collect::<Vec<_>>();
+
+            if mr_iids.is_empty() {
+                continue; // Skip projects with no valid MR IIDs
+            }
+
+            requests.push((project_path.to_string(), mr_iids));
+        }
+
+        if requests.is_empty() {
+            return Err("No valid projects with merge request IIDs provided".to_string());
+        }
+
+        info!(
+            total_projects = requests.len(),
+            "Fetching merge request diffs via GitLab API"
+        );
+
+        // Call GitLabClient to fetch diffs
+        let results = gitlab_client
+            .get_merge_request_diffs(requests)
+            .await
+            .map_err(|e| format!("Failed to fetch merge request diffs: {}", e))?;
+
+        // Serialize results
+        let response_text = serde_json::to_string_pretty(&results)
+            .map_err(|e| format!("Failed to serialize response: {}", e))?;
+
+        Ok(CallToolResult::success(vec![Content::text(response_text)]))
+    }
+
+    /// Handle get_repository_files tool
+    async fn handle_get_repository_files(&self, args: JsonValue) -> Result<CallToolResult, String> {
+        // Check if GitLabClient is available
+        let gitlab_client = self
+            .gitlab_client
+            .as_ref()
+            .ok_or("GitLab client not available. Make sure GITLAB_BASE_URL and GITLAB_SHELL_SECRET are configured.")?;
+
+        // Parse the projects array
+        let projects = args
+            .get("projects")
+            .and_then(|v| v.as_array())
+            .ok_or("Missing required field: projects")?;
+
+        // Convert to format expected by GitLabClient
+        let mut requests = Vec::new();
+        for project in projects {
+            let project_path = project
+                .get("project_path")
+                .and_then(|v| v.as_str())
+                .ok_or("Project missing project_path")?;
+
+            let file_paths = project
+                .get("file_paths")
+                .and_then(|v| v.as_array())
+                .ok_or("Project missing file_paths")?
+                .iter()
+                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                .collect::<Vec<_>>();
+
+            if file_paths.is_empty() {
+                continue; // Skip projects with no valid file paths
+            }
+
+            let ref_name = project
+                .get("ref")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
+
+            requests.push((project_path.to_string(), file_paths, ref_name));
+        }
+
+        if requests.is_empty() {
+            return Err("No valid projects with file paths provided".to_string());
+        }
+
+        info!(
+            total_projects = requests.len(),
+            "Fetching repository files via GitLab API"
+        );
+
+        // Call GitLabClient to fetch files
+        let results = gitlab_client
+            .get_repository_files(requests)
+            .await
+            .map_err(|e| format!("Failed to fetch repository files: {}", e))?;
+
+        // Serialize results
+        let response_text = serde_json::to_string_pretty(&results)
             .map_err(|e| format!("Failed to serialize response: {}", e))?;
 
         Ok(CallToolResult::success(vec![Content::text(response_text)]))
@@ -947,7 +1091,7 @@ mod tests {
         let db_service = Box::new(DbQueryService::new(kuzu_db));
         let querying_service = Arc::new(Mutex::new(QueryingService::new(db_service)));
 
-        NamespaceGraphMcpAdapter::new(querying_service, db_path)
+        NamespaceGraphMcpAdapter::new(querying_service, db_path, None)
     }
 
     #[test]
@@ -1173,13 +1317,15 @@ mod tests {
 
     #[tokio::test]
     async fn test_explore_neighborhood_returns_bidirectional_results() {
-        use crate::namespace_graph::data_model::{NAMESPACE_NODE_TABLES, NAMESPACE_RELATIONSHIP_TABLES};
+        use crate::namespace_graph::data_model::{
+            NAMESPACE_NODE_TABLES, NAMESPACE_RELATIONSHIP_TABLES,
+        };
         use database::schema::types::KuzuDataType;
         use kuzu::Connection;
-        
+
         let dir = tempdir().unwrap();
         let db_path = dir.path().join("test_neighborhood.db");
-        
+
         let kuzu_db = Arc::new(KuzuDatabase::new());
         let database = kuzu_db
             .force_new_database(db_path.to_str().unwrap(), None)
@@ -1191,7 +1337,9 @@ mod tests {
             let mut create_stmt = format!("CREATE NODE TABLE IF NOT EXISTS {} (", node_table.name);
             let mut primary_key_col = None;
             for (i, col) in node_table.columns.iter().enumerate() {
-                if i > 0 { create_stmt.push_str(", "); }
+                if i > 0 {
+                    create_stmt.push_str(", ");
+                }
                 let kuzu_type = match &col.data_type {
                     KuzuDataType::String => "STRING",
                     KuzuDataType::Int64 => "INT64",
@@ -1200,7 +1348,9 @@ mod tests {
                     _ => "STRING",
                 };
                 create_stmt.push_str(&format!("{} {}", col.name, kuzu_type));
-                if col.is_primary_key { primary_key_col = Some(col.name); }
+                if col.is_primary_key {
+                    primary_key_col = Some(col.name);
+                }
             }
             if let Some(pk) = primary_key_col {
                 create_stmt.push_str(&format!(", PRIMARY KEY({})", pk));
@@ -1219,17 +1369,23 @@ mod tests {
             }
         }
 
-        conn.query("CREATE (u:gl_user {id: 100, username: 'alice'})").unwrap();
-        conn.query("CREATE (p:gl_project {id: 10, name: 'Test Project'})").unwrap();
-        conn.query("CREATE (i:gl_issue {id: 1, project_id: 10})").unwrap();
-        conn.query("MATCH (u:gl_user {id: 100}), (i:gl_issue {id: 1}) CREATE (u)-[:AUTHORED_ISSUE]->(i)").unwrap();
+        conn.query("CREATE (u:gl_user {id: 100, username: 'alice'})")
+            .unwrap();
+        conn.query("CREATE (p:gl_project {id: 10, name: 'Test Project'})")
+            .unwrap();
+        conn.query("CREATE (i:gl_issue {id: 1, project_id: 10})")
+            .unwrap();
+        conn.query(
+            "MATCH (u:gl_user {id: 100}), (i:gl_issue {id: 1}) CREATE (u)-[:AUTHORED_ISSUE]->(i)",
+        )
+        .unwrap();
         conn.query("MATCH (i:gl_issue {id: 1}), (p:gl_project {id: 10}) CREATE (i)-[:ISSUE_IN_PROJECT]->(p)").unwrap();
 
         let db_service = Box::new(DbQueryService::new(kuzu_db.clone()));
         let querying_service = Arc::new(Mutex::new(QueryingService::new(db_service)));
         let db_path_arc = Arc::new(RwLock::new(db_path));
 
-        let adapter = NamespaceGraphMcpAdapter::new(querying_service, db_path_arc.clone());
+        let adapter = NamespaceGraphMcpAdapter::new(querying_service, db_path_arc.clone(), None);
 
         let args = serde_json::json!({
             "start_node": {
@@ -1239,15 +1395,21 @@ mod tests {
             "max_hops": 1
         });
 
-        let result = adapter.handle_explore_neighborhood(
-            db_path_arc.read().unwrap().clone(),
-            args
-        ).await;
+        let result = adapter
+            .handle_explore_neighborhood(db_path_arc.read().unwrap().clone(), args)
+            .await;
 
-        assert!(result.is_ok(), "explore_neighborhood should succeed: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "explore_neighborhood should succeed: {:?}",
+            result.err()
+        );
 
         let call_result = result.unwrap();
         assert!(!call_result.content.is_empty(), "Should return content");
-        assert!(call_result.is_error.is_none() || !call_result.is_error.unwrap(), "Should not be an error");
+        assert!(
+            call_result.is_error.is_none() || !call_result.is_error.unwrap(),
+            "Should not be an error"
+        );
     }
 }

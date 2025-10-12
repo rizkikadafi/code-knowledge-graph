@@ -1095,7 +1095,7 @@ mod tests {
     #[tokio::test]
     async fn test_pipeline_mr_bidirectional_extraction() -> Result<()> {
         use deltalake::datafusion::prelude::col;
-        
+
         let _output_dir = TempDir::new()?;
         let ctx = Arc::new(SessionContext::new());
 
@@ -1109,7 +1109,7 @@ mod tests {
                 UNION ALL
                 SELECT 101, 1, 10, NULL
                 UNION ALL  
-                SELECT 102, 1, 10, 78"
+                SELECT 102, 1, 10, 78",
             )
             .await?;
         ctx.register_table("p_ci_pipelines", pipelines_df.into_view())?;
@@ -1122,7 +1122,7 @@ mod tests {
                 UNION ALL
                 SELECT 78, NULL
                 UNION ALL
-                SELECT 79, 102"
+                SELECT 79, 102",
             )
             .await?;
         ctx.register_table("merge_requests", mrs_df.into_view())?;
@@ -1150,14 +1150,14 @@ mod tests {
             .distinct()?;
 
         let batches: Vec<_> = combined.collect().await?;
-        
+
         let mut all_source_ids = Vec::new();
         let mut all_target_ids = Vec::new();
 
         for batch in batches {
             let source_col = batch.column_by_name("source_id").unwrap();
             let target_col = batch.column_by_name("target_id").unwrap();
-            
+
             let source_array = source_col.as_any().downcast_ref::<Int64Array>().unwrap();
             let target_array = target_col.as_any().downcast_ref::<Int64Array>().unwrap();
 
@@ -1167,15 +1167,38 @@ mod tests {
             }
         }
 
-        assert_eq!(all_source_ids.len(), 4, "Should extract 4 total relationships: {:?}", 
-            all_source_ids.iter().zip(all_target_ids.iter()).collect::<Vec<_>>());
+        assert_eq!(
+            all_source_ids.len(),
+            4,
+            "Should extract 4 total relationships: {:?}",
+            all_source_ids
+                .iter()
+                .zip(all_target_ids.iter())
+                .collect::<Vec<_>>()
+        );
 
-        let relationships: Vec<(i64, i64)> = all_source_ids.iter().zip(all_target_ids.iter()).map(|(&s, &t)| (s, t)).collect();
-        
-        assert!(relationships.contains(&(100, 77)), "Should have 100->77 from pipelines.merge_request_id");
-        assert!(relationships.contains(&(101, 77)), "Should have 101->77 from mrs.head_pipeline_id");
-        assert!(relationships.contains(&(102, 78)), "Should have 102->78 from pipelines.merge_request_id");
-        assert!(relationships.contains(&(102, 79)), "Should have 102->79 from mrs.head_pipeline_id");
+        let relationships: Vec<(i64, i64)> = all_source_ids
+            .iter()
+            .zip(all_target_ids.iter())
+            .map(|(&s, &t)| (s, t))
+            .collect();
+
+        assert!(
+            relationships.contains(&(100, 77)),
+            "Should have 100->77 from pipelines.merge_request_id"
+        );
+        assert!(
+            relationships.contains(&(101, 77)),
+            "Should have 101->77 from mrs.head_pipeline_id"
+        );
+        assert!(
+            relationships.contains(&(102, 78)),
+            "Should have 102->78 from pipelines.merge_request_id"
+        );
+        assert!(
+            relationships.contains(&(102, 79)),
+            "Should have 102->79 from mrs.head_pipeline_id"
+        );
 
         Ok(())
     }

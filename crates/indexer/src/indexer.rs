@@ -558,6 +558,7 @@ impl RepositoryIndexer {
 
         let config = DatabaseConfig::new(database_path)
             .with_buffer_size(512 * 1024 * 1024)
+            .with_max_size(1 << 30)
             .with_compression(true);
 
         let database_instance = database

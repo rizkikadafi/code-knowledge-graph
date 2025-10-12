@@ -1,5 +1,5 @@
 use crate::kuzu::config::DatabaseConfig;
-use kuzu::{Database, SystemConfig};
+use kuzu::Database;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tracing::{error, info};
@@ -66,12 +66,11 @@ impl KuzuDatabase {
         }
 
         let using_custom_config = config.is_some();
-        let database_result = if let Some(config) = config.as_ref() {
-            let system_config = config.fmt_kuzu_database_config();
-            Database::new(database_path, system_config)
-        } else {
-            Database::new(database_path, SystemConfig::default())
-        };
+        let effective_config = config
+            .clone()
+            .unwrap_or_else(|| DatabaseConfig::new(database_path));
+        let database_result =
+            Database::new(database_path, effective_config.fmt_kuzu_database_config());
 
         let database = match database_result {
             Ok(db) => {
@@ -81,18 +80,25 @@ impl KuzuDatabase {
                 db
             }
             Err(err) => {
+                let err_msg = err.to_string();
                 error!(
                     "KuzuDatabase::get_or_create_database - Failed to create database error: {:?}",
                     err
                 );
+                if err_msg.to_ascii_lowercase().contains("mmap") {
+                    info!(
+                        "KuzuDatabase::get_or_create_database - Clearing cached Kuzu database handles after mmap failure"
+                    );
+                    databases_guard.clear();
+                }
 
                 if already_exists && !using_custom_config {
                     info!(
                         "KuzuDatabase::get_or_create_database - Retrying with read-only config for {}",
                         database_path
                     );
-                    let ro_config = SystemConfig::default().read_only(true);
-                    match Database::new(database_path, ro_config) {
+                    let ro_config = DatabaseConfig::new(database_path).with_read_only();
+                    match Database::new(database_path, ro_config.fmt_kuzu_database_config()) {
                         Ok(db) => {
                             info!(
                                 "KuzuDatabase::get_or_create_database - Database opened read-only at: {}",

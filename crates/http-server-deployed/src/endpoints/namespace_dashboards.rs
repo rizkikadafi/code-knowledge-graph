@@ -120,7 +120,10 @@ fn generate_ci_pipeline_analytics(
     execute_query_to_dashboard(conn, &cypher_query, "ci_pipeline_analytics")
 }
 
-fn generate_developer_collaboration(conn: &Connection, limit: u32) -> Result<DashboardResponse, (StatusCode, String)> {
+fn generate_developer_collaboration(
+    conn: &Connection,
+    limit: u32,
+) -> Result<DashboardResponse, (StatusCode, String)> {
     let cypher_query = format!(
         "MATCH (author:gl_user)-[:AUTHORED_MR]->(mr:gl_mr)-[:MR_TO_PROJECT]->(project:gl_project) \
          OPTIONAL MATCH (reviewer:gl_user)-[:REVIEWED_MR]->(mr) \
@@ -274,4 +277,3 @@ fn execute_query_to_dashboard(
         data_types,
     })
 }
-

@@ -153,6 +153,23 @@ const handleViewDashboards = () => {
               </div>
             </div>
 
+            <!-- Self-Managed GitLab Instance Link -->
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <a
+                  href="https://gitlab-knowledge-graph.michaelangelo.io/gitlab-org"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="inline-flex items-center justify-center h-6 px-2 text-xs font-medium border border-input bg-background hover:bg-muted/60 rounded-md transition-colors"
+                >
+                  Self-Managed Instance
+                </a>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>Back to self-managed GitLab Instance</p>
+              </TooltipContent>
+            </Tooltip>
+
             <!-- Theme Toggle with VS Code styling -->
             <DropdownMenu>
               <DropdownMenuTrigger as-child>
