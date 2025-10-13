@@ -6,7 +6,9 @@ use rmcp::model::{CallToolResult, Content, JsonObject, Tool, object};
 use serde_json::json;
 use workspace_manager::WorkspaceManager;
 
-use super::constants::{GET_DEFINITION_TOOL_DESCRIPTION, GET_DEFINITION_TOOL_NAME};
+use super::constants::{
+    GET_DEFINITION_TOOL_DESCRIPTION, GET_DEFINITION_TOOL_NAME, GET_DEFINITION_TOOL_TITLE,
+};
 use super::input::GetDefinitionInput;
 use super::service::GetDefinitionService;
 use crate::tools::types::KnowledgeGraphTool;
@@ -52,10 +54,12 @@ impl KnowledgeGraphTool for GetDefinitionTool {
 
         Tool {
             name: Cow::Borrowed(GET_DEFINITION_TOOL_NAME),
+            title: Some(GET_DEFINITION_TOOL_TITLE.to_string()),
             description: Some(Cow::Borrowed(GET_DEFINITION_TOOL_DESCRIPTION)),
             input_schema: Arc::new(object(input_schema)),
             output_schema: None,
             annotations: None,
+            icons: None,
         }
     }
 
