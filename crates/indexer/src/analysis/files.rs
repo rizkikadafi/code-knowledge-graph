@@ -3,8 +3,8 @@ use crate::analysis::types::ConsolidatedRelationship;
 
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
-use std::{collections::HashSet, path::Path};
 use internment::ArcIntern;
+use std::{collections::HashSet, path::Path};
 
 /// Handles filesystem-related analysis operations
 pub struct FileSystemAnalyzer {

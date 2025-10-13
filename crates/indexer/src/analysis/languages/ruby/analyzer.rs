@@ -92,10 +92,8 @@ impl RubyAnalyzer {
                         FqnType::Ruby(definition.fqn.clone()),
                     ),
                 );
-                let mut relationship = ConsolidatedRelationship::file_to_definition(
-                    path.clone(),
-                    path.clone(),
-                );
+                let mut relationship =
+                    ConsolidatedRelationship::file_to_definition(path.clone(), path.clone());
                 relationship.relationship_type = RelationshipType::FileDefines;
                 relationship.source_range = ArcIntern::new(Range::empty());
                 relationship.target_range = ArcIntern::new(definition.range);

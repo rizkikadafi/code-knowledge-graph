@@ -109,7 +109,10 @@ impl ConsolidatedRelationship {
         }
     }
 
-    pub fn definition_to_definition(from_path: ArcIntern<String>, to_path: ArcIntern<String>) -> Self {
+    pub fn definition_to_definition(
+        from_path: ArcIntern<String>,
+        to_path: ArcIntern<String>,
+    ) -> Self {
         Self {
             source_path: Some(from_path),
             target_path: Some(to_path),
@@ -127,7 +130,10 @@ impl ConsolidatedRelationship {
         }
     }
 
-    pub fn file_to_imported_symbol(from_path: ArcIntern<String>, to_path: ArcIntern<String>) -> Self {
+    pub fn file_to_imported_symbol(
+        from_path: ArcIntern<String>,
+        to_path: ArcIntern<String>,
+    ) -> Self {
         Self {
             source_path: Some(from_path),
             target_path: Some(to_path),
@@ -136,7 +142,10 @@ impl ConsolidatedRelationship {
         }
     }
 
-    pub fn definition_to_imported_symbol(from_path: ArcIntern<String>, to_path: ArcIntern<String>) -> Self {
+    pub fn definition_to_imported_symbol(
+        from_path: ArcIntern<String>,
+        to_path: ArcIntern<String>,
+    ) -> Self {
         Self {
             source_path: Some(from_path),
             target_path: Some(to_path),

@@ -105,12 +105,12 @@ impl DefinitionMap {
         if let FqnType::Ruby(ruby_fqn) = fqn_type {
             match node_arc.definition_type {
                 crate::analysis::types::DefinitionType::Ruby(RubyDefinitionType::Method) => {
-                    self.index_method(ruby_fqn, &node_arc.name(), false);
+                    self.index_method(ruby_fqn, node_arc.name(), false);
                 }
                 crate::analysis::types::DefinitionType::Ruby(
                     RubyDefinitionType::SingletonMethod,
                 ) => {
-                    self.index_method(ruby_fqn, &node_arc.name(), true);
+                    self.index_method(ruby_fqn, node_arc.name(), true);
                 }
                 crate::analysis::types::DefinitionType::Ruby(RubyDefinitionType::Class) => {
                     self.index_class(ruby_fqn);
@@ -587,8 +587,8 @@ mod tests {
     use super::*;
     use crate::analysis::types::DefinitionType;
     use crate::analysis::types::FqnType;
-    use parser_core::utils::{Position, Range};
     use internment::ArcIntern;
+    use parser_core::utils::{Position, Range};
 
     #[test]
     fn test_definition_map_method_lookup() {

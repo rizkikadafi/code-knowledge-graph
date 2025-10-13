@@ -228,8 +228,10 @@ impl AnalysisService {
             .filesystem_analyzer
             .get_parent_directory(&file_result.file_path)
         {
-            let mut rel =
-                ConsolidatedRelationship::dir_to_file(ArcIntern::new(parent_dir), ArcIntern::new(relative_file_path));
+            let mut rel = ConsolidatedRelationship::dir_to_file(
+                ArcIntern::new(parent_dir),
+                ArcIntern::new(relative_file_path),
+            );
             rel.relationship_type = RelationshipType::DirContainsFile;
             relationships.push(rel);
         }

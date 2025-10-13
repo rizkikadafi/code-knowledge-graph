@@ -63,10 +63,8 @@ impl PythonAnalyzer {
                 );
 
                 if self.is_top_level_definition(&definition.fqn) {
-                    let mut relationship = ConsolidatedRelationship::file_to_definition(
-                        path.clone(),
-                        path.clone(),
-                    );
+                    let mut relationship =
+                        ConsolidatedRelationship::file_to_definition(path.clone(), path.clone());
                     relationship.source_range = ArcIntern::new(Range::empty()); // File source has no specific range
                     relationship.target_range = ArcIntern::new(definition.range);
                     relationship.relationship_type = RelationshipType::FileDefines;

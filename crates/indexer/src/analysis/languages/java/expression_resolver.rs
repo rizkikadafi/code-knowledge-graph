@@ -450,7 +450,10 @@ impl ExpressionResolver {
         if let Some(import_path) = file.imported_symbols.get(name) {
             if let Some(imported_definition) = self.definition_nodes.get(import_path) {
                 // If the imported symbol is a class, resolve to the class.
-                let imported_file = self.files.get(imported_definition.file_path.as_ref()).unwrap();
+                let imported_file = self
+                    .files
+                    .get(imported_definition.file_path.as_ref())
+                    .unwrap();
                 if let Some(class) = imported_file
                     .classes
                     .get(&imported_definition.fqn.to_string())
