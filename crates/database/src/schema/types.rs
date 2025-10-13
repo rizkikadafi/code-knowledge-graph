@@ -5,6 +5,40 @@ use arrow::{
 };
 use std::sync::Arc;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum RelationshipKind {
+    DirectoryToDirectory,
+    DirectoryToFile,
+    FileToDefinition,
+    FileToImportedSymbol,
+    DefinitionToDefinition,
+    DefinitionToImportedSymbol,
+    ImportedSymbolToImportedSymbol,
+    ImportedSymbolToDefinition,
+    ImportedSymbolToFile,
+    #[default]
+    Empty,
+}
+
+impl RelationshipKind {
+    pub fn as_str(&self) -> &str {
+        match self {
+            RelationshipKind::DirectoryToDirectory => "DIR_CONTAINS_DIR",
+            RelationshipKind::DirectoryToFile => "DIR_CONTAINS_FILE",
+            RelationshipKind::FileToDefinition => "FILE_DEFINES",
+            RelationshipKind::FileToImportedSymbol => "FILE_IMPORTS",
+            RelationshipKind::DefinitionToDefinition => "DEFINES_DEFINITION",
+            RelationshipKind::DefinitionToImportedSymbol => "DEFINES_IMPORTED_SYMBOL",
+            RelationshipKind::ImportedSymbolToImportedSymbol => {
+                "IMPORTED_SYMBOL_TO_IMPORTED_SYMBOL"
+            }
+            RelationshipKind::ImportedSymbolToDefinition => "IMPORTED_SYMBOL_TO_DEFINITION",
+            RelationshipKind::ImportedSymbolToFile => "IMPORTED_SYMBOL_TO_FILE",
+            RelationshipKind::Empty => "EMPTY",
+        }
+    }
+}
+
 /// Trait for extracting field values from a node with proper type handling
 pub trait NodeFieldAccess {
     /// Extract a string field value
@@ -265,7 +299,11 @@ impl NodeTable {
 pub struct RelationshipTable {
     pub name: &'static str,
     pub columns: &'static [ColumnDefinition],
-    pub from_to_pairs: &'static [(&'static NodeTable, &'static NodeTable)],
+    pub from_to_pairs: &'static [(
+        &'static NodeTable,
+        &'static NodeTable,
+        Option<&'static RelationshipKind>,
+    )],
 }
 
 impl RelationshipTable {
