@@ -1,10 +1,11 @@
 use crate::analysis::languages::python::interfile::get_possible_symbol_locations;
 use crate::analysis::types::{
     ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
-    ImportType, ImportedSymbolLocation, ImportedSymbolNode, OptimizedFileTree, RelationshipKind,
+    ImportType, ImportedSymbolLocation, ImportedSymbolNode, OptimizedFileTree,
 };
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
+use database::schema::types::RelationshipKind;
 use internment::ArcIntern;
 use parser_core::python::types::PythonReferenceInfo;
 use parser_core::python::types::{Connector, PythonImportType, Symbol};
@@ -52,26 +53,26 @@ impl PythonAnalyzer {
     ) {
         if let Some(defs) = file_result.definitions.iter_python() {
             for definition in defs {
-                let fqn_string = python_fqn_to_string(&definition.fqn);
+                let fqn = FqnType::Python(definition.fqn.clone());
+                let path = ArcIntern::new(relative_file_path.to_string());
                 let definition_node = DefinitionNode::new(
-                    fqn_string.clone(),
-                    definition.name.clone(),
+                    fqn.clone(),
                     DefinitionType::Python(definition.definition_type),
                     definition.range,
-                    relative_file_path.to_string(),
+                    path.clone(),
                 );
 
                 if self.is_top_level_definition(&definition.fqn) {
                     let mut relationship = ConsolidatedRelationship::file_to_definition(
-                        relative_file_path.to_string(),
-                        relative_file_path.to_string(),
+                        path.clone(),
+                        path.clone(),
                     );
                     relationship.source_range = ArcIntern::new(Range::empty()); // File source has no specific range
                     relationship.target_range = ArcIntern::new(definition.range);
                     relationship.relationship_type = RelationshipType::FileDefines;
                     relationships.push(relationship);
                 }
-                let key = (fqn_string.clone(), relative_file_path.to_string());
+                let key = (fqn.to_string(), relative_file_path.to_string());
 
                 if definition_map.contains_key(&key) {
                     log::warn!(
@@ -133,8 +134,8 @@ impl PythonAnalyzer {
 
                 let mut relationship: ConsolidatedRelationship =
                     ConsolidatedRelationship::file_to_imported_symbol(
-                        relative_file_path.to_string(),
-                        location.file_path.clone(),
+                        ArcIntern::new(relative_file_path.to_string()),
+                        ArcIntern::new(location.file_path.clone()),
                     );
                 relationship.source_range = ArcIntern::new(Range::empty());
                 relationship.target_range = ArcIntern::new(location.range());
@@ -771,8 +772,8 @@ impl PythonAnalyzer {
                 )
             {
                 let relationship = ConsolidatedRelationship {
-                    source_path: Some(ArcIntern::new(parent_def.file_path.clone())),
-                    target_path: Some(ArcIntern::new(child_def.file_path.clone())),
+                    source_path: Some(parent_def.file_path.clone()),
+                    target_path: Some(child_def.file_path.clone()),
                     kind: RelationshipKind::DefinitionToDefinition,
                     relationship_type,
                     source_range: ArcIntern::new(parent_def.range),
@@ -908,7 +909,7 @@ impl PythonAnalyzer {
         if source_definition.is_none() {
             let relationship = ConsolidatedRelationship {
                 source_path: Some(ArcIntern::new(file_path.to_string())),
-                target_path: Some(ArcIntern::new(target_definition_node.file_path.clone())),
+                target_path: Some(target_definition_node.file_path.clone()),
                 kind: RelationshipKind::FileToDefinition,
                 relationship_type: if is_ambiguous {
                     RelationshipType::AmbiguouslyCalls
@@ -924,8 +925,8 @@ impl PythonAnalyzer {
         } else {
             let source_definition = source_definition.as_ref().unwrap();
             let relationship = ConsolidatedRelationship {
-                source_path: Some(ArcIntern::new(source_definition.file_path.clone())),
-                target_path: Some(ArcIntern::new(target_definition_node.file_path.clone())),
+                source_path: Some(source_definition.file_path.clone()),
+                target_path: Some(target_definition_node.file_path.clone()),
                 kind: RelationshipKind::DefinitionToDefinition,
                 relationship_type: if is_ambiguous {
                     RelationshipType::AmbiguouslyCalls
@@ -970,7 +971,7 @@ impl PythonAnalyzer {
         } else {
             let source_definition = source_definition.as_ref().unwrap();
             let relationship = ConsolidatedRelationship {
-                source_path: Some(ArcIntern::new(source_definition.file_path.clone())),
+                source_path: Some(source_definition.file_path.clone()),
                 target_path: Some(ArcIntern::new(
                     target_imported_symbol_node.location.file_path.clone(),
                 )),
