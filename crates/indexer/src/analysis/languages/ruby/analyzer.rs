@@ -66,12 +66,12 @@ impl RubyAnalyzer {
                 // Process all definition types including modules for better scope resolution
                 // Modules provide namespace context that's important for method resolution
                 let fqn = FqnType::Ruby(definition.fqn.clone());
+                let path = ArcIntern::new(relative_file_path.to_string());
                 let definition_node = DefinitionNode::new(
                     fqn.clone(),
-                    definition.name.clone(),
                     DefinitionType::Ruby(definition.definition_type),
                     definition.range,
-                    relative_file_path.to_string(),
+                    path.clone(),
                 );
 
                 let key = (fqn.to_string(), relative_file_path.to_string());
@@ -93,8 +93,8 @@ impl RubyAnalyzer {
                     ),
                 );
                 let mut relationship = ConsolidatedRelationship::file_to_definition(
-                    relative_file_path.to_string(),
-                    relative_file_path.to_string(),
+                    path.clone(),
+                    path.clone(),
                 );
                 relationship.relationship_type = RelationshipType::FileDefines;
                 relationship.source_range = ArcIntern::new(Range::empty());

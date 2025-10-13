@@ -46,12 +46,12 @@ impl JavaAnalyzer {
                 }
 
                 let fqn = FqnType::Java(definition.fqn.clone());
+                let path = ArcIntern::new(relative_file_path.to_string());
                 let definition_node = DefinitionNode::new(
                     fqn.clone(),
-                    definition.name.clone(),
                     DefinitionType::Java(definition.definition_type),
                     definition.range,
-                    relative_file_path.to_string(),
+                    path.clone(),
                 );
 
                 self.expression_resolver.add_definition(
@@ -71,8 +71,8 @@ impl JavaAnalyzer {
                 // Only add file definition relationship for top-level definitions
                 if self.is_top_level_definition(&definition.fqn) {
                     let mut relationship = ConsolidatedRelationship::file_to_definition(
-                        relative_file_path.to_string(),
-                        relative_file_path.to_string(),
+                        path.clone(),
+                        path.clone(),
                     );
                     relationship.relationship_type = RelationshipType::FileDefines;
                     relationship.source_range = ArcIntern::new(Range::empty());
@@ -118,8 +118,8 @@ impl JavaAnalyzer {
                 );
 
                 let mut relationship = ConsolidatedRelationship::file_to_imported_symbol(
-                    relative_file_path.to_string(),
-                    location.file_path.clone(),
+                    ArcIntern::new(relative_file_path.to_string()),
+                    ArcIntern::new(location.file_path.clone()),
                 );
                 relationship.relationship_type = RelationshipType::FileImports;
                 relationship.source_range = ArcIntern::new(Range::empty());

@@ -64,82 +64,82 @@ impl Default for ConsolidatedRelationship {
 }
 
 impl ConsolidatedRelationship {
-    pub fn dir_to_dir(from_path: String, to_path: String) -> Self {
+    pub fn dir_to_dir(from_path: ArcIntern<String>, to_path: ArcIntern<String>) -> Self {
         Self {
-            source_path: Some(ArcIntern::new(from_path)),
-            target_path: Some(ArcIntern::new(to_path)),
+            source_path: Some(from_path),
+            target_path: Some(to_path),
             kind: RelationshipKind::DirectoryToDirectory,
             ..Default::default()
         }
     }
 
-    pub fn dir_to_file(from_path: String, to_path: String) -> Self {
+    pub fn dir_to_file(from_path: ArcIntern<String>, to_path: ArcIntern<String>) -> Self {
         Self {
-            source_path: Some(ArcIntern::new(from_path)),
-            target_path: Some(ArcIntern::new(to_path)),
+            source_path: Some(from_path),
+            target_path: Some(to_path),
             kind: RelationshipKind::DirectoryToFile,
             ..Default::default()
         }
     }
 
-    pub fn import_to_import(from_path: String, to_path: String) -> Self {
+    pub fn import_to_import(from_path: ArcIntern<String>, to_path: ArcIntern<String>) -> Self {
         Self {
-            source_path: Some(ArcIntern::new(from_path)),
-            target_path: Some(ArcIntern::new(to_path)),
+            source_path: Some(from_path),
+            target_path: Some(to_path),
             kind: RelationshipKind::ImportedSymbolToImportedSymbol,
             ..Default::default()
         }
     }
 
-    pub fn import_to_definition(from_path: String, to_path: String) -> Self {
+    pub fn import_to_definition(from_path: ArcIntern<String>, to_path: ArcIntern<String>) -> Self {
         Self {
-            source_path: Some(ArcIntern::new(from_path)),
-            target_path: Some(ArcIntern::new(to_path)),
+            source_path: Some(from_path),
+            target_path: Some(to_path),
             kind: RelationshipKind::ImportedSymbolToDefinition,
             ..Default::default()
         }
     }
 
-    pub fn import_to_file(from_path: String, to_path: String) -> Self {
+    pub fn import_to_file(from_path: ArcIntern<String>, to_path: ArcIntern<String>) -> Self {
         Self {
-            source_path: Some(ArcIntern::new(from_path)),
-            target_path: Some(ArcIntern::new(to_path)),
+            source_path: Some(from_path),
+            target_path: Some(to_path),
             kind: RelationshipKind::ImportedSymbolToFile,
             ..Default::default()
         }
     }
 
-    pub fn definition_to_definition(from_path: String, to_path: String) -> Self {
+    pub fn definition_to_definition(from_path: ArcIntern<String>, to_path: ArcIntern<String>) -> Self {
         Self {
-            source_path: Some(ArcIntern::new(from_path)),
-            target_path: Some(ArcIntern::new(to_path)),
+            source_path: Some(from_path),
+            target_path: Some(to_path),
             kind: RelationshipKind::DefinitionToDefinition,
             ..Default::default()
         }
     }
 
-    pub fn file_to_definition(from_path: String, to_path: String) -> Self {
+    pub fn file_to_definition(from_path: ArcIntern<String>, to_path: ArcIntern<String>) -> Self {
         Self {
-            source_path: Some(ArcIntern::new(from_path)),
-            target_path: Some(ArcIntern::new(to_path)),
+            source_path: Some(from_path),
+            target_path: Some(to_path),
             kind: RelationshipKind::FileToDefinition,
             ..Default::default()
         }
     }
 
-    pub fn file_to_imported_symbol(from_path: String, to_path: String) -> Self {
+    pub fn file_to_imported_symbol(from_path: ArcIntern<String>, to_path: ArcIntern<String>) -> Self {
         Self {
-            source_path: Some(ArcIntern::new(from_path)),
-            target_path: Some(ArcIntern::new(to_path)),
+            source_path: Some(from_path),
+            target_path: Some(to_path),
             kind: RelationshipKind::FileToImportedSymbol,
             ..Default::default()
         }
     }
 
-    pub fn definition_to_imported_symbol(from_path: String, to_path: String) -> Self {
+    pub fn definition_to_imported_symbol(from_path: ArcIntern<String>, to_path: ArcIntern<String>) -> Self {
         Self {
-            source_path: Some(ArcIntern::new(from_path)),
-            target_path: Some(ArcIntern::new(to_path)),
+            source_path: Some(from_path),
+            target_path: Some(to_path),
             kind: RelationshipKind::DefinitionToImportedSymbol,
             ..Default::default()
         }
@@ -354,29 +354,32 @@ impl std::fmt::Display for FqnType {
     }
 }
 
+impl FqnType {
+    #[inline(always)]
+    pub fn name(&self) -> &str {
+        match self {
+            FqnType::Ruby(ruby_type) => ruby_type.parts.last().unwrap().node_name(),
+            FqnType::Python(python_type) => python_type.parts.last().unwrap().node_name(),
+            FqnType::Kotlin(kotlin_type) => kotlin_type.last().unwrap().node_name(),
+            FqnType::Java(java_type) => java_type.last().unwrap().node_name(),
+            FqnType::CSharp(csharp_type) => csharp_type.last().unwrap().node_name(),
+            FqnType::TypeScript(typescript_type) => typescript_type.last().unwrap().node_name(),
+            FqnType::Rust(rust_type) => rust_type.parts.last().unwrap().node_name(),
+        }
+    }
+}
 /// Represents a definition node in the graph
 #[derive(Debug, Clone)]
 pub struct DefinitionNode {
     /// Fully qualified name (unique identifier)
     pub fqn: FqnType,
-    /// Simple name of the definition
-    pub name: String,
     /// Type of definition
     pub definition_type: DefinitionType,
+    // Lines, cols, byte offsets
     pub range: Range,
     // File location of the definition
-    pub file_path: String,
+    pub file_path: ArcIntern<String>,
 }
-
-// Implement traits needed for interval tree storage
-impl PartialEq for DefinitionNode {
-    fn eq(&self, other: &Self) -> bool {
-        // Two definitions are equal if they occupy the same byte range in the same file
-        // Byte ranges are unique per file, making this a reliable key
-        self.range.byte_offset == other.range.byte_offset && self.file_path == other.file_path
-    }
-}
-impl Eq for DefinitionNode {}
 
 impl HasRange for DefinitionNode {
     fn range(&self) -> Range {
@@ -388,18 +391,21 @@ impl DefinitionNode {
     /// Create a new DefinitionNode
     pub fn new(
         fqn: FqnType,
-        name: String,
         definition_type: DefinitionType,
         range: Range,
-        file_path: String,
+        file_path: ArcIntern<String>,
     ) -> Self {
         Self {
             fqn,
-            name,
             definition_type,
             range,
             file_path,
         }
+    }
+
+    #[inline(always)]
+    pub fn name(&self) -> &str {
+        self.fqn.name()
     }
 }
 
@@ -408,9 +414,9 @@ impl NodeFieldAccess for DefinitionNode {
     fn get_string_field(&self, field_name: &str) -> Option<String> {
         match field_name {
             "fqn" => Some(self.fqn.to_string()),
-            "name" => Some(self.name.clone()),
+            "name" => Some(self.name().to_string()),
             "definition_type" => Some(self.definition_type.as_str().to_string()),
-            "primary_file_path" => Some(self.file_path.clone()),
+            "primary_file_path" => Some(self.file_path.as_ref().clone()),
             _ => None,
         }
     }

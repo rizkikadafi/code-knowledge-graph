@@ -40,12 +40,12 @@ impl RustAnalyzer {
         if let Some(defs) = file_result.definitions.iter_rust() {
             for definition in defs {
                 let fqn = FqnType::Rust(definition.fqn.clone());
+                let path = ArcIntern::new(relative_file_path.to_string());
                 let definition_node = DefinitionNode::new(
                     fqn.clone(),
-                    definition.name.clone(),
                     DefinitionType::Rust(definition.definition_type),
                     definition.range,
-                    relative_file_path.to_string(),
+                    path.clone(),
                 );
 
                 let key = (fqn.to_string(), relative_file_path.to_string());
@@ -67,8 +67,8 @@ impl RustAnalyzer {
                     ),
                 );
                 let mut relationship = ConsolidatedRelationship::file_to_definition(
-                    relative_file_path.to_string(),
-                    relative_file_path.to_string(),
+                    path.clone(),
+                    path.clone(),
                 );
                 relationship.relationship_type = RelationshipType::FileDefines;
                 relationship.source_range = ArcIntern::new(Range::empty());
@@ -108,8 +108,8 @@ impl RustAnalyzer {
                         .push(imported_symbol_node.clone());
 
                     let mut relationship = ConsolidatedRelationship::file_to_imported_symbol(
-                        relative_file_path.to_string(),
-                        location.file_path.clone(),
+                        ArcIntern::new(relative_file_path.to_string()),
+                        ArcIntern::new(location.file_path.clone()),
                     );
                     relationship.relationship_type = RelationshipType::FileImports;
                     relationship.source_range = ArcIntern::new(Range::empty());
@@ -196,7 +196,7 @@ impl RustAnalyzer {
                 for imported_symbol in imported_symbol_nodes {
                     // FIXME: add source location for Rust
                     let mut relationship = ConsolidatedRelationship::definition_to_imported_symbol(
-                        file_path.clone(),
+                        ArcIntern::new(file_path.clone()),
                         definition_node.file_path.clone(),
                     );
                     relationship.relationship_type = RelationshipType::DefinesImportedSymbol;

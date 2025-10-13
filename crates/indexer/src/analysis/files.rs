@@ -4,6 +4,7 @@ use crate::analysis::types::ConsolidatedRelationship;
 use crate::parsing::processor::FileProcessingResult;
 use database::graph::RelationshipType;
 use std::{collections::HashSet, path::Path};
+use internment::ArcIntern;
 
 /// Handles filesystem-related analysis operations
 pub struct FileSystemAnalyzer {
@@ -78,8 +79,8 @@ impl FileSystemAnalyzer {
                     let rel_tuple = (parent.clone(), current_path.clone());
                     if !created_relationships.contains(&rel_tuple) {
                         let mut rel = ConsolidatedRelationship::dir_to_dir(
-                            parent.clone(),
-                            current_path.clone(),
+                            ArcIntern::new(parent.clone()),
+                            ArcIntern::new(current_path.clone()),
                         );
                         rel.relationship_type = RelationshipType::DirContainsDir;
                         relationships.push(rel);

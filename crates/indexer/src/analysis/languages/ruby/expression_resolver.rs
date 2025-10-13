@@ -668,10 +668,9 @@ mod tests {
                     ),
                 ])),
             }),
-            "save".to_string(),
             DefinitionType::Ruby(RubyDefinitionType::Method),
             Range::new(Position::new(1, 0), Position::new(1, 10), (0, 10)),
-            "user.rb".to_string(),
+            ArcIntern::new("user.rb".to_string()),
         );
 
         let ruby_fqn = RubyFqn {
