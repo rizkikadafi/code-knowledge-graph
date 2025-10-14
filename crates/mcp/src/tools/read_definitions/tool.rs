@@ -6,6 +6,7 @@ use rmcp::model::{CallToolResult, Content, JsonObject, Tool, object};
 use serde_json::json;
 use workspace_manager::WorkspaceManager;
 
+use crate::tools::read_definitions::READ_DEFINITIONS_TOOL_TITLE;
 use crate::tools::read_definitions::constants::{
     DEFINITIONS_FIELD, FILE_PATH_FIELD, NAMES_FIELD, READ_DEFINITIONS_TOOL_DESCRIPTION,
     READ_DEFINITIONS_TOOL_NAME,
@@ -32,6 +33,7 @@ impl ReadDefinitionsTool {
     }
 }
 
+#[async_trait::async_trait]
 impl KnowledgeGraphTool for ReadDefinitionsTool {
     fn name(&self) -> &str {
         READ_DEFINITIONS_TOOL_NAME
@@ -71,22 +73,24 @@ impl KnowledgeGraphTool for ReadDefinitionsTool {
 
         Tool {
             name: Cow::Borrowed(READ_DEFINITIONS_TOOL_NAME),
+            title: Some(READ_DEFINITIONS_TOOL_TITLE.to_string()),
             description: Some(Cow::Borrowed(READ_DEFINITIONS_TOOL_DESCRIPTION)),
             input_schema: Arc::new(object(input_schema)),
             output_schema: None,
             annotations: None,
+            icons: None,
         }
     }
 
-    fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
+    async fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
         let input = ReadDefinitionsToolInput::new(params, &self.workspace_manager)?;
 
-        let output = self.service.read_definitions(input)?;
+        let output = self.service.read_definitions(input).await?;
 
-        let xml_output = output.to_xml().map_err(|e| {
+        let xml_output = output.to_xml_without_cdata().map_err(|e| {
             rmcp::ErrorData::new(
                 rmcp::model::ErrorCode::INTERNAL_ERROR,
-                format!("Failed to convert output to XML: {}", e),
+                format!("Failed to convert output to XML: {e}"),
                 None,
             )
         })?;
@@ -131,9 +135,10 @@ mod tests {
                     }
                 ]
             })))
+            .await
             .unwrap();
 
-        let content = result.content.expect("Expected content in result");
+        let content = result.content;
         let rmcp::model::Annotated { raw, .. } = &content[0];
         let xml_str = match raw {
             rmcp::model::RawContent::Text(text_content) => &text_content.text,
@@ -234,9 +239,10 @@ mod tests {
                     }
                 ]
             })))
+            .await
             .unwrap();
 
-        let content = result.content.expect("Expected content in result");
+        let content = result.content;
         let rmcp::model::Annotated { raw, .. } = &content[0];
         let xml_str = match raw {
             rmcp::model::RawContent::Text(text_content) => &text_content.text,
@@ -305,9 +311,10 @@ mod tests {
                     }
                 ]
             })))
+            .await
             .unwrap();
 
-        let content = result.content.expect("Expected content in result");
+        let content = result.content;
         let rmcp::model::Annotated { raw, .. } = &content[0];
         let xml_str = match raw {
             rmcp::model::RawContent::Text(text_content) => &text_content.text,
@@ -368,9 +375,10 @@ mod tests {
                     }
                 ]
             })))
+            .await
             .unwrap();
 
-        let content = result.content.expect("Expected content in result");
+        let content = result.content;
         let rmcp::model::Annotated { raw, .. } = &content[0];
         let xml_str = match raw {
             rmcp::model::RawContent::Text(text_content) => &text_content.text,
@@ -426,70 +434,80 @@ mod tests {
         );
 
         // Test missing definitions field
-        let result_missing_definitions = tool.call(object(json!({})));
+        let result_missing_definitions = tool.call(object(json!({}))).await;
         assert!(
             result_missing_definitions.is_err(),
             "Should return error for missing definitions"
         );
 
         // Test empty definitions array
-        let result_empty_definitions = tool.call(object(json!({
-            "definitions": []
-        })));
+        let result_empty_definitions = tool
+            .call(object(json!({
+                "definitions": []
+            })))
+            .await;
         assert!(
             result_empty_definitions.is_err(),
             "Should return error for empty definitions array"
         );
 
         // Test missing names field
-        let result_missing_names = tool.call(object(json!({
-            "definitions": [
-                {
-                    "file_path": "main/src/com/example/app/Foo.java"
-                }
-            ]
-        })));
+        let result_missing_names = tool
+            .call(object(json!({
+                "definitions": [
+                    {
+                        "file_path": "main/src/com/example/app/Foo.java"
+                    }
+                ]
+            })))
+            .await;
         assert!(
             result_missing_names.is_err(),
             "Should return error for missing names field"
         );
 
         // Test missing file_path field
-        let result_missing_file_path = tool.call(object(json!({
-            "definitions": [
-                {
-                    "names": ["bar"]
-                }
-            ]
-        })));
+        let result_missing_file_path = tool
+            .call(object(json!({
+                "definitions": [
+                    {
+                        "names": ["bar"]
+                    }
+                ]
+            })))
+            .await;
         assert!(
             result_missing_file_path.is_err(),
             "Should return error for missing file_path field"
         );
 
         // Test empty names array
-        let result_empty_names = tool.call(object(json!({
-            "definitions": [
-                {
-                    "names": [],
-                    "file_path": "main/src/com/example/app/Foo.java"
-                }
-            ]
-        })));
+        let result_empty_names = tool
+            .call(object(json!({
+                "definitions": [
+                    {
+                        "names": [],
+                        "file_path": "main/src/com/example/app/Foo.java"
+                    }
+                ]
+            })))
+            .await;
         assert!(
             result_empty_names.is_err(),
             "Should return error for empty names array"
         );
 
         // Test empty name in names array
-        let result_empty_name = tool.call(object(json!({
-            "definitions": [
-                {
-                    "names": [""],
-                    "file_path": "main/src/com/example/app/Foo.java"
-                }
-            ]
-        })));
+        let result_empty_name = tool
+            .call(object(json!({
+                "definitions": [
+                    {
+                        "names": [""],
+                        "file_path": "main/src/com/example/app/Foo.java"
+                    }
+                ]
+            })))
+            .await;
         assert!(
             result_empty_name.is_err(),
             "Should return error for empty name in names array"
@@ -514,14 +532,16 @@ mod tests {
         );
 
         // Test with a file that doesn't exist in the project
-        let result = tool.call(object(json!({
-            "definitions": [
-                {
-                    "names": ["someMethod"],
-                    "file_path": "non/existent/path/NonExistent.java"
-                }
-            ]
-        })));
+        let result = tool
+            .call(object(json!({
+                "definitions": [
+                    {
+                        "names": ["someMethod"],
+                        "file_path": "non/existent/path/NonExistent.java"
+                    }
+                ]
+            })))
+            .await;
 
         // This should return an error since the file is not in the workspace
         assert!(result.is_err(), "Expected error for invalid file path");

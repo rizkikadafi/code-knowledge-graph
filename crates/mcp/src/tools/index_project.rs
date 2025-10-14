@@ -16,6 +16,7 @@ use workspace_manager::WorkspaceManager;
 use crate::tools::types::{KnowledgeGraphTool, KnowledgeGraphToolInput};
 
 pub const INDEX_PROJECT_TOOL_NAME: &str = "index_project";
+pub const INDEX_PROJECT_TOOL_TITLE: &str = "Index Project";
 const INDEX_PROJECT_TOOL_DESCRIPTION: &str = r#"Rebuild the Knowledge Graph index to reflect recent changes in the project.
 
 Behavior:
@@ -24,6 +25,7 @@ Behavior:
 
 Requirements:
 - Specify the absolute filesystem path to the project root directory.
+- The project must be indexed in the Knowledge Graph.
 
 When to use:
 - After substantial file modifications, additions, or deletions.
@@ -174,45 +176,39 @@ impl IndexProjectTool {
     }
 }
 
+#[async_trait::async_trait]
 impl KnowledgeGraphTool for IndexProjectTool {
     fn name(&self) -> &str {
         INDEX_PROJECT_TOOL_NAME
     }
 
     fn to_mcp_tool(&self) -> Tool {
-        let all_projects_paths = self
-            .workspace_manager
-            .list_all_projects()
-            .iter()
-            .map(|project| project.project_path.clone())
-            .collect::<Vec<_>>()
-            .join(",");
-
         let input_schema = json!({
             "type": "object",
             "properties": {
-                "project": {
+                "project_absolute_path": {
                     "type": "string",
-                    "description": "Absolute filesystem path to the project root directory to re-index.",
-                    "enum": [all_projects_paths]
+                    "description": "Absolute filesystem path to the project root directory to re-index. You can use the list_projects tool to get the list of indexed projects.",
                 }
             },
-            "required": ["project"]
+            "required": ["project_absolute_path"]
         });
 
         Tool {
             name: Cow::Borrowed(INDEX_PROJECT_TOOL_NAME),
+            title: Some(INDEX_PROJECT_TOOL_TITLE.to_string()),
             description: Some(Cow::Borrowed(INDEX_PROJECT_TOOL_DESCRIPTION)),
             input_schema: Arc::new(object(input_schema)),
             output_schema: None,
             annotations: None,
+            icons: None,
         }
     }
 
-    fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
+    async fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
         let input = KnowledgeGraphToolInput { params };
 
-        let project_absolute_path = input.get_string("project")?;
+        let project_absolute_path = input.get_string("project_absolute_path")?;
 
         // Resolve workspace for the project
         let project_info = self
@@ -277,10 +273,10 @@ impl KnowledgeGraphTool for IndexProjectTool {
             system_message,
         };
 
-        let xml_output = output.to_xml().map_err(|e| {
+        let xml_output = output.to_xml_without_cdata().map_err(|e| {
             rmcp::ErrorData::new(
                 rmcp::model::ErrorCode::INTERNAL_ERROR,
-                format!("Failed to convert output to XML: {}", e),
+                format!("Failed to convert output to XML: {e}"),
                 None,
             )
         })?;
@@ -331,15 +327,14 @@ mod tests {
         );
 
         let mut params = JsonObject::new();
-        params.insert("project".to_string(), Value::String(project_path.clone()));
+        params.insert(
+            "project_absolute_path".to_string(),
+            Value::String(project_path.clone()),
+        );
 
-        let result = tool.call(params).expect("tool call should succeed");
-        let text = result.content.unwrap()[0]
-            .raw
-            .as_text()
-            .unwrap()
-            .text
-            .clone();
+        let result =
+            futures::executor::block_on(tool.call(params)).expect("tool call should succeed");
+        let text = result.content[0].raw.as_text().unwrap().text.clone();
 
         // Parse and validate XML structure
         assert!(
@@ -352,7 +347,7 @@ mod tests {
             "Expected project-path element"
         );
         assert!(
-            text.contains(&format!("<project-path>{}</project-path>", project_path)),
+            text.contains(&format!("<project-path>{project_path}</project-path>")),
             "Expected project path in XML"
         );
         assert!(

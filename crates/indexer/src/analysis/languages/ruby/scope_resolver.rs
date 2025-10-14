@@ -76,34 +76,21 @@ pub struct DefinitionMap {
     constants: FxHashMap<Arc<str>, SmallVec<[Arc<str>; 4]>>,
 }
 
-impl DefinitionMap {
-    pub fn new(estimated_definitions: usize) -> Self {
-        // Pre-allocate based on typical Ruby project ratios
-        let classes_estimate = estimated_definitions / 10; // ~10% classes
-        let _methods_estimate = estimated_definitions * 7 / 10; // ~70% methods
+impl Default for DefinitionMap {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
+impl DefinitionMap {
+    pub fn new() -> Self {
         Self {
-            definitions: FxHashMap::with_capacity_and_hasher(
-                estimated_definitions,
-                Default::default(),
-            ),
-            instance_methods: FxHashMap::with_capacity_and_hasher(
-                classes_estimate,
-                Default::default(),
-            ),
-            singleton_methods: FxHashMap::with_capacity_and_hasher(
-                classes_estimate,
-                Default::default(),
-            ),
-            inheritance_chain: FxHashMap::with_capacity_and_hasher(
-                classes_estimate,
-                Default::default(),
-            ),
-            included_modules: FxHashMap::with_capacity_and_hasher(
-                classes_estimate,
-                Default::default(),
-            ),
-            constants: FxHashMap::with_capacity_and_hasher(classes_estimate, Default::default()),
+            definitions: FxHashMap::with_hasher(Default::default()),
+            instance_methods: FxHashMap::with_hasher(Default::default()),
+            singleton_methods: FxHashMap::with_hasher(Default::default()),
+            inheritance_chain: FxHashMap::with_hasher(Default::default()),
+            included_modules: FxHashMap::with_hasher(Default::default()),
+            constants: FxHashMap::with_hasher(Default::default()),
         }
     }
 
@@ -212,9 +199,9 @@ impl DefinitionMap {
                 && methods.iter().any(|m| m.as_ref() == method_name)
             {
                 let method_fqn = if is_singleton {
-                    format!("{}::{}", class, method_name)
+                    format!("{class}::{method_name}")
                 } else {
-                    format!("{}#{}", class, method_name)
+                    format!("{class}#{method_name}")
                 };
                 return self.definitions.get(method_fqn.as_str());
             }
@@ -225,7 +212,7 @@ impl DefinitionMap {
                     if let Some(methods) = methods_map.get(module_fqn.as_ref())
                         && methods.iter().any(|m| m.as_ref() == method_name)
                     {
-                        let method_fqn = format!("{}#{}", module_fqn, method_name);
+                        let method_fqn = format!("{module_fqn}#{method_name}");
                         if let Some(def) = self.definitions.get(method_fqn.as_str()) {
                             return Some(def);
                         }
@@ -317,11 +304,17 @@ pub struct ScopeResolver {
     type_map: TypeMap,
 }
 
+impl Default for ScopeResolver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ScopeResolver {
-    pub fn new(estimated_definitions: usize, estimated_scopes: usize) -> Self {
+    pub fn new() -> Self {
         Self {
-            definition_map: DefinitionMap::new(estimated_definitions),
-            type_map: TypeMap::new(estimated_scopes),
+            definition_map: DefinitionMap::new(),
+            type_map: TypeMap::new(),
         }
     }
 
@@ -587,62 +580,48 @@ impl ScopeResolver {
             Some(class_name)
         }
     }
-
-    /// Clear all data to free memory
-    pub fn clear(&mut self) {
-        self.type_map.clear();
-        // Note: DefinitionMap doesn't have clear() - it's meant to be persistent
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::analysis::types::{DefinitionType, SourceLocation};
+    use crate::analysis::types::DefinitionType;
+    use parser_core::utils::{Position, Range};
 
     #[test]
     fn test_definition_map_method_lookup() {
-        let mut def_map = DefinitionMap::new(100);
+        let mut def_map = DefinitionMap::new();
 
         // Create a test definition
         let node = DefinitionNode::new(
             "User#save".to_string(),
             "save".to_string(),
             DefinitionType::Ruby(RubyDefinitionType::Method),
-            SourceLocation {
-                file_path: "user.rb".to_string(),
-                start_byte: 0,
-                end_byte: 10,
-                start_line: 1,
-                end_line: 1,
-                start_col: 0,
-                end_col: 10,
-            },
+            Range::new(Position::new(1, 0), Position::new(1, 10), (0, 10)),
+            "user.rb".to_string(),
         );
 
         // Create a mock RubyFqn
         let ruby_fqn = RubyFqn {
             parts: std::sync::Arc::new(smallvec::SmallVec::from_vec(vec![
-                parser_core::ruby::types::RubyFqnPart {
-                    node_name: "User".to_string(),
-                    node_type: parser_core::ruby::types::RubyFqnPartType::Class,
-                    metadata: Default::default(),
-                    range: parser_core::utils::Range::new(
+                parser_core::ruby::types::RubyFqnPart::new(
+                    parser_core::ruby::types::RubyFqnPartType::Class,
+                    "User".to_string(),
+                    parser_core::utils::Range::new(
                         parser_core::utils::Position { line: 1, column: 0 },
                         parser_core::utils::Position { line: 1, column: 4 },
                         (0, 4),
                     ),
-                },
-                parser_core::ruby::types::RubyFqnPart {
-                    node_name: "save".to_string(),
-                    node_type: parser_core::ruby::types::RubyFqnPartType::Method,
-                    metadata: Default::default(),
-                    range: parser_core::utils::Range::new(
+                ),
+                parser_core::ruby::types::RubyFqnPart::new(
+                    parser_core::ruby::types::RubyFqnPartType::Method,
+                    "save".to_string(),
+                    parser_core::utils::Range::new(
                         parser_core::utils::Position { line: 2, column: 0 },
                         parser_core::utils::Position { line: 2, column: 4 },
                         (20, 24),
                     ),
-                },
+                ),
             ])),
         };
 

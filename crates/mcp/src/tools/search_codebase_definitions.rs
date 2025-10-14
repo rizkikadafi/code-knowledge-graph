@@ -15,6 +15,7 @@ use crate::tools::{
 use workspace_manager::WorkspaceManager;
 
 pub const SEARCH_CODEBASE_DEFINITIONS_TOOL_NAME: &str = "search_codebase_definitions";
+pub const SEARCH_CODEBASE_DEFINITIONS_TOOL_TITLE: &str = "Search Codebase Definitions";
 const SEARCH_CODEBASE_DEFINITIONS_TOOL_DESCRIPTION: &str = r#"Searches for functions, classes, methods, constants, and interfaces in the codebase.
 
 Behavior:
@@ -193,7 +194,7 @@ impl SearchCodebaseDefinitionsTool {
             .query_service
             .execute_query(database_path.to_path_buf(), query.query, query_params)
             .map_err(|e| SearchError {
-                message: format!("Database query failed: {}.", e),
+                message: format!("Database query failed: {e}."),
                 source: None,
             })?;
 
@@ -250,7 +251,7 @@ impl SearchCodebaseDefinitionsTool {
             source: None,
         })?
         .map_err(|e| SearchError {
-            message: format!("Failed to read file chunks: {}.", e),
+            message: format!("Failed to read file chunks: {e}."),
             source: None,
         })?;
 
@@ -276,7 +277,7 @@ impl SearchCodebaseDefinitionsTool {
                         name,
                         fqn,
                         definition_type,
-                        location: format!("{}:L{}-{}", file_path, start_line, end_line),
+                        location: format!("{file_path}:L{start_line}-{end_line}"),
                         context,
                     }
                 },
@@ -317,12 +318,12 @@ impl SearchCodebaseDefinitionsTool {
             if index == 0 {
                 message.push_str("Failed to read some some files:");
             }
-            message.push_str(&format!("\n- {}.", file_read_error));
+            message.push_str(&format!("\n- {file_read_error}."));
             if index == file_read_errors.len() - 1 {
                 message.push_str(
                     "\nPerhaps some files were deleted, moved or changed since the last indexing.",
                 );
-                message.push_str(&format!("\nIf the missing context is important, use the `index_project` tool to re-index the project {} and try again.\n", project_absolute_path));
+                message.push_str(&format!("\nIf the missing context is important, use the `index_project` tool to re-index the project {project_absolute_path} and try again.\n"));
             }
         }
 
@@ -353,8 +354,7 @@ impl SearchCodebaseDefinitionsTool {
 
         if let Some(next_page) = next_page {
             message.push_str(&format!(
-                "There are more results on page {} if more context is needed for the current task.",
-                next_page
+                "There are more results on page {next_page} if more context is needed for the current task."
             ));
         }
 
@@ -362,20 +362,13 @@ impl SearchCodebaseDefinitionsTool {
     }
 }
 
+#[async_trait::async_trait]
 impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
     fn name(&self) -> &str {
         SEARCH_CODEBASE_DEFINITIONS_TOOL_NAME
     }
 
     fn to_mcp_tool(&self) -> Tool {
-        let all_projects_paths = self
-            .workspace_manager
-            .list_all_projects()
-            .iter()
-            .map(|project| project.project_path.clone())
-            .collect::<Vec<_>>()
-            .join(",");
-
         let input_schema = json!({
             "type": "object",
             "properties": {
@@ -386,10 +379,9 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
                         "type": "string"
                     }
                 },
-                "project": {
+                "project_absolute_path": {
                     "type": "string",
-                    "description": "Absolute filesystem path to the project root directory where code definitions should be searched.",
-                    "enum": [all_projects_paths]
+                    "description": "Absolute filesystem path to the project root directory where code definitions should be searched. You can use the list_projects tool to get the list of indexed projects.",
                 },
                 "page": {
                     "type": "number",
@@ -398,19 +390,21 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
                     "minimum": MIN_PAGE,
                 }
             },
-            "required": ["search_terms", "project"],
+            "required": ["search_terms", "project_absolute_path"],
         });
 
         Tool {
+            title: Some(SEARCH_CODEBASE_DEFINITIONS_TOOL_TITLE.to_string()),
             name: Cow::Borrowed(SEARCH_CODEBASE_DEFINITIONS_TOOL_NAME),
             description: Some(Cow::Borrowed(SEARCH_CODEBASE_DEFINITIONS_TOOL_DESCRIPTION)),
             input_schema: Arc::new(object(input_schema)),
             output_schema: None,
             annotations: None,
+            icons: None,
         }
     }
 
-    fn call(
+    async fn call(
         &self,
         params: rmcp::model::JsonObject,
     ) -> Result<rmcp::model::CallToolResult, rmcp::ErrorData> {
@@ -418,25 +412,20 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
 
         // Extract and validate parameters with better error messages
         let search_terms = input.get_string_array("search_terms")?;
-        let project_absolute_path = input.get_string("project")?;
+        let project_absolute_path = input.get_string("project_absolute_path")?;
         let page = input.get_u64("page").unwrap_or(DEFAULT_PAGE).max(MIN_PAGE);
 
         let database_path = get_database_path(&self.workspace_manager, project_absolute_path)?;
 
-        let output = tokio::task::block_in_place(|| {
-            tokio::runtime::Handle::current().block_on(self.search_and_populate_content(
-                project_absolute_path,
-                &database_path,
-                &search_terms,
-                page,
-            ))
-        })
-        .map_err(rmcp::ErrorData::from)?;
+        let output = self
+            .search_and_populate_content(project_absolute_path, &database_path, &search_terms, page)
+            .await
+            .map_err(rmcp::ErrorData::from)?;
 
-        let xml_output = output.to_xml().map_err(|e| {
+        let xml_output = output.to_xml_without_cdata().map_err(|e| {
             rmcp::ErrorData::new(
                 rmcp::model::ErrorCode::INTERNAL_ERROR,
-                format!("Failed to convert output to XML: {}", e),
+                format!("Failed to convert output to XML: {e}"),
                 None,
             )
         })?;
@@ -475,13 +464,14 @@ mod tests {
 
         let result = tool
             .call(object(json!({
-                "project": project.project_path.clone(),
+                "project_absolute_path": project.project_path.clone(),
                 "search_terms": ["main"],
                 "page": 1,
             })))
+            .await
             .unwrap();
 
-        let content = result.content.expect("Expected content in result");
+        let content = result.content;
         assert_eq!(content.len(), 1, "Expected single JSON object in response");
 
         let content_item = &content[0];
@@ -586,15 +576,14 @@ mod tests {
 
         let first_page_result = tool
             .call(object(json!({
-                "project": project.project_path.clone(),
+                "project_absolute_path": project.project_path.clone(),
                 "search_terms": ["repeatedMethod"],
                 "page": 1,
             })))
+            .await
             .unwrap();
 
-        let content = first_page_result
-            .content
-            .expect("Expected content in result");
+        let content = first_page_result.content;
         assert_eq!(content.len(), 1, "Expected single JSON object in response");
 
         let content_item = &content[0];
@@ -631,15 +620,14 @@ mod tests {
 
         let second_page_result = tool
             .call(object(json!({
-                "project": project.project_path.clone(),
+                "project_absolute_path": project.project_path.clone(),
                 "search_terms": ["repeatedMethod"],
                 "page": 2,
             })))
+            .await
             .unwrap();
 
-        let content = second_page_result
-            .content
-            .expect("Expected content in result");
+        let content = second_page_result.content;
         assert_eq!(content.len(), 1, "Expected single JSON object in response");
 
         let content_item = &content[0];

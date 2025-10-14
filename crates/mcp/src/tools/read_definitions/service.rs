@@ -23,7 +23,7 @@ impl ReadDefinitionsService {
         }
     }
 
-    pub fn read_definitions(
+    pub async fn read_definitions(
         &self,
         input: ReadDefinitionsToolInput,
     ) -> Result<ReadDefinitionsToolOutput, rmcp::ErrorData> {
@@ -48,7 +48,7 @@ impl ReadDefinitionsService {
             ));
         }
 
-        let file_contents = self.read_definition_chunks(file_chunks);
+        let file_contents = self.read_definition_chunks(file_chunks).await;
 
         let mut file_read_errors = Vec::new();
         let mut definitions = Vec::new();
@@ -97,40 +97,36 @@ impl ReadDefinitionsService {
         })
     }
 
-    fn read_definition_chunks(
+    async fn read_definition_chunks(
         &self,
         file_chunks: Vec<(String, usize, usize)>,
     ) -> Vec<std::io::Result<String>> {
-        tokio::task::block_in_place(|| {
-            tokio::runtime::Handle::current().block_on(async {
-                match timeout(
-                    Duration::from_secs(FILE_READ_TIMEOUT_SECONDS),
-                    read_file_chunks(file_chunks.clone()),
-                )
-                .await
-                {
-                    Ok(Ok(results)) => results,
-                    Ok(Err(e)) => file_chunks
-                        .iter()
-                        .map(|_| {
-                            Err(std::io::Error::new(
-                                e.kind(),
-                                format!("Failed to read file chunks: {}.", e),
-                            ))
-                        })
-                        .collect(),
-                    Err(_) => file_chunks
-                        .iter()
-                        .map(|_| {
-                            Err(std::io::Error::new(
-                                std::io::ErrorKind::TimedOut,
-                                "File reading operation timed out.",
-                            ))
-                        })
-                        .collect(),
-                }
-            })
-        })
+        match timeout(
+            Duration::from_secs(FILE_READ_TIMEOUT_SECONDS),
+            read_file_chunks(file_chunks.clone()),
+        )
+        .await
+        {
+            Ok(Ok(results)) => results,
+            Ok(Err(e)) => file_chunks
+                .iter()
+                .map(|_| {
+                    Err(std::io::Error::new(
+                        e.kind(),
+                        format!("Failed to read file chunks: {e}."),
+                    ))
+                })
+                .collect(),
+            Err(_) => file_chunks
+                .iter()
+                .map(|_| {
+                    Err(std::io::Error::new(
+                        std::io::ErrorKind::TimedOut,
+                        "File reading operation timed out.",
+                    ))
+                })
+                .collect(),
+        }
     }
 
     fn get_system_message(
@@ -148,7 +144,7 @@ impl ReadDefinitionsService {
             if index == 0 {
                 message.push_str("Failed to read some definition bodies:");
             }
-            message.push_str(&format!("\n- {}.", file_read_error));
+            message.push_str(&format!("\n- {file_read_error}."));
             if index == file_read_errors.len() - 1 {
                 message.push_str(
                     "\nPerhaps some files were deleted, moved or changed since the last indexing.",
@@ -160,14 +156,12 @@ impl ReadDefinitionsService {
         // Document results summary
         let total_requested = input.definition_requests.len();
         message.push_str(&format!(
-            "Processed {} definition requests, found {} definitions.\n",
-            total_requested, total_found
+            "Processed {total_requested} definition requests, found {total_found} definitions.\n"
         ));
 
         if total_found > 0 {
             message.push_str(&format!(
-                "Successfully read {} definition bodies, {} had errors.\n",
-                total_with_body, total_with_errors
+                "Successfully read {total_with_body} definition bodies, {total_with_errors} had errors.\n"
             ));
 
             message.push_str("\nDecision Framework:\n");

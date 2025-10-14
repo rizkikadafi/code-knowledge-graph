@@ -2,12 +2,12 @@
 members = [
   "crates/indexer",
   "crates/gkg",
-  "crates/indexer-c-bindings",
   "crates/xtask",
   "crates/workspace-manager",
   "crates/http-server-desktop",
+  "crates/http-server-deployed",
   "crates/mcp",
-  "crates/logging",
+  "crates/monitoring",
   "crates/database",
   "crates/event-bus",
   "crates/testing",
@@ -15,7 +15,7 @@ members = [
 resolver = "2"
 
 [workspace.package]
-version = "0.12.0"
+version = "0.20.0"
 license = "MIT"
 authors = ["GitLab Inc."]
 description = "A framework to create a structured, queryable graph database from code repositories to power AI features and enhance developer productivity."
@@ -24,7 +24,7 @@ repository = "https://gitlab.com/gitlab-org/rust/knowledge-graph"
 [workspace.dependencies]
 # use `cargo run -p xtask -- set-mode dev` to use local versions of the dependencies
 # defaults to ../crates/parser-core and ../crates/gitalisk-core
-parser-core = { git = "https://gitlab.com/gitlab-org/rust/gitlab-code-parser.git", tag = "v0.17.0" }
+parser-core = { git = "https://gitlab.com/gitlab-org/rust/gitlab-code-parser.git", tag = "v0.19.3" }
 gitalisk-core = { git = "https://gitlab.com/gitlab-org/rust/gitalisk.git", tag = "v0.6.0" }
 
 anyhow = "1.0.99"
@@ -44,6 +44,7 @@ kuzu = "=0.11.2"
 thiserror = "2.0.14"
 dirs = "6.0.0"
 chrono = { version = "0.4.41", features = ["serde"] }
+jsonwebtoken = "9.3.0"
 sha2 = "0.10.9"
 hex = "0.4.3"
 uuid = { version = "1.18.0", features = ["v4", "serde"] }
@@ -65,7 +66,7 @@ tokio-stream = "0.1.17"
 ts-rs = "11.0.1"
 tracing-appender = "0.2.3"
 file-rotate = "0.8.0"
-rmcp = { version = "0.5.0", features = ["server", "transport-streamable-http-server", "transport-worker", "transport-sse-server"] }
+rmcp = { version = "0.8.1", features = ["server", "transport-streamable-http-server", "transport-worker", "transport-sse-server"] }
 dashmap = "6.1.0"
 tokio-util = "0.7.16"
 miette = "7.6.0"
@@ -86,14 +87,23 @@ rustc-hash = "2.1.1"
 smallvec = "1.15.1"
 tokio-rayon = "2.1.0"
 quick-xml = "0.38.3"
+regex = "1.11.1"
+async-trait = "0.1.83"
+prometheus = "0.14.0"
+lazy_static = "1.5.0"
+internment = "0.8.6"
+opentelemetry = "0.31.0"
+opentelemetry-otlp = { version = "0.31.0", features = ["grpc-tonic"] }
+opentelemetry_sdk = "0.31.0"
+
 
 # Test dependencies
-axum-test = "17.3.0"
+axum-test = "18.1.0"
 tokio-test = "0.4.4"
 reqwest = "0.12.23"
 urlencoding = "2.1.3"
 test-log = "0.2.18"
-zip = "4.3.0"
+zip = "5.1.1"
 tracing-test = "0.2.5"
 
 [profile.release]

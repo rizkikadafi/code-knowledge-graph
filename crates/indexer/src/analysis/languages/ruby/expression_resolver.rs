@@ -33,11 +33,10 @@ use super::{
     scope_resolver::ScopeResolver,
     type_map::{InferredType, ScopeId, VariableId},
 };
-use crate::analysis::types::{
-    DefinitionNode, DefinitionRelationship, DefinitionType, SourceLocation,
-};
+use crate::analysis::types::{ConsolidatedRelationship, DefinitionNode, DefinitionType};
 use crate::parsing::processor::{References, RubyReference};
 use database::graph::RelationshipType;
+use internment::ArcIntern;
 use parser_core::ruby::types::RubyDefinitionType;
 use parser_core::ruby::{
     fqn::ruby_fqn_to_string,
@@ -47,7 +46,6 @@ use parser_core::ruby::{
     },
 };
 use rustc_hash::FxHashMap;
-use smallvec::SmallVec;
 use std::sync::Arc;
 
 /// Result of resolving a single expression symbol with type inference.
@@ -109,16 +107,6 @@ pub struct ExpressionResolver {
     /// Scope resolver implementing Ruby's method lookup and variable resolution rules.
     scope_resolver: ScopeResolver,
 
-    /// Cache for recently resolved symbols to avoid redundant work.
-    ///
-    /// Maps (symbol_name, context_type) pairs to resolved definitions. This cache
-    /// is particularly effective for frequently called methods and common Ruby patterns.
-    ///
-    /// Cache key format:
-    /// - `(method_name, receiver_type)` for method calls (e.g., `("save", "User")`)
-    /// - `(symbol_name, "global")` for constants and global lookups
-    resolution_cache: FxHashMap<(String, String), Arc<DefinitionNode>>,
-
     /// Performance and accuracy statistics for monitoring resolver effectiveness.
     ///
     /// Includes metrics like resolution success rates, cache hit rates, and processing
@@ -126,15 +114,17 @@ pub struct ExpressionResolver {
     stats: ResolutionStats,
 }
 
+impl Default for ExpressionResolver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ExpressionResolver {
     /// Create a new expression resolver with estimated capacity
-    pub fn new(estimated_definitions: usize, estimated_scopes: usize) -> Self {
+    pub fn new() -> Self {
         Self {
-            scope_resolver: ScopeResolver::new(estimated_definitions, estimated_scopes),
-            resolution_cache: FxHashMap::with_capacity_and_hasher(
-                estimated_definitions / 5, // Cache ~20% of methods (most frequently called)
-                Default::default(),
-            ),
+            scope_resolver: ScopeResolver::new(),
             stats: ResolutionStats::new(),
         }
     }
@@ -179,7 +169,7 @@ impl ExpressionResolver {
         &mut self,
         references: &References,
         file_path: &str,
-        definition_relationships: &mut Vec<DefinitionRelationship>,
+        relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         if let Some(ruby_refs) = references.iter_ruby() {
             let references_vec: Vec<_> = ruby_refs.collect();
@@ -197,12 +187,7 @@ impl ExpressionResolver {
             // Process each scope's references sequentially to maintain type map consistency
             for (scope_str, scope_refs) in refs_by_scope {
                 let scope_id = ScopeId::new(scope_str);
-                self.process_scope_references(
-                    scope_refs,
-                    &scope_id,
-                    file_path,
-                    definition_relationships,
-                );
+                self.process_scope_references(scope_refs, &scope_id, file_path, relationships);
             }
 
             self.stats.total_references_processed += references_vec.len();
@@ -215,7 +200,7 @@ impl ExpressionResolver {
         references: Vec<&RubyReference>,
         scope_id: &ScopeId,
         file_path: &str,
-        definition_relationships: &mut Vec<DefinitionRelationship>,
+        relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         // Pre-allocate collections for this scope
         let mut batch_updates = Vec::with_capacity(references.len());
@@ -269,7 +254,7 @@ impl ExpressionResolver {
         }
 
         // Add all resolved relationships
-        definition_relationships.extend(resolved_relationships);
+        relationships.extend(resolved_relationships);
     }
 
     /// Set up scope hierarchy for proper variable resolution
@@ -306,9 +291,9 @@ impl ExpressionResolver {
         scope_id: &ScopeId,
         file_path: &str,
         batch_updates: &mut Vec<(ScopeId, VariableId, InferredType)>,
-        resolved_relationships: &mut Vec<DefinitionRelationship>,
+        resolved_relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
-        if let Some(metadata) = &reference.metadata
+        if let Some(metadata) = reference.metadata.as_deref()
             && let Some(assignment_target) = &metadata.assignment_target
         {
             // Resolve the right-hand side of the assignment
@@ -335,9 +320,9 @@ impl ExpressionResolver {
         reference: &RubyReference,
         scope_id: &ScopeId,
         file_path: &str,
-        resolved_relationships: &mut Vec<DefinitionRelationship>,
+        resolved_relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
-        if let Some(metadata) = &reference.metadata {
+        if let Some(metadata) = reference.metadata.as_deref() {
             let mut context = ResolutionContext {
                 current_scope: scope_id.clone(),
                 current_type: None,
@@ -352,9 +337,9 @@ impl ExpressionResolver {
     /// Resolve a chain of symbols sequentially with type inference
     fn resolve_symbol_chain(
         &mut self,
-        symbols: &SmallVec<[RubyExpressionSymbol; 4]>,
+        symbols: &[RubyExpressionSymbol],
         context: &mut ResolutionContext,
-        resolved_relationships: &mut Vec<DefinitionRelationship>,
+        resolved_relationships: &mut Vec<ConsolidatedRelationship>,
     ) -> InferredType {
         let mut current_type = None;
         let mut created_relationships: std::collections::HashSet<String> =
@@ -388,24 +373,18 @@ impl ExpressionResolver {
 
                             // Only create relationship if we haven't already created it
                             if !created_relationships.contains(&relationship_key) {
-                                let call_relationship = DefinitionRelationship {
-                                    from_file_path: context.file_path.clone(),
-                                    to_file_path: definition.location.file_path.clone(),
-                                    from_definition_fqn: context.current_scope.as_str().to_string(),
-                                    to_definition_fqn: definition.fqn.clone(),
-                                    from_location: calling_definition.location.clone(),
-                                    to_location: definition.location.clone(),
-                                    relationship_type: RelationshipType::Calls,
-                                    source_location: Some(SourceLocation {
-                                        file_path: context.file_path.clone(),
-                                        start_byte: symbol.range.byte_offset.0 as i64,
-                                        end_byte: symbol.range.byte_offset.1 as i64,
-                                        start_line: symbol.range.start.line as i32,
-                                        end_line: symbol.range.end.line as i32,
-                                        start_col: symbol.range.start.column as i32,
-                                        end_col: symbol.range.end.column as i32,
-                                    }),
-                                };
+                                let mut call_relationship =
+                                    ConsolidatedRelationship::definition_to_definition(
+                                        calling_definition.file_path.clone(),
+                                        definition.file_path.clone(),
+                                    );
+                                call_relationship.relationship_type = RelationshipType::Calls;
+                                call_relationship.source_range = ArcIntern::new(symbol.range);
+                                call_relationship.target_range = ArcIntern::new(definition.range);
+                                call_relationship.source_definition_range =
+                                    Some(ArcIntern::new(calling_definition.range));
+                                call_relationship.target_definition_range =
+                                    Some(ArcIntern::new(definition.range));
                                 resolved_relationships.push(call_relationship);
                                 created_relationships.insert(relationship_key);
                             }
@@ -432,16 +411,6 @@ impl ExpressionResolver {
                 .inferred_type
                 .as_concrete()
                 .map(|s| s.to_string());
-
-            // Cache the resolution for future use
-            if let Some(ref definition) = resolution.resolved_definition {
-                let cache_key = if let Some(ref context_type) = current_type {
-                    (symbol.name.to_string(), context_type.clone())
-                } else {
-                    (symbol.name.to_string(), "global".to_string())
-                };
-                self.resolution_cache.insert(cache_key, definition.clone());
-            }
         }
 
         current_type
@@ -497,23 +466,6 @@ impl ExpressionResolver {
         context: &ResolutionContext,
         receiver_type: Option<&str>,
     ) -> SymbolResolution {
-        // Check cache first
-        let cache_key = if let Some(receiver) = receiver_type {
-            (symbol.name.to_string(), receiver.to_string())
-        } else {
-            (symbol.name.to_string(), "global".to_string())
-        };
-
-        if let Some(cached_definition) = self.resolution_cache.get(&cache_key) {
-            let inferred_type =
-                self.infer_symbol_type(symbol, receiver_type, Some(cached_definition));
-            return SymbolResolution {
-                symbol: symbol.clone(),
-                resolved_definition: Some(cached_definition.clone()),
-                inferred_type,
-            };
-        }
-
         // Resolve using scope resolver
         let resolved_definition = self
             .scope_resolver
@@ -627,17 +579,6 @@ impl ExpressionResolver {
         self.scope_resolver.add_definition(fqn, node, fqn_type);
     }
 
-    /// Clear caches to free memory
-    pub fn clear_caches(&mut self) {
-        self.resolution_cache.clear();
-        self.scope_resolver.clear();
-
-        // Shrink if over-allocated
-        if self.resolution_cache.capacity() > 1000 {
-            self.resolution_cache.shrink_to_fit();
-        }
-    }
-
     /// Get performance statistics
     pub fn get_stats(&self) -> &ResolutionStats {
         &self.stats
@@ -703,52 +644,43 @@ impl ResolutionStats {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::analysis::types::{DefinitionType, SourceLocation};
+    use crate::analysis::types::DefinitionType;
     use parser_core::ruby::types::{RubyDefinitionType, RubyFqn};
-    use parser_core::utils::Range;
+    use parser_core::utils::{Position, Range};
 
     #[test]
     fn test_expression_resolver_basic() {
-        let mut resolver = ExpressionResolver::new(100, 50);
+        let mut resolver = ExpressionResolver::new();
 
         // Add a test definition
         let node = DefinitionNode::new(
             "User#save".to_string(),
             "save".to_string(),
             DefinitionType::Ruby(RubyDefinitionType::Method),
-            SourceLocation {
-                file_path: "user.rb".to_string(),
-                start_byte: 0,
-                end_byte: 10,
-                start_line: 1,
-                end_line: 1,
-                start_col: 0,
-                end_col: 10,
-            },
+            Range::new(Position::new(1, 0), Position::new(1, 10), (0, 10)),
+            "user.rb".to_string(),
         );
 
         let ruby_fqn = RubyFqn {
             parts: std::sync::Arc::new(smallvec::SmallVec::from_vec(vec![
-                parser_core::ruby::types::RubyFqnPart {
-                    node_name: "User".to_string(),
-                    node_type: parser_core::ruby::types::RubyFqnPartType::Class,
-                    metadata: Default::default(),
-                    range: Range::new(
+                parser_core::ruby::types::RubyFqnPart::new(
+                    parser_core::ruby::types::RubyFqnPartType::Class,
+                    "User".to_string(),
+                    Range::new(
                         parser_core::utils::Position { line: 1, column: 0 },
                         parser_core::utils::Position { line: 1, column: 4 },
                         (0, 4),
                     ),
-                },
-                parser_core::ruby::types::RubyFqnPart {
-                    node_name: "save".to_string(),
-                    node_type: parser_core::ruby::types::RubyFqnPartType::Method,
-                    metadata: Default::default(),
-                    range: Range::new(
+                ),
+                parser_core::ruby::types::RubyFqnPart::new(
+                    parser_core::ruby::types::RubyFqnPartType::Method,
+                    "save".to_string(),
+                    Range::new(
                         parser_core::utils::Position { line: 2, column: 0 },
                         parser_core::utils::Position { line: 2, column: 4 },
                         (20, 24),
                     ),
-                },
+                ),
             ])),
         };
 
