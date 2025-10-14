@@ -74,6 +74,7 @@ if [ $num_samples -gt 0 ]; then
   
   min_rss_mb=$(echo "scale=2; $min_rss / 1024" | bc)
   min_rss_gb=$(echo "scale=2; $min_rss / 1024 / 1024" | bc)
+  total_time=$(echo "scale=2; $num_samples*$SAMPLING_INTERVAL" | bc)
   
   # Output structured JSON
   echo "{
@@ -83,6 +84,7 @@ if [ $num_samples -gt 0 ]; then
   \"sampling\": {
     \"num_samples\": $num_samples,
     \"interval_seconds\": $SAMPLING_INTERVAL
+    \"total_time_seconds\": $total_time,
   },
   \"rss\": {
     \"average_kb\": $average_rss,
@@ -100,4 +102,3 @@ else
   echo '{"error": "No samples collected", "exit_code": '$EXIT_CODE'}'
   exit 1
 fi
-

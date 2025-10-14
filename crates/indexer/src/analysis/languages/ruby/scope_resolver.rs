@@ -105,12 +105,12 @@ impl DefinitionMap {
         if let FqnType::Ruby(ruby_fqn) = fqn_type {
             match node_arc.definition_type {
                 crate::analysis::types::DefinitionType::Ruby(RubyDefinitionType::Method) => {
-                    self.index_method(ruby_fqn, &node_arc.name, false);
+                    self.index_method(ruby_fqn, node_arc.name(), false);
                 }
                 crate::analysis::types::DefinitionType::Ruby(
                     RubyDefinitionType::SingletonMethod,
                 ) => {
-                    self.index_method(ruby_fqn, &node_arc.name, true);
+                    self.index_method(ruby_fqn, node_arc.name(), true);
                 }
                 crate::analysis::types::DefinitionType::Ruby(RubyDefinitionType::Class) => {
                     self.index_class(ruby_fqn);
@@ -586,6 +586,8 @@ impl ScopeResolver {
 mod tests {
     use super::*;
     use crate::analysis::types::DefinitionType;
+    use crate::analysis::types::FqnType;
+    use internment::ArcIntern;
     use parser_core::utils::{Position, Range};
 
     #[test]
@@ -594,11 +596,34 @@ mod tests {
 
         // Create a test definition
         let node = DefinitionNode::new(
-            "User#save".to_string(),
-            "save".to_string(),
+            FqnType::Ruby(RubyFqn {
+                parts: std::sync::Arc::new(smallvec::SmallVec::from_vec(vec![
+                    parser_core::ruby::types::RubyFqnPart::new(
+                        parser_core::ruby::types::RubyFqnPartType::Class,
+                        "User".to_string(),
+                        parser_core::utils::Range::new(
+                            parser_core::utils::Position { line: 1, column: 0 },
+                            parser_core::utils::Position {
+                                line: 1,
+                                column: 10,
+                            },
+                            (0, 10),
+                        ),
+                    ),
+                    parser_core::ruby::types::RubyFqnPart::new(
+                        parser_core::ruby::types::RubyFqnPartType::Method,
+                        "save".to_string(),
+                        parser_core::utils::Range::new(
+                            parser_core::utils::Position { line: 2, column: 0 },
+                            parser_core::utils::Position { line: 2, column: 4 },
+                            (20, 24),
+                        ),
+                    ),
+                ])),
+            }),
             DefinitionType::Ruby(RubyDefinitionType::Method),
             Range::new(Position::new(1, 0), Position::new(1, 10), (0, 10)),
-            "user.rb".to_string(),
+            ArcIntern::new("user.rb".to_string()),
         );
 
         // Create a mock RubyFqn
@@ -630,6 +655,6 @@ mod tests {
         // Test lookup
         let result = def_map.find_instance_method("User", "save");
         assert!(result.is_some());
-        assert_eq!(result.unwrap().name, "save");
+        assert_eq!(result.unwrap().name(), "save");
     }
 }
