@@ -762,7 +762,7 @@ impl GitLabDataGenerator {
         let rel_batch = streaming_batch_rows(config);
 
         for &rel_table in GITLAB_RELATIONSHIP_TABLES {
-            for (from, to, rel_kind) in rel_table.from_to_pairs {
+            for (from, to, _rel_kind) in rel_table.from_to_pairs {
                 let filename = from.relationship_filename(to);
                 let path = Path::new(output_dir).join(&filename);
                 let writer = {
