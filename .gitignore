@@ -63,3 +63,8 @@ gitlab_estimation_data/
 
 # Profiling - Samply
 profile.json.gz
+
+# Estimation - with fake data
+gitlab_test_data
+gitlab_test_data_small
+gitlab_test_data_large
