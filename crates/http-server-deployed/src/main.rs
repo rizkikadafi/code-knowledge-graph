@@ -42,6 +42,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
         // Continue without OTEL rather than failing the entire service
     }
 
+    // Initialize OpenTelemetry metrics exporter (best effort)
+    if let Err(e) = telemetry::init_otel_metrics() {
+        error!("Failed to initialize OTEL metrics exporter: {}", e);
+    }
+
     // Initialize data directory
     let data_directory = match DataDirectory::new_as_path_or_default(args.data_dir) {
         Ok(data_dir) => data_dir,
