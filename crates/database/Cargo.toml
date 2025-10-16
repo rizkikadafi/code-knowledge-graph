@@ -20,6 +20,7 @@ arrow-csv = { workspace = true }
 tracing-subscriber = { workspace = true, optional = true }
 uuid = { workspace = true }
 monitoring = { path = "../monitoring" }
+falkordb = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
