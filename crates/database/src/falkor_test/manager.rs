@@ -146,65 +146,28 @@ impl FalkorSchemaManager {
     fn load_relationships(&self, graph: &mut falkordb::SyncGraph, csv_path: &Path) -> Result<(), Box<dyn std::error::Error>> {
         info!("Loading relationships...");
         
-        // Load AUTHORED_BY relationships for issues
-        self.load_relationship_from_csv(
-            graph,
-            csv_path,
-            "gitlab_issues_gitlab_users_AUTHORED_BY.csv",
-            "GitLabIssue",
-            "GitLabUser",
-            "AUTHORED_BY"
-        )?;
+        // Map of filename -> (from_label, to_label, rel_type)
+        let relationships = vec![
+            ("gitlabissue_to_gitlabuser_relationships.csv", "GitLabIssue", "GitLabUser", "AUTHORED_BY"),
+            ("gitlabmergerequest_to_gitlabuser_relationships.csv", "GitLabMergeRequest", "GitLabUser", "AUTHORED_BY"),
+            ("gitlabepic_to_gitlabuser_relationships.csv", "GitLabEpic", "GitLabUser", "AUTHORED_BY"),
+            ("gitlabissue_to_gitlabproject_relationships.csv", "GitLabIssue", "GitLabProject", "BELONGS_TO_PROJECT"),
+            ("gitlabmergerequest_to_gitlabproject_relationships.csv", "GitLabMergeRequest", "GitLabProject", "BELONGS_TO_PROJECT"),
+            ("gitlabmilestone_to_gitlabproject_relationships.csv", "GitLabMilestone", "GitLabProject", "BELONGS_TO_PROJECT"),
+            ("gitlabuser_to_gitlabproject_relationships.csv", "GitLabUser", "GitLabProject", "MEMBER_OF_PROJECT"),
+            ("gitlabgroup_to_gitlabproject_relationships.csv", "GitLabGroup", "GitLabProject", "CONTAINS_PROJECT"),
+            ("gitlabissue_to_gitlabmilestone_relationships.csv", "GitLabIssue", "GitLabMilestone", "IN_MILESTONE"),
+            ("gitlabissue_to_gitlabepic_relationships.csv", "GitLabIssue", "GitLabEpic", "IN_EPIC"),
+            ("gitlabmergerequest_to_gitlabissue_relationships.csv", "GitLabMergeRequest", "GitLabIssue", "CLOSES_ISSUE"),
+            ("gitlabepic_to_gitlabgroup_relationships.csv", "GitLabEpic", "GitLabGroup", "BELONGS_TO_GROUP"),
+            ("gitlabuser_to_gitlabgroup_relationships.csv", "GitLabUser", "GitLabGroup", "MEMBER_OF_GROUP"),
+            ("gitlabissue_to_gitlabissue_relationships.csv", "GitLabIssue", "GitLabIssue", "RELATED_TO_ISSUE"),
+            ("gitlabmergerequest_to_gitlabmergerequest_relationships.csv", "GitLabMergeRequest", "GitLabMergeRequest", "RELATED_TO_MERGE_REQUEST"),
+        ];
         
-        // Load AUTHORED_BY relationships for merge requests
-        self.load_relationship_from_csv(
-            graph,
-            csv_path,
-            "gitlab_merge_requests_gitlab_users_AUTHORED_BY.csv",
-            "GitLabMergeRequest",
-            "GitLabUser",
-            "AUTHORED_BY"
-        )?;
-        
-        // Load BELONGS_TO_PROJECT relationships for issues
-        self.load_relationship_from_csv(
-            graph,
-            csv_path,
-            "gitlab_issues_gitlab_projects_BELONGS_TO_PROJECT.csv",
-            "GitLabIssue",
-            "GitLabProject",
-            "BELONGS_TO_PROJECT"
-        )?;
-        
-        // Load BELONGS_TO_PROJECT relationships for merge requests
-        self.load_relationship_from_csv(
-            graph,
-            csv_path,
-            "gitlab_merge_requests_gitlab_projects_BELONGS_TO_PROJECT.csv",
-            "GitLabMergeRequest",
-            "GitLabProject",
-            "BELONGS_TO_PROJECT"
-        )?;
-        
-        // Load MEMBER_OF_PROJECT relationships
-        self.load_relationship_from_csv(
-            graph,
-            csv_path,
-            "gitlab_users_gitlab_projects_MEMBER_OF_PROJECT.csv",
-            "GitLabUser",
-            "GitLabProject",
-            "MEMBER_OF_PROJECT"
-        )?;
-        
-        // Load CONTAINS_PROJECT relationships
-        self.load_relationship_from_csv(
-            graph,
-            csv_path,
-            "gitlab_groups_gitlab_projects_CONTAINS_PROJECT.csv",
-            "GitLabGroup",
-            "GitLabProject",
-            "CONTAINS_PROJECT"
-        )?;
+        for (filename, from_label, to_label, rel_type) in relationships {
+            self.load_relationship_from_csv(graph, csv_path, filename, from_label, to_label, rel_type)?;
+        }
         
         info!("Relationships loaded successfully");
         Ok(())
@@ -229,7 +192,7 @@ impl FalkorSchemaManager {
         
         let query = format!(
             "LOAD CSV WITH HEADERS FROM '{}' AS row \
-             MATCH (from:{} {{id: toInteger(row.from_id)}}), (to:{} {{id: toInteger(row.to_id)}}) \
+             MATCH (from:{} {{id: toInteger(row.FROM)}}), (to:{} {{id: toInteger(row.TO)}}) \
              CREATE (from)-[:{}]->(to)",
             Self::to_falkor_path(filename),
             from_label,
@@ -253,7 +216,7 @@ impl FalkorSchemaManager {
     pub fn run_test_query(&self) -> Result<(), Box<dyn std::error::Error>> {
         let mut graph = self.client.select_graph(&self.graph_name);
         
-        info!("Running test queries...");
+        info!("Running performance test queries...");
         
         // Query 1: Count nodes by type
         println!("\n=== Node Counts ===");
@@ -268,62 +231,132 @@ impl FalkorSchemaManager {
         ];
         
         for (label, query) in count_queries {
-            match graph.query(query).execute() {
-                Ok(mut result) => {
-                    if let Some(row) = result.data.next() {
-                        println!("{}: {:?}", label, row);
-                    }
-                }
-                Err(e) => {
-                    error!("Failed to count {}: {}", label, e);
-                }
-            }
+            self.run_query(&mut graph, label, query)?;
         }
         
-        // Query 2: Sample query - get projects with their authors
-        println!("\n=== Sample Projects ===");
-        let sample_query = "MATCH (p:GitLabProject) RETURN p.name, p.visibility LIMIT 5";
-        match graph.query(sample_query).execute() {
-            Ok(mut result) => {
-                while let Some(row) = result.data.next() {
-                    println!("{:?}", row);
-                }
-            }
-            Err(e) => {
-                error!("Failed to run sample query: {}", e);
-            }
-        }
+        // Query 2: Issues per project (top 10)
+        println!("\n=== Issues Per Project (Top 10) ===");
+        self.run_query(
+            &mut graph,
+            "Issues per project",
+            "MATCH (i:GitLabIssue)-[:BELONGS_TO_PROJECT]->(p:GitLabProject) \
+             RETURN p.name, count(i) as issue_count \
+             ORDER BY issue_count DESC LIMIT 10"
+        )?;
         
-        // Query 3: Relationship count
-        println!("\n=== Relationship Counts ===");
-        let rel_query = "MATCH ()-[r]->() RETURN type(r) as rel_type, count(r) as count";
-        match graph.query(rel_query).execute() {
-            Ok(mut result) => {
-                while let Some(row) = result.data.next() {
-                    println!("{:?}", row);
-                }
-            }
-            Err(e) => {
-                error!("Failed to count relationships: {}", e);
-            }
-        }
+        // Query 3: Most active users by authored issues
+        println!("\n=== Most Active Users by Authored Issues ===");
+        self.run_query(
+            &mut graph,
+            "Most active users",
+            "MATCH (i:GitLabIssue)-[:AUTHORED_BY]->(u:GitLabUser) \
+             RETURN u.username, count(i) as issues_authored \
+             ORDER BY issues_authored DESC LIMIT 10"
+        )?;
         
-        // Query 4: Complex query - Users and their projects
+        // Query 4: Assigned issues count
+        println!("\n=== Assigned Issues Count ===");
+        self.run_query(
+            &mut graph,
+            "Assigned issues",
+            "MATCH (i:GitLabIssue)-[:ASSIGNED_TO]->(u:GitLabUser) \
+             RETURN count(i) as assigned_issues_count"
+        )?;
+        
+        // Query 5: Merge requests closing issues
+        println!("\n=== Merge Requests Closing Issues ===");
+        self.run_query(
+            &mut graph,
+            "MRs closing issues",
+            "MATCH (mr:GitLabMergeRequest)-[:CLOSES_ISSUE]->(i:GitLabIssue) \
+             RETURN count(mr) as mrs_closing_issues"
+        )?;
+        
+        // Query 6: Issues in milestones (top 5)
+        println!("\n=== Issues in Milestones (Top 5) ===");
+        self.run_query(
+            &mut graph,
+            "Issues in milestones",
+            "MATCH (i:GitLabIssue)-[:IN_MILESTONE]->(m:GitLabMilestone) \
+             RETURN m.title, count(i) as issues_in_milestone \
+             ORDER BY issues_in_milestone DESC LIMIT 5"
+        )?;
+        
+        // Query 7: Epic to issues relationship (top 5)
+        println!("\n=== Epic to Issues Relationship (Top 5) ===");
+        self.run_query(
+            &mut graph,
+            "Epic to issues",
+            "MATCH (i:GitLabIssue)-[:IN_EPIC]->(e:GitLabEpic) \
+             RETURN e.title, count(i) as issues_in_epic \
+             ORDER BY issues_in_epic DESC LIMIT 5"
+        )?;
+        
+        // Query 8: Users with most projects
         println!("\n=== Users with Most Projects ===");
-        let complex_query = "MATCH (u:GitLabUser)-[:MEMBER_OF_PROJECT]->(p:GitLabProject) \
-                             RETURN u.username, count(p) as project_count \
-                             ORDER BY project_count DESC LIMIT 5";
-        match graph.query(complex_query).execute() {
+        self.run_query(
+            &mut graph,
+            "Users with most projects",
+            "MATCH (u:GitLabUser)-[:MEMBER_OF_PROJECT]->(p:GitLabProject) \
+             RETURN u.username, count(p) as project_count \
+             ORDER BY project_count DESC LIMIT 5"
+        )?;
+        
+        // Query 9: Project -> Issue -> Assignee chain
+        println!("\n=== Project -> Issue -> Assignee Chain ===");
+        self.run_query(
+            &mut graph,
+            "Project-Issue-Assignee chain",
+            "MATCH (p:GitLabProject)<-[:BELONGS_TO_PROJECT]-(i:GitLabIssue)-[:ASSIGNED_TO]->(u:GitLabUser) \
+             RETURN p.name, i.title, u.username LIMIT 10"
+        )?;
+        
+        // Query 10: Relationship count by type
+        println!("\n=== Relationship Counts by Type ===");
+        self.run_query(
+            &mut graph,
+            "Relationship counts",
+            "MATCH ()-[r]->() RETURN type(r) as rel_type, count(r) as count"
+        )?;
+        
+        info!("All performance queries completed successfully!");
+        Ok(())
+    }
+    
+    fn run_query(
+        &self,
+        graph: &mut falkordb::SyncGraph,
+        name: &str,
+        query: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        use std::time::Instant;
+        
+        let start = Instant::now();
+        match graph.query(query).execute() {
             Ok(mut result) => {
+                let duration = start.elapsed();
+                let mut row_count = 0;
+                
                 while let Some(row) = result.data.next() {
-                    println!("{:?}", row);
+                    if row_count < 10 {  // Only print first 10 rows
+                        println!("  {:?}", row);
+                    }
+                    row_count += 1;
                 }
+                
+                if row_count > 10 {
+                    println!("  ... and {} more rows", row_count - 10);
+                }
+                
+                info!("Query '{}' completed in {:?}, returned {} rows", name, duration, row_count);
+                Ok(())
             }
             Err(e) => {
-                error!("Failed to run complex query: {}", e);
+                let duration = start.elapsed();
+                error!("Query '{}' failed after {:?}: {}", name, duration, e);
+                error!("Query was: {}", query);
+                Err(format!("Query '{}' failed: {:?}", name, e).into())
             }
         }
-        
-        Ok(())
     }
 }
