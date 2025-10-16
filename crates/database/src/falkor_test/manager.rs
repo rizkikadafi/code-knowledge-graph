@@ -348,7 +348,9 @@ impl FalkorSchemaManager {
                     println!("  ... and {} more rows", row_count - 10);
                 }
                 
-                info!("Query '{}' completed in {:?}, returned {} rows", name, duration, row_count);
+                // Print runtime statistics
+                println!("  ⏱️  Runtime: {:.2}ms | Rows: {}", duration.as_secs_f64() * 1000.0, row_count);
+                println!("Query '{}' completed in {:?}, returned {} rows", name, duration, row_count);
                 Ok(())
             }
             Err(e) => {
