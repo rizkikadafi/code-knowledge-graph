@@ -8,6 +8,14 @@ if [ "$(git branch --show-current)" != "falkordb-spike" ]; then
     exit 1
 fi
 
-# cargo run --release --bin gitlab_estimation --features="gitlab-estimation" -- comprehensive
+FALKORDB_CONTAINER="falkordb-bench"
 
-docker run --rm -p 6379:6379 falkordb/falkordb
+# remove old falkordb container and start new one
+docker rm -f "$FALKORDB_CONTAINER"
+docker run -d --name "$FALKORDB_CONTAINER" --rm -p 6379:6379 falkordb/falkordb
+
+# Run data gen and falkor test
+cargo run --release --bin falkor_test --features="falkor-test"
+
+# remove container
+docker rm -f "$FALKORDB_CONTAINER"
