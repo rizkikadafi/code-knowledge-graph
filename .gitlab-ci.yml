@@ -105,20 +105,13 @@ frontend-build:
       - packages/frontend/dist/
     expire_in: 24 hours
 
-docs-build:
+# Shared template for building and publishing docs
+.docs-build-template:
   stage: build
   image: node:22.17.0
   needs: []
   variables:
-    PAGES_PREFIX: ""
     npm_config_cache: "${CI_PROJECT_DIR}/.npm"
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      variables:
-        PAGES_PREFIX: ""
-    - if: $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH
-      variables:
-        PAGES_PREFIX: "$CI_COMMIT_REF_SLUG"
   before_script:
     - npm ci
     - *install-mise
@@ -126,6 +119,33 @@ docs-build:
   script:
     - npm run build --workspace=docs
     - echo "Pages accessible through ${CI_PAGES_URL}"
+
+# Production docs on default branch: never expire
+docs-build:main:
+  extends: .docs-build-template
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  variables:
+    PAGES_PREFIX: ""
+  pages:
+    path_prefix: "$PAGES_PREFIX"
+    expire_in: never
+    publish: packages/docs/dist
+  artifacts:
+    paths:
+      - packages/docs/dist/
+    expire_in: never
+  environment:
+    name: "Docs"
+    url: $CI_PAGES_URL
+
+# Preview docs for non-default branches: expire in 1 week
+docs-build:preview:
+  extends: .docs-build-template
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+  variables:
+    PAGES_PREFIX: "$CI_COMMIT_REF_SLUG"
   pages:
     path_prefix: "$PAGES_PREFIX"
     expire_in: 1 week
@@ -143,7 +163,7 @@ docs-comment:
     - saas-linux-medium-amd64
   stage: build
   needs:
-    - docs-build
+    - docs-build:preview
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   variables:
