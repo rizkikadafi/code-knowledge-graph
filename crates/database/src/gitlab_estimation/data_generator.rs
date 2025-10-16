@@ -24,7 +24,7 @@ const PARQUET_IO_BUFFER_SIZE_BYTES: usize = 32 * 1024 * 1024; // 32 MiB
 const PARQUET_DATA_PAGE_SIZE_LIMIT_BYTES: usize = 8 * 1024 * 1024; // 8 MiB
 const PARQUET_DICTIONARY_ENABLED: bool = false;
 const PARQUET_COMPRESSION: parquet::basic::Compression = parquet::basic::Compression::SNAPPY;
-const STREAMING_MAX_BATCH_BYTES: f64 = 128.0 * 1024.0 * 1024.0; // cap per batch to ~128 MiB
+const STREAMING_MAX_BATCH_BYTES: f64 = 4096.0 * 1024.0 * 1024.0; // cap per batch to ~4 GiB (for 64GB RAM systems)
 
 // Progress reporter printing at 10% increments with size and ETA estimates
 struct ProgressPrinter {
@@ -2666,11 +2666,11 @@ fn streaming_batch_rows(config: &DatasetConfig) -> usize {
     let mut rows = if bytes_per_row > 0.0 {
         (max_batch_bytes / bytes_per_row).floor().max(1.0) as usize
     } else {
-        50_000
+        2_000_000
     };
-    // Hard caps for safety.
-    if rows > 50_000 {
-        rows = 50_000;
+    // Hard caps for safety (increased for 64GB RAM systems).
+    if rows > 2_000_000 {
+        rows = 2_000_000;
     }
     if rows == 0 {
         rows = 1;

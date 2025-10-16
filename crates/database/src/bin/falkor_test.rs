@@ -5,7 +5,7 @@ use tracing::{error, info};
 use database::gitlab_estimation::data_generator::{DatasetConfig, GitLabDataGenerator};
 use database::falkor_test::manager::FalkorSchemaManager;
 
-const OUTPUT_DIR: &str = "gitlab_test_data";
+const OUTPUT_DIR: &str = "gitlab_test_data_large";
 const GRAPH_NAME: &str = "gitlab_estimation";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -42,7 +42,18 @@ fn generate_data() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     info!("Generating GitLab test data");
-    let config = DatasetConfig::large();
+    // let config = DatasetConfig::large();
+    let config = DatasetConfig {
+        num_users: 100_000,
+        num_groups: 2_000,
+        num_projects: 60_000,
+        num_issues_per_project: 200,
+        num_mrs_per_project: 1000,
+        num_epics_per_group: 100,
+        num_milestones_per_project: 4,
+        long_description_ratio: 0.05,
+        long_description_size_bytes: 1 * 512 * 1024,
+    };
     let mut generator = GitLabDataGenerator::new();
 
     info!("Generating dataset with configuration: {:?}", config);
