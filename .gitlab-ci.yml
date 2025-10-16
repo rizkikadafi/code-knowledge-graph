@@ -105,7 +105,6 @@ frontend-build:
       - packages/frontend/dist/
     expire_in: 24 hours
 
-# Shared template for building and publishing docs
 .docs-build-template:
   stage: build
   image: node:22.17.0
@@ -120,7 +119,8 @@ frontend-build:
     - npm run build --workspace=docs
     - echo "Pages accessible through ${CI_PAGES_URL}"
 
-# Production docs on default branch: never expire
+# Workaround to not expire gitlab pages for main branch
+# but keep the expiration for other branches on merge requests
 docs-build:main:
   extends: .docs-build-template
   rules:
@@ -139,7 +139,6 @@ docs-build:main:
     name: "Docs"
     url: $CI_PAGES_URL
 
-# Preview docs for non-default branches: expire in 1 week
 docs-build:preview:
   extends: .docs-build-template
   rules:
