@@ -16,7 +16,7 @@ CSV_DIR="$(pwd)/gitlab_test_data"
 
 # Step 1: Generate CSV files
 echo "Generating CSV files..."
-cargo run --release --bin falkor_test --features="falkor-test" -- generate
+RUST_BACKTRACE=full cargo run --release --bin falkor_test --features="falkor-test" -- generate
 
 # Step 2: Start FalkorDB with CSV directory mounted to FalkorDB's import directory
 echo ""
