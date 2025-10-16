@@ -128,7 +128,6 @@ docs-build:
     - echo "Pages accessible through ${CI_PAGES_URL}"
   pages:
     path_prefix: "$PAGES_PREFIX"
-    expire_in: 1 week
     publish: packages/docs/dist
   artifacts:
     paths:
