@@ -37,6 +37,7 @@ cxx-build = "=1.0.138"
 [features]
 test-utils = ["fake", "chrono", "parquet"]
 gitlab-estimation = ["fake", "chrono", "parquet", "tracing-subscriber"]
+falkor-test = ["fake", "chrono", "parquet", "tracing-subscriber"]
 
 [[bin]]
 name = "gitlab_estimation"
