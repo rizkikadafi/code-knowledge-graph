@@ -32,16 +32,16 @@ impl CSharpAnalyzer {
     ) {
         if let Some(defs) = file_result.definitions.iter_csharp() {
             for definition in defs {
-                let fqn_string = self.csharp_fqn_to_string(&definition.fqn);
+                let fqn = FqnType::CSharp(definition.fqn.clone());
+                let path = ArcIntern::new(relative_file_path.to_string());
                 let definition_node = DefinitionNode::new(
-                    fqn_string.clone(),
-                    definition.name.clone(),
+                    fqn.clone(),
                     DefinitionType::CSharp(definition.definition_type),
                     definition.range,
-                    relative_file_path.to_string(),
+                    path.clone(),
                 );
 
-                let key = (fqn_string, relative_file_path.to_string());
+                let key = (fqn.to_string(), relative_file_path.to_string());
 
                 if definition_map.contains_key(&key) {
                     log::warn!(
@@ -53,10 +53,8 @@ impl CSharpAnalyzer {
                 }
 
                 if self.is_top_level_definition(&definition.fqn) {
-                    let mut relationship = ConsolidatedRelationship::file_to_definition(
-                        relative_file_path.to_string(),
-                        relative_file_path.to_string(),
-                    );
+                    let mut relationship =
+                        ConsolidatedRelationship::file_to_definition(path.clone(), path.clone());
                     relationship.relationship_type = RelationshipType::FileDefines;
                     relationship.source_range = ArcIntern::new(Range::empty());
                     relationship.target_range = ArcIntern::new(definition.range);
@@ -105,8 +103,8 @@ impl CSharpAnalyzer {
                 );
 
                 let mut relationship = ConsolidatedRelationship::file_to_imported_symbol(
-                    relative_file_path.to_string(),
-                    location.file_path.clone(),
+                    ArcIntern::new(relative_file_path.to_string()),
+                    ArcIntern::new(location.file_path.clone()),
                 );
                 relationship.relationship_type = RelationshipType::FileImports;
                 relationship.source_range = ArcIntern::new(Range::empty());
@@ -329,12 +327,5 @@ impl CSharpAnalyzer {
         }
 
         None
-    }
-
-    fn csharp_fqn_to_string(&self, fqn: &CSharpFqn) -> String {
-        fqn.iter()
-            .map(|part| part.node_name.as_str())
-            .collect::<Vec<_>>()
-            .join(".")
     }
 }
