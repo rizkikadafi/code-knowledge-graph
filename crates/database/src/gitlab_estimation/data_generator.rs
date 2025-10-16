@@ -24,7 +24,9 @@ const PARQUET_IO_BUFFER_SIZE_BYTES: usize = 32 * 1024 * 1024; // 32 MiB
 const PARQUET_DATA_PAGE_SIZE_LIMIT_BYTES: usize = 8 * 1024 * 1024; // 8 MiB
 const PARQUET_DICTIONARY_ENABLED: bool = false;
 const PARQUET_COMPRESSION: parquet::basic::Compression = parquet::basic::Compression::SNAPPY;
-const STREAMING_MAX_BATCH_BYTES: f64 = 4096.0 * 1024.0 * 1024.0; // cap per batch to ~4 GiB (for 64GB RAM systems)
+// Arrow uses i32 offsets for string arrays, limiting to 2GB per batch
+// Use 1.5GB to stay safely under the i32::MAX offset limit
+const STREAMING_MAX_BATCH_BYTES: f64 = 1536.0 * 1024.0 * 1024.0; // cap per batch to ~1.5 GiB (Arrow i32 offset limit)
 
 // Progress reporter printing at 10% increments with size and ETA estimates
 struct ProgressPrinter {
@@ -128,6 +130,7 @@ pub struct GitLabDataGenerator {
     pub merge_requests: Vec<GitLabMergeRequest>,
     pub epics: Vec<GitLabEpic>,
     pub milestones: Vec<GitLabMilestone>,
+    config: DatasetConfig,
 }
 
 impl GitLabDataGenerator {
@@ -1336,11 +1339,14 @@ impl GitLabDataGenerator {
             merge_requests: Vec::new(),
             epics: Vec::new(),
             milestones: Vec::new(),
+            config: DatasetConfig::default(),
         }
     }
 
     /// Generate a complete GitLab dataset with realistic relationships
     pub fn generate_dataset(&mut self, config: &DatasetConfig) {
+        // Store the config for later use during export
+        self.config = config.clone();
         println!(
             "Generating GitLab dataset with {} users, {} groups, {} projects...",
             config.num_users, config.num_groups, config.num_projects
@@ -1771,7 +1777,7 @@ impl GitLabDataGenerator {
             &GITLAB_USER_TABLE,
             |u| u.id,
             &file_path,
-            streaming_batch_rows(&DatasetConfig::default()),
+            streaming_batch_rows(&self.config),
         )?;
         println!(
             "Exported {} users to {}",
@@ -1788,7 +1794,7 @@ impl GitLabDataGenerator {
             &GITLAB_GROUP_TABLE,
             |g| g.id,
             &file_path,
-            streaming_batch_rows(&DatasetConfig::default()),
+            streaming_batch_rows(&self.config),
         )?;
         println!(
             "Exported {} groups to {}",
@@ -1805,7 +1811,7 @@ impl GitLabDataGenerator {
             &GITLAB_PROJECT_TABLE,
             |p| p.id,
             &file_path,
-            streaming_batch_rows(&DatasetConfig::default()),
+            streaming_batch_rows(&self.config),
         )?;
         println!(
             "Exported {} projects to {}",
@@ -1822,7 +1828,7 @@ impl GitLabDataGenerator {
             &GITLAB_ISSUE_TABLE,
             |i| i.id,
             &file_path,
-            streaming_batch_rows(&DatasetConfig::default()),
+            streaming_batch_rows(&self.config),
         )?;
         println!(
             "Exported {} issues to {}",
@@ -1839,7 +1845,7 @@ impl GitLabDataGenerator {
             &GITLAB_MERGE_REQUEST_TABLE,
             |m| m.id,
             &file_path,
-            streaming_batch_rows(&DatasetConfig::default()),
+            streaming_batch_rows(&self.config),
         )?;
         println!(
             "Exported {} merge requests to {}",
@@ -1856,7 +1862,7 @@ impl GitLabDataGenerator {
             &GITLAB_EPIC_TABLE,
             |e| e.id,
             &file_path,
-            streaming_batch_rows(&DatasetConfig::default()),
+            streaming_batch_rows(&self.config),
         )?;
         println!(
             "Exported {} epics to {}",
@@ -1873,7 +1879,7 @@ impl GitLabDataGenerator {
             &GITLAB_MILESTONE_TABLE,
             |m| m.id,
             &file_path,
-            streaming_batch_rows(&DatasetConfig::default()),
+            streaming_batch_rows(&self.config),
         )?;
         println!(
             "Exported {} milestones to {}",
@@ -1891,7 +1897,7 @@ impl GitLabDataGenerator {
             &GITLAB_USER_TABLE,
             |u| u.id,
             &file_path,
-            streaming_batch_rows(&DatasetConfig::default()),
+            streaming_batch_rows(&self.config),
         )?;
         println!(
             "Exported {} users to {}",
@@ -1909,7 +1915,7 @@ impl GitLabDataGenerator {
             &GITLAB_GROUP_TABLE,
             |g| g.id,
             &file_path,
-            streaming_batch_rows(&DatasetConfig::default()),
+            streaming_batch_rows(&self.config),
         )?;
         println!(
             "Exported {} groups to {}",
@@ -1927,7 +1933,7 @@ impl GitLabDataGenerator {
             &GITLAB_PROJECT_TABLE,
             |p| p.id,
             &file_path,
-            streaming_batch_rows(&DatasetConfig::default()),
+            streaming_batch_rows(&self.config),
         )?;
         println!(
             "Exported {} projects to {}",
@@ -1945,7 +1951,7 @@ impl GitLabDataGenerator {
             &GITLAB_ISSUE_TABLE,
             |i| i.id,
             &file_path,
-            streaming_batch_rows(&DatasetConfig::default()),
+            streaming_batch_rows(&self.config),
         )?;
         println!(
             "Exported {} issues to {}",
@@ -1963,7 +1969,7 @@ impl GitLabDataGenerator {
             &GITLAB_MERGE_REQUEST_TABLE,
             |m| m.id,
             &file_path,
-            streaming_batch_rows(&DatasetConfig::default()),
+            streaming_batch_rows(&self.config),
         )?;
         println!(
             "Exported {} merge requests to {}",
@@ -1981,7 +1987,7 @@ impl GitLabDataGenerator {
             &GITLAB_EPIC_TABLE,
             |e| e.id,
             &file_path,
-            streaming_batch_rows(&DatasetConfig::default()),
+            streaming_batch_rows(&self.config),
         )?;
         println!(
             "Exported {} epics to {}",
@@ -1999,7 +2005,7 @@ impl GitLabDataGenerator {
             &GITLAB_MILESTONE_TABLE,
             |m| m.id,
             &file_path,
-            streaming_batch_rows(&DatasetConfig::default()),
+            streaming_batch_rows(&self.config),
         )?;
         println!(
             "Exported {} milestones to {}",
@@ -2297,7 +2303,7 @@ impl GitLabDataGenerator {
                         &from_ids_vec,
                         &to_ids_vec,
                         &file_path,
-                        streaming_batch_rows(&DatasetConfig::default()),
+                        streaming_batch_rows(&self.config),
                     )?;
                     println!(
                         "Exported {} relationships ({} -> {}) to {}",
@@ -2371,6 +2377,34 @@ impl DatasetConfig {
             num_milestones_per_project: 10,
             long_description_ratio: 0.0,
             long_description_size_bytes: 0,
+        }
+    }
+
+    pub fn huge() -> Self {
+        Self {
+            num_users: 10000,
+            num_groups: 200,
+            num_projects: 6000,
+            num_issues_per_project: 20,
+            num_mrs_per_project: 100,
+            num_epics_per_group: 10,
+            num_milestones_per_project: 4,
+            long_description_ratio: 0.025,
+            long_description_size_bytes: 1 * 384 * 1024,
+        }
+    }
+
+    pub fn giant() -> Self {
+        Self {
+            num_users: 100_000,
+            num_groups: 2_000,
+            num_projects: 60_000,
+            num_issues_per_project: 200,
+            num_mrs_per_project: 1000,
+            num_epics_per_group: 100,
+            num_milestones_per_project: 4,
+            long_description_ratio: 0.05,
+            long_description_size_bytes: 1 * 512 * 1024,
         }
     }
 
@@ -2967,7 +3001,7 @@ impl GitLabDataGenerator {
                         &from_ids_vec,
                         &to_ids_vec,
                         &file_path,
-                        streaming_batch_rows(&DatasetConfig::default()),
+                        streaming_batch_rows(&self.config),
                     )?;
                     println!(
                         "Exported {} relationships ({} -> {}) to {}",
