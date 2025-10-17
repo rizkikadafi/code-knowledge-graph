@@ -210,7 +210,7 @@ impl<'a> SchemaManager<'a> {
         parquet_dir: &str,
     ) -> Result<(), DatabaseError> {
         for table in RELATIONSHIP_TABLES.iter() {
-            for (from, to) in table.from_to_pairs {
+            for (from, to, _kind) in table.from_to_pairs {
                 let filename = from.relationship_filename(to);
                 let file_path = std::path::Path::new(parquet_dir).join(filename);
                 if file_path.exists() {
