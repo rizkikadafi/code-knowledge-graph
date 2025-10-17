@@ -14,14 +14,28 @@ The `falkor_test` binary provides a complete end-to-end test of FalkorDB with th
 
 ## Architecture
 
-### FalkorSchemaManager
+### GraphDatabaseManager Trait
 
-A lightweight schema manager specifically built for FalkorDB that handles:
+The implementation uses a trait-based design shared with Memgraph:
+
+```rust
+pub trait GraphDatabaseManager {
+    fn create_schema(&self) -> Result<(), Box<dyn std::error::Error>>;
+    fn load_data_from_csv(&self, csv_dir: &str) -> Result<(), Box<dyn std::error::Error>>;
+    fn run_test_query(&self) -> Result<(), Box<dyn std::error::Error>>;
+}
+```
+
+### FalkorManager
+
+The FalkorDB-specific implementation (`FalkorManager`) handles:
 
 - **Connection Management**: Connects to FalkorDB via Redis protocol
 - **Schema Creation**: Creates indexes on node IDs for better query performance
 - **Data Loading**: Uses Cypher `LOAD CSV` commands to bulk-load nodes and relationships
 - **Query Execution**: Runs test queries to verify data integrity
+
+> **Note**: For Memgraph support, see [`MEMGRAPH_TEST.md`](./MEMGRAPH_TEST.md)
 
 ### Node Types
 

@@ -1,9 +1,7 @@
 use std::env;
-use std::path::Path;
-use std::fs;
-use tracing::{error, info};
+use tracing::{info};
 use database::gitlab_estimation::data_generator::{DatasetConfig, GitLabDataGenerator};
-use database::falkor_test::manager::FalkorSchemaManager;
+use database::falkor_test::graph_db_manager::{GraphDatabaseManager, FalkorManager};
 
 const OUTPUT_DIR: &str = "gitlab_test_data_large";
 const GRAPH_NAME: &str = "gitlab_estimation";
@@ -72,7 +70,7 @@ fn load_and_test() -> Result<(), Box<dyn std::error::Error>> {
 
     // Connect to FalkorDB and load the data
     info!("Connecting to FalkorDB...");
-    let falkor_manager = FalkorSchemaManager::new("falkor://127.0.0.1:6379", GRAPH_NAME)?;
+    let falkor_manager = FalkorManager::new("falkor://127.0.0.1:6379", GRAPH_NAME)?;
     
     info!("Creating schema in FalkorDB...");
     falkor_manager.create_schema()?;
