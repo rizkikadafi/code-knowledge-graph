@@ -2,9 +2,11 @@
 import { ref, onMounted, onUnmounted, computed, watch, nextTick } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import { Graph } from '@antv/g6';
-import { Network, ZoomIn, ZoomOut, Maximize2, Search, Info } from 'lucide-vue-next';
+import { Network, ZoomIn, ZoomOut, Maximize2, Search, Info, Database } from 'lucide-vue-next';
 import NamespaceGraphSidebar from './NamespaceGraphSidebar.vue';
 import NamespaceGraphSearch from './NamespaceGraphSearch.vue';
+import NamespaceGraphSchemaViewer from './NamespaceGraphSchemaViewer.vue';
+import { getNodeIconUrl } from './icons';
 import { apiClient } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -15,6 +17,7 @@ let g6Graph: Graph | null = null;
 
 const isSidePanelOpen = ref(false);
 const isSearchVisible = ref(false);
+const isSchemaViewerVisible = ref(false);
 const selectedNode = ref<any>(null);
 const selectedProperties = ref<{ name: string; value: any; isPrimaryKey: boolean }[]>([]);
 const expandedNodes = ref<Set<string>>(new Set());
@@ -39,8 +42,21 @@ const nodeColors: Record<string, string> = {
   gl_epic: '#EC4899',
   gl_branch: '#06B6D4',
   gl_ci_pipeline: '#6366F1',
+  gl_ci_stage: '#7C3AED',
   gl_ci_job: '#8B5CF6',
+  gl_ci_runner: '#5B21B6',
+  gl_ci_runner_machine: '#6D28D9',
+  gl_ci_pipeline_variable: '#A78BFA',
   gl_vulnerability: '#DC2626',
+  gl_vulnerability_finding: '#EF4444',
+  gl_vulnerability_scanner: '#F87171',
+  gl_vulnerability_identifier: '#FCA5A5',
+  gl_vulnerability_feedback: '#FEE2E2',
+  gl_issue_note: '#FDE68A',
+  gl_mr_note: '#FCD34D',
+  gl_issue_description: '#FEF3C7',
+  gl_mr_description: '#FEF9C3',
+  gl_epic_description: '#FEFCE8',
 };
 
 const getNodeColor = (label: string): string => {
@@ -60,6 +76,64 @@ const getPrimaryKeyForLabel = (label: string): string => {
   return primaryKeys[label] || 'id';
 };
 
+const getNodeLabelField = (nodeType: string): string => {
+  const labelFields: Record<string, string> = {
+    gl_group: 'full_path',
+    gl_project: 'full_path',
+    gl_user: 'username',
+    gl_issue: 'title',
+    gl_mr: 'title',
+    gl_epic: 'title',
+    gl_branch: 'name',
+    gl_ci_pipeline: 'id',
+    gl_ci_stage: 'name',
+    gl_ci_job: 'name',
+    gl_ci_runner: 'name',
+    gl_ci_runner_machine: 'system_xid',
+    gl_ci_pipeline_variable: 'key',
+    gl_vulnerability: 'title',
+    gl_vulnerability_finding: 'name',
+    gl_vulnerability_scanner: 'name',
+    gl_vulnerability_identifier: 'name',
+    gl_issue_note: 'note',
+    gl_mr_note: 'note',
+    gl_issue_description: 'description',
+    gl_mr_description: 'description',
+    gl_epic_description: 'description',
+    gl_vulnerability_feedback: 'comment',
+  };
+  return labelFields[nodeType] || 'id';
+};
+
+const truncateLabel = (text: string, maxLength: number = 40): string => {
+  if (text.length <= maxLength) return text;
+  return `${text.substring(0, maxLength - 3)}...`;
+};
+
+// Node size based on type (similar to gitlab-wrapped)
+const getNodeSize = (nodeType: string): number => {
+  const sizes: Record<string, number> = {
+    gl_group: 45, // Larger for groups (like epics)
+    gl_project: 40, // Projects
+    gl_epic: 40,
+    gl_issue: 32, // Medium for issues
+    gl_mr: 28, // Smaller for MRs
+    gl_user: 32,
+    gl_branch: 28,
+    gl_ci_pipeline: 30,
+    gl_ci_stage: 26,
+    gl_ci_job: 24,
+    gl_ci_runner: 28,
+    gl_vulnerability: 34,
+  };
+  return sizes[nodeType] || 30;
+};
+
+// Get icon URL for node type
+const getNodeIcon = (nodeType: string): string => {
+  return getNodeIconUrl(nodeType);
+};
+
 const extractGraphData = (data: any) => {
   const nodesMap: Record<string, any> = {};
   const edgesMap: Record<string, any> = {};
@@ -72,23 +146,50 @@ const extractGraphData = (data: any) => {
         const nodeId = `${node._id.table}_${node._id.offset}`;
         if (!nodesMap[nodeId]) {
           const color = getNodeColor(node._label);
-          const primaryKey = getPrimaryKeyForLabel(node._label);
-          let label = String(node[primaryKey] || node.name || node.title || nodeId);
-          label = label.substring(0, 25);
+          const labelField = getNodeLabelField(node._label);
+          const label = truncateLabel(String(node[labelField] || nodeId));
+          const nodeSize = getNodeSize(node._label);
+          const icon = getNodeIcon(node._label);
 
           nodesMap[nodeId] = {
             id: nodeId,
             data: {
               properties: node,
               label: node._label,
+              nodeType: node._label,
+              iconUrl: icon,
             },
             style: {
-              size: 40,
+              size: nodeSize,
               fill: color,
               stroke: g6Utils.shadeColor(color, -20),
               lineWidth: 2,
               labelText: label,
-              labelFill: g6Utils.getReadableTextColor(color),
+              labelFill: '#ffffff',
+              labelFontSize: 10,
+              labelBackground: true,
+              labelBackgroundFill: 'rgba(0, 0, 0, 0.7)',
+              labelBackgroundRadius: 4,
+              labelMaxWidth: 150,
+              iconSrc: icon,
+              iconWidth: nodeSize * 0.6,
+              iconHeight: nodeSize * 0.6,
+              labelOffsetY: 6,
+              badges: [
+                {
+                  text: node._label,
+                  position: 'bottom',
+                  type: 'text',
+                  fill: '#ffffff',
+                  background: {
+                    fill: g6Utils.shadeColor(color, -40),
+                    padding: [2, 4],
+                    radius: 4,
+                  },
+                  fontSize: 9,
+                  offsetY: -nodeSize / 2 + 3,
+                },
+              ],
             },
           };
         }
@@ -148,23 +249,50 @@ const addNeighborsToGraph = (nodes: any[], rels: any[]) => {
     if (existingNodeIds.has(nodeId)) return;
 
     const color = getNodeColor(node._label);
-    const primaryKey = getPrimaryKeyForLabel(node._label);
-    let label = String(node[primaryKey] || node.name || node.title || nodeId);
-    label = label.substring(0, 25);
+    const labelField = getNodeLabelField(node._label);
+    const label = truncateLabel(String(node[labelField] || nodeId));
+    const nodeSize = getNodeSize(node._label);
+    const icon = getNodeIcon(node._label);
 
     newNodes.push({
       id: nodeId,
       data: {
         properties: node,
         label: node._label,
+        nodeType: node._label,
+        iconUrl: icon,
       },
       style: {
-        size: 40,
+        size: nodeSize,
         fill: color,
         stroke: g6Utils.shadeColor(color, -20),
         lineWidth: 2,
         labelText: label,
-        labelFill: g6Utils.getReadableTextColor(color),
+        labelFill: '#ffffff',
+        labelFontSize: 10,
+        labelBackground: true,
+        labelBackgroundFill: 'rgba(0, 0, 0, 0.7)',
+        labelBackgroundRadius: 4,
+        labelMaxWidth: 150,
+        iconSrc: icon,
+        iconWidth: nodeSize * 0.6,
+        iconHeight: nodeSize * 0.6,
+        labelOffsetY: 6,
+        badges: [
+          {
+            text: node._label,
+            position: 'bottom',
+            type: 'text',
+            fill: '#ffffff',
+            background: {
+              fill: g6Utils.shadeColor(color, -40),
+              padding: [2, 4],
+              radius: 4,
+            },
+            fontSize: 9,
+            offsetY: -nodeSize / 2 + 3,
+          },
+        ],
       },
     });
   });
@@ -301,23 +429,50 @@ const handleSearchNodeSelected = (node: any) => {
 
   const nodeId = `${node._id.table}_${node._id.offset}`;
   const color = getNodeColor(node._label);
-  const primaryKey = getPrimaryKeyForLabel(node._label);
-  let label = String(node[primaryKey] || node.name || node.title || nodeId);
-  label = label.substring(0, 25);
+  const labelField = getNodeLabelField(node._label);
+  const label = truncateLabel(String(node[labelField] || nodeId));
+  const nodeSize = getNodeSize(node._label);
+  const icon = getNodeIcon(node._label);
 
   const nodeData = {
     id: nodeId,
     data: {
       properties: node,
       label: node._label,
+      nodeType: node._label,
+      iconUrl: icon,
     },
     style: {
-      size: 40,
+      size: nodeSize,
       fill: color,
       stroke: g6Utils.shadeColor(color, -20),
       lineWidth: 2,
       labelText: label,
-      labelFill: g6Utils.getReadableTextColor(color),
+      labelFill: '#ffffff',
+      labelFontSize: 10,
+      labelBackground: true,
+      labelBackgroundFill: 'rgba(0, 0, 0, 0.7)',
+      labelBackgroundRadius: 4,
+      labelMaxWidth: 150,
+      iconSrc: icon,
+      iconWidth: nodeSize * 0.6,
+      iconHeight: nodeSize * 0.6,
+      labelOffsetY: 6,
+      badges: [
+        {
+          text: node._label,
+          position: 'bottom',
+          type: 'text',
+          fill: '#ffffff',
+          background: {
+            fill: g6Utils.shadeColor(color, -40),
+            padding: [2, 4],
+            radius: 4,
+          },
+          fontSize: 9,
+          offsetY: -nodeSize / 2 + 3,
+        },
+      ],
     },
   };
   /* eslint-enable no-underscore-dangle */
@@ -326,7 +481,7 @@ const handleSearchNodeSelected = (node: any) => {
     expandedNodes.value.clear();
     expansionData.value.clear();
 
-    g6Graph.setData({ nodes: [nodeData], edges: [] });
+    g6Graph.setData({ nodes: [nodeData as any], edges: [] });
     g6Graph.render();
     g6Graph.focusElement(nodeId);
   }
@@ -388,22 +543,33 @@ const initGraph = () => {
       type: 'd3-force',
       link: {
         distance: 150,
-        strength: 2,
+        strength: 0.5,
       },
       collide: {
-        radius: (d: any) => (d.size || 40) / 2 + 20,
+        radius: (d: any) => {
+          const size = d.size || 30;
+          return size + 40; // Add extra space for labels below
+        },
         strength: 1,
       },
       manyBody: {
-        strength: -1200,
+        strength: -800,
+      },
+      center: {
+        strength: 0.05,
       },
     },
     node: {
       type: 'circle',
       style: {
-        labelFontSize: 12,
-        labelPlacement: 'center',
+        labelFontSize: 10,
+        labelPlacement: 'bottom',
         labelFill: '#ffffff',
+        labelWordWrap: true,
+        labelMaxLines: 3,
+        labelLineHeight: 14,
+        iconShape: 'circle',
+        iconFontFamily: 'iconfont',
       },
       state: {
         active: {
@@ -490,6 +656,9 @@ onUnmounted(() => {
       </div>
 
       <div class="flex items-center gap-2">
+        <Button variant="ghost" size="sm" @click="isSchemaViewerVisible = !isSchemaViewerVisible">
+          <Database class="h-4 w-4" />
+        </Button>
         <Button variant="ghost" size="sm" @click="isSearchVisible = !isSearchVisible">
           <Search class="h-4 w-4" />
         </Button>
@@ -548,9 +717,17 @@ onUnmounted(() => {
       <NamespaceGraphSearch
         :visible="isSearchVisible"
         :get-node-color="getNodeColor"
+        :get-node-label-field="getNodeLabelField"
         :get-primary-key-for-label="getPrimaryKeyForLabel"
         @close="isSearchVisible = false"
         @node-selected="handleSearchNodeSelected"
+      />
+
+      <NamespaceGraphSchemaViewer
+        :visible="isSchemaViewerVisible"
+        :schema-data="schemaData"
+        :get-node-color="getNodeColor"
+        @close="isSchemaViewerVisible = false"
       />
     </div>
   </div>

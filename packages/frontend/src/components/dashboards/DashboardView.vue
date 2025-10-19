@@ -1,16 +1,11 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
-import {
-  BarChart3,
-  Users,
-  GitMerge,
-  AlertTriangle,
-  Network,
-  Target,
-  RefreshCw,
-} from 'lucide-vue-next';
+import { AlertTriangle, Target, LifeBuoy, Flame, RefreshCw } from 'lucide-vue-next';
 import DashboardTable from './DashboardTable.vue';
+import OrphanedIssuesDashboard from './OrphanedIssuesDashboard.vue';
+import EpicDeliveryHealthDashboard from './EpicDeliveryHealthDashboard.vue';
+import VulnerabilityBlastRadiusDashboard from './VulnerabilityBlastRadiusDashboard.vue';
 import { apiClient } from '@/api/client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -33,85 +28,67 @@ interface DashboardConfig {
 
 const dashboards: DashboardConfig[] = [
   {
-    type: 'ci_pipeline_analytics',
-    title: 'CI/CD Pipeline Analytics',
+    type: 'orphaned_issues',
+    title: 'Orphaned Issues & MRs',
     description:
-      'Aggregates MR count, pipeline success rates, average duration, and job counts per developer per project.',
-    query: `(gl_user)-[:AUTHORED_MR]->(gl_mr)-[:MR_TO_PROJECT]->(gl_project)
-(gl_ci_pipeline)-[:PIPELINE_FOR_MR]->(mr)
-(pipeline)-[:PIPELINE_HAS_STAGE]->(gl_ci_stage)-[:STAGE_HAS_JOB]->(gl_ci_job)`,
-    aggregations:
-      'mrs_authored, pipelines_triggered, avg_mins, pipeline_successes, success_rate, total_jobs_ran',
-    icon: BarChart3,
+      'Highlights items that only connect to their project, surfacing neglected work and aging backlog items.',
+    query: `(gl_issue)-[:ISSUE_IN_PROJECT]->(gl_project)`,
+    aggregations: 'project, iid, title, state, created_at, merged_at, days_open',
+    icon: LifeBuoy,
   },
   {
-    type: 'developer_collaboration',
-    title: 'Developer Collaboration Network',
+    type: 'vulnerability_blast_radius',
+    title: 'Vulnerability Blast Radius',
     description:
-      'Shows author-reviewer pairs and review counts per project, revealing code review networks and collaboration patterns.',
-    query: `(author:gl_user)-[:AUTHORED_MR]->(gl_mr)
-(reviewer:gl_user)-[:REVIEWED_MR]->(mr)
-(mr)-[:MR_TO_PROJECT]->(gl_project)`,
-    aggregations: 'author, reviewer, project_path, mrs_reviewed',
-    icon: Users,
-  },
-  {
-    type: 'issue_resolution_flow',
-    title: 'Issue Resolution Flow',
-    description:
-      'Tracks issue authors, closing MRs, MR authors, reviewers, and CI validation pipelines.',
-    query: `(gl_user)-[:AUTHORED_ISSUE]->(gl_issue)-[:ISSUE_IN_PROJECT]->(gl_project)
-(gl_mr)-[:CLOSES]->(issue)
-(gl_user)-[:AUTHORED_MR]->(mr)
-(gl_user)-[:REVIEWED_MR]->(mr)
-(gl_ci_pipeline)-[:PIPELINE_FOR_MR]->(mr)`,
-    aggregations:
-      'project, iid, title, issue_author, state, closing_mr, mr_author, reviewer, ci_validations',
-    icon: GitMerge,
-  },
-  {
-    type: 'vulnerability_impact',
-    title: 'Vulnerability Impact Analysis',
-    description:
-      'Aggregates findings, scanner detection, fix MRs, remediation authors, and validation pipelines per vulnerability.',
+      'Explores the multi-hop neighborhood around each vulnerability and ranks findings by how many downstream nodes they reach within one or two hops.',
     query: `(gl_vulnerability)-[:VULNERABILITY_IN_PROJECT]->(gl_project)
-(vuln)-[:VULNERABILITY_HAS_FINDING]->(gl_vulnerability_finding)
-(finding)-[:FINDING_DETECTED_BY]->(gl_vulnerability_scanner)
-(vuln)-[:VULNERABILITY_LINKED_MR]->(gl_mr)
-(gl_user)-[:AUTHORED_MR]->(mr)
-(gl_ci_pipeline)-[:PIPELINE_FOR_MR]->(mr)`,
+(gl_vulnerability)-[*1..3]->(neighbor)`,
     aggregations:
-      'vuln_id, project, severity, state, findings, detected_by, fix_mrs, fixed_by, validation_pipelines',
-    icon: AlertTriangle,
-  },
-  {
-    type: 'cross_project_influence',
-    title: 'Cross-Project Influence',
-    description:
-      'Identifies developers working across multiple projects as both authors and reviewers, revealing organizational knowledge bridges and influence networks.',
-    query: `(dev:gl_user)-[:AUTHORED_MR]->(mr:gl_mr)-[:MR_TO_PROJECT]->(project:gl_project)
-(dev)-[:REVIEWED_MR]->(reviewed_mr:gl_mr)-[:MR_TO_PROJECT]->(reviewed_project:gl_project)`,
-    aggregations:
-      'developer, name, authored_projects, reviewed_projects, total_mrs, reviews_given, project_reach',
-    icon: Network,
+      'vuln_id, title, project_path, depth1_neighbors, depth2_neighbors, total_neighbors, neighbor_labels, blast_radius_score',
+    icon: Flame,
   },
   {
     type: 'epic_delivery_health',
     title: 'Epic Delivery Health',
     description:
-      'Aggregates issue count, closed count, unique authors, MR count, and CI runs per epic.',
-    query: `(gl_epic)-[:EPIC_HAS_ISSUE]->(gl_issue)
-(gl_user)-[:AUTHORED_ISSUE]->(issue)
-(gl_mr)-[:CLOSES]->(issue)
-(gl_user)-[:AUTHORED_MR]->(mr)
-(gl_ci_pipeline)-[:PIPELINE_FOR_MR]->(mr)`,
+      'Traverses the epic hierarchy (descendants up to depth 10) to surface total issues, collaboration breadth, MR fixes, and CI validation coverage.',
+    query: `(root:gl_epic)
+(child:gl_epic)-[:PARENT_EPIC*0..10]->(root)
+(child)-[:EPIC_HAS_ISSUE]->(gl_issue)
+(gl_user)-[:AUTHORED_ISSUE]->(gl_issue)
+(gl_mr)-[:CLOSES]->(gl_issue)
+(gl_user)-[:AUTHORED_MR]->(gl_mr)
+(gl_ci_pipeline)-[:PIPELINE_FOR_MR]->(gl_mr)`,
     aggregations:
-      'group_path, iid, title, issues, closed, completion_pct, issue_authors, mrs, mr_authors, ci_runs',
+      'group_path, iid, epic_title, issues, closed, completion_pct, issue_authors, mrs, closed_mrs, mr_authors, ci_runs, epic_depth, total_sub_epics',
     icon: Target,
   },
 ];
 
-const selectedDashboard = ref<string>('ci_pipeline_analytics');
+const selectedDashboard = ref<string>('orphaned_issues');
+const orphanEntity = ref<'issue' | 'merge_request'>('issue');
+
+const currentDashboardConfig = computed(() => {
+  return dashboards.find((d) => d.type === selectedDashboard.value);
+});
+
+const isOrphanedDashboard = computed(() => selectedDashboard.value === 'orphaned_issues');
+const isEpicDashboard = computed(() => selectedDashboard.value === 'epic_delivery_health');
+const isBlastRadiusDashboard = computed(
+  () => selectedDashboard.value === 'vulnerability_blast_radius',
+);
+
+watch(selectedDashboard, (value) => {
+  if (value !== 'orphaned_issues') {
+    orphanEntity.value = 'issue';
+  }
+});
+
+const queryKey = computed(() => [
+  'dashboard',
+  selectedDashboard.value,
+  isOrphanedDashboard.value ? orphanEntity.value : 'all',
+]);
 
 const {
   data: dashboardData,
@@ -119,13 +96,18 @@ const {
   error,
   refetch,
 } = useQuery({
-  queryKey: ['dashboard', selectedDashboard],
-  queryFn: () => apiClient.fetchDashboardData(selectedDashboard.value),
+  queryKey,
+  queryFn: () =>
+    apiClient.fetchDashboardData(
+      selectedDashboard.value,
+      100,
+      isOrphanedDashboard.value ? { entity: orphanEntity.value } : undefined,
+    ),
 });
 
-const currentDashboardConfig = computed(() => {
-  return dashboards.find((d) => d.type === selectedDashboard.value);
-});
+const handleOrphanEntityChange = (value: 'issue' | 'merge_request') => {
+  orphanEntity.value = value;
+};
 </script>
 
 <template>
@@ -193,7 +175,7 @@ const currentDashboardConfig = computed(() => {
           </div>
 
           <div v-else-if="dashboardData">
-            <div v-if="dashboardData.rows && dashboardData.rows.length > 0">
+            <template v-if="isOrphanedDashboard">
               <div class="mb-4 space-y-3">
                 <div class="p-3 bg-muted/50 rounded-lg border">
                   <div>
@@ -210,11 +192,81 @@ const currentDashboardConfig = computed(() => {
                   </div>
                 </div>
               </div>
-              <DashboardTable :rows="dashboardData.rows" :data-types="dashboardData.data_types" />
-            </div>
-            <div v-else class="text-center py-12">
-              <p class="text-muted-foreground">No data available for this dashboard</p>
-            </div>
+              <OrphanedIssuesDashboard
+                :rows="dashboardData.rows ?? []"
+                :data-types="dashboardData.data_types"
+                :entity="orphanEntity"
+                @change-entity="handleOrphanEntityChange"
+              />
+            </template>
+            <template v-else-if="isEpicDashboard">
+              <div class="mb-4 space-y-3">
+                <div class="p-3 bg-muted/50 rounded-lg border">
+                  <div>
+                    <p class="text-xs font-semibold text-muted-foreground mb-1">Graph Pattern:</p>
+                    <pre
+                      class="text-xs bg-background p-2 rounded border overflow-x-auto"
+                    ><code>{{ currentDashboardConfig?.query }}</code></pre>
+                  </div>
+                  <div class="mt-2">
+                    <p class="text-xs font-semibold text-muted-foreground mb-1">Returns:</p>
+                    <code class="text-xs bg-background px-2 py-1 rounded border">{{
+                      currentDashboardConfig?.aggregations
+                    }}</code>
+                  </div>
+                </div>
+              </div>
+              <EpicDeliveryHealthDashboard
+                :rows="dashboardData.rows ?? []"
+                :data-types="dashboardData.data_types"
+              />
+            </template>
+            <template v-else-if="isBlastRadiusDashboard">
+              <div class="mb-4 space-y-3">
+                <div class="p-3 bg-muted/50 rounded-lg border">
+                  <div>
+                    <p class="text-xs font-semibold text-muted-foreground mb-1">Graph Pattern:</p>
+                    <pre
+                      class="text-xs bg-background p-2 rounded border overflow-x-auto"
+                    ><code>{{ currentDashboardConfig?.query }}</code></pre>
+                  </div>
+                  <div class="mt-2">
+                    <p class="text-xs font-semibold text-muted-foreground mb-1">Returns:</p>
+                    <code class="text-xs bg-background px-2 py-1 rounded border">{{
+                      currentDashboardConfig?.aggregations
+                    }}</code>
+                  </div>
+                </div>
+              </div>
+              <VulnerabilityBlastRadiusDashboard
+                :rows="dashboardData.rows ?? []"
+                :data-types="dashboardData.data_types"
+              />
+            </template>
+            <template v-else>
+              <div v-if="dashboardData.rows && dashboardData.rows.length > 0">
+                <div class="mb-4 space-y-3">
+                  <div class="p-3 bg-muted/50 rounded-lg border">
+                    <div>
+                      <p class="text-xs font-semibold text-muted-foreground mb-1">Graph Pattern:</p>
+                      <pre
+                        class="text-xs bg-background p-2 rounded border overflow-x-auto"
+                      ><code>{{ currentDashboardConfig?.query }}</code></pre>
+                    </div>
+                    <div class="mt-2">
+                      <p class="text-xs font-semibold text-muted-foreground mb-1">Returns:</p>
+                      <code class="text-xs bg-background px-2 py-1 rounded border">{{
+                        currentDashboardConfig?.aggregations
+                      }}</code>
+                    </div>
+                  </div>
+                </div>
+                <DashboardTable :rows="dashboardData.rows" :data-types="dashboardData.data_types" />
+              </div>
+              <div v-else class="text-center py-12">
+                <p class="text-muted-foreground">No data available for this dashboard</p>
+              </div>
+            </template>
           </div>
         </CardContent>
       </Card>

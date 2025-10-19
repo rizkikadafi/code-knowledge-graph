@@ -420,15 +420,26 @@ export class ApiClient extends HttpClient {
   async fetchDashboardData(
     dashboardType: string,
     limit: number = 100,
+    params?: Record<string, string | number | null | undefined>,
   ): Promise<{
     dashboard_type: string;
     rows: Record<string, unknown>[];
     data_types: Record<string, string>;
   }> {
-    return this.get('/api/namespace_graph/dashboards', undefined, undefined, {
+    const queryParams: Record<string, string | number | null> = {
       dashboard_type: dashboardType,
       limit,
-    });
+    };
+
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null) {
+          queryParams[key] = value;
+        }
+      });
+    }
+
+    return this.get('/api/namespace_graph/dashboards', undefined, undefined, queryParams);
   }
 }
 

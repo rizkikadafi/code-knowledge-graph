@@ -23,10 +23,18 @@ pub struct DashboardQuery {
     pub dashboard_type: String,
     #[serde(default = "default_limit")]
     pub limit: u32,
+    #[serde(default)]
+    pub project: Option<String>,
+    #[serde(default)]
+    pub entity: Option<String>,
 }
 
 fn default_limit() -> u32 {
     100
+}
+
+fn escape_single_quotes(value: &str) -> String {
+    value.replace('\'', "''")
 }
 
 pub async fn namespace_dashboards_handler(
@@ -82,6 +90,13 @@ pub async fn namespace_dashboards_handler(
         "vulnerability_impact" => generate_vulnerability_impact(&conn, query.limit)?,
         "cross_project_influence" => generate_cross_project_influence(&conn, query.limit)?,
         "epic_delivery_health" => generate_epic_delivery_health(&conn, query.limit)?,
+        "vulnerability_blast_radius" => generate_vulnerability_blast_radius(&conn, query.limit)?,
+        "orphaned_issues" => generate_orphaned_entities(
+            &conn,
+            query.limit,
+            query.project.as_deref(),
+            query.entity.as_deref(),
+        )?,
         _ => {
             return Err((
                 StatusCode::BAD_REQUEST,
@@ -188,6 +203,44 @@ fn generate_vulnerability_impact(
     execute_query_to_dashboard(conn, &cypher_query, "vulnerability_impact")
 }
 
+fn generate_vulnerability_blast_radius(
+    conn: &Connection,
+    limit: u32,
+) -> Result<DashboardResponse, (StatusCode, String)> {
+    let cypher_query = format!(
+        "MATCH (v:gl_vulnerability)-[:VULNERABILITY_IN_PROJECT]->(project:gl_project) \
+         WITH v, project \
+         OPTIONAL MATCH path=(v)-[rel*1..2]->(neighbor) \
+         WITH v, project, neighbor, length(path) AS depth \
+         WITH v, project, \
+              COUNT(DISTINCT CASE WHEN neighbor IS NOT NULL AND depth = 1 THEN neighbor END) AS depth1_neighbors, \
+              COUNT(DISTINCT CASE WHEN neighbor IS NOT NULL AND depth = 2 THEN neighbor END) AS depth2_neighbors, \
+              COUNT(DISTINCT CASE WHEN neighbor IS NOT NULL THEN neighbor END) AS total_neighbors, \
+              COLLECT(DISTINCT CASE WHEN neighbor IS NOT NULL THEN label(neighbor) END) AS neighbor_labels, \
+              CASE v.severity \
+                   WHEN 'critical' THEN 10 \
+                   WHEN 'high' THEN 6 \
+                   WHEN 'medium' THEN 3 \
+                   WHEN 'low' THEN 1 \
+                   ELSE 2 \
+              END AS severity_weight \
+         RETURN \
+           v.id AS vuln_id, \
+           v.title AS title, \
+           project.full_path AS project, \
+           depth1_neighbors, \
+           depth2_neighbors, \
+           total_neighbors, \
+           neighbor_labels, \
+           severity_weight * (depth1_neighbors + depth2_neighbors * 0.6 + 1) AS blast_radius_score \
+         ORDER BY blast_radius_score DESC, vuln_id \
+         LIMIT {}",
+        limit.min(100)
+    );
+
+    execute_query_to_dashboard(conn, &cypher_query, "vulnerability_blast_radius")
+}
+
 fn generate_cross_project_influence(
     conn: &Connection,
     limit: u32,
@@ -217,28 +270,166 @@ fn generate_epic_delivery_health(
     limit: u32,
 ) -> Result<DashboardResponse, (StatusCode, String)> {
     let cypher_query = format!(
-        "MATCH (epic:gl_epic) \
-         OPTIONAL MATCH (epic)-[:EPIC_HAS_ISSUE]->(issue:gl_issue) \
-         OPTIONAL MATCH (issue_author:gl_user)-[:AUTHORED_ISSUE]->(issue) \
-         OPTIONAL MATCH (mr:gl_mr)-[:CLOSES]->(issue) \
-         OPTIONAL MATCH (mr_author:gl_user)-[:AUTHORED_MR]->(mr) \
-         OPTIONAL MATCH (pipeline:gl_ci_pipeline)-[:PIPELINE_FOR_MR]->(mr) \
-         WITH epic.group_full_path as group_path, epic.iid as iid, epic.title as title, \
-              COUNT(DISTINCT issue.id) as issues, \
-              COALESCE(SUM(CASE WHEN issue.state_id = 'closed' THEN 1 ELSE 0 END), 0) as closed, \
-              COUNT(DISTINCT issue_author.id) as issue_authors, \
-              COUNT(DISTINCT mr.id) as mrs, \
-              COUNT(DISTINCT mr_author.id) as mr_authors, \
-              COUNT(DISTINCT pipeline.id) as ci_runs \
-         WHERE issues > 0 \
-         RETURN group_path, iid, title, issues, closed, \
-                CAST(COALESCE(closed * 100.0 / NULLIF(issues, 0), 0) AS INT64) as completion_pct, \
-                issue_authors, mrs, mr_authors, ci_runs \
-         ORDER BY issues DESC LIMIT {}",
+        "MATCH (root:gl_epic)
+WITH root
+OPTIONAL MATCH (child:gl_epic)-[:PARENT_EPIC*0..10]->(root)
+OPTIONAL MATCH (child)-[:EPIC_HAS_ISSUE]->(issue:gl_issue)
+WHERE issue IS NOT NULL
+WITH root,
+     COUNT(DISTINCT issue.id) AS total_issues,
+     COUNT(DISTINCT CASE WHEN issue.state_id = 'closed' THEN issue.id ELSE NULL END) AS closed_issues
+OPTIONAL MATCH (author_epic:gl_epic)-[:PARENT_EPIC*0..10]->(root)
+OPTIONAL MATCH (author_epic)-[:EPIC_HAS_ISSUE]->(author_issue:gl_issue)
+OPTIONAL MATCH (issue_author:gl_user)-[:AUTHORED_ISSUE]->(author_issue)
+WHERE author_issue IS NOT NULL
+WITH root, total_issues, closed_issues,
+     COUNT(DISTINCT issue_author.id) AS issue_author_count
+OPTIONAL MATCH (mr_epic:gl_epic)-[:PARENT_EPIC*0..10]->(root)
+OPTIONAL MATCH (mr_epic)-[:EPIC_HAS_ISSUE]->(mr_issue:gl_issue)
+OPTIONAL MATCH (mr:gl_mr)-[:CLOSES]->(mr_issue)
+WHERE mr_issue IS NOT NULL
+WITH root, total_issues, closed_issues, issue_author_count,
+     COUNT(DISTINCT mr.id) AS mr_count,
+     COUNT(DISTINCT CASE WHEN mr.state_id IN ['merged'] THEN mr.id ELSE NULL END) AS merged_mr_count
+OPTIONAL MATCH (mr_author_epic:gl_epic)-[:PARENT_EPIC*0..10]->(root)
+OPTIONAL MATCH (mr_author_epic)-[:EPIC_HAS_ISSUE]->(mr_author_issue:gl_issue)
+OPTIONAL MATCH (mr_author_mr:gl_mr)-[:CLOSES]->(mr_author_issue)
+OPTIONAL MATCH (mr_author:gl_user)-[:AUTHORED_MR]->(mr_author_mr)
+WHERE mr_author_issue IS NOT NULL AND mr_author_mr IS NOT NULL
+WITH root, total_issues, closed_issues, issue_author_count, mr_count, merged_mr_count,
+     COUNT(DISTINCT mr_author.id) AS mr_author_count
+OPTIONAL MATCH (pipe_epic:gl_epic)-[:PARENT_EPIC*0..10]->(root)
+OPTIONAL MATCH (pipe_epic)-[:EPIC_HAS_ISSUE]->(pipe_issue:gl_issue)
+OPTIONAL MATCH (pipe_mr:gl_mr)-[:CLOSES]->(pipe_issue)
+OPTIONAL MATCH (pipeline:gl_ci_pipeline)-[:PIPELINE_FOR_MR]->(pipe_mr)
+WHERE pipe_issue IS NOT NULL AND pipe_mr IS NOT NULL
+WITH root, total_issues, closed_issues, issue_author_count, mr_count, merged_mr_count, mr_author_count,
+     COUNT(DISTINCT pipeline.id) AS ci_run_count
+WITH root, total_issues, closed_issues, issue_author_count, mr_count, merged_mr_count, mr_author_count, ci_run_count
+WHERE total_issues > 0
+WITH root, total_issues, closed_issues, issue_author_count, mr_count, merged_mr_count, mr_author_count, ci_run_count
+OPTIONAL MATCH (descendant:gl_epic)-[:PARENT_EPIC*0..10]->(root)
+WITH root,
+     total_issues,
+     closed_issues,
+     issue_author_count,
+     mr_count,
+     merged_mr_count,
+     mr_author_count,
+     ci_run_count,
+     COUNT(DISTINCT descendant) AS epic_depth
+WITH root,
+     total_issues,
+     closed_issues,
+     issue_author_count,
+     mr_count,
+     merged_mr_count,
+     mr_author_count,
+     ci_run_count,
+     epic_depth,
+     CASE
+         WHEN total_issues = 0 THEN 0
+         ELSE CAST(((closed_issues * 100.0) / total_issues) AS INT64)
+     END AS completion_pct
+RETURN
+  root.group_full_path AS group_path,
+  root.iid AS iid,
+  root.title AS epic_title,
+  CAST(total_issues AS INT64) AS issues,
+  CAST(closed_issues AS INT64) AS closed,
+  completion_pct,
+  CAST(issue_author_count AS INT64) AS issue_authors,
+  CAST(mr_count AS INT64) AS mrs,
+  CAST(merged_mr_count AS INT64) AS closed_mrs,
+  CAST(mr_author_count AS INT64) AS mr_authors,
+  CAST(ci_run_count AS INT64) AS ci_runs,
+  CAST(epic_depth AS INT64) AS epic_depth,
+  CAST(epic_depth AS INT64) AS total_sub_epics
+ORDER BY issues DESC
+LIMIT {}",
         limit.min(100)
     );
 
     execute_query_to_dashboard(conn, &cypher_query, "epic_delivery_health")
+}
+
+fn generate_orphaned_entities(
+    conn: &Connection,
+    limit: u32,
+    project_filter: Option<&str>,
+    entity: Option<&str>,
+) -> Result<DashboardResponse, (StatusCode, String)> {
+    let project_clause = project_filter
+        .map(|project| {
+            format!(
+                "WHERE project.full_path = '{}'",
+                escape_single_quotes(project)
+            )
+        })
+        .unwrap_or_default();
+
+    let limit = limit.min(100);
+    let entity_kind = entity.unwrap_or("issue");
+
+    let cypher_query = if entity_kind.eq_ignore_ascii_case("merge_request") {
+        format!(
+            "MATCH (mr:gl_mr)-[:MR_TO_PROJECT]->(project:gl_project)
+WITH mr, project
+{project_clause}
+WHERE NOT EXISTS {{
+  MATCH (mr)-[r]-()
+  WHERE label(r) <> 'MR_TO_PROJECT'
+    AND label(r) <> 'HAS_DESCRIPTION'
+    AND label(r) <> 'AUTHORED_MR'
+    AND label(r) <> 'ASSIGNED_TO_MR'
+    AND label(r) <> 'REVIEWED_MR'
+    AND label(r) <> 'SOURCE_BRANCH'
+    AND label(r) <> 'TARGET_BRANCH'
+    AND label(r) <> 'PIPELINE_FOR_MR'
+}}
+RETURN
+  project.full_path AS project,
+  mr.iid            AS iid,
+  mr.title          AS title,
+  mr.state_id       AS state,
+  mr.created_at     AS created_at,
+  mr.merged_at      AS merged_at,
+  CASE
+    WHEN mr.created_at IS NULL THEN NULL
+    ELSE (to_epoch_ms(current_timestamp()) - to_epoch_ms(mr.created_at)) / 86400000.0
+  END               AS days_open
+ORDER BY created_at DESC
+LIMIT {limit}"
+        )
+    } else {
+        format!(
+            "MATCH (issue:gl_issue)-[:ISSUE_IN_PROJECT]->(project:gl_project)
+WITH issue, project
+{project_clause}
+WHERE NOT EXISTS {{
+  MATCH (issue)-[r]-()
+  WHERE label(r) <> 'ISSUE_IN_PROJECT'
+    AND label(r) <> 'HAS_DESCRIPTION'
+    AND label(r) <> 'AUTHORED_ISSUE'
+    AND label(r) <> 'ASSIGNED_TO_ISSUE'
+    AND label(r) <> 'NOTE_ON'
+}}
+RETURN
+  project.full_path AS project,
+  issue.iid         AS iid,
+  issue.title       AS title,
+  issue.state_id    AS state,
+  issue.created_at  AS created_at,
+  CASE
+    WHEN issue.created_at IS NULL THEN NULL
+    ELSE (to_epoch_ms(current_timestamp()) - to_epoch_ms(issue.created_at)) / 86400000.0
+  END               AS days_open
+ORDER BY created_at DESC
+LIMIT {limit}"
+        )
+    };
+
+    execute_query_to_dashboard(conn, &cypher_query, "orphaned_issues")
 }
 
 fn execute_query_to_dashboard(
