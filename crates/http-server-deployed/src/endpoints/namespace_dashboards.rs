@@ -211,12 +211,14 @@ fn generate_vulnerability_blast_radius(
         "MATCH (v:gl_vulnerability)-[:VULNERABILITY_IN_PROJECT]->(project:gl_project) \
          WITH v, project \
          OPTIONAL MATCH path=(v)-[rel*1..2]->(neighbor) \
-         WITH v, project, neighbor, length(path) AS depth \
+         WHERE label(neighbor) IN ['gl_project','gl_user','gl_vulnerability_finding','gl_ci_pipeline','gl_ci_stage','gl_ci_job','gl_ci_runner','gl_branch'] \
+         WITH v, project, neighbor, MIN(length(path)) AS depth \
+         WHERE neighbor IS NOT NULL \
          WITH v, project, \
-              COUNT(DISTINCT CASE WHEN neighbor IS NOT NULL AND depth = 1 THEN neighbor END) AS depth1_neighbors, \
-              COUNT(DISTINCT CASE WHEN neighbor IS NOT NULL AND depth = 2 THEN neighbor END) AS depth2_neighbors, \
-              COUNT(DISTINCT CASE WHEN neighbor IS NOT NULL THEN neighbor END) AS total_neighbors, \
-              COLLECT(DISTINCT CASE WHEN neighbor IS NOT NULL THEN label(neighbor) END) AS neighbor_labels, \
+              COUNT(DISTINCT CASE WHEN depth = 1 THEN neighbor END) AS depth1_neighbors, \
+              COUNT(DISTINCT CASE WHEN depth = 2 THEN neighbor END) AS depth2_neighbors, \
+              COUNT(DISTINCT neighbor) AS total_neighbors, \
+              COLLECT(DISTINCT label(neighbor)) AS neighbor_labels, \
               CASE v.severity \
                    WHEN 'critical' THEN 10 \
                    WHEN 'high' THEN 6 \
@@ -290,7 +292,14 @@ OPTIONAL MATCH (mr:gl_mr)-[:CLOSES]->(mr_issue)
 WHERE mr_issue IS NOT NULL
 WITH root, total_issues, closed_issues, issue_author_count,
      COUNT(DISTINCT mr.id) AS mr_count,
-     COUNT(DISTINCT CASE WHEN mr.state_id IN ['merged'] THEN mr.id ELSE NULL END) AS merged_mr_count
+     COUNT(
+         DISTINCT
+         CASE
+             WHEN mr.state_id IN ['merged', 'closed']
+             THEN mr.id
+             ELSE NULL
+         END
+     ) AS merged_mr_count
 OPTIONAL MATCH (mr_author_epic:gl_epic)-[:PARENT_EPIC*0..10]->(root)
 OPTIONAL MATCH (mr_author_epic)-[:EPIC_HAS_ISSUE]->(mr_author_issue:gl_issue)
 OPTIONAL MATCH (mr_author_mr:gl_mr)-[:CLOSES]->(mr_author_issue)

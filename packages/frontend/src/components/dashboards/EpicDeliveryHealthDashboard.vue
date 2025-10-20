@@ -10,7 +10,6 @@ interface DashboardRow {
   completion_pct?: unknown;
   issue_authors?: unknown;
   mrs?: unknown;
-  closed_mrs?: unknown;
   mr_authors?: unknown;
   ci_runs?: unknown;
   epic_depth?: unknown;
@@ -51,17 +50,10 @@ const stackedSeries = computed(() => {
     {
       name: 'Closed Issues',
       data: closed,
-      type: 'column' as const,
     },
     {
       name: 'Open Issues',
       data: open,
-      type: 'column' as const,
-    },
-    {
-      name: 'Completion %',
-      data: baseRows.value.map((row) => Number(row.completion_pct ?? 0)),
-      type: 'line' as const,
     },
   ];
 });
@@ -73,17 +65,13 @@ const stackedOptions = computed(() => {
 
   return {
     chart: {
-      type: 'line',
+      type: 'bar',
       height: 340,
       stacked: true,
       toolbar: { show: false },
       foreColor: 'var(--muted-foreground)',
     },
     colors: ['#16a34a', '#f97316', '#6366f1'],
-    stroke: {
-      width: [0, 0, 3],
-      curve: 'smooth',
-    },
     dataLabels: {
       enabled: false,
     },
@@ -104,17 +92,7 @@ const stackedOptions = computed(() => {
       {
         title: { text: 'Issues' },
       },
-      {
-        opposite: true,
-        title: { text: 'Completion %' },
-        labels: {
-          formatter: (val: number) => `${Math.round(val)}%`,
-        },
-      },
     ],
-    fill: {
-      opacity: [0.85, 0.85, 1],
-    },
     tooltip: {
       shared: true,
       intersect: false,
@@ -124,9 +102,6 @@ const stackedOptions = computed(() => {
         },
         {
           formatter: (val: number) => `${Math.round(val)} open`,
-        },
-        {
-          formatter: (val: number) => `${Math.round(val)}% complete`,
         },
       ],
     },
@@ -149,7 +124,6 @@ const depthSummary = computed(() => {
     totalIssues: Number(row.issues ?? 0),
     completion: Number(row.completion_pct ?? 0),
     totalMrs: Number(row.mrs ?? 0),
-    closedMrs: Number(row.closed_mrs ?? 0),
   }));
 });
 </script>
@@ -157,10 +131,10 @@ const depthSummary = computed(() => {
 <template>
   <div class="space-y-6">
     <div v-if="stackedSeries.length" class="space-y-2">
-      <apexchart height="340" type="line" :series="stackedSeries" :options="stackedOptions" />
+      <apexchart height="340" type="bar" :series="stackedSeries" :options="stackedOptions" />
       <p class="text-xs text-muted-foreground">
-        Stacked bars split open vs. closed work; the line overlays completion percentage for each
-        epic.
+        Stacked bars show the percentage split of closed vs. open issues for each epic (100% = total
+        scoped issues).
       </p>
     </div>
 
@@ -183,7 +157,6 @@ const depthSummary = computed(() => {
           </div>
           <div class="flex items-center justify-between text-xs text-muted-foreground">
             <span>Total MRs: {{ item.totalMrs }}</span>
-            <span>Closed MRs: {{ item.closedMrs }}</span>
           </div>
         </div>
       </div>

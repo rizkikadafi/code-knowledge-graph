@@ -42,7 +42,7 @@ const dashboards: DashboardConfig[] = [
     description:
       'Explores the multi-hop neighborhood around each vulnerability and ranks findings by how many downstream nodes they reach within one or two hops.',
     query: `(gl_vulnerability)-[:VULNERABILITY_IN_PROJECT]->(gl_project)
-(gl_vulnerability)-[*1..3]->(neighbor)`,
+(gl_vulnerability)-[*1..2]->(neighbor)`,
     aggregations:
       'vuln_id, title, project_path, depth1_neighbors, depth2_neighbors, total_neighbors, neighbor_labels, blast_radius_score',
     icon: Flame,
@@ -60,7 +60,7 @@ const dashboards: DashboardConfig[] = [
 (gl_user)-[:AUTHORED_MR]->(gl_mr)
 (gl_ci_pipeline)-[:PIPELINE_FOR_MR]->(gl_mr)`,
     aggregations:
-      'group_path, iid, epic_title, issues, closed, completion_pct, issue_authors, mrs, closed_mrs, mr_authors, ci_runs, epic_depth, total_sub_epics',
+      'group_path, iid, epic_title, issues, closed, completion_pct, issue_authors, mrs, mr_authors, ci_runs, epic_depth, total_sub_epics, sub_epic_count',
     icon: Target,
   },
 ];

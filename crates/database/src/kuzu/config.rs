@@ -19,7 +19,7 @@ impl Default for DatabaseConfig {
     fn default() -> Self {
         Self {
             database_path: "graph.db".to_string(),
-            buffer_pool_size: Some(512 * 1024 * 1024), // 512 MiB
+            buffer_pool_size: Some(1024 * 1024 * 1024), // 1 GiB
             enable_compression: Some(true),
             read_only: Some(false),
             max_db_size: Some(1 << 30), // 1 GiB
