@@ -2,7 +2,6 @@ use axum::{extract::Request, middleware::Next, response::Response};
 use opentelemetry::global;
 use opentelemetry::trace::Tracer;
 
-// Re-export the init_otel function from the monitoring crate
 pub use monitoring::telemetry::init_otel;
 
 /// Middleware to create OpenTelemetry spans for HTTP requests
