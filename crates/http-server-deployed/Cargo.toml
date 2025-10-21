@@ -25,6 +25,7 @@ workspace-manager = { path = "../workspace-manager" }
 monitoring = { path = "../monitoring" }
 opentelemetry = { workspace = true }
 opentelemetry_sdk = { workspace = true }
+once_cell = { workspace = true }
 
 [[bin]]
 name = "http-server-deployed"
