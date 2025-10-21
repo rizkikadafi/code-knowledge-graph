@@ -242,7 +242,7 @@ impl WorkspaceWorker {
                     "Indexing task panicked for workspace '{}': {}",
                     workspace_folder_path, e
                 );
-                Err(anyhow::anyhow!("Indexing task panicked: {}", e))
+                Err(anyhow::anyhow!("Indexing task panicked: {e}"))
             }
         }
     }
@@ -294,7 +294,7 @@ impl WorkspaceWorker {
                     "Re-indexing task panicked for workspace '{}': {}",
                     workspace_folder_path, e
                 );
-                Err(anyhow::anyhow!("Re-indexing task panicked: {}", e))
+                Err(anyhow::anyhow!("Re-indexing task panicked: {e}"))
             }
         }
     }
@@ -349,7 +349,7 @@ impl WorkspaceWorker {
                     "Re-indexing task panicked for project '{}' in workspace '{}': {}",
                     project_folder_path, workspace_folder_path, e
                 );
-                Err(anyhow::anyhow!("Re-indexing task panicked: {}", e))
+                Err(anyhow::anyhow!("Re-indexing task panicked: {e}"))
             }
         }
     }

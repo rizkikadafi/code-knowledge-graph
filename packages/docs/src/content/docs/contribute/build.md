@@ -82,3 +82,26 @@ export KUZU_LIBRARY_DIR=/path/to/kuzu/lib
 
 > ⚠️ Make sure your dynamic libraries match the Kuzu version specified in `Cargo.toml`, otherwise you may encounter errors during
 > build or runtime!
+
+## Code Quality Requirements
+
+The project enforces strict code quality standards:
+
+- **Unused imports fail builds**: The workspace is configured with `unused_imports = "deny"`, meaning any unused imports will cause compilation to fail
+- **Clippy linting**: All clippy warnings are treated as errors (`-D warnings`)
+- **Formatting**: Code must pass `rustfmt` checks
+
+Run quality checks locally:
+
+```bash
+# Check for unused imports and other issues
+cargo check --workspace
+
+# Run clippy linting (matches CI configuration)
+mise run rust-clippy
+
+# Format code
+mise run rust-fmt:fix
+```
+
+The pre-commit hooks will automatically fix most issues, but it's good practice to run these commands manually during development.
