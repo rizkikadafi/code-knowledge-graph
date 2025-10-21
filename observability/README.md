@@ -158,3 +158,33 @@ The deployed server exports traces over OTLP to Jaeger. We use the
 - Jaeger runs in-memory locally; traces are lost on container restart.
 - If Jaeger shows no services, make one request (e.g., `/health`) and refresh.
 
+
+## Export OpenTelemetry traces to GitLab (OTLP HTTP)
+
+By default, the server exports traces over OTLP gRPC to `http://localhost:4317`. If no collector is available, the server continues running without failing.
+
+To export traces to GitLab Observability over OTLP HTTP, set:
+
+- `OTEL_EXPORTER_OTLP_PROTOCOL=http`
+- `OTEL_EXPORTER_OTLP_ENDPOINT=https://gitlab.com/api/v4/projects/69095239/observability/v1/traces` (must end with `v1/traces`)
+- `OTEL_EXPORTER_OTLP_HEADERS=PRIVATE-TOKEN=<your-access-token>` (create a project access token with `api` scope)
+
+Example:
+
+```bash
+OTEL_EXPORTER_OTLP_PROTOCOL=http \
+OTEL_EXPORTER_OTLP_ENDPOINT=https://gitlab.com/api/v4/projects/69095239/observability/v1/traces \
+OTEL_EXPORTER_OTLP_HEADERS="PRIVATE-TOKEN=<your-access-token>" \
+cargo run --bin http-server-deployed -- --secret-path /path/to/secret
+```
+
+Troubleshooting (verbose logs):
+
+```bash
+RUST_LOG=opentelemetry=trace,opentelemetry_otlp=trace,opentelemetry_sdk=trace,opentelemetry_http=trace,reqwest=debug,hyper=debug,h2=trace \
+RUST_BACKTRACE=full \
+cargo run --bin http-server-deployed -- --secret-path /path/to/secret
+```
+
+References:
+- GitLab distributed tracing docs: https://docs.gitlab.com/development/tracing/

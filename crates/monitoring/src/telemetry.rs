@@ -8,7 +8,7 @@ use tracing::info;
 
 /// Initialize OpenTelemetry tracing with OTLP exporter
 pub fn init_otel(mode: &str) -> Result<(), Box<dyn Error>> {
-    // Read OTEL configuration from environment variables
+    // Default to local collector via gRPC unless overridden by env
     let endpoint = env::var("OTEL_EXPORTER_OTLP_ENDPOINT")
         .unwrap_or_else(|_| "http://localhost:4317".to_string());
 
@@ -18,33 +18,41 @@ pub fn init_otel(mode: &str) -> Result<(), Box<dyn Error>> {
     let protocol = match protocol_str.as_str() {
         "http" => Protocol::HttpBinary,
         "grpc" => Protocol::Grpc,
-        _ => {
-            info!(
-                "Invalid OTEL_EXPORTER_OTLP_PROTOCOL: {}. Using grpc as default.",
-                protocol_str
-            );
-            Protocol::Grpc
-        }
+        _ => Protocol::HttpBinary,
     };
 
-    // Create OTLP exporter
-    let tracer = opentelemetry_otlp::SpanExporter::builder()
-        .with_tonic()
-        .with_endpoint(endpoint.clone())
-        .with_protocol(protocol)
-        .build()?;
-
-    // Create service name with mode
+    // Create OTLP exporter. For HTTP, OTEL_EXPORTER_OTLP_ENDPOINT must be a full OTLP HTTP URL
+    // ending with v1/traces (e.g., https://gitlab.com/api/v4/projects/69095239/observability/v1/traces),
+    // and any auth headers must be supplied via OTEL_EXPORTER_OTLP_HEADERS.
+    // For gRPC, we default to http://localhost:4317.
     let service_name = format!("gkg-server-deployed-{}", mode);
+    let resource = Resource::builder().with_service_name(service_name).build();
 
-    // Create tracer provider with batch exporter
-    let tracer_provider = SdkTracerProvider::builder()
-        .with_batch_exporter(tracer)
-        .with_resource(Resource::builder().with_service_name(service_name).build())
-        .build();
-
-    // Set as global tracer provider
-    global::set_tracer_provider(tracer_provider);
+    match protocol {
+        Protocol::Grpc => {
+            let tracer = opentelemetry_otlp::SpanExporter::builder()
+                .with_tonic()
+                .with_endpoint(endpoint.clone())
+                .with_protocol(Protocol::Grpc)
+                .build()?;
+            let provider = SdkTracerProvider::builder()
+                .with_batch_exporter(tracer)
+                .with_resource(resource)
+                .build();
+            global::set_tracer_provider(provider);
+        }
+        _ => {
+            let tracer = opentelemetry_otlp::SpanExporter::builder()
+                .with_http()
+                .with_endpoint(endpoint.clone())
+                .build()?;
+            let provider = SdkTracerProvider::builder()
+                .with_batch_exporter(tracer)
+                .with_resource(resource)
+                .build();
+            global::set_tracer_provider(provider);
+        }
+    }
 
     info!(
         "OpenTelemetry tracing initialized with OTLP endpoint: {} (protocol: {})",
