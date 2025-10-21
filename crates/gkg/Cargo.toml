@@ -4,6 +4,9 @@ version = "0.20.0"
 edition = "2024"
 description = "GitLab Knowledge Graph CLI"
 
+[lints]
+workspace = true
+
 [features]
 default = []
 dev-tools = []

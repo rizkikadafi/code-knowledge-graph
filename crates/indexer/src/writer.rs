@@ -311,7 +311,7 @@ impl WriterService {
         );
 
         let batch = ArrowBatchConverter::to_relationship_record_batch(relationships, table)
-            .map_err(|e| anyhow::anyhow!("Failed to create Arrow batch: {}", e))?;
+            .map_err(|e| anyhow::anyhow!("Failed to create Arrow batch: {e}"))?;
 
         self.write_batch_to_parquet(file_path, table.to_arrow_schema(), &batch)?;
 

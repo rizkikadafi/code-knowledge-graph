@@ -10,7 +10,7 @@ pub async fn tracing_middleware(req: Request, next: Next) -> Response {
 
     let method = req.method().to_string();
     let path = req.uri().path().to_string();
-    let span_name = format!("{} {}", method, path);
+    let span_name = format!("{method} {path}");
 
     tracer
         .in_span(span_name, |_cx| async move { next.run(req).await })

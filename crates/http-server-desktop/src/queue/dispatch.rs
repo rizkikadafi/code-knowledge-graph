@@ -94,7 +94,7 @@ impl JobDispatcher {
         sender
             .send(WorkerMessage::Job(job_info))
             .await
-            .map_err(|e| anyhow::anyhow!("Failed to send job to workspace queue: {}", e))?;
+            .map_err(|e| anyhow::anyhow!("Failed to send job to workspace queue: {e}"))?;
 
         info!(
             "Successfully dispatched job {} for workspace {}",

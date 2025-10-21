@@ -3,6 +3,9 @@ name = "http-server-desktop"
 version = "0.20.0"
 edition = "2024"
 
+[lints]
+workspace = true
+
 [dependencies]
 anyhow = { workspace = true }
 axum = { workspace = true }

@@ -1,7 +1,6 @@
 use anyhow::Result;
-use database::kuzu::{config::DatabaseConfig, connection::KuzuConnection, database::KuzuDatabase};
+use database::kuzu::database::KuzuDatabase;
 use std::sync::Arc;
-use tracing::info;
 use workspace_manager::WorkspaceManager;
 
 pub struct QueryArgs {
@@ -15,6 +14,8 @@ pub fn run(
     database: Arc<KuzuDatabase>,
     args: QueryArgs,
 ) -> Result<()> {
+    use database::kuzu::{config::DatabaseConfig, connection::KuzuConnection};
+    use tracing::info;
     // Get the database path from the project path
     let all_projects = workspace_manager.list_all_projects();
     let project_info = all_projects
@@ -36,7 +37,7 @@ pub fn run(
     let query = if std::path::Path::new(&args.query_or_file).exists() {
         // It's a file path
         std::fs::read_to_string(&args.query_or_file)
-            .map_err(|e| anyhow::anyhow!("Failed to read query file: {}", e))?
+            .map_err(|e| anyhow::anyhow!("Failed to read query file: {e}"))?
     } else {
         // It's a query string
         args.query_or_file
@@ -56,10 +57,10 @@ pub fn run(
                         info!("Row: {:?}", row);
                     }
                 }
-                Err(e) => anyhow::bail!("Failed to execute query: {:?}", e),
+                Err(e) => anyhow::bail!("Failed to execute query: {e:?}"),
             }
         }
-        Err(e) => anyhow::bail!("Failed to create connection to database: {:?}", e),
+        Err(e) => anyhow::bail!("Failed to create connection to database: {e:?}"),
     }
 
     Ok(())

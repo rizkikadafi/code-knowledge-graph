@@ -25,7 +25,7 @@ pub fn init_otel(mode: &str) -> Result<(), Box<dyn Error>> {
     // ending with v1/traces (e.g., https://gitlab.com/api/v4/projects/69095239/observability/v1/traces),
     // and any auth headers must be supplied via OTEL_EXPORTER_OTLP_HEADERS.
     // For gRPC, we default to http://localhost:4317.
-    let service_name = format!("gkg-server-deployed-{}", mode);
+    let service_name = format!("gkg-server-deployed-{mode}");
     let resource = Resource::builder().with_service_name(service_name).build();
 
     match protocol {
