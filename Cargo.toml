@@ -93,7 +93,7 @@ prometheus = "0.14.0"
 lazy_static = "1.5.0"
 internment = "0.8.6"
 opentelemetry = "0.31.0"
-opentelemetry-otlp = { version = "0.31.0", features = ["grpc-tonic"] }
+opentelemetry-otlp = { version = "0.31.0", default-features = false, features = ["grpc-tonic", "http-proto", "reqwest-blocking-client", "trace", "metrics"] }
 opentelemetry_sdk = "0.31.0"
 
 
