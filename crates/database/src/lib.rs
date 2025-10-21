@@ -6,3 +6,6 @@ pub mod schema;
 
 #[cfg(any(test, feature = "test-utils"))]
 pub mod testing;
+
+pub mod gitlab_estimation;
+pub mod memgraph;

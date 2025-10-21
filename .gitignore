@@ -58,3 +58,6 @@ pipline fail/
 
 # Profiling - Samply
 profile.json.gz
+
+gitlab_benchmark_csv/
+gitlab_benchmark_data/

@@ -219,7 +219,7 @@ impl WriterService {
         }
 
         for table in RELATIONSHIP_TABLES.iter() {
-            for (from, to) in table.from_to_pairs {
+            for (from, to, _) in table.from_to_pairs {
                 let (filename, relationships) =
                     get_relationships_for_pair(&graph_data.relationships, from, to);
                 if let Some(filename) = &filename {

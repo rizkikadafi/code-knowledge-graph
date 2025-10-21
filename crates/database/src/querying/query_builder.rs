@@ -67,7 +67,7 @@ impl QueryBuilder {
             let from_to_clauses = table
                 .from_to_pairs
                 .iter()
-                .map(|(from, to)| format!("FROM {} TO {}", from.name, to.name))
+                .map(|(from, to, _)| format!("FROM {} TO {}", from.name, to.name))
                 .collect::<Vec<_>>()
                 .join(", ");
             query.push_str(&from_to_clauses);

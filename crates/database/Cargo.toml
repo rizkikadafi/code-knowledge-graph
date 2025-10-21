@@ -18,9 +18,22 @@ strum = { workspace = true }
 dunce = { workspace = true }
 monitoring = { path = "../monitoring" }
 
+# GitLab estimation
+fake = { version = "4.4.0", features = ["derive", "chrono"] }
+chrono = { version = "0.4", features = ["serde"] }
+parquet = { version = "56.1.0" }
+arrow-csv = { workspace = true }
+
+# Memgraph tests
+rsmgclient = { workspace = true }
+
 [dev-dependencies]
 tempfile = { workspace = true }
 tracing-subscriber = { workspace = true }
+arrow-csv = { workspace = true }
+
+[dependencies.tracing-subscriber]
+workspace = true
 
 # Kuzu requires cxx-build to be exact version 1.0.138
 [build-dependencies]
@@ -28,3 +41,7 @@ cxx-build = "=1.0.138"
 
 [features]
 test-utils = []
+
+[[bin]]
+name = "memgraph-benchmark"
+path = "src/bin/memgraph-benchmark.rs"

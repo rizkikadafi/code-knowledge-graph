@@ -1,0 +1,32 @@
+version: "3"
+
+services:
+  memgraph:
+    image: memgraph/memgraph-mage:latest
+    ports:
+      - "7687:7687"
+      - "7444:7444"
+    volumes:
+      - ./gitlab_benchmark_csv:/import
+    environment:
+      # Increase memory significantly for large dataset imports
+      MEMGRAPH_MEMORY_LIMIT: "16384"  # 16GB - adjust based on your system
+      # Add connection timeout settings
+      MEMGRAPH_QUERY_EXECUTION_TIMEOUT_SEC: "300"
+      MEMGRAPH_MEMORY_QUERY_MAX_ALLOCATIONS: "0"
+    healthcheck:
+      test: ["CMD-SHELL", "echo 'RETURN 0;' | mgconsole || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 0s
+
+  lab:
+    image: memgraph/lab:latest
+    ports:
+      - "3000:3000"
+    environment:
+      QUICK_CONNECT_MG_HOST: memgraph
+    depends_on:
+      memgraph:
+        condition: service_healthy
