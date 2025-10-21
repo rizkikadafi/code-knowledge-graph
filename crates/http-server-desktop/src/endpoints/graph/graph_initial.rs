@@ -18,7 +18,6 @@ use http_server_deployed::local_project_resolver::LocalProjectResolver;
 use http_server_deployed::project_resolution_trait::ProjectResolver;
 use http_server_deployed::project_resolver::ProjectResolverParams;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
 use std::sync::Arc;
 use tracing::{error, info};
 use ts_rs::TS;
@@ -135,12 +134,10 @@ pub async fn graph_initial_handler(
         query_params = query_params
     );
 
-    // Use ProjectResolver for both local and server modes
+    // Use ProjectResolver for local mode
     let resolver_params = ProjectResolverParams {
-        project_id: query_params.project_id.clone(),
-        branch: query_params.branch.clone(),
-        project_absolute_path: Some(PathBuf::from(&input_project_path)),
-        workspace_path: Some(PathBuf::from(&input_workspace_folder_path)),
+        project_id: Some(input_project_path.clone()),
+        branch: None,  // Desktop mode doesn't use branches
     };
 
     let local_resolver = LocalProjectResolver::new(Arc::clone(&state.workspace_manager));

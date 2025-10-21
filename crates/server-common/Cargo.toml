@@ -1,0 +1,12 @@
+[package]
+name = "server-common"
+version = "0.18.1"
+edition = "2021"
+
+[dependencies]
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+tokio = { workspace = true, features = ["fs"] }
+gitaly = { path = "../gitaly" }
+workspace-manager = { path = "../workspace-manager" }

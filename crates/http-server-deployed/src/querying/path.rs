@@ -183,21 +183,19 @@ pub async fn resolve_project_locator(
     gitlab_client: Option<&GitLabClient>,
     params: &ProjectResolverParams,
 ) -> Result<ProjectLocator, String> {
-    params.validate().map_err(|e| e.to_string())?;
-
-    if params.is_server_mode() {
+    if params.project_id.is_some() && params.branch.is_some() {
         // Server mode: use project_id + branch
         let project_id_str = params.project_id.as_ref().unwrap();
         let branch = params.branch.as_ref().unwrap();
 
-        // Parse project ID (could be numeric or "namespace/project")
-        let project_id: u64 = project_id_str
-            .parse()
-            .map_err(|_| format!("Invalid project_id format: {}", project_id_str))?;
-
-        // Get database path
-        let (resolved_id, database_path) =
-            resolve_project_database_path(state, Some(project_id), None, Some(branch)).await?;
+        // Parse project ID (could be numeric or "namespace/project" path)
+        let (resolved_id, database_path) = if let Ok(numeric_id) = project_id_str.parse::<u64>() {
+            // Numeric ID provided - resolve database path
+            resolve_project_database_path(state, Some(numeric_id), None, Some(branch)).await?
+        } else {
+            // Assume it's a project path like "gitlab-org/user-service"
+            resolve_project_database_path(state, None, Some(project_id_str), Some(branch)).await?
+        };
 
         // Get Gitaly connection info
         let gitlab_client =
@@ -215,26 +213,6 @@ pub async fn resolve_project_locator(
             gitaly_info,
         ))
     } else {
-        // Local mode: use workspace/project paths
-        let project_path = params
-            .project_absolute_path
-            .as_ref()
-            .ok_or_else(|| "project_absolute_path required in local mode".to_string())?;
-
-        // For now, assume simple local database path
-        // In production, you'd integrate with WorkspaceManager here
-        let database_path = project_path.join(DATABASE_PATH);
-
-        // Extract project ID from path or use default
-        // This is a simplified version; real implementation would query WorkspaceManager
-        let project_id = 0; // Placeholder
-        let branch = params.branch.clone().unwrap_or_else(|| "main".to_string());
-
-        Ok(ProjectLocator::local(
-            project_id,
-            branch,
-            database_path,
-            project_path.clone(),
-        ))
+        Err("Must provide either (project_id + branch)".to_string())
     }
 }

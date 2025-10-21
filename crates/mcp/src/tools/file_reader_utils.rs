@@ -27,7 +27,7 @@ pub async fn find_matching_line_numbers(path: &str, line: &str) -> io::Result<Ve
 ///
 /// This version works with the RepositoryFileProvider trait for server-side usage.
 pub async fn read_file_chunks_with_provider(
-    provider: &dyn http_server_deployed::file_provider::RepositoryFileProvider,
+    provider: &dyn server_common::file_provider::RepositoryFileProvider,
     chunks: Vec<(String, usize, usize)>,
 ) -> anyhow::Result<Vec<anyhow::Result<String>>> {
     let mut results = Vec::with_capacity(chunks.len());

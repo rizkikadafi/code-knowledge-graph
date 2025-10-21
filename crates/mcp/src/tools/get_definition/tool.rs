@@ -2,9 +2,9 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use database::kuzu::database::KuzuDatabase;
+use server_common::project_resolution_trait::ProjectResolver;
 use rmcp::model::{CallToolResult, Content, JsonObject, Tool, object};
 use serde_json::json;
-use workspace_manager::WorkspaceManager;
 
 use super::constants::{GET_DEFINITION_TOOL_DESCRIPTION, GET_DEFINITION_TOOL_NAME};
 use super::input::GetDefinitionInput;
@@ -17,9 +17,9 @@ pub struct GetDefinitionTool {
 }
 
 impl GetDefinitionTool {
-    pub fn new(database: Arc<KuzuDatabase>, workspace_manager: Arc<WorkspaceManager>) -> Self {
+    pub fn new(database: Arc<KuzuDatabase>, project_resolver: Arc<dyn ProjectResolver>) -> Self {
         Self {
-            service: GetDefinitionService::new(database, workspace_manager),
+            service: GetDefinitionService::new(database, project_resolver),
         }
     }
 }

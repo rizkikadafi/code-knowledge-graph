@@ -116,17 +116,19 @@ pub async fn run(
 
     let mcp_http_router = mcp_http_service(
         Arc::clone(&query_service),
-        Arc::clone(&workspace_manager),
+        Arc::new(http_server_deployed::local_project_resolver::LocalProjectResolver::new(
+            Arc::clone(&workspace_manager),
+        )) as Arc<dyn http_server_deployed::project_resolution_trait::ProjectResolver>,
         Arc::clone(&database),
-        Arc::clone(&event_bus),
         Arc::clone(&mcp_configuration),
     );
     let (mcp_sse_router, mcp_sse_cancellation_token) = mcp_sse_router(
         addr,
         Arc::clone(&query_service),
-        Arc::clone(&workspace_manager),
+        Arc::new(http_server_deployed::local_project_resolver::LocalProjectResolver::new(
+            Arc::clone(&workspace_manager),
+        )) as Arc<dyn http_server_deployed::project_resolution_trait::ProjectResolver>,
         Arc::clone(&database),
-        Arc::clone(&event_bus),
         Arc::clone(&mcp_configuration),
     );
 

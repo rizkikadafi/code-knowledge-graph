@@ -4218,6 +4218,7 @@ dependencies = [
  "kuzu",
  "lazy_static",
  "logging",
+ "mcp",
  "parquet 55.2.0",
  "prometheus",
  "prost 0.14.1",
@@ -4229,6 +4230,7 @@ dependencies = [
  "rust-embed",
  "serde",
  "serde_json",
+ "server-common",
  "tempfile",
  "tokio",
  "tower-http",
@@ -5097,7 +5099,6 @@ dependencies = [
  "database",
  "event-bus",
  "futures",
- "http-server-deployed",
  "ignore",
  "indexer",
  "log",
@@ -5107,6 +5108,7 @@ dependencies = [
  "rmcp",
  "serde",
  "serde_json",
+ "server-common",
  "tempfile",
  "testing",
  "tokio",
@@ -7182,6 +7184,18 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn",
+]
+
+[[package]]
+name = "server-common"
+version = "0.18.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "gitaly",
+ "serde",
+ "tokio",
+ "workspace-manager",
 ]
 
 [[package]]

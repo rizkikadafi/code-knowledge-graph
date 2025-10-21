@@ -1,4 +1,4 @@
-pub const READ_DEFINITIONS_TOOL_NAME: &str = "read_definitions";
+pub const READ_DEFINITIONS_TOOL_NAME: &str = "project_read_definitions";
 pub(in crate::tools::read_definitions) const READ_DEFINITIONS_TOOL_DESCRIPTION: &str = r#"Read the definition bodies for multiple definitions across the codebase.
 
 Behavior:

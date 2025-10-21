@@ -1,4 +1,4 @@
-use std::{path::Path, sync::Arc};
+use std::sync::Arc;
 
 use database::querying::QueryingService;
 use rmcp::model::ErrorCode;
@@ -89,14 +89,15 @@ impl ReadDefinitionsRepository {
 
         let mut results: Vec<DefinitionQueryResult> = Vec::new();
         while let Some(row) = query_result.next() {
+            let relative_path = row.get_string_value(3).unwrap();
+            // Convert relative path to absolute using project_root
+            let absolute_path = request.project_root.join(&relative_path);
+
             results.push(DefinitionQueryResult {
                 name: row.get_string_value(0).unwrap(),            // name
                 fqn: row.get_string_value(1).unwrap(),             // fqn
                 definition_type: row.get_string_value(2).unwrap(), // definition_type
-                primary_file_path: Path::new(&request.project_path)
-                    .join(row.get_string_value(3).unwrap())
-                    .to_string_lossy()
-                    .to_string(), // primary_file_path (convert to absolute)
+                primary_file_path: absolute_path.to_string_lossy().to_string(), // absolute path for file reading
                 start_line: row.get_int_value(4).unwrap() + 1,     // start_line, one-indexed
                 end_line: row.get_int_value(5).unwrap() + 1,       // end_line, one-indexed
                 request_index,

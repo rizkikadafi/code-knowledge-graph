@@ -1,3 +1,9 @@
+/// Local project resolver that wraps WorkspaceManager for desktop mode
+///
+/// This provides a ProjectResolver implementation for local/desktop mode
+/// where projects are managed by WorkspaceManager and files are read from
+/// the local filesystem.
+
 use crate::file_provider::{create_file_provider, RepositoryFileProvider};
 use crate::project_resolution_trait::{ProjectResolver, ResolvedProject};
 use crate::project_resolver::{ProjectLocator, ProjectResolverParams};
@@ -5,9 +11,8 @@ use anyhow::{anyhow, Result};
 use std::sync::Arc;
 use workspace_manager::WorkspaceManager;
 
-/// Project resolver for local/desktop mode using WorkspaceManager
 pub struct LocalProjectResolver {
-    pub workspace_manager: Arc<WorkspaceManager>,
+    workspace_manager: Arc<WorkspaceManager>,
 }
 
 impl LocalProjectResolver {
@@ -19,34 +24,50 @@ impl LocalProjectResolver {
 #[async_trait::async_trait]
 impl ProjectResolver for LocalProjectResolver {
     async fn resolve_project(&self, params: &ProjectResolverParams) -> Result<ResolvedProject> {
-        let project_path = params
-            .project_absolute_path
+        // For local mode, we need either:
+        // 1. project_id as a path to the project
+        // 2. A combination that workspace_manager can resolve
+
+        let project_info = if let Some(project_id) = &params.project_id {
+            // Try to find project by path (project_id is used as path in local mode)
+            self.workspace_manager
+                .get_project_for_path(project_id)
+                .ok_or_else(|| anyhow!("Project not found: {}", project_id))?
+        } else {
+            return Err(anyhow!("project_id is required"));
+        };
+
+        let branch = params
+            .branch
             .as_ref()
-            .ok_or_else(|| anyhow!("project_absolute_path required in local mode"))?;
+            .map(|s| s.as_str())
+            .unwrap_or("main");
 
-        let project_info = self
-            .workspace_manager
-            .get_project_for_path(
-                project_path
-                    .to_str()
-                    .ok_or_else(|| anyhow!("Invalid project path"))?,
-            )
-            .ok_or_else(|| anyhow!("Project not found"))?;
-
-        let branch = params.branch.clone().unwrap_or_else(|| "main".to_string());
+        // Extract project ID from path (use a hash or the path itself)
+        let project_id_u64 = project_info
+            .project_path
+            .as_bytes()
+            .iter()
+            .fold(0u64, |acc, &b| acc.wrapping_mul(31).wrapping_add(b as u64));
 
         let locator = ProjectLocator::local(
-            0, // project_id not relevant in local mode
-            branch.clone(),
+            project_id_u64,
+            branch.to_string(),
             project_info.database_path.clone(),
-            project_path.clone(),
+            project_info.project_path.clone().into(),
         );
 
+        // Create file provider for this project
+        let file_provider = create_file_provider(&locator)
+            .await
+            .map_err(|e| anyhow!("Failed to create file provider: {}", e))?;
+
         Ok(ResolvedProject {
-            project_id: 0,
-            branch,
-            database_path: project_info.database_path,
+            project_id: project_id_u64,
+            branch: branch.to_string(),
+            database_path: project_info.database_path.clone(),
             locator,
+            file_provider: Arc::from(file_provider),
         })
     }
 

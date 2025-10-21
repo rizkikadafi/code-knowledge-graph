@@ -1,4 +1,4 @@
-pub const IMPORT_USAGE_TOOL_NAME: &str = "import_usage";
+pub const IMPORT_USAGE_TOOL_NAME: &str = "project_import_usage";
 pub const IMPORT_USAGE_TOOL_DESCRIPTION: &str = r#"Analyze import usages across the project.
 
 - Returns imports that match the requested paths (with file/line locations)

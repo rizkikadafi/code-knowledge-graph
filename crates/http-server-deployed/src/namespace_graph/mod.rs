@@ -35,3 +35,6 @@ pub use querying::QueryingService;
 pub use reload::{get_latest_database_path, ReloadService};
 pub use scheduler::{spawn_namespace_indexer_scheduler, NamespaceIndexerConfig};
 pub use tools::{GraphToolCall, ToolRegistry, ToolTranslator};
+
+// Re-export ProjectToolsService from mcp for convenience
+pub use mcp::ProjectToolsService;

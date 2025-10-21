@@ -8,6 +8,7 @@ pub mod proto {
 }
 
 use crate::proto::commit_service_client::CommitServiceClient;
+use crate::proto::get_tree_entries_request::SortBy as GetTreeEntriesSort;
 use anyhow::{Context, Result};
 use hex::encode as hex_encode;
 use hmac::{Hmac, Mac};
@@ -157,6 +158,42 @@ impl GitalyClient {
             }
         }
         Ok(data)
+    }
+
+    /// List entries in a directory at a given revision. Returns entries without recursion.
+    pub async fn list_directory_entries(
+        &self,
+        cfg: &GitalyConfig,
+        revision: &str,
+        directory: &str,
+    ) -> Result<Vec<crate::proto::TreeEntry>> {
+        let mut client = CommitServiceClient::new(self.channel.clone());
+
+        let mut req = Request::new(crate::proto::GetTreeEntriesRequest {
+            repository: Some(crate::proto::Repository {
+                storage_name: cfg.storage_name.clone(),
+                relative_path: cfg.relative_path.clone(),
+                ..Default::default()
+            }),
+            revision: revision.as_bytes().to_vec(),
+            path: directory.as_bytes().to_vec(),
+            recursive: false,
+            sort: GetTreeEntriesSort::Default as i32,
+            pagination_params: None,
+            skip_flat_paths: true,
+        });
+
+        if let Some(t) = &cfg.token {
+            let auth = authorization_metadata(t)?;
+            req.metadata_mut().insert("authorization", auth);
+        }
+
+        let mut stream = client.get_tree_entries(req).await?.into_inner();
+        let mut entries = Vec::new();
+        while let Some(resp) = stream.message().await? {
+            entries.extend(resp.entries);
+        }
+        Ok(entries)
     }
 }
 

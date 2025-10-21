@@ -2,9 +2,11 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use database::querying::QueryingService;
+use server_common::project_resolution_trait::ProjectResolver;
+use server_common::project_resolver::ProjectResolverParams;
 use tokio::time::{Duration, timeout};
 
-use crate::tools::file_reader_utils::read_file_chunks;
+use crate::tools::file_reader_utils::read_file_chunks_with_provider;
 use crate::tools::get_references::input::GetReferencesToolInput;
 use crate::tools::get_references::output::{
     GetReferencesToolDefinitionOutput, GetReferencesToolOutput, GetReferencesToolReferenceOutput,
@@ -17,12 +19,14 @@ const SURROUNDING_LINES: i64 = 2;
 
 pub struct GetReferencesService {
     repository: GetReferencesRepository,
+    project_resolver: Arc<dyn ProjectResolver>,
 }
 
 impl GetReferencesService {
-    pub fn new(querying_service: Arc<dyn QueryingService>) -> Self {
+    pub fn new(querying_service: Arc<dyn QueryingService>, project_resolver: Arc<dyn ProjectResolver>) -> Self {
         Self {
             repository: GetReferencesRepository::new(querying_service),
+            project_resolver,
         }
     }
 
@@ -30,6 +34,24 @@ impl GetReferencesService {
         &self,
         input: GetReferencesToolInput,
     ) -> Result<GetReferencesToolOutput, rmcp::ErrorData> {
+        // Create file provider for reading reference code snippets
+        let resolver_params = ProjectResolverParams {
+            project_id: Some(input.project_id.clone()),
+            branch: Some(input.branch.clone()),
+        };
+
+        let file_provider = self
+            .project_resolver
+            .create_file_provider(&resolver_params)
+            .await
+            .map_err(|e| {
+                rmcp::ErrorData::new(
+                    rmcp::model::ErrorCode::INTERNAL_ERROR,
+                    format!("Failed to create file provider: {e}"),
+                    None,
+                )
+            })?;
+
         let results = self.repository.query_references(input.clone())?;
 
         let total_results = results.len();
@@ -81,7 +103,7 @@ impl GetReferencesService {
                 current_index += 1;
             }
         }
-        let file_contents = self.read_reference_chunks(file_chunks).await;
+        let file_contents = self.read_reference_chunks(&*file_provider, file_chunks).await;
 
         // Build final results with content
         let mut file_read_errors = Vec::new();
@@ -95,12 +117,12 @@ impl GetReferencesService {
                 for item in &group {
                     let context = match file_contents.get(content_index) {
                         Some(Ok(content)) => content.trim().to_string(),
-                        Some(Err(_)) => {
-                            file_read_errors.push(item.definition_primary_file_path.clone());
+                        Some(Err(e)) => {
+                            file_read_errors.push(format!("{}: {}", item.definition_primary_file_path, e));
                             "".to_string()
                         }
                         None => {
-                            file_read_errors.push(item.definition_primary_file_path.clone());
+                            file_read_errors.push(format!("{}: file content not available", item.definition_primary_file_path));
                             "".to_string()
                         }
                     };
@@ -148,11 +170,12 @@ impl GetReferencesService {
 
     async fn read_reference_chunks(
         &self,
+        file_provider: &dyn server_common::file_provider::RepositoryFileProvider,
         file_chunks: Vec<(String, usize, usize)>,
-    ) -> Vec<std::io::Result<String>> {
+    ) -> Vec<anyhow::Result<String>> {
         match timeout(
             Duration::from_secs(FILE_READ_TIMEOUT_SECONDS),
-            read_file_chunks(file_chunks.clone()),
+            read_file_chunks_with_provider(file_provider, file_chunks.clone()),
         )
         .await
         {
@@ -160,19 +183,13 @@ impl GetReferencesService {
             Ok(Err(e)) => file_chunks
                 .iter()
                 .map(|_| {
-                    Err(std::io::Error::new(
-                        e.kind(),
-                        format!("Failed to read file chunks: {e}."),
-                    ))
+                    Err(anyhow::anyhow!("Failed to read file chunks: {e}"))
                 })
                 .collect(),
             Err(_) => file_chunks
                 .iter()
                 .map(|_| {
-                    Err(std::io::Error::new(
-                        std::io::ErrorKind::TimedOut,
-                        "File reading operation timed out.",
-                    ))
+                    Err(anyhow::anyhow!("File reading operation timed out"))
                 })
                 .collect(),
         }
@@ -197,7 +214,7 @@ impl GetReferencesService {
                 message.push_str(
                     "\nPerhaps some files were deleted, moved or changed since the last indexing.",
                 );
-                message.push_str(&format!("\nIf the missing context is important, use the `index_project` tool to re-index the project {} and try again.\n", input.project_path.to_string_lossy()));
+                message.push_str("\nIf the missing context is important, use the `index_project` tool to re-index the project and try again.\n");
             }
         }
 

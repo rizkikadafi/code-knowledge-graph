@@ -2,19 +2,20 @@ use std::{borrow::Cow, cmp::min, path::Path, sync::Arc};
 
 use crate::tools::xml::{ToXml, XmlBuilder};
 use database::querying::QueryLibrary;
+use server_common::project_resolution_trait::ProjectResolver;
+use server_common::project_resolver::ProjectResolverParams;
 use rmcp::model::{CallToolResult, Content, ErrorCode, Tool, object};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use tokio::time::{Duration, timeout};
 
 use crate::tools::{
-    file_reader_utils::read_file_chunks,
-    project_resolution_helper::ProjectResolutionHelper,
+    file_reader_utils::read_file_chunks_with_provider,
     types::{KnowledgeGraphTool, KnowledgeGraphToolInput},
 };
-use workspace_manager::WorkspaceManager;
+use server_common::file_provider::RepositoryFileProvider;
 
-pub const SEARCH_CODEBASE_DEFINITIONS_TOOL_NAME: &str = "search_codebase_definitions";
+pub const SEARCH_CODEBASE_DEFINITIONS_TOOL_NAME: &str = "project_search_codebase_definitions";
 const SEARCH_CODEBASE_DEFINITIONS_TOOL_DESCRIPTION: &str = r#"Searches for functions, classes, methods, constants, and interfaces in the codebase.
 
 Behavior:
@@ -150,27 +151,30 @@ impl ToXml for SearchCodebaseDefinitionsToolOutput {
 
 pub struct SearchCodebaseDefinitionsTool {
     pub query_service: Arc<dyn database::querying::QueryingService>,
-    pub workspace_manager: Arc<WorkspaceManager>,
+    pub database: Arc<database::kuzu::database::KuzuDatabase>,
+    pub project_resolver: Arc<dyn ProjectResolver>,
 }
 
 impl SearchCodebaseDefinitionsTool {
     pub fn new(
         query_service: Arc<dyn database::querying::QueryingService>,
-        workspace_manager: Arc<WorkspaceManager>,
+        database: Arc<database::kuzu::database::KuzuDatabase>,
+        project_resolver: Arc<dyn ProjectResolver>,
     ) -> Self {
         Self {
             query_service,
-            workspace_manager,
+            database,
+            project_resolver,
         }
     }
 
     /// Executes database queries and populates file content in one clean step
     async fn search_and_populate_content(
         &self,
-        project_absolute_path: &str,
         database_path: &Path,
         search_terms: &[String],
         page: u64,
+        file_provider: &dyn RepositoryFileProvider,
     ) -> Result<SearchCodebaseDefinitionsToolOutput, SearchError> {
         // Execute a single database query for all search terms
         let query = QueryLibrary::get_search_definitions_query();
@@ -210,10 +214,7 @@ impl SearchCodebaseDefinitionsTool {
                 name,
                 fqn,
                 definition_type,
-                Path::new(project_absolute_path)
-                    .join(primary_file_path)
-                    .to_string_lossy()
-                    .to_string(),
+                primary_file_path,  // Use relative path directly
                 start_line + 1, // one-indexed
                 end_line + 1,   // one-indexed
             ));
@@ -222,7 +223,6 @@ impl SearchCodebaseDefinitionsTool {
         if query_results.is_empty() {
             let system_message = self.get_system_message(
                 search_terms,
-                project_absolute_path,
                 Vec::new(),
                 query_results.len(),
                 None,
@@ -239,10 +239,10 @@ impl SearchCodebaseDefinitionsTool {
             })
             .collect();
 
-        // Read all files concurrently
+        // Read all files concurrently using the file provider
         let file_contents = timeout(
             Duration::from_secs(FILE_READ_TIMEOUT_SECONDS),
-            read_file_chunks(file_chunks),
+            read_file_chunks_with_provider(file_provider, file_chunks),
         )
         .await
         .map_err(|_| SearchError {
@@ -290,7 +290,6 @@ impl SearchCodebaseDefinitionsTool {
         };
         let system_message = self.get_system_message(
             search_terms,
-            project_absolute_path,
             file_read_errors,
             results.len(),
             next_page,
@@ -306,7 +305,6 @@ impl SearchCodebaseDefinitionsTool {
     fn get_system_message(
         &self,
         search_terms: &[String],
-        project_absolute_path: &str,
         file_read_errors: Vec<String>,
         results_count: usize,
         next_page: Option<u64>,
@@ -322,16 +320,15 @@ impl SearchCodebaseDefinitionsTool {
                 message.push_str(
                     "\nPerhaps some files were deleted, moved or changed since the last indexing.",
                 );
-                message.push_str(&format!("\nIf the missing context is important, use the `index_project` tool to re-index the project {project_absolute_path} and try again.\n"));
+                message.push_str("\nIf the missing context is important, use the `index_project` tool to re-index the project and try again.\n");
             }
         }
 
         if results_count > 0 {
             message.push_str(&format!(
-                "Found a total of {} definitions for the search terms ({}) in the project {}.\n",
+                "Found a total of {} definitions for the search terms ({}).\n",
                 results_count,
-                search_terms.join(", "),
-                project_absolute_path
+                search_terms.join(", ")
             ));
 
             message.push_str("Decision Framework:\n");
@@ -341,9 +338,8 @@ impl SearchCodebaseDefinitionsTool {
             message.push_str("  - If the results revealed a new relevant symbol, use the `search_codebase_definitions` tool again with different search terms to explore further.\n");
         } else if results_count == 0 {
             message.push_str(&format!(
-                "No indexed definitions found for the search terms ({}) in the project {}.\n",
-                search_terms.join(", "),
-                project_absolute_path
+                "No indexed definitions found for the search terms ({}).\n",
+                search_terms.join(", ")
             ));
 
             message.push_str("Decision Framework:\n");
@@ -378,17 +374,13 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
                         "type": "string"
                     }
                 },
-                "project_absolute_path": {
-                    "type": "string",
-                    "description": "Absolute filesystem path to the project root directory where code definitions should be searched. You can use the list_projects tool to get the list of indexed projects.",
-                },
                 "project_id": {
                     "type": "string",
-                    "description": "GitLab project ID (for server mode). Use with 'branch' parameter."
+                    "description": "GitLab project ID or full project path."
                 },
                 "branch": {
                     "type": "string",
-                    "description": "Git branch name (required with project_id for server mode)."
+                    "description": "Git branch name. Default to 'main'."
                 },
                 "page": {
                     "type": "number",
@@ -397,7 +389,7 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
                     "minimum": MIN_PAGE,
                 }
             },
-            "required": ["search_terms"],
+            "required": ["search_terms", "project_id"],
         });
 
         Tool {
@@ -421,35 +413,29 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
 
         // Extract and validate parameters with better error messages
         let search_terms = input.get_string_array("search_terms")?;
-        let project_absolute_path = input.get_string("project_absolute_path").ok();
+        let project_id = input.get_string("project_id")?;
+        let branch = input.get_string("branch").unwrap_or("main");
         let page = input.get_u64("page").unwrap_or(DEFAULT_PAGE).max(MIN_PAGE);
 
-        // Use ProjectResolutionHelper for resolution
-        let resolution_helper =
-            ProjectResolutionHelper::new_local(Arc::clone(&self.workspace_manager));
-        let database_path = resolution_helper
-            .get_database_path_from_json(&params)
-            .await
-            .map_err(|e| rmcp::ErrorData::new(ErrorCode::INVALID_REQUEST, e.to_string(), None))?;
-
-        // For local mode, use the project_absolute_path; for server mode, derive it from the database path
-        let project_path_for_display = if let Some(path) = project_absolute_path {
-            path.to_string()
-        } else {
-            database_path
-                .parent()
-                .and_then(|p| p.parent())
-                .and_then(|p| p.to_str())
-                .map(|s| s.to_string())
-                .unwrap_or_else(|| "unknown".to_string())
+        // Resolve project to get the database path
+        let resolver_params = ProjectResolverParams {
+            project_id: Some(project_id.to_string()),
+            branch: Some(branch.to_string()),
         };
+
+        let resolved = self.project_resolver.resolve_project(&resolver_params).await
+            .map_err(|e| rmcp::ErrorData::new(
+                ErrorCode::INTERNAL_ERROR,
+                format!("Failed to resolve project: {}", e),
+                None
+            ))?;
 
         let output = self
             .search_and_populate_content(
-                &project_path_for_display,
-                &database_path,
+                &resolved.database_path,
                 &search_terms,
                 page,
+                resolved.file_provider.as_ref(),
             )
             .await
             .map_err(rmcp::ErrorData::from)?;
@@ -476,6 +462,7 @@ mod tests {
     use serde_json::json;
 
     use crate::tools::{SearchCodebaseDefinitionsTool, types::KnowledgeGraphTool};
+    use server_common::local_project_resolver::LocalProjectResolver;
 
     #[tracing_test::traced_test]
     #[tokio::test(flavor = "multi_thread")]
@@ -487,16 +474,25 @@ mod tests {
             .get_or_create_database(&setup.database_path, None)
             .expect("Failed to create database");
 
+        // Use LocalProjectResolver with workspace_manager to enable actual file reading
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
+
         let tool: &dyn KnowledgeGraphTool = &SearchCodebaseDefinitionsTool::new(
-            Arc::new(DatabaseQueryingService::new(database)),
-            Arc::new(setup.workspace_manager.clone()),
+            Arc::new(DatabaseQueryingService::new(Arc::clone(&database))),
+            Arc::clone(&database),
+            project_resolver,
         );
 
-        let project = &setup.workspace_manager.clone().list_all_projects()[0];
+        let project = setup.workspace_manager
+            .list_all_projects()
+            .into_iter()
+            .next()
+            .expect("Expected at least one project");
 
         let result = tool
             .call(object(json!({
-                "project_absolute_path": project.project_path.clone(),
+                "project_id": project.project_path.clone(),
+                "branch": "main",
                 "search_terms": ["main"],
                 "page": 1,
             })))
@@ -599,16 +595,25 @@ mod tests {
             .get_or_create_database(&setup.database_path, None)
             .expect("Failed to create database");
 
+        // Use LocalProjectResolver with workspace_manager to enable actual file reading
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
+
         let tool: &dyn KnowledgeGraphTool = &SearchCodebaseDefinitionsTool::new(
-            Arc::new(DatabaseQueryingService::new(database)),
-            Arc::new(setup.workspace_manager.clone()),
+            Arc::new(DatabaseQueryingService::new(Arc::clone(&database))),
+            Arc::clone(&database),
+            project_resolver,
         );
 
-        let project = &setup.workspace_manager.clone().list_all_projects()[0];
+        let project = setup.workspace_manager
+            .list_all_projects()
+            .into_iter()
+            .next()
+            .expect("Expected at least one project");
 
         let first_page_result = tool
             .call(object(json!({
-                "project_absolute_path": project.project_path.clone(),
+                "project_id": project.project_path.clone(),
+                "branch": "main",
                 "search_terms": ["repeatedMethod"],
                 "page": 1,
             })))
@@ -652,7 +657,8 @@ mod tests {
 
         let second_page_result = tool
             .call(object(json!({
-                "project_absolute_path": project.project_path.clone(),
+                "project_id": project.project_path.clone(),
+                "branch": "main",
                 "search_terms": ["repeatedMethod"],
                 "page": 2,
             })))

@@ -1,4 +1,4 @@
-pub const GET_REFERENCES_TOOL_NAME: &str = "get_references";
+pub const GET_REFERENCES_TOOL_NAME: &str = "project_get_references";
 pub(in crate::tools::get_references) const GET_REFERENCES_TOOL_DESCRIPTION: &str = r#"Find all references to a code definition (function, class, constant, etc.) across the entire codebase.
 
 Behavior:

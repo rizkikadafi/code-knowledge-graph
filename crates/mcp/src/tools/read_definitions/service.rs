@@ -1,9 +1,10 @@
 use std::sync::Arc;
 
 use database::querying::QueryingService;
+use server_common::file_provider::RepositoryFileProvider;
 use tokio::time::{Duration, timeout};
 
-use crate::tools::file_reader_utils::read_file_chunks;
+use crate::tools::file_reader_utils::read_file_chunks_with_provider;
 use crate::tools::read_definitions::input::ReadDefinitionsToolInput;
 use crate::tools::read_definitions::output::{
     ReadDefinitionsToolDefinitionOutput, ReadDefinitionsToolOutput,
@@ -26,6 +27,7 @@ impl ReadDefinitionsService {
     pub async fn read_definitions(
         &self,
         input: ReadDefinitionsToolInput,
+        file_provider: &dyn RepositoryFileProvider,
     ) -> Result<ReadDefinitionsToolOutput, rmcp::ErrorData> {
         let results = self.repository.query_definitions(input.clone())?;
 
@@ -48,7 +50,7 @@ impl ReadDefinitionsService {
             ));
         }
 
-        let file_contents = self.read_definition_chunks(file_chunks).await;
+        let file_contents = self.read_definition_chunks(file_chunks, file_provider).await;
 
         let mut file_read_errors = Vec::new();
         let mut definitions = Vec::new();
@@ -100,19 +102,30 @@ impl ReadDefinitionsService {
     async fn read_definition_chunks(
         &self,
         file_chunks: Vec<(String, usize, usize)>,
+        file_provider: &dyn RepositoryFileProvider,
     ) -> Vec<std::io::Result<String>> {
         match timeout(
             Duration::from_secs(FILE_READ_TIMEOUT_SECONDS),
-            read_file_chunks(file_chunks.clone()),
+            read_file_chunks_with_provider(file_provider, file_chunks.clone()),
         )
         .await
         {
-            Ok(Ok(results)) => results,
+            Ok(Ok(results)) => {
+                // Convert anyhow::Result to std::io::Result
+                results
+                    .into_iter()
+                    .map(|r| {
+                        r.map_err(|e| {
+                            std::io::Error::new(std::io::ErrorKind::Other, format!("{}", e))
+                        })
+                    })
+                    .collect()
+            }
             Ok(Err(e)) => file_chunks
                 .iter()
                 .map(|_| {
                     Err(std::io::Error::new(
-                        e.kind(),
+                        std::io::ErrorKind::Other,
                         format!("Failed to read file chunks: {e}."),
                     ))
                 })

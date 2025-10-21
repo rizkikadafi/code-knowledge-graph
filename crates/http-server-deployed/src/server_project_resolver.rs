@@ -33,11 +33,17 @@ impl ProjectResolver for ServerProjectResolver {
         .await
         .map_err(|e| anyhow!(e))?;
 
+        // Create file provider for this project
+        let file_provider = create_file_provider(&locator)
+            .await
+            .map_err(|e| anyhow!("Failed to create file provider: {}", e))?;
+
         Ok(ResolvedProject {
             project_id: locator.project_id,
             branch: locator.branch.clone(),
             database_path: locator.database_path.clone(),
-            locator,
+            locator: locator.clone(),
+            file_provider: Arc::from(file_provider),
         })
     }
 

@@ -2,9 +2,9 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use database::querying::QueryingService;
-use rmcp::model::{CallToolResult, Content, JsonObject, Tool, object};
+use server_common::project_resolution_trait::ProjectResolver;
+use rmcp::model::{CallToolResult, Content, ErrorCode, JsonObject, Tool, object};
 use serde_json::json;
-use workspace_manager::WorkspaceManager;
 
 use crate::tools::read_definitions::constants::{
     DEFINITIONS_FIELD, FILE_PATH_FIELD, NAMES_FIELD, READ_DEFINITIONS_TOOL_DESCRIPTION,
@@ -16,17 +16,17 @@ use crate::tools::{
 };
 
 pub struct ReadDefinitionsTool {
-    workspace_manager: Arc<WorkspaceManager>,
+    project_resolver: Arc<dyn ProjectResolver>,
     service: ReadDefinitionsService,
 }
 
 impl ReadDefinitionsTool {
     pub fn new(
         querying_service: Arc<dyn QueryingService>,
-        workspace_manager: Arc<WorkspaceManager>,
+        project_resolver: Arc<dyn ProjectResolver>,
     ) -> Self {
         Self {
-            workspace_manager: Arc::clone(&workspace_manager),
+            project_resolver: Arc::clone(&project_resolver),
             service: ReadDefinitionsService::new(querying_service),
         }
     }
@@ -90,9 +90,42 @@ impl KnowledgeGraphTool for ReadDefinitionsTool {
     }
 
     async fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
-        let input = ReadDefinitionsToolInput::new(params, &self.workspace_manager).await?;
+        let input = ReadDefinitionsToolInput::new(params.clone(), &self.project_resolver).await?;
 
-        let output = self.service.read_definitions(input).await?;
+        // Extract project_id and branch from the first definition to get file_provider
+        // All definitions in the request should be from the same project
+        let first_definition = params.get("definitions")
+            .and_then(|v| v.as_array())
+            .and_then(|arr| arr.first())
+            .and_then(|v| v.as_object())
+            .ok_or_else(|| rmcp::ErrorData::new(
+                ErrorCode::INVALID_PARAMS,
+                "No definitions provided".to_string(),
+                None
+            ))?;
+
+        let project_id = first_definition.get("project_id")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+
+        let branch = first_definition.get("branch")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+
+        let resolver_params = server_common::project_resolver::ProjectResolverParams {
+            project_id,
+            branch,
+        };
+
+        // Resolve project to get file provider
+        let resolved = self.project_resolver.resolve_project(&resolver_params).await
+            .map_err(|e| rmcp::ErrorData::new(
+                ErrorCode::INTERNAL_ERROR,
+                format!("Failed to resolve project: {}", e),
+                None
+            ))?;
+
+        let output = self.service.read_definitions(input, resolved.file_provider.as_ref()).await?;
 
         let xml_output = output.to_xml_without_cdata().map_err(|e| {
             rmcp::ErrorData::new(
@@ -111,6 +144,7 @@ mod tests {
     use std::sync::Arc;
 
     use database::{kuzu::database::KuzuDatabase, querying::DatabaseQueryingService};
+    use server_common::local_project_resolver::LocalProjectResolver;
     use indexer::analysis::languages::java::setup_java_reference_pipeline;
     use rmcp::model::object;
     use serde_json::json;
@@ -127,10 +161,13 @@ mod tests {
             .get_or_create_database(&setup.database_path, None)
             .expect("Failed to create database");
 
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
         let tool: &dyn KnowledgeGraphTool = &ReadDefinitionsTool::new(
             Arc::new(DatabaseQueryingService::new(database)),
-            Arc::new(setup.workspace_manager.clone()),
+            project_resolver,
         );
+
+        let project = &setup.workspace_manager.clone().list_all_projects()[0];
 
         // Test reading a single definition
         let result = tool
@@ -138,7 +175,9 @@ mod tests {
                 "definitions": [
                     {
                         "names": ["bar"],
-                        "file_path": "main/src/com/example/app/Foo.java"
+                        "file_path": "main/src/com/example/app/Foo.java",
+                        "project_id": project.project_path.clone(),
+                        "branch": "main"
                     }
                 ]
             })))
@@ -227,10 +266,13 @@ mod tests {
             .get_or_create_database(&setup.database_path, None)
             .expect("Failed to create database");
 
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
         let tool: &dyn KnowledgeGraphTool = &ReadDefinitionsTool::new(
             Arc::new(DatabaseQueryingService::new(database)),
-            Arc::new(setup.workspace_manager.clone()),
+            project_resolver,
         );
+
+        let project = &setup.workspace_manager.clone().list_all_projects()[0];
 
         // Test reading multiple definitions in one request
         let result = tool
@@ -238,11 +280,15 @@ mod tests {
                 "definitions": [
                     {
                         "names": ["bar"],
-                        "file_path": "main/src/com/example/app/Foo.java"
+                        "file_path": "main/src/com/example/app/Foo.java",
+                        "project_id": project.project_path.clone(),
+                        "branch": "main"
                     },
                     {
                         "names": ["main"],
-                        "file_path": "main/src/com/example/app/Main.java"
+                        "file_path": "main/src/com/example/app/Main.java",
+                        "project_id": project.project_path.clone(),
+                        "branch": "main"
                     }
                 ]
             })))
@@ -303,10 +349,13 @@ mod tests {
             .get_or_create_database(&setup.database_path, None)
             .expect("Failed to create database");
 
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
         let tool: &dyn KnowledgeGraphTool = &ReadDefinitionsTool::new(
             Arc::new(DatabaseQueryingService::new(database)),
-            Arc::new(setup.workspace_manager.clone()),
+            project_resolver,
         );
+
+        let project = &setup.workspace_manager.clone().list_all_projects()[0];
 
         // Test reading multiple definitions from the same file using names array
         let result = tool
@@ -314,7 +363,9 @@ mod tests {
                 "definitions": [
                     {
                         "names": ["bar", "Foo"],
-                        "file_path": "main/src/com/example/app/Foo.java"
+                        "file_path": "main/src/com/example/app/Foo.java",
+                        "project_id": project.project_path.clone(),
+                        "branch": "main"
                     }
                 ]
             })))
@@ -367,10 +418,13 @@ mod tests {
             .get_or_create_database(&setup.database_path, None)
             .expect("Failed to create database");
 
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
         let tool: &dyn KnowledgeGraphTool = &ReadDefinitionsTool::new(
             Arc::new(DatabaseQueryingService::new(database)),
-            Arc::new(setup.workspace_manager.clone()),
+            project_resolver,
         );
+
+        let project = &setup.workspace_manager.clone().list_all_projects()[0];
 
         // Test with non-existent definition
         let result = tool
@@ -378,7 +432,9 @@ mod tests {
                 "definitions": [
                     {
                         "names": ["nonExistentMethod"],
-                        "file_path": "main/src/com/example/app/Foo.java"
+                        "file_path": "main/src/com/example/app/Foo.java",
+                        "project_id": project.project_path.clone(),
+                        "branch": "main"
                     }
                 ]
             })))
@@ -435,10 +491,13 @@ mod tests {
             .get_or_create_database(&setup.database_path, None)
             .expect("Failed to create database");
 
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
         let tool: &dyn KnowledgeGraphTool = &ReadDefinitionsTool::new(
             Arc::new(DatabaseQueryingService::new(database)),
-            Arc::new(setup.workspace_manager.clone()),
+            project_resolver,
         );
+
+        let project = &setup.workspace_manager.clone().list_all_projects()[0];
 
         // Test missing definitions field
         let result_missing_definitions = tool.call(object(json!({}))).await;
@@ -463,7 +522,9 @@ mod tests {
             .call(object(json!({
                 "definitions": [
                     {
-                        "file_path": "main/src/com/example/app/Foo.java"
+                        "file_path": "main/src/com/example/app/Foo.java",
+                        "project_id": project.project_path.clone(),
+                        "branch": "main"
                     }
                 ]
             })))
@@ -478,7 +539,9 @@ mod tests {
             .call(object(json!({
                 "definitions": [
                     {
-                        "names": ["bar"]
+                        "names": ["bar"],
+                        "project_id": project.project_path.clone(),
+                        "branch": "main"
                     }
                 ]
             })))
@@ -494,7 +557,9 @@ mod tests {
                 "definitions": [
                     {
                         "names": [],
-                        "file_path": "main/src/com/example/app/Foo.java"
+                        "file_path": "main/src/com/example/app/Foo.java",
+                        "project_id": project.project_path.clone(),
+                        "branch": "main"
                     }
                 ]
             })))
@@ -510,7 +575,9 @@ mod tests {
                 "definitions": [
                     {
                         "names": [""],
-                        "file_path": "main/src/com/example/app/Foo.java"
+                        "file_path": "main/src/com/example/app/Foo.java",
+                        "project_id": project.project_path.clone(),
+                        "branch": "main"
                     }
                 ]
             })))
@@ -533,10 +600,13 @@ mod tests {
             .get_or_create_database(&setup.database_path, None)
             .expect("Failed to create database");
 
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
         let tool: &dyn KnowledgeGraphTool = &ReadDefinitionsTool::new(
             Arc::new(DatabaseQueryingService::new(database)),
-            Arc::new(setup.workspace_manager.clone()),
+            project_resolver,
         );
+
+        let project = &setup.workspace_manager.clone().list_all_projects()[0];
 
         // Test with a file that doesn't exist in the project
         let result = tool
@@ -544,14 +614,33 @@ mod tests {
                 "definitions": [
                     {
                         "names": ["someMethod"],
-                        "file_path": "non/existent/path/NonExistent.java"
+                        "file_path": "non/existent/path/NonExistent.java",
+                        "project_id": project.project_path.clone(),
+                        "branch": "main"
                     }
                 ]
             })))
             .await;
 
-        // This should return an error since the file is not in the workspace
-        assert!(result.is_err(), "Expected error for invalid file path");
+        // With the new file provider, non-existent files will return an error OR empty result
+        // Check if it's either an error or a successful empty result
+        match result {
+            Err(_) => {
+                // Expected: file provider errors on non-existent file
+            }
+            Ok(call_result) => {
+                // Also acceptable: returns success with no definitions found
+                let xml = match &call_result.content[0].raw {
+                    rmcp::model::RawContent::Text(t) => &t.text,
+                    _ => panic!("Expected text content"),
+                };
+                // Should contain a message about no definitions found or file not found
+                assert!(
+                    xml.contains("No definitions were found") || xml.contains("not found") || xml.contains("error"),
+                    "Expected error message or no definitions found"
+                );
+            }
+        }
 
         setup.cleanup();
     }

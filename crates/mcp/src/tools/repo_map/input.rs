@@ -2,7 +2,8 @@ use rmcp::model::{ErrorCode, JsonObject};
 
 #[derive(Debug, Clone)]
 pub struct RepoMapInput {
-    pub project_absolute_path: String,
+    pub project_id: Option<String>,
+    pub branch: Option<String>,
     pub relative_paths: Vec<String>,
     pub depth: u64,
     pub show_directories: bool,
@@ -15,17 +16,16 @@ impl TryFrom<JsonObject> for RepoMapInput {
     type Error = rmcp::ErrorData;
 
     fn try_from(params: JsonObject) -> Result<Self, Self::Error> {
-        let project_absolute_path = params
-            .get("project_absolute_path")
+        let project_id = params
+            .get("project_id")
             .and_then(|v| v.as_str())
-            .ok_or_else(|| {
-                rmcp::ErrorData::new(
-                    ErrorCode::INVALID_REQUEST,
-                    "Missing project_absolute_path".to_string(),
-                    None,
-                )
-            })?
-            .to_string();
+            .map(|s| s.to_string());
+
+        let branch = params
+            .get("branch")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+
 
         let relative_paths = params
             .get("relative_paths")
@@ -67,7 +67,8 @@ impl TryFrom<JsonObject> for RepoMapInput {
             .max(1);
 
         Ok(Self {
-            project_absolute_path,
+            project_id,
+            branch,
             relative_paths,
             depth,
             show_directories,

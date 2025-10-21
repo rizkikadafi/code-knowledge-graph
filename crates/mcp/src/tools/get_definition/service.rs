@@ -1,30 +1,29 @@
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 use std::sync::Arc;
 
 use database::graph::RelationshipType;
 use database::kuzu::connection::KuzuConnection;
 use database::kuzu::database::KuzuDatabase;
+use server_common::project_resolution_trait::ProjectResolver;
+use server_common::project_resolver::ProjectResolverParams;
 use rmcp::model::ErrorCode;
-use workspace_manager::WorkspaceManager;
 
 use super::input::GetDefinitionInput;
 use super::output::{Definition, DefinitionInfo, GetDefinitionOutput, ImportedSymbolInfo};
 use super::repository::{self, RawHit};
-use crate::tools::file_reader_utils::{find_matching_line_numbers, read_file_chunks};
-use crate::tools::utils;
+use crate::tools::file_reader_utils::read_file_chunks_with_provider;
 use rmcp::model::JsonObject;
 
 pub struct GetDefinitionService {
     database: Arc<KuzuDatabase>,
-    workspace_manager: Arc<WorkspaceManager>,
+    project_resolver: Arc<dyn ProjectResolver>,
 }
 
 impl GetDefinitionService {
-    pub fn new(database: Arc<KuzuDatabase>, workspace_manager: Arc<WorkspaceManager>) -> Self {
+    pub fn new(database: Arc<KuzuDatabase>, project_resolver: Arc<dyn ProjectResolver>) -> Self {
         Self {
             database,
-            workspace_manager,
+            project_resolver,
         }
     }
 
@@ -33,17 +32,53 @@ impl GetDefinitionService {
         input: GetDefinitionInput,
         json_params: &JsonObject,
     ) -> Result<GetDefinitionOutput, rmcp::ErrorData> {
-        let (abs_path, database_path, relative_file_path, project_path) =
-            utils::resolve_paths_with_helper(
-                &self.workspace_manager,
-                &input.file_path,
-                json_params,
-            )
-            .await?;
+        // Extract project_id and branch from params
+        let project_id = json_params
+            .get("project_id")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| {
+                rmcp::ErrorData::new(
+                    ErrorCode::INVALID_REQUEST,
+                    "project_id is required".to_string(),
+                    None,
+                )
+            })?;
 
-        let matching_lines = find_matching_line_numbers(abs_path.to_str().unwrap(), &input.line)
+        let branch = json_params
+            .get("branch")
+            .and_then(|v| v.as_str())
+            .unwrap_or("main");
+
+        // Resolve project using ProjectResolver
+        let resolver_params = ProjectResolverParams {
+            project_id: Some(project_id.to_string()),
+            branch: Some(branch.to_string()),
+        };
+
+        let resolved = self
+            .project_resolver
+            .resolve_project(&resolver_params)
             .await
             .map_err(|e| rmcp::ErrorData::new(ErrorCode::INVALID_REQUEST, e.to_string(), None))?;
+
+        let database_path = resolved.database_path.clone();
+        let relative_file_path = input.file_path.clone();
+
+        // Create file provider for reading files
+        let file_provider = self
+            .project_resolver
+            .create_file_provider(&resolver_params)
+            .await
+            .map_err(|e| rmcp::ErrorData::new(ErrorCode::INTERNAL_ERROR, e.to_string(), None))?;
+
+        // Read the entire file to find matching lines
+        let file_content = file_provider
+            .read_file(&relative_file_path)
+            .await
+            .map_err(|e| rmcp::ErrorData::new(ErrorCode::INVALID_REQUEST, e.to_string(), None))?;
+
+        // Find matching line numbers
+        let matching_lines = find_matching_line_numbers_from_content(&file_content, &input.line);
 
         if matching_lines.is_empty() {
             return Ok(GetDefinitionOutput {
@@ -52,15 +87,15 @@ impl GetDefinitionService {
             });
         }
 
-        let abs_path_str = abs_path.to_str().unwrap().to_string();
+        // Read the actual lines using the file provider
         let line_chunks: Vec<(String, usize, usize)> = matching_lines
             .iter()
-            .map(|l| (abs_path_str.clone(), *l, *l))
+            .map(|l| (relative_file_path.clone(), *l, *l))
             .collect();
         let line_results = if line_chunks.is_empty() {
             Vec::new()
         } else {
-            read_file_chunks(line_chunks)
+            read_file_chunks_with_provider(&*file_provider, line_chunks)
                 .await
                 .map_err(|e| rmcp::ErrorData::new(ErrorCode::INTERNAL_ERROR, e.to_string(), None))?
         };
@@ -133,13 +168,11 @@ impl GetDefinitionService {
         let mut definitions = Vec::new();
         let mut chunks_input = Vec::new();
         for hit in selected_hits {
-            let abs_target_path = Path::new(&project_path)
-                .join(&hit.path)
-                .to_string_lossy()
-                .to_string();
+            // Use relative path directly (hit.path is already relative to project root)
+            let target_path = hit.path.clone();
             let start_line_1 = (hit.start_line_db + 1).max(1) as usize;
             let end_line_1 = (hit.end_line_db + 1).max(hit.start_line_db + 1) as usize;
-            chunks_input.push((abs_target_path.clone(), start_line_1, end_line_1));
+            chunks_input.push((target_path.clone(), start_line_1, end_line_1));
 
             let is_ambiguous = hit.rel_type_id == ambiguous_calls_type_id;
 
@@ -148,8 +181,8 @@ impl GetDefinitionService {
                     id: hit.id,
                     name: hit.name,
                     fqn: hit.fqn,
-                    primary_file_path: hit.path,
-                    absolute_file_path: abs_target_path,
+                    primary_file_path: hit.path.clone(),
+                    absolute_file_path: target_path,
                     start_line: hit.start_line_db,
                     end_line: hit.end_line_db,
                     rel_start_col: hit.rel_start_col,
@@ -163,8 +196,8 @@ impl GetDefinitionService {
                     id: hit.id,
                     name: hit.name,
                     fqn: hit.fqn,
-                    primary_file_path: hit.path,
-                    absolute_file_path: abs_target_path,
+                    primary_file_path: hit.path.clone(),
+                    absolute_file_path: target_path,
                     start_line: hit.start_line_db,
                     end_line: hit.end_line_db,
                     rel_start_col: hit.rel_start_col,
@@ -179,7 +212,7 @@ impl GetDefinitionService {
         let chunks_results = if chunks_input.is_empty() {
             Vec::new()
         } else {
-            read_file_chunks(chunks_input)
+            read_file_chunks_with_provider(&*file_provider, chunks_input)
                 .await
                 .map_err(|e| rmcp::ErrorData::new(ErrorCode::INTERNAL_ERROR, e.to_string(), None))?
         };
@@ -288,4 +321,15 @@ fn select_best_hits(raw_hits: Vec<RawHit>) -> Vec<RawHit> {
     }
 
     selected
+}
+
+/// Find line numbers in file content that match the given line (ignoring whitespace)
+fn find_matching_line_numbers_from_content(content: &str, line_to_match: &str) -> Vec<usize> {
+    let trimmed = line_to_match.trim();
+    content
+        .lines()
+        .enumerate()
+        .filter(|(_, l)| l.trim() == trimmed)
+        .map(|(i, _)| i + 1) // Convert to 1-indexed line numbers
+        .collect()
 }

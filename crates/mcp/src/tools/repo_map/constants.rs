@@ -1,4 +1,4 @@
-pub const REPO_MAP_TOOL_NAME: &str = "repo_map";
+pub const REPO_MAP_TOOL_NAME: &str = "project_repo_map";
 pub const REPO_MAP_TOOL_DESCRIPTION: &str = r#"Generate a compact, API-style map for selected repository paths.
 
 Useful for:

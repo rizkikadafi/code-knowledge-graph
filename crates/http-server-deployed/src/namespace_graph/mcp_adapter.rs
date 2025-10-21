@@ -8,6 +8,7 @@ use crate::namespace_graph::{
     },
 };
 use anyhow::Result;
+use mcp::ProjectToolsService;
 use rmcp::model::{object, CallToolResult, Content, Tool as McpTool};
 use serde_json::Value as JsonValue;
 use std::borrow::Cow;
@@ -21,6 +22,7 @@ pub struct NamespaceGraphMcpAdapter {
     querying_service: Arc<Mutex<QueryingService>>,
     current_path: Arc<RwLock<PathBuf>>,
     gitlab_client: Option<GitLabClient>,
+    project_tools: Option<Arc<dyn ProjectToolsService>>,
 }
 
 impl NamespaceGraphMcpAdapter {
@@ -28,21 +30,23 @@ impl NamespaceGraphMcpAdapter {
         querying_service: Arc<Mutex<QueryingService>>,
         namespace_graph_path: Arc<RwLock<PathBuf>>,
         gitlab_client: Option<GitLabClient>,
+        project_tools: Option<Arc<dyn ProjectToolsService>>,
     ) -> Self {
         info!("Initializing NamespaceGraphMcpAdapter");
         Self {
             querying_service,
             current_path: namespace_graph_path,
             gitlab_client,
+            project_tools,
         }
     }
 
-    /// Get MCP tool definitions for all namespace graph tools
+    /// Get MCP tool definitions for all namespace graph tools and project-level tools
     pub fn get_mcp_tools(&self) -> Vec<McpTool> {
-        ToolRegistry::get_all_tools()
+        let mut tools: Vec<McpTool> = ToolRegistry::get_all_tools()
             .into_iter()
             .map(|tool_def| {
-                debug!("Registering MCP tool: {}", tool_def.name);
+                debug!("Registering namespace graph MCP tool: {}", tool_def.name);
                 McpTool {
                     name: Cow::Owned(tool_def.name.clone()),
                     title: Some(tool_def.name),
@@ -53,7 +57,16 @@ impl NamespaceGraphMcpAdapter {
                     annotations: None,
                 }
             })
-            .collect()
+            .collect();
+
+        // Add project-level tools if available
+        if let Some(project_tools_service) = &self.project_tools {
+            let project_tools = project_tools_service.get_available_tools();
+            debug!("Adding {} project-level MCP tools", project_tools.len());
+            tools.extend(project_tools);
+        }
+
+        tools
     }
 
     /// Execute a tool call via MCP interface
@@ -63,6 +76,27 @@ impl NamespaceGraphMcpAdapter {
         arguments: JsonValue,
     ) -> Result<CallToolResult, String> {
         debug!("MCP tool call: {} with args: {:?}", tool_name, arguments);
+
+        // Check if this is a project-level tool (starts with "project_")
+        if tool_name.starts_with("project_") {
+            if let Some(project_tools) = &self.project_tools {
+                debug!("Delegating to project-level tool: {}", tool_name);
+                let params = if let JsonValue::Object(map) = arguments {
+                    map
+                } else {
+                    serde_json::Map::new()
+                };
+                return project_tools
+                    .call_tool(tool_name, params)
+                    .await
+                    .map_err(|e| format!("Project tool call failed: {}", e.message));
+            } else {
+                return Err(format!(
+                    "Project-level tool '{}' not available (project tools not configured)",
+                    tool_name
+                ));
+            }
+        }
 
         // Resolve latest database path (handles versioned files)
         let base_path = self
@@ -1091,7 +1125,7 @@ mod tests {
         let db_service = Box::new(DbQueryService::new(kuzu_db));
         let querying_service = Arc::new(Mutex::new(QueryingService::new(db_service)));
 
-        NamespaceGraphMcpAdapter::new(querying_service, db_path, None)
+        NamespaceGraphMcpAdapter::new(querying_service, db_path, None, None)
     }
 
     #[test]
@@ -1385,7 +1419,7 @@ mod tests {
         let querying_service = Arc::new(Mutex::new(QueryingService::new(db_service)));
         let db_path_arc = Arc::new(RwLock::new(db_path));
 
-        let adapter = NamespaceGraphMcpAdapter::new(querying_service, db_path_arc.clone(), None);
+        let adapter = NamespaceGraphMcpAdapter::new(querying_service, db_path_arc.clone(), None, None);
 
         let args = serde_json::json!({
             "start_node": {

@@ -173,11 +173,30 @@ impl RepositoryFileProvider for GitalyFileProvider {
             .join("\n"))
     }
 
-    async fn list_directory(&self, _rel_path: &str) -> Result<Vec<DirectoryEntry>> {
-        // TODO: Implement via Gitaly tree listing RPC when available
-        Err(anyhow!(
-            "Directory listing not yet implemented for Gitaly provider"
-        ))
+    async fn list_directory(&self, rel_path: &str) -> Result<Vec<DirectoryEntry>> {
+        let entries = self
+            .client
+            .list_directory_entries(&self.config, &self.revision, rel_path)
+            .await
+            .map_err(|e| anyhow!("Failed to list directory {} from Gitaly: {}", rel_path, e))?;
+
+        Ok(entries
+            .into_iter()
+            .map(|entry| {
+                let name = String::from_utf8_lossy(&entry.path).to_string();
+                let entry_path = if rel_path.is_empty() {
+                    name.clone()
+                } else {
+                    format!("{}/{}", rel_path, name)
+                };
+
+                DirectoryEntry {
+                    name,
+                    path: entry_path,
+                    is_dir: entry.r#type() == gitaly::proto::tree_entry::EntryType::Tree,
+                }
+            })
+            .collect())
     }
 
     async fn exists(&self, rel_path: &str) -> Result<bool> {

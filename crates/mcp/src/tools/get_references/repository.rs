@@ -1,4 +1,4 @@
-use std::{path::Path, sync::Arc};
+use std::sync::Arc;
 
 use database::querying::QueryingService;
 use rmcp::model::ErrorCode;
@@ -101,10 +101,7 @@ impl GetReferencesRepository {
                 definition_name: row.get_string_value(0).unwrap(), // target_name
                 definition_fqn: row.get_string_value(1).unwrap(),  // target_fqn
                 definition_type: row.get_string_value(2).unwrap(), // target_definition_type
-                definition_primary_file_path: Path::new(&input.project_path)
-                    .join(row.get_string_value(3).unwrap())
-                    .to_string_lossy()
-                    .to_string(), // target_primary_file_path
+                definition_primary_file_path: row.get_string_value(3).unwrap(), // target_primary_file_path (already relative)
                 definition_start_line: row.get_int_value(4).unwrap() + 1, // target_start_line, one-indexed
                 definition_end_line: row.get_int_value(5).unwrap() + 1, // target_end_line, one-indexed
                 reference_start_line: row.get_int_value(6).unwrap() + 1, // reference_start_line, one-indexed

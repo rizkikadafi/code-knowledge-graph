@@ -2,14 +2,13 @@ use crate::configuration::McpConfiguration;
 use crate::tools::AvailableToolsService;
 use database::kuzu::database::KuzuDatabase;
 use database::querying::types::QueryingService;
-use event_bus::EventBus;
+use server_common::project_resolution_trait::ProjectResolver;
 use rmcp::model::{
     Implementation, InitializeRequestParam, InitializeResult, ServerCapabilities, ToolsCapability,
 };
 use rmcp::service::RequestContext;
 use rmcp::{ErrorData, RoleServer, ServerHandler};
 use std::sync::Arc;
-use workspace_manager::WorkspaceManager;
 
 pub struct DefaultMcpService {
     available_tools_service: AvailableToolsService,
@@ -18,17 +17,15 @@ pub struct DefaultMcpService {
 impl DefaultMcpService {
     pub fn new(
         query_service: Arc<dyn QueryingService>,
-        workspace_manager: Arc<WorkspaceManager>,
+        project_resolver: Arc<dyn ProjectResolver>,
         database: Arc<KuzuDatabase>,
-        event_bus: Arc<EventBus>,
         configuration: Arc<McpConfiguration>,
     ) -> Self {
         Self {
             available_tools_service: AvailableToolsService::new(
                 query_service,
-                workspace_manager,
-                database,
-                event_bus,
+                database.clone(),
+                project_resolver,
                 configuration,
             ),
         }

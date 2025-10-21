@@ -2,9 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use database::querying::QueryingService;
+use server_common::file_provider::RepositoryFileProvider;
 
 use super::output::{FileBlock, ImportUsageOutput};
-use crate::tools::file_reader_utils::read_file_chunks;
+use crate::tools::file_reader_utils::read_file_chunks_with_provider;
 
 use super::constants::FILE_READ_TIMEOUT_SECONDS;
 use super::input::ImportUsageInput;
@@ -27,6 +28,7 @@ impl ImportUsageService {
     pub async fn analyze(
         &self,
         input: ImportUsageInput,
+        file_provider: &dyn RepositoryFileProvider,
     ) -> Result<ImportUsageOutput, rmcp::ErrorData> {
         let import_paths: Vec<String> = input
             .packages
@@ -76,30 +78,26 @@ impl ImportUsageService {
         for r in &all_references {
             let start = (r.start_line as usize).max(1);
             let end = (r.end_line as usize).max(start);
-            let abs = std::path::Path::new(&input.project_absolute_path)
-                .join(&r.file_path)
-                .to_string_lossy()
-                .to_string();
-            let key_abs = (abs.clone(), start, end);
-            if seen.insert(key_abs) {
+            // Use relative path directly - file provider will handle it
+            let file_path = r.file_path.clone();
+            let key = (file_path.clone(), start, end);
+            if seen.insert(key) {
                 combined_keys.push((r.file_path.clone(), r.start_line, r.end_line));
-                combined_chunks.push((abs, start, end));
+                combined_chunks.push((file_path, start, end));
             }
         }
 
         // Add import ranges
         for (file, ranges) in &import_ranges_by_file {
-            let abs_file = std::path::Path::new(&input.project_absolute_path)
-                .join(file)
-                .to_string_lossy()
-                .to_string();
+            // Use relative path directly - file provider will handle it
+            let file_path = file.clone();
             for (s, e) in ranges.iter() {
                 let start = (*s as usize).max(1);
                 let end = (*e as usize).max(start);
-                let key_abs = (abs_file.clone(), start, end);
-                if seen.insert(key_abs) {
+                let key = (file_path.clone(), start, end);
+                if seen.insert(key) {
                     combined_keys.push((file.clone(), *s, *e));
-                    combined_chunks.push((abs_file.clone(), start, end));
+                    combined_chunks.push((file_path.clone(), start, end));
                 }
             }
         }
@@ -110,7 +108,7 @@ impl ImportUsageService {
         } else {
             match tokio::time::timeout(
                 std::time::Duration::from_secs(FILE_READ_TIMEOUT_SECONDS),
-                read_file_chunks(combined_chunks),
+                read_file_chunks_with_provider(file_provider, combined_chunks),
             )
             .await
             {

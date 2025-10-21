@@ -15,7 +15,7 @@ use workspace_manager::WorkspaceManager;
 
 use crate::tools::types::{KnowledgeGraphTool, KnowledgeGraphToolInput};
 
-pub const INDEX_PROJECT_TOOL_NAME: &str = "index_project";
+pub const INDEX_PROJECT_TOOL_NAME: &str = "project_index_project";
 const INDEX_PROJECT_TOOL_DESCRIPTION: &str = r#"Rebuild the Knowledge Graph index to reflect recent changes in the project.
 
 Behavior:

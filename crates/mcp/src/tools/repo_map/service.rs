@@ -4,13 +4,11 @@ use rmcp::model::{ErrorCode, JsonObject};
 use serde_json::{Map, Value};
 
 use database::querying::QueryingService;
-use workspace_manager::WorkspaceManager;
 
 use super::input::RepoMapInput;
 
 pub struct RepoMapService<'a> {
     pub query_service: &'a dyn QueryingService,
-    pub workspace_manager: &'a WorkspaceManager,
 }
 
 pub struct RepoMapDefinition {

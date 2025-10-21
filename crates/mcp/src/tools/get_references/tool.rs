@@ -2,9 +2,9 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use database::querying::QueryingService;
+use server_common::project_resolution_trait::ProjectResolver;
 use rmcp::model::{CallToolResult, Content, JsonObject, Tool, object};
 use serde_json::json;
-use workspace_manager::WorkspaceManager;
 
 use crate::tools::get_references::constants::MIN_PAGE;
 use crate::tools::get_references::constants::{
@@ -17,18 +17,18 @@ use crate::tools::{
 };
 
 pub struct GetReferencesTool {
-    workspace_manager: Arc<WorkspaceManager>,
+    project_resolver: Arc<dyn ProjectResolver>,
     service: GetReferencesService,
 }
 
 impl GetReferencesTool {
     pub fn new(
         querying_service: Arc<dyn QueryingService>,
-        workspace_manager: Arc<WorkspaceManager>,
+        project_resolver: Arc<dyn ProjectResolver>,
     ) -> Self {
         Self {
-            workspace_manager: Arc::clone(&workspace_manager),
-            service: GetReferencesService::new(querying_service),
+            project_resolver: Arc::clone(&project_resolver),
+            service: GetReferencesService::new(querying_service, project_resolver),
         }
     }
 }
@@ -82,7 +82,7 @@ impl KnowledgeGraphTool for GetReferencesTool {
     }
 
     async fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
-        let input = GetReferencesToolInput::new(params, &self.workspace_manager).await?;
+        let input = GetReferencesToolInput::new(params, &self.project_resolver).await?;
 
         let output = self.service.get_references(input).await?;
 
@@ -103,6 +103,7 @@ mod tests {
     use std::sync::Arc;
 
     use database::{kuzu::database::KuzuDatabase, querying::DatabaseQueryingService};
+    use server_common::local_project_resolver::LocalProjectResolver;
     use indexer::analysis::languages::java::setup_java_reference_pipeline;
     use rmcp::model::object;
     use serde_json::json;
@@ -119,9 +120,10 @@ mod tests {
             .get_or_create_database(&setup.database_path, None)
             .expect("Failed to create database");
 
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
         let tool: &dyn KnowledgeGraphTool = &GetReferencesTool::new(
             Arc::new(DatabaseQueryingService::new(database)),
-            Arc::new(setup.workspace_manager.clone()),
+            project_resolver,
         );
 
         let project = &setup.workspace_manager.clone().list_all_projects()[0];
@@ -130,7 +132,9 @@ mod tests {
         let result = tool
             .call(object(json!({
                 "definition_name": "bar",
-                "absolute_file_path": project.project_path.clone() + "/main/src/com/example/app/Foo.java",
+                "absolute_file_path": "main/src/com/example/app/Foo.java",
+                "project_id": project.project_path.clone(),
+                "branch": "main",
                 "page": 1,
             })))
             .await
@@ -172,12 +176,10 @@ mod tests {
             xml_str.contains("<name>main</name>"),
             "Expected main method name"
         );
+        // Location now uses relative paths
         assert!(
-            xml_str.contains(&format!(
-                "<location>{}/main/src/com/example/app/Main.java:L15-44</location>",
-                project.project_path
-            )),
-            "Expected location element"
+            xml_str.contains("<location>main/src/com/example/app/Main.java:L15-44</location>"),
+            "Expected location element with relative path"
         );
         assert!(
             xml_str.contains("<definition-type>Method</definition-type>"),
@@ -198,11 +200,8 @@ mod tests {
             "Expected CALLS reference type"
         );
         assert!(
-            xml_str.contains(&format!(
-                "<location>{}/main/src/com/example/app/Main.java:L17-17</location>",
-                project.project_path
-            )),
-            "Expected reference location"
+            xml_str.contains("<location>main/src/com/example/app/Main.java:L17-17</location>"),
+            "Expected reference location with relative path"
         );
         assert!(
             xml_str.contains("<context>"),
@@ -236,9 +235,10 @@ mod tests {
             .get_or_create_database(&setup.database_path, None)
             .expect("Failed to create database");
 
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
         let tool: &dyn KnowledgeGraphTool = &GetReferencesTool::new(
             Arc::new(DatabaseQueryingService::new(database)),
-            Arc::new(setup.workspace_manager.clone()),
+            project_resolver,
         );
 
         let project = &setup.workspace_manager.clone().list_all_projects()[0];
@@ -247,7 +247,9 @@ mod tests {
         let result = tool
             .call(object(json!({
                 "definition_name": "Bar",
-                "absolute_file_path": project.project_path.clone() + "/main/src/com/example/app/Bar.java",
+                "absolute_file_path": "main/src/com/example/app/Bar.java",
+                "project_id": project.project_path.clone(),
+                "branch": "main",
                 "page": 1,
             })))
             .await
@@ -283,12 +285,10 @@ mod tests {
             xml_str.contains("<name>bar</name>"),
             "Expected bar method name"
         );
+        // Location now uses relative paths
         assert!(
-            xml_str.contains(&format!(
-                "<location>{}/main/src/com/example/app/Foo.java:L6-8</location>",
-                project.project_path
-            )),
-            "Expected bar method location"
+            xml_str.contains("<location>main/src/com/example/app/Foo.java:L6-8</location>"),
+            "Expected bar method location with relative path"
         );
         assert!(
             xml_str.contains("<definition-type>Method</definition-type>"),
@@ -305,11 +305,8 @@ mod tests {
             "Expected CALLS reference type"
         );
         assert!(
-            xml_str.contains(&format!(
-                "<location>{}/main/src/com/example/app/Foo.java:L7-7</location>",
-                project.project_path
-            )),
-            "Expected reference location"
+            xml_str.contains("<location>main/src/com/example/app/Foo.java:L7-7</location>"),
+            "Expected reference location with relative path"
         );
         assert!(
             xml_str.contains("<context>"),
@@ -338,9 +335,10 @@ mod tests {
             .get_or_create_database(&setup.database_path, None)
             .expect("Failed to create database");
 
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
         let tool: &dyn KnowledgeGraphTool = &GetReferencesTool::new(
             Arc::new(DatabaseQueryingService::new(database)),
-            Arc::new(setup.workspace_manager.clone()),
+            project_resolver,
         );
 
         let project = &setup.workspace_manager.clone().list_all_projects()[0];
@@ -349,7 +347,9 @@ mod tests {
         let result_all = tool
             .call(object(json!({
                 "definition_name": "Foo",
-                "absolute_file_path": project.project_path.clone() + "/main/src/com/example/app/Foo.java",
+                "absolute_file_path": "main/src/com/example/app/Foo.java",
+                "project_id": project.project_path.clone(),
+                "branch": "main",
                 "page": 1,
             })))
             .await
@@ -381,7 +381,9 @@ mod tests {
         let result_limited = tool
             .call(object(json!({
                 "definition_name": "Foo",
-                "absolute_file_path": project.project_path.clone() + "/main/src/com/example/app/Foo.java",
+                "absolute_file_path": "main/src/com/example/app/Foo.java",
+                "project_id": project.project_path.clone(),
+                "branch": "main",
                 "page": 2,
             })))
             .await
@@ -421,9 +423,10 @@ mod tests {
             .get_or_create_database(&setup.database_path, None)
             .expect("Failed to create database");
 
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
         let tool: &dyn KnowledgeGraphTool = &GetReferencesTool::new(
             Arc::new(DatabaseQueryingService::new(database)),
-            Arc::new(setup.workspace_manager.clone()),
+            project_resolver,
         );
 
         let project = &setup.workspace_manager.clone().list_all_projects()[0];
@@ -432,7 +435,9 @@ mod tests {
         let result = tool
             .call(object(json!({
                 "definition_name": "nonExistentMethod",
-                "absolute_file_path": project.project_path.clone() + "/main/src/com/example/app/Foo.java",
+                "absolute_file_path": "main/src/com/example/app/Foo.java",
+                "project_id": project.project_path.clone(),
+                "branch": "main",
                 "page": 1,
             })))
             .await
@@ -482,9 +487,10 @@ mod tests {
             .get_or_create_database(&setup.database_path, None)
             .expect("Failed to create database");
 
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
         let tool: &dyn KnowledgeGraphTool = &GetReferencesTool::new(
             Arc::new(DatabaseQueryingService::new(database)),
-            Arc::new(setup.workspace_manager.clone()),
+            project_resolver,
         );
 
         // Test with a file that doesn't exist in the project
@@ -512,9 +518,10 @@ mod tests {
             .get_or_create_database(&setup.database_path, None)
             .expect("Failed to create database");
 
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
         let tool: &dyn KnowledgeGraphTool = &GetReferencesTool::new(
             Arc::new(DatabaseQueryingService::new(database)),
-            Arc::new(setup.workspace_manager.clone()),
+            project_resolver,
         );
 
         let project = &setup.workspace_manager.clone().list_all_projects()[0];
@@ -522,7 +529,9 @@ mod tests {
         let result_large_page = tool
             .call(object(json!({
                 "definition_name": "bar",
-                "absolute_file_path": project.project_path.clone() + "/main/src/com/example/app/Foo.java",
+                "absolute_file_path": "main/src/com/example/app/Foo.java",
+                "project_id": project.project_path.clone(),
+                "branch": "main",
                 "page": 999999,
             })))
             .await;
@@ -534,7 +543,9 @@ mod tests {
         let result_zero_page = tool
             .call(object(json!({
                 "definition_name": "bar",
-                "absolute_file_path": project.project_path.clone() + "/main/src/com/example/app/Foo.java",
+                "absolute_file_path": "main/src/com/example/app/Foo.java",
+                "project_id": project.project_path.clone(),
+                "branch": "main",
                 "page": 0,
             })))
             .await;
@@ -546,7 +557,9 @@ mod tests {
         let result_negative_page = tool
             .call(object(json!({
                 "definition_name": "bar",
-                "absolute_file_path": project.project_path.clone() + "/main/src/com/example/app/Foo.java",
+                "absolute_file_path": "main/src/com/example/app/Foo.java",
+                "project_id": project.project_path.clone(),
+                "branch": "main",
                 "page": -10,
             })))
             .await;
@@ -557,7 +570,9 @@ mod tests {
 
         let result_missing_definition = tool
             .call(object(json!({
-                "absolute_file_path": project.project_path.clone() + "/main/src/com/example/app/Foo.java",
+                "absolute_file_path": "main/src/com/example/app/Foo.java",
+                "project_id": project.project_path.clone(),
+                "branch": "main",
                 "page": 1,
             })))
             .await;
@@ -580,7 +595,9 @@ mod tests {
         let result_empty_definition = tool
             .call(object(json!({
                 "definition_name": "",
-                "absolute_file_path": project.project_path.clone() + "/main/src/com/example/app/Foo.java",
+                "absolute_file_path": "main/src/com/example/app/Foo.java",
+                "project_id": project.project_path.clone(),
+                "branch": "main",
                 "page": 1,
             })))
             .await;

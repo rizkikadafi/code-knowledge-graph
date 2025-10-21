@@ -2,9 +2,9 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use database::querying::QueryingService;
+use server_common::project_resolution_trait::ProjectResolver;
 use rmcp::model::{CallToolResult, Content, ErrorCode, JsonObject, Tool, object};
 use serde_json::json;
-use workspace_manager::WorkspaceManager;
 
 use crate::tools::import_usage::constants::{
     IMPORT_USAGE_TOOL_DESCRIPTION, IMPORT_USAGE_TOOL_NAME,
@@ -15,17 +15,17 @@ use crate::tools::types::KnowledgeGraphTool;
 use crate::tools::xml::ToXml;
 
 pub struct ImportUsageTool {
-    workspace_manager: Arc<WorkspaceManager>,
+    project_resolver: Arc<dyn ProjectResolver>,
     service: ImportUsageService,
 }
 
 impl ImportUsageTool {
     pub fn new(
         querying_service: Arc<dyn QueryingService>,
-        workspace_manager: Arc<WorkspaceManager>,
+        project_resolver: Arc<dyn ProjectResolver>,
     ) -> Self {
         Self {
-            workspace_manager: Arc::clone(&workspace_manager),
+            project_resolver: Arc::clone(&project_resolver),
             service: ImportUsageService::new(querying_service),
         }
     }
@@ -41,17 +41,13 @@ impl KnowledgeGraphTool for ImportUsageTool {
         let input_schema = json!({
             "type": "object",
             "properties": {
-                "project_absolute_path": {
-                    "type": "string",
-                    "description": "Absolute path to the project root directory."
-                },
                 "project_id": {
                     "type": "string",
-                    "description": "GitLab project ID (for server mode). Use with 'branch' parameter."
+                    "description": "GitLab project ID or full project path."
                 },
                 "branch": {
                     "type": "string",
-                    "description": "Git branch name (required with project_id for server mode)."
+                    "description": "Git branch name. Default to 'main'."
                 },
                 "packages": {
                     "type": "array",
@@ -70,7 +66,7 @@ impl KnowledgeGraphTool for ImportUsageTool {
                 "page": { "type": "integer", "minimum": 1, "default": 1 },
                 "page_size": { "type": "integer", "minimum": 1, "maximum": 200, "default": 50 }
             },
-            "required": ["packages"],
+            "required": ["project_id", "packages"],
             "additionalProperties": false
         });
 
@@ -86,8 +82,24 @@ impl KnowledgeGraphTool for ImportUsageTool {
     }
 
     async fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
-        let input = ImportUsageInput::new(params, &self.workspace_manager).await?;
-        let output = self.service.analyze(input).await?;
+        let input = ImportUsageInput::new(params.clone(), &self.project_resolver).await?;
+
+        // Resolve project to get file provider
+        let project_id = params.get("project_id")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| rmcp::ErrorData::new(ErrorCode::INVALID_PARAMS, "project_id is required".to_string(), None))?;
+        let branch = params.get("branch")
+            .and_then(|v| v.as_str());
+
+        let resolver_params = server_common::project_resolver::ProjectResolverParams {
+            project_id: Some(project_id.to_string()),
+            branch: branch.map(|s| s.to_string()),
+        };
+
+        let resolved = self.project_resolver.resolve_project(&resolver_params).await
+            .map_err(|e| rmcp::ErrorData::new(ErrorCode::INTERNAL_ERROR, format!("Failed to resolve project: {}", e), None))?;
+
+        let output = self.service.analyze(input, resolved.file_provider.as_ref()).await?;
         let xml = output
             .to_xml_without_cdata()
             .map_err(|e| rmcp::ErrorData::new(ErrorCode::INTERNAL_ERROR, e.to_string(), None))?;
@@ -103,10 +115,12 @@ mod tests {
     use database::kuzu::database::KuzuDatabase;
     use database::querying::DatabaseQueryingService;
     use event_bus::EventBus;
+    use server_common::local_project_resolver::LocalProjectResolver;
     use rmcp::model::object;
     use serde_json::json;
     use tempfile::TempDir;
     use testing::repository::TestRepository;
+    use workspace_manager::WorkspaceManager;
 
     fn setup_java_workspace() -> (TempDir, TempDir, Arc<WorkspaceManager>, String) {
         let temp_workspace_dir = TempDir::new().unwrap();
@@ -158,9 +172,10 @@ mod tests {
         database: Arc<KuzuDatabase>,
         workspace_manager: Arc<WorkspaceManager>,
     ) -> impl KnowledgeGraphTool {
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::clone(&workspace_manager)));
         ImportUsageTool::new(
             Arc::new(DatabaseQueryingService::new(database)),
-            Arc::clone(&workspace_manager),
+            project_resolver,
         )
     }
 
@@ -178,7 +193,8 @@ mod tests {
         // e.g., org.springframework.web.bind.annotation
         let result = tool
             .call(object(json!({
-                "project_absolute_path": project_path,
+                "project_id": project_path,
+                "branch": "main",
                 "packages": [
                     { "import_path": "org.springframework.web.bind.annotation" }
                 ]
@@ -211,7 +227,8 @@ mod tests {
         // Validate log4j import appears in imports block
         let result = tool
             .call(object(json!({
-                "project_absolute_path": project_path,
+                "project_id": project_path,
+                "branch": "main",
                 "packages": [
                     { "import_path": "org.apache.logging.log4j" }
                 ]
@@ -239,7 +256,8 @@ mod tests {
         // Uppercased import path should still match (query lowers both sides)
         let result = tool
             .call(object(json!({
-                "project_absolute_path": project_path,
+                "project_id": project_path,
+                "branch": "main",
                 "packages": [
                     { "import_path": "ORG.APACHE.LOGGING.LOG4J" }
                 ]
@@ -293,7 +311,8 @@ mod tests {
         // no alias
         let result = tool
             .call(object(json!({
-                "project_absolute_path": project_path,
+                "project_id": project_path,
+                "branch": "main",
                 "packages": [
                     { "import_path": "crypto" }
                 ]
@@ -310,7 +329,8 @@ mod tests {
         // with alias
         let result = tool
             .call(object(json!({
-                "project_absolute_path": project_path,
+                "project_id": project_path,
+                "branch": "main",
                 "packages": [
                     { "import_path": "crypto", "alias": "myRandomUUID" }
                 ]
@@ -336,7 +356,8 @@ mod tests {
         // page defaults to 1, page_size=50; verify the XML contains imports but not more than page window if many
         let result = tool
             .call(object(json!({
-                "project_absolute_path": project_path,
+                "project_id": project_path,
+                "branch": "main",
                 "packages": [
                     { "import_path": "./app/models/user_model" }
                 ],
@@ -366,7 +387,8 @@ mod tests {
         // First page
         let page1 = tool
             .call(object(json!({
-                "project_absolute_path": project_path,
+                "project_id": project_path,
+                "branch": "main",
                 "packages": [ { "import_path": "org.apache.logging.log4j" } ],
                 "page": 1,
                 "page_size": 1
@@ -388,7 +410,8 @@ mod tests {
         // Second page
         let page2 = tool
             .call(object(json!({
-                "project_absolute_path": project_path,
+                "project_id": project_path,
+                "branch": "main",
                 "packages": [ { "import_path": "org.apache.logging.log4j" } ],
                 "page": 2,
                 "page_size": 1

@@ -1,11 +1,10 @@
 use rmcp::model::{ErrorCode, JsonObject};
 use std::{path::PathBuf, sync::Arc};
-use workspace_manager::WorkspaceManager;
+use server_common::project_resolution_trait::ProjectResolver;
+use server_common::project_resolver::ProjectResolverParams;
 
 use super::constants::{DEFAULT_PAGE, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE};
-use crate::tools::{
-    project_resolution_helper::ProjectResolutionHelper, types::KnowledgeGraphToolInput,
-};
+use crate::tools::types::KnowledgeGraphToolInput;
 
 #[derive(Debug, Clone)]
 pub struct PackageCandidate {
@@ -18,7 +17,6 @@ pub struct PackageCandidate {
 #[derive(Debug, Clone)]
 pub struct ImportUsageInput {
     pub database_path: PathBuf,
-    pub project_absolute_path: String,
     pub packages: Vec<PackageCandidate>,
     pub page: u64,
     pub page_size: u64,
@@ -27,21 +25,29 @@ pub struct ImportUsageInput {
 impl ImportUsageInput {
     pub async fn new(
         object: JsonObject,
-        workspace_manager: &Arc<WorkspaceManager>,
+        project_resolver: &Arc<dyn ProjectResolver>,
     ) -> Result<Self, rmcp::ErrorData> {
         let input = KnowledgeGraphToolInput {
             params: object.clone(),
         };
 
-        let project_absolute_path = input
-            .get_string("project_absolute_path")
-            .ok()
-            .map(|s| s.to_string());
+        // Extract project_id and branch from params
+        let project_id = input
+            .get_string("project_id")?
+            .to_string();
 
-        // Use ProjectResolutionHelper for resolution
-        let resolution_helper = ProjectResolutionHelper::new_local(Arc::clone(workspace_manager));
-        let database_path = resolution_helper
-            .get_database_path_from_json(&object)
+        let branch = input
+            .get_string("branch")
+            .unwrap_or("main")
+            .to_string();
+
+        // Use ProjectResolver to get database path
+        let params = ProjectResolverParams {
+            project_id: Some(project_id),
+            branch: Some(branch),
+        };
+        let database_path = project_resolver
+            .get_database_path(&params)
             .await
             .map_err(|e| rmcp::ErrorData::new(ErrorCode::INVALID_REQUEST, e.to_string(), None))?;
 
@@ -134,7 +140,6 @@ impl ImportUsageInput {
 
         Ok(Self {
             database_path,
-            project_absolute_path: project_absolute_path.unwrap_or_default(),
             packages,
             page,
             page_size,

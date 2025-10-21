@@ -1,11 +1,11 @@
 use rmcp::model::{ErrorCode, JsonObject};
 use std::{path::PathBuf, sync::Arc};
-use workspace_manager::WorkspaceManager;
+use server_common::project_resolution_trait::ProjectResolver;
+use server_common::project_resolver::ProjectResolverParams;
 
 use crate::tools::{
     get_references::constants::{MIN_PAGE, PAGE_FIELD},
     types::KnowledgeGraphToolInput,
-    utils::resolve_paths_with_helper,
 };
 
 use super::constants::{DEFAULT_PAGE, DEFINITION_NAME_FIELD, FILE_PATH_FIELD};
@@ -14,16 +14,16 @@ use super::constants::{DEFAULT_PAGE, DEFINITION_NAME_FIELD, FILE_PATH_FIELD};
 pub struct GetReferencesToolInput {
     pub definition_name: String,
     pub database_path: PathBuf,
-    pub project_path: PathBuf,
     pub relative_file_path: String,
-    pub absolute_file_path: PathBuf,
     pub page: u64,
+    pub project_id: String,
+    pub branch: String,
 }
 
 impl GetReferencesToolInput {
     pub async fn new(
         object: JsonObject,
-        workspace_manager: &Arc<WorkspaceManager>,
+        project_resolver: &Arc<dyn ProjectResolver>,
     ) -> Result<Self, rmcp::ErrorData> {
         let input = KnowledgeGraphToolInput {
             params: object.clone(),
@@ -37,20 +37,46 @@ impl GetReferencesToolInput {
             ));
         }
 
-        let input_file_path = input.get_string(FILE_PATH_FIELD)?.to_string();
-        let (absolute_file_path, database_path, relative_file_path, project_path) =
-            resolve_paths_with_helper(workspace_manager, &input_file_path, &object).await?;
+        let relative_file_path = input.get_string(FILE_PATH_FIELD)?.to_string();
+
+        // Extract project_id and branch from params
+        let project_id = object
+            .get("project_id")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| {
+                rmcp::ErrorData::new(
+                    ErrorCode::INVALID_REQUEST,
+                    "project_id is required".to_string(),
+                    None,
+                )
+            })?;
+
+        let branch = object
+            .get("branch")
+            .and_then(|v| v.as_str())
+            .unwrap_or("main");
+
+        // Resolve project using ProjectResolver
+        let resolver_params = ProjectResolverParams {
+            project_id: Some(project_id.to_string()),
+            branch: Some(branch.to_string()),
+        };
+
+        let resolved = project_resolver
+            .resolve_project(&resolver_params)
+            .await
+            .map_err(|e| rmcp::ErrorData::new(ErrorCode::INVALID_REQUEST, e.to_string(), None))?;
 
         let tool_input = Self {
             definition_name,
-            database_path,
-            project_path,
+            database_path: resolved.database_path,
             relative_file_path,
-            absolute_file_path,
             page: input
                 .get_u64_optional(PAGE_FIELD)
                 .unwrap_or(DEFAULT_PAGE)
                 .max(MIN_PAGE),
+            project_id: project_id.to_string(),
+            branch: branch.to_string(),
         };
 
         Ok(tool_input)

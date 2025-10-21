@@ -23,6 +23,7 @@ workspace-manager = { path = "../workspace-manager" }
 logging = { path = "../logging" }
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
 gitaly = { path = "../gitaly" }
+server-common = { path = "../server-common" }
 http = { workspace = true }
 dirs = { workspace = true }
 tempfile = { workspace = true }
@@ -37,6 +38,7 @@ prost-types = { workspace = true }
 uuid = { workspace = true }
 kuzu = { workspace = true }
 rmcp = { workspace = true }
+mcp = { path = "../mcp" }
 
 # data lake stuff
 deltalake = { workspace = true }

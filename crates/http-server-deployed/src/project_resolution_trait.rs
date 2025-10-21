@@ -2,14 +2,17 @@ use crate::file_provider::RepositoryFileProvider;
 use crate::project_resolver::{ProjectLocator, ProjectResolverParams};
 use anyhow::Result;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 /// Unified project information returned by resolvers
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ResolvedProject {
     pub project_id: u64,
     pub branch: String,
     pub database_path: PathBuf,
     pub locator: ProjectLocator,
+    /// File provider for reading repository files (local or remote)
+    pub file_provider: Arc<dyn RepositoryFileProvider>,
 }
 
 /// Unified interface for resolving project information in both local and server modes

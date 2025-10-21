@@ -42,7 +42,7 @@ use http_server_deployed::{
     querying::{
         dependencies::get_dependency_analysis, references::get_references, symbols::get_symbols,
     },
-    types::GitalyConnectionInfo,
+    GitalyConnectionInfo,
     AppState,
 };
 use logging::{init, LogMode};
@@ -257,10 +257,41 @@ fn build_router(state: AppState, mode: &Mode, database: &Arc<KuzuDatabase>) -> R
                         }
                     };
 
+                // Initialize project-level MCP tools if GitLab client is available
+                let project_tools: Option<Arc<dyn mcp::ProjectToolsService>> =
+                    if let Some(ref gitlab_client) = gitlab_client {
+                        use http_server_deployed::server_project_resolver::ServerProjectResolver;
+
+                        info!("Initializing project-level MCP tools");
+                        let db_query_service: Arc<dyn database::querying::QueryingService> =
+                            Arc::new(DatabaseQueryingService::new(Arc::clone(database)));
+
+                        let project_resolver = Arc::new(ServerProjectResolver::new(
+                            Arc::new(state.clone()),
+                            Some(Arc::new(gitlab_client.clone())),
+                        ));
+
+                        let configuration = Arc::new(mcp::configuration::McpConfiguration::default());
+
+                        let tools_service = Arc::new(mcp::tools::available_tools_service::AvailableToolsService::new(
+                            db_query_service,
+                            Arc::clone(database),
+                            project_resolver,
+                            configuration,
+                        ));
+
+                        info!("Project-level MCP tools initialized successfully");
+                        Some(tools_service as Arc<dyn mcp::ProjectToolsService>)
+                    } else {
+                        info!("GitLab client not available - project-level MCP tools disabled");
+                        None
+                    };
+
                 let adapter = Arc::new(NamespaceGraphMcpAdapter::new(
                     Arc::new(Mutex::new(querying_service)),
                     state.namespace_graph_path.clone(),
                     gitlab_client,
+                    project_tools,
                 ));
 
                 let mcp_service = mcp_http_service(adapter);

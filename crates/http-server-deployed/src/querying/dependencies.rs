@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use tracing::debug;
 
 use crate::querying::path::resolve_project_database_path;
-use crate::types::GitalyConnectionInfo;
+use crate::GitalyConnectionInfo;
 use crate::AppState;
 
 #[derive(Debug, Deserialize)]
