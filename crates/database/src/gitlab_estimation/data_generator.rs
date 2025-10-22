@@ -184,14 +184,14 @@ impl GitLabDataGenerator {
         // Heuristic per-column based on names and types; aims to estimate compressed size
         // reasonably instead of a large constant.
         let mut base: f64 = 0.0;
-        for col in &table.columns {
+        for col in table.columns.iter() {
             match col.data_type {
                 crate::schema::types::KuzuDataType::UInt32 => base += 4.0,
                 crate::schema::types::KuzuDataType::UInt8 => base += 1.0,
                 crate::schema::types::KuzuDataType::Int32 => base += 4.0,
                 crate::schema::types::KuzuDataType::Int64 => base += 8.0,
                 crate::schema::types::KuzuDataType::String => {
-                    let n = col.name.as_str();
+                    let n = col.name;
                     let avg = if n == "description" {
                         if config.long_description_ratio > 0.0
                             && config.long_description_size_bytes > 0
@@ -762,8 +762,8 @@ impl GitLabDataGenerator {
         let rel_batch = streaming_batch_rows(config);
 
         for &rel_table in GITLAB_RELATIONSHIP_TABLES.iter() {
-            for (from_to, filename) in rel_table.get_parquet_filenames_from_pairs() {
-                let (from, to) = from_to;
+            for (from, to, _rel_kind) in rel_table.from_to_pairs.iter() {
+                let filename = from.relationship_filename(to);
                 let path = Path::new(output_dir).join(&filename);
                 let writer = {
                     // reuse RelStreamWriter with row_group_size ~ rel_batch
@@ -2183,8 +2183,8 @@ impl GitLabDataGenerator {
         };
 
         for &table in GITLAB_RELATIONSHIP_TABLES.iter() {
-            for (from_to, filename) in table.get_parquet_filenames_from_pairs() {
-                let (from, to) = from_to;
+            for (from, to, rel_kind) in table.from_to_pairs.iter() {
+                let filename = from.relationship_filename(to);
                 let file_path = Path::new(output_dir).join(filename);
 
                 let mut from_ids_vec: Vec<u32> = Vec::new();

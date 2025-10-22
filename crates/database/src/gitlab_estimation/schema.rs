@@ -1,6 +1,5 @@
-use crate::schema::types::{ColumnDefinition, NodeFieldAccess, NodeTable, RelationshipTable};
+use crate::schema::types::{ColumnDefinition, NodeFieldAccess, NodeTable, RelationshipKind, RelationshipTable};
 use serde::{Deserialize, Serialize};
-use std::sync::LazyLock;
 
 // GitLab Node Types
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -308,266 +307,253 @@ impl NodeFieldAccess for GitLabGroup {
     }
 }
 
-// Table definitions using LazyLock for static initialization
-pub static GITLAB_PROJECT_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTable {
+// Table definitions
+pub static GITLAB_PROJECT_TABLE: NodeTable = NodeTable {
     name: "GitLabProject",
     parquet_filename: "gitlab_projects.parquet",
-    columns: vec![
+    columns: &[
         ColumnDefinition::new("id").uint32().primary_key(),
-        ColumnDefinition::new("name").string(),
-        ColumnDefinition::new("description").string(),
-        ColumnDefinition::new("visibility").string(),
-        ColumnDefinition::new("created_at").string(),
-        ColumnDefinition::new("updated_at").string(),
+        ColumnDefinition::new("name"),
+        ColumnDefinition::new("description"),
+        ColumnDefinition::new("visibility"),
+        ColumnDefinition::new("created_at"),
+        ColumnDefinition::new("updated_at"),
         ColumnDefinition::new("stars_count").uint32(),
         ColumnDefinition::new("forks_count").uint32(),
         ColumnDefinition::new("issues_count").uint32(),
         ColumnDefinition::new("merge_requests_count").uint32(),
     ],
-    primary_key: "id",
-});
+};
 
-pub static GITLAB_USER_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTable {
+pub static GITLAB_USER_TABLE: NodeTable = NodeTable {
     name: "GitLabUser",
     parquet_filename: "gitlab_users.parquet",
-    columns: vec![
+    columns: &[
         ColumnDefinition::new("id").uint32().primary_key(),
-        ColumnDefinition::new("username").string(),
-        ColumnDefinition::new("name").string(),
-        ColumnDefinition::new("email").string(),
-        ColumnDefinition::new("created_at").string(),
+        ColumnDefinition::new("username"),
+        ColumnDefinition::new("name"),
+        ColumnDefinition::new("email"),
+        ColumnDefinition::new("created_at"),
         ColumnDefinition::new("is_admin").uint8(),
         ColumnDefinition::new("is_bot").uint8(),
     ],
-    primary_key: "id",
-});
+};
 
-pub static GITLAB_ISSUE_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTable {
+pub static GITLAB_ISSUE_TABLE: NodeTable = NodeTable {
     name: "GitLabIssue",
     parquet_filename: "gitlab_issues.parquet",
-    columns: vec![
+    columns: &[
         ColumnDefinition::new("id").uint32().primary_key(),
         ColumnDefinition::new("iid").uint32(),
         ColumnDefinition::new("project_id").uint32(),
         ColumnDefinition::new("author_id").uint32(),
         ColumnDefinition::new("assignee_id").uint32().nullable(),
-        ColumnDefinition::new("title").string(),
-        ColumnDefinition::new("description").string(),
-        ColumnDefinition::new("state").string(),
-        ColumnDefinition::new("created_at").string(),
-        ColumnDefinition::new("updated_at").string(),
-        ColumnDefinition::new("closed_at").string().nullable(),
-        ColumnDefinition::new("labels").string(),
+        ColumnDefinition::new("title"),
+        ColumnDefinition::new("description"),
+        ColumnDefinition::new("state"),
+        ColumnDefinition::new("created_at"),
+        ColumnDefinition::new("updated_at"),
+        ColumnDefinition::new("closed_at").nullable(),
+        ColumnDefinition::new("labels"),
         ColumnDefinition::new("weight").uint32().nullable(),
         ColumnDefinition::new("milestone_id").uint32().nullable(),
         ColumnDefinition::new("epic_id").uint32().nullable(),
     ],
-    primary_key: "id",
-});
+};
 
-pub static GITLAB_MERGE_REQUEST_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTable {
+pub static GITLAB_MERGE_REQUEST_TABLE: NodeTable = NodeTable {
     name: "GitLabMergeRequest",
     parquet_filename: "gitlab_merge_requests.parquet",
-    columns: vec![
+    columns: &[
         ColumnDefinition::new("id").uint32().primary_key(),
         ColumnDefinition::new("iid").uint32(),
         ColumnDefinition::new("project_id").uint32(),
         ColumnDefinition::new("author_id").uint32(),
         ColumnDefinition::new("assignee_id").uint32().nullable(),
-        ColumnDefinition::new("title").string(),
-        ColumnDefinition::new("description").string(),
-        ColumnDefinition::new("state").string(),
-        ColumnDefinition::new("created_at").string(),
-        ColumnDefinition::new("updated_at").string(),
-        ColumnDefinition::new("merged_at").string().nullable(),
-        ColumnDefinition::new("closed_at").string().nullable(),
-        ColumnDefinition::new("source_branch").string(),
-        ColumnDefinition::new("target_branch").string(),
-        ColumnDefinition::new("labels").string(),
+        ColumnDefinition::new("title"),
+        ColumnDefinition::new("description"),
+        ColumnDefinition::new("state"),
+        ColumnDefinition::new("created_at"),
+        ColumnDefinition::new("updated_at"),
+        ColumnDefinition::new("merged_at").nullable(),
+        ColumnDefinition::new("closed_at").nullable(),
+        ColumnDefinition::new("source_branch"),
+        ColumnDefinition::new("target_branch"),
+        ColumnDefinition::new("labels"),
         ColumnDefinition::new("draft").uint8(),
         ColumnDefinition::new("changes_count").uint32(),
         ColumnDefinition::new("additions").uint32(),
         ColumnDefinition::new("deletions").uint32(),
         ColumnDefinition::new("commits_count").uint32(),
     ],
-    primary_key: "id",
-});
+};
 
-pub static GITLAB_EPIC_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTable {
+pub static GITLAB_EPIC_TABLE: NodeTable = NodeTable {
     name: "GitLabEpic",
     parquet_filename: "gitlab_epics.parquet",
-    columns: vec![
+    columns: &[
         ColumnDefinition::new("id").uint32().primary_key(),
         ColumnDefinition::new("iid").uint32(),
         ColumnDefinition::new("group_id").uint32(),
         ColumnDefinition::new("author_id").uint32(),
-        ColumnDefinition::new("title").string(),
-        ColumnDefinition::new("description").string(),
-        ColumnDefinition::new("state").string(),
-        ColumnDefinition::new("created_at").string(),
-        ColumnDefinition::new("updated_at").string(),
-        ColumnDefinition::new("closed_at").string().nullable(),
-        ColumnDefinition::new("start_date").string().nullable(),
-        ColumnDefinition::new("due_date").string().nullable(),
-        ColumnDefinition::new("labels").string(),
+        ColumnDefinition::new("title"),
+        ColumnDefinition::new("description"),
+        ColumnDefinition::new("state"),
+        ColumnDefinition::new("created_at"),
+        ColumnDefinition::new("updated_at"),
+        ColumnDefinition::new("closed_at").nullable(),
+        ColumnDefinition::new("start_date").nullable(),
+        ColumnDefinition::new("due_date").nullable(),
+        ColumnDefinition::new("labels"),
     ],
-    primary_key: "id",
-});
+};
 
-pub static GITLAB_MILESTONE_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTable {
+pub static GITLAB_MILESTONE_TABLE: NodeTable = NodeTable {
     name: "GitLabMilestone",
     parquet_filename: "gitlab_milestones.parquet",
-    columns: vec![
+    columns: &[
         ColumnDefinition::new("id").uint32().primary_key(),
         ColumnDefinition::new("project_id").uint32(),
-        ColumnDefinition::new("title").string(),
-        ColumnDefinition::new("description").string(),
-        ColumnDefinition::new("state").string(),
-        ColumnDefinition::new("created_at").string(),
-        ColumnDefinition::new("updated_at").string(),
-        ColumnDefinition::new("due_date").string().nullable(),
-        ColumnDefinition::new("start_date").string().nullable(),
+        ColumnDefinition::new("title"),
+        ColumnDefinition::new("description"),
+        ColumnDefinition::new("state"),
+        ColumnDefinition::new("created_at"),
+        ColumnDefinition::new("updated_at"),
+        ColumnDefinition::new("due_date").nullable(),
+        ColumnDefinition::new("start_date").nullable(),
     ],
-    primary_key: "id",
-});
+};
 
-pub static GITLAB_GROUP_TABLE: LazyLock<NodeTable> = LazyLock::new(|| NodeTable {
+pub static GITLAB_GROUP_TABLE: NodeTable = NodeTable {
     name: "GitLabGroup",
     parquet_filename: "gitlab_groups.parquet",
-    columns: vec![
+    columns: &[
         ColumnDefinition::new("id").uint32().primary_key(),
-        ColumnDefinition::new("name").string(),
-        ColumnDefinition::new("path").string(),
-        ColumnDefinition::new("description").string(),
-        ColumnDefinition::new("visibility").string(),
-        ColumnDefinition::new("created_at").string(),
-        ColumnDefinition::new("updated_at").string(),
+        ColumnDefinition::new("name"),
+        ColumnDefinition::new("path"),
+        ColumnDefinition::new("description"),
+        ColumnDefinition::new("visibility"),
+        ColumnDefinition::new("created_at"),
+        ColumnDefinition::new("updated_at"),
         ColumnDefinition::new("projects_count").uint32(),
         ColumnDefinition::new("members_count").uint32(),
     ],
-    primary_key: "id",
-});
+};
 
 // Collect all GitLab node tables
-pub static GITLAB_NODE_TABLES: LazyLock<Vec<&'static NodeTable>> = LazyLock::new(|| {
-    vec![
-        &*GITLAB_PROJECT_TABLE,
-        &*GITLAB_USER_TABLE,
-        &*GITLAB_ISSUE_TABLE,
-        &*GITLAB_MERGE_REQUEST_TABLE,
-        &*GITLAB_EPIC_TABLE,
-        &*GITLAB_MILESTONE_TABLE,
-        &*GITLAB_GROUP_TABLE,
-    ]
-});
+pub static GITLAB_NODE_TABLES: &[NodeTable] = &[
+    GITLAB_PROJECT_TABLE,
+    GITLAB_USER_TABLE,
+    GITLAB_ISSUE_TABLE,
+    GITLAB_MERGE_REQUEST_TABLE,
+    GITLAB_EPIC_TABLE,
+    GITLAB_MILESTONE_TABLE,
+    GITLAB_GROUP_TABLE,
+];
 
 // Individual relationship tables for each relationship type
-pub static OWNS_PROJECT: LazyLock<RelationshipTable> = LazyLock::new(|| RelationshipTable {
+pub static OWNS_PROJECT: RelationshipTable = RelationshipTable {
     name: "OWNS_PROJECT",
-    columns: vec![],
-    from_to_pairs: vec![(&*GITLAB_USER_TABLE, &*GITLAB_PROJECT_TABLE)],
-});
+    columns: &[],
+    from_to_pairs: &[(&GITLAB_USER_TABLE, &GITLAB_PROJECT_TABLE, Some(&RelationshipKind::OwnsProject))],
+};
 
-pub static CONTAINS_PROJECT: LazyLock<RelationshipTable> = LazyLock::new(|| RelationshipTable {
+pub static CONTAINS_PROJECT: RelationshipTable = RelationshipTable {
     name: "CONTAINS_PROJECT",
-    columns: vec![],
-    from_to_pairs: vec![(&*GITLAB_GROUP_TABLE, &*GITLAB_PROJECT_TABLE)],
-});
+    columns: &[],
+    from_to_pairs: &[(&GITLAB_GROUP_TABLE, &GITLAB_PROJECT_TABLE, Some(&RelationshipKind::ContainsProject))],
+};
 
-pub static BELONGS_TO_PROJECT: LazyLock<RelationshipTable> = LazyLock::new(|| RelationshipTable {
+pub static BELONGS_TO_PROJECT: RelationshipTable = RelationshipTable {
     name: "BELONGS_TO_PROJECT",
-    columns: vec![],
-    from_to_pairs: vec![
-        (&*GITLAB_ISSUE_TABLE, &*GITLAB_PROJECT_TABLE),
-        (&*GITLAB_MERGE_REQUEST_TABLE, &*GITLAB_PROJECT_TABLE),
-        (&*GITLAB_MILESTONE_TABLE, &*GITLAB_PROJECT_TABLE),
+    columns: &[],
+    from_to_pairs: &[
+        (&GITLAB_ISSUE_TABLE, &GITLAB_PROJECT_TABLE, Some(&RelationshipKind::BelongsToProject)),
+        (&GITLAB_MERGE_REQUEST_TABLE, &GITLAB_PROJECT_TABLE, Some(&RelationshipKind::BelongsToProject)),
+        (&GITLAB_MILESTONE_TABLE, &GITLAB_PROJECT_TABLE, Some(&RelationshipKind::BelongsToProject)),
     ],
-});
+};
 
-pub static AUTHORED_BY: LazyLock<RelationshipTable> = LazyLock::new(|| RelationshipTable {
+pub static AUTHORED_BY: RelationshipTable = RelationshipTable {
     name: "AUTHORED_BY",
-    columns: vec![],
-    from_to_pairs: vec![
-        (&*GITLAB_ISSUE_TABLE, &*GITLAB_USER_TABLE),
-        (&*GITLAB_MERGE_REQUEST_TABLE, &*GITLAB_USER_TABLE),
-        (&*GITLAB_EPIC_TABLE, &*GITLAB_USER_TABLE),
+    columns: &[],
+    from_to_pairs: &[
+        (&GITLAB_ISSUE_TABLE, &GITLAB_USER_TABLE, Some(&RelationshipKind::AuthoredBy)),
+        (&GITLAB_MERGE_REQUEST_TABLE, &GITLAB_USER_TABLE, Some(&RelationshipKind::AuthoredBy)),
+        (&GITLAB_EPIC_TABLE, &GITLAB_USER_TABLE, Some(&RelationshipKind::AuthoredBy)),
     ],
-});
+};
 
-pub static ASSIGNED_TO: LazyLock<RelationshipTable> = LazyLock::new(|| RelationshipTable {
+pub static ASSIGNED_TO: RelationshipTable = RelationshipTable {
     name: "ASSIGNED_TO",
-    columns: vec![],
-    from_to_pairs: vec![
-        (&*GITLAB_ISSUE_TABLE, &*GITLAB_USER_TABLE),
-        (&*GITLAB_MERGE_REQUEST_TABLE, &*GITLAB_USER_TABLE),
+    columns: &[],
+    from_to_pairs: &[
+        (&GITLAB_ISSUE_TABLE, &GITLAB_USER_TABLE, Some(&RelationshipKind::AssignedTo)),
+        (&GITLAB_MERGE_REQUEST_TABLE, &GITLAB_USER_TABLE, Some(&RelationshipKind::AssignedTo)),
     ],
-});
+};
 
-pub static IN_MILESTONE: LazyLock<RelationshipTable> = LazyLock::new(|| RelationshipTable {
+pub static IN_MILESTONE: RelationshipTable = RelationshipTable {
     name: "IN_MILESTONE",
-    columns: vec![],
-    from_to_pairs: vec![(&*GITLAB_ISSUE_TABLE, &*GITLAB_MILESTONE_TABLE)],
-});
+    columns: &[],
+    from_to_pairs: &[(&GITLAB_ISSUE_TABLE, &GITLAB_MILESTONE_TABLE, Some(&RelationshipKind::InMilestone))],
+};
 
-pub static IN_EPIC: LazyLock<RelationshipTable> = LazyLock::new(|| RelationshipTable {
+pub static IN_EPIC: RelationshipTable = RelationshipTable {
     name: "IN_EPIC",
-    columns: vec![],
-    from_to_pairs: vec![(&*GITLAB_ISSUE_TABLE, &*GITLAB_EPIC_TABLE)],
-});
+    columns: &[],
+    from_to_pairs: &[(&GITLAB_ISSUE_TABLE, &GITLAB_EPIC_TABLE, Some(&RelationshipKind::InEpic))],
+};
 
-pub static CLOSES_ISSUE: LazyLock<RelationshipTable> = LazyLock::new(|| RelationshipTable {
+pub static CLOSES_ISSUE: RelationshipTable = RelationshipTable {
     name: "CLOSES_ISSUE",
-    columns: vec![],
-    from_to_pairs: vec![(&*GITLAB_MERGE_REQUEST_TABLE, &*GITLAB_ISSUE_TABLE)],
-});
+    columns: &[],
+    from_to_pairs: &[(&GITLAB_MERGE_REQUEST_TABLE, &GITLAB_ISSUE_TABLE, Some(&RelationshipKind::ClosesIssue))],
+};
 
-pub static BELONGS_TO_GROUP: LazyLock<RelationshipTable> = LazyLock::new(|| RelationshipTable {
+pub static BELONGS_TO_GROUP: RelationshipTable = RelationshipTable {
     name: "BELONGS_TO_GROUP",
-    columns: vec![],
-    from_to_pairs: vec![(&*GITLAB_EPIC_TABLE, &*GITLAB_GROUP_TABLE)],
-});
+    columns: &[],
+    from_to_pairs: &[(&GITLAB_EPIC_TABLE, &GITLAB_GROUP_TABLE, Some(&RelationshipKind::BelongsToGroup))],
+};
 
-pub static MEMBER_OF_GROUP: LazyLock<RelationshipTable> = LazyLock::new(|| RelationshipTable {
+pub static MEMBER_OF_GROUP: RelationshipTable = RelationshipTable {
     name: "MEMBER_OF_GROUP",
-    columns: vec![],
-    from_to_pairs: vec![(&*GITLAB_USER_TABLE, &*GITLAB_GROUP_TABLE)],
-});
+    columns: &[],
+    from_to_pairs: &[(&GITLAB_USER_TABLE, &GITLAB_GROUP_TABLE, Some(&RelationshipKind::MemberOfGroup))],
+};
 
-pub static MEMBER_OF_PROJECT: LazyLock<RelationshipTable> = LazyLock::new(|| RelationshipTable {
+pub static MEMBER_OF_PROJECT: RelationshipTable = RelationshipTable {
     name: "MEMBER_OF_PROJECT",
-    columns: vec![],
-    from_to_pairs: vec![(&*GITLAB_USER_TABLE, &*GITLAB_PROJECT_TABLE)],
-});
+    columns: &[],
+    from_to_pairs: &[(&GITLAB_USER_TABLE, &GITLAB_PROJECT_TABLE, Some(&RelationshipKind::MemberOfProject))],
+};
 
-pub static RELATED_TO_ISSUE: LazyLock<RelationshipTable> = LazyLock::new(|| RelationshipTable {
+pub static RELATED_TO_ISSUE: RelationshipTable = RelationshipTable {
     name: "RELATED_TO_ISSUE",
-    columns: vec![],
-    from_to_pairs: vec![(&*GITLAB_ISSUE_TABLE, &*GITLAB_ISSUE_TABLE)],
-});
+    columns: &[],
+    from_to_pairs: &[(&GITLAB_ISSUE_TABLE, &GITLAB_ISSUE_TABLE, Some(&RelationshipKind::RelatedToIssue))],
+};
 
-pub static RELATED_TO_MERGE_REQUEST: LazyLock<RelationshipTable> =
-    LazyLock::new(|| RelationshipTable {
-        name: "RELATED_TO_MERGE_REQUEST",
-        columns: vec![],
-        from_to_pairs: vec![(&*GITLAB_MERGE_REQUEST_TABLE, &*GITLAB_MERGE_REQUEST_TABLE)],
-    });
+pub static RELATED_TO_MERGE_REQUEST: RelationshipTable = RelationshipTable {
+    name: "RELATED_TO_MERGE_REQUEST",
+    columns: &[],
+    from_to_pairs: &[(&GITLAB_MERGE_REQUEST_TABLE, &GITLAB_MERGE_REQUEST_TABLE, Some(&RelationshipKind::RelatedToMergeRequest))],
+};
 
 // Collect all GitLab relationship tables
-pub static GITLAB_RELATIONSHIP_TABLES: LazyLock<Vec<&'static RelationshipTable>> =
-    LazyLock::new(|| {
-        vec![
-            &*OWNS_PROJECT,
-            &*CONTAINS_PROJECT,
-            &*BELONGS_TO_PROJECT,
-            &*AUTHORED_BY,
-            &*ASSIGNED_TO,
-            &*IN_MILESTONE,
-            &*IN_EPIC,
-            &*CLOSES_ISSUE,
-            &*BELONGS_TO_GROUP,
-            &*MEMBER_OF_GROUP,
-            &*MEMBER_OF_PROJECT,
-            &*RELATED_TO_ISSUE,
-            &*RELATED_TO_MERGE_REQUEST,
-        ]
-    });
+pub static GITLAB_RELATIONSHIP_TABLES: &[RelationshipTable] = &[
+    OWNS_PROJECT,
+    CONTAINS_PROJECT,
+    BELONGS_TO_PROJECT,
+    AUTHORED_BY,
+    ASSIGNED_TO,
+    IN_MILESTONE,
+    IN_EPIC,
+    CLOSES_ISSUE,
+    BELONGS_TO_GROUP,
+    MEMBER_OF_GROUP,
+    MEMBER_OF_PROJECT,
+    RELATED_TO_ISSUE,
+    RELATED_TO_MERGE_REQUEST,
+];
