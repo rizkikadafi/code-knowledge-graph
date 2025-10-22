@@ -371,15 +371,13 @@ mod integration_tests {
         let conn = KuzuConnection::new(&database_instance).expect("conn");
 
         // Assert exact expected lines for specific calls in fixtures
-        let mapping = database::graph::RelationshipTypeMapping::new();
-        let calls_id = mapping.get_type_id(database::graph::RelationshipType::Calls);
+        let calls_id = database::graph::RelationshipType::Calls.as_string();
 
         // 1) com.example.app.Main.main -> await(() -> super.run()) on line 22 (0-based 21)
         let query = format!(
             "MATCH (source:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(target:DefinitionNode) \
-         WHERE source.fqn = 'com.example.app.Main.main' AND target.fqn = 'com.example.app.Application.run' AND r.type = {} \
-         RETURN r.source_start_line, r.source_end_line",
-            calls_id
+         WHERE source.fqn = 'com.example.app.Main.main' AND target.fqn = 'com.example.app.Application.run' AND r.type = '{calls_id}' \
+         RETURN r.source_start_line, r.source_end_line"
         );
         let result = conn.query(&query).expect("query ok");
         let rows: Vec<_> = result.into_iter().collect();
@@ -405,9 +403,8 @@ mod integration_tests {
         // 2) com.example.app.Main.main -> Outer.make() on line 25 (0-based 24)
         let query = format!(
             "MATCH (source:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(target:DefinitionNode) \
-         WHERE source.fqn = 'com.example.app.Main.main' AND target.fqn = 'com.example.util.Outer.make' AND r.type = {} \
-         RETURN r.source_start_line, r.source_end_line",
-            calls_id
+         WHERE source.fqn = 'com.example.app.Main.main' AND target.fqn = 'com.example.util.Outer.make' AND r.type = '{calls_id}' \
+         RETURN r.source_start_line, r.source_end_line"
         );
         let result = conn.query(&query).expect("query ok");
         let rows: Vec<_> = result.into_iter().collect();
@@ -437,9 +434,8 @@ mod integration_tests {
             source.fqn = 'com.example.app.Main.main' 
             AND target.import_path = 'java.util' 
             AND target.name = 'ArrayList' 
-            AND r.type = {} \
-         RETURN r.source_start_line, r.source_end_line",
-        calls_id
+            AND r.type = '{calls_id}' \
+         RETURN r.source_start_line, r.source_end_line"
     );
         let result = conn.query(&query).expect("query ok");
         let rows: Vec<_> = result.into_iter().collect();
@@ -461,5 +457,30 @@ mod integration_tests {
             .expect("end_line");
         assert_eq!(start_line, 41);
         assert_eq!(end_line, 41);
+    }
+
+    #[traced_test]
+    #[tokio::test]
+    async fn test_java_reference_to_deep_nested_class() {
+        let database = Arc::new(KuzuDatabase::new());
+        let setup = setup_java_reference_pipeline(&database).await;
+
+        let database_instance = database
+            .get_or_create_database(&setup.database_path, None)
+            .expect("Failed to create database");
+        let node_database_service = NodeDatabaseService::new(&database_instance);
+
+        // InnerInnerHelpers.innerDoHelp -> InnerHelpers.innerDoHelp
+        let callers_to_inner_do_help = node_database_service
+            .find_calls_to_method("com.example.helpers.Helpers.InnerHelpers.innerDoHelp")
+            .unwrap_or_default();
+
+        assert!(
+            callers_to_inner_do_help
+                .iter()
+                .any(|c| c
+                    .ends_with("com.example.helpers.Helpers.InnerInnerHelpers.innerInnerDoHelp")),
+            "InnerInnerHelpers.innerDoHelp should call InnerHelpers.innerDoHelp"
+        );
     }
 }

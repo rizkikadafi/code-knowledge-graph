@@ -122,8 +122,8 @@ impl GitLabPerformanceTest {
         let connection = KuzuConnection::new(&database)?;
 
         // Create node tables
-        for &table in GITLAB_NODE_TABLES.iter() {
-            let create_query = self.generate_create_node_table_query(table);
+        for &table in GITLAB_NODE_TABLES {
+            let create_query = self.generate_create_node_table_query(&table);
             info!("Creating node table: {}", table.name);
             let start = Instant::now();
             connection.execute_ddl(&create_query)?;
@@ -135,8 +135,8 @@ impl GitLabPerformanceTest {
         }
 
         // Create relationship tables
-        for &table in GITLAB_RELATIONSHIP_TABLES.iter() {
-            let create_query = self.generate_create_relationship_table_query(table);
+        for &table in GITLAB_RELATIONSHIP_TABLES {
+            let create_query = self.generate_create_relationship_table_query(&table);
             info!("Creating relationship table: {}", table.name);
             let start = Instant::now();
             connection.execute_ddl(&create_query)?;
@@ -155,7 +155,7 @@ impl GitLabPerformanceTest {
     fn generate_create_node_table_query(&self, table: &NodeTable) -> String {
         let mut columns = Vec::new();
 
-        for column in &table.columns {
+        for column in table.columns {
             let mut col_def = format!("{} {}", column.name, column.data_type);
             if column.is_primary_key {
                 col_def.push_str(" PRIMARY KEY");
@@ -169,7 +169,7 @@ impl GitLabPerformanceTest {
     /// Generate CREATE TABLE query for relationship tables
     fn generate_create_relationship_table_query(&self, table: &RelationshipTable) -> String {
         let mut parts: Vec<String> = Vec::new();
-        for (from, to) in &table.from_to_pairs {
+        for (from, to, _rel_kind) in table.from_to_pairs {
             parts.push(format!("FROM {} TO {}", from.name, to.name));
         }
 
@@ -219,9 +219,9 @@ impl GitLabPerformanceTest {
         }
 
         // Import relationship tables from per-pair parquet files
-        for &rel_table in GITLAB_RELATIONSHIP_TABLES.iter() {
-            for (from_to, filename) in rel_table.get_parquet_filenames_from_pairs() {
-                let (from_table, to_table) = from_to;
+        for &rel_table in GITLAB_RELATIONSHIP_TABLES {
+            for (from_table, to_table, _rel_kind) in rel_table.from_to_pairs {
+                let filename = from_table.relationship_filename(to_table);
                 let file_path = Path::new(parquet_dir).join(filename);
                 if file_path.exists() {
                     info!(
@@ -774,8 +774,8 @@ impl PerformanceResults {
 
         println!("\n=== Parquet Files: Relationships ===");
         for &rel_table in GITLAB_RELATIONSHIP_TABLES.iter() {
-            for (from_to, filename) in rel_table.get_parquet_filenames_from_pairs() {
-                let (from_table, to_table) = from_to;
+            for (from_table, to_table, _rel_kind) in rel_table.from_to_pairs {
+                let filename = from_table.relationship_filename(to_table);
                 let path = pdir.join(filename);
                 let size = Self::safe_metadata_len(&path);
                 let rows = self.rel_expected_rows(rel_table.name, from_table.name, to_table.name);

@@ -9,7 +9,7 @@ use crate::commands::{clean, index, list, query, server};
 use cli::{Commands, DevToolsCommands, GkgCli, ServerCommands, ServerStartArgs};
 use database::kuzu::database::KuzuDatabase;
 use event_bus::EventBus;
-use logging::LogMode;
+use monitoring::LogMode;
 use std::sync::Arc;
 use workspace_manager::WorkspaceManager;
 
@@ -17,16 +17,24 @@ use workspace_manager::WorkspaceManager;
 async fn main() -> anyhow::Result<()> {
     let cli = GkgCli::parse_args();
 
-    let verbose = match cli.command {
-        Commands::Index { verbose, .. } => verbose,
-        Commands::Server { .. } => false,
+    let verbose = match &cli.command {
+        Commands::Index { verbose, .. } => *verbose,
+        Commands::Server {
+            action: Some(ServerCommands::Start(args)),
+            ..
+        } => args.verbose,
+        Commands::Server {
+            action: Some(ServerCommands::Stop),
+            ..
+        } => false,
+        Commands::Server { action: None, .. } => false,
         Commands::Clean => false,
         Commands::DevTools { .. } => false,
     };
 
-    let mode = match cli.command {
+    let mode = match &cli.command {
         Commands::Index { .. } => LogMode::Cli,
-        Commands::Server { ref action } => match action {
+        Commands::Server { action } => match action {
             Some(ServerCommands::Start(args)) => {
                 if args.detached {
                     LogMode::ServerBackground
@@ -41,7 +49,7 @@ async fn main() -> anyhow::Result<()> {
         Commands::DevTools { .. } => LogMode::Cli,
     };
 
-    let _guard = logging::init(mode, verbose)?;
+    let _guard = monitoring::init_logging(mode, verbose)?;
 
     let workspace_manager = Arc::new(WorkspaceManager::new_system_default()?);
     let event_bus = Arc::new(EventBus::new());
@@ -71,6 +79,7 @@ async fn main() -> anyhow::Result<()> {
                     args.enable_reindexing,
                     args.detached,
                     args.port,
+                    args.mcp_configuration_path,
                     Arc::clone(&database),
                     Arc::clone(&workspace_manager),
                     Arc::clone(&event_bus),
@@ -86,12 +95,15 @@ async fn main() -> anyhow::Result<()> {
                     enable_reindexing: false,
                     detached: false,
                     port: None,
+                    mcp_configuration_path: None,
+                    verbose: false,
                 };
                 server::start(
                     args.register_mcp,
                     args.enable_reindexing,
                     args.detached,
                     args.port,
+                    args.mcp_configuration_path,
                     Arc::clone(&database),
                     Arc::clone(&workspace_manager),
                     Arc::clone(&event_bus),

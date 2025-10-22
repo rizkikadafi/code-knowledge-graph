@@ -1,4 +1,4 @@
-use crate::graph::{RelationshipType, RelationshipTypeMapping};
+use crate::graph::RelationshipType;
 use crate::kuzu::types::{
     FromKuzuNode, KuzuNodeType, QueryGeneratorResult, QueryNoop, QuoteEscape,
 };
@@ -67,7 +67,7 @@ impl QueryBuilder {
             let from_to_clauses = table
                 .from_to_pairs
                 .iter()
-                .map(|(from, to)| format!("FROM {} TO {}", from.name, to.name))
+                .map(|(from, to, _kind)| format!("FROM {} TO {}", from.name, to.name))
                 .collect::<Vec<_>>()
                 .join(", ");
             query.push_str(&from_to_clauses);
@@ -233,9 +233,9 @@ impl QueryBuilder {
         (
             QueryNoop::No,
             format!(
-                "MATCH (from)-[r:{}]->(to) WHERE r.type = {} RETURN COUNT(DISTINCT [from, to])",
+                "MATCH (from)-[r:{}]->(to) WHERE r.type = '{}' RETURN COUNT(DISTINCT [from, to])",
                 rel_label,
-                RelationshipTypeMapping::new().get_type_id(relationship_type)
+                relationship_type.as_string()
             ),
         )
     }

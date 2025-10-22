@@ -7,14 +7,9 @@ from src.utils import run_threaded
 from src.harness.swe_bench import SweBenchFixtureMetadata, get_swebench_lite_dataset
 from src.utils import TomlConfig
 
-from src.constants import BASE_DIR_SWEBENCH, FIXTURES_METADATA_PATH, FIXTURES_DIR_PATH
-
 # MULTISWEBENCH
 # from src.constants import BASE_DIR_MULTISWEBENCH
 # from src.harness.multi_swe_bench import MultiSweBenchFixtureMetadata, get_fixtures_metadata
-
-def clone_fixtures():
-    FIXTURES_DIR_PATH.mkdir(parents=True, exist_ok=True)
 
 def clone_repository(fixture: SweBenchFixtureMetadata) -> tuple[bool, Path]:
     repo_url = f"https://github.com/{fixture.org}/{fixture.repo}.git"
@@ -106,6 +101,10 @@ def remove_worktrees(fixtures: list[SweBenchFixtureMetadata]):
     Args:
         fixtures: List of FixtureMetadata objects containing worktree paths to remove
     """
+    if len(fixtures) == 0:
+        print("No fixtures to remove worktrees for")
+        return
+    
     for fixture in fixtures:
         if not fixture.worktree_path or not fixture.repo_path:
             print(f"Skipping worktree removal for {fixture.org}/{fixture.repo}")
@@ -159,9 +158,10 @@ def remove_worktrees(fixtures: list[SweBenchFixtureMetadata]):
     
     print("Worktree removal completed")
 
-def download(toml_config: TomlConfig):
+def threaded_download(toml_config: TomlConfig) -> list[SweBenchFixtureMetadata]:
     ### SWEBENCH ###
-    ds = get_swebench_lite_dataset()
+    ds = get_swebench_lite_dataset(toml_config)
+    base_repos_dir = toml_config.pipeline.session_paths.swe_bench_repos_dir
 
     ## TODO: Turn fixtures into an interface via abc module
 
@@ -173,7 +173,7 @@ def download(toml_config: TomlConfig):
         item["repo"] = repo
         item["org"] = org
         metadata = SweBenchFixtureMetadata.from_dict(item)
-        repo_path = BASE_DIR_SWEBENCH / org / repo
+        repo_path = base_repos_dir / org / repo
         metadata.add_repo_path(repo_path)
         if not repo_path.exists():
             os.makedirs(repo_path, exist_ok=True)
@@ -189,7 +189,36 @@ def download(toml_config: TomlConfig):
     run_threaded(clone_repository, unique_fixtures)
     run_threaded(create_worktree, fixtures)
 
-    with open(FIXTURES_METADATA_PATH, "w") as f:
+    return fixtures
+
+def download(toml_config: TomlConfig):
+    fixtures_metadata_path = toml_config.pipeline.session_paths.fixtures_metadata_path
+    if fixtures_metadata_path.exists():
+        print(f"Fixtures metadata already exists: {fixtures_metadata_path}")
+        return
+    
+    fixtures = threaded_download(toml_config)
+    print(f"Downloaded {len(fixtures)} fixtures")
+
+    bad_fixtures : list[SweBenchFixtureMetadata] = []
+    for f in fixtures:
+        if not f.worktree_path.exists():
+            print(f"Worktree path does not exist: {f.worktree_path}, adding to bad fixtures")
+            bad_fixtures.append(f)
+    remove_worktrees(bad_fixtures) # called just in case
+
+    # Retry creating worktrees if they don't exist
+    retry_count = 0
+    retry_limit = toml_config.pipeline.retry_limit_bad_worktree_creation
+    while bad_fixtures:
+        print(f"Retrying {len(bad_fixtures)} fixtures")
+        run_threaded(create_worktree, bad_fixtures)
+        bad_fixtures = [f for f in bad_fixtures if not f.worktree_path.exists()]
+        retry_count += 1
+        if retry_count > retry_limit:
+            raise ValueError(f"Failed to create worktree for {len(bad_fixtures)} fixtures after {retry_count} retries")
+
+    with open(fixtures_metadata_path, "w") as f:
         json.dump([fx.to_dict() for fx in fixtures], f, indent=4)
 
     ### MULTISWEBENCH ###

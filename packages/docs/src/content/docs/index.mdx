@@ -90,6 +90,12 @@ import FeatureCard from "../../components/FeatureCard.astro";
    curl -fsSL https://gitlab.com/gitlab-org/rust/knowledge-graph/-/raw/main/install.sh | bash
    ```
 
+   ⚠️ **Note:** Ensure `$HOME/.local/bin` is in your `$PATH` environment variable. Add this line to your shell configuration file (e.g., `~/.bashrc`, `~/.zshrc`):
+
+   ```bash
+   export PATH="$HOME/.local/bin:$PATH"
+   ```
+
 2. **Index your first repository**
 
    Navigate to your project and create the knowledge graph:
@@ -133,6 +139,6 @@ import FeatureCard from "../../components/FeatureCard.astro";
   />
 </CardGrid>
 
-## Project Status <Badge text="Under Active Development" variant="caution" />
+## Project Status <Badge text="Public Beta" variant="note" />
 
-This project is not production ready and is still under active development. Follow progress in the [Knowledge Graph First Iteration epic](https://gitlab.com/groups/gitlab-org/-/epics/17514).
+This project is now in public beta. Core functionality is stable and ready for evaluation, though some features are still being refined. Follow progress in the [Knowledge Graph First Iteration epic](https://gitlab.com/groups/gitlab-org/-/epics/17514).

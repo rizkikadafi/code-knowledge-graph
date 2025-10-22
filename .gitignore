@@ -10,6 +10,7 @@ kuzu_db
 
 # Kuzu (old)
 db.kuzu
+*.db
 
 
 # TypeScript test files
@@ -40,12 +41,13 @@ __pycache__/
 .env
 
 # Evals
-packages/gkg-evals/data/*
-packages/gkg-evals/run_artifacts/*
-
+packages/gkg-evals/data
+packages/gkg-evals/run_artifacts
 
 # Summarization
 git_diff_full.txt
+logs.txt
+nextest.log
 
 # Gemini
 /.gemini
@@ -54,5 +56,15 @@ git_diff_full.txt
 # Ignore pipeline failure logs
 pipline fail/
 gitlab_estimation_data/
+
+# Database
 *.db
 *.wal
+
+# Profiling - Samply
+profile.json.gz
+
+# Estimation - with fake data
+gitlab_test_data
+gitlab_test_data_small
+gitlab_test_data_large

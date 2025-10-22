@@ -179,6 +179,10 @@ export default defineConfig({
           autogenerate: { directory: "cli" },
         },
         {
+          label: "API Reference",
+          autogenerate: { directory: "api" },
+        },
+        {
           label: "MCP",
           autogenerate: { directory: "mcp" },
         },
@@ -187,12 +191,12 @@ export default defineConfig({
           autogenerate: { directory: "architecture" },
         },
         {
-          label: "Server Side Indexing",
-          autogenerate: { directory: "server-side-indexing" },
-        },
-        {
           label: "Contribute",
           autogenerate: { directory: "contribute" },
+        },
+        {
+          label: "Server Side Deployment",
+          autogenerate: { directory: "server-side" },
         },
       ],
       editLink: {

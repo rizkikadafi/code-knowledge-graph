@@ -11,7 +11,6 @@ use crate::tools::get_references::output::{
 };
 use crate::tools::get_references::repository::DEFAULT_PAGE_SIZE;
 use crate::tools::get_references::repository::GetReferencesRepository;
-use database::graph::RelationshipTypeMapping;
 
 const FILE_READ_TIMEOUT_SECONDS: u64 = 10;
 const SURROUNDING_LINES: i64 = 2;
@@ -27,7 +26,7 @@ impl GetReferencesService {
         }
     }
 
-    pub fn get_references(
+    pub async fn get_references(
         &self,
         input: GetReferencesToolInput,
     ) -> Result<GetReferencesToolOutput, rmcp::ErrorData> {
@@ -82,7 +81,7 @@ impl GetReferencesService {
                 current_index += 1;
             }
         }
-        let file_contents = self.read_reference_chunks(file_chunks);
+        let file_contents = self.read_reference_chunks(file_chunks).await;
 
         // Build final results with content
         let mut file_read_errors = Vec::new();
@@ -107,9 +106,7 @@ impl GetReferencesService {
                     };
 
                     references.push(GetReferencesToolReferenceOutput {
-                        reference_type: RelationshipTypeMapping::new()
-                            .get_type_name(item.reference_type)
-                            .to_string(),
+                        reference_type: item.reference_type.to_string(),
                         location: format!(
                             "{}:L{}-{}",
                             item.definition_primary_file_path,
@@ -149,40 +146,36 @@ impl GetReferencesService {
         })
     }
 
-    fn read_reference_chunks(
+    async fn read_reference_chunks(
         &self,
         file_chunks: Vec<(String, usize, usize)>,
     ) -> Vec<std::io::Result<String>> {
-        tokio::task::block_in_place(|| {
-            tokio::runtime::Handle::current().block_on(async {
-                match timeout(
-                    Duration::from_secs(FILE_READ_TIMEOUT_SECONDS),
-                    read_file_chunks(file_chunks.clone()),
-                )
-                .await
-                {
-                    Ok(Ok(results)) => results,
-                    Ok(Err(e)) => file_chunks
-                        .iter()
-                        .map(|_| {
-                            Err(std::io::Error::new(
-                                e.kind(),
-                                format!("Failed to read file chunks: {}.", e),
-                            ))
-                        })
-                        .collect(),
-                    Err(_) => file_chunks
-                        .iter()
-                        .map(|_| {
-                            Err(std::io::Error::new(
-                                std::io::ErrorKind::TimedOut,
-                                "File reading operation timed out.",
-                            ))
-                        })
-                        .collect(),
-                }
-            })
-        })
+        match timeout(
+            Duration::from_secs(FILE_READ_TIMEOUT_SECONDS),
+            read_file_chunks(file_chunks.clone()),
+        )
+        .await
+        {
+            Ok(Ok(results)) => results,
+            Ok(Err(e)) => file_chunks
+                .iter()
+                .map(|_| {
+                    Err(std::io::Error::new(
+                        e.kind(),
+                        format!("Failed to read file chunks: {e}."),
+                    ))
+                })
+                .collect(),
+            Err(_) => file_chunks
+                .iter()
+                .map(|_| {
+                    Err(std::io::Error::new(
+                        std::io::ErrorKind::TimedOut,
+                        "File reading operation timed out.",
+                    ))
+                })
+                .collect(),
+        }
     }
 
     fn get_system_message(
@@ -199,7 +192,7 @@ impl GetReferencesService {
             if index == 0 {
                 message.push_str("Failed to read some some files:");
             }
-            message.push_str(&format!("\n- {}.", file_read_error));
+            message.push_str(&format!("\n- {file_read_error}."));
             if index == file_read_errors.len() - 1 {
                 message.push_str(
                     "\nPerhaps some files were deleted, moved or changed since the last indexing.",
@@ -210,7 +203,7 @@ impl GetReferencesService {
 
         // Document next page
         if let Some(next_page) = next_page {
-            message.push_str(&format!("There are more results on page {} if more context is needed for the current task.\n", next_page));
+            message.push_str(&format!("There are more results on page {next_page} if more context is needed for the current task.\n"));
         }
 
         // Document total results

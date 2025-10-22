@@ -1,4 +1,6 @@
 use crate::project::file_info::FileInfo;
+use log::debug;
+use parser_core::definitions::DefinitionInfo;
 use parser_core::{
     csharp::{
         analyzer::CSharpAnalyzer,
@@ -50,6 +52,7 @@ pub struct SkippedFile {
 #[derive(Debug, Clone)]
 pub struct ErroredFile {
     pub file_path: String,
+    pub language: Option<SupportedLanguage>,
     pub error_message: String,
     pub error_stage: ProcessingStage,
 }
@@ -183,6 +186,7 @@ impl<'a> FileProcessor<'a> {
             Err(e) => {
                 return ProcessingResult::Error(ErroredFile {
                     file_path: self.path.clone(),
+                    language: None,
                     error_message: format!("Failed to detect language: {e}"),
                     error_stage: ProcessingStage::Parsing,
                 });
@@ -231,6 +235,7 @@ impl<'a> FileProcessor<'a> {
                 Err(e) => {
                     return ProcessingResult::Error(ErroredFile {
                         file_path: self.path.clone(),
+                        language: Some(language),
                         error_message: format!("Failed to parse: {e}"),
                         error_stage: ProcessingStage::Parsing,
                     });
@@ -252,6 +257,7 @@ impl<'a> FileProcessor<'a> {
                     Err(e) => {
                         return ProcessingResult::Error(ErroredFile {
                             file_path: self.path.clone(),
+                            language: Some(language),
                             error_message: format!("Failed to analyze: {e}"),
                             error_stage: ProcessingStage::Parsing,
                         });
@@ -291,7 +297,8 @@ impl<'a> FileProcessor<'a> {
         parse_result: &ParseResult,
         matches: &[MatchWithNodes],
     ) -> Result<(Definitions, Option<ImportedSymbols>, Option<References>), anyhow::Error> {
-        match language {
+        debug!("Starting to analyze file {}.", self.path);
+        let result = match language {
             SupportedLanguage::Ruby => {
                 let analyzer = RubyAnalyzer::new();
                 match analyzer.parse_and_analyze(self.content) {
@@ -409,8 +416,10 @@ impl<'a> FileProcessor<'a> {
                         e
                     )),
                 }
-            }
-        }
+            } // Note: Use _ => { Ok(Definitions::Unknown(vec![])) } if you want to comment out certain match arms
+        };
+        debug!("Finished analyzing file {}.", self.path);
+        result
     }
 }
 
@@ -424,6 +433,7 @@ pub enum Definitions {
     CSharp(Vec<CSharpDefinitionInfo>),
     TypeScript(Vec<TypeScriptDefinitionInfo>),
     Rust(Vec<RustDefinitionInfo>),
+    Unknown(Vec<DefinitionInfo<(), ()>>),
 }
 
 impl Definitions {
@@ -437,6 +447,7 @@ impl Definitions {
             Definitions::CSharp(defs) => defs.len(),
             Definitions::TypeScript(defs) => defs.len(),
             Definitions::Rust(defs) => defs.len(),
+            Definitions::Unknown(defs) => defs.len(),
         }
     }
 
@@ -476,6 +487,7 @@ impl Definitions {
                 defs.iter()
                     .map(|def| def.definition_type.as_str().to_string()),
             ),
+            Definitions::Unknown(_) => Box::new(std::iter::empty()),
         }
     }
 
@@ -524,6 +536,13 @@ impl Definitions {
     pub fn iter_rust(&self) -> Option<impl Iterator<Item = &RustDefinitionInfo>> {
         match self {
             Definitions::Rust(defs) => Some(defs.iter()),
+            _ => None,
+        }
+    }
+
+    pub fn iter_unknown(&self) -> Option<impl Iterator<Item = &DefinitionInfo<(), ()>>> {
+        match self {
+            Definitions::Unknown(defs) => Some(defs.iter()),
             _ => None,
         }
     }

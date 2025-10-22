@@ -17,6 +17,7 @@ use crate::{
             graph_search::{GraphSearchEndpoint, graph_search_handler},
             graph_stats::{GraphStatsEndpoint, graph_stats_handler},
         },
+        health::health_handler,
         info::{InfoEndpoint, info_handler},
         workspace_delete::{WorkspaceDeleteEndpoint, delete_handler},
         workspace_index::{WorkspaceIndexEndpoint, index_handler},
@@ -36,7 +37,7 @@ use axum_embed::ServeEmbed;
 use database::querying::service::DatabaseQueryingService;
 use database::{kuzu::database::KuzuDatabase, querying::QueryingService};
 use event_bus::EventBus;
-use mcp::{http::mcp_http_service, sse::mcp_sse_router};
+use mcp::{configuration::McpConfiguration, http::mcp_http_service, sse::mcp_sse_router};
 use rust_embed::Embed;
 use std::net::{SocketAddr, TcpListener};
 use std::sync::Arc;
@@ -72,6 +73,7 @@ pub async fn run(
     database: Arc<KuzuDatabase>,
     workspace_manager: Arc<WorkspaceManager>,
     event_bus: Arc<EventBus>,
+    mcp_configuration: Arc<McpConfiguration>,
 ) -> Result<()> {
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     let cors_layer = CorsLayer::new().allow_origin(tower_http::cors::AllowOrigin::predicate(
@@ -117,6 +119,7 @@ pub async fn run(
         Arc::clone(&workspace_manager),
         Arc::clone(&database),
         Arc::clone(&event_bus),
+        Arc::clone(&mcp_configuration),
     );
     let (mcp_sse_router, mcp_sse_cancellation_token) = mcp_sse_router(
         addr,
@@ -124,6 +127,7 @@ pub async fn run(
         Arc::clone(&workspace_manager),
         Arc::clone(&database),
         Arc::clone(&event_bus),
+        Arc::clone(&mcp_configuration),
     );
 
     let api_router = Router::new()
@@ -145,6 +149,7 @@ pub async fn run(
         .with_state(state);
 
     let app = Router::new()
+        .route("/health", get(health_handler))
         .nest("/api", api_router)
         .nest_service("/mcp", mcp_http_router)
         .nest_service("/mcp/sse", mcp_sse_router)

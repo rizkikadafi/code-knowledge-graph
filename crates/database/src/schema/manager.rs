@@ -210,8 +210,8 @@ impl<'a> SchemaManager<'a> {
         parquet_dir: &str,
     ) -> Result<(), DatabaseError> {
         for table in RELATIONSHIP_TABLES.iter() {
-            for (from_to_pair, filename) in table.get_parquet_filenames_from_pairs() {
-                let (from, to) = from_to_pair;
+            for (from, to, _kind) in table.from_to_pairs {
+                let filename = from.relationship_filename(to);
                 let file_path = std::path::Path::new(parquet_dir).join(filename);
                 if file_path.exists() {
                     // On Windows, `std::fs::canonicalize` can return a UNC path that is not
@@ -285,8 +285,8 @@ mod tests {
         let kuzu_database = KuzuDatabase::new();
         let temp_dir = tempfile::tempdir()?;
         let temp_dir_path = temp_dir.path().to_str().unwrap();
-        let dbpath = format!("{}/database.kz", temp_dir_path);
-        println!("dbpath: {}", dbpath);
+        let dbpath = format!("{temp_dir_path}/database.kz");
+        println!("dbpath: {dbpath}");
 
         let database = match kuzu_database.get_or_create_database(&dbpath, None) {
             Some(db) => db,
@@ -303,7 +303,7 @@ mod tests {
         assert_eq!(stats.relationship_tables, 4);
         assert_eq!(stats.total_nodes, 0);
         assert_eq!(stats.total_relationships, 0);
-        println!("{}", stats);
+        println!("{stats}");
 
         Ok(())
     }

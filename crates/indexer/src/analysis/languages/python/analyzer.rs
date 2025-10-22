@@ -1,24 +1,32 @@
 use crate::analysis::languages::python::interfile::get_possible_symbol_locations;
 use crate::analysis::types::{
-    DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship, DefinitionType,
-    FileDefinitionRelationship, FileImportedSymbolRelationship, FqnType, ImportIdentifier,
-    ImportType, ImportedSymbolDefinitionRelationship, ImportedSymbolFileRelationship,
-    ImportedSymbolImportedSymbolRelationship, ImportedSymbolLocation, ImportedSymbolNode,
-    OptimizedFileTree, SourceLocation,
+    ConsolidatedRelationship, DefinitionNode, DefinitionType, FqnType, ImportIdentifier,
+    ImportType, ImportedSymbolLocation, ImportedSymbolNode, OptimizedFileTree,
 };
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
-use parser_core::python::types::PythonImportType;
+use database::schema::types::RelationshipKind;
+use internment::ArcIntern;
 use parser_core::python::types::PythonReferenceInfo;
+use parser_core::python::types::{Connector, PythonImportType, Symbol};
 use parser_core::python::{
     fqn::python_fqn_to_string,
     types::{
-        PythonDefinitionInfo, PythonDefinitionType, PythonFqn, PythonImportedSymbolInfo,
+        PartialResolution, PythonDefinitionType, PythonFqn, PythonImportedSymbolInfo,
         PythonTargetResolution,
     },
 };
 use parser_core::references::ReferenceTarget;
-use std::collections::HashMap;
+use parser_core::utils::Range;
+use std::collections::{HashMap, HashSet};
+
+/// Represents the result of resolving an imported symbol
+#[derive(Debug, Clone)]
+enum ResolvedTarget {
+    ImportedSymbol(ImportedSymbolNode),
+    Definition(DefinitionNode),
+    File(String),
+}
 
 // Handles Python-specific analysis operations
 pub struct PythonAnalyzer;
@@ -41,35 +49,45 @@ impl PythonAnalyzer {
         file_result: &FileProcessingResult,
         relative_file_path: &str,
         definition_map: &mut HashMap<(String, String), (DefinitionNode, FqnType)>,
-        file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
+        relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         if let Some(defs) = file_result.definitions.iter_python() {
             for definition in defs {
-                if let Ok(Some((location, fqn))) =
-                    self.create_definition_location(definition, relative_file_path)
-                {
-                    let fqn_string = python_fqn_to_string(&fqn);
-                    let definition_node = DefinitionNode::new(
-                        fqn_string.clone(),
-                        definition.name.clone(),
-                        DefinitionType::Python(definition.definition_type),
-                        location.clone(),
-                    );
+                let fqn = FqnType::Python(definition.fqn.clone());
+                let path = ArcIntern::new(relative_file_path.to_string());
+                let definition_node = DefinitionNode::new(
+                    fqn.clone(),
+                    DefinitionType::Python(definition.definition_type),
+                    definition.range,
+                    path.clone(),
+                );
 
-                    if self.is_top_level_definition(&fqn) {
-                        file_definition_relationships.push(FileDefinitionRelationship {
-                            file_path: relative_file_path.to_string(),
-                            definition_fqn: fqn_string.clone(),
-                            relationship_type: RelationshipType::FileDefines,
-                            definition_location: location.clone(),
-                        });
-                    }
-
-                    definition_map.insert(
-                        (fqn_string.clone(), relative_file_path.to_string()),
-                        (definition_node, FqnType::Python(fqn)),
-                    );
+                if self.is_top_level_definition(&definition.fqn) {
+                    let mut relationship =
+                        ConsolidatedRelationship::file_to_definition(path.clone(), path.clone());
+                    relationship.source_range = ArcIntern::new(Range::empty()); // File source has no specific range
+                    relationship.target_range = ArcIntern::new(definition.range);
+                    relationship.relationship_type = RelationshipType::FileDefines;
+                    relationships.push(relationship);
                 }
+                let key = (fqn.to_string(), relative_file_path.to_string());
+
+                if definition_map.contains_key(&key) {
+                    log::warn!(
+                        "Duplicate definition found for Python: {} in file {}",
+                        definition.name,
+                        relative_file_path
+                    );
+                    continue;
+                }
+
+                definition_map.insert(
+                    key,
+                    (
+                        definition_node.clone(),
+                        FqnType::Python(definition.fqn.clone()),
+                    ),
+                );
             }
         }
     }
@@ -80,7 +98,7 @@ impl PythonAnalyzer {
         file_result: &FileProcessingResult,
         relative_file_path: &str,
         imported_symbol_map: &mut HashMap<(String, String), Vec<ImportedSymbolNode>>,
-        file_import_relationships: &mut Vec<FileImportedSymbolRelationship>,
+        relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         if let Some(imported_symbols) = &file_result.imported_symbols
             && let Some(imports) = imported_symbols.iter_python()
@@ -112,11 +130,15 @@ impl PythonAnalyzer {
                     );
                 }
 
-                file_import_relationships.push(FileImportedSymbolRelationship {
-                    file_path: relative_file_path.to_string(),
-                    import_location: location.clone(),
-                    relationship_type: RelationshipType::FileImports,
-                });
+                let mut relationship: ConsolidatedRelationship =
+                    ConsolidatedRelationship::file_to_imported_symbol(
+                        ArcIntern::new(relative_file_path.to_string()),
+                        ArcIntern::new(location.file_path.clone()),
+                    );
+                relationship.source_range = ArcIntern::new(Range::empty());
+                relationship.target_range = ArcIntern::new(location.range());
+                relationship.relationship_type = RelationshipType::FileImports;
+                relationships.push(relationship);
             }
         }
     }
@@ -128,10 +150,13 @@ impl PythonAnalyzer {
         relative_file_path: &str,
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
         imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
-        definition_relationships: &mut Vec<DefinitionRelationship>,
-        definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
-        file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
-        file_import_relationships: &mut Vec<FileImportedSymbolRelationship>,
+        relationships: &mut Vec<ConsolidatedRelationship>,
+        imported_symbol_to_imported_symbols: &HashMap<
+            ImportedSymbolLocation,
+            Vec<ImportedSymbolNode>,
+        >,
+        imported_symbol_to_definitions: &HashMap<ImportedSymbolLocation, Vec<DefinitionNode>>,
+        imported_symbol_to_files: &HashMap<ImportedSymbolLocation, Vec<String>>,
     ) {
         let file_path = relative_file_path.to_string();
         if let Some(references) = file_references
@@ -146,77 +171,471 @@ impl PythonAnalyzer {
                 } else {
                     None
                 };
+
                 match &reference.target {
                     ReferenceTarget::Resolved(resolved_target) => {
-                        match resolved_target {
-                            PythonTargetResolution::Definition(target_def_info) => {
-                                self.add_definition_reference_relationship(
-                                    &file_path,
-                                    &source_definition,
-                                    target_def_info,
-                                    definition_map,
-                                    definition_relationships,
-                                    file_definition_relationships,
-                                    false,
-                                );
-                            }
-                            PythonTargetResolution::ImportedSymbol(target_import_info) => {
-                                self.add_imported_symbol_reference_relationship(
-                                    &file_path,
-                                    reference,
-                                    &source_definition,
-                                    target_import_info,
-                                    imported_symbol_map,
-                                    definition_imported_symbol_relationships,
-                                    file_import_relationships,
-                                    false,
-                                );
-                            }
-                            PythonTargetResolution::PartialResolution(_symbol_chain) => {
-                                // Ignoring until we do phase 3
-                                continue;
-                            }
-                        }
+                        self.process_resolved_target(
+                            resolved_target,
+                            &file_path,
+                            reference,
+                            &source_definition,
+                            definition_map,
+                            imported_symbol_map,
+                            relationships,
+                            imported_symbol_to_imported_symbols,
+                            imported_symbol_to_definitions,
+                            imported_symbol_to_files,
+                            false,
+                        );
                     }
                     ReferenceTarget::Ambiguous(possible_targets) => {
                         for possible_target in possible_targets {
-                            match possible_target {
-                                PythonTargetResolution::Definition(target_def_info) => {
-                                    self.add_definition_reference_relationship(
-                                        &file_path,
-                                        &source_definition,
-                                        target_def_info,
-                                        definition_map,
-                                        definition_relationships,
-                                        file_definition_relationships,
-                                        true,
-                                    );
-                                }
-                                PythonTargetResolution::ImportedSymbol(target_import_info) => {
-                                    self.add_imported_symbol_reference_relationship(
-                                        &file_path,
-                                        reference,
-                                        &source_definition,
-                                        target_import_info,
-                                        imported_symbol_map,
-                                        definition_imported_symbol_relationships,
-                                        file_import_relationships,
-                                        true,
-                                    );
-                                }
-                                PythonTargetResolution::PartialResolution(_symbol_chain) => {
-                                    // Ignoring until we do phase 3
-                                    continue;
-                                }
-                            }
+                            self.process_resolved_target(
+                                possible_target,
+                                &file_path,
+                                reference,
+                                &source_definition,
+                                definition_map,
+                                imported_symbol_map,
+                                relationships,
+                                imported_symbol_to_imported_symbols,
+                                imported_symbol_to_definitions,
+                                imported_symbol_to_files,
+                                true,
+                            );
                         }
                     }
                     ReferenceTarget::Unresolved() => {
-                        // Ignoring until we do phase 3
                         continue;
                     }
                 }
             }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn process_resolved_target(
+        &self,
+        resolved_target: &PythonTargetResolution,
+        file_path: &str,
+        reference: &PythonReferenceInfo,
+        source_definition: &Option<DefinitionNode>,
+        definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
+        imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
+        relationships: &mut Vec<ConsolidatedRelationship>,
+        imported_symbol_to_imported_symbols: &HashMap<
+            ImportedSymbolLocation,
+            Vec<ImportedSymbolNode>,
+        >,
+        imported_symbol_to_definitions: &HashMap<ImportedSymbolLocation, Vec<DefinitionNode>>,
+        imported_symbol_to_files: &HashMap<ImportedSymbolLocation, Vec<String>>,
+        is_ambiguous: bool,
+    ) {
+        match resolved_target {
+            PythonTargetResolution::Definition(target_def_info) => {
+                let target_def_node = definition_map
+                    .get(&(
+                        python_fqn_to_string(&target_def_info.fqn),
+                        file_path.to_owned(),
+                    ))
+                    .map(|map_value| map_value.0.clone());
+                if let Some(target_def_node) = target_def_node {
+                    self.add_definition_reference_relationship(
+                        file_path,
+                        reference,
+                        source_definition,
+                        &target_def_node,
+                        relationships,
+                        is_ambiguous,
+                    );
+                }
+            }
+            PythonTargetResolution::ImportedSymbol(target_import_info) => {
+                let mut results = Vec::new();
+                let mut visited = HashSet::new();
+                let imported_symbol_location =
+                    self.create_imported_symbol_location(target_import_info, file_path);
+
+                Self::recursively_resolve_imported_symbol(
+                    imported_symbol_location.clone(),
+                    imported_symbol_to_imported_symbols,
+                    imported_symbol_to_definitions,
+                    imported_symbol_to_files,
+                    &mut results,
+                    &mut visited,
+                );
+
+                // Create relationships based on resolved targets
+                let is_ambiguous = results.len() > 1 || is_ambiguous;
+                for resolved_target in results {
+                    match resolved_target {
+                        ResolvedTarget::ImportedSymbol(target_imported_symbol_node) => {
+                            self.add_imported_symbol_reference_relationship(
+                                file_path,
+                                reference,
+                                source_definition,
+                                &target_imported_symbol_node,
+                                relationships,
+                                is_ambiguous,
+                            );
+                        }
+                        ResolvedTarget::Definition(target_definition_node) => self
+                            .add_definition_reference_relationship(
+                                file_path,
+                                reference,
+                                source_definition,
+                                &target_definition_node,
+                                relationships,
+                                is_ambiguous,
+                            ),
+                        _ => {}
+                    }
+                }
+            }
+            PythonTargetResolution::PartialResolution(partial_resolution) => {
+                // Only imported symbols can be targets of a partial resolution
+                if let PythonTargetResolution::ImportedSymbol(target_import_info) =
+                    &*partial_resolution.target
+                {
+                    // Get all possible starting targets
+                    let mut targets = Vec::new();
+                    match target_import_info.import_type {
+                        PythonImportType::Import | PythonImportType::AliasedImport => {
+                            let mut results = Vec::new();
+                            let mut visited = HashSet::new();
+                            let imported_symbol_location =
+                                self.create_imported_symbol_location(target_import_info, file_path);
+
+                            Self::recursively_resolve_imported_symbol(
+                                imported_symbol_location.clone(),
+                                imported_symbol_to_imported_symbols,
+                                imported_symbol_to_definitions,
+                                imported_symbol_to_files,
+                                &mut results,
+                                &mut visited,
+                            );
+
+                            targets.extend(results);
+                        }
+                        PythonImportType::FromImport
+                        | PythonImportType::AliasedFromImport
+                        | PythonImportType::RelativeImport
+                        | PythonImportType::AliasedRelativeImport => {
+                            let mut results = Vec::new();
+                            let mut visited = HashSet::new();
+                            let imported_symbol_location =
+                                self.create_imported_symbol_location(target_import_info, file_path);
+
+                            Self::recursively_resolve_imported_symbol(
+                                imported_symbol_location.clone(),
+                                imported_symbol_to_imported_symbols,
+                                imported_symbol_to_definitions,
+                                imported_symbol_to_files,
+                                &mut results,
+                                &mut visited,
+                            );
+
+                            for resolved_target in results {
+                                match &resolved_target {
+                                    ResolvedTarget::Definition(_) => {
+                                        targets.push(resolved_target);
+                                    }
+                                    ResolvedTarget::ImportedSymbol(imported_symbol_node) => {
+                                        // Non-local imported symbol - create a relationship
+                                        self.add_imported_symbol_reference_relationship(
+                                            file_path,
+                                            reference,
+                                            source_definition,
+                                            imported_symbol_node,
+                                            relationships,
+                                            is_ambiguous,
+                                        );
+                                    }
+                                    _ => {}
+                                }
+                            }
+                        }
+                        _ => {
+                            // We ignore wildcard and __future__ imports
+                            return;
+                        }
+                    }
+
+                    // Process each possible initial target by creating branches for multiple matches
+                    for target in targets {
+                        self.process_partial_resolution_branch(
+                            target,
+                            partial_resolution,
+                            file_path,
+                            reference,
+                            source_definition,
+                            definition_map,
+                            imported_symbol_map,
+                            relationships,
+                            imported_symbol_to_imported_symbols,
+                            imported_symbol_to_definitions,
+                            imported_symbol_to_files,
+                            is_ambiguous,
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn process_partial_resolution_branch(
+        &self,
+        initial_target: ResolvedTarget,
+        partial_resolution: &PartialResolution,
+        file_path: &str,
+        reference: &PythonReferenceInfo,
+        source_definition: &Option<DefinitionNode>,
+        definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
+        imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
+        relationships: &mut Vec<ConsolidatedRelationship>,
+        imported_symbol_to_imported_symbols: &HashMap<
+            ImportedSymbolLocation,
+            Vec<ImportedSymbolNode>,
+        >,
+        imported_symbol_to_definitions: &HashMap<ImportedSymbolLocation, Vec<DefinitionNode>>,
+        imported_symbol_to_files: &HashMap<ImportedSymbolLocation, Vec<String>>,
+        is_ambiguous: bool,
+    ) {
+        let mut curr_target = initial_target;
+        let mut right_pointer = partial_resolution.index + 1;
+
+        // Expand the symbol chain
+        let mut is_terminated = false;
+        while right_pointer < partial_resolution.symbol_chain.symbols.len() {
+            let prev_symbol = &partial_resolution.symbol_chain.symbols[right_pointer - 1];
+            let curr_symbol = &partial_resolution.symbol_chain.symbols[right_pointer];
+
+            match curr_symbol {
+                Symbol::Identifier(identifier) => {
+                    // If identifier following identifier, then we break
+                    if let Symbol::Identifier(_) = prev_symbol {
+                        is_terminated = true;
+                        break;
+                    }
+
+                    match &curr_target {
+                        ResolvedTarget::File(curr_target_file) => {
+                            // Check if identifier is attribute of file
+                            if let Symbol::Connector(connector) = prev_symbol
+                                && *connector == Connector::Attribute
+                            {
+                                if let Some(matched_target) = self
+                                    .get_matching_definition_or_imported_symbol(
+                                        definition_map,
+                                        imported_symbol_map,
+                                        identifier,
+                                        curr_target_file,
+                                    )
+                                {
+                                    match matched_target {
+                                        ResolvedTarget::ImportedSymbol(imported_symbol_node) => {
+                                            let mut results = Vec::new();
+                                            let mut visited = HashSet::new();
+
+                                            Self::recursively_resolve_imported_symbol(
+                                                imported_symbol_node.location.clone(),
+                                                imported_symbol_to_imported_symbols,
+                                                imported_symbol_to_definitions,
+                                                imported_symbol_to_files,
+                                                &mut results,
+                                                &mut visited,
+                                            );
+
+                                            // Create branches for each resolved match
+                                            for resolved_match in results {
+                                                self.process_partial_resolution_branch(
+                                                    resolved_match,
+                                                    partial_resolution,
+                                                    file_path,
+                                                    reference,
+                                                    source_definition,
+                                                    definition_map,
+                                                    imported_symbol_map,
+                                                    relationships,
+                                                    imported_symbol_to_imported_symbols,
+                                                    imported_symbol_to_definitions,
+                                                    imported_symbol_to_files,
+                                                    is_ambiguous,
+                                                );
+                                            }
+                                            return; // Exit this branch since we've created sub-branches
+                                        }
+                                        ResolvedTarget::Definition(_) => {
+                                            curr_target = matched_target;
+                                        }
+                                        _ => {}
+                                    }
+                                } else {
+                                    // No match found, terminate search
+                                    is_terminated = true;
+                                    break;
+                                }
+                            }
+                        }
+                        ResolvedTarget::Definition(definition_node) => {
+                            let fqn = format!("{}.{}", definition_node.fqn, &identifier);
+                            if let Some(matched_target) = self
+                                .get_matching_definition_or_imported_symbol(
+                                    definition_map,
+                                    imported_symbol_map,
+                                    &fqn,
+                                    &definition_node.file_path,
+                                )
+                            {
+                                match matched_target {
+                                    ResolvedTarget::ImportedSymbol(imported_symbol_node) => {
+                                        let mut results = Vec::new();
+                                        let mut visited = HashSet::new();
+
+                                        Self::recursively_resolve_imported_symbol(
+                                            imported_symbol_node.location.clone(),
+                                            imported_symbol_to_imported_symbols,
+                                            imported_symbol_to_definitions,
+                                            imported_symbol_to_files,
+                                            &mut results,
+                                            &mut visited,
+                                        );
+
+                                        // Create branches for each resolved match
+                                        for resolved_match in results {
+                                            self.process_partial_resolution_branch(
+                                                resolved_match,
+                                                partial_resolution,
+                                                file_path,
+                                                reference,
+                                                source_definition,
+                                                definition_map,
+                                                imported_symbol_map,
+                                                relationships,
+                                                imported_symbol_to_imported_symbols,
+                                                imported_symbol_to_definitions,
+                                                imported_symbol_to_files,
+                                                is_ambiguous,
+                                            );
+                                        }
+                                        return; // Exit this branch since we've created sub-branches
+                                    }
+                                    ResolvedTarget::Definition(_) => {
+                                        curr_target = matched_target;
+                                    }
+                                    _ => {}
+                                }
+                            } else {
+                                is_terminated = true;
+                                break;
+                            }
+                        }
+                        ResolvedTarget::ImportedSymbol(_) => {
+                            is_terminated = true;
+                            break;
+                        }
+                    }
+                }
+                // Decides whether to terminate the search
+                Symbol::Connector(connector) => {
+                    match connector {
+                        Connector::Index => {
+                            is_terminated = true;
+                            break;
+                        }
+                        Connector::Call => {
+                            // If call following call, then we break
+                            if let Symbol::Connector(prev_connector) = prev_symbol
+                                && *prev_connector == Connector::Call
+                            {
+                                is_terminated = true;
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+
+                    match &curr_target {
+                        ResolvedTarget::Definition(definition_node) => {
+                            if let DefinitionType::Python(definition_type) =
+                                definition_node.definition_type
+                            {
+                                // Special handling for function definitions, since we don't track function outputs (for now)
+                                if !(definition_type == PythonDefinitionType::Class
+                                    || definition_type == PythonDefinitionType::DecoratedClass)
+                                {
+                                    // If not a function call, we terminate search
+                                    if *connector != Connector::Call {
+                                        is_terminated = true;
+                                        break;
+                                    }
+                                }
+                            } else {
+                                // Non-Python definition, terminate search (shouldn't happen)
+                                is_terminated = true;
+                                break;
+                            }
+                        }
+                        ResolvedTarget::File(_) => {
+                            if let Symbol::Identifier(_) = prev_symbol
+                                && *connector != Connector::Attribute
+                            {
+                                is_terminated = true;
+                                break;
+                            }
+                        }
+                        ResolvedTarget::ImportedSymbol(_) => {
+                            // Terminate search for attributes of non-local imported symbols
+                            if *connector != Connector::Call {
+                                is_terminated = true;
+                                break;
+                            } else if let Symbol::Connector(prev_connector) = prev_symbol
+                                && *prev_connector == Connector::Call
+                            {
+                                is_terminated = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                Symbol::Receiver() => {
+                    // We ignore receivers until cross-file inheritance is implemented
+                    is_terminated = true;
+                    break;
+                }
+            }
+
+            right_pointer += 1;
+        }
+
+        if is_terminated {
+            return;
+        }
+
+        // Create a relationship
+        match &curr_target {
+            ResolvedTarget::Definition(definition_node) => {
+                self.add_definition_reference_relationship(
+                    file_path,
+                    reference,
+                    source_definition,
+                    definition_node,
+                    relationships,
+                    is_ambiguous,
+                );
+            }
+            ResolvedTarget::ImportedSymbol(imported_symbol_node) => {
+                self.add_imported_symbol_reference_relationship(
+                    file_path,
+                    reference,
+                    source_definition,
+                    imported_symbol_node,
+                    relationships,
+                    is_ambiguous,
+                );
+            }
+            _ => {}
         }
     }
 
@@ -225,11 +644,12 @@ impl PythonAnalyzer {
         imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
         file_tree: &OptimizedFileTree,
-        imported_symbol_imported_symbol_relationships: &mut Vec<
-            ImportedSymbolImportedSymbolRelationship,
+        imported_symbol_to_imported_symbols: &mut HashMap<
+            ImportedSymbolLocation,
+            Vec<ImportedSymbolNode>,
         >,
-        imported_symbol_definition_relationships: &mut Vec<ImportedSymbolDefinitionRelationship>,
-        imported_symbol_file_relationships: &mut Vec<ImportedSymbolFileRelationship>,
+        imported_symbol_to_definitions: &mut HashMap<ImportedSymbolLocation, Vec<DefinitionNode>>,
+        imported_symbol_to_files: &mut HashMap<ImportedSymbolLocation, Vec<String>>,
     ) {
         for ((_imported_symbol_fqn_string, _imported_symbol_file_path), imported_symbol_nodes) in
             imported_symbol_map
@@ -248,12 +668,10 @@ impl PythonAnalyzer {
                             // NOTE: For now, we are ignoring other possible files because it's very unlikely that there will
                             // be more than one
                             if let Some(possible_file) = possible_files.first() {
-                                let relationship = ImportedSymbolFileRelationship {
-                                    source_location: imported_symbol_node.location.clone(),
-                                    target_location: possible_file.clone(),
-                                    relationship_type: RelationshipType::ImportedSymbolToFile,
-                                };
-                                imported_symbol_file_relationships.push(relationship);
+                                imported_symbol_to_files.insert(
+                                    imported_symbol_node.location.clone(),
+                                    vec![possible_file.clone()],
+                                );
                             }
                         }
                         PythonImportType::WildcardImport
@@ -262,12 +680,10 @@ impl PythonAnalyzer {
                             // unresolved or partial resolutions, we will need to explore all possible files for a symbol.
                             let first_possible_file = possible_files.first();
                             if let Some(first_possible_file) = first_possible_file {
-                                let relationship = ImportedSymbolFileRelationship {
-                                    source_location: imported_symbol_node.location.clone(),
-                                    target_location: first_possible_file.clone(),
-                                    relationship_type: RelationshipType::ImportedSymbolToFile,
-                                };
-                                imported_symbol_file_relationships.push(relationship);
+                                imported_symbol_to_files.insert(
+                                    imported_symbol_node.location.clone(),
+                                    vec![first_possible_file.clone()],
+                                );
                             }
                         }
                         // From imports (`from A import B`, `from A import B as C`, `from . import A`, `from . import *`)
@@ -277,77 +693,37 @@ impl PythonAnalyzer {
                                 .as_ref()
                                 .map(|identifier| identifier.name.clone())
                             {
+                                let mut matched_definitions = vec![];
+                                let mut matched_imported_symbols = vec![];
                                 for possible_file in possible_files {
-                                    // Get matching definition and imported symbol (if either exist)
-                                    let matched_definition_node = definition_map
-                                        .get(&(name.clone(), possible_file.clone()))
-                                        .map(|(definition_node, _)| definition_node.clone());
-                                    let matched_imported_symbol_node =
-                                        if let Some(imported_symbol_nodes) = imported_symbol_map
-                                            .get(&("".to_string(), possible_file.clone()))
-                                        {
-                                            imported_symbol_nodes
-                                                .iter()
-                                                .filter(|node| {
-                                                    if let Some(identifier) = &node.identifier {
-                                                        if let Some(alias) = &identifier.alias {
-                                                            alias == &name
-                                                        } else {
-                                                            identifier.name == name
-                                                        }
-                                                    } else {
-                                                        false
-                                                    }
-                                                })
-                                                .max_by_key(|node| node.location.start_byte)
-                                        } else {
-                                            None
-                                        };
-
-                                    // Prefer the most recent symbol: imported symbol if it exists and is more recent, otherwise definition, otherwise imported symbol
-                                    match (matched_definition_node, matched_imported_symbol_node) {
-                                        (Some(def_node), Some(imp_node)) => {
-                                            if imp_node.location.start_byte
-                                                > def_node.location.start_byte
-                                            {
-                                                imported_symbol_imported_symbol_relationships.push(
-                                                    ImportedSymbolImportedSymbolRelationship {
-                                                        source_location: imported_symbol_node.location.clone(),
-                                                        target_location: imp_node.location.clone(),
-                                                        relationship_type: RelationshipType::ImportedSymbolToImportedSymbol,
-                                                    }
-                                                );
-                                            } else {
-                                                imported_symbol_definition_relationships.push(
-                                                    ImportedSymbolDefinitionRelationship {
-                                                        source_location: imported_symbol_node.location.clone(),
-                                                        target_location: def_node.location.clone(),
-                                                        relationship_type: RelationshipType::ImportedSymbolToDefinition,
-                                                    }
-                                                );
+                                    if let Some(matched_target) = self
+                                        .get_matching_definition_or_imported_symbol(
+                                            definition_map,
+                                            imported_symbol_map,
+                                            &name,
+                                            &possible_file,
+                                        )
+                                    {
+                                        match matched_target {
+                                            ResolvedTarget::Definition(def_node) => {
+                                                matched_definitions.push(def_node);
                                             }
+                                            ResolvedTarget::ImportedSymbol(imp_node) => {
+                                                matched_imported_symbols.push(imp_node);
+                                            }
+                                            _ => {}
                                         }
-                                        (Some(def_node), None) => {
-                                            imported_symbol_definition_relationships.push(
-                                                ImportedSymbolDefinitionRelationship {
-                                                    source_location: imported_symbol_node.location.clone(),
-                                                    target_location: def_node.location.clone(),
-                                                    relationship_type: RelationshipType::ImportedSymbolToDefinition,
-                                                }
-                                            );
-                                        }
-                                        (None, Some(imp_node)) => {
-                                            imported_symbol_imported_symbol_relationships.push(
-                                                ImportedSymbolImportedSymbolRelationship {
-                                                    source_location: imported_symbol_node.location.clone(),
-                                                    target_location: imp_node.location.clone(),
-                                                    relationship_type: RelationshipType::ImportedSymbolToImportedSymbol,
-                                                }
-                                            );
-                                        }
-                                        (None, None) => {}
                                     }
                                 }
+
+                                imported_symbol_to_imported_symbols.insert(
+                                    imported_symbol_node.location.clone(),
+                                    matched_imported_symbols,
+                                );
+                                imported_symbol_to_definitions.insert(
+                                    imported_symbol_node.location.clone(),
+                                    matched_definitions,
+                                );
                             }
                         }
                     }
@@ -361,8 +737,7 @@ impl PythonAnalyzer {
         &self,
         definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
         imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
-        definition_relationships: &mut Vec<DefinitionRelationship>,
-        definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
+        relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
         for ((child_fqn_string, child_file_path), (child_def, child_fqn)) in definition_map {
             // Handle definition-to-imported-symbol relationships
@@ -370,17 +745,18 @@ impl PythonAnalyzer {
                 imported_symbol_map.get(&(child_fqn_string.clone(), child_file_path.to_string()))
             {
                 for imported_symbol in imported_symbol_nodes {
-                    definition_imported_symbol_relationships.push(
-                        DefinitionImportedSymbolRelationship {
-                            file_path: child_file_path.clone(),
-                            definition_fqn: child_fqn_string.clone(),
-                            imported_symbol_location: imported_symbol.location.clone(),
-                            relationship_type: RelationshipType::DefinesImportedSymbol,
-                            definition_location: child_def.location.clone(),
-                            // FIXME: add source location for Python imports
-                            source_location: None,
-                        },
-                    );
+                    let relationship = ConsolidatedRelationship {
+                        source_path: Some(ArcIntern::new(child_file_path.to_string())),
+                        target_path: Some(ArcIntern::new(
+                            imported_symbol.location.file_path.clone(),
+                        )),
+                        kind: RelationshipKind::DefinitionToImportedSymbol,
+                        relationship_type: RelationshipType::DefinesImportedSymbol,
+                        source_range: ArcIntern::new(child_def.range),
+                        target_range: ArcIntern::new(imported_symbol.location.range()),
+                        ..Default::default()
+                    };
+                    relationships.push(relationship);
                 }
             }
 
@@ -393,17 +769,128 @@ impl PythonAnalyzer {
                     &child_def.definition_type,
                 )
             {
-                definition_relationships.push(DefinitionRelationship {
-                    from_file_path: parent_def.location.file_path.clone(),
-                    to_file_path: child_def.location.file_path.clone(),
-                    from_definition_fqn: parent_fqn_string,
-                    to_definition_fqn: child_fqn_string.clone(),
-                    from_location: parent_def.location.clone(),
-                    to_location: child_def.location.clone(),
+                let relationship = ConsolidatedRelationship {
+                    source_path: Some(parent_def.file_path.clone()),
+                    target_path: Some(child_def.file_path.clone()),
+                    kind: RelationshipKind::DefinitionToDefinition,
                     relationship_type,
-                    source_location: None,
-                });
+                    source_range: ArcIntern::new(parent_def.range),
+                    target_range: ArcIntern::new(child_def.range),
+                    ..Default::default()
+                };
+                relationships.push(relationship);
             }
+        }
+    }
+
+    fn recursively_resolve_imported_symbol(
+        current_location: ImportedSymbolLocation,
+        imported_symbol_to_imported_symbols: &HashMap<
+            ImportedSymbolLocation,
+            Vec<ImportedSymbolNode>,
+        >,
+        imported_symbol_to_definitions: &HashMap<ImportedSymbolLocation, Vec<DefinitionNode>>,
+        imported_symbol_to_files: &HashMap<ImportedSymbolLocation, Vec<String>>,
+        results: &mut Vec<ResolvedTarget>,
+        visited: &mut HashSet<ImportedSymbolLocation>,
+    ) {
+        // Prevent infinite recursion
+        if visited.contains(&current_location) {
+            return;
+        }
+        visited.insert(current_location.clone());
+
+        // Check imported_symbol_to_imported_symbols hashmap
+        if let Some(matched_imported_symbols) =
+            imported_symbol_to_imported_symbols.get(&current_location)
+        {
+            for matched_imported_symbol in matched_imported_symbols {
+                // Check if this is a terminal imported symbol (no further resolution)
+                let is_terminal = !imported_symbol_to_imported_symbols
+                    .contains_key(&matched_imported_symbol.location)
+                    && !imported_symbol_to_definitions
+                        .contains_key(&matched_imported_symbol.location)
+                    && !imported_symbol_to_files.contains_key(&matched_imported_symbol.location);
+
+                if is_terminal {
+                    results.push(ResolvedTarget::ImportedSymbol(
+                        matched_imported_symbol.clone(),
+                    ));
+                } else {
+                    // Keep recursing
+                    Self::recursively_resolve_imported_symbol(
+                        matched_imported_symbol.location.clone(),
+                        imported_symbol_to_imported_symbols,
+                        imported_symbol_to_definitions,
+                        imported_symbol_to_files,
+                        results,
+                        visited,
+                    );
+                }
+            }
+        }
+
+        // Check imported_symbol_to_definitions hashmap
+        if let Some(matched_definitions) = imported_symbol_to_definitions.get(&current_location) {
+            for matched_definition in matched_definitions {
+                results.push(ResolvedTarget::Definition(matched_definition.clone()));
+            }
+        }
+
+        // Check imported_symbol_to_files hashmap
+        if let Some(matched_files) = imported_symbol_to_files.get(&current_location) {
+            for matched_file in matched_files {
+                results.push(ResolvedTarget::File(matched_file.clone()));
+            }
+        }
+
+        // TODO: Should we just return the imported symbol if no other matches are found?
+    }
+
+    fn get_matching_definition_or_imported_symbol(
+        &self,
+        definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
+        imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
+        name: &String,
+        file_path: &str,
+    ) -> Option<ResolvedTarget> {
+        // Get matching definition and imported symbol (if either exist)
+        let matched_definition_node = definition_map
+            .get(&(name.clone(), file_path.to_owned()))
+            .map(|(definition_node, _)| definition_node.clone());
+        let matched_imported_symbol_node = if let Some(imported_symbol_nodes) =
+            imported_symbol_map.get(&("".to_string(), file_path.to_owned()))
+        {
+            imported_symbol_nodes
+                .iter()
+                .filter(|node| {
+                    if let Some(identifier) = &node.identifier {
+                        if let Some(alias) = &identifier.alias {
+                            *alias == *name
+                        } else {
+                            identifier.name == *name
+                        }
+                    } else {
+                        false
+                    }
+                })
+                .max_by_key(|node| node.location.start_byte)
+        } else {
+            None
+        };
+
+        // Prefer the most recent symbol: imported symbol if it exists and is more recent, otherwise definition, otherwise imported symbol
+        match (matched_definition_node, matched_imported_symbol_node) {
+            (Some(def_node), Some(imp_node)) => {
+                if imp_node.location.start_byte > def_node.range.byte_offset.0 as i64 {
+                    Some(ResolvedTarget::ImportedSymbol(imp_node.clone()))
+                } else {
+                    Some(ResolvedTarget::Definition(def_node.clone()))
+                }
+            }
+            (Some(def_node), None) => Some(ResolvedTarget::Definition(def_node.clone())),
+            (None, Some(imp_node)) => Some(ResolvedTarget::ImportedSymbol(imp_node.clone())),
+            (None, None) => None,
         }
     }
 
@@ -411,60 +898,44 @@ impl PythonAnalyzer {
     fn add_definition_reference_relationship(
         &self,
         file_path: &str,
+        reference: &PythonReferenceInfo,
         source_definition: &Option<DefinitionNode>,
-        target_definition_info: &PythonDefinitionInfo,
-        definition_map: &HashMap<(String, String), (DefinitionNode, FqnType)>,
-        definition_relationships: &mut Vec<DefinitionRelationship>,
-        file_definition_relationships: &mut Vec<FileDefinitionRelationship>,
+        target_definition_node: &DefinitionNode,
+        relationships: &mut Vec<ConsolidatedRelationship>,
         is_ambiguous: bool,
     ) {
-        let target_definition = definition_map.get(&(
-            python_fqn_to_string(&target_definition_info.fqn),
-            file_path.to_string(),
-        ));
-
-        if target_definition.is_none() {
-            return;
-        }
-
-        let target_definition = target_definition.unwrap();
         if source_definition.is_none() {
-            let relationship = FileDefinitionRelationship {
-                file_path: file_path.to_string(),
-                definition_fqn: target_definition.0.fqn.clone(),
+            let relationship = ConsolidatedRelationship {
+                source_path: Some(ArcIntern::new(file_path.to_string())),
+                target_path: Some(target_definition_node.file_path.clone()),
+                kind: RelationshipKind::FileToDefinition,
                 relationship_type: if is_ambiguous {
                     RelationshipType::AmbiguouslyCalls
                 } else {
                     RelationshipType::Calls
                 },
-                definition_location: target_definition.0.location.clone(),
+                source_range: ArcIntern::new(reference.range),
+                target_range: ArcIntern::new(target_definition_node.range),
+                ..Default::default()
             };
-            file_definition_relationships.push(relationship);
+            // warn!("add_definition_reference_relationship::target range: {:?}", relationship.target_range);
+            relationships.push(relationship);
         } else {
             let source_definition = source_definition.as_ref().unwrap();
-            let relationship = DefinitionRelationship {
-                from_file_path: source_definition.location.file_path.clone(),
-                to_file_path: target_definition.0.location.file_path.clone(),
-                from_definition_fqn: source_definition.fqn.clone(),
-                to_definition_fqn: target_definition.0.fqn.clone(),
-                from_location: source_definition.location.clone(),
-                to_location: target_definition.0.location.clone(),
+            let relationship = ConsolidatedRelationship {
+                source_path: Some(source_definition.file_path.clone()),
+                target_path: Some(target_definition_node.file_path.clone()),
+                kind: RelationshipKind::DefinitionToDefinition,
                 relationship_type: if is_ambiguous {
                     RelationshipType::AmbiguouslyCalls
                 } else {
                     RelationshipType::Calls
                 },
-                source_location: Some(SourceLocation {
-                    file_path: file_path.to_string(),
-                    start_byte: target_definition_info.range.byte_offset.0 as i64,
-                    end_byte: target_definition_info.range.byte_offset.1 as i64,
-                    start_line: target_definition_info.range.start.line as i32,
-                    end_line: target_definition_info.range.end.line as i32,
-                    start_col: target_definition_info.range.start.column as i32,
-                    end_col: target_definition_info.range.end.column as i32,
-                }),
+                source_range: ArcIntern::new(source_definition.range),
+                target_range: ArcIntern::new(target_definition_node.range),
+                ..Default::default()
             };
-            definition_relationships.push(relationship);
+            relationships.push(relationship);
         }
     }
 
@@ -474,87 +945,46 @@ impl PythonAnalyzer {
         file_path: &str,
         reference: &PythonReferenceInfo,
         source_definition: &Option<DefinitionNode>,
-        target_imported_symbol_info: &PythonImportedSymbolInfo,
-        imported_symbol_map: &HashMap<(String, String), Vec<ImportedSymbolNode>>,
-        definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
-        file_import_relationships: &mut Vec<FileImportedSymbolRelationship>,
+        target_imported_symbol_node: &ImportedSymbolNode,
+        relationships: &mut Vec<ConsolidatedRelationship>,
         is_ambiguous: bool,
     ) {
-        let scope_fqn_string = if let Some(ref scope) = target_imported_symbol_info.scope {
-            python_fqn_to_string(scope)
-        } else {
-            "".to_string()
-        };
-        let imported_symbols = imported_symbol_map.get(&(scope_fqn_string, file_path.to_string()));
-        if imported_symbols.is_none() {
-            return;
-        }
-
-        let target_location =
-            self.create_imported_symbol_location(target_imported_symbol_info, file_path);
-        let target_imported_symbol = imported_symbols
-            .unwrap()
-            .iter()
-            .find(|i| i.location == target_location);
-        if target_imported_symbol.is_none() {
-            return;
-        }
-        let target_imported_symbol = target_imported_symbol.unwrap();
-
         if source_definition.is_none() {
-            let relationship = FileImportedSymbolRelationship {
-                file_path: file_path.to_string(),
-                import_location: target_imported_symbol.location.clone(),
+            let relationship = ConsolidatedRelationship {
+                source_path: Some(ArcIntern::new(file_path.to_string())),
+                target_path: Some(ArcIntern::new(
+                    target_imported_symbol_node.location.file_path.clone(),
+                )),
+                kind: RelationshipKind::FileToImportedSymbol,
                 relationship_type: if is_ambiguous {
                     RelationshipType::AmbiguouslyCalls
                 } else {
                     RelationshipType::Calls
                 },
+                source_range: ArcIntern::new(reference.range),
+                target_range: ArcIntern::new(target_imported_symbol_node.location.range()),
+                ..Default::default()
             };
-            file_import_relationships.push(relationship);
+            relationships.push(relationship);
         } else {
             let source_definition = source_definition.as_ref().unwrap();
-            let relationship = DefinitionImportedSymbolRelationship {
-                file_path: file_path.to_string(),
-                definition_fqn: source_definition.fqn.clone(),
-                imported_symbol_location: target_imported_symbol.location.clone(),
+            let relationship = ConsolidatedRelationship {
+                source_path: Some(source_definition.file_path.clone()),
+                target_path: Some(ArcIntern::new(
+                    target_imported_symbol_node.location.file_path.clone(),
+                )),
+                kind: RelationshipKind::DefinitionToImportedSymbol,
                 relationship_type: if is_ambiguous {
                     RelationshipType::AmbiguouslyCalls
                 } else {
                     RelationshipType::Calls
                 },
-                definition_location: source_definition.location.clone(),
-                source_location: Some(SourceLocation {
-                    file_path: file_path.to_string(),
-                    start_byte: reference.range.byte_offset.0 as i64,
-                    end_byte: reference.range.byte_offset.1 as i64,
-                    start_line: reference.range.start.line as i32,
-                    end_line: reference.range.end.line as i32,
-                    start_col: reference.range.start.column as i32,
-                    end_col: reference.range.end.column as i32,
-                }),
+                source_range: ArcIntern::new(source_definition.range),
+                target_range: ArcIntern::new(target_imported_symbol_node.location.range()),
+                ..Default::default()
             };
-            definition_imported_symbol_relationships.push(relationship);
+            relationships.push(relationship);
         }
-    }
-
-    /// Create a definition location from a definition info
-    fn create_definition_location(
-        &self,
-        definition: &PythonDefinitionInfo,
-        file_path: &str,
-    ) -> Result<Option<(SourceLocation, PythonFqn)>, String> {
-        let location = SourceLocation {
-            file_path: file_path.to_string(),
-            start_byte: definition.range.byte_offset.0 as i64,
-            end_byte: definition.range.byte_offset.1 as i64,
-            start_line: definition.range.start.line as i32,
-            end_line: definition.range.end.line as i32,
-            start_col: definition.range.start.column as i32,
-            end_col: definition.range.end.column as i32,
-        };
-
-        Ok(Some((location, definition.fqn.clone())))
     }
 
     /// Create an imported symbol location from an imported symbol info

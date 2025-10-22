@@ -1,4 +1,5 @@
 use database::graph::RelationshipType;
+use log::debug;
 use parser_core::java::{
     ast::java_fqn_to_string,
     types::{JavaDefinitionInfo, JavaDefinitionType, JavaExpression, JavaImportType},
@@ -11,13 +12,14 @@ use crate::{
             utils::full_import_path,
         },
         types::{
-            DefinitionImportedSymbolRelationship, DefinitionNode, DefinitionRelationship,
-            DefinitionType, ImportType, ImportedSymbolNode, SourceLocation,
+            ConsolidatedRelationship, DefinitionNode, DefinitionType, ImportType,
+            ImportedSymbolNode,
         },
     },
     parsing::processor::References,
 };
 
+use internment::ArcIntern;
 use rustc_hash::FxHashMap;
 
 #[derive(Default)]
@@ -63,16 +65,16 @@ impl ExpressionResolver {
         &mut self,
         file_path: &str,
         references: &References,
-        definition_relationships: &mut Vec<DefinitionRelationship>,
-        definition_imported_symbol_relationships: &mut Vec<DefinitionImportedSymbolRelationship>,
+        relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
+        debug!("Resolving Java references in file {file_path}.");
         if let Some(java_iterator) = references.iter_java() {
             for reference in java_iterator {
                 let range = (
                     reference.range.byte_offset.0 as u64,
                     reference.range.byte_offset.1 as u64,
                 );
-                let expression = reference.metadata.clone();
+                let expression = reference.metadata.as_ref().map(|m| (**m).clone());
 
                 let scope = reference.scope.clone();
                 if scope.is_none() {
@@ -89,52 +91,44 @@ impl ExpressionResolver {
 
                 if let Some(expression) = expression {
                     let mut resolutions = Resolutions::default();
+                    debug!("Resolving Java expression {}.", reference.name);
                     self.resolve_expression(file_path, range, &expression, &mut resolutions);
 
                     for resolved_definition in resolutions.definition_resolutions {
                         let to_definition = self.definition_nodes.get(&resolved_definition.fqn);
 
                         if let Some(to_definition) = to_definition {
-                            definition_relationships.push(DefinitionRelationship {
-                                from_file_path: file_path.to_string(),
-                                to_file_path: to_definition.location.file_path.clone(),
-                                from_definition_fqn: from_definition.fqn.clone(),
-                                to_definition_fqn: to_definition.fqn.clone(),
-                                from_location: from_definition.location.clone(),
-                                to_location: to_definition.location.clone(),
-                                relationship_type: RelationshipType::Calls,
-                                source_location: Some(SourceLocation {
-                                    file_path: file_path.to_string(),
-                                    start_byte: reference.range.byte_offset.0 as i64,
-                                    end_byte: reference.range.byte_offset.1 as i64,
-                                    start_line: reference.range.start.line as i32,
-                                    end_line: reference.range.end.line as i32,
-                                    start_col: reference.range.start.column as i32,
-                                    end_col: reference.range.end.column as i32,
-                                }),
-                            });
+                            let mut relationship =
+                                ConsolidatedRelationship::definition_to_definition(
+                                    from_definition.file_path.clone(),
+                                    to_definition.file_path.clone(),
+                                );
+                            relationship.relationship_type = RelationshipType::Calls;
+                            relationship.source_range = ArcIntern::new(reference.range);
+                            relationship.target_range = ArcIntern::new(to_definition.range);
+                            relationship.source_definition_range =
+                                Some(ArcIntern::new(from_definition.range));
+                            relationship.target_definition_range =
+                                Some(ArcIntern::new(to_definition.range));
+                            relationships.push(relationship);
                         }
                     }
 
                     for resolved_import in resolutions.import_resolutions {
-                        definition_imported_symbol_relationships.push(
-                            DefinitionImportedSymbolRelationship {
-                                file_path: file_path.to_string(),
-                                definition_fqn: from_definition.fqn.clone(),
-                                imported_symbol_location: resolved_import.location.clone(),
-                                relationship_type: RelationshipType::Calls,
-                                definition_location: from_definition.location.clone(),
-                                source_location: Some(SourceLocation {
-                                    file_path: file_path.to_string(),
-                                    start_byte: reference.range.byte_offset.0 as i64,
-                                    end_byte: reference.range.byte_offset.1 as i64,
-                                    start_line: reference.range.start.line as i32,
-                                    end_line: reference.range.end.line as i32,
-                                    start_col: reference.range.start.column as i32,
-                                    end_col: reference.range.end.column as i32,
-                                }),
-                            },
-                        );
+                        let mut relationship =
+                            ConsolidatedRelationship::definition_to_imported_symbol(
+                                from_definition.file_path.clone(),
+                                ArcIntern::new(resolved_import.location.file_path.clone()),
+                            );
+                        relationship.relationship_type = RelationshipType::Calls;
+                        relationship.source_range = ArcIntern::new(reference.range);
+                        relationship.target_range =
+                            ArcIntern::new(resolved_import.location.range());
+                        relationship.source_definition_range =
+                            Some(ArcIntern::new(from_definition.range));
+                        relationship.target_definition_range =
+                            Some(ArcIntern::new(resolved_import.location.range()));
+                        relationships.push(relationship);
                     }
                 }
             }
@@ -207,7 +201,7 @@ impl ExpressionResolver {
                 self.resolve_expression(file_path, range, target, resolutions)
             }
             JavaExpression::Annotation { name } => {
-                if let Some(resolution) = self.resolve_type(file_path, name) {
+                if let Some(resolution) = self.resolve_type(file_path, None, name) {
                     match resolution {
                         ResolvedType::Definition(definition) => {
                             resolutions.definition_resolutions.push(definition.clone());
@@ -232,10 +226,14 @@ impl ExpressionResolver {
         member: &str,
         resolutions: &mut Resolutions,
     ) -> Option<ResolvedType> {
-        let relative_path = self.definition_nodes.get(target.fqn.as_str())?.file_path();
-        let file = self.files.get(relative_path)?;
+        let relative_path = self
+            .definition_nodes
+            .get(target.fqn.as_str())?
+            .file_path
+            .clone();
+        let file = self.files.get(relative_path.as_ref())?;
 
-        let class = file.classes.get(target.name.as_str())?;
+        let class = file.classes.get(target.fqn.as_str())?;
         self.resolve_method_in_class_hierarchy(class, member, file, resolutions)
     }
 
@@ -256,9 +254,11 @@ impl ExpressionResolver {
                     fqn: method_fqn,
                 });
 
-            if let Some(resolution) =
-                self.resolve_type(file.file_path.as_str(), &method.return_type)
-            {
+            if let Some(resolution) = self.resolve_type(
+                file.file_path.as_str(),
+                Some(&class.fqn),
+                &method.return_type,
+            ) {
                 return Some(resolution);
             }
         }
@@ -266,16 +266,16 @@ impl ExpressionResolver {
         // Then check all super types recursively
         for super_type in class.super_types.iter() {
             if let Some(ResolvedType::Definition(super_class)) =
-                self.resolve_type(file.file_path.as_str(), super_type)
+                self.resolve_type(file.file_path.as_str(), Some(&class.fqn), super_type)
             {
                 let super_class_definition_file = match self.definition_nodes.get(&super_class.fqn)
                 {
-                    Some(definition) => self.files.get(definition.file_path()).unwrap(),
+                    Some(definition) => self.files.get(definition.file_path.as_ref()).unwrap(),
                     None => continue,
                 };
 
                 let super_class_definition_class =
-                    match super_class_definition_file.classes.get(&super_class.name) {
+                    match super_class_definition_file.classes.get(&super_class.fqn) {
                         Some(class) => class,
                         None => continue,
                     };
@@ -311,6 +311,11 @@ impl ExpressionResolver {
     }
 
     fn resolve_this_reference(&self, file_path: &str, range: (u64, u64)) -> Option<ResolvedType> {
+        debug!(
+            "Resolving Java this reference in file {} at range ({}, {}).",
+            file_path, range.0, range.1
+        );
+
         let file = self.files.get(file_path)?;
         let class = file.get_class_at_offset(range.0)?;
 
@@ -321,6 +326,11 @@ impl ExpressionResolver {
     }
 
     fn resolve_super_reference(&self, file_path: &str, range: (u64, u64)) -> Option<ResolvedType> {
+        debug!(
+            "Resolving Java super reference in file {} at range ({}, {}).",
+            file_path, range.0, range.1
+        );
+
         let file = self.files.get(file_path)?;
         let class = file.get_class_at_offset(range.0)?;
 
@@ -329,7 +339,7 @@ impl ExpressionResolver {
 
         // Try to resolve the super type
         if let Some(ResolvedType::Definition(super_class)) =
-            self.resolve_type(file_path, super_type)
+            self.resolve_type(file_path, Some(&class.fqn), super_type)
         {
             return Some(ResolvedType::Definition(super_class));
         }
@@ -342,17 +352,27 @@ impl ExpressionResolver {
         target: &DefinitionResolution,
         member: &str,
     ) -> Option<ResolvedType> {
-        let relative_path = self.definition_nodes.get(target.fqn.as_str())?.file_path();
-        let file = self.files.get(relative_path)?;
+        debug!(
+            "Resolving Java field access {} in target {}.",
+            member, target.fqn
+        );
 
-        if let Some(class) = file.classes.get(member) {
+        let relative_path = self
+            .definition_nodes
+            .get(target.fqn.as_str())?
+            .file_path
+            .clone();
+        let file = self.files.get(relative_path.as_ref())?;
+
+        let potential_class_fqn = format!("{}.{}", target.fqn, member);
+        if let Some(class) = file.classes.get(&potential_class_fqn) {
             return Some(ResolvedType::Definition(DefinitionResolution {
                 name: class.name.clone(),
                 fqn: class.fqn.clone(),
             }));
         }
 
-        if let Some(constants) = file.enum_constants_by_enum.get(target.name.as_str())
+        if let Some(constants) = file.enum_constants_by_enum.get(&target.name)
             && constants.contains(member)
         {
             return Some(ResolvedType::Definition(DefinitionResolution {
@@ -361,7 +381,7 @@ impl ExpressionResolver {
             }));
         }
 
-        let class = file.classes.get(target.name.as_str())?;
+        let class = file.classes.get(&target.fqn)?;
         self.resolve_field_in_class_hierarchy(class, member, file)
     }
 
@@ -371,13 +391,15 @@ impl ExpressionResolver {
         member: &str,
         file: &JavaFile,
     ) -> Option<ResolvedType> {
+        debug!("Resolving Java field {member} in class hierarchy.");
+
         // Check in current class first
         let scope = file.scopes.get(&class.fqn)?;
         if let Some(binding) = scope.definition_map.unique_definitions.get(member) {
             // A field is always typed in Java
             if let Some(binding_type) = &binding.java_type
                 && let Some(resolved_type) =
-                    self.resolve_type(file.file_path.as_str(), binding_type)
+                    self.resolve_type(file.file_path.as_str(), Some(&class.fqn), binding_type)
             {
                 return Some(resolved_type);
             }
@@ -387,16 +409,16 @@ impl ExpressionResolver {
         for super_type in class.super_types.iter() {
             // First check if super type is in the same file
             if let Some(ResolvedType::Definition(super_class)) =
-                self.resolve_type(file.file_path.as_str(), super_type)
+                self.resolve_type(file.file_path.as_str(), Some(&class.fqn), super_type)
             {
                 let super_class_definition_file = match self.definition_nodes.get(&super_class.fqn)
                 {
-                    Some(definition) => self.files.get(definition.file_path()).unwrap(),
+                    Some(definition) => self.files.get(definition.file_path.as_ref()).unwrap(),
                     None => continue,
                 };
 
                 let super_class_definition_class =
-                    match super_class_definition_file.classes.get(&super_class.name) {
+                    match super_class_definition_file.classes.get(&super_class.fqn) {
                         Some(class) => class,
                         None => continue,
                     };
@@ -421,17 +443,24 @@ impl ExpressionResolver {
         range: (u64, u64),
         name: &str,
     ) -> Option<ResolvedType> {
+        debug!("Resolving Java identifier expression {name} in file {file_path}.");
         let file = self.files.get(file_path).unwrap();
 
         // Look up if the identifier is a class name the imported symbols
         if let Some(import_path) = file.imported_symbols.get(name) {
             if let Some(imported_definition) = self.definition_nodes.get(import_path) {
                 // If the imported symbol is a class, resolve to the class.
-                let imported_file = self.files.get(imported_definition.file_path()).unwrap();
-                if let Some(class) = imported_file.classes.get(name) {
+                let imported_file = self
+                    .files
+                    .get(imported_definition.file_path.as_ref())
+                    .unwrap();
+                if let Some(class) = imported_file
+                    .classes
+                    .get(&imported_definition.fqn.to_string())
+                {
                     return Some(ResolvedType::Definition(DefinitionResolution {
                         name: class.name.clone(),
-                        fqn: class.fqn.clone(),
+                        fqn: class.fqn.to_string(),
                     }));
                 }
 
@@ -465,14 +494,16 @@ impl ExpressionResolver {
 
         // Look up the file wildward imports
         for import_path in file.wildcard_imports.iter() {
-            let potential_fqn = format!("{}.{}", import_path, name);
+            let potential_fqn = format!("{import_path}.{name}");
             if let Some(imported_file_path) = self.definition_nodes.get(&potential_fqn)
-                && let Some(imported_file) = self.files.get(imported_file_path.file_path())
-                && let Some(class) = imported_file.classes.get(name)
+                && let Some(imported_file) = self.files.get(imported_file_path.file_path.as_ref())
+                && let Some(class) = imported_file
+                    .classes
+                    .get(&imported_file_path.fqn.to_string())
             {
                 return Some(ResolvedType::Definition(DefinitionResolution {
                     name: class.name.clone(),
-                    fqn: class.fqn.clone(),
+                    fqn: class.fqn.to_string(),
                 }));
             }
         }
@@ -480,8 +511,8 @@ impl ExpressionResolver {
         // Quickly check the class index to validate if the identifier is a class name
         let potential_fqn = format!("{}.{}", file.package_name, name);
         if let Some(class_file_path) = self.definition_nodes.get(&potential_fqn)
-            && let Some(class_file) = self.files.get(class_file_path.file_path())
-            && let Some(class) = class_file.classes.get(name)
+            && let Some(class_file) = self.files.get(class_file_path.file_path.as_ref())
+            && let Some(class) = class_file.classes.get(&class_file_path.fqn.to_string())
         {
             return Some(ResolvedType::Definition(DefinitionResolution {
                 name: class.name.clone(),
@@ -498,6 +529,8 @@ impl ExpressionResolver {
         range: (u64, u64),
         name: &str,
     ) -> Option<ResolvedType> {
+        debug!("Resolving Java identifier type {name} in file {file_path} at range.");
+
         let file = self.files.get(file_path).unwrap();
         let file_scope = file.get_scope_at_offset(range.0);
 
@@ -508,7 +541,9 @@ impl ExpressionResolver {
             if let Some(binding) = scope.definition_map.unique_definitions.get(name) {
                 // Resolve binding type
                 if let Some(binding_type) = &binding.java_type {
-                    if let Some(resolved_type) = self.resolve_type(file_path, binding_type) {
+                    if let Some(resolved_type) =
+                        self.resolve_type(file_path, Some(&scope.fqn), binding_type)
+                    {
                         return Some(resolved_type);
                     }
                 } else if let Some(init) = &binding.init {
@@ -526,7 +561,8 @@ impl ExpressionResolver {
                 for binding in bindings {
                     if binding.range.0 <= range.0 && binding.range.1 >= range.1 {
                         if let Some(binding_type) = &binding.java_type {
-                            if let Some(resolved_type) = self.resolve_type(file_path, binding_type)
+                            if let Some(resolved_type) =
+                                self.resolve_type(file_path, Some(&scope.fqn), binding_type)
                             {
                                 return Some(resolved_type);
                             }
@@ -559,7 +595,9 @@ impl ExpressionResolver {
         type_name: &str,
         resolutions: &mut Resolutions,
     ) -> Option<ResolvedType> {
-        match self.resolve_type(file_path, type_name) {
+        debug!("Resolving Java constructor call {type_name} in file {file_path}.");
+
+        match self.resolve_type(file_path, None, type_name) {
             Some(ResolvedType::Definition(java_type)) => {
                 let file = self.files.get(file_path);
 
@@ -568,7 +606,7 @@ impl ExpressionResolver {
 
                 let constructor_resolution = DefinitionResolution {
                     name: name.clone(),
-                    fqn: format!("{}.{}", fqn, name),
+                    fqn: format!("{fqn}.{name}"),
                 };
 
                 let class_resolution = DefinitionResolution { name, fqn };
@@ -598,12 +636,51 @@ impl ExpressionResolver {
         }
     }
 
-    pub fn resolve_type(&self, file_path: &str, type_name: &str) -> Option<ResolvedType> {
+    pub fn resolve_type(
+        &self,
+        file_path: &str,
+        class_fqn: Option<&str>,
+        type_name: &str,
+    ) -> Option<ResolvedType> {
+        debug!(
+            "Resolving Java type {} in file {} in class {}.",
+            type_name,
+            file_path,
+            class_fqn.unwrap_or("N/A")
+        );
+
         // if type name first letter is a lowercase, it's a FQN.
         if let Some(first_letter) = type_name.chars().next()
             && first_letter.is_lowercase()
         {
             return self.resolve_fully_qualified_name(type_name);
+        }
+
+        // Attempt to resolve the type in the class hierarchy
+        if let Some(class_fqn) = class_fqn {
+            let file = self.files.get(file_path)?;
+
+            let parts = type_name.split('.').collect::<Vec<&str>>();
+            if let Some(part) = parts.first()
+                && let Some(parent_scope) = file.scope_hierarchy.get(class_fqn)
+            {
+                let mut current_scope = file.scopes.get(parent_scope);
+                while let Some(scope) = current_scope {
+                    let potential_fqn = format!("{}.{}", scope.fqn, part);
+                    if let Some(class) = file.classes.get(&potential_fqn) {
+                        return Some(ResolvedType::Definition(DefinitionResolution {
+                            name: class.name.clone(),
+                            fqn: class.fqn.clone(),
+                        }));
+                    }
+
+                    if let Some(parent_scope_fqn) = file.scope_hierarchy.get(&scope.fqn) {
+                        current_scope = file.scopes.get(parent_scope_fqn);
+                    } else {
+                        current_scope = None;
+                    }
+                }
+            }
         }
 
         // if type name first letter is a uppercase, it's a class name
@@ -614,8 +691,8 @@ impl ExpressionResolver {
     fn resolve_fully_qualified_name(&self, type_name: &str) -> Option<ResolvedType> {
         if let Some(definition) = self.definition_nodes.get(type_name) {
             return Some(ResolvedType::Definition(DefinitionResolution {
-                name: definition.name.clone(),
-                fqn: definition.fqn.clone(),
+                name: definition.name().to_string(),
+                fqn: definition.fqn.to_string(),
             }));
         }
 
@@ -631,14 +708,15 @@ impl ExpressionResolver {
         // Let's find the file in which the class is declared
         let mut parent_symbol_file = None;
         if let Some(parent_symbol) = parts.clone().first() {
-            if file.classes.contains_key(*parent_symbol) {
+            let potential_fqn = format!("{}.{}", file.package_name, parent_symbol);
+            if file.classes.contains_key(&potential_fqn) {
                 parent_symbol_file = Some(file);
             }
 
             // Look at the imported symbols
             if let Some(import_path) = file.imported_symbols.get(*parent_symbol) {
                 if let Some(imported_definition) = self.definition_nodes.get(import_path)
-                    && let Some(file) = self.files.get(imported_definition.file_path())
+                    && let Some(file) = self.files.get(imported_definition.file_path.as_ref())
                 {
                     parent_symbol_file = Some(file);
                 } else {
@@ -652,9 +730,13 @@ impl ExpressionResolver {
 
             // Look at the wildward imports
             for import_path in file.wildcard_imports.iter() {
-                let potential_fqn = format!("{}.{}", import_path, parent_symbol);
+                if parent_symbol_file.is_some() {
+                    break;
+                }
+
+                let potential_fqn = format!("{import_path}.{parent_symbol}");
                 if let Some(definition) = self.definition_nodes.get(&potential_fqn) {
-                    if let Some(file) = self.files.get(definition.file_path()) {
+                    if let Some(file) = self.files.get(definition.file_path.as_ref()) {
                         parent_symbol_file = Some(file);
                     }
                     break;
@@ -664,21 +746,21 @@ impl ExpressionResolver {
             // Look at all the files in the same package
             let potential_fqn = format!("{}.{}", file.package_name, parent_symbol);
             if let Some(file_path) = self.definition_nodes.get(&potential_fqn)
-                && let Some(file) = self.files.get(file_path.file_path())
+                && let Some(file) = self.files.get(file_path.file_path.as_ref())
+                && parent_symbol_file.is_none()
             {
                 parent_symbol_file = Some(file);
             }
         }
 
-        if let Some(parent_symbol_file) = parent_symbol_file
-            && let Some(class) = parent_symbol_file
-                .classes
-                .get(parts.last()?.to_string().as_str())
-        {
-            return Some(ResolvedType::Definition(DefinitionResolution {
-                name: class.name.clone(),
-                fqn: class.fqn.clone(),
-            }));
+        if let Some(parent_symbol_file) = parent_symbol_file {
+            let potential_fqn = format!("{}.{}", parent_symbol_file.package_name, type_name);
+            if let Some(class) = parent_symbol_file.classes.get(&potential_fqn) {
+                return Some(ResolvedType::Definition(DefinitionResolution {
+                    name: class.name.clone(),
+                    fqn: class.fqn.clone(),
+                }));
+            }
         }
 
         None

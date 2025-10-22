@@ -1,6 +1,6 @@
 [package]
 name = "database"
-version = "0.12.0"
+version = "0.20.0"
 edition = "2024"
 
 [dependencies]
@@ -16,8 +16,11 @@ dunce = { workspace = true }
 fake = { version = "4.4.0", features = ["derive", "chrono"], optional = true }
 chrono = { version = "0.4", features = ["serde"], optional = true }
 parquet = { version = "56.1.0", optional = true }
+arrow-csv = { workspace = true }
 tracing-subscriber = { workspace = true, optional = true }
 uuid = { workspace = true }
+monitoring = { path = "../monitoring" }
+falkordb = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
@@ -25,11 +28,22 @@ tracing-subscriber = { workspace = true }
 fake = { version = "4.4.0", features = ["derive", "chrono"] }
 chrono = { version = "0.4", features = ["serde"] }
 parquet = "56.1.0"
+arrow-csv = { workspace = true }
+falkordb = { workspace = true }
+
+# Kuzu requires cxx-build to be exact version 1.0.138
+[build-dependencies]
+cxx-build = "=1.0.138"
 
 [features]
 test-utils = ["fake", "chrono", "parquet"]
 gitlab-estimation = ["fake", "chrono", "parquet", "tracing-subscriber"]
+falkor-test = ["fake", "chrono", "parquet", "tracing-subscriber"]
 
 [[bin]]
 name = "gitlab_estimation"
 required-features = ["gitlab-estimation"]
+
+[[bin]]
+name = "falkor_test"
+required-features = ["falkor-test"]
