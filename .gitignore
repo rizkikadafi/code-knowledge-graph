@@ -64,3 +64,4 @@ gitlab_estimation_data/
 
 # Profiling - Samply
 profile.json.gz
+*.csv
