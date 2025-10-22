@@ -448,25 +448,7 @@ impl<'a> NodeDatabaseService<'a> {
             RelationshipType::Calls.as_str()
         );
 
-        let conn = self.get_connection();
-        let result = conn.query(&query)?;
-
-        let mut call_relationships = Vec::new();
-        for row in result {
-            if let (
-                Some(kuzu::Value::String(source_fqn)),
-                Some(kuzu::Value::String(target_fqn)),
-                Some(kuzu::Value::String(rel_type)),
-            ) = (row.first(), row.get(1), row.get(2))
-            {
-                call_relationships.push((
-                    source_fqn.to_string(),
-                    target_fqn.to_string(),
-                    rel_type.to_string(),
-                ));
-            }
-        }
-
-        Ok(call_relationships)
+        let result = self.execute_query(&query)?;
+        Ok(self.extract_tuple_values(result))
     }
 }
