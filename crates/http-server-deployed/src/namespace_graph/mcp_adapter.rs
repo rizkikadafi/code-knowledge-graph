@@ -312,10 +312,11 @@ impl NamespaceGraphMcpAdapter {
             serde_json::Value::Object(map) => {
                 let mut normalized = serde_json::Map::with_capacity(map.len());
                 for (key, val) in map {
-                    normalized.insert(
-                        Self::normalize_key(&key),
-                        Self::normalize_graph_json_value(val),
-                    );
+                    let normalized_value = Self::normalize_graph_json_value(val);
+                    if normalized_value.is_null() {
+                        continue;
+                    }
+                    normalized.insert(Self::normalize_key(&key), normalized_value);
                 }
                 serde_json::Value::Object(normalized)
             }
@@ -323,6 +324,7 @@ impl NamespaceGraphMcpAdapter {
                 items
                     .into_iter()
                     .map(Self::normalize_graph_json_value)
+                    .filter(|v| !v.is_null())
                     .collect(),
             ),
             other => other,

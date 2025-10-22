@@ -181,7 +181,9 @@ impl QueryingService {
 
         for (idx, column_name) in columns.iter().enumerate() {
             if let Ok(Some(json_val)) = row.get_json_value(idx) {
-                row_data.insert(column_name.clone(), json_val);
+                if let Some(sanitized) = Self::sanitize_json_value(json_val) {
+                    row_data.insert(column_name.clone(), sanitized);
+                }
                 continue;
             }
 
@@ -198,7 +200,9 @@ impl QueryingService {
                 }
             }
 
-            row_data.insert(column_name.clone(), value);
+            if let Some(sanitized) = Self::sanitize_json_value(value) {
+                row_data.insert(column_name.clone(), sanitized);
+            }
         }
 
         Ok(row_data)
@@ -228,6 +232,35 @@ impl QueryingService {
 
         // Fallback to null
         Ok(serde_json::Value::Null)
+    }
+
+    fn sanitize_json_value(value: serde_json::Value) -> Option<serde_json::Value> {
+        match value {
+            serde_json::Value::Null => None,
+            serde_json::Value::Array(items) => {
+                let sanitized: Vec<_> = items
+                    .into_iter()
+                    .filter_map(Self::sanitize_json_value)
+                    .collect();
+                if sanitized.is_empty() {
+                    None
+                } else {
+                    Some(serde_json::Value::Array(sanitized))
+                }
+            }
+            serde_json::Value::Object(map) => {
+                let sanitized: serde_json::Map<_, _> = map
+                    .into_iter()
+                    .filter_map(|(k, v)| Self::sanitize_json_value(v).map(|sv| (k, sv)))
+                    .collect();
+                if sanitized.is_empty() {
+                    None
+                } else {
+                    Some(serde_json::Value::Object(sanitized))
+                }
+            }
+            other => Some(other),
+        }
     }
 }
 
