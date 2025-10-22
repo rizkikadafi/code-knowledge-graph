@@ -5,6 +5,69 @@ use arrow::{
 };
 use std::sync::Arc;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum RelationshipKind {
+    // Code graph relationships
+    DirectoryToDirectory,
+    DirectoryToFile,
+    FileToDefinition,
+    FileToImportedSymbol,
+    DefinitionToDefinition,
+    DefinitionToImportedSymbol,
+    ImportedSymbolToImportedSymbol,
+    ImportedSymbolToDefinition,
+    ImportedSymbolToFile,
+    // GitLab relationships
+    OwnsProject,
+    ContainsProject,
+    BelongsToProject,
+    AuthoredBy,
+    AssignedTo,
+    InMilestone,
+    InEpic,
+    ClosesIssue,
+    BelongsToGroup,
+    MemberOfGroup,
+    MemberOfProject,
+    RelatedToIssue,
+    RelatedToMergeRequest,
+    #[default]
+    Empty,
+}
+
+impl RelationshipKind {
+    pub fn as_str(&self) -> &str {
+        match self {
+            RelationshipKind::DirectoryToDirectory => "DIR_CONTAINS_DIR",
+            RelationshipKind::DirectoryToFile => "DIR_CONTAINS_FILE",
+            RelationshipKind::FileToDefinition => "FILE_DEFINES",
+            RelationshipKind::FileToImportedSymbol => "FILE_IMPORTS",
+            RelationshipKind::DefinitionToDefinition => "DEFINES_DEFINITION",
+            RelationshipKind::DefinitionToImportedSymbol => "DEFINES_IMPORTED_SYMBOL",
+            RelationshipKind::ImportedSymbolToImportedSymbol => {
+                "IMPORTED_SYMBOL_TO_IMPORTED_SYMBOL"
+            }
+            RelationshipKind::ImportedSymbolToDefinition => "IMPORTED_SYMBOL_TO_DEFINITION",
+            RelationshipKind::ImportedSymbolToFile => "IMPORTED_SYMBOL_TO_FILE",
+            // GitLab relationships
+            RelationshipKind::OwnsProject => "OWNS_PROJECT",
+            RelationshipKind::ContainsProject => "CONTAINS_PROJECT",
+            RelationshipKind::BelongsToProject => "BELONGS_TO_PROJECT",
+            RelationshipKind::AuthoredBy => "AUTHORED_BY",
+            RelationshipKind::AssignedTo => "ASSIGNED_TO",
+            RelationshipKind::InMilestone => "IN_MILESTONE",
+            RelationshipKind::InEpic => "IN_EPIC",
+            RelationshipKind::ClosesIssue => "CLOSES_ISSUE",
+            RelationshipKind::BelongsToGroup => "BELONGS_TO_GROUP",
+            RelationshipKind::MemberOfGroup => "MEMBER_OF_GROUP",
+            RelationshipKind::MemberOfProject => "MEMBER_OF_PROJECT",
+            RelationshipKind::RelatedToIssue => "RELATED_TO_ISSUE",
+            RelationshipKind::RelatedToMergeRequest => "RELATED_TO_MERGE_REQUEST",
+            RelationshipKind::Empty => "EMPTY",
+        }
+    }
+}
+
 /// Trait for extracting field values from a node with proper type handling
 pub trait NodeFieldAccess {
     /// Extract a string field value
@@ -265,7 +328,11 @@ impl NodeTable {
 pub struct RelationshipTable {
     pub name: &'static str,
     pub columns: &'static [ColumnDefinition],
-    pub from_to_pairs: &'static [(&'static NodeTable, &'static NodeTable)],
+    pub from_to_pairs: &'static [(
+        &'static NodeTable,
+        &'static NodeTable,
+        Option<&'static RelationshipKind>,
+    )],
 }
 
 impl RelationshipTable {

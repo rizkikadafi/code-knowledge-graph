@@ -2,13 +2,14 @@ pub mod files;
 pub mod languages;
 pub mod types;
 
+use crate::analysis::types::rels_by_kind;
 use crate::analysis::types::{
     ConsolidatedRelationship, DefinitionNode, DirectoryNode, FileNode, FqnType, GraphData,
     ImportedSymbolLocation, ImportedSymbolNode, OptimizedFileTree,
 };
-use crate::analysis::types::{RelationshipKind, rels_by_kind};
 use crate::parsing::processor::{FileProcessingResult, References};
 use database::graph::RelationshipType;
+use database::schema::types::RelationshipKind;
 use internment::ArcIntern;
 use parser_core::parser::SupportedLanguage;
 use parser_core::utils::{Position, Range};
@@ -227,8 +228,10 @@ impl AnalysisService {
             .filesystem_analyzer
             .get_parent_directory(&file_result.file_path)
         {
-            let mut rel =
-                ConsolidatedRelationship::dir_to_file(parent_dir, relative_file_path.clone());
+            let mut rel = ConsolidatedRelationship::dir_to_file(
+                ArcIntern::new(parent_dir),
+                ArcIntern::new(relative_file_path),
+            );
             rel.relationship_type = RelationshipType::DirContainsFile;
             relationships.push(rel);
         }
@@ -374,8 +377,8 @@ impl AnalysisService {
                     let source_range = source_location.range();
                     let target_range = target_imported_symbol.location.range();
                     let mut relationship = ConsolidatedRelationship::import_to_import(
-                        source_location.file_path.clone(),
-                        target_imported_symbol.location.file_path.clone(),
+                        ArcIntern::new(source_location.file_path.clone()),
+                        ArcIntern::new(target_imported_symbol.location.file_path.clone()),
                     );
                     relationship.source_range = ArcIntern::new(source_range);
                     relationship.target_range = ArcIntern::new(target_range);
@@ -391,7 +394,7 @@ impl AnalysisService {
                     let source_range = source_location.range();
                     let target_range = target_definition.range;
                     let mut relationship = ConsolidatedRelationship::import_to_definition(
-                        source_location.file_path.clone(),
+                        ArcIntern::new(source_location.file_path.clone()),
                         target_definition.file_path.clone(),
                     );
                     relationship.source_range = ArcIntern::new(source_range);
@@ -407,8 +410,8 @@ impl AnalysisService {
                     let source_range = source_location.range();
                     let target_range = Range::new(Position::new(0, 0), Position::new(0, 0), (0, 0));
                     let mut relationship = ConsolidatedRelationship::import_to_file(
-                        source_location.file_path.clone(),
-                        target_file.clone(),
+                        ArcIntern::new(source_location.file_path.clone()),
+                        ArcIntern::new(target_file.clone()),
                     );
                     relationship.source_range = ArcIntern::new(source_range);
                     relationship.target_range = ArcIntern::new(target_range);
@@ -619,27 +622,27 @@ impl AnalysisStats {
                 &graph_data.relationships,
                 RelationshipKind::DirectoryToDirectory,
             )
-            .len(),
+            .count(),
             total_file_definition_relationships: rels_by_kind(
                 &graph_data.relationships,
                 RelationshipKind::FileToDefinition,
             )
-            .len(),
+            .count(),
             total_file_imported_symbol_relationships: rels_by_kind(
                 &graph_data.relationships,
                 RelationshipKind::FileToImportedSymbol,
             )
-            .len(),
+            .count(),
             total_definition_relationships: rels_by_kind(
                 &graph_data.relationships,
                 RelationshipKind::DefinitionToDefinition,
             )
-            .len(),
+            .count(),
             total_definition_imported_symbol_relationships: rels_by_kind(
                 &graph_data.relationships,
                 RelationshipKind::DefinitionToImportedSymbol,
             )
-            .len(),
+            .count(),
             analysis_duration,
             files_by_language,
             definitions_by_type,
