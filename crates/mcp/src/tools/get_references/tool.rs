@@ -2,9 +2,9 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use database::querying::QueryingService;
-use server_common::project_resolution_trait::ProjectResolver;
 use rmcp::model::{CallToolResult, Content, JsonObject, Tool, object};
 use serde_json::json;
+use server_common::project_resolution_trait::ProjectResolver;
 
 use crate::tools::get_references::constants::MIN_PAGE;
 use crate::tools::get_references::constants::{
@@ -103,10 +103,10 @@ mod tests {
     use std::sync::Arc;
 
     use database::{kuzu::database::KuzuDatabase, querying::DatabaseQueryingService};
-    use server_common::local_project_resolver::LocalProjectResolver;
     use indexer::analysis::languages::java::setup_java_reference_pipeline;
     use rmcp::model::object;
     use serde_json::json;
+    use server_common::local_project_resolver::LocalProjectResolver;
 
     use crate::tools::{get_references::tool::GetReferencesTool, types::KnowledgeGraphTool};
 
@@ -120,7 +120,9 @@ mod tests {
             .get_or_create_database(&setup.database_path, None)
             .expect("Failed to create database");
 
-        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(
+            setup.workspace_manager.clone(),
+        )));
         let tool: &dyn KnowledgeGraphTool = &GetReferencesTool::new(
             Arc::new(DatabaseQueryingService::new(database)),
             project_resolver,
@@ -235,7 +237,9 @@ mod tests {
             .get_or_create_database(&setup.database_path, None)
             .expect("Failed to create database");
 
-        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(
+            setup.workspace_manager.clone(),
+        )));
         let tool: &dyn KnowledgeGraphTool = &GetReferencesTool::new(
             Arc::new(DatabaseQueryingService::new(database)),
             project_resolver,
@@ -335,7 +339,9 @@ mod tests {
             .get_or_create_database(&setup.database_path, None)
             .expect("Failed to create database");
 
-        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(
+            setup.workspace_manager.clone(),
+        )));
         let tool: &dyn KnowledgeGraphTool = &GetReferencesTool::new(
             Arc::new(DatabaseQueryingService::new(database)),
             project_resolver,
@@ -423,7 +429,9 @@ mod tests {
             .get_or_create_database(&setup.database_path, None)
             .expect("Failed to create database");
 
-        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(
+            setup.workspace_manager.clone(),
+        )));
         let tool: &dyn KnowledgeGraphTool = &GetReferencesTool::new(
             Arc::new(DatabaseQueryingService::new(database)),
             project_resolver,
@@ -487,7 +495,9 @@ mod tests {
             .get_or_create_database(&setup.database_path, None)
             .expect("Failed to create database");
 
-        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(
+            setup.workspace_manager.clone(),
+        )));
         let tool: &dyn KnowledgeGraphTool = &GetReferencesTool::new(
             Arc::new(DatabaseQueryingService::new(database)),
             project_resolver,
@@ -518,7 +528,9 @@ mod tests {
             .get_or_create_database(&setup.database_path, None)
             .expect("Failed to create database");
 
-        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(
+            setup.workspace_manager.clone(),
+        )));
         let tool: &dyn KnowledgeGraphTool = &GetReferencesTool::new(
             Arc::new(DatabaseQueryingService::new(database)),
             project_resolver,

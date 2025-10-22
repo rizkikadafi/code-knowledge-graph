@@ -120,6 +120,14 @@ impl QueryResultRow for MockQueryResultRow {
     fn count(&self) -> usize {
         self.values.len()
     }
+
+    fn get_json_value(&self, index: usize) -> Result<Option<Value>, Error> {
+        let value = self
+            .values
+            .get(index)
+            .ok_or_else(|| anyhow!("Index {} out of bounds", index))?;
+        Ok(serde_json::from_str(value).ok())
+    }
 }
 
 pub struct MockQueryResult {

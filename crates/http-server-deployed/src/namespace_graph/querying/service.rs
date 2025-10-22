@@ -180,6 +180,11 @@ impl QueryingService {
         let mut row_data = HashMap::with_capacity(columns.len());
 
         for (idx, column_name) in columns.iter().enumerate() {
+            if let Ok(Some(json_val)) = row.get_json_value(idx) {
+                row_data.insert(column_name.clone(), json_val);
+                continue;
+            }
+
             let value = self.extract_value(row, idx)?;
 
             // Skip null values and empty strings to reduce column bloat from union types

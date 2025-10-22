@@ -42,8 +42,7 @@ use http_server_deployed::{
     querying::{
         dependencies::get_dependency_analysis, references::get_references, symbols::get_symbols,
     },
-    GitalyConnectionInfo,
-    AppState,
+    AppState, GitalyConnectionInfo,
 };
 use logging::{init, LogMode};
 use rmcp::transport::streamable_http_server::{
@@ -271,14 +270,17 @@ fn build_router(state: AppState, mode: &Mode, database: &Arc<KuzuDatabase>) -> R
                             Some(Arc::new(gitlab_client.clone())),
                         ));
 
-                        let configuration = Arc::new(mcp::configuration::McpConfiguration::default());
+                        let configuration =
+                            Arc::new(mcp::configuration::McpConfiguration::default());
 
-                        let tools_service = Arc::new(mcp::tools::available_tools_service::AvailableToolsService::new(
-                            db_query_service,
-                            Arc::clone(database),
-                            project_resolver,
-                            configuration,
-                        ));
+                        let tools_service = Arc::new(
+                            mcp::tools::available_tools_service::AvailableToolsService::new(
+                                db_query_service,
+                                Arc::clone(database),
+                                project_resolver,
+                                configuration,
+                            ),
+                        );
 
                         info!("Project-level MCP tools initialized successfully");
                         Some(tools_service as Arc<dyn mcp::ProjectToolsService>)

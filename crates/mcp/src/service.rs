@@ -2,12 +2,12 @@ use crate::configuration::McpConfiguration;
 use crate::tools::AvailableToolsService;
 use database::kuzu::database::KuzuDatabase;
 use database::querying::types::QueryingService;
-use server_common::project_resolution_trait::ProjectResolver;
 use rmcp::model::{
     Implementation, InitializeRequestParam, InitializeResult, ServerCapabilities, ToolsCapability,
 };
 use rmcp::service::RequestContext;
 use rmcp::{ErrorData, RoleServer, ServerHandler};
+use server_common::project_resolution_trait::ProjectResolver;
 use std::sync::Arc;
 
 pub struct DefaultMcpService {

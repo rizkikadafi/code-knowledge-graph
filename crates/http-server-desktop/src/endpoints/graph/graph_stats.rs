@@ -139,7 +139,7 @@ pub async fn graph_stats_handler(
     // Use ProjectResolver for both local and server modes
     let resolver_params = ProjectResolverParams {
         project_id: Some(input_project_path.clone()),
-        branch: None,  // Desktop mode doesn't use branches
+        branch: None, // Desktop mode doesn't use branches
     };
 
     let local_resolver = LocalProjectResolver::new(Arc::clone(&state.workspace_manager));

@@ -2,11 +2,11 @@ use std::{borrow::Cow, cmp::min, path::Path, sync::Arc};
 
 use crate::tools::xml::{ToXml, XmlBuilder};
 use database::querying::QueryLibrary;
-use server_common::project_resolution_trait::ProjectResolver;
-use server_common::project_resolver::ProjectResolverParams;
 use rmcp::model::{CallToolResult, Content, ErrorCode, Tool, object};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
+use server_common::project_resolution_trait::ProjectResolver;
+use server_common::project_resolver::ProjectResolverParams;
 use tokio::time::{Duration, timeout};
 
 use crate::tools::{
@@ -214,19 +214,15 @@ impl SearchCodebaseDefinitionsTool {
                 name,
                 fqn,
                 definition_type,
-                primary_file_path,  // Use relative path directly
-                start_line + 1, // one-indexed
-                end_line + 1,   // one-indexed
+                primary_file_path, // Use relative path directly
+                start_line + 1,    // one-indexed
+                end_line + 1,      // one-indexed
             ));
         }
 
         if query_results.is_empty() {
-            let system_message = self.get_system_message(
-                search_terms,
-                Vec::new(),
-                query_results.len(),
-                None,
-            );
+            let system_message =
+                self.get_system_message(search_terms, Vec::new(), query_results.len(), None);
             return Ok(SearchCodebaseDefinitionsToolOutput::empty(system_message));
         }
 
@@ -288,12 +284,8 @@ impl SearchCodebaseDefinitionsTool {
         } else {
             None
         };
-        let system_message = self.get_system_message(
-            search_terms,
-            file_read_errors,
-            results.len(),
-            next_page,
-        );
+        let system_message =
+            self.get_system_message(search_terms, file_read_errors, results.len(), next_page);
 
         Ok(SearchCodebaseDefinitionsToolOutput {
             definitions: results,
@@ -423,12 +415,17 @@ impl KnowledgeGraphTool for SearchCodebaseDefinitionsTool {
             branch: Some(branch.to_string()),
         };
 
-        let resolved = self.project_resolver.resolve_project(&resolver_params).await
-            .map_err(|e| rmcp::ErrorData::new(
-                ErrorCode::INTERNAL_ERROR,
-                format!("Failed to resolve project: {}", e),
-                None
-            ))?;
+        let resolved = self
+            .project_resolver
+            .resolve_project(&resolver_params)
+            .await
+            .map_err(|e| {
+                rmcp::ErrorData::new(
+                    ErrorCode::INTERNAL_ERROR,
+                    format!("Failed to resolve project: {}", e),
+                    None,
+                )
+            })?;
 
         let output = self
             .search_and_populate_content(
@@ -475,7 +472,9 @@ mod tests {
             .expect("Failed to create database");
 
         // Use LocalProjectResolver with workspace_manager to enable actual file reading
-        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(
+            setup.workspace_manager.clone(),
+        )));
 
         let tool: &dyn KnowledgeGraphTool = &SearchCodebaseDefinitionsTool::new(
             Arc::new(DatabaseQueryingService::new(Arc::clone(&database))),
@@ -483,7 +482,8 @@ mod tests {
             project_resolver,
         );
 
-        let project = setup.workspace_manager
+        let project = setup
+            .workspace_manager
             .list_all_projects()
             .into_iter()
             .next()
@@ -596,7 +596,9 @@ mod tests {
             .expect("Failed to create database");
 
         // Use LocalProjectResolver with workspace_manager to enable actual file reading
-        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(
+            setup.workspace_manager.clone(),
+        )));
 
         let tool: &dyn KnowledgeGraphTool = &SearchCodebaseDefinitionsTool::new(
             Arc::new(DatabaseQueryingService::new(Arc::clone(&database))),
@@ -604,7 +606,8 @@ mod tests {
             project_resolver,
         );
 
-        let project = setup.workspace_manager
+        let project = setup
+            .workspace_manager
             .list_all_projects()
             .into_iter()
             .next()

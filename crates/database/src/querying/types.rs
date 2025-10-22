@@ -1,6 +1,6 @@
 use crate::querying::mappers::{QueryResultMapper, STRING_MAPPER};
 use anyhow::Error;
-use serde_json::Map;
+use serde_json::{Map, Value};
 use std::{collections::HashMap, path::PathBuf};
 
 pub trait QueryingService: Send + Sync {
@@ -43,6 +43,9 @@ pub trait QueryResultRow: Send + Sync {
     fn get_int_value(&self, index: usize) -> Result<i64, Error>;
     fn get_uint_value(&self, index: usize) -> Result<u64, Error>;
     fn count(&self) -> usize;
+    fn get_json_value(&self, _index: usize) -> Result<Option<Value>, Error> {
+        Ok(None)
+    }
 }
 
 impl dyn QueryResultRow {

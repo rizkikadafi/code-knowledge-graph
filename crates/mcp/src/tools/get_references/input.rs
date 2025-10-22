@@ -1,7 +1,7 @@
 use rmcp::model::{ErrorCode, JsonObject};
-use std::{path::PathBuf, sync::Arc};
 use server_common::project_resolution_trait::ProjectResolver;
 use server_common::project_resolver::ProjectResolverParams;
+use std::{path::PathBuf, sync::Arc};
 
 use crate::tools::{
     get_references::constants::{MIN_PAGE, PAGE_FIELD},

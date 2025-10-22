@@ -3,7 +3,6 @@
 /// This provides a ProjectResolver implementation for local/desktop mode
 /// where projects are managed by WorkspaceManager and files are read from
 /// the local filesystem.
-
 use crate::file_provider::{create_file_provider, RepositoryFileProvider};
 use crate::project_resolution_trait::{ProjectResolver, ResolvedProject};
 use crate::project_resolver::{ProjectLocator, ProjectResolverParams};
@@ -37,11 +36,7 @@ impl ProjectResolver for LocalProjectResolver {
             return Err(anyhow!("project_id is required"));
         };
 
-        let branch = params
-            .branch
-            .as_ref()
-            .map(|s| s.as_str())
-            .unwrap_or("main");
+        let branch = params.branch.as_ref().map(|s| s.as_str()).unwrap_or("main");
 
         // Extract project ID from path (use a hash or the path itself)
         let project_id_u64 = project_info

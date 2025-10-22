@@ -1,10 +1,10 @@
 use crate::{configuration::McpConfiguration, service::DefaultMcpService};
 use database::kuzu::database::KuzuDatabase;
 use database::querying::types::QueryingService;
-use server_common::project_resolution_trait::ProjectResolver;
 use rmcp::transport::streamable_http_server::{
     StreamableHttpService, session::local::LocalSessionManager,
 };
+use server_common::project_resolution_trait::ProjectResolver;
 use std::sync::Arc;
 
 pub fn mcp_http_service(

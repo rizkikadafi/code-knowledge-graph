@@ -137,7 +137,7 @@ pub async fn graph_initial_handler(
     // Use ProjectResolver for local mode
     let resolver_params = ProjectResolverParams {
         project_id: Some(input_project_path.clone()),
-        branch: None,  // Desktop mode doesn't use branches
+        branch: None, // Desktop mode doesn't use branches
     };
 
     let local_resolver = LocalProjectResolver::new(Arc::clone(&state.workspace_manager));

@@ -61,4 +61,3 @@ pub struct ProjectResolverParams {
     /// Branch name (required in server mode)
     pub branch: Option<String>,
 }
-

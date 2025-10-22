@@ -1,7 +1,7 @@
 use std::collections::HashSet;
+use std::future::Future;
 use std::path::Path;
 use std::pin::Pin;
-use std::future::Future;
 
 use server_common::file_provider::RepositoryFileProvider;
 
@@ -119,16 +119,13 @@ fn collect_directory_recursive<'a>(
             return Ok(());
         }
 
-        let entries = file_provider
-            .list_directory(dir_path)
-            .await
-            .map_err(|e| {
-                rmcp::ErrorData::new(
-                    rmcp::model::ErrorCode::INTERNAL_ERROR,
-                    format!("Failed to list directory {}: {}", dir_path, e),
-                    None,
-                )
-            })?;
+        let entries = file_provider.list_directory(dir_path).await.map_err(|e| {
+            rmcp::ErrorData::new(
+                rmcp::model::ErrorCode::INTERNAL_ERROR,
+                format!("Failed to list directory {}: {}", dir_path, e),
+                None,
+            )
+        })?;
 
         for entry in entries {
             // Skip hidden files and directories (starting with .)

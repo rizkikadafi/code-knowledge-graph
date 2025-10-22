@@ -1,9 +1,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use async_trait::async_trait;
-use crate::configuration::McpConfiguration;
 use crate::ProjectToolsService;
+use crate::configuration::McpConfiguration;
 use crate::tools::SEARCH_CODEBASE_DEFINITIONS_TOOL_NAME;
 use crate::tools::SearchCodebaseDefinitionsTool;
 use crate::tools::get_definition::GetDefinitionTool;
@@ -15,12 +14,13 @@ use crate::tools::read_definitions::READ_DEFINITIONS_TOOL_NAME;
 use crate::tools::read_definitions::tool::ReadDefinitionsTool;
 use crate::tools::repo_map::{REPO_MAP_TOOL_NAME, RepoMapTool};
 use crate::tools::types::KnowledgeGraphTool;
+use async_trait::async_trait;
 use database::kuzu::database::KuzuDatabase;
 use database::querying::QueryingService;
-use server_common::project_resolution_trait::ProjectResolver;
 use rmcp::model::CallToolResult;
 use rmcp::model::JsonObject;
 use rmcp::model::Tool;
+use server_common::project_resolution_trait::ProjectResolver;
 
 pub struct AvailableToolsService {
     tools: HashMap<String, Box<dyn KnowledgeGraphTool>>,

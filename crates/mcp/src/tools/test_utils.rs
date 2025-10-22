@@ -1,16 +1,15 @@
-/// Test utilities for MCP tools
-///
-/// Provides mock implementations of ProjectResolver and RepositoryFileProvider
-/// for testing without requiring real filesystem or GitLab access.
-
-use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use async_trait::async_trait;
 use server_common::file_provider::{DirectoryEntry, RepositoryFileProvider};
 use server_common::project_resolution_trait::{ProjectResolver, ResolvedProject};
 use server_common::project_resolver::{ProjectLocator, ProjectResolverParams};
+/// Test utilities for MCP tools
+///
+/// Provides mock implementations of ProjectResolver and RepositoryFileProvider
+/// for testing without requiring real filesystem or GitLab access.
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
 /// Mock file provider that returns predefined file contents from an in-memory HashMap
 pub struct MockFileProvider {
@@ -126,11 +125,7 @@ impl RepositoryFileProvider for MockFileProvider {
                 } else {
                     format!("{}/{}", dir_path, name)
                 };
-                DirectoryEntry {
-                    name,
-                    path,
-                    is_dir,
-                }
+                DirectoryEntry { name, path, is_dir }
             })
             .collect();
 
@@ -208,11 +203,7 @@ impl ProjectResolver for MockProjectResolver {
             .project_id
             .as_ref()
             .ok_or_else(|| anyhow!("project_id is required"))?;
-        let branch = params
-            .branch
-            .as_ref()
-            .map(|s| s.as_str())
-            .unwrap_or("main");
+        let branch = params.branch.as_ref().map(|s| s.as_str()).unwrap_or("main");
 
         let projects = self.projects.lock().unwrap();
         projects

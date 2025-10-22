@@ -98,8 +98,8 @@ impl ReadDefinitionsRepository {
                 fqn: row.get_string_value(1).unwrap(),             // fqn
                 definition_type: row.get_string_value(2).unwrap(), // definition_type
                 primary_file_path: absolute_path.to_string_lossy().to_string(), // absolute path for file reading
-                start_line: row.get_int_value(4).unwrap() + 1,     // start_line, one-indexed
-                end_line: row.get_int_value(5).unwrap() + 1,       // end_line, one-indexed
+                start_line: row.get_int_value(4).unwrap() + 1, // start_line, one-indexed
+                end_line: row.get_int_value(5).unwrap() + 1,   // end_line, one-indexed
                 request_index,
             });
         }

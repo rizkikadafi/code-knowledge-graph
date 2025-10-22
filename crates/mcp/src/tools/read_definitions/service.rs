@@ -50,7 +50,9 @@ impl ReadDefinitionsService {
             ));
         }
 
-        let file_contents = self.read_definition_chunks(file_chunks, file_provider).await;
+        let file_contents = self
+            .read_definition_chunks(file_chunks, file_provider)
+            .await;
 
         let mut file_read_errors = Vec::new();
         let mut definitions = Vec::new();

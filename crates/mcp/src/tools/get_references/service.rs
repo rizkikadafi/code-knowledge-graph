@@ -23,7 +23,10 @@ pub struct GetReferencesService {
 }
 
 impl GetReferencesService {
-    pub fn new(querying_service: Arc<dyn QueryingService>, project_resolver: Arc<dyn ProjectResolver>) -> Self {
+    pub fn new(
+        querying_service: Arc<dyn QueryingService>,
+        project_resolver: Arc<dyn ProjectResolver>,
+    ) -> Self {
         Self {
             repository: GetReferencesRepository::new(querying_service),
             project_resolver,
@@ -103,7 +106,9 @@ impl GetReferencesService {
                 current_index += 1;
             }
         }
-        let file_contents = self.read_reference_chunks(&*file_provider, file_chunks).await;
+        let file_contents = self
+            .read_reference_chunks(&*file_provider, file_chunks)
+            .await;
 
         // Build final results with content
         let mut file_read_errors = Vec::new();
@@ -118,11 +123,15 @@ impl GetReferencesService {
                     let context = match file_contents.get(content_index) {
                         Some(Ok(content)) => content.trim().to_string(),
                         Some(Err(e)) => {
-                            file_read_errors.push(format!("{}: {}", item.definition_primary_file_path, e));
+                            file_read_errors
+                                .push(format!("{}: {}", item.definition_primary_file_path, e));
                             "".to_string()
                         }
                         None => {
-                            file_read_errors.push(format!("{}: file content not available", item.definition_primary_file_path));
+                            file_read_errors.push(format!(
+                                "{}: file content not available",
+                                item.definition_primary_file_path
+                            ));
                             "".to_string()
                         }
                     };
@@ -182,15 +191,11 @@ impl GetReferencesService {
             Ok(Ok(results)) => results,
             Ok(Err(e)) => file_chunks
                 .iter()
-                .map(|_| {
-                    Err(anyhow::anyhow!("Failed to read file chunks: {e}"))
-                })
+                .map(|_| Err(anyhow::anyhow!("Failed to read file chunks: {e}")))
                 .collect(),
             Err(_) => file_chunks
                 .iter()
-                .map(|_| {
-                    Err(anyhow::anyhow!("File reading operation timed out"))
-                })
+                .map(|_| Err(anyhow::anyhow!("File reading operation timed out")))
                 .collect(),
         }
     }

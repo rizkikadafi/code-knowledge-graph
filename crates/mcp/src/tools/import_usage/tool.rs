@@ -2,9 +2,9 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use database::querying::QueryingService;
-use server_common::project_resolution_trait::ProjectResolver;
 use rmcp::model::{CallToolResult, Content, ErrorCode, JsonObject, Tool, object};
 use serde_json::json;
+use server_common::project_resolution_trait::ProjectResolver;
 
 use crate::tools::import_usage::constants::{
     IMPORT_USAGE_TOOL_DESCRIPTION, IMPORT_USAGE_TOOL_NAME,
@@ -85,21 +85,39 @@ impl KnowledgeGraphTool for ImportUsageTool {
         let input = ImportUsageInput::new(params.clone(), &self.project_resolver).await?;
 
         // Resolve project to get file provider
-        let project_id = params.get("project_id")
+        let project_id = params
+            .get("project_id")
             .and_then(|v| v.as_str())
-            .ok_or_else(|| rmcp::ErrorData::new(ErrorCode::INVALID_PARAMS, "project_id is required".to_string(), None))?;
-        let branch = params.get("branch")
-            .and_then(|v| v.as_str());
+            .ok_or_else(|| {
+                rmcp::ErrorData::new(
+                    ErrorCode::INVALID_PARAMS,
+                    "project_id is required".to_string(),
+                    None,
+                )
+            })?;
+        let branch = params.get("branch").and_then(|v| v.as_str());
 
         let resolver_params = server_common::project_resolver::ProjectResolverParams {
             project_id: Some(project_id.to_string()),
             branch: branch.map(|s| s.to_string()),
         };
 
-        let resolved = self.project_resolver.resolve_project(&resolver_params).await
-            .map_err(|e| rmcp::ErrorData::new(ErrorCode::INTERNAL_ERROR, format!("Failed to resolve project: {}", e), None))?;
+        let resolved = self
+            .project_resolver
+            .resolve_project(&resolver_params)
+            .await
+            .map_err(|e| {
+                rmcp::ErrorData::new(
+                    ErrorCode::INTERNAL_ERROR,
+                    format!("Failed to resolve project: {}", e),
+                    None,
+                )
+            })?;
 
-        let output = self.service.analyze(input, resolved.file_provider.as_ref()).await?;
+        let output = self
+            .service
+            .analyze(input, resolved.file_provider.as_ref())
+            .await?;
         let xml = output
             .to_xml_without_cdata()
             .map_err(|e| rmcp::ErrorData::new(ErrorCode::INTERNAL_ERROR, e.to_string(), None))?;
@@ -115,9 +133,9 @@ mod tests {
     use database::kuzu::database::KuzuDatabase;
     use database::querying::DatabaseQueryingService;
     use event_bus::EventBus;
-    use server_common::local_project_resolver::LocalProjectResolver;
     use rmcp::model::object;
     use serde_json::json;
+    use server_common::local_project_resolver::LocalProjectResolver;
     use tempfile::TempDir;
     use testing::repository::TestRepository;
     use workspace_manager::WorkspaceManager;

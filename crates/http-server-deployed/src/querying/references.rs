@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use tracing::debug;
 
 use crate::querying::path::resolve_project_database_path;
-use crate::GitalyConnectionInfo;
 use crate::AppState;
+use crate::GitalyConnectionInfo;
 
 #[derive(Debug, Deserialize)]
 pub struct ReferencesRequest {

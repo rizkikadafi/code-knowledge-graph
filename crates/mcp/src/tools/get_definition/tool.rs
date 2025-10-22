@@ -2,9 +2,9 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use database::kuzu::database::KuzuDatabase;
-use server_common::project_resolution_trait::ProjectResolver;
 use rmcp::model::{CallToolResult, Content, JsonObject, Tool, object};
 use serde_json::json;
+use server_common::project_resolution_trait::ProjectResolver;
 
 use super::constants::{GET_DEFINITION_TOOL_DESCRIPTION, GET_DEFINITION_TOOL_NAME};
 use super::input::GetDefinitionInput;

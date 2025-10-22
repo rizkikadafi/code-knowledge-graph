@@ -1,7 +1,7 @@
 use rmcp::model::{ErrorCode, JsonObject};
-use std::{path::PathBuf, sync::Arc};
 use server_common::project_resolution_trait::ProjectResolver;
 use server_common::project_resolver::ProjectResolverParams;
+use std::{path::PathBuf, sync::Arc};
 
 use super::constants::{DEFAULT_PAGE, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE};
 use crate::tools::types::KnowledgeGraphToolInput;
@@ -32,14 +32,9 @@ impl ImportUsageInput {
         };
 
         // Extract project_id and branch from params
-        let project_id = input
-            .get_string("project_id")?
-            .to_string();
+        let project_id = input.get_string("project_id")?.to_string();
 
-        let branch = input
-            .get_string("branch")
-            .unwrap_or("main")
-            .to_string();
+        let branch = input.get_string("branch").unwrap_or("main").to_string();
 
         // Use ProjectResolver to get database path
         let params = ProjectResolverParams {

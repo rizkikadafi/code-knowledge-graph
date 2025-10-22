@@ -26,7 +26,6 @@ impl TryFrom<JsonObject> for RepoMapInput {
             .and_then(|v| v.as_str())
             .map(|s| s.to_string());
 
-
         let relative_paths = params
             .get("relative_paths")
             .and_then(|v| v.as_array())

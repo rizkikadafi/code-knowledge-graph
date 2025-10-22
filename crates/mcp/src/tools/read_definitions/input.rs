@@ -1,6 +1,6 @@
+use rmcp::model::{ErrorCode, JsonObject};
 use server_common::project_resolution_trait::ProjectResolver;
 use server_common::project_resolver::ProjectResolverParams;
-use rmcp::model::{ErrorCode, JsonObject};
 use std::{path::PathBuf, sync::Arc};
 
 use crate::tools::types::KnowledgeGraphToolInput;
@@ -105,10 +105,7 @@ impl ReadDefinitionsToolInput {
                 .map(|s| s.to_string());
 
             // Resolve project using ProjectResolver
-            let resolver_params = ProjectResolverParams {
-                project_id,
-                branch,
-            };
+            let resolver_params = ProjectResolverParams { project_id, branch };
 
             let resolved = project_resolver
                 .resolve_project(&resolver_params)

@@ -4,10 +4,10 @@ use std::path::Path;
 use std::sync::Arc;
 
 use database::querying::QueryingService;
-use server_common::project_resolution_trait::ProjectResolver;
-use server_common::project_resolver::ProjectResolverParams;
 use rmcp::model::{CallToolResult, Content, ErrorCode, JsonObject, Tool, object};
 use serde_json::json;
+use server_common::project_resolution_trait::ProjectResolver;
+use server_common::project_resolver::ProjectResolverParams;
 
 use crate::tools::types::KnowledgeGraphTool;
 
@@ -263,7 +263,11 @@ mod tests {
 
     fn setup_mock_project() -> (Arc<MockProjectResolver>, Arc<KuzuDatabase>, PathBuf) {
         let temp_dir = TempDir::new().unwrap();
-        let database_path = temp_dir.path().join("test_project").join("main").join("graph.db");
+        let database_path = temp_dir
+            .path()
+            .join("test_project")
+            .join("main")
+            .join("graph.db");
         std::fs::create_dir_all(database_path.parent().unwrap()).unwrap();
 
         let resolver = Arc::new(MockProjectResolver::new());
@@ -277,7 +281,10 @@ mod tests {
         // Add mock files
         resolver.file_provider().add_files(vec![
             ("main.ts", "class Application {\n  main() {}\n}"),
-            ("app/models/user_model.ts", "export class UserModel {\n  getName() {}\n}"),
+            (
+                "app/models/user_model.ts",
+                "export class UserModel {\n  getName() {}\n}",
+            ),
             ("app/models/base_model.ts", "export class BaseModel {}"),
         ]);
 

@@ -224,24 +224,24 @@ impl NamespaceGraphMcpAdapter {
 
         let incoming_query = if max_hops == 1 {
             format!(
-                "MATCH (dst)-[r]->(src:{}) WHERE src.{} = {} RETURN r, dst LIMIT {}",
+                "MATCH (dst)-[r]->(src:{}) WHERE src.{} = {} RETURN r AS r, dst AS dst LIMIT {}",
                 label_str, id_property, node_id, limit
             )
         } else {
             format!(
-                "MATCH (dst)-[r*1..{}]->(src:{}) WHERE src.{} = {} RETURN r, dst LIMIT {}",
+                "MATCH (dst)-[r*1..{}]->(src:{}) WHERE src.{} = {} RETURN r AS r, dst AS dst LIMIT {}",
                 max_hops, label_str, id_property, node_id, limit
             )
         };
 
         let outgoing_query = if max_hops == 1 {
             format!(
-                "MATCH (src:{})-[r]->(dst) WHERE src.{} = {} RETURN r, dst LIMIT {}",
+                "MATCH (src:{})-[r]->(dst) WHERE src.{} = {} RETURN r AS r, dst AS dst LIMIT {}",
                 label_str, id_property, node_id, limit
             )
         } else {
             format!(
-                "MATCH (src:{})-[r*1..{}]->(dst) WHERE src.{} = {} RETURN r, dst LIMIT {}",
+                "MATCH (src:{})-[r*1..{}]->(dst) WHERE src.{} = {} RETURN r AS r, dst AS dst LIMIT {}",
                 label_str, max_hops, id_property, node_id, limit
             )
         };
@@ -254,8 +254,8 @@ impl NamespaceGraphMcpAdapter {
             .lock()
             .map_err(|e| format!("Failed to lock service: {}", e))?;
 
-        let mut nodes_map: HashMap<String, HashMap<String, serde_json::Value>> = HashMap::new();
-        let mut relationships: Vec<HashMap<String, serde_json::Value>> = Vec::new();
+        let mut nodes_map: HashMap<String, serde_json::Value> = HashMap::new();
+        let mut relationships: Vec<serde_json::Value> = Vec::new();
 
         for cypher in [incoming_query.clone(), outgoing_query.clone()] {
             let response = service
@@ -264,19 +264,16 @@ impl NamespaceGraphMcpAdapter {
 
             for row in response.rows {
                 if let Some(rel_value) = row.get("r") {
-                    if let serde_json::Value::Object(rel_obj) = rel_value {
-                        relationships.push(rel_obj.clone().into_iter().collect());
+                    let normalized_rel = Self::normalize_graph_json_value(rel_value.clone());
+                    if !normalized_rel.is_null() {
+                        relationships.push(normalized_rel);
                     }
                 }
 
                 if let Some(node_value) = row.get("dst") {
-                    if let serde_json::Value::Object(node_obj) = node_value {
-                        if let Some(id_val) = node_obj.get("_id") {
-                            let key = format!("{:?}", id_val);
-                            nodes_map
-                                .entry(key)
-                                .or_insert_with(|| node_obj.clone().into_iter().collect());
-                        }
+                    let normalized_node = Self::normalize_graph_json_value(node_value.clone());
+                    if let Some(key) = Self::extract_node_key(&normalized_node) {
+                        nodes_map.entry(key).or_insert(normalized_node);
                     }
                 }
             }
@@ -296,6 +293,58 @@ impl NamespaceGraphMcpAdapter {
             .map_err(|e| format!("Failed to serialize response: {}", e))?;
 
         Ok(CallToolResult::success(vec![Content::text(response_text)]))
+    }
+
+    fn normalize_key(key: &str) -> String {
+        match key {
+            "_ID" => "_id".to_string(),
+            "_LABEL" => "_label".to_string(),
+            "_SRC" => "_src".to_string(),
+            "_DST" => "_dst".to_string(),
+            "_NODES" => "_nodes".to_string(),
+            "_RELS" => "_rels".to_string(),
+            other => other.to_string(),
+        }
+    }
+
+    fn normalize_graph_json_value(value: serde_json::Value) -> serde_json::Value {
+        match value {
+            serde_json::Value::Object(map) => {
+                let mut normalized = serde_json::Map::with_capacity(map.len());
+                for (key, val) in map {
+                    normalized.insert(
+                        Self::normalize_key(&key),
+                        Self::normalize_graph_json_value(val),
+                    );
+                }
+                serde_json::Value::Object(normalized)
+            }
+            serde_json::Value::Array(items) => serde_json::Value::Array(
+                items
+                    .into_iter()
+                    .map(Self::normalize_graph_json_value)
+                    .collect(),
+            ),
+            other => other,
+        }
+    }
+
+    fn extract_node_key(node: &serde_json::Value) -> Option<String> {
+        if let serde_json::Value::Object(map) = node {
+            if let Some(id_value) = map
+                .get("_id")
+                .or_else(|| map.get("id"))
+                .or_else(|| map.get("node_id"))
+            {
+                return match id_value {
+                    serde_json::Value::String(s) => Some(s.clone()),
+                    serde_json::Value::Number(num) => Some(num.to_string()),
+                    serde_json::Value::Bool(b) => Some(b.to_string()),
+                    other => Some(other.to_string()),
+                };
+            }
+        }
+        None
     }
 
     /// Handle view_merge_request_diffs tool
@@ -1419,7 +1468,8 @@ mod tests {
         let querying_service = Arc::new(Mutex::new(QueryingService::new(db_service)));
         let db_path_arc = Arc::new(RwLock::new(db_path));
 
-        let adapter = NamespaceGraphMcpAdapter::new(querying_service, db_path_arc.clone(), None, None);
+        let adapter =
+            NamespaceGraphMcpAdapter::new(querying_service, db_path_arc.clone(), None, None);
 
         let args = serde_json::json!({
             "start_node": {
@@ -1444,6 +1494,24 @@ mod tests {
         assert!(
             call_result.is_error.is_none() || !call_result.is_error.unwrap(),
             "Should not be an error"
+        );
+
+        // Ensure JSON payload includes nodes/relationships
+        let response_text = call_result
+            .content
+            .first()
+            .and_then(|c| c.as_text().map(|t| t.text.clone()))
+            .expect("Response should include text content");
+        let response_json: serde_json::Value =
+            serde_json::from_str(&response_text).expect("Response should be valid JSON");
+
+        assert!(
+            response_json["node_count"].as_u64().unwrap_or(0) > 0,
+            "Expected neighborhood nodes in response"
+        );
+        assert!(
+            response_json["relationship_count"].as_u64().unwrap_or(0) > 0,
+            "Expected neighborhood relationships in response"
         );
     }
 }

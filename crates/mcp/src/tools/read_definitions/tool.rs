@@ -2,9 +2,9 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use database::querying::QueryingService;
-use server_common::project_resolution_trait::ProjectResolver;
 use rmcp::model::{CallToolResult, Content, ErrorCode, JsonObject, Tool, object};
 use serde_json::json;
+use server_common::project_resolution_trait::ProjectResolver;
 
 use crate::tools::read_definitions::constants::{
     DEFINITIONS_FIELD, FILE_PATH_FIELD, NAMES_FIELD, READ_DEFINITIONS_TOOL_DESCRIPTION,
@@ -94,38 +94,49 @@ impl KnowledgeGraphTool for ReadDefinitionsTool {
 
         // Extract project_id and branch from the first definition to get file_provider
         // All definitions in the request should be from the same project
-        let first_definition = params.get("definitions")
+        let first_definition = params
+            .get("definitions")
             .and_then(|v| v.as_array())
             .and_then(|arr| arr.first())
             .and_then(|v| v.as_object())
-            .ok_or_else(|| rmcp::ErrorData::new(
-                ErrorCode::INVALID_PARAMS,
-                "No definitions provided".to_string(),
-                None
-            ))?;
+            .ok_or_else(|| {
+                rmcp::ErrorData::new(
+                    ErrorCode::INVALID_PARAMS,
+                    "No definitions provided".to_string(),
+                    None,
+                )
+            })?;
 
-        let project_id = first_definition.get("project_id")
+        let project_id = first_definition
+            .get("project_id")
             .and_then(|v| v.as_str())
             .map(|s| s.to_string());
 
-        let branch = first_definition.get("branch")
+        let branch = first_definition
+            .get("branch")
             .and_then(|v| v.as_str())
             .map(|s| s.to_string());
 
-        let resolver_params = server_common::project_resolver::ProjectResolverParams {
-            project_id,
-            branch,
-        };
+        let resolver_params =
+            server_common::project_resolver::ProjectResolverParams { project_id, branch };
 
         // Resolve project to get file provider
-        let resolved = self.project_resolver.resolve_project(&resolver_params).await
-            .map_err(|e| rmcp::ErrorData::new(
-                ErrorCode::INTERNAL_ERROR,
-                format!("Failed to resolve project: {}", e),
-                None
-            ))?;
+        let resolved = self
+            .project_resolver
+            .resolve_project(&resolver_params)
+            .await
+            .map_err(|e| {
+                rmcp::ErrorData::new(
+                    ErrorCode::INTERNAL_ERROR,
+                    format!("Failed to resolve project: {}", e),
+                    None,
+                )
+            })?;
 
-        let output = self.service.read_definitions(input, resolved.file_provider.as_ref()).await?;
+        let output = self
+            .service
+            .read_definitions(input, resolved.file_provider.as_ref())
+            .await?;
 
         let xml_output = output.to_xml_without_cdata().map_err(|e| {
             rmcp::ErrorData::new(
@@ -144,10 +155,10 @@ mod tests {
     use std::sync::Arc;
 
     use database::{kuzu::database::KuzuDatabase, querying::DatabaseQueryingService};
-    use server_common::local_project_resolver::LocalProjectResolver;
     use indexer::analysis::languages::java::setup_java_reference_pipeline;
     use rmcp::model::object;
     use serde_json::json;
+    use server_common::local_project_resolver::LocalProjectResolver;
 
     use crate::tools::{read_definitions::tool::ReadDefinitionsTool, types::KnowledgeGraphTool};
 
@@ -161,7 +172,9 @@ mod tests {
             .get_or_create_database(&setup.database_path, None)
             .expect("Failed to create database");
 
-        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(
+            setup.workspace_manager.clone(),
+        )));
         let tool: &dyn KnowledgeGraphTool = &ReadDefinitionsTool::new(
             Arc::new(DatabaseQueryingService::new(database)),
             project_resolver,
@@ -266,7 +279,9 @@ mod tests {
             .get_or_create_database(&setup.database_path, None)
             .expect("Failed to create database");
 
-        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(
+            setup.workspace_manager.clone(),
+        )));
         let tool: &dyn KnowledgeGraphTool = &ReadDefinitionsTool::new(
             Arc::new(DatabaseQueryingService::new(database)),
             project_resolver,
@@ -349,7 +364,9 @@ mod tests {
             .get_or_create_database(&setup.database_path, None)
             .expect("Failed to create database");
 
-        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(
+            setup.workspace_manager.clone(),
+        )));
         let tool: &dyn KnowledgeGraphTool = &ReadDefinitionsTool::new(
             Arc::new(DatabaseQueryingService::new(database)),
             project_resolver,
@@ -418,7 +435,9 @@ mod tests {
             .get_or_create_database(&setup.database_path, None)
             .expect("Failed to create database");
 
-        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(
+            setup.workspace_manager.clone(),
+        )));
         let tool: &dyn KnowledgeGraphTool = &ReadDefinitionsTool::new(
             Arc::new(DatabaseQueryingService::new(database)),
             project_resolver,
@@ -491,7 +510,9 @@ mod tests {
             .get_or_create_database(&setup.database_path, None)
             .expect("Failed to create database");
 
-        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(
+            setup.workspace_manager.clone(),
+        )));
         let tool: &dyn KnowledgeGraphTool = &ReadDefinitionsTool::new(
             Arc::new(DatabaseQueryingService::new(database)),
             project_resolver,
@@ -600,7 +621,9 @@ mod tests {
             .get_or_create_database(&setup.database_path, None)
             .expect("Failed to create database");
 
-        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(setup.workspace_manager.clone())));
+        let project_resolver = Arc::new(LocalProjectResolver::new(Arc::new(
+            setup.workspace_manager.clone(),
+        )));
         let tool: &dyn KnowledgeGraphTool = &ReadDefinitionsTool::new(
             Arc::new(DatabaseQueryingService::new(database)),
             project_resolver,
@@ -636,7 +659,9 @@ mod tests {
                 };
                 // Should contain a message about no definitions found or file not found
                 assert!(
-                    xml.contains("No definitions were found") || xml.contains("not found") || xml.contains("error"),
+                    xml.contains("No definitions were found")
+                        || xml.contains("not found")
+                        || xml.contains("error"),
                     "Expected error message or no definitions found"
                 );
             }

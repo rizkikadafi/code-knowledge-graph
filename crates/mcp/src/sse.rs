@@ -2,8 +2,8 @@ use crate::{configuration::McpConfiguration, service::DefaultMcpService};
 use axum::Router;
 use database::kuzu::database::KuzuDatabase;
 use database::querying::types::QueryingService;
-use server_common::project_resolution_trait::ProjectResolver;
 use rmcp::transport::sse_server::{SseServer, SseServerConfig};
+use server_common::project_resolution_trait::ProjectResolver;
 use std::{net::SocketAddr, sync::Arc};
 use tokio_util::sync::CancellationToken;
 
