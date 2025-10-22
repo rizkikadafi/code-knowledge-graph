@@ -1,7 +1,10 @@
 [package]
 name = "mcp"
-version = "0.12.0"
+version = "0.20.0"
 edition = "2024"
+
+[lints]
+workspace = true
 
 [dependencies]
 serde = { workspace = true, features = ["derive"] }
@@ -19,6 +22,9 @@ tokio = { workspace = true }
 futures = { workspace = true }
 log = { workspace = true }
 quick-xml = { workspace = true }
+regex = { workspace = true }
+ignore = { workspace = true }
+async-trait = { workspace = true, optional = false }
 
 [dev-dependencies]
 indexer = { path = "../indexer", features = ["test-utils"] }

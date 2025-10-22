@@ -1,10 +1,12 @@
+use async_trait::async_trait;
 use rmcp::model::CallToolResult;
 use rmcp::model::{JsonObject, Tool};
 
+#[async_trait]
 pub trait KnowledgeGraphTool: Send + Sync {
     fn name(&self) -> &str;
     fn to_mcp_tool(&self) -> Tool;
-    fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData>;
+    async fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData>;
 }
 
 pub struct KnowledgeGraphToolInput {
@@ -19,7 +21,7 @@ impl KnowledgeGraphToolInput {
             .and_then(|v| v.as_array())
             .ok_or(rmcp::ErrorData::new(
                 rmcp::model::ErrorCode::INVALID_REQUEST,
-                format!("Missing array parameter: {}", key),
+                format!("Missing array parameter: {key}"),
                 None,
             ))?;
 
@@ -36,7 +38,7 @@ impl KnowledgeGraphToolInput {
             .and_then(|v| v.as_str())
             .ok_or(rmcp::ErrorData::new(
                 rmcp::model::ErrorCode::INVALID_REQUEST,
-                format!("Missing string parameter: {}", key),
+                format!("Missing string parameter: {key}"),
                 None,
             ))
     }
@@ -48,7 +50,7 @@ impl KnowledgeGraphToolInput {
             .map(|v| v as usize)
             .ok_or(rmcp::ErrorData::new(
                 rmcp::model::ErrorCode::INVALID_REQUEST,
-                format!("Missing usize parameter: {}", key),
+                format!("Missing usize parameter: {key}"),
                 None,
             ))
     }
@@ -59,7 +61,7 @@ impl KnowledgeGraphToolInput {
             .and_then(|v| v.as_u64())
             .ok_or(rmcp::ErrorData::new(
                 rmcp::model::ErrorCode::INVALID_REQUEST,
-                format!("Missing u64 parameter: {}", key),
+                format!("Missing u64 parameter: {key}"),
                 None,
             ))
     }
@@ -70,7 +72,7 @@ impl KnowledgeGraphToolInput {
             .and_then(|v| v.as_bool())
             .ok_or(rmcp::ErrorData::new(
                 rmcp::model::ErrorCode::INVALID_REQUEST,
-                format!("Missing boolean parameter: {}", key),
+                format!("Missing boolean parameter: {key}"),
                 None,
             ))
     }

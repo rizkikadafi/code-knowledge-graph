@@ -1,8 +1,11 @@
 [package]
 name = "event-bus"
 edition = "2024"
-version = "0.12.0"
+version = "0.20.0"
 description = "Event bus for the GitLab Knowledge Graph"
+
+[lints]
+workspace = true
 
 [dependencies]
 workspace-manager =  { path = "../workspace-manager" }

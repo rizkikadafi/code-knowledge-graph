@@ -54,7 +54,7 @@ impl IndexingExecutor {
         let workspace_folder_info = self
             .workspace_manager
             .get_or_register_workspace_folder(&workspace_folder_path)
-            .map_err(|e| anyhow::anyhow!("Failed to get or register workspace folder: {}", e))?;
+            .map_err(|e| anyhow::anyhow!("Failed to get or register workspace folder: {e}"))?;
 
         let workspace_folder_path_str = &workspace_folder_info.workspace_folder_path;
         let projects = self
@@ -155,7 +155,7 @@ impl IndexingExecutor {
         let workspace_folder_info = self
             .workspace_manager
             .get_or_register_workspace_folder(&workspace_folder_path)
-            .map_err(|e| anyhow::anyhow!("Failed to get or register workspace folder: {}", e))?;
+            .map_err(|e| anyhow::anyhow!("Failed to get or register workspace folder: {e}"))?;
 
         let workspace_folder_path_str = &workspace_folder_info.workspace_folder_path;
         let projects = self
@@ -446,7 +446,7 @@ impl IndexingExecutor {
     pub fn mark_workspace_status(&self, workspace_folder_path: &str, status: Status) -> Result<()> {
         self.workspace_manager
             .update_workspace_folder_status(workspace_folder_path, Some(status))
-            .map_err(|e| anyhow::anyhow!("Failed to mark workspace as indexing: {}", e))
+            .map_err(|e| anyhow::anyhow!("Failed to mark workspace as indexing: {e}"))
             .map(|_| ())
     }
 
@@ -464,7 +464,7 @@ impl IndexingExecutor {
                 status,
                 error_message,
             )
-            .map_err(|e| anyhow::anyhow!("Failed to mark project as indexing: {}", e))
+            .map_err(|e| anyhow::anyhow!("Failed to mark project as indexing: {e}"))
             .map(|_| ())
     }
 
@@ -476,7 +476,7 @@ impl IndexingExecutor {
         if let Some(token) = cancellation_token
             && token.is_cancelled()
         {
-            return Err(anyhow::anyhow!("Operation cancelled {}", stage));
+            return Err(anyhow::anyhow!("Operation cancelled {stage}"));
         }
         Ok(())
     }

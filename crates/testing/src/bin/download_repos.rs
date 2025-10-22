@@ -150,7 +150,7 @@ async fn main() -> Result<()> {
 
             info!("Successfully extracted and moved {}", name);
         } else {
-            anyhow::bail!("Could not find extracted folder for {}", name);
+            anyhow::bail!("Could not find extracted folder for {name}");
         }
 
         // Clean up ZIP file

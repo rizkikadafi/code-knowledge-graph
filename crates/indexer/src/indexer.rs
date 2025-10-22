@@ -16,6 +16,8 @@ use database::schema::manager::SchemaManager;
 use futures::stream::{self, StreamExt};
 use gitalisk_core::repository::gitalisk_repository::FileInfo;
 use log::{info, warn};
+use monitoring::metrics;
+use parser_core::parser::detect_language_from_extension;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -23,6 +25,7 @@ use tokio::sync::Semaphore;
 
 // Simplified imports - file processing is now handled by the File module
 use crate::analysis::{AnalysisService, types::GraphData};
+use crate::metrics::ActiveIndexingGuard;
 use crate::mutation::changes::KuzuChanges;
 use database::kuzu::config::DatabaseConfig;
 
@@ -75,7 +78,6 @@ pub struct RepositoryIndexingResult {
     pub total_processing_time: Duration,
     pub repository_name: String,
     pub repository_path: String,
-    pub file_results: Vec<FileProcessingResult>,
     pub skipped_files: Vec<SkippedFile>,
     pub errored_files: Vec<ErroredFile>,
     pub errors: Vec<(String, String)>, // Kept for backward compatibility
@@ -89,7 +91,6 @@ pub struct RepositoryReindexingResult {
     pub total_processing_time: Duration,
     pub repository_name: String,
     pub repository_path: String,
-    pub file_results: Vec<FileProcessingResult>,
     pub skipped_files: Vec<SkippedFile>,
     pub errored_files: Vec<ErroredFile>,
     pub errors: Vec<(String, String)>, // Kept for backward compatibility
@@ -162,6 +163,9 @@ impl RepositoryIndexer {
         file_source: F,
         config: &IndexingConfig,
     ) -> Result<RepositoryIndexingResult, FatalIndexingError> {
+        let _guard = ActiveIndexingGuard::new();
+        let _timer = metrics::INDEXING_DURATION_SECONDS.start_timer();
+
         let start_time = Instant::now();
         info!("Starting repository indexing for: {}", self.name);
 
@@ -174,14 +178,15 @@ impl RepositoryIndexer {
         let (file_results, skipped_files, errored_files, errors) =
             self.parse_files(files, config).await?;
 
+        let file_results_len = file_results.len();
+
         let (graph_data, writer_result) = self.analyze_and_write_graph_data(
             database,
-            &file_results,
+            file_results,
             output_directory,
             database_path,
         )?;
 
-        let file_results_len = file_results.len();
         let skipped_files_len = skipped_files.len();
         let errored_files_len = errored_files.len();
 
@@ -189,7 +194,6 @@ impl RepositoryIndexer {
             total_processing_time: start_time.elapsed(),
             repository_name: self.name.clone(),
             repository_path: self.path.clone(),
-            file_results,
             skipped_files,
             errored_files,
             errors,
@@ -222,6 +226,10 @@ impl RepositoryIndexer {
         files: Vec<FileInfo>,
         config: &IndexingConfig,
     ) -> Result<ParseFilesResult, FatalIndexingError> {
+        let _phase_timer = metrics::INDEXING_PHASE_DURATION_SECONDS
+            .with_label_values(&["parsing"])
+            .start_timer();
+
         if files.is_empty() {
             return Ok((Vec::new(), Vec::new(), Vec::new(), Vec::new()));
         }
@@ -277,11 +285,9 @@ impl RepositoryIndexer {
                     Ok(content) => {
                         // Acquire CPU permit then parse in blocking pool
                         let _permit = cpu_sem.acquire_owned().await.expect("semaphore closed");
-                        let file_path_for_error = file_info.path.to_string_lossy().to_string();
-                        let fi_for_parse = file_info;
 
                         let parse_res = tokio_rayon::spawn(move || {
-                            let processor = FileProcessor::from_file_info(fi_for_parse, &content);
+                            let processor = FileProcessor::from_file_info(file_info, &content);
                             processor.process()
                         })
                         .await;
@@ -295,7 +301,8 @@ impl RepositoryIndexer {
                             }
                             crate::parsing::processor::ProcessingResult::Error(errored) => {
                                 IndexingProcessingResult::Error(ErroredFile {
-                                    file_path: file_path_for_error,
+                                    file_path: errored.file_path,
+                                    language: errored.language,
                                     error_message: format!(
                                         "Task execution failed: {:?}",
                                         errored.error_message
@@ -316,6 +323,8 @@ impl RepositoryIndexer {
                         ProcessingError::Error(file_path, error_msg) => {
                             IndexingProcessingResult::Error(ErroredFile {
                                 file_path,
+                                language: detect_language_from_extension(file_info.extension())
+                                    .ok(),
                                 error_message: error_msg,
                                 error_stage: ProcessingStage::FileSystem,
                             })
@@ -369,6 +378,25 @@ impl RepositoryIndexer {
             final_completed
         );
 
+        // Record file processing metrics by language
+        for file in &file_results {
+            let language_str = format!("{:?}", file.language).to_lowercase();
+            metrics::FILES_PROCESSED_TOTAL
+                .with_label_values(&[&language_str])
+                .inc();
+        }
+
+        for errored in &errored_files {
+            let language = match errored.language {
+                Some(language) => format!("{language:?}").to_lowercase(),
+                None => "unknown".to_string(),
+            };
+
+            metrics::FILES_ERRORED_TOTAL
+                .with_label_values(&[&language])
+                .inc();
+        }
+
         Ok((file_results, skipped_files, errored_files, errors))
     }
 
@@ -387,7 +415,7 @@ impl RepositoryIndexer {
     pub fn analyze_and_write_graph_data(
         &self,
         database: &KuzuDatabase,
-        file_results: &Vec<FileProcessingResult>,
+        file_results: Vec<FileProcessingResult>,
         output_directory: &str,
         database_path: &str,
     ) -> Result<(GraphData, WriterResult), FatalIndexingError> {
@@ -397,9 +425,14 @@ impl RepositoryIndexer {
         );
         let start_time = Instant::now();
 
-        let mut analysis_service = AnalysisService::new(self.name.clone(), self.path.clone());
+        // Analysis phase timing
+        let _analysis_timer = metrics::INDEXING_PHASE_DURATION_SECONDS
+            .with_label_values(&["analysis"])
+            .start_timer();
 
-        let graph_data = analysis_service
+        let analysis_service = AnalysisService::new(self.name.clone(), self.path.clone());
+
+        let mut graph_data = analysis_service
             .analyze_results(file_results)
             .map_err(|e| {
                 FatalIndexingError::FailedToAnalyze(AnalyzeAndWriteErrors::FailedToAnalyze(
@@ -407,22 +440,20 @@ impl RepositoryIndexer {
                 ))
             })?;
 
+        drop(_analysis_timer);
+
         info!(
             "Analysis completed: {} files, {} definitions, {} imported symbols, {} relationships",
             graph_data.file_nodes.len(),
             graph_data.definition_nodes.len(),
             graph_data.imported_symbol_nodes.len(),
-            graph_data.directory_relationships.len()
-                + graph_data.file_definition_relationships.len()
-                + graph_data.file_imported_symbol_relationships.len()
-                + graph_data.definition_relationships.len()
-                + graph_data.definition_imported_symbol_relationships.len()
-                + graph_data
-                    .imported_symbol_imported_symbol_relationships
-                    .len()
-                + graph_data.imported_symbol_definition_relationships.len()
-                + graph_data.imported_symbol_file_relationships.len()
+            graph_data.relationships.len()
         );
+
+        // Writing phase timing
+        let _writing_timer = metrics::INDEXING_PHASE_DURATION_SECONDS
+            .with_label_values(&["writing"])
+            .start_timer();
 
         let writer_service = WriterService::new(output_directory).map_err(|e| {
             FatalIndexingError::FailedToWrite(AnalyzeAndWriteErrors::FailedToWrite(e.to_string()))
@@ -431,12 +462,18 @@ impl RepositoryIndexer {
         let mut node_id_generator = NodeIdGenerator::new();
 
         let writer_result = writer_service
-            .write_graph_data(&graph_data, &mut node_id_generator)
+            .write_graph_data(&mut graph_data, &mut node_id_generator)
             .map_err(|e| {
                 FatalIndexingError::FailedToWrite(AnalyzeAndWriteErrors::FailedToWrite(
                     e.to_string(),
                 ))
             })?;
+
+        drop(_writing_timer);
+
+        // Record graph data metrics
+        metrics::DEFINITIONS_CREATED_TOTAL.inc_by(graph_data.definition_nodes.len() as f64);
+        metrics::RELATIONSHIPS_CREATED_TOTAL.inc_by(graph_data.relationships.len() as f64);
 
         let analysis_duration = start_time.elapsed();
         info!(
@@ -444,6 +481,11 @@ impl RepositoryIndexer {
             analysis_duration,
             writer_result.files_written.len()
         );
+
+        // Database loading phase timing
+        let _db_timer = metrics::INDEXING_PHASE_DURATION_SECONDS
+            .with_label_values(&["database_loading"])
+            .start_timer();
 
         info!("Loading graph data into Kuzu database at: {database_path}");
         self.load_into_database(database, output_directory, database_path)
@@ -485,15 +527,18 @@ impl RepositoryIndexer {
         database_path: &str,
         output_path: &str,
     ) -> Result<RepositoryReindexingResult, FatalIndexingError> {
+        let _guard = ActiveIndexingGuard::new();
+        let _timer = metrics::INDEXING_DURATION_SECONDS.start_timer();
+
         let start_time = Instant::now();
 
         if !file_changes.has_changes() {
             warn!("No files to process in repository: {}", self.name);
+
             return Ok(RepositoryReindexingResult {
                 total_processing_time: start_time.elapsed(),
                 repository_name: self.name.clone(),
                 repository_path: self.path.clone(),
-                file_results: Vec::new(),
                 skipped_files: Vec::new(),
                 errored_files: Vec::new(),
                 errors: Vec::new(),
@@ -522,10 +567,10 @@ impl RepositoryIndexer {
         let (file_results, skipped_files, errored_files, errors) =
             self.parse_files(files, config).await?;
 
-        let mut analysis_service = AnalysisService::new(self.name.clone(), self.path.clone());
+        let analysis_service = AnalysisService::new(self.name.clone(), self.path.clone());
 
         let graph_data = analysis_service
-            .analyze_results(&file_results)
+            .analyze_results(file_results)
             .map_err(|e| {
                 FatalIndexingError::FailedToAnalyze(AnalyzeAndWriteErrors::FailedToAnalyze(
                     e.to_string(),
@@ -536,7 +581,7 @@ impl RepositoryIndexer {
         let mut kuzu_syncer = KuzuChanges::new(
             &database_instance,
             file_changes,
-            graph_data.clone(),
+            graph_data,
             &self.path,
             output_path,
         );
@@ -547,7 +592,6 @@ impl RepositoryIndexer {
                 total_processing_time: start_time.elapsed(),
                 repository_name: self.name.clone(),
                 repository_path: self.path.clone(),
-                file_results,
                 skipped_files,
                 errored_files,
                 errors,

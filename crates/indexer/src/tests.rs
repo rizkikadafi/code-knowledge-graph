@@ -1,14 +1,12 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::analysis::types::{DefinitionType, GraphData};
-use crate::deployed::executor::DeployedIndexingExecutor;
-use crate::execution::config::IndexingConfigBuilder;
+use crate::analysis::types::{DefinitionType, GraphData, RelationshipKind};
 use crate::indexer::{IndexingConfig, RepositoryIndexer};
 use crate::parsing::changes::FileChanges;
 use crate::project::file_info::FileInfo;
 use crate::project::source::{GitaliskFileSource, PathFileSource};
-use database::graph::{RelationshipType, RelationshipTypeMapping};
+use database::graph::RelationshipType;
 use database::kuzu::connection::KuzuConnection;
 use database::kuzu::database::KuzuDatabase;
 use database::kuzu::service::NodeDatabaseService;
@@ -21,7 +19,6 @@ use gitalisk_core::repository::testing::local::LocalGitRepository;
 use kuzu::{Database, SystemConfig};
 use parser_core::SupportedLanguage;
 use std::fs;
-use tempfile::TempDir;
 use tracing_test::traced_test;
 
 fn init_local_git_repository(language: SupportedLanguage) -> LocalGitRepository {
@@ -131,45 +128,6 @@ pub async fn modify_test_repo_typescript(
         "import { Authentication } from './lib/authentication';\nimport { UserManagement } from './lib/user_management';\nimport { UserModel } from './app/models/user_model';",
     );
     tokio::fs::write(&main_ts_path, modified_content).await?;
-    Ok(())
-}
-
-/// Helper function to create a temporary non-git repository by copying existing fixture files
-fn create_non_git_test_repository() -> TempDir {
-    let temp_dir = TempDir::new().expect("Failed to create temp directory");
-    let repo_path = temp_dir.path();
-
-    // Copy fixture files from the existing fixtures directory
-    let fixtures_path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("fixtures/test-repo");
-
-    copy_dir_all(&fixtures_path, repo_path).expect("Failed to copy fixture files");
-
-    temp_dir
-}
-
-/// Recursively copy a directory and all its contents
-fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
-    if !dst.exists() {
-        fs::create_dir_all(dst)?;
-    }
-
-    for entry in fs::read_dir(src)? {
-        let entry = entry?;
-        let src_path = entry.path();
-        let dst_path = dst.join(entry.file_name());
-
-        if src_path.is_dir() {
-            copy_dir_all(&src_path, &dst_path)?;
-        } else {
-            fs::copy(&src_path, &dst_path)?;
-        }
-    }
-
     Ok(())
 }
 
@@ -295,8 +253,8 @@ async fn setup_reindexing_pipeline(
         );
     } else if language == SupportedLanguage::TypeScript {
         assert_eq!(
-            imported_symbol_count, 8,
-            "Should have 8 imported symbols after initial indexing"
+            imported_symbol_count, 9,
+            "Should have 9 imported symbols after initial indexing"
         );
         let imported_symbols = node_database_service
             .get_by::<String, ImportedSymbolNodeFromKuzu>(
@@ -494,7 +452,7 @@ async fn test_full_reindexing_pipeline_git_status_typescript() {
 #[traced_test]
 #[tokio::test]
 async fn test_typescript_call_relationship_has_location() {
-    use database::graph::{RelationshipType, RelationshipTypeMapping};
+    use database::graph::RelationshipType;
     use database::kuzu::connection::KuzuConnection;
 
     let database = Arc::new(database::kuzu::database::KuzuDatabase::new());
@@ -530,14 +488,12 @@ async fn test_typescript_call_relationship_has_location() {
     let conn = KuzuConnection::new(&database_instance).expect("conn");
 
     // Validate known call: Authentication.createSession in Application.testTokenManagement at line 80 (0-based 79)
-    let mapping = RelationshipTypeMapping::new();
-    let calls_id = mapping.get_type_id(RelationshipType::Calls);
-    // Assert a known internal call's location: Application::testTokenManagement -> Application::run at 0-based line 20
+    let calls_id = RelationshipType::Calls.as_string();
+    // Assert a known internal call's location: Application::run -> Application::testAuthenticationProviders at 0-based line 21 (after import modifications)
     let ts_query = format!(
         "MATCH (source:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(target:DefinitionNode) \
-         WHERE source.fqn = 'Application::testTokenManagement' AND target.fqn = 'Application::run' AND r.type = {} \
-         RETURN r.source_start_line, r.source_end_line",
-        calls_id
+         WHERE source.fqn = 'Application::run' AND target.fqn = 'Application::testAuthenticationProviders' AND r.type = '{calls_id}' \
+         RETURN r.source_start_line, r.source_end_line"
     );
     let result = conn.query(&ts_query).expect("query ok");
     let rows: Vec<_> = result.into_iter().collect();
@@ -557,8 +513,8 @@ async fn test_typescript_call_relationship_has_location() {
             _ => None,
         })
         .expect("end_line");
-    assert_eq!(start_line, 20);
-    assert_eq!(end_line, 20);
+    assert_eq!(start_line, 21);
+    assert_eq!(end_line, 21);
 }
 
 async fn setup_end_to_end_kuzu(temp_repo: &LocalGitRepository) -> Arc<KuzuDatabase> {
@@ -632,13 +588,16 @@ async fn test_new_indexer_with_gitalisk_file_source() {
         .expect("Failed to index files");
 
     assert!(
-        !result.file_results.is_empty(),
+        result.writer_result.as_ref().unwrap().total_files > 0,
         "Should have processed some files"
     );
     assert_eq!(result.errored_files.len(), 0, "Should have no errors");
 
     println!("✅ New indexer test completed successfully!");
-    println!("📊 Processed {} files", result.file_results.len());
+    println!(
+        "📊 Processed {} files",
+        result.writer_result.as_ref().unwrap().total_files
+    );
 }
 
 #[traced_test]
@@ -676,13 +635,16 @@ async fn test_new_indexer_with_path_file_source() {
         .expect("Failed to index files");
 
     assert!(
-        !result.file_results.is_empty(),
+        result.writer_result.as_ref().unwrap().total_files > 0,
         "Should have processed some files"
     );
     assert_eq!(result.errored_files.len(), 0, "Should have no errors");
 
     println!("✅ Path file source test completed successfully!");
-    println!("📊 Processed {} files", result.file_results.len());
+    println!(
+        "📊 Processed {} files",
+        result.writer_result.as_ref().unwrap().total_files
+    );
 }
 
 #[traced_test]
@@ -727,7 +689,7 @@ async fn test_full_indexing_pipeline() {
 
     // Verify we processed files
     assert!(
-        !result.file_results.is_empty(),
+        result.writer_result.as_ref().unwrap().total_files > 0,
         "Should have processed some files"
     );
     assert_eq!(result.errored_files.len(), 0, "Should have no errors");
@@ -748,16 +710,23 @@ async fn test_full_indexing_pipeline() {
     );
 
     // Check that we have file-definition relationships
+    let file_def_rels = graph_data
+        .relationships
+        .iter()
+        .filter(|r| r.kind == RelationshipKind::FileToDefinition)
+        .collect::<Vec<_>>();
     assert!(
-        !graph_data.file_definition_relationships.is_empty(),
+        !file_def_rels.is_empty(),
         "Should have file-definition relationships"
     );
 
     // Check that we have definition relationships (parent-child)
-    assert!(
-        !graph_data.definition_relationships.is_empty(),
-        "Should have definition relationships"
-    );
+    let def_rels = graph_data
+        .relationships
+        .iter()
+        .filter(|r| r.kind == RelationshipKind::DefinitionToDefinition)
+        .collect::<Vec<_>>();
+    assert!(!def_rels.is_empty(), "Should have definition relationships");
 
     // Verify writer result
     let writer_result = result.writer_result.expect("Should have writer result");
@@ -781,19 +750,16 @@ async fn test_full_indexing_pipeline() {
     }
 
     println!("✅ Test completed successfully!");
-    println!("📊 Processed {} files", result.file_results.len());
+    println!("📊 Processed {} files", writer_result.total_files);
     println!(
         "📊 Created {} definition nodes",
         graph_data.definition_nodes.len()
     );
     println!(
         "📊 Created {} file-definition relationships",
-        graph_data.file_definition_relationships.len()
+        file_def_rels.len()
     );
-    println!(
-        "📊 Created {} definition relationships",
-        graph_data.definition_relationships.len()
-    );
+    println!("📊 Created {} definition relationships", def_rels.len());
     println!(
         "📁 Wrote {} Parquet files",
         writer_result.files_written.len()
@@ -897,7 +863,7 @@ async fn test_inheritance_relationships() {
 
     // Verify we have class-to-method relationships
     let class_method_rels: Vec<_> = graph_data
-        .definition_relationships
+        .relationships
         .iter()
         .filter(|rel| rel.relationship_type == RelationshipType::ClassToMethod)
         .collect();
@@ -909,18 +875,25 @@ async fn test_inheritance_relationships() {
 
     // Check for methods in BaseModel
     let base_model_methods: Vec<_> = graph_data
-        .definition_relationships
+        .relationships
         .iter()
         .filter(|rel| {
-            rel.from_definition_fqn == "BaseModel"
-                && rel.relationship_type == RelationshipType::ClassToMethod
+            rel.relationship_type == RelationshipType::ClassToMethod
+                && rel.source_path.as_ref().map(|p| p.as_ref().as_str())
+                    == Some("app/models/base_model.rb")
         })
         .collect();
 
-    assert!(
-        !base_model_methods.is_empty(),
-        "BaseModel should have methods"
-    );
+    let mut match_count = 0;
+    let base_model_range = base_model.range;
+    for rel in &base_model_methods {
+        println!("Rel target range: {:?}", rel.target_range);
+        if rel.target_range.is_contained_within(base_model_range) {
+            match_count += 1;
+        }
+    }
+
+    assert!(match_count > 0, "BaseModel should have methods");
 
     println!("✅ Inheritance relationships test completed successfully!");
     println!(
@@ -943,7 +916,6 @@ async fn test_simple_end_to_end_kuzu() {
         .expect("Failed to create database");
     let connection = KuzuConnection::new(&database_instance).expect("Failed to create connection");
 
-    let relationship_type_map = RelationshipTypeMapping::new();
     let node_database_service = NodeDatabaseService::new(&database_instance);
 
     // Get definition node count
@@ -993,9 +965,9 @@ async fn test_simple_end_to_end_kuzu() {
     assert!(def_rel_count > 100);
 
     // Get all relationships in the definition_relationships table
-    let m2m_rel_type = relationship_type_map.get_type_id(RelationshipType::ClassToMethod);
+    let m2m_rel_type = RelationshipType::ClassToMethod.as_string();
     let query_class_to_method = format!(
-        "MATCH (d:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(c:DefinitionNode) WHERE r.type = {m2m_rel_type} RETURN d, c, r.type"
+        "MATCH (d:DefinitionNode)-[r:DEFINITION_RELATIONSHIPS]->(c:DefinitionNode) WHERE r.type = '{m2m_rel_type}' RETURN d, c, r.type"
     );
     println!("Query: {query_class_to_method}");
 
@@ -1003,15 +975,14 @@ async fn test_simple_end_to_end_kuzu() {
         .query(&query_class_to_method)
         .expect("Failed to query class to method");
     for row in result {
-        if let (Some(from_node_value), Some(to_node_value), Some(kuzu::Value::UInt8(rel_type))) =
+        if let (Some(from_node_value), Some(to_node_value), Some(kuzu::Value::String(rel_type))) =
             (row.first(), row.get(1), row.get(2))
         {
             let from_node = DefinitionNodeFromKuzu::from_kuzu_node(from_node_value);
             let to_node = DefinitionNodeFromKuzu::from_kuzu_node(to_node_value);
-            let rel_type_name = relationship_type_map.get_type_name(*rel_type);
             println!(
                 "Class to method relationship: {} -[type: {}]-> {}",
-                from_node.fqn, rel_type_name, to_node.fqn
+                from_node.fqn, rel_type, to_node.fqn
             );
             if from_node.fqn.as_str() == "Authentication::Providers::LdapProvider" {
                 match to_node.fqn.as_str() {
@@ -1045,34 +1016,33 @@ async fn test_simple_end_to_end_kuzu() {
     println!("--------------------------------");
 
     // Query file relationships
-    let file_rel_type = relationship_type_map.get_type_id(RelationshipType::FileDefines);
+    let file_rel_type = RelationshipType::FileDefines.as_string();
     let query_file_rels = format!(
-        "MATCH (f:FileNode)-[r:FILE_RELATIONSHIPS]->(d:DefinitionNode) WHERE r.type = {file_rel_type} RETURN f, d, r.type"
+        "MATCH (f:FileNode)-[r:FILE_RELATIONSHIPS]->(d:DefinitionNode) WHERE r.type = '{file_rel_type}' RETURN f, d, r.type"
     );
 
     let result = connection
         .query(&query_file_rels)
         .expect("Failed to query file relationships");
     for row in result {
-        if let (Some(file_value), Some(def_value), Some(kuzu::Value::UInt8(rel_type))) =
+        if let (Some(file_value), Some(def_value), Some(kuzu::Value::String(rel_type))) =
             (row.first(), row.get(1), row.get(2))
         {
             let file_node = FileNodeFromKuzu::from_kuzu_node(file_value);
             let def_node = DefinitionNodeFromKuzu::from_kuzu_node(def_value);
-            let rel_type_name = relationship_type_map.get_type_name(*rel_type);
             println!(
                 "File relationship: {} -[type: {}]-> {}",
-                file_node.path, rel_type_name, def_node.fqn
+                file_node.path, rel_type, def_node.fqn
             );
             match file_node.path.as_str() {
                 "main.rb" => {
                     if def_node.fqn.as_str() == "Application::test_authentication_providers" {
-                        assert_eq!(rel_type_name, RelationshipType::FileDefines.as_str());
+                        assert_eq!(rel_type, RelationshipType::FileDefines.as_str());
                     }
                 }
                 "app/models/user_model.rb" => {
                     if def_node.fqn.as_str() == "UserModel::valid?" {
-                        assert_eq!(rel_type_name, RelationshipType::FileDefines.as_str());
+                        assert_eq!(rel_type, RelationshipType::FileDefines.as_str());
                     }
                 }
                 _ => {}
@@ -1083,36 +1053,35 @@ async fn test_simple_end_to_end_kuzu() {
     println!("--------------------------------");
 
     // Query directory relationships
-    let dir_file_rel_type = relationship_type_map.get_type_id(RelationshipType::DirContainsFile);
+    let dir_file_rel_type = RelationshipType::DirContainsFile.as_string();
 
     // Query directory -> file relationships
     let query_dir_file_rels = format!(
-        "MATCH (d:DirectoryNode)-[r:DIRECTORY_RELATIONSHIPS]->(f:FileNode) WHERE r.type = {dir_file_rel_type} RETURN d, f, r.type"
+        "MATCH (d:DirectoryNode)-[r:DIRECTORY_RELATIONSHIPS]->(f:FileNode) WHERE r.type = '{dir_file_rel_type}' RETURN d, f, r.type"
     );
 
     let result = connection
         .query(&query_dir_file_rels)
         .expect("Failed to query directory-file relationships");
     for row in result {
-        if let (Some(dir_value), Some(file_value), Some(kuzu::Value::UInt8(rel_type))) =
+        if let (Some(dir_value), Some(file_value), Some(kuzu::Value::String(rel_type))) =
             (row.first(), row.get(1), row.get(2))
         {
             let dir_node = DirectoryNodeFromKuzu::from_kuzu_node(dir_value);
             let file_node = FileNodeFromKuzu::from_kuzu_node(file_value);
-            let rel_type_name = relationship_type_map.get_type_name(*rel_type);
             println!(
                 "Directory-File relationship: {} -[type: {}]-> {}",
-                dir_node.path, rel_type_name, file_node.path
+                dir_node.path, rel_type, file_node.path
             );
             if dir_node.path.as_str() == "app/models"
                 && file_node.path.as_str() == "app/models/user_model.rb"
             {
-                assert_eq!(rel_type_name, RelationshipType::DirContainsFile.as_str());
+                assert_eq!(rel_type, RelationshipType::DirContainsFile.as_str());
             }
             if dir_node.path.as_str() == "lib/authentication"
                 && file_node.path.as_str() == "lib/authentication/providers.rb"
             {
-                assert_eq!(rel_type_name, RelationshipType::DirContainsFile.as_str());
+                assert_eq!(rel_type, RelationshipType::DirContainsFile.as_str());
             }
         }
     }
@@ -1120,34 +1089,33 @@ async fn test_simple_end_to_end_kuzu() {
     println!("--------------------------------");
 
     // Query directory -> directory relationships
-    let dir_dir_rel_type = relationship_type_map.get_type_id(RelationshipType::DirContainsDir);
+    let dir_dir_rel_type = RelationshipType::DirContainsDir.as_string();
     let query_dir_dir_rels = format!(
-        "MATCH (d1:DirectoryNode)-[r:DIRECTORY_RELATIONSHIPS]->(d2:DirectoryNode) WHERE r.type = {dir_dir_rel_type} RETURN d1, d2, r.type"
+        "MATCH (d1:DirectoryNode)-[r:DIRECTORY_RELATIONSHIPS]->(d2:DirectoryNode) WHERE r.type = '{dir_dir_rel_type}' RETURN d1, d2, r.type"
     );
 
     let result = connection
         .query(&query_dir_dir_rels)
         .expect("Failed to query directory-directory relationships");
     for row in result {
-        if let (Some(dir1_value), Some(dir2_value), Some(kuzu::Value::UInt8(rel_type))) =
+        if let (Some(dir1_value), Some(dir2_value), Some(kuzu::Value::String(rel_type))) =
             (row.first(), row.get(1), row.get(2))
         {
             let dir1_node = DirectoryNodeFromKuzu::from_kuzu_node(dir1_value);
             let dir2_node = DirectoryNodeFromKuzu::from_kuzu_node(dir2_value);
-            let rel_type_name = relationship_type_map.get_type_name(*rel_type);
             println!(
                 "Directory-Directory relationship: {} -[type: {}]-> {}",
-                dir1_node.path, rel_type_name, dir2_node.path
+                dir1_node.path, rel_type, dir2_node.path
             );
             match dir1_node.path.as_str() {
                 "lib" => {
                     if dir2_node.path.as_str() == "lib/authentication" {
-                        assert_eq!(rel_type_name, RelationshipType::DirContainsDir.as_str());
+                        assert_eq!(rel_type, RelationshipType::DirContainsDir.as_str());
                     }
                 }
                 "app" => {
                     if dir2_node.path.as_str() == "app/models" {
-                        assert_eq!(rel_type_name, RelationshipType::DirContainsDir.as_str());
+                        assert_eq!(rel_type, RelationshipType::DirContainsDir.as_str());
                     }
                 }
                 _ => {}
@@ -1201,63 +1169,7 @@ async fn test_detailed_data_inspection() {
 
     // === PART 1: In-memory graph data verification (existing) ===
 
-    // 1. Inspect class hierarchies
-    println!("\n📊 Class Hierarchy Analysis:");
-    let classes: Vec<_> = graph_data
-        .definition_nodes
-        .iter()
-        .filter(|def| {
-            matches!(
-                def.definition_type,
-                DefinitionType::Ruby(parser_core::ruby::types::RubyDefinitionType::Class)
-            )
-        })
-        .collect();
-
-    for class_def in &classes {
-        println!("  🏗️  Class: {}", class_def.fqn);
-
-        // Find methods in this class
-        let class_methods: Vec<_> = graph_data
-            .definition_relationships
-            .iter()
-            .filter(|rel| {
-                rel.from_definition_fqn == class_def.fqn
-                    && rel.relationship_type == RelationshipType::ClassToMethod
-            })
-            .collect();
-
-        println!("     Methods: {}", class_methods.len());
-        for method_rel in class_methods.iter().take(5) {
-            // Show first 5 methods
-            let method_name = method_rel
-                .to_definition_fqn
-                .split("::")
-                .last()
-                .unwrap_or("unknown");
-            println!("     └─ {method_name}");
-        }
-        if class_methods.len() > 5 {
-            println!("     └─ ... and {} more", class_methods.len() - 5);
-        }
-    }
-
-    // 2. Inspect parent-child relationships
-    println!("\n📊 Definition Relationships Analysis:");
-    let relationship_counts: std::collections::HashMap<String, usize> = graph_data
-        .definition_relationships
-        .iter()
-        .fold(std::collections::HashMap::new(), |mut acc, rel| {
-            *acc.entry(rel.relationship_type.as_str().to_string())
-                .or_insert(0) += 1;
-            acc
-        });
-
-    for (rel_type, count) in &relationship_counts {
-        println!("  🔗 {rel_type}: {count}");
-    }
-
-    // 5. Verify specific expected definitions exist
+    // Verify specific expected definitions exist
     println!("\n📊 Expected Definitions Verification:");
     let expected_definitions = vec![
         ("Authentication::Providers::LdapProvider", "Class"),
@@ -1279,79 +1191,12 @@ async fn test_detailed_data_inspection() {
         }
     }
 
-    // 6. Inspect file-definition relationships
-    println!("\n📊 File-Definition Relationships:");
-    let auth_file_rels: Vec<_> = graph_data
-        .file_definition_relationships
-        .iter()
-        .filter(|rel| rel.definition_fqn.contains("Authentication"))
-        .collect();
-
-    println!(
-        "  Authentication-related file relationships: {}",
-        auth_file_rels.len()
-    );
-    for rel in auth_file_rels.iter().take(10) {
-        let file_name = std::path::Path::new(&rel.file_path)
-            .file_name()
-            .map(|n| n.to_str().unwrap_or("unknown"))
-            .unwrap_or("unknown");
-        println!("    {} → {}", file_name, rel.definition_fqn);
-    }
-
-    println!("\n🎯 === SUMMARY ===");
-    println!(
-        "Total definition nodes: {}",
-        graph_data.definition_nodes.len()
-    );
-    println!(
-        "Total file-definition relationships: {}",
-        graph_data.file_definition_relationships.len()
-    );
-    println!(
-        "Total definition relationships: {}",
-        graph_data.definition_relationships.len()
-    );
-
     println!("✅ All verification checks passed!");
 }
 
 #[traced_test]
 #[tokio::test]
-async fn test_server_side_repository_processing() {
-    let repository_temp_path = create_non_git_test_repository();
-    // convert repository_temp_path to path_buf. No mode code. 1 line
-    let repository_path = repository_temp_path.path().to_path_buf();
-
-    // Create a new temp direcory and specify database file path within it
-    let database_temp_path = tempfile::tempdir().expect("Failed to create temp directory");
-    let database_path = database_temp_path.path().join("database.kz");
-
-    let parquet_temp_path = tempfile::tempdir().expect("Failed to create temp directory");
-    let parquet_path = parquet_temp_path.path().to_path_buf();
-
-    let config = IndexingConfigBuilder::build(0); // Number of CPU Cores will be used instead
-    let server_indexer =
-        DeployedIndexingExecutor::new(repository_path, database_path, parquet_path, config);
-    let result = server_indexer
-        .execute()
-        .await
-        .expect("Failed to process repository");
-
-    assert!(!result.total_files > 0, "Should have processed some files");
-
-    assert!(result.total_files > 0, "Should have processed some files");
-    assert!(
-        result.total_definitions > 0,
-        "Should have processed some definitions"
-    );
-}
-
-#[traced_test]
-#[tokio::test]
 async fn test_parquet_file_structure() {
-    use std::fs;
-
     // Create temporary repository with test files
     let temp_repo = init_local_git_repository(SupportedLanguage::Ruby);
     let repo_path = temp_repo.path.to_str().unwrap();

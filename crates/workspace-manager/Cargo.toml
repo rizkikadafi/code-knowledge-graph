@@ -1,11 +1,14 @@
 [package]
 name = "workspace-manager"
-version = "0.12.0"
+version = "0.20.0"
 license = "MIT"
 authors = ["GitLab Inc."]
 description = "Workspace management service for the GitLab Knowledge Graph framework"
 repository = "https://gitlab.com/gitlab-org/rust/knowledge-graph"
 edition = "2024"
+
+[lints]
+workspace = true
 
 [dependencies]
 # Workspace dependencies
@@ -14,6 +17,7 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 log.workspace = true
+dunce = { workspace = true }
 
 # Crate-specific dependencies
 dirs.workspace = true

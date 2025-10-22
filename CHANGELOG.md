@@ -1,3 +1,195 @@
+## [0.20.0](https://gitlab.com/gitlab-org/rust/knowledge-graph/compare/v0.19.0...v0.20.0) (2025-10-07)
+
+### :sparkles: Features
+
+* **deployed:** add binary builds to the CI ([b5bda0d](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/b5bda0de6e9132b53d69db31f394500c8552daa8)) by Bohdan Parkhomchuk
+* **deployed:** initial otel setup ([8474a09](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/8474a09195b0314a9bb244d7099a92d34bdc2f09)) by Bohdan Parkhomchuk
+* **observability:** add http-server metrics and create example dashboards ([f4e1880](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/f4e1880ab13b82755ae0d5bc288109d8fa552594)) by Jean-Gabriel Doyon
+
+## [0.19.0](https://gitlab.com/gitlab-org/rust/knowledge-graph/compare/v0.18.1...v0.19.0) (2025-10-07)
+
+### :sparkles: Features
+
+* **devtools:** add scripts that measure average rss + structure gtime output ([9b2209d](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/9b2209d96517640f82c552a331d5721391a1e844)) by Michael Usachenko
+* **logging:** add structured json logging to deployed http server ([a9a9bfe](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/a9a9bfe1923629561760dba4a02514ce1431eb57)) by Jean-Gabriel Doyon
+
+### :bug: Fixes
+
+* **ci:** add missing lint component ([866f570](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/866f5700ae3334f4647a5b9666037503cdb78f95)) by Jean-Gabriel Doyon
+* **logging:** fix verbose logging not using debug ([fa44f7e](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/fa44f7efd8c36d255fd055f7261f7dccea0b23a1)) by Jean-Gabriel Doyon
+
+### :fast_forward: Performance
+
+* **indexer:** simplify relationship structs ([3a9becf](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/3a9becfeeff2d7cba93e4afc1ec1631c6997d329)) by Michael Usachenko
+
+## [0.18.1](https://gitlab.com/gitlab-org/rust/knowledge-graph/compare/v0.18.0...v0.18.1) (2025-10-03)
+
+### :fast_forward: Performance
+
+* **indexing:** support memory optimized structs from parser ([1f3ebba](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/1f3ebba3104dc0928d68a1593779b3306bf8d4de)) by Bohdan Parkhomchuk
+
+## [0.18.0](https://gitlab.com/gitlab-org/rust/knowledge-graph/compare/v0.17.0...v0.18.0) (2025-10-03)
+
+### :sparkles: Features
+
+* add --data-dir argument to http-server-deployed binary ([cb46489](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/cb46489d11e053bd1ada53b0f14fe4e28bffff06)) by Dmitry Gruzd
+* add JWT authentication middleware to http-server-deployed ([673b6f9](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/673b6f970a92331ecd2407b9ecdf6d1612b445d5)) by Dmitry Gruzd
+* add lefthook git hooks with shared CI/local scripts ([2eb5f44](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/2eb5f44aa61a0022bbbdf55dc769283564d58300)) by Dmitry Gruzd
+* add TCP socket support for server-side ([705865f](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/705865f577c4afdd80f1be84f11078ee7b83809d)) by Jan Provaznik
+* **devtools:** script to measure kuzu database size ([40d0867](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/40d08676a59354aeb570a798e2dfff5a4bdb0e02)) by Michael Usachenko
+* **evals:** local evaluation framework for gkg pt7 - more figures ([c909ffc](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/c909ffc06a657214b6b8efadcbddcf5237347e07)) by Michael Usachenko
+* **indexer:** removed RelationshipTypeMapper ([98bf3a8](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/98bf3a8d204e6981b627a3b55d248bc0d229c56a)) by Michael Usachenko
+* **kotlin:** index Kotlin cross-file references ([a44bef7](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/a44bef79a6b2295e47bfc1a18e659ced037f23ad)) by Jean-Gabriel Doyon
+* **observability:** create Prometheus and Grafana local stack ([d19cd0c](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/d19cd0ca940ae3115e7b2febef1958546a9e6bdb)) by Jean-Gabriel Doyon
+
+### :memo: Documentation
+
+* add PATH configuration note for gkg installation ([69d445d](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/69d445d227cd357a2d69792df50bca9cbaf63fcc)) by Dmitry Gruzd
+* fix the docs of http-server-deployed ([34622db](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/34622db4900dff5455c1e56ccd855c2ff5f12a26)) by Dmitry Gruzd
+* update public beta project status ([e7fb59f](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/e7fb59ff41914c69fc2b88a3b735d6fa32900944)) by Erran Carey
+
+### :fast_forward: Performance
+
+* **indexing:** optimize analysis order for memory ([6155b7c](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/6155b7cfb4bdc61fd5b6f0a1b3946335d46d4e43)) by Bohdan Parkhomchuk
+* **indexing:** update parser-core to bring in more memory optimization ([639bfe7](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/639bfe77522ab58d8040875e81f9e9da1b7da084)) by Bohdan Parkhomchuk
+* **indexing:** use code parser memory optimizations ([5111f5c](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/5111f5ce17b54f1dfaff10f823b9d2e3207058e4)) by Bohdan Parkhomchuk
+
+### :repeat: CI
+
+* add danger bot ([e6f62c8](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/e6f62c8b2c480b1c770b90a89606fdc95a3c3736)) by Dmitry Gruzd
+
+### :repeat: Chore
+
+* fix clippy warnings across database, indexer, and mcp crates ([11aaab1](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/11aaab125e922b95dad4ceb3952eea47a26c8469)) by Dmitry Gruzd
+* **indexer:** reduce hardcoding in the parquet writer ([13692bd](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/13692bd01e846a099dfc55a352fc866b7a3a36e7)) by Michael Usachenko
+
+## [0.17.0](https://gitlab.com/gitlab-org/rust/knowledge-graph/compare/v0.16.0...v0.17.0) (2025-09-23)
+
+### :sparkles: Features
+
+* **evals:** local evaluation framework for gkg pt6 - fixes + cross-run analysis ([257dc6c](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/257dc6c1baafc5df62fc9726794151b512040a96)) by Michael Usachenko
+
+### :bug: Fixes
+
+* **ui:** correctly display GraphControls, GraphSearch and GraphLegend ([5481b71](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/5481b717eefeb3fecf6b0eab6791750929625eac)) by Dennis Meister
+
+## [0.16.0](https://gitlab.com/gitlab-org/rust/knowledge-graph/compare/v0.15.0...v0.16.0) (2025-09-22)
+
+### :sparkles: Features
+
+* add webserver mode for deployed server ([4c173a9](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/4c173a92d37d85bde72b0eb4aa9eeda8c8b292c3)) by Jan Provaznik
+* **py:** partial resolution ([1ee302a](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/1ee302a071d6890639c15bd319ef63ecff32c33a)) by Jonathan Shobrook
+
+### :bug: Fixes
+
+* **python:** remove todo from import search in analyzer ([6d8ab6f](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/6d8ab6f2fe3d255153bf1f71160caa6df12735ec)) by Jean-Gabriel Doyon
+* **windows:** use dunce to handle long paths in workspace-manager ([55c9492](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/55c9492c70991a126517615a63504bd0a71cb84f)) by Amr Zaher
+
+### :memo: Documentation
+
+* dix markdown for mcp declaration ([3a3d7f9](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/3a3d7f9603003dddbb4dff656404e3a1348b8fee)) by Isaac Dawson
+
+### :repeat: Chore
+
+* **java:** add resolution debug logs for troubleshooting ([8559a5c](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/8559a5c7acc6bc4f5660c0063f91e3fe26eb5cce)) by Jean-Gabriel Doyon
+* remove all go bindings code ([1e0f22f](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/1e0f22fbc505b9fa7bbe84ec7795b2de345fa79a)) by Jan Provaznik
+
+## [0.15.0](https://gitlab.com/gitlab-org/rust/knowledge-graph/compare/v0.14.0...v0.15.0) (2025-09-18)
+
+### :sparkles: Features
+
+* **cli:** allow start server with debug logs ([7eb6054](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/7eb605451088b4f8b392c772a65793c9582abf80)) by Jean-Gabriel Doyon
+* **mcp:** allow mcp tools asynchronous execution ([e9b22f6](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/e9b22f63a29b15ea73c25215f0a90c8fdfee9039)) by Bohdan Parkhomchuk
+* switch to cloud hsm mac signing ([3fde5d1](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/3fde5d115e9fb182e0fc34d1fd949eb9aac1174c)) by Bohdan Parkhomchuk
+
+### :bug: Fixes
+
+* **java:** check null enclosing scope ([1e90795](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/1e90795bab62963b077debddc03959293354bb81)) by Jean-Gabriel Doyon
+* **java:** resolve reference to nested classes ([43ff927](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/43ff927948a6afb9ec8fcf8871383a7e21c1174a)) by Jean-Gabriel Doyon
+* **mcp:** add duo MCP server as SSE ([e2eb8d0](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/e2eb8d036b9df0da490cc748b92ab16009ae2a93)) by Jean-Gabriel Doyon
+
+### :memo: Documentation
+
+* add api reference to sidebar ([7ae9ae6](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/7ae9ae613a5613d6ab306202f5f707bbd30d5e8d)) by Dennis Meister
+* add documentation for allowing raw db access ([98f8e1b](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/98f8e1b4792106aabd43affa368a6c1c437c5c75)) by Isaac Dawson
+
+### :repeat: Chore
+
+* **deps:** bump gitlab-code-parser to 0.18.1 ([68f47ac](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/68f47ac3bb7c7f48e011b51b6cf01d2cd741689e)) by Jean-Gabriel Doyon
+* rename paths to absolute paths for tools ([85aec8b](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/85aec8b55cc9bce0da113ec78814f7b6e0a666fb)) by Bohdan Parkhomchuk
+* update wording to clarify project status ([55c2231](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/55c2231dc865ddadb9a78deeb02ecb5be84ecb94)) by Lucas Charles
+* use https for semantic release isntead of ssh ([309002b](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/309002b83a405b463650e16ba4f9b510a73e92f3)) by Bohdan Parkhomchuk
+
+## [0.14.0](https://gitlab.com/gitlab-org/rust/knowledge-graph/compare/v0.13.0...v0.14.0) (2025-09-16)
+
+### :sparkles: Features
+
+* add basic HTTP server for server-side ([eabab41](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/eabab4134860388b95fb5fdfa4037a5b2a68f31c)) by Jan Provaznik
+* **indexer:** added cross-file reference resolution for Python ([8de2aa3](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/8de2aa3ea0efedaf1c788f5fbdef80fabb29e43e)) by Jonathan Shobrook
+
+### :bug: Fixes
+
+* code sign Windows binary on default branch ([0d119c4](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/0d119c415f945e8e50f0722a24d71c75541f136f)) by Stan Hu
+
+## [0.13.0](https://gitlab.com/gitlab-org/rust/knowledge-graph/compare/v0.12.0...v0.13.0) (2025-09-15)
+
+### :sparkles: Features
+
+* add get_definition tool ([088d974](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/088d9743d396e1eee33ffe2c6c2d1ada9e25de37)) by Bohdan Parkhomchuk
+* add utils for chunked file reads ([156aa32](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/156aa321f0b7d37fcfe33217da35801c0525b26a)) by Bohdan Parkhomchuk
+* **axum:** added basic health check ([593d044](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/593d044030a102c15f937834455670ef46a7c026)) by Michael Usachenko
+* **cli:** allow debug builds of the gkg cli to query kuzu directly for easy experimentation ([ed9d3b9](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/ed9d3b97c6e179a384fa6d23d711df934c3cfca6)) by Michael Usachenko
+* **db:** remove import nodes duplication ([f7a751c](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/f7a751c45935d2160117d9d4da357d265d317e8c)) by Jean-Gabriel Doyon
+* **evals:** local evaluation framework for gkg part 1 - deps and config ([150656f](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/150656fb702d4bf09452aac029435aa3dc756eed)) by Michael Usachenko
+* **evals:** local evaluation framework for gkg part 2 - fixture download and gkg indexing ([872a1a4](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/872a1a4ba08085515e89b0618883ad31711aa601)) by Michael Usachenko
+* **evals:** local evaluation framework for gkg part 3 - code agent ([ad055c7](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/ad055c7b074699b82c2e52707f554f3927e6b094)) by Michael Usachenko
+* **evals:** local evaluation framework for gkg part 4 - swe-bench integration and report gen ([bd7c8b8](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/bd7c8b871cf08f867c60f233aaf09893eed90271)) by Michael Usachenko
+* **evals:** local evaluation framework for gkg part 5 - pipeline sessions ([8e613f5](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/8e613f515d7b5cf317c9e9abce80c7965e5b3a20)) by Michael Usachenko
+* **indexer:** add call location to imported symbol call edge ([a29f490](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/a29f4906686c1d207a4eb956dbd850895ff304d3)) by Jean-Gabriel Doyon
+* **indexer:** added imported symbol relationships ([bf846a1](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/bf846a1e02929d553f564b72e511112a43181878)) by Jonathan Shobrook
+* **indexer:** capture line ranges in call edges ([c757c6c](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/c757c6c76059c48eefdaad9f9e35e559332a84be)) by Michael Angelo Rivera
+* **java:** create call edge between a definition and an dependency import ([505b002](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/505b0026d5cef0627c1c46bde5ca3bdcf6565233)) by Jean-Gabriel Doyon
+* **java:** create reference links to imports ([6ab1894](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/6ab1894b37739e12a915291c1e37eaa9b1c23bda)) by Jean-Gabriel Doyon
+* **mcp:** add file context to search codebase tool ([27a2888](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/27a28887debddbf833f8e8bf04eed5b3e5f306c4)) by Jean-Gabriel Doyon
+* **mcp:** add import usage tool ([287020f](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/287020f308730972b337d4ae28dde89413facb59)) by michaelangeloio
+* **mcp:** add repo map tool ([01cdc5f](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/01cdc5f70ac85ee6f5b2d5e268689028c7b4e3a3)) by michaelangeloio
+* **mcp:** auto add approvedTools for mcp registration ([ccc5079](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/ccc50791716376d2ae06e3941e320b85f704b6d9)) by michaelangeloio
+* **mcp:** create MCP configuration ([1f78449](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/1f78449d27aae876dc7ed06e267630617ddb05f4)) by Jean-Gabriel Doyon
+* **mcp:** create read_definitions tool ([d4e1283](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/d4e1283aa3b1137dd979db8e177a4f5e3665a061)) by Jean-Gabriel Doyon
+* **mcp:** display tools output as pretty XML ([db784f4](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/db784f4269c9a48ce847da8f492b6d6c79a51392)) by Jean-Gabriel Doyon
+* **mcp:** get references tool ([7dcb1f2](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/7dcb1f2566f8e1616fc175e2236709154bfcb2e3)) by Jean-Gabriel Doyon
+* **mcp:** improve indexing tool description and output ([b7447fb](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/b7447fbfd6c5d733e9d4dca6ae85a104989d1ca2)) by Jean-Gabriel Doyon
+* **mcp:** re-add list_projects tool and switch back project enums to absolute path ([c68d66c](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/c68d66cd676e71e4334edebc8f218f8aec89f074)) by Jean-Gabriel Doyon
+* **mcp:** remove cdata from xml output ([63f7f45](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/63f7f455ad677e49056d009a09191ef5c493804d)) by Jean-Gabriel Doyon
+* **mcp:** search_codebase_definitions no longer can return full body, added system message ([fdb6cfe](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/fdb6cfe54e56c7560b89edaf2303a0de25ecbac0)) by Jean-Gabriel Doyon
+* sign Windows binaries ([618c158](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/618c158d999c642b78ea5b56cbdb1bde51fd64f3)) by Stan Hu
+* **ui:** display new import relationships in the graph ([4d3cdd7](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/4d3cdd7b85d9c2f8cfc5c05586f12c4466ca992d)) by Jean-Gabriel Doyon
+* **ui:** display relationship type in the graph ui tooltip ([9104d92](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/9104d92de72cb86ff23131b6589fdfe485d0c88e)) by Jean-Gabriel Doyon
+* **ui:** increase displayed node limits ([bd9c5a4](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/bd9c5a46a6a152dcae982053c39b3541c1b610fa)) by Jean-Gabriel Doyon
+
+### :bug: Fixes
+
+* **docs:** fix docs light mode title ([4e21e6c](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/4e21e6c9df4a8a66b2216cd06c9d37970aacd21d)) by Jean-Gabriel Doyon
+* **docs:** integrity check setting is no longer required in ide ([5b99ecb](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/5b99ecb5fb384d7963a67a791fb5002bf0205210)) by Bohdan Parkhomchuk
+* **java:** remove package lookup by class name ([8a59736](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/8a59736c2458f914bc80bc9b7a9100f08d1353b9)) by Jean-Gabriel Doyon
+* update database schema manager for Windows long path support ([8a52b47](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/8a52b47acef1f5e60697c296f32a8d2c4539429e)) by Amr Zaher
+* **workspace-manager:** handle path trailing separator ([3620d39](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/3620d394c97ca18e51ae8973e8cf531e821494e4)) by michaelangeloio
+
+### :zap: Refactor
+
+* **mcp:** declare input_schema using serde_json instead of rmpc ([d255a8f](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/d255a8fbfe23995862f035d710ea0cf67beadff5)) by Jean-Gabriel Doyon
+
+### :repeat: Chore
+
+* **db:** bump kuzu version to 0.11.2 ([1fe3c5c](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/1fe3c5cfc304026f95661a4898e070f1fbbc0ea8)) by Michael Usachenko
+* deprecate analyze_code_files tool ([a05f5f0](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/a05f5f006e20854fa63d4523d5685d8a494dfba3)) by michaelangeloio
+* **deps:** bump gitalisk to v0.6.0 ([c7a9125](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/c7a9125c6273c9b629cf525c2b925c47a8143011)) by Michael Usachenko
+* **deps:** bump gitlab-code-parser to 0.18.0 ([28936af](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/28936afc365531b0de12428ef83f90b12d19db10)) by Jean-Gabriel Doyon
+* **mcp:** rename configuration to duo configuration ([c1f78dc](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/c1f78dcab1acd075a02729a7cd2eabfda91799f0)) by Jean-Gabriel Doyon
+* rename http-server to http-server-desktop ([b966437](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/b966437b3adc0504baa46959a2e242a67ab7e36e)) by michaelangeloio
+* revert "feat(db): remove import nodes duplication" ([b797ae7](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/b797ae71d36a36de566e707f55adb3de316d7384)) by Jean-Gabriel Doyon
+* revert "feat(java): create reference links to imports" ([92d1cca](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/92d1ccab3f5482302bc8961054c3912a5892d5a3)) by Jean-Gabriel Doyon
+
 ## [0.12.0](https://gitlab.com/gitlab-org/rust/knowledge-graph/compare/v0.11.1...v0.12.0) (2025-08-28)
 
 ### :sparkles: Features

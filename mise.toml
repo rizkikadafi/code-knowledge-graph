@@ -4,7 +4,7 @@ python = "3.12"
 rust = "stable"
 uv = "latest"
 
-# compiles cli and static library for release
+# compiles cli for release
 [tasks.build]
 run = "./scripts/build.sh"
 
@@ -12,10 +12,6 @@ run = "./scripts/build.sh"
 # this is used to run the production cli from the command line
 [tasks.build-cli-release]
 run = "cargo build --release -p gkg && cargo install --path crates/gkg"
-
-# compiles static knowledge graph library
-[tasks.build-lib]
-run = "CARGO_PARAMS='--release' ./scripts/build.sh lib"
 
 # runs the http server in debug mode
 # serves at http://localhost:27495
@@ -26,6 +22,10 @@ run = "cargo run --bin dev-server"
 # Same thing as server-dev, but with reindexing enabled
 [tasks.server-dev-reindexing]
 run = "cargo run --bin dev-server -- --enable-reindexing"
+
+# runs server-side version of http server
+[tasks.server-deployed]
+run = "cargo run --bin http-server-deployed"
 
 # runs the http server in debug mode with auto-reload on file changes
 # serves at http://localhost:27495
@@ -51,17 +51,39 @@ run = "cargo test"
 [tasks.nextest]
 run = "cargo nextest run"
 
-# runs go bindings tests
-[tasks.gotest]
-run = "cd bindings/go/ && go test ./..."
+# Validation tasks (for CI)
+[tasks.rust-fmt]
+run = "cargo fmt --check"
 
-# removes generated artifacts and libs
-[tasks.clean]
-run = [
-    "cargo clean",
-    "rm -rf lib/*/",
-]
-  
+[tasks.rust-clippy]
+run = "cargo clippy --all-targets --all-features --features no-frontend -- -D warnings"
+
+[tasks.newlines-check]
+run = "gitlab-xtasks lint verify-newlines --file-extensions rs,md,yml,yaml,toml,astro,js,ts,json,mdx,vue,rb,css,mjs --directory ."
+
+[tasks.docs-lint]
+run = "npm run lint --workspace=docs"
+
+[tasks.rust-test]
+run = "cargo test export_bindings_ && cargo nextest run --profile ci 2>/dev/null || cargo test"
+
+# Auto-fix tasks (for hooks and local development)
+[tasks."rust-fmt:fix"]
+run = "cargo fmt"
+
+[tasks."rust-clippy:fix"]
+run = "cargo clippy --all-targets --all-features --features no-frontend --fix --allow-dirty"
+
+[tasks."newlines-check:fix"]
+run = "gitlab-xtasks lint verify-newlines --file-extensions rs,md,yml,yaml,toml,astro,js,ts,json,mdx,vue,rb,css,mjs --directory . --fix"
+
+[tasks."docs-lint:fix"]
+run = "npm run lint --workspace=docs -- --write"
+
+[tasks."frontend-lint:fix"]
+run = "npm run lint --workspace=@gitlab-org/gkg-frontend"
+
+# Legacy tasks (keeping for backward compatibility)
 [tasks.lint]
 run = "cargo clippy --all-targets --all-features -- -D warnings"
 
@@ -100,3 +122,34 @@ run = "gitlab-xtasks lint verify-newlines --file-extensions rs,md,yml,yaml,toml,
 # runs basic evaluation script
 [tasks.gkg-evals]
 run = "./packages/gkg-evals/run.sh"
+
+# memory and storage benchmarks
+[tasks.measure-kuzu-db-size]
+run = "./scripts/devtools/measure_kuzu_db_size.sh"
+
+[tasks.gtime]
+run = "./scripts/devtools/gtime.sh"
+
+[tasks.average-rss]
+run = "./scripts/devtools/average_rss.sh"
+
+# Observability tasks
+[tasks."observability:up"]
+description = "Start the observability stack (Prometheus, Grafana, Mimir)"
+run = "cd observability && docker-compose up -d"
+
+[tasks."observability:down"]
+description = "Stop the observability stack"
+run = "cd observability && docker-compose down"
+
+[tasks."observability:restart"]
+description = "Restart the observability stack"
+run = "cd observability && docker-compose restart"
+
+[tasks."observability:logs"]
+description = "View logs from the observability stack"
+run = "cd observability && docker-compose logs -f"
+
+[tasks."observability:clean"]
+description = "Stop the observability stack and remove all data volumes"
+run = "cd observability && docker-compose down -v"

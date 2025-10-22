@@ -6,7 +6,9 @@ use rmcp::model::{CallToolResult, Content, JsonObject, Tool, object};
 use serde_json::json;
 use workspace_manager::WorkspaceManager;
 
-use super::constants::{GET_DEFINITION_TOOL_DESCRIPTION, GET_DEFINITION_TOOL_NAME};
+use super::constants::{
+    GET_DEFINITION_TOOL_DESCRIPTION, GET_DEFINITION_TOOL_NAME, GET_DEFINITION_TOOL_TITLE,
+};
 use super::input::GetDefinitionInput;
 use super::service::GetDefinitionService;
 use crate::tools::types::KnowledgeGraphTool;
@@ -24,6 +26,7 @@ impl GetDefinitionTool {
     }
 }
 
+#[async_trait::async_trait]
 impl KnowledgeGraphTool for GetDefinitionTool {
     fn name(&self) -> &str {
         GET_DEFINITION_TOOL_NAME
@@ -33,9 +36,9 @@ impl KnowledgeGraphTool for GetDefinitionTool {
         let input_schema = json!({
             "type": "object",
             "properties": {
-                "file_path": {
+                "absolute_file_path": {
                     "type": "string",
-                    "description": "Absolute or project-relative path to the file that contains the symbol usage. Example: src/main/java/com/example/User.java"
+                    "description": "Absolute file path to the file that contains the symbol usage. Example: /abs/path/to/src/main/java/com/example/User.java"
                 },
                 "line": {
                     "type": "string",
@@ -46,27 +49,29 @@ impl KnowledgeGraphTool for GetDefinitionTool {
                     "description": "Callable symbol to resolve (method/function name). Example: getFirstName"
                 }
             },
-            "required": ["file_path", "line", "symbol_name"]
+            "required": ["absolute_file_path", "line", "symbol_name"]
         });
 
         Tool {
             name: Cow::Borrowed(GET_DEFINITION_TOOL_NAME),
+            title: Some(GET_DEFINITION_TOOL_TITLE.to_string()),
             description: Some(Cow::Borrowed(GET_DEFINITION_TOOL_DESCRIPTION)),
             input_schema: Arc::new(object(input_schema)),
             output_schema: None,
             annotations: None,
+            icons: None,
         }
     }
 
-    fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
+    async fn call(&self, params: JsonObject) -> Result<CallToolResult, rmcp::ErrorData> {
         let input = GetDefinitionInput::try_from(params)?;
 
-        let result = self.service.get_definition(input)?;
+        let result = self.service.get_definition(input).await?;
 
-        let xml_output = result.to_xml().map_err(|e| {
+        let xml_output = result.to_xml_without_cdata().map_err(|e| {
             rmcp::ErrorData::new(
                 rmcp::model::ErrorCode::INTERNAL_ERROR,
-                format!("Failed to convert output to XML: {}", e),
+                format!("Failed to convert output to XML: {e}"),
                 None,
             )
         })?;
