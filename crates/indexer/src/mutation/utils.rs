@@ -1,22 +1,9 @@
 use std::collections::HashMap;
 use tracing::warn;
 
-use crate::analysis::types::{GraphData, ImportedSymbolLocation, RelationshipKind};
+use crate::analysis::types::{GraphData, ImportedSymbolLocation};
+use database::schema::types::RelationshipKind;
 use parser_core::utils::Range;
-
-pub enum RelationshipIdType {
-    Source,
-    Target,
-}
-
-impl RelationshipIdType {
-    pub fn as_str(&self) -> &str {
-        match self {
-            RelationshipIdType::Source => "SOURCE",
-            RelationshipIdType::Target => "TARGET",
-        }
-    }
-}
 
 /// Node ID generator for assigning integer IDs to nodes
 #[derive(Debug, Clone)]
