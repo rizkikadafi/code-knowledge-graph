@@ -6,54 +6,28 @@ use std::{
 use internment::ArcIntern;
 
 use database::graph::RelationshipType;
-use database::schema::types::{NodeFieldAccess, NodeTable};
+use database::schema::types::{NodeFieldAccess, RelationshipKind};
 use parser_core::{
     csharp::types::{CSharpDefinitionType, CSharpFqn, CSharpImportType},
     definitions::DefinitionTypeInfo,
     imports::ImportTypeInfo,
+    java::ast::java_fqn_to_string,
     java::types::{JavaDefinitionType, JavaFqn, JavaImportType},
+    kotlin::ast::kotlin_fqn_to_string,
     kotlin::types::{KotlinDefinitionType, KotlinFqn, KotlinImportType},
+    python::fqn::python_fqn_to_string,
     python::types::{PythonDefinitionType, PythonFqn, PythonImportType},
-    ruby::types::{RubyDefinitionType, RubyFqn},
+    ruby::{
+        fqn::ruby_fqn_to_string,
+        types::{RubyDefinitionType, RubyFqn},
+    },
+    rust::fqn::rust_fqn_to_string,
     rust::types::{RustDefinitionType, RustFqn, RustImportType},
+    typescript::ast::typescript_fqn_to_string,
     typescript::types::{TypeScriptDefinitionType, TypeScriptFqn, TypeScriptImportType},
-    utils::{Position, Range},
+    utils::{HasRange, Position, Range},
 };
 use serde::{Deserialize, Serialize};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum RelationshipKind {
-    DirectoryToDirectory,
-    DirectoryToFile,
-    FileToDefinition,
-    FileToImportedSymbol,
-    DefinitionToDefinition,
-    DefinitionToImportedSymbol,
-    ImportedSymbolToImportedSymbol,
-    ImportedSymbolToDefinition,
-    ImportedSymbolToFile,
-    #[default]
-    Empty,
-}
-
-impl RelationshipKind {
-    pub fn as_str(&self) -> &str {
-        match self {
-            RelationshipKind::DirectoryToDirectory => "DIR_CONTAINS_DIR",
-            RelationshipKind::DirectoryToFile => "DIR_CONTAINS_FILE",
-            RelationshipKind::FileToDefinition => "FILE_DEFINES",
-            RelationshipKind::FileToImportedSymbol => "FILE_IMPORTS",
-            RelationshipKind::DefinitionToDefinition => "DEFINES_DEFINITION",
-            RelationshipKind::DefinitionToImportedSymbol => "DEFINES_IMPORTED_SYMBOL",
-            RelationshipKind::ImportedSymbolToImportedSymbol => {
-                "IMPORTED_SYMBOL_TO_IMPORTED_SYMBOL"
-            }
-            RelationshipKind::ImportedSymbolToDefinition => "IMPORTED_SYMBOL_TO_DEFINITION",
-            RelationshipKind::ImportedSymbolToFile => "IMPORTED_SYMBOL_TO_FILE",
-            RelationshipKind::Empty => "EMPTY",
-        }
-    }
-}
 
 /// Consolidated relationship data for efficient storage
 #[derive(Debug, Clone)]
@@ -90,82 +64,91 @@ impl Default for ConsolidatedRelationship {
 }
 
 impl ConsolidatedRelationship {
-    pub fn dir_to_dir(from_path: String, to_path: String) -> Self {
+    pub fn dir_to_dir(from_path: ArcIntern<String>, to_path: ArcIntern<String>) -> Self {
         Self {
-            source_path: Some(ArcIntern::new(from_path)),
-            target_path: Some(ArcIntern::new(to_path)),
+            source_path: Some(from_path),
+            target_path: Some(to_path),
             kind: RelationshipKind::DirectoryToDirectory,
             ..Default::default()
         }
     }
 
-    pub fn dir_to_file(from_path: String, to_path: String) -> Self {
+    pub fn dir_to_file(from_path: ArcIntern<String>, to_path: ArcIntern<String>) -> Self {
         Self {
-            source_path: Some(ArcIntern::new(from_path)),
-            target_path: Some(ArcIntern::new(to_path)),
+            source_path: Some(from_path),
+            target_path: Some(to_path),
             kind: RelationshipKind::DirectoryToFile,
             ..Default::default()
         }
     }
 
-    pub fn import_to_import(from_path: String, to_path: String) -> Self {
+    pub fn import_to_import(from_path: ArcIntern<String>, to_path: ArcIntern<String>) -> Self {
         Self {
-            source_path: Some(ArcIntern::new(from_path)),
-            target_path: Some(ArcIntern::new(to_path)),
+            source_path: Some(from_path),
+            target_path: Some(to_path),
             kind: RelationshipKind::ImportedSymbolToImportedSymbol,
             ..Default::default()
         }
     }
 
-    pub fn import_to_definition(from_path: String, to_path: String) -> Self {
+    pub fn import_to_definition(from_path: ArcIntern<String>, to_path: ArcIntern<String>) -> Self {
         Self {
-            source_path: Some(ArcIntern::new(from_path)),
-            target_path: Some(ArcIntern::new(to_path)),
+            source_path: Some(from_path),
+            target_path: Some(to_path),
             kind: RelationshipKind::ImportedSymbolToDefinition,
             ..Default::default()
         }
     }
 
-    pub fn import_to_file(from_path: String, to_path: String) -> Self {
+    pub fn import_to_file(from_path: ArcIntern<String>, to_path: ArcIntern<String>) -> Self {
         Self {
-            source_path: Some(ArcIntern::new(from_path)),
-            target_path: Some(ArcIntern::new(to_path)),
+            source_path: Some(from_path),
+            target_path: Some(to_path),
             kind: RelationshipKind::ImportedSymbolToFile,
             ..Default::default()
         }
     }
 
-    pub fn definition_to_definition(from_path: String, to_path: String) -> Self {
+    pub fn definition_to_definition(
+        from_path: ArcIntern<String>,
+        to_path: ArcIntern<String>,
+    ) -> Self {
         Self {
-            source_path: Some(ArcIntern::new(from_path)),
-            target_path: Some(ArcIntern::new(to_path)),
+            source_path: Some(from_path),
+            target_path: Some(to_path),
             kind: RelationshipKind::DefinitionToDefinition,
             ..Default::default()
         }
     }
 
-    pub fn file_to_definition(from_path: String, to_path: String) -> Self {
+    pub fn file_to_definition(from_path: ArcIntern<String>, to_path: ArcIntern<String>) -> Self {
         Self {
-            source_path: Some(ArcIntern::new(from_path)),
-            target_path: Some(ArcIntern::new(to_path)),
+            source_path: Some(from_path),
+            target_path: Some(to_path),
             kind: RelationshipKind::FileToDefinition,
             ..Default::default()
         }
     }
 
-    pub fn file_to_imported_symbol(from_path: String, to_path: String) -> Self {
+    pub fn file_to_imported_symbol(
+        from_path: ArcIntern<String>,
+        to_path: ArcIntern<String>,
+    ) -> Self {
         Self {
-            source_path: Some(ArcIntern::new(from_path)),
-            target_path: Some(ArcIntern::new(to_path)),
+            source_path: Some(from_path),
+            target_path: Some(to_path),
             kind: RelationshipKind::FileToImportedSymbol,
             ..Default::default()
         }
     }
 
-    pub fn definition_to_imported_symbol(from_path: String, to_path: String) -> Self {
+    pub fn definition_to_imported_symbol(
+        from_path: ArcIntern<String>,
+        to_path: ArcIntern<String>,
+    ) -> Self {
         Self {
-            source_path: Some(ArcIntern::new(from_path)),
-            target_path: Some(ArcIntern::new(to_path)),
+            source_path: Some(from_path),
+            target_path: Some(to_path),
             kind: RelationshipKind::DefinitionToImportedSymbol,
             ..Default::default()
         }
@@ -175,62 +158,11 @@ impl ConsolidatedRelationship {
 pub fn rels_by_kind(
     relationships: &[ConsolidatedRelationship],
     kind: RelationshipKind,
-) -> Vec<ConsolidatedRelationship> {
+) -> impl Iterator<Item = ConsolidatedRelationship> + '_ {
     relationships
         .iter()
-        .filter(|rel| rel.kind == kind)
+        .filter(move |rel| rel.kind == kind)
         .cloned()
-        .collect()
-}
-
-pub fn get_relationships_for_pair(
-    relationships: &[ConsolidatedRelationship],
-    from_table: &NodeTable,
-    to_table: &NodeTable,
-) -> (Option<String>, Vec<ConsolidatedRelationship>) {
-    let filename = from_table.relationship_filename(to_table);
-    match (from_table.name, to_table.name) {
-        ("DirectoryNode", "DirectoryNode") => (
-            Some(filename),
-            rels_by_kind(relationships, RelationshipKind::DirectoryToDirectory),
-        ),
-        ("DirectoryNode", "FileNode") => (
-            Some(filename),
-            rels_by_kind(relationships, RelationshipKind::DirectoryToFile),
-        ),
-        ("FileNode", "DefinitionNode") => (
-            Some(filename),
-            rels_by_kind(relationships, RelationshipKind::FileToDefinition),
-        ),
-        ("FileNode", "ImportedSymbolNode") => (
-            Some(filename),
-            rels_by_kind(relationships, RelationshipKind::FileToImportedSymbol),
-        ),
-        ("DefinitionNode", "DefinitionNode") => (
-            Some(filename),
-            rels_by_kind(relationships, RelationshipKind::DefinitionToDefinition),
-        ),
-        ("DefinitionNode", "ImportedSymbolNode") => (
-            Some(filename),
-            rels_by_kind(relationships, RelationshipKind::DefinitionToImportedSymbol),
-        ),
-        ("ImportedSymbolNode", "ImportedSymbolNode") => (
-            Some(filename),
-            rels_by_kind(
-                relationships,
-                RelationshipKind::ImportedSymbolToImportedSymbol,
-            ),
-        ),
-        ("ImportedSymbolNode", "DefinitionNode") => (
-            Some(filename),
-            rels_by_kind(relationships, RelationshipKind::ImportedSymbolToDefinition),
-        ),
-        ("ImportedSymbolNode", "FileNode") => (
-            Some(filename),
-            rels_by_kind(relationships, RelationshipKind::ImportedSymbolToFile),
-        ),
-        _ => (None, vec![]),
-    }
 }
 
 impl NodeFieldAccess for ConsolidatedRelationship {
@@ -407,36 +339,82 @@ pub enum FqnType {
     Rust(RustFqn),
 }
 
+impl std::fmt::Display for FqnType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            FqnType::Ruby(ruby_type) => write!(f, "{}", ruby_fqn_to_string(ruby_type)),
+            FqnType::Python(python_type) => write!(f, "{}", python_fqn_to_string(python_type)),
+            FqnType::Kotlin(kotlin_type) => write!(f, "{}", kotlin_fqn_to_string(kotlin_type)),
+            FqnType::Java(java_type) => write!(f, "{}", java_fqn_to_string(java_type)),
+            FqnType::CSharp(csharp_type) => write!(
+                f,
+                "{}",
+                csharp_type
+                    .iter()
+                    .map(|part| part.node_name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(".")
+            ),
+            FqnType::TypeScript(typescript_type) => {
+                write!(f, "{}", typescript_fqn_to_string(typescript_type))
+            }
+            FqnType::Rust(rust_type) => write!(f, "{}", rust_fqn_to_string(rust_type)),
+        }
+    }
+}
+
+impl FqnType {
+    #[inline(always)]
+    pub fn name(&self) -> &str {
+        match self {
+            FqnType::Ruby(ruby_type) => ruby_type.parts.last().unwrap().node_name(),
+            FqnType::Python(python_type) => python_type.parts.last().unwrap().node_name(),
+            FqnType::Kotlin(kotlin_type) => kotlin_type.last().unwrap().node_name(),
+            FqnType::Java(java_type) => java_type.last().unwrap().node_name(),
+            FqnType::CSharp(csharp_type) => csharp_type.last().unwrap().node_name(),
+            FqnType::TypeScript(typescript_type) => typescript_type.last().unwrap().node_name(),
+            FqnType::Rust(rust_type) => rust_type.parts.last().unwrap().node_name(),
+        }
+    }
+}
 /// Represents a definition node in the graph
 #[derive(Debug, Clone)]
 pub struct DefinitionNode {
     /// Fully qualified name (unique identifier)
-    pub fqn: String,
-    /// Simple name of the definition
-    pub name: String,
+    pub fqn: FqnType,
     /// Type of definition
     pub definition_type: DefinitionType,
+    // Lines, cols, byte offsets
     pub range: Range,
     // File location of the definition
-    pub file_path: String,
+    pub file_path: ArcIntern<String>,
+}
+
+impl HasRange for DefinitionNode {
+    fn range(&self) -> Range {
+        self.range
+    }
 }
 
 impl DefinitionNode {
     /// Create a new DefinitionNode
     pub fn new(
-        fqn: String,
-        name: String,
+        fqn: FqnType,
         definition_type: DefinitionType,
         range: Range,
-        file_path: String,
+        file_path: ArcIntern<String>,
     ) -> Self {
         Self {
             fqn,
-            name,
             definition_type,
             range,
             file_path,
         }
+    }
+
+    #[inline(always)]
+    pub fn name(&self) -> &str {
+        self.fqn.name()
     }
 }
 
@@ -444,10 +422,10 @@ impl DefinitionNode {
 impl NodeFieldAccess for DefinitionNode {
     fn get_string_field(&self, field_name: &str) -> Option<String> {
         match field_name {
-            "fqn" => Some(self.fqn.clone()),
-            "name" => Some(self.name.clone()),
+            "fqn" => Some(self.fqn.to_string()),
+            "name" => Some(self.name().to_string()),
             "definition_type" => Some(self.definition_type.as_str().to_string()),
-            "primary_file_path" => Some(self.file_path.clone()),
+            "primary_file_path" => Some(self.file_path.as_ref().clone()),
             _ => None,
         }
     }

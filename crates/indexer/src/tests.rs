@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::analysis::types::{DefinitionType, GraphData, RelationshipKind};
+use crate::analysis::types::{DefinitionType, GraphData};
 use crate::indexer::{IndexingConfig, RepositoryIndexer};
 use crate::parsing::changes::FileChanges;
 use crate::project::file_info::FileInfo;
@@ -14,6 +14,7 @@ use database::kuzu::types::{
     DefinitionNodeFromKuzu, DirectoryNodeFromKuzu, FileNodeFromKuzu, ImportedSymbolNodeFromKuzu,
     KuzuNodeType,
 };
+use database::schema::types::RelationshipKind;
 use gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository;
 use gitalisk_core::repository::testing::local::LocalGitRepository;
 use kuzu::{Database, SystemConfig};
@@ -843,13 +844,13 @@ async fn test_inheritance_relationships() {
     let base_model = graph_data
         .definition_nodes
         .iter()
-        .find(|def| def.fqn == "BaseModel")
+        .find(|def| def.fqn.to_string() == "BaseModel")
         .expect("Should find BaseModel class");
 
     let user_model = graph_data
         .definition_nodes
         .iter()
-        .find(|def| def.fqn == "UserModel")
+        .find(|def| def.fqn.to_string() == "UserModel")
         .expect("Should find UserModel class");
 
     assert_eq!(
@@ -1183,7 +1184,7 @@ async fn test_detailed_data_inspection() {
         if let Some(def) = graph_data
             .definition_nodes
             .iter()
-            .find(|d| d.fqn == expected_fqn)
+            .find(|d| d.fqn.to_string() == expected_fqn)
         {
             println!("  ✅ Found: {} ({:?})", expected_fqn, def.definition_type);
         } else {
