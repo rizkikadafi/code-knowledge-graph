@@ -20,15 +20,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     match mode {
         "generate" => generate_data()?,
         "load" => load_and_test()?,
-        "all" => {
-            generate_data()?;
-            load_and_test()?;
-        }
         _ => {
-            eprintln!("Usage: falkor_test [generate|load|all]");
-            eprintln!("  generate - Only generate CSV files");
-            eprintln!("  load     - Only load data into FalkorDB and run tests");
-            eprintln!("  all      - Do both (default)");
+            eprintln!("Usage: falkor_test [generate|load]");
+            eprintln!("  generate - Generate Parquet files");
+            eprintln!("  load     - Load Parquet data into FalkorDB (converts to CSV temporarily) and run tests");
             std::process::exit(1);
         }
     }
@@ -66,9 +61,9 @@ fn generate_data() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn load_and_test() -> Result<(), Box<dyn std::error::Error>> {
-    // Verify CSV files exist
+    // Verify Parquet files exist
     if !std::path::Path::new(OUTPUT_DIR).exists() {
-        return Err(format!("CSV directory '{}' does not exist. Run with 'generate' first.", OUTPUT_DIR).into());
+        return Err(format!("Data directory '{}' does not exist. Run with 'generate' first.", OUTPUT_DIR).into());
     }
 
     // Connect to FalkorDB and load the data
@@ -78,8 +73,8 @@ fn load_and_test() -> Result<(), Box<dyn std::error::Error>> {
     info!("Creating schema in FalkorDB...");
     falkor_manager.create_schema()?;
     
-    info!("Loading data from CSV files...");
-    falkor_manager.load_data_from_csv(OUTPUT_DIR)?;
+    info!("Loading data from Parquet files (will convert to CSV temporarily)...");
+    falkor_manager.load_data_from_parquet(OUTPUT_DIR)?;
     
     info!("Running test query...");
     falkor_manager.run_test_query()?;

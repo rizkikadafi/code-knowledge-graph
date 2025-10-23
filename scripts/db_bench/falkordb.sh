@@ -12,7 +12,7 @@ FALKORDB_CONTAINER="falkordb-bench"
 
 # Navigate to project root 
 cd ../..
-CSV_DIR="$(pwd)/gitlab_test_data"
+CSV_DIR="$(pwd)/gitlab_test_data_large"
 
 # Step 1: Generate CSV files
 echo "Generating CSV files..."
@@ -31,10 +31,10 @@ docker run -d --name "$FALKORDB_CONTAINER" --rm \
 echo "Waiting for FalkorDB to be ready..."
 sleep 3
 
-# # Step 3: Load data and run tests
-# echo ""
-# echo "Loading data into FalkorDB and running tests..."
-# cargo run --release --bin falkor_test --features="falkor-test" -- load
+# Step 3: Load data and run tests
+echo ""
+echo "Loading data into FalkorDB and running tests..."
+RUST_BACKTRACE=full cargo run --release --bin falkor_test --features="falkor-test" -- load
 
 # remove container
 docker rm -f "$FALKORDB_CONTAINER"

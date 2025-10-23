@@ -263,19 +263,18 @@ impl GitLabDataGenerator {
             fn new(
                 path: &Path,
                 table: &'static NodeTable,
-                row_group_size: usize,
+                _row_group_size: usize,
                 expected_total_rows: usize,
                 bytes_per_row_estimate: f64,
             ) -> anyhow::Result<Self> {
                 let file = File::create(path)?;
+                // Use small row groups to avoid Arrow i32 offset overflow with large strings
                 let props = WriterProperties::builder()
-                    .set_max_row_group_size(1_000_000) // Fixed 1M row groups
+                    .set_max_row_group_size(50_000) // Small row groups for large string safety
                     .set_dictionary_enabled(PARQUET_DICTIONARY_ENABLED)
                     .set_data_page_size_limit(PARQUET_DATA_PAGE_SIZE_LIMIT_BYTES)
                     .set_compression(PARQUET_COMPRESSION)
-                    .set_write_batch_size(1_000_000) // Larger write batches
-                    // .set_max_row_group_size_for_page_size_check(1_000_000) // Check page size at 1M rows
-                    // .set_created_by("GitLab Data Generator") // Metadata
+                    .set_write_batch_size(50_000)
                     .build();
                 let buf = std::io::BufWriter::with_capacity(PARQUET_IO_BUFFER_SIZE_BYTES, file);
                 let writer = ArrowWriter::try_new(buf, table.to_arrow_schema(), Some(props))?;
@@ -782,8 +781,9 @@ impl GitLabDataGenerator {
                         Field::new("FROM", DataType::UInt32, false),
                         Field::new("TO", DataType::UInt32, false),
                     ]));
+                    // Use smaller row groups for safety
                     let props = WriterProperties::builder()
-                        .set_max_row_group_size(rel_batch)
+                        .set_max_row_group_size(500_000)
                         .set_dictionary_enabled(PARQUET_DICTIONARY_ENABLED)
                         .set_data_page_size_limit(PARQUET_DATA_PAGE_SIZE_LIMIT_BYTES)
                         .set_compression(PARQUET_COMPRESSION)

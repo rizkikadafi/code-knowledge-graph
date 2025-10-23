@@ -1,6 +1,9 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use falkordb::{FalkorClientBuilder, FalkorConnectionInfo};
 use tracing::{info, error};
+use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
+use arrow_csv::WriterBuilder as CsvWriterBuilder;
+use std::fs::File;
 
 /// Simple schema manager for FalkorDB
 pub struct FalkorSchemaManager {
@@ -103,6 +106,235 @@ impl FalkorSchemaManager {
         // Load Relationships
         self.load_relationships(&mut graph, &csv_path)?;
         
+        Ok(())
+    }
+    
+    /// Load data from Parquet files by converting to CSV in batches
+    pub fn load_data_from_parquet(&self, parquet_dir: &str) -> Result<(), Box<dyn std::error::Error>> {
+        let mut graph = self.client.select_graph(&self.graph_name);
+        
+        let parquet_path = if Path::new(parquet_dir).is_absolute() {
+            PathBuf::from(parquet_dir)
+        } else {
+            std::env::current_dir()?.join(parquet_dir)
+        };
+        
+        if !parquet_path.exists() {
+            return Err(format!("Parquet directory does not exist: {}", parquet_path.display()).into());
+        }
+        
+        info!("Loading data from Parquet: {}", parquet_path.display());
+        
+        // Define node loading queries (same as CSV but with .parquet extension)
+        let node_queries = vec![
+            ("Users", "gitlab_users.parquet", 
+                "CREATE (:GitLabUser {id: toInteger(row.id), username: row.username, name: row.name, email: row.email, created_at: row.created_at, is_admin: toInteger(row.is_admin), is_bot: toInteger(row.is_bot)})"),
+            ("Groups", "gitlab_groups.parquet",
+                "CREATE (:GitLabGroup {id: toInteger(row.id), name: row.name, path: row.path, description: row.description, visibility: row.visibility, created_at: row.created_at, updated_at: row.updated_at, projects_count: toInteger(row.projects_count), members_count: toInteger(row.members_count)})"),
+            ("Projects", "gitlab_projects.parquet",
+                "CREATE (:GitLabProject {id: toInteger(row.id), name: row.name, description: row.description, visibility: row.visibility, created_at: row.created_at, updated_at: row.updated_at, stars_count: toInteger(row.stars_count), forks_count: toInteger(row.forks_count), issues_count: toInteger(row.issues_count), merge_requests_count: toInteger(row.merge_requests_count)})"),
+            ("Issues", "gitlab_issues.parquet",
+                "CREATE (:GitLabIssue {id: toInteger(row.id), iid: toInteger(row.iid), project_id: toInteger(row.project_id), author_id: toInteger(row.author_id), title: row.title, description: row.description, state: row.state, created_at: row.created_at, updated_at: row.updated_at, labels: row.labels})"),
+            ("MergeRequests", "gitlab_merge_requests.parquet",
+                "CREATE (:GitLabMergeRequest {id: toInteger(row.id), iid: toInteger(row.iid), project_id: toInteger(row.project_id), author_id: toInteger(row.author_id), title: row.title, description: row.description, state: row.state, created_at: row.created_at, updated_at: row.updated_at, source_branch: row.source_branch, target_branch: row.target_branch, labels: row.labels, draft: toInteger(row.draft), changes_count: toInteger(row.changes_count), additions: toInteger(row.additions), deletions: toInteger(row.deletions), commits_count: toInteger(row.commits_count)})"),
+            ("Epics", "gitlab_epics.parquet",
+                "CREATE (:GitLabEpic {id: toInteger(row.id), iid: toInteger(row.iid), group_id: toInteger(row.group_id), author_id: toInteger(row.author_id), title: row.title, description: row.description, state: row.state, created_at: row.created_at, updated_at: row.updated_at, labels: row.labels})"),
+            ("Milestones", "gitlab_milestones.parquet",
+                "CREATE (:GitLabMilestone {id: toInteger(row.id), project_id: toInteger(row.project_id), title: row.title, description: row.description, state: row.state, created_at: row.created_at, updated_at: row.updated_at})"),
+        ];
+        
+        // Load all nodes
+        for (label, filename, create_clause) in node_queries {
+            self.load_parquet_as_csv(&mut graph, &parquet_path, label, filename, create_clause)?;
+        }
+        
+        // Load Relationships
+        self.load_relationships_from_parquet(&mut graph, &parquet_path)?;
+        
+        Ok(())
+    }
+    
+    fn load_parquet_as_csv(
+        &self,
+        graph: &mut falkordb::SyncGraph,
+        parquet_path: &Path,
+        label: &str,
+        parquet_filename: &str,
+        create_clause: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let parquet_file = parquet_path.join(parquet_filename);
+        if !parquet_file.exists() {
+            info!("Skipping {} (file not found)", parquet_filename);
+            return Ok(());
+        }
+        
+        info!("Processing {} in batches...", parquet_filename);
+        
+        // Open Parquet file and set up reader
+        // Use smaller batch size to avoid Arrow i32 offset overflow on large string columns
+        let file = File::open(&parquet_file)?;
+        let builder = ParquetRecordBatchReaderBuilder::try_new(file)?;
+        let reader = builder.with_batch_size(100_000).build()?;
+        
+        let mut total_rows = 0;
+        let mut batch_num = 0;
+        
+        // Process each batch
+        for batch_result in reader {
+            let batch = batch_result?;
+            let rows_in_batch = batch.num_rows();
+            
+            // Create temporary CSV for this batch
+            let csv_filename = format!("{}_batch_{}.csv", 
+                parquet_filename.replace(".parquet", ""), 
+                batch_num);
+            let csv_file = parquet_path.join(&csv_filename);
+            
+            // Write this batch to CSV
+            info!("Writing batch {} ({} rows) to CSV...", batch_num, rows_in_batch);
+            let out_file = File::create(&csv_file)?;
+            let mut csv_writer = CsvWriterBuilder::new()
+                .with_header(true)
+                .build(out_file);
+            csv_writer.write(&batch)?;
+            drop(csv_writer);
+            
+            // Load this batch into FalkorDB
+            let uri = Self::to_falkor_path(&csv_filename);
+            let query = format!(
+                "LOAD CSV WITH HEADERS FROM '{}' AS row {}",
+                uri, create_clause
+            );
+            
+            info!("Loading batch {} into FalkorDB...", batch_num);
+            match graph.query(&query).execute() {
+                Ok(_) => {
+                    total_rows += rows_in_batch;
+                    info!("Batch {} loaded successfully ({} total rows so far)", batch_num, total_rows);
+                }
+                Err(e) => {
+                    error!("Failed to load batch {}. Error: {:?}", batch_num, e);
+                    let _ = std::fs::remove_file(&csv_file);
+                    return Err(format!("Failed to load {} batch {}: {:?}", label, batch_num, e).into());
+                }
+            }
+            
+            // Clean up this batch's CSV
+            std::fs::remove_file(&csv_file)?;
+            batch_num += 1;
+        }
+        
+        info!("{} loaded successfully: {} total rows in {} batches", label, total_rows, batch_num);
+        Ok(())
+    }
+    
+    fn load_relationships_from_parquet(&self, graph: &mut falkordb::SyncGraph, parquet_path: &Path) -> Result<(), Box<dyn std::error::Error>> {
+        info!("Loading relationships from Parquet...");
+        
+        let relationships = vec![
+            ("gitlabissue_to_gitlabuser_relationships.parquet", "GitLabIssue", "GitLabUser", "AUTHORED_BY"),
+            ("gitlabmergerequest_to_gitlabuser_relationships.parquet", "GitLabMergeRequest", "GitLabUser", "AUTHORED_BY"),
+            ("gitlabepic_to_gitlabuser_relationships.parquet", "GitLabEpic", "GitLabUser", "AUTHORED_BY"),
+            ("gitlabissue_to_gitlabproject_relationships.parquet", "GitLabIssue", "GitLabProject", "BELONGS_TO_PROJECT"),
+            ("gitlabmergerequest_to_gitlabproject_relationships.parquet", "GitLabMergeRequest", "GitLabProject", "BELONGS_TO_PROJECT"),
+            ("gitlabmilestone_to_gitlabproject_relationships.parquet", "GitLabMilestone", "GitLabProject", "BELONGS_TO_PROJECT"),
+            ("gitlabuser_to_gitlabproject_relationships.parquet", "GitLabUser", "GitLabProject", "MEMBER_OF_PROJECT"),
+            ("gitlabgroup_to_gitlabproject_relationships.parquet", "GitLabGroup", "GitLabProject", "CONTAINS_PROJECT"),
+            ("gitlabissue_to_gitlabmilestone_relationships.parquet", "GitLabIssue", "GitLabMilestone", "IN_MILESTONE"),
+            ("gitlabissue_to_gitlabepic_relationships.parquet", "GitLabIssue", "GitLabEpic", "IN_EPIC"),
+            ("gitlabmergerequest_to_gitlabissue_relationships.parquet", "GitLabMergeRequest", "GitLabIssue", "CLOSES_ISSUE"),
+            ("gitlabepic_to_gitlabgroup_relationships.parquet", "GitLabEpic", "GitLabGroup", "BELONGS_TO_GROUP"),
+            ("gitlabuser_to_gitlabgroup_relationships.parquet", "GitLabUser", "GitLabGroup", "MEMBER_OF_GROUP"),
+            ("gitlabissue_to_gitlabissue_relationships.parquet", "GitLabIssue", "GitLabIssue", "RELATED_TO_ISSUE"),
+            ("gitlabmergerequest_to_gitlabmergerequest_relationships.parquet", "GitLabMergeRequest", "GitLabMergeRequest", "RELATED_TO_MERGE_REQUEST"),
+        ];
+        
+        for (filename, from_label, to_label, rel_type) in relationships {
+            self.load_relationship_from_parquet(graph, parquet_path, filename, from_label, to_label, rel_type)?;
+        }
+        
+        info!("Relationships loaded successfully");
+        Ok(())
+    }
+    
+    fn load_relationship_from_parquet(
+        &self,
+        graph: &mut falkordb::SyncGraph,
+        parquet_path: &Path,
+        parquet_filename: &str,
+        from_label: &str,
+        to_label: &str,
+        rel_type: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let parquet_file = parquet_path.join(parquet_filename);
+        if !parquet_file.exists() {
+            info!("Skipping {} (file not found)", parquet_filename);
+            return Ok(());
+        }
+        
+        info!("Processing {} relationships in batches...", rel_type);
+        
+        // Open Parquet file and set up reader
+        // Use smaller batch size to avoid Arrow i32 offset overflow
+        let file = File::open(&parquet_file)?;
+        let builder = ParquetRecordBatchReaderBuilder::try_new(file)?;
+        let reader = builder.with_batch_size(500_000).build()?;
+        
+        let mut total_rels = 0;
+        let mut batch_num = 0;
+        
+        // Process each batch
+        for batch_result in reader {
+            let batch = batch_result?;
+            let rows_in_batch = batch.num_rows();
+            
+            // Create temporary CSV for this batch
+            let csv_filename = format!("{}_batch_{}.csv", 
+                parquet_filename.replace(".parquet", ""), 
+                batch_num);
+            let csv_file = parquet_path.join(&csv_filename);
+            
+            // Write this batch to CSV
+            info!("Writing relationship batch {} ({} rows) to CSV...", batch_num, rows_in_batch);
+            let out_file = File::create(&csv_file)?;
+            let mut csv_writer = CsvWriterBuilder::new()
+                .with_header(true)
+                .build(out_file);
+            csv_writer.write(&batch)?;
+            drop(csv_writer);
+            
+            // Load this batch into FalkorDB
+            let uri = Self::to_falkor_path(&csv_filename);
+            let query = format!(
+                "LOAD CSV WITH HEADERS FROM '{}' AS row \
+                 MATCH (from:{} {{id: toInteger(row.FROM)}}), (to:{} {{id: toInteger(row.TO)}}) \
+                 CREATE (from)-[:{}]->(to)",
+                uri,
+                from_label,
+                to_label,
+                rel_type
+            );
+            
+            info!("Loading {} relationship batch {}...", rel_type, batch_num);
+            match graph.query(&query).execute() {
+                Ok(_) => {
+                    total_rels += rows_in_batch;
+                    info!("Batch {} loaded successfully ({} total relationships so far)", batch_num, total_rels);
+                }
+                Err(e) => {
+                    error!("Failed to load {} relationships batch {}: {}", rel_type, batch_num, e);
+                    let _ = std::fs::remove_file(&csv_file);
+                    // Continue with other batches even if this one fails
+                }
+            }
+            
+            // Clean up this batch's CSV
+            std::fs::remove_file(&csv_file)?;
+            batch_num += 1;
+        }
+        
+        info!("{} relationships loaded successfully: {} total relationships in {} batches", 
+              rel_type, total_rels, batch_num);
         Ok(())
     }
     
