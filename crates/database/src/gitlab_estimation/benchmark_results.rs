@@ -219,8 +219,7 @@ impl BenchmarkResultsAggregator {
         };
 
         let file = File::create(path)?;
-        serde_json::to_writer_pretty(file, &output)
-            .map_err(|e| std::io::Error::other(e))?;
+        serde_json::to_writer_pretty(file, &output).map_err(std::io::Error::other)?;
 
         Ok(())
     }

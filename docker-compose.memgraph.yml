@@ -7,7 +7,7 @@ services:
       - "7687:7687"
       - "7444:7444"
     volumes:
-      - ./gitlab_benchmark_csv:/import
+      - ./gitlab_benchmark_data:/gitlab_benchmark_data
     environment:
       # Increase memory significantly for large dataset imports
       MEMGRAPH_MEMORY_LIMIT: "16384"  # 16GB - adjust based on your system

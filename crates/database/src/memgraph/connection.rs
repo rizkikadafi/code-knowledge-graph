@@ -78,6 +78,19 @@ impl MemgraphConnection {
         Ok(())
     }
 
+    /// Execute a batch operation (data import/modification) without returning results
+    /// This is similar to execute_ddl but used for bulk data operations
+    /// The operation will be executed and committed in a single transaction
+    pub fn execute_batch(&mut self, query: &str) -> Result<()> {
+        debug!("Executing batch operation");
+
+        self.connection
+            .execute_without_results(query)
+            .map_err(|e| anyhow::anyhow!("Failed to execute batch: {:?}", e))?;
+
+        Ok(())
+    }
+
     /// Execute a query and return the result count without fetching all data
     pub fn execute_count(&mut self, query: &str) -> Result<(Duration, usize)> {
         let start = Instant::now();

@@ -279,7 +279,6 @@ fn run_single_dataset_benchmark(dataset_size: DatasetSize, config: &BenchmarkCon
 
     // Use size-specific directories for data
     let parquet_dir = format!("gitlab_benchmark_data/{}", size_name);
-    let csv_dir = format!("gitlab_benchmark_csv/{}", size_name);
 
     // Phase 1: Generate or reuse data
     info!("Phase 1: Checking for existing dataset or generating new one");
@@ -305,20 +304,15 @@ fn run_single_dataset_benchmark(dataset_size: DatasetSize, config: &BenchmarkCon
     let connection = MemgraphConnection::new(MEMGRAPH_HOST, MEMGRAPH_PORT)
         .context("Failed to connect to Memgraph")?;
 
-    let import_dir = format!("import/{}", size_name);
-    let mut schema_manager = MemgraphSchemaManager::with_import_dir(connection, import_dir);
+    let mut schema_manager = MemgraphSchemaManager::new(connection);
 
     // Initialize schema
     schema_manager.initialize_schema()?;
 
-    // Convert Parquet to CSV
-    info!("Converting Parquet to CSV for Memgraph import");
-    schema_manager.export_parquet_to_csv(&parquet_dir, &csv_dir)?;
-
-    // Import data
-    info!("Importing data into Memgraph");
+    // Import data directly from Parquet using DuckDB
+    info!("Importing data from Parquet files using DuckDB");
     let import_start = Instant::now();
-    schema_manager.import_data_from_csv(&csv_dir)?;
+    schema_manager.import_data_from_parquet(&parquet_dir)?;
     let import_duration = import_start.elapsed();
     info!("Data import completed in {:?}", import_duration);
 

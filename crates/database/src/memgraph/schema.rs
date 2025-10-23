@@ -2,33 +2,24 @@ use crate::gitlab_estimation::schema::{GITLAB_NODE_TABLES, GITLAB_RELATIONSHIP_T
 use crate::memgraph::connection::MemgraphConnection;
 use crate::schema::types::NodeTable;
 use anyhow::{Context, Result};
-use arrow::csv::WriterBuilder;
-use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
-use std::fs::File;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::thread;
 use std::time::Instant;
 use tracing::{info, warn};
 
+// Configuration constants for batched imports
+const BATCH_SIZE: usize = 5000;
+const MEMGRAPH_HOST: &str = "localhost";
+const MEMGRAPH_PORT: u16 = 7687;
+
 pub struct MemgraphSchemaManager {
     connection: MemgraphConnection,
-    import_dir: String,
 }
 
 impl MemgraphSchemaManager {
     pub fn new(connection: MemgraphConnection) -> Self {
-        Self {
-            connection,
-            import_dir: "/import".to_string(), // Default Memgraph import directory
-        }
-    }
-
-    /// Create a new schema manager with custom import directory
-    /// This should match the -v volume mount path inside Memgraph container
-    pub fn with_import_dir(connection: MemgraphConnection, import_dir: String) -> Self {
-        Self {
-            connection,
-            import_dir,
-        }
+        Self { connection }
     }
 
     /// Initialize the GitLab schema in Memgraph
@@ -92,35 +83,83 @@ impl MemgraphSchemaManager {
         Ok(())
     }
 
-    /// Convert Parquet files to CSV for Memgraph import
-    pub fn export_parquet_to_csv(&self, parquet_dir: &str, csv_dir: &str) -> Result<()> {
-        info!("Converting Parquet files to CSV");
+    /// Import data directly from Parquet files using DuckDB with batching and parallelization
+    pub fn import_data_from_parquet(&mut self, parquet_dir: &str) -> Result<()> {
+        info!("Importing data from Parquet files using DuckDB (batched + parallel)");
 
-        std::fs::create_dir_all(csv_dir)?;
+        let parquet_dir = parquet_dir.to_string();
 
-        // Export node tables
-        for table in GITLAB_NODE_TABLES.iter() {
-            let parquet_path = Path::new(parquet_dir).join(table.parquet_filename);
-            if !parquet_path.exists() {
-                warn!(
-                    "Parquet file not found: {}, skipping",
-                    parquet_path.display()
-                );
-                continue;
+        // Phase 1: Import all node tables in parallel
+        info!("Phase 1: Importing node tables in parallel");
+        let node_start = Instant::now();
+
+        let results: Arc<Mutex<Vec<Result<(String, std::time::Duration)>>>> =
+            Arc::new(Mutex::new(Vec::new()));
+
+        thread::scope(|s| {
+            for table in GITLAB_NODE_TABLES.iter() {
+                let parquet_path = Path::new(&parquet_dir).join(table.parquet_filename);
+
+                if !parquet_path.exists() {
+                    warn!(
+                        "Parquet file not found: {}, skipping",
+                        parquet_path.display()
+                    );
+                    continue;
+                }
+
+                let results_clone = Arc::clone(&results);
+                let table_name = table.name.to_string();
+
+                s.spawn(move || {
+                    let start = Instant::now();
+                    let result = Self::import_nodes_from_parquet_batched(table, &parquet_path);
+
+                    let duration = start.elapsed();
+
+                    let final_result = match result {
+                        Ok(_) => {
+                            info!("Thread: Imported {} in {:?}", table_name, duration);
+                            Ok((table_name, duration))
+                        }
+                        Err(e) => {
+                            warn!("Thread: Failed to import {}: {:?}", table_name, e);
+                            Err(e)
+                        }
+                    };
+
+                    results_clone.lock().unwrap().push(final_result);
+                });
             }
+        });
 
-            let csv_filename = table.parquet_filename.replace(".parquet", ".csv");
-            let csv_path = Path::new(csv_dir).join(csv_filename);
-
-            self.parquet_to_csv(&parquet_path, &csv_path)?;
-            info!("Converted {} to CSV", table.name);
+        // Check results from node imports
+        let node_results = results.lock().unwrap();
+        for result in node_results.iter() {
+            match result {
+                Ok((name, duration)) => {
+                    info!("Completed {} in {:?}", name, duration);
+                }
+                Err(e) => {
+                    return Err(anyhow::anyhow!("Node import failed: {:?}", e));
+                }
+            }
         }
 
-        // Export relationship tables
+        info!("All node tables imported in {:?}", node_start.elapsed());
+
+        // Phase 2: Import relationship tables sequentially
+        // Sequential import avoids transaction conflicts while still benefiting from batching
+        info!("Phase 2: Importing relationship tables sequentially (batched)");
+        let rel_start = Instant::now();
+
+        let mut rel_results: Vec<Result<(String, String, String, std::time::Duration)>> =
+            Vec::new();
+
         for rel_table in GITLAB_RELATIONSHIP_TABLES.iter() {
             for (from_table, to_table, _) in rel_table.from_to_pairs {
                 let filename = from_table.relationship_filename(to_table);
-                let parquet_path = Path::new(parquet_dir).join(&filename);
+                let parquet_path = Path::new(&parquet_dir).join(&filename);
 
                 if !parquet_path.exists() {
                     warn!(
@@ -130,157 +169,129 @@ impl MemgraphSchemaManager {
                     continue;
                 }
 
-                let csv_filename = filename.replace(".parquet", ".csv");
-                let csv_path = Path::new(csv_dir).join(csv_filename);
-
-                self.parquet_to_csv(&parquet_path, &csv_path)?;
-                info!(
-                    "Converted {} ({} -> {}) to CSV",
-                    rel_table.name, from_table.name, to_table.name
-                );
-            }
-        }
-
-        info!("CSV export completed");
-        Ok(())
-    }
-
-    /// Convert a single Parquet file to CSV
-    fn parquet_to_csv(&self, parquet_path: &Path, csv_path: &Path) -> Result<()> {
-        let file = File::open(parquet_path)?;
-        let builder = ParquetRecordBatchReaderBuilder::try_new(file)?;
-        let reader = builder.build()?;
-
-        let csv_file = File::create(csv_path)?;
-        let mut writer = WriterBuilder::new().with_header(true).build(csv_file);
-
-        for batch_result in reader {
-            let batch = batch_result?;
-            writer.write(&batch)?;
-        }
-
-        Ok(())
-    }
-
-    /// Import data from CSV files using Cypher LOAD CSV
-    pub fn import_data_from_csv(&mut self, csv_dir: &str) -> Result<()> {
-        info!("Importing data from CSV files");
-
-        // Import node tables
-        for table in GITLAB_NODE_TABLES.iter() {
-            let csv_filename = table.parquet_filename.replace(".parquet", ".csv");
-            let csv_path = Path::new(csv_dir).join(&csv_filename);
-
-            if !csv_path.exists() {
-                warn!("CSV file not found: {}, skipping", csv_path.display());
-                continue;
-            }
-
-            let start = Instant::now();
-            self.import_nodes_from_csv(table, &csv_path)?;
-            info!("Imported {} in {:?}", table.name, start.elapsed());
-        }
-
-        // Import relationship tables
-        for rel_table in GITLAB_RELATIONSHIP_TABLES.iter() {
-            for (from_table, to_table, _) in rel_table.from_to_pairs {
-                let filename = from_table.relationship_filename(to_table);
-                let csv_filename = filename.replace(".parquet", ".csv");
-                let csv_path = Path::new(csv_dir).join(&csv_filename);
-
-                if !csv_path.exists() {
-                    warn!(
-                        "Relationship CSV not found: {}, skipping",
-                        csv_path.display()
-                    );
-                    continue;
-                }
+                let rel_name = rel_table.name;
+                let from_name = from_table.name;
+                let to_name = to_table.name;
 
                 let start = Instant::now();
-                self.import_relationships_from_csv(
-                    rel_table.name,
-                    from_table.name,
-                    to_table.name,
-                    &csv_path,
-                )?;
-                info!(
-                    "Imported {} ({} -> {}) in {:?}",
-                    rel_table.name,
-                    from_table.name,
-                    to_table.name,
-                    start.elapsed()
+                let result = Self::import_relationships_from_parquet_batched(
+                    rel_name,
+                    from_name,
+                    to_name,
+                    &parquet_path,
                 );
+
+                let duration = start.elapsed();
+
+                match result {
+                    Ok(_) => {
+                        info!(
+                            "Imported {} ({} -> {}) in {:?}",
+                            rel_name, from_name, to_name, duration
+                        );
+                        rel_results.push(Ok((
+                            rel_name.to_string(),
+                            from_name.to_string(),
+                            to_name.to_string(),
+                            duration,
+                        )));
+                    }
+                    Err(e) => {
+                        warn!(
+                            "Failed to import {} ({} -> {}): {:?}",
+                            rel_name, from_name, to_name, e
+                        );
+                        return Err(anyhow::anyhow!(
+                            "Relationship import failed for {} ({} -> {}): {:?}",
+                            rel_name,
+                            from_name,
+                            to_name,
+                            e
+                        ));
+                    }
+                }
             }
         }
 
-        info!("Data import completed");
+        info!(
+            "All relationship tables imported in {:?}",
+            rel_start.elapsed()
+        );
+        info!("Data import from Parquet completed");
         Ok(())
     }
 
-    /// Import nodes from CSV file
-    fn import_nodes_from_csv(&mut self, table: &NodeTable, csv_path: &Path) -> Result<()> {
-        // Use the Memgraph mount point path - just the filename is needed
-        // since the volume is mounted at /import in Memgraph
-        let filename = csv_path
-            .file_name()
-            .context("Invalid CSV path")?
-            .to_string_lossy();
-        let memgraph_csv_path = format!("{}/{}", self.import_dir, filename);
+    /// Import nodes from Parquet file using streaming approach
+    /// Each thread creates its own connection to avoid contention
+    fn import_nodes_from_parquet_batched(table: &NodeTable, parquet_path: &Path) -> Result<()> {
+        let path_str = parquet_path.to_str().context("Invalid parquet path")?;
 
-        // Build property list
-        let properties: Vec<String> = table
+        // Create a new connection for this thread
+        let mut connection = MemgraphConnection::new(MEMGRAPH_HOST, MEMGRAPH_PORT)?;
+
+        // Build property list with type conversions in DuckDB SELECT
+        let columns: Vec<String> = table
             .columns
             .iter()
             .map(|col| {
-                let value = format!("line.{}", col.name);
-                // Handle type conversions - check if data type contains numeric types
                 let data_type_str = format!("{:?}", col.data_type);
-                let converted = if data_type_str.contains("Int") || data_type_str.contains("UInt") {
-                    format!("toInteger({})", value)
+                if data_type_str.contains("Int") || data_type_str.contains("UInt") {
+                    format!("CAST({} AS BIGINT) as {}", col.name, col.name)
                 } else {
-                    value
-                };
-                format!("{}: {}", col.name, converted)
+                    col.name.to_string()
+                }
             })
             .collect();
 
+        // Use streaming approach - single query that processes all rows
         let query = format!(
-            "LOAD CSV FROM '{}' WITH HEADER AS line
-             CREATE (n:{} {{ {} }})",
-            memgraph_csv_path,
+            "CALL migrate.duckdb(\"SELECT {} FROM '{}'\")
+             YIELD row
+             CREATE (n:{})
+             SET {}",
+            columns.join(", "),
+            path_str,
             table.name,
-            properties.join(", ")
+            table
+                .columns
+                .iter()
+                .map(|col| format!("n.{} = row.{}", col.name, col.name))
+                .collect::<Vec<_>>()
+                .join(", ")
         );
 
-        self.connection.execute_ddl(&query)?;
+        connection.execute_batch(&query)?;
         Ok(())
     }
 
-    /// Import relationships from CSV file
-    fn import_relationships_from_csv(
-        &mut self,
+    /// Import relationships from Parquet file using streaming approach
+    /// Each thread creates its own connection to avoid contention
+    fn import_relationships_from_parquet_batched(
         rel_name: &str,
         from_node_type: &str,
         to_node_type: &str,
-        csv_path: &Path,
+        parquet_path: &Path,
     ) -> Result<()> {
-        // Use the Memgraph mount point path - just the filename is needed
-        // since the volume is mounted at /import in Memgraph
-        let filename = csv_path
-            .file_name()
-            .context("Invalid CSV path")?
-            .to_string_lossy();
-        let memgraph_csv_path = format!("{}/{}", self.import_dir, filename);
+        let path_str = parquet_path.to_str().context("Invalid parquet path")?;
 
+        // Create a new connection for this thread
+        let mut connection = MemgraphConnection::new(MEMGRAPH_HOST, MEMGRAPH_PORT)?;
+
+        // Use streaming approach - single query that processes all rows
+        // Pre-cast types in DuckDB to avoid runtime conversion overhead
         let query = format!(
-            "LOAD CSV FROM '{}' WITH HEADER AS line
-             MATCH (from:{} {{ id: toInteger(line.FROM) }})
-             MATCH (to:{} {{ id: toInteger(line.TO) }})
+            "CALL migrate.duckdb(\"SELECT CAST(\\\"FROM\\\" AS BIGINT) as from_id, CAST(\\\"TO\\\" AS BIGINT) as to_id FROM '{}'\")
+             YIELD row
+             MATCH (from:{} {{ id: row.from_id }})
+             MATCH (to:{} {{ id: row.to_id }})
              CREATE (from)-[:{}]->(to)",
-            memgraph_csv_path, from_node_type, to_node_type, rel_name
+            path_str,
+            from_node_type,
+            to_node_type,
+            rel_name
         );
 
-        self.connection.execute_ddl(&query)?;
+        connection.execute_batch(&query)?;
         Ok(())
     }
 
