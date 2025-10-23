@@ -5,6 +5,7 @@ use arrow::{
     array::UInt32Array,
     datatypes::{DataType, Field, Schema},
 };
+use arrow_csv::WriterBuilder as CsvWriterBuilder;
 use chrono::{DateTime, TimeZone, Utc};
 use fake::Fake;
 use fake::faker::chrono::en::*;
@@ -19,11 +20,13 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 // Parquet writer tuning constants
-const PARQUET_IO_BUFFER_SIZE_BYTES: usize = 32 * 1024 * 1024; // 32 MiB
-const PARQUET_DATA_PAGE_SIZE_LIMIT_BYTES: usize = 8 * 1024 * 1024; // 8 MiB
-const PARQUET_DICTIONARY_ENABLED: bool = false;
+const PARQUET_IO_BUFFER_SIZE_BYTES: usize = 1024 * 1024 * 1024; // 1024 MiB
+const PARQUET_DATA_PAGE_SIZE_LIMIT_BYTES: usize = 128 * 1024 * 1024; // 128 MiB
+const PARQUET_DICTIONARY_ENABLED: bool = true;
 const PARQUET_COMPRESSION: parquet::basic::Compression = parquet::basic::Compression::SNAPPY;
-const STREAMING_MAX_BATCH_BYTES: f64 = 128.0 * 1024.0 * 1024.0; // cap per batch to ~128 MiB
+// Arrow uses i32 offsets for string arrays, limiting to 2GB per batch
+// Use 1.5GB to stay safely under the i32::MAX offset limit
+const STREAMING_MAX_BATCH_BYTES: f64 = 1.5 * 1024.0 * 1024.0 * 1024.0; // cap per batch to ~1.5 GiB (Arrow i32 offset limit)
 
 // Progress reporter printing at 10% increments with size and ETA estimates
 struct ProgressPrinter {
@@ -127,6 +130,7 @@ pub struct GitLabDataGenerator {
     pub merge_requests: Vec<GitLabMergeRequest>,
     pub epics: Vec<GitLabEpic>,
     pub milestones: Vec<GitLabMilestone>,
+    config: DatasetConfig,
 }
 
 impl GitLabDataGenerator {
@@ -184,7 +188,7 @@ impl GitLabDataGenerator {
         // Heuristic per-column based on names and types; aims to estimate compressed size
         // reasonably instead of a large constant.
         let mut base: f64 = 0.0;
-        for col in table.columns.iter() {
+        for col in table.columns {
             match col.data_type {
                 crate::schema::types::KuzuDataType::UInt32 => base += 4.0,
                 crate::schema::types::KuzuDataType::UInt8 => base += 1.0,
@@ -265,10 +269,13 @@ impl GitLabDataGenerator {
             ) -> anyhow::Result<Self> {
                 let file = File::create(path)?;
                 let props = WriterProperties::builder()
-                    .set_max_row_group_size(row_group_size)
+                    .set_max_row_group_size(1_000_000) // Fixed 1M row groups
                     .set_dictionary_enabled(PARQUET_DICTIONARY_ENABLED)
                     .set_data_page_size_limit(PARQUET_DATA_PAGE_SIZE_LIMIT_BYTES)
                     .set_compression(PARQUET_COMPRESSION)
+                    .set_write_batch_size(1_000_000) // Larger write batches
+                    // .set_max_row_group_size_for_page_size_check(1_000_000) // Check page size at 1M rows
+                    // .set_created_by("GitLab Data Generator") // Metadata
                     .build();
                 let buf = std::io::BufWriter::with_capacity(PARQUET_IO_BUFFER_SIZE_BYTES, file);
                 let writer = ArrowWriter::try_new(buf, table.to_arrow_schema(), Some(props))?;
@@ -573,7 +580,7 @@ impl GitLabDataGenerator {
                     closed_at: None,
                     start_date: None,
                     due_date: None,
-                    labels: serde_json::to_string(&generate_labels()).unwrap_or_default(),
+                    labels: generate_labels(),
                 });
                 // No relationship writes here
                 if buf_epics.len() >= batch_rows {
@@ -643,7 +650,7 @@ impl GitLabDataGenerator {
                     .fake::<DateTime<Utc>>()
                     .to_string(),
                     closed_at: None,
-                    labels: serde_json::to_string(&generate_labels()).unwrap_or_default(),
+                    labels: generate_labels(),
                     weight: None,
                     milestone_id,
                     epic_id,
@@ -706,7 +713,7 @@ impl GitLabDataGenerator {
                     source_branch: generate_branch_name(),
                     target_branch: ["main", "master", "develop"][(0..3).fake::<usize>()]
                         .to_string(),
-                    labels: serde_json::to_string(&generate_labels()).unwrap_or_default(),
+                    labels: generate_labels(),
                     draft: (0..10).fake::<u8>() < 2,
                     changes_count: (1..50).fake(),
                     additions: (1..1000).fake(),
@@ -761,8 +768,8 @@ impl GitLabDataGenerator {
 
         let rel_batch = streaming_batch_rows(config);
 
-        for &rel_table in GITLAB_RELATIONSHIP_TABLES.iter() {
-            for (from, to, _rel_kind) in rel_table.from_to_pairs.iter() {
+        for &rel_table in GITLAB_RELATIONSHIP_TABLES {
+            for (from, to, _rel_kind) in rel_table.from_to_pairs {
                 let filename = from.relationship_filename(to);
                 let path = Path::new(output_dir).join(&filename);
                 let writer = {
@@ -1335,11 +1342,14 @@ impl GitLabDataGenerator {
             merge_requests: Vec::new(),
             epics: Vec::new(),
             milestones: Vec::new(),
+            config: DatasetConfig::default(),
         }
     }
 
     /// Generate a complete GitLab dataset with realistic relationships
     pub fn generate_dataset(&mut self, config: &DatasetConfig) {
+        // Store the config for later use during export
+        self.config = config.clone();
         println!(
             "Generating GitLab dataset with {} users, {} groups, {} projects...",
             config.num_users, config.num_groups, config.num_projects
@@ -1563,7 +1573,7 @@ impl GitLabDataGenerator {
                     } else {
                         None
                     },
-                    labels: serde_json::to_string(&generate_labels()).unwrap_or_default(),
+                    labels: generate_labels(),
                 });
                 epic_id += 1;
             }
@@ -1614,7 +1624,7 @@ impl GitLabDataGenerator {
                     } else {
                         None
                     },
-                    labels: serde_json::to_string(&generate_labels()).unwrap_or_default(),
+                    labels: generate_labels(),
                     weight: if (0..3).fake::<u8>() == 1 {
                         Some((1..10).fake())
                     } else {
@@ -1707,7 +1717,7 @@ impl GitLabDataGenerator {
                     source_branch: generate_branch_name(),
                     target_branch: ["main", "master", "develop"][(0..3).fake::<usize>()]
                         .to_string(),
-                    labels: serde_json::to_string(&generate_labels()).unwrap_or_default(),
+                    labels: generate_labels(),
                     draft: (0..10).fake::<u8>() < 2, // 20% draft
                     changes_count: (1..50).fake(),
                     additions: (1..1000).fake(),
@@ -1741,6 +1751,28 @@ impl GitLabDataGenerator {
         Ok(())
     }
 
+    /// Export all data to CSV files for bulk import
+    pub fn export_to_csv(&self, output_dir: &str) -> anyhow::Result<()> {
+        fs::create_dir_all(output_dir)?;
+
+        println!("Exporting GitLab data to CSV files in: {}", output_dir);
+
+        // Export node tables
+        self.export_users_to_csv(output_dir)?;
+        self.export_groups_to_csv(output_dir)?;
+        self.export_projects_to_csv(output_dir)?;
+        self.export_issues_to_csv(output_dir)?;
+        self.export_merge_requests_to_csv(output_dir)?;
+        self.export_epics_to_csv(output_dir)?;
+        self.export_milestones_to_csv(output_dir)?;
+
+        // Export relationships (separate relationship CSV files per from/to pair)
+        self.export_relationships_to_csv(output_dir)?;
+
+        println!("Successfully exported all GitLab data to CSV files");
+        Ok(())
+    }
+
     fn export_users_to_parquet(&self, output_dir: &str) -> anyhow::Result<()> {
         let file_path = Path::new(output_dir).join(&GITLAB_USER_TABLE.parquet_filename);
         write_nodes_to_parquet_streaming(
@@ -1748,7 +1780,7 @@ impl GitLabDataGenerator {
             &GITLAB_USER_TABLE,
             |u| u.id,
             &file_path,
-            streaming_batch_rows(&DatasetConfig::default()),
+            streaming_batch_rows(&self.config),
         )?;
         println!(
             "Exported {} users to {}",
@@ -1765,7 +1797,7 @@ impl GitLabDataGenerator {
             &GITLAB_GROUP_TABLE,
             |g| g.id,
             &file_path,
-            streaming_batch_rows(&DatasetConfig::default()),
+            streaming_batch_rows(&self.config),
         )?;
         println!(
             "Exported {} groups to {}",
@@ -1782,7 +1814,7 @@ impl GitLabDataGenerator {
             &GITLAB_PROJECT_TABLE,
             |p| p.id,
             &file_path,
-            streaming_batch_rows(&DatasetConfig::default()),
+            streaming_batch_rows(&self.config),
         )?;
         println!(
             "Exported {} projects to {}",
@@ -1799,7 +1831,7 @@ impl GitLabDataGenerator {
             &GITLAB_ISSUE_TABLE,
             |i| i.id,
             &file_path,
-            streaming_batch_rows(&DatasetConfig::default()),
+            streaming_batch_rows(&self.config),
         )?;
         println!(
             "Exported {} issues to {}",
@@ -1816,7 +1848,7 @@ impl GitLabDataGenerator {
             &GITLAB_MERGE_REQUEST_TABLE,
             |m| m.id,
             &file_path,
-            streaming_batch_rows(&DatasetConfig::default()),
+            streaming_batch_rows(&self.config),
         )?;
         println!(
             "Exported {} merge requests to {}",
@@ -1833,7 +1865,7 @@ impl GitLabDataGenerator {
             &GITLAB_EPIC_TABLE,
             |e| e.id,
             &file_path,
-            streaming_batch_rows(&DatasetConfig::default()),
+            streaming_batch_rows(&self.config),
         )?;
         println!(
             "Exported {} epics to {}",
@@ -1850,13 +1882,443 @@ impl GitLabDataGenerator {
             &GITLAB_MILESTONE_TABLE,
             |m| m.id,
             &file_path,
-            streaming_batch_rows(&DatasetConfig::default()),
+            streaming_batch_rows(&self.config),
         )?;
         println!(
             "Exported {} milestones to {}",
             self.milestones.len(),
             file_path.display()
         );
+        Ok(())
+    }
+
+    fn export_users_to_csv(&self, output_dir: &str) -> anyhow::Result<()> {
+        let filename = GITLAB_USER_TABLE.parquet_filename.replace(".parquet", ".csv");
+        let file_path = Path::new(output_dir).join(&filename);
+        write_nodes_to_csv_streaming(
+            &self.users,
+            &GITLAB_USER_TABLE,
+            |u| u.id,
+            &file_path,
+            streaming_batch_rows(&self.config),
+        )?;
+        println!(
+            "Exported {} users to {}",
+            self.users.len(),
+            file_path.display()
+        );
+        Ok(())
+    }
+
+    fn export_groups_to_csv(&self, output_dir: &str) -> anyhow::Result<()> {
+        let filename = GITLAB_GROUP_TABLE.parquet_filename.replace(".parquet", ".csv");
+        let file_path = Path::new(output_dir).join(&filename);
+        write_nodes_to_csv_streaming(
+            &self.groups,
+            &GITLAB_GROUP_TABLE,
+            |g| g.id,
+            &file_path,
+            streaming_batch_rows(&self.config),
+        )?;
+        println!(
+            "Exported {} groups to {}",
+            self.groups.len(),
+            file_path.display()
+        );
+        Ok(())
+    }
+
+    fn export_projects_to_csv(&self, output_dir: &str) -> anyhow::Result<()> {
+        let filename = GITLAB_PROJECT_TABLE.parquet_filename.replace(".parquet", ".csv");
+        let file_path = Path::new(output_dir).join(&filename);
+        write_nodes_to_csv_streaming(
+            &self.projects,
+            &GITLAB_PROJECT_TABLE,
+            |p| p.id,
+            &file_path,
+            streaming_batch_rows(&self.config),
+        )?;
+        println!(
+            "Exported {} projects to {}",
+            self.projects.len(),
+            file_path.display()
+        );
+        Ok(())
+    }
+
+    fn export_issues_to_csv(&self, output_dir: &str) -> anyhow::Result<()> {
+        let filename = GITLAB_ISSUE_TABLE.parquet_filename.replace(".parquet", ".csv");
+        let file_path = Path::new(output_dir).join(&filename);
+        write_nodes_to_csv_streaming(
+            &self.issues,
+            &GITLAB_ISSUE_TABLE,
+            |i| i.id,
+            &file_path,
+            streaming_batch_rows(&self.config),
+        )?;
+        println!(
+            "Exported {} issues to {}",
+            self.issues.len(),
+            file_path.display()
+        );
+        Ok(())
+    }
+
+    fn export_merge_requests_to_csv(&self, output_dir: &str) -> anyhow::Result<()> {
+        let filename = GITLAB_MERGE_REQUEST_TABLE.parquet_filename.replace(".parquet", ".csv");
+        let file_path = Path::new(output_dir).join(&filename);
+        write_nodes_to_csv_streaming(
+            &self.merge_requests,
+            &GITLAB_MERGE_REQUEST_TABLE,
+            |m| m.id,
+            &file_path,
+            streaming_batch_rows(&self.config),
+        )?;
+        println!(
+            "Exported {} merge requests to {}",
+            self.merge_requests.len(),
+            file_path.display()
+        );
+        Ok(())
+    }
+
+    fn export_epics_to_csv(&self, output_dir: &str) -> anyhow::Result<()> {
+        let filename = GITLAB_EPIC_TABLE.parquet_filename.replace(".parquet", ".csv");
+        let file_path = Path::new(output_dir).join(&filename);
+        write_nodes_to_csv_streaming(
+            &self.epics,
+            &GITLAB_EPIC_TABLE,
+            |e| e.id,
+            &file_path,
+            streaming_batch_rows(&self.config),
+        )?;
+        println!(
+            "Exported {} epics to {}",
+            self.epics.len(),
+            file_path.display()
+        );
+        Ok(())
+    }
+
+    fn export_milestones_to_csv(&self, output_dir: &str) -> anyhow::Result<()> {
+        let filename = GITLAB_MILESTONE_TABLE.parquet_filename.replace(".parquet", ".csv");
+        let file_path = Path::new(output_dir).join(&filename);
+        write_nodes_to_csv_streaming(
+            &self.milestones,
+            &GITLAB_MILESTONE_TABLE,
+            |m| m.id,
+            &file_path,
+            streaming_batch_rows(&self.config),
+        )?;
+        println!(
+            "Exported {} milestones to {}",
+            self.milestones.len(),
+            file_path.display()
+        );
+        Ok(())
+    }
+
+    fn export_relationships_to_csv(&self, output_dir: &str) -> anyhow::Result<()> {
+        use crate::gitlab_estimation::schema::GITLAB_RELATIONSHIP_TABLES;
+        use std::collections::HashSet;
+
+        println!(
+            "Exporting GitLab relationships to CSV files in: {}",
+            output_dir
+        );
+
+        // Precompute quick lookup sets by id for optional relations
+        let _issue_ids: HashSet<u32> = self.issues.iter().map(|i| i.id).collect();
+        let _mr_ids: HashSet<u32> = self.merge_requests.iter().map(|m| m.id).collect();
+        let project_ids: HashSet<u32> = self.projects.iter().map(|p| p.id).collect();
+        let milestone_ids: HashSet<u32> = self.milestones.iter().map(|m| m.id).collect();
+        let epic_ids: HashSet<u32> = self.epics.iter().map(|e| e.id).collect();
+        let user_ids: HashSet<u32> = self.users.iter().map(|u| u.id).collect();
+        let group_ids: HashSet<u32> = self.groups.iter().map(|g| g.id).collect();
+
+        // Deterministic helper closures for synthetic assignments
+        let pick_user_for_project = |project_id: u32| -> u32 {
+            if self.users.is_empty() {
+                return 0;
+            }
+            let idx = (project_id as usize) % self.users.len();
+            self.users[idx].id
+        };
+        let pick_group_for_project = |project_id: u32| -> u32 {
+            if self.groups.is_empty() {
+                return 0;
+            }
+            let idx = (project_id as usize) % self.groups.len();
+            self.groups[idx].id
+        };
+
+        for &table in GITLAB_RELATIONSHIP_TABLES {
+            for (from, to, _rel_kind) in table.from_to_pairs {
+                let filename = from.relationship_filename(to).replace(".parquet", ".csv");
+                let file_path = Path::new(output_dir).join(filename);
+
+                let mut from_ids_vec: Vec<u32> = Vec::new();
+                let mut to_ids_vec: Vec<u32> = Vec::new();
+
+                match table.name {
+                    // Ownership and containment
+                    "OWNS_PROJECT" => {
+                        // One owner per project, deterministic assignment
+                        for project in &self.projects {
+                            let owner_id = pick_user_for_project(project.id);
+                            if owner_id != 0 {
+                                from_ids_vec.push(owner_id);
+                                to_ids_vec.push(project.id);
+                            }
+                        }
+                    }
+                    "CONTAINS_PROJECT" => {
+                        // One group per project, deterministic assignment
+                        for project in &self.projects {
+                            let gid = pick_group_for_project(project.id);
+                            if gid != 0 {
+                                from_ids_vec.push(gid);
+                                to_ids_vec.push(project.id);
+                            }
+                        }
+                    }
+
+                    // Project membership
+                    "MEMBER_OF_PROJECT" => {
+                        if !self.users.is_empty() {
+                            for (idx, project) in self.projects.iter().enumerate() {
+                                // Assign 2 members per project deterministically
+                                let u1 = self.users[idx % self.users.len()].id;
+                                let u2 =
+                                    self.users[(idx.wrapping_mul(7) + 3) % self.users.len()].id;
+                                from_ids_vec.push(u1);
+                                to_ids_vec.push(project.id);
+                                from_ids_vec.push(u2);
+                                to_ids_vec.push(project.id);
+                            }
+                        }
+                    }
+
+                    // Group membership
+                    "MEMBER_OF_GROUP" => {
+                        if !self.groups.is_empty() {
+                            for (idx, user) in self.users.iter().enumerate() {
+                                let g1 = self.groups[idx % self.groups.len()].id;
+                                from_ids_vec.push(user.id);
+                                to_ids_vec.push(g1);
+                                if self.groups.len() > 1 && (idx % 4 == 0) {
+                                    let g2 = self.groups[(idx + 13) % self.groups.len()].id;
+                                    from_ids_vec.push(user.id);
+                                    to_ids_vec.push(g2);
+                                }
+                            }
+                        }
+                    }
+
+                    // Belongs to project (issues, MRs, milestones)
+                    "BELONGS_TO_PROJECT" => match (from.name, to.name) {
+                        ("GitLabIssue", "GitLabProject") => {
+                            for issue in &self.issues {
+                                if project_ids.contains(&issue.project_id) {
+                                    from_ids_vec.push(issue.id);
+                                    to_ids_vec.push(issue.project_id);
+                                }
+                            }
+                        }
+                        ("GitLabMergeRequest", "GitLabProject") => {
+                            for mr in &self.merge_requests {
+                                if project_ids.contains(&mr.project_id) {
+                                    from_ids_vec.push(mr.id);
+                                    to_ids_vec.push(mr.project_id);
+                                }
+                            }
+                        }
+                        ("GitLabMilestone", "GitLabProject") => {
+                            for m in &self.milestones {
+                                if project_ids.contains(&m.project_id) {
+                                    from_ids_vec.push(m.id);
+                                    to_ids_vec.push(m.project_id);
+                                }
+                            }
+                        }
+                        _ => {}
+                    },
+
+                    // Authored by (issues, MRs, epics)
+                    "AUTHORED_BY" => match (from.name, to.name) {
+                        ("GitLabIssue", "GitLabUser") => {
+                            for issue in &self.issues {
+                                if user_ids.contains(&issue.author_id) {
+                                    from_ids_vec.push(issue.id);
+                                    to_ids_vec.push(issue.author_id);
+                                }
+                            }
+                        }
+                        ("GitLabMergeRequest", "GitLabUser") => {
+                            for mr in &self.merge_requests {
+                                if user_ids.contains(&mr.author_id) {
+                                    from_ids_vec.push(mr.id);
+                                    to_ids_vec.push(mr.author_id);
+                                }
+                            }
+                        }
+                        ("GitLabEpic", "GitLabUser") => {
+                            for e in &self.epics {
+                                if user_ids.contains(&e.author_id) {
+                                    from_ids_vec.push(e.id);
+                                    to_ids_vec.push(e.author_id);
+                                }
+                            }
+                        }
+                        _ => {}
+                    },
+
+                    // Assigned to (issues, MRs)
+                    // Only present when assignee_id is Some
+                    "ASSIGNED_TO" => match (from.name, to.name) {
+                        ("GitLabIssue", "GitLabUser") => {
+                            for issue in &self.issues {
+                                if let Some(uid) = issue.assignee_id
+                                    && user_ids.contains(&uid)
+                                {
+                                    from_ids_vec.push(issue.id);
+                                    to_ids_vec.push(uid);
+                                }
+                            }
+                        }
+                        ("GitLabMergeRequest", "GitLabUser") => {
+                            for mr in &self.merge_requests {
+                                if let Some(uid) = mr.assignee_id
+                                    && user_ids.contains(&uid)
+                                {
+                                    from_ids_vec.push(mr.id);
+                                    to_ids_vec.push(uid);
+                                }
+                            }
+                        }
+                        _ => {}
+                    },
+
+                    // Issue in milestone
+                    "IN_MILESTONE" => {
+                        if let ("GitLabIssue", "GitLabMilestone") = (from.name, to.name) {
+                            for issue in &self.issues {
+                                if let Some(mid) = issue.milestone_id
+                                    && milestone_ids.contains(&mid)
+                                {
+                                    from_ids_vec.push(issue.id);
+                                    to_ids_vec.push(mid);
+                                }
+                            }
+                        }
+                    }
+
+                    // Issue in epic
+                    "IN_EPIC" => {
+                        if let ("GitLabIssue", "GitLabEpic") = (from.name, to.name) {
+                            for issue in &self.issues {
+                                if let Some(eid) = issue.epic_id
+                                    && epic_ids.contains(&eid)
+                                {
+                                    from_ids_vec.push(issue.id);
+                                    to_ids_vec.push(eid);
+                                }
+                            }
+                        }
+                    }
+
+                    // Close issues by merge requests (synthetic, project-scoped)
+                    "CLOSES_ISSUE" => {
+                        if let ("GitLabMergeRequest", "GitLabIssue") = (from.name, to.name) {
+                            // For each MR in merged/closed state, link deterministically to up to 2 issues from same project if available
+                            if !self.issues.is_empty() {
+                                // Build project -> Vec<issue_id>
+                                let mut issues_by_project: std::collections::HashMap<
+                                    u32,
+                                    Vec<u32>,
+                                > = std::collections::HashMap::new();
+                                for is in &self.issues {
+                                    issues_by_project
+                                        .entry(is.project_id)
+                                        .or_default()
+                                        .push(is.id);
+                                }
+                                for (idx, mr) in self.merge_requests.iter().enumerate() {
+                                    if (mr.state == "merged" || mr.state == "closed")
+                                        && let Some(pool) = issues_by_project.get(&mr.project_id)
+                                        && !pool.is_empty()
+                                    {
+                                        let i1 = pool[idx % pool.len()];
+                                        from_ids_vec.push(mr.id);
+                                        to_ids_vec.push(i1);
+                                        if pool.len() > 1 && (idx % 3 == 0) {
+                                            let i2 = pool[(idx.wrapping_mul(5) + 7) % pool.len()];
+                                            if i2 != i1 {
+                                                from_ids_vec.push(mr.id);
+                                                to_ids_vec.push(i2);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Epic belongs to group
+                    "BELONGS_TO_GROUP" => {
+                        if let ("GitLabEpic", "GitLabGroup") = (from.name, to.name) {
+                            for e in &self.epics {
+                                if group_ids.contains(&e.group_id) {
+                                    from_ids_vec.push(e.id);
+                                    to_ids_vec.push(e.group_id);
+                                }
+                            }
+                        }
+                    }
+
+                    // Related relationships (symmetric synthetic)
+                    "RELATED_TO_ISSUE" => {
+                        if let ("GitLabIssue", "GitLabIssue") = (from.name, to.name) {
+                            for chunk in self.issues.chunks(2) {
+                                if chunk.len() == 2 {
+                                    from_ids_vec.push(chunk[0].id);
+                                    to_ids_vec.push(chunk[1].id);
+                                }
+                            }
+                        }
+                    }
+                    "RELATED_TO_MERGE_REQUEST" => {
+                        if let ("GitLabMergeRequest", "GitLabMergeRequest") = (from.name, to.name) {
+                            for chunk in self.merge_requests.chunks(2) {
+                                if chunk.len() == 2 {
+                                    from_ids_vec.push(chunk[0].id);
+                                    to_ids_vec.push(chunk[1].id);
+                                }
+                            }
+                        }
+                    }
+
+                    _ => {}
+                }
+
+                if !from_ids_vec.is_empty() {
+                    write_relationships_csv_streaming(
+                        &from_ids_vec,
+                        &to_ids_vec,
+                        &file_path,
+                        streaming_batch_rows(&self.config),
+                    )?;
+                    println!(
+                        "Exported {} relationships ({} -> {}) to {}",
+                        from_ids_vec.len(),
+                        from.name,
+                        to.name,
+                        file_path.display()
+                    );
+                }
+            }
+        }
+
         Ok(())
     }
 }
@@ -1921,6 +2383,34 @@ impl DatasetConfig {
         }
     }
 
+    pub fn huge() -> Self {
+        Self {
+            num_users: 10000,
+            num_groups: 200,
+            num_projects: 6000,
+            num_issues_per_project: 20,
+            num_mrs_per_project: 100,
+            num_epics_per_group: 10,
+            num_milestones_per_project: 4,
+            long_description_ratio: 0.025,
+            long_description_size_bytes: 1 * 384 * 1024,
+        }
+    }
+
+    pub fn giant() -> Self {
+        Self {
+            num_users: 100_000,
+            num_groups: 2_000,
+            num_projects: 60_000,
+            num_issues_per_project: 200,
+            num_mrs_per_project: 1000,
+            num_epics_per_group: 100,
+            num_milestones_per_project: 4,
+            long_description_ratio: 0.05,
+            long_description_size_bytes: 1 * 512 * 1024,
+        }
+    }
+
     pub fn estimate_total_records(&self) -> usize {
         self.num_users
             + self.num_groups
@@ -1933,110 +2423,90 @@ impl DatasetConfig {
 }
 
 // Helper functions for generating realistic data
-fn generate_labels() -> Vec<String> {
-    let all_labels = vec![
-        "bug",
-        "feature",
-        "enhancement",
-        "documentation",
-        "help wanted",
-        "good first issue",
-        "priority::high",
-        "priority::medium",
-        "priority::low",
-        "status::in-progress",
-        "status::blocked",
-        "frontend",
-        "backend",
-        "api",
-        "security",
-        "performance",
-        "refactor",
-        "testing",
-        "ci/cd",
-    ];
+// Static labels array to avoid repeated allocations
+static ALL_LABELS: &[&str] = &[
+    "bug", "feature", "enhancement", "documentation",
+    "help wanted", "good first issue", "priority::high",
+    "priority::medium", "priority::low", "status::in-progress",
+    "status::blocked", "frontend", "backend", "api",
+    "security", "performance", "refactor", "testing", "ci/cd",
+];
 
+fn generate_labels() -> String {
     let num_labels = (0..4).fake::<usize>();
-    let mut labels = Vec::new();
-    for _ in 0..num_labels {
-        labels.push(all_labels[(0..all_labels.len()).fake::<usize>()].to_string());
+    if num_labels == 0 {
+        return "[]".to_string();
     }
-    labels.sort();
-    labels.dedup();
-    labels
+    
+    // Generate labels directly into JSON string format
+    let mut result = String::with_capacity(64);
+    result.push('[');
+    for i in 0..num_labels {
+        if i > 0 {
+            result.push(',');
+        }
+        result.push('"');
+        result.push_str(ALL_LABELS[(0..ALL_LABELS.len()).fake::<usize>()]);
+        result.push('"');
+    }
+    result.push(']');
+    result
 }
+
+static ISSUE_PREFIXES: &[&str] = &[
+    "Fix", "Add", "Update", "Remove", "Improve", "Refactor", "Implement",
+];
+static ISSUE_SUBJECTS: &[&str] = &[
+    "authentication", "user interface", "database connection",
+    "API endpoint", "error handling", "performance",
+    "security", "documentation", "tests",
+];
 
 fn generate_issue_title() -> String {
-    let prefixes = [
-        "Fix",
-        "Add",
-        "Update",
-        "Remove",
-        "Improve",
-        "Refactor",
-        "Implement",
-    ];
-    let subjects = [
-        "authentication",
-        "user interface",
-        "database connection",
-        "API endpoint",
-        "error handling",
-        "performance",
-        "security",
-        "documentation",
-        "tests",
-    ];
-
-    format!(
-        "{} {}",
-        prefixes[(0..prefixes.len()).fake::<usize>()],
-        subjects[(0..subjects.len()).fake::<usize>()]
-    )
+    let prefix = ISSUE_PREFIXES[(0..ISSUE_PREFIXES.len()).fake::<usize>()];
+    let subject = ISSUE_SUBJECTS[(0..ISSUE_SUBJECTS.len()).fake::<usize>()];
+    let mut result = String::with_capacity(prefix.len() + subject.len() + 1);
+    result.push_str(prefix);
+    result.push(' ');
+    result.push_str(subject);
+    result
 }
+
+static MR_PREFIXES: &[&str] = &["feat:", "fix:", "docs:", "style:", "refactor:", "test:", "chore:"];
+static MR_ACTIONS: &[&str] = &["add", "update", "fix", "remove", "improve", "implement"];
+static MR_SUBJECTS: &[&str] = &[
+    "user authentication", "API endpoints", "database queries",
+    "UI components", "error handling", "test coverage",
+    "documentation", "performance",
+];
 
 fn generate_mr_title() -> String {
-    let prefixes = [
-        "feat:",
-        "fix:",
-        "docs:",
-        "style:",
-        "refactor:",
-        "test:",
-        "chore:",
-    ];
-    let actions = ["add", "update", "fix", "remove", "improve", "implement"];
-    let subjects = [
-        "user authentication",
-        "API endpoints",
-        "database queries",
-        "UI components",
-        "error handling",
-        "test coverage",
-        "documentation",
-        "performance",
-    ];
-
-    format!(
-        "{} {} {}",
-        prefixes[(0..prefixes.len()).fake::<usize>()],
-        actions[(0..actions.len()).fake::<usize>()],
-        subjects[(0..subjects.len()).fake::<usize>()]
-    )
+    let prefix = MR_PREFIXES[(0..MR_PREFIXES.len()).fake::<usize>()];
+    let action = MR_ACTIONS[(0..MR_ACTIONS.len()).fake::<usize>()];
+    let subject = MR_SUBJECTS[(0..MR_SUBJECTS.len()).fake::<usize>()];
+    let mut result = String::with_capacity(prefix.len() + action.len() + subject.len() + 2);
+    result.push_str(prefix);
+    result.push(' ');
+    result.push_str(action);
+    result.push(' ');
+    result.push_str(subject);
+    result
 }
 
-fn generate_branch_name() -> String {
-    let types = ["feature", "bugfix", "hotfix", "chore"];
-    let subjects = [
-        "auth", "ui", "api", "db", "tests", "docs", "perf", "security",
-    ];
+static BRANCH_TYPES: &[&str] = &["feature", "bugfix", "hotfix", "chore"];
+static BRANCH_SUBJECTS: &[&str] = &["auth", "ui", "api", "db", "tests", "docs", "perf", "security"];
 
-    format!(
-        "{}/{}-{}",
-        types[(0..types.len()).fake::<usize>()],
-        subjects[(0..subjects.len()).fake::<usize>()],
-        (1000..9999).fake::<u32>()
-    )
+fn generate_branch_name() -> String {
+    let btype = BRANCH_TYPES[(0..BRANCH_TYPES.len()).fake::<usize>()];
+    let subject = BRANCH_SUBJECTS[(0..BRANCH_SUBJECTS.len()).fake::<usize>()];
+    let num: u32 = (1000..9999).fake();
+    let mut result = String::with_capacity(btype.len() + subject.len() + 6);
+    result.push_str(btype);
+    result.push('/');
+    result.push_str(subject);
+    result.push('-');
+    result.push_str(&num.to_string());
+    result
 }
 
 fn write_relationships_parquet_streaming(
@@ -2124,6 +2594,84 @@ where
     Ok(())
 }
 
+fn write_nodes_to_csv_streaming<T, F>(
+    nodes: &[T],
+    table: &crate::schema::types::NodeTable,
+    id_callback: F,
+    file_path: &Path,
+    batch_size: usize,
+) -> anyhow::Result<()>
+where
+    T: crate::schema::types::NodeFieldAccess,
+    F: Fn(&T) -> u32 + Clone,
+{
+    use std::fs::File;
+
+    let file = File::create(file_path)?;
+    let buf = std::io::BufWriter::with_capacity(PARQUET_IO_BUFFER_SIZE_BYTES, file);
+    let mut writer = CsvWriterBuilder::new()
+        .with_header(true)
+        .build(buf);
+
+    let mut progress = ProgressPrinter::new(table.name, file_path, nodes.len(), 256.0);
+    progress.print_initial();
+
+    let mut start = 0;
+    while start < nodes.len() {
+        let end = std::cmp::min(start + batch_size, nodes.len());
+        let chunk = &nodes[start..end];
+        let batch = ArrowBatchConverter::to_record_batch(chunk, table, |n| id_callback(n))
+            .map_err(|e| anyhow::anyhow!(e.to_string()))?;
+        writer.write(&batch)?;
+        progress.on_progress(end);
+        start = end;
+    }
+
+    progress.finish(nodes.len());
+    Ok(())
+}
+
+fn write_relationships_csv_streaming(
+    from_ids: &[u32],
+    to_ids: &[u32],
+    file_path: &Path,
+    batch_size: usize,
+) -> anyhow::Result<()> {
+    use std::fs::File;
+
+    assert_eq!(from_ids.len(), to_ids.len());
+
+    let schema = Schema::new(vec![
+        Field::new("FROM", DataType::UInt32, false),
+        Field::new("TO", DataType::UInt32, false),
+    ]);
+
+    let file = File::create(file_path)?;
+    let buf = std::io::BufWriter::with_capacity(PARQUET_IO_BUFFER_SIZE_BYTES, file);
+    let mut writer = CsvWriterBuilder::new()
+        .with_header(true)
+        .build(buf);
+
+    let total = from_ids.len();
+    let mut start = 0;
+    while start < total {
+        let end = std::cmp::min(start + batch_size, total);
+        let from_array = UInt32Array::from(from_ids[start..end].to_vec());
+        let to_array = UInt32Array::from(to_ids[start..end].to_vec());
+        let batch = RecordBatch::try_new(
+            std::sync::Arc::new(schema.clone()),
+            vec![
+                std::sync::Arc::new(from_array) as std::sync::Arc<dyn arrow::array::Array>,
+                std::sync::Arc::new(to_array) as std::sync::Arc<dyn arrow::array::Array>,
+            ],
+        )?;
+        writer.write(&batch)?;
+        start = end;
+    }
+
+    Ok(())
+}
+
 fn streaming_batch_rows(config: &DatasetConfig) -> usize {
     // Adaptive batch sizing to avoid Arrow string offset overflow and reduce peak memory.
     // Estimate bytes per row: a small fixed overhead + expected description bytes.
@@ -2135,11 +2683,11 @@ fn streaming_batch_rows(config: &DatasetConfig) -> usize {
     let mut rows = if bytes_per_row > 0.0 {
         (max_batch_bytes / bytes_per_row).floor().max(1.0) as usize
     } else {
-        50_000
+        10_000_000
     };
-    // Hard caps for safety.
-    if rows > 50_000 {
-        rows = 50_000;
+    // Hard caps for safety (increased for 64GB RAM systems).
+    if rows > 10_000_000 {
+        rows = 10_000_000;
     }
     if rows == 0 {
         rows = 1;
@@ -2182,8 +2730,8 @@ impl GitLabDataGenerator {
             self.groups[idx].id
         };
 
-        for &table in GITLAB_RELATIONSHIP_TABLES.iter() {
-            for (from, to, rel_kind) in table.from_to_pairs.iter() {
+        for &table in GITLAB_RELATIONSHIP_TABLES {
+            for (from, to, _rel_kind) in table.from_to_pairs {
                 let filename = from.relationship_filename(to);
                 let file_path = Path::new(output_dir).join(filename);
 
@@ -2436,7 +2984,7 @@ impl GitLabDataGenerator {
                         &from_ids_vec,
                         &to_ids_vec,
                         &file_path,
-                        streaming_batch_rows(&DatasetConfig::default()),
+                        streaming_batch_rows(&self.config),
                     )?;
                     println!(
                         "Exported {} relationships ({} -> {}) to {}",
