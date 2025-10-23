@@ -20,13 +20,13 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 // Parquet writer tuning constants
-const PARQUET_IO_BUFFER_SIZE_BYTES: usize = 32 * 1024 * 1024; // 32 MiB
-const PARQUET_DATA_PAGE_SIZE_LIMIT_BYTES: usize = 8 * 1024 * 1024; // 8 MiB
-const PARQUET_DICTIONARY_ENABLED: bool = false;
+const PARQUET_IO_BUFFER_SIZE_BYTES: usize = 1024 * 1024 * 1024; // 1024 MiB
+const PARQUET_DATA_PAGE_SIZE_LIMIT_BYTES: usize = 128 * 1024 * 1024; // 128 MiB
+const PARQUET_DICTIONARY_ENABLED: bool = true;
 const PARQUET_COMPRESSION: parquet::basic::Compression = parquet::basic::Compression::SNAPPY;
 // Arrow uses i32 offsets for string arrays, limiting to 2GB per batch
 // Use 1.5GB to stay safely under the i32::MAX offset limit
-const STREAMING_MAX_BATCH_BYTES: f64 = 1536.0 * 1024.0 * 1024.0; // cap per batch to ~1.5 GiB (Arrow i32 offset limit)
+const STREAMING_MAX_BATCH_BYTES: f64 = 1.5 * 1024.0 * 1024.0 * 1024.0; // cap per batch to ~1.5 GiB (Arrow i32 offset limit)
 
 // Progress reporter printing at 10% increments with size and ETA estimates
 struct ProgressPrinter {
@@ -269,10 +269,13 @@ impl GitLabDataGenerator {
             ) -> anyhow::Result<Self> {
                 let file = File::create(path)?;
                 let props = WriterProperties::builder()
-                    .set_max_row_group_size(row_group_size)
+                    .set_max_row_group_size(1_000_000) // Fixed 1M row groups
                     .set_dictionary_enabled(PARQUET_DICTIONARY_ENABLED)
                     .set_data_page_size_limit(PARQUET_DATA_PAGE_SIZE_LIMIT_BYTES)
                     .set_compression(PARQUET_COMPRESSION)
+                    .set_write_batch_size(1_000_000) // Larger write batches
+                    // .set_max_row_group_size_for_page_size_check(1_000_000) // Check page size at 1M rows
+                    // .set_created_by("GitLab Data Generator") // Metadata
                     .build();
                 let buf = std::io::BufWriter::with_capacity(PARQUET_IO_BUFFER_SIZE_BYTES, file);
                 let writer = ArrowWriter::try_new(buf, table.to_arrow_schema(), Some(props))?;
@@ -577,7 +580,7 @@ impl GitLabDataGenerator {
                     closed_at: None,
                     start_date: None,
                     due_date: None,
-                    labels: serde_json::to_string(&generate_labels()).unwrap_or_default(),
+                    labels: generate_labels(),
                 });
                 // No relationship writes here
                 if buf_epics.len() >= batch_rows {
@@ -647,7 +650,7 @@ impl GitLabDataGenerator {
                     .fake::<DateTime<Utc>>()
                     .to_string(),
                     closed_at: None,
-                    labels: serde_json::to_string(&generate_labels()).unwrap_or_default(),
+                    labels: generate_labels(),
                     weight: None,
                     milestone_id,
                     epic_id,
@@ -710,7 +713,7 @@ impl GitLabDataGenerator {
                     source_branch: generate_branch_name(),
                     target_branch: ["main", "master", "develop"][(0..3).fake::<usize>()]
                         .to_string(),
-                    labels: serde_json::to_string(&generate_labels()).unwrap_or_default(),
+                    labels: generate_labels(),
                     draft: (0..10).fake::<u8>() < 2,
                     changes_count: (1..50).fake(),
                     additions: (1..1000).fake(),
@@ -1570,7 +1573,7 @@ impl GitLabDataGenerator {
                     } else {
                         None
                     },
-                    labels: serde_json::to_string(&generate_labels()).unwrap_or_default(),
+                    labels: generate_labels(),
                 });
                 epic_id += 1;
             }
@@ -1621,7 +1624,7 @@ impl GitLabDataGenerator {
                     } else {
                         None
                     },
-                    labels: serde_json::to_string(&generate_labels()).unwrap_or_default(),
+                    labels: generate_labels(),
                     weight: if (0..3).fake::<u8>() == 1 {
                         Some((1..10).fake())
                     } else {
@@ -1714,7 +1717,7 @@ impl GitLabDataGenerator {
                     source_branch: generate_branch_name(),
                     target_branch: ["main", "master", "develop"][(0..3).fake::<usize>()]
                         .to_string(),
-                    labels: serde_json::to_string(&generate_labels()).unwrap_or_default(),
+                    labels: generate_labels(),
                     draft: (0..10).fake::<u8>() < 2, // 20% draft
                     changes_count: (1..50).fake(),
                     additions: (1..1000).fake(),
@@ -2420,110 +2423,90 @@ impl DatasetConfig {
 }
 
 // Helper functions for generating realistic data
-fn generate_labels() -> Vec<String> {
-    let all_labels = vec![
-        "bug",
-        "feature",
-        "enhancement",
-        "documentation",
-        "help wanted",
-        "good first issue",
-        "priority::high",
-        "priority::medium",
-        "priority::low",
-        "status::in-progress",
-        "status::blocked",
-        "frontend",
-        "backend",
-        "api",
-        "security",
-        "performance",
-        "refactor",
-        "testing",
-        "ci/cd",
-    ];
+// Static labels array to avoid repeated allocations
+static ALL_LABELS: &[&str] = &[
+    "bug", "feature", "enhancement", "documentation",
+    "help wanted", "good first issue", "priority::high",
+    "priority::medium", "priority::low", "status::in-progress",
+    "status::blocked", "frontend", "backend", "api",
+    "security", "performance", "refactor", "testing", "ci/cd",
+];
 
+fn generate_labels() -> String {
     let num_labels = (0..4).fake::<usize>();
-    let mut labels = Vec::new();
-    for _ in 0..num_labels {
-        labels.push(all_labels[(0..all_labels.len()).fake::<usize>()].to_string());
+    if num_labels == 0 {
+        return "[]".to_string();
     }
-    labels.sort();
-    labels.dedup();
-    labels
+    
+    // Generate labels directly into JSON string format
+    let mut result = String::with_capacity(64);
+    result.push('[');
+    for i in 0..num_labels {
+        if i > 0 {
+            result.push(',');
+        }
+        result.push('"');
+        result.push_str(ALL_LABELS[(0..ALL_LABELS.len()).fake::<usize>()]);
+        result.push('"');
+    }
+    result.push(']');
+    result
 }
+
+static ISSUE_PREFIXES: &[&str] = &[
+    "Fix", "Add", "Update", "Remove", "Improve", "Refactor", "Implement",
+];
+static ISSUE_SUBJECTS: &[&str] = &[
+    "authentication", "user interface", "database connection",
+    "API endpoint", "error handling", "performance",
+    "security", "documentation", "tests",
+];
 
 fn generate_issue_title() -> String {
-    let prefixes = [
-        "Fix",
-        "Add",
-        "Update",
-        "Remove",
-        "Improve",
-        "Refactor",
-        "Implement",
-    ];
-    let subjects = [
-        "authentication",
-        "user interface",
-        "database connection",
-        "API endpoint",
-        "error handling",
-        "performance",
-        "security",
-        "documentation",
-        "tests",
-    ];
-
-    format!(
-        "{} {}",
-        prefixes[(0..prefixes.len()).fake::<usize>()],
-        subjects[(0..subjects.len()).fake::<usize>()]
-    )
+    let prefix = ISSUE_PREFIXES[(0..ISSUE_PREFIXES.len()).fake::<usize>()];
+    let subject = ISSUE_SUBJECTS[(0..ISSUE_SUBJECTS.len()).fake::<usize>()];
+    let mut result = String::with_capacity(prefix.len() + subject.len() + 1);
+    result.push_str(prefix);
+    result.push(' ');
+    result.push_str(subject);
+    result
 }
+
+static MR_PREFIXES: &[&str] = &["feat:", "fix:", "docs:", "style:", "refactor:", "test:", "chore:"];
+static MR_ACTIONS: &[&str] = &["add", "update", "fix", "remove", "improve", "implement"];
+static MR_SUBJECTS: &[&str] = &[
+    "user authentication", "API endpoints", "database queries",
+    "UI components", "error handling", "test coverage",
+    "documentation", "performance",
+];
 
 fn generate_mr_title() -> String {
-    let prefixes = [
-        "feat:",
-        "fix:",
-        "docs:",
-        "style:",
-        "refactor:",
-        "test:",
-        "chore:",
-    ];
-    let actions = ["add", "update", "fix", "remove", "improve", "implement"];
-    let subjects = [
-        "user authentication",
-        "API endpoints",
-        "database queries",
-        "UI components",
-        "error handling",
-        "test coverage",
-        "documentation",
-        "performance",
-    ];
-
-    format!(
-        "{} {} {}",
-        prefixes[(0..prefixes.len()).fake::<usize>()],
-        actions[(0..actions.len()).fake::<usize>()],
-        subjects[(0..subjects.len()).fake::<usize>()]
-    )
+    let prefix = MR_PREFIXES[(0..MR_PREFIXES.len()).fake::<usize>()];
+    let action = MR_ACTIONS[(0..MR_ACTIONS.len()).fake::<usize>()];
+    let subject = MR_SUBJECTS[(0..MR_SUBJECTS.len()).fake::<usize>()];
+    let mut result = String::with_capacity(prefix.len() + action.len() + subject.len() + 2);
+    result.push_str(prefix);
+    result.push(' ');
+    result.push_str(action);
+    result.push(' ');
+    result.push_str(subject);
+    result
 }
 
-fn generate_branch_name() -> String {
-    let types = ["feature", "bugfix", "hotfix", "chore"];
-    let subjects = [
-        "auth", "ui", "api", "db", "tests", "docs", "perf", "security",
-    ];
+static BRANCH_TYPES: &[&str] = &["feature", "bugfix", "hotfix", "chore"];
+static BRANCH_SUBJECTS: &[&str] = &["auth", "ui", "api", "db", "tests", "docs", "perf", "security"];
 
-    format!(
-        "{}/{}-{}",
-        types[(0..types.len()).fake::<usize>()],
-        subjects[(0..subjects.len()).fake::<usize>()],
-        (1000..9999).fake::<u32>()
-    )
+fn generate_branch_name() -> String {
+    let btype = BRANCH_TYPES[(0..BRANCH_TYPES.len()).fake::<usize>()];
+    let subject = BRANCH_SUBJECTS[(0..BRANCH_SUBJECTS.len()).fake::<usize>()];
+    let num: u32 = (1000..9999).fake();
+    let mut result = String::with_capacity(btype.len() + subject.len() + 6);
+    result.push_str(btype);
+    result.push('/');
+    result.push_str(subject);
+    result.push('-');
+    result.push_str(&num.to_string());
+    result
 }
 
 fn write_relationships_parquet_streaming(
@@ -2700,11 +2683,11 @@ fn streaming_batch_rows(config: &DatasetConfig) -> usize {
     let mut rows = if bytes_per_row > 0.0 {
         (max_batch_bytes / bytes_per_row).floor().max(1.0) as usize
     } else {
-        2_000_000
+        10_000_000
     };
     // Hard caps for safety (increased for 64GB RAM systems).
-    if rows > 2_000_000 {
-        rows = 2_000_000;
+    if rows > 10_000_000 {
+        rows = 10_000_000;
     }
     if rows == 0 {
         rows = 1;

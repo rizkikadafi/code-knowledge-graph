@@ -1,7 +1,8 @@
 use std::env;
-use std::path::Path;
-use std::fs;
-use tracing::{error, info};
+// use std::path::Path;
+// use std::fs;
+// use tracing::{error, info};
+use tracing::info;
 use database::gitlab_estimation::data_generator::{DatasetConfig, GitLabDataGenerator};
 use database::falkor_test::manager::FalkorSchemaManager;
 
@@ -43,23 +44,23 @@ fn generate_data() -> Result<(), Box<dyn std::error::Error>> {
 
     info!("Generating GitLab test data");
     // let config = DatasetConfig::large();
-    let config = DatasetConfig::huge();
-    let mut generator = GitLabDataGenerator::new();
+    let config = DatasetConfig::giant();
+    GitLabDataGenerator::export_dataset_streaming(&config, OUTPUT_DIR)?;
 
-    info!("Generating dataset with configuration: {:?}", config);
-    generator.generate_dataset(&config);
+    // info!("Generating dataset with configuration: {:?}", config);
+    // generator.generate_dataset(&config);
 
-    info!("Exporting to CSV files in: {}", OUTPUT_DIR);
-    generator
-        .export_to_csv(OUTPUT_DIR)
-        .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
+    // info!("Exporting to CSV files in: {}", OUTPUT_DIR);
+    // generator
+    //     .export_to_csv(OUTPUT_DIR)
+    //     .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
 
-    info!("Data generation completed successfully");
-    println!(
-        "Generated {} total records",
-        config.estimate_total_records()
-    );
-    println!("Data exported to: {}", OUTPUT_DIR);
+    // info!("Data generation completed successfully");
+    // println!(
+    //     "Generated {} total records",
+    //     config.estimate_total_records()
+    // );
+    // println!("Data exported to: {}", OUTPUT_DIR);
 
     Ok(())
 }

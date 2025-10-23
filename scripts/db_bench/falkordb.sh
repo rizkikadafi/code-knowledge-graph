@@ -3,8 +3,8 @@
 set -e
 
 # check if branch is falkordb-spike
-if [ "$(git branch --show-current)" != "falkordb-spike" ]; then
-    echo "Error: You are not on the falkordb-spike branch"
+if [ "$(git branch --show-current)" != "falkordb-spike-2" ]; then
+    echo "Error: You are not on the falkordb-spike-2 branch"
     exit 1
 fi
 
@@ -31,10 +31,10 @@ docker run -d --name "$FALKORDB_CONTAINER" --rm \
 echo "Waiting for FalkorDB to be ready..."
 sleep 3
 
-# Step 3: Load data and run tests
-echo ""
-echo "Loading data into FalkorDB and running tests..."
-cargo run --release --bin falkor_test --features="falkor-test" -- load
+# # Step 3: Load data and run tests
+# echo ""
+# echo "Loading data into FalkorDB and running tests..."
+# cargo run --release --bin falkor_test --features="falkor-test" -- load
 
 # remove container
 docker rm -f "$FALKORDB_CONTAINER"
