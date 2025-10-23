@@ -227,8 +227,8 @@ impl GitLabPerformanceTest {
                     info!(
                         "Importing {} ({} -> {}) from {}",
                         rel_table.name,
-                        from.name,
-                        to.name,
+                        from_table.name,
+                        to_table.name,
                         file_path.display()
                     );
                     let size = std::fs::metadata(&file_path).map(|m| m.len()).unwrap_or(0);
@@ -237,14 +237,14 @@ impl GitLabPerformanceTest {
                     connection.copy_relationships_from_parquet(
                         rel_table.name,
                         canonical_path.to_str().unwrap(),
-                        from.name,
-                        to.name,
+                        from_table.name,
+                        to_table.name,
                     )?;
                     println!(
                         "[Import][Rel ] {} ({} -> {}) | {} | {:?}",
                         rel_table.name,
-                        from.name,
-                        to.name,
+                        from_table.name,
+                        to_table.name,
                         super::performance_tests::PerformanceResults::format_bytes(size),
                         start.elapsed()
                     );
@@ -252,8 +252,8 @@ impl GitLabPerformanceTest {
                     warn!(
                         "Relationship parquet not found: {} ({} -> {}), skipping",
                         file_path.display(),
-                        from.name,
-                        to.name
+                        from_table.name,
+                        to_table.name
                     );
                 }
             }
@@ -778,13 +778,13 @@ impl PerformanceResults {
                 let filename = from_table.relationship_filename(to_table);
                 let path = pdir.join(filename);
                 let size = Self::safe_metadata_len(&path);
-                let rows = self.rel_expected_rows(rel_table.name, from.name, to.name);
+                let rows = self.rel_expected_rows(rel_table.name, from_table.name, to_table.name);
                 let bpr = if rows > 0 { size / rows as u64 } else { 0 };
                 println!(
                     "{} ({} -> {}): rows {} | size {} | ~{}/row | {}",
                     rel_table.name,
-                    from.name,
-                    to.name,
+                    from_table.name,
+                    to_table.name,
                     Self::format_num(rows),
                     Self::format_bytes(size),
                     Self::format_bytes(bpr),
