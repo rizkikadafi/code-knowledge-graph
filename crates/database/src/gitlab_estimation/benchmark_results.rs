@@ -1,7 +1,8 @@
+use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 /// Statistics calculated from benchmark results
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BenchmarkStatistics {
     pub name: String,
     pub query: String,
@@ -188,6 +189,129 @@ impl BenchmarkResultsAggregator {
         println!("Total successes: {}", total_successes);
         println!("Total failures: {}", total_failures);
     }
+
+    /// Write results to JSON file
+    pub fn write_to_json<T>(
+        &self,
+        path: &str,
+        database: &str,
+        import_metrics: &T,
+        kuzu_results: Option<&Self>,
+    ) -> std::io::Result<()>
+    where
+        T: serde::Serialize,
+    {
+        use std::fs::File;
+
+        #[derive(Serialize)]
+        struct JsonOutput<'a, T> {
+            database: &'a str,
+            import_metrics: &'a T,
+            query_results: &'a [BenchmarkStatistics],
+            kuzu_query_results: Option<&'a [BenchmarkStatistics]>,
+        }
+
+        let output = JsonOutput {
+            database,
+            import_metrics,
+            query_results: &self.stats,
+            kuzu_query_results: kuzu_results.map(|r| r.stats()),
+        };
+
+        let file = File::create(path)?;
+        serde_json::to_writer_pretty(file, &output)
+            .map_err(|e| std::io::Error::other(e))?;
+
+        Ok(())
+    }
+
+    /// Write results to Markdown file
+    pub fn write_to_markdown<T>(
+        &self,
+        path: &str,
+        database: &str,
+        import_metrics: &T,
+        kuzu_results: Option<&Self>,
+    ) -> std::io::Result<()>
+    where
+        T: MarkdownFormattable,
+    {
+        use std::fs::File;
+        use std::io::Write;
+
+        let mut file = File::create(path)?;
+
+        // Title
+        writeln!(file, "# Benchmark Results - {}", database.to_uppercase())?;
+        writeln!(file)?;
+
+        // Import Metrics Section
+        writeln!(file, "## Dataset Configuration and Import Metrics")?;
+        writeln!(file)?;
+        import_metrics.write_markdown_table(&mut file)?;
+        writeln!(file)?;
+
+        // Query Results Section
+        writeln!(file, "## Benchmark Results - Individual Queries")?;
+        writeln!(file)?;
+        writeln!(
+            file,
+            "| Query | Average Latency (ms) | p95 Latency (ms) | Throughput (queries/s) | Description | Cypher Query |"
+        )?;
+        writeln!(
+            file,
+            "|-------|----------------------|------------------|------------------------|-------------|--------------|"
+        )?;
+
+        for stat in &self.stats {
+            let throughput = if stat.avg_ms > 0.0 {
+                1000.0 / stat.avg_ms
+            } else {
+                0.0
+            };
+            let query_escaped = stat.query.replace('\n', " ").replace('|', "\\|");
+            writeln!(
+                file,
+                "| {} | {:.2} | {:.2} | {:.2} | {} | `{}` |",
+                stat.name, stat.avg_ms, stat.p95_ms, throughput, stat.name, query_escaped
+            )?;
+        }
+
+        // Kuzu Results if available
+        if let Some(kuzu) = kuzu_results {
+            writeln!(file)?;
+            writeln!(file, "## Kuzu Comparison Results")?;
+            writeln!(file)?;
+            writeln!(
+                file,
+                "| Query | Average Latency (ms) | p95 Latency (ms) | Throughput (queries/s) |"
+            )?;
+            writeln!(
+                file,
+                "|-------|----------------------|------------------|------------------------|"
+            )?;
+
+            for stat in kuzu.stats() {
+                let throughput = if stat.avg_ms > 0.0 {
+                    1000.0 / stat.avg_ms
+                } else {
+                    0.0
+                };
+                writeln!(
+                    file,
+                    "| {} | {:.2} | {:.2} | {:.2} |",
+                    stat.name, stat.avg_ms, stat.p95_ms, throughput
+                )?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// Trait for types that can be formatted as Markdown tables
+pub trait MarkdownFormattable {
+    fn write_markdown_table(&self, writer: &mut dyn std::io::Write) -> std::io::Result<()>;
 }
 
 impl Default for BenchmarkResultsAggregator {

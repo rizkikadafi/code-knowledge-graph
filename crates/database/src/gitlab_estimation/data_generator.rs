@@ -307,10 +307,12 @@ impl GitLabDataGenerator {
                 if self.total_rows <= chunk.len() {
                     let _ = self.writer.flush();
                     if let Ok(meta) = fs::metadata(&self.file_path)
-                        && meta.len() > 0 && self.total_rows > 0 {
-                            self.progress.bytes_per_row_estimate =
-                                (meta.len() as f64) / (self.total_rows as f64);
-                        }
+                        && meta.len() > 0
+                        && self.total_rows > 0
+                    {
+                        self.progress.bytes_per_row_estimate =
+                            (meta.len() as f64) / (self.total_rows as f64);
+                    }
                 }
                 self.progress.on_progress(self.total_rows);
                 Ok(())
@@ -2333,7 +2335,7 @@ impl GitLabDataGenerator {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct DatasetConfig {
     pub num_users: usize,
     pub num_groups: usize,

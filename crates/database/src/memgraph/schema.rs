@@ -274,8 +274,8 @@ impl MemgraphSchemaManager {
 
         let query = format!(
             "LOAD CSV FROM '{}' WITH HEADER AS line
-             MATCH (from:{} {{ id: toInteger(line.from) }})
-             MATCH (to:{} {{ id: toInteger(line.to) }})
+             MATCH (from:{} {{ id: toInteger(line.FROM) }})
+             MATCH (to:{} {{ id: toInteger(line.TO) }})
              CREATE (from)-[:{}]->(to)",
             memgraph_csv_path, from_node_type, to_node_type, rel_name
         );
@@ -287,15 +287,15 @@ impl MemgraphSchemaManager {
     /// Get node counts for validation
     pub fn get_node_count(&mut self, node_label: &str) -> Result<usize> {
         let query = format!("MATCH (n:{}) RETURN count(n) as count", node_label);
-        let result = self.connection.execute(&query)?;
-        Ok(result.row_count)
+        let result = self.connection.execute_count_query(&query)?;
+        Ok(result as usize)
     }
 
     /// Get relationship counts for validation
     pub fn get_relationship_count(&mut self, rel_type: &str) -> Result<usize> {
         let query = format!("MATCH ()-[r:{}]->() RETURN count(r) as count", rel_type);
-        let result = self.connection.execute(&query)?;
-        Ok(result.row_count)
+        let result = self.connection.execute_count_query(&query)?;
+        Ok(result as usize)
     }
 }
 

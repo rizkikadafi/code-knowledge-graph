@@ -1,5 +1,5 @@
 use anyhow::Result;
-use rsmgclient::{ConnectParams, Connection, SSLMode};
+use rsmgclient::{ConnectParams, Connection, SSLMode, Value};
 use std::time::{Duration, Instant};
 use tracing::{debug, info};
 
@@ -70,7 +70,6 @@ impl MemgraphConnection {
     /// 3. NOT fetching results or calling commit() - this would create a multicommand transaction
     pub fn execute_ddl(&mut self, query: &str) -> Result<()> {
         debug!("Executing DDL: {}", query);
-        println!("{:?}", self.connection.status());
 
         self.connection
             .execute_without_results(query)
@@ -103,6 +102,57 @@ impl MemgraphConnection {
 
         let duration = start.elapsed();
         Ok((duration, count))
+    }
+
+    /// Execute a query and return the first row
+    /// Returns None if the query returns no rows
+    pub fn execute_query_first_row(&mut self, query: &str) -> Result<Option<Vec<Value>>> {
+        debug!("Executing query and fetching first row: {}", query);
+
+        self.connection
+            .execute(query, None)
+            .map_err(|e| anyhow::anyhow!("Failed to execute query: {:?}", e))?;
+
+        let first_row = self
+            .connection
+            .fetchone()
+            .map_err(|e| anyhow::anyhow!("Failed to fetch row: {:?}", e))?
+            .map(|record| record.values);
+
+        // Consume all remaining rows before committing
+        // This is required by rsmgclient - you must fully drain the result set
+        while self
+            .connection
+            .fetchone()
+            .map_err(|e| anyhow::anyhow!("Failed to fetch row: {:?}", e))?
+            .is_some()
+        {}
+
+        // Commit to close transaction
+        self.connection
+            .commit()
+            .map_err(|e| anyhow::anyhow!("Failed to commit: {:?}", e))?;
+
+        Ok(first_row)
+    }
+
+    /// Execute a count query (like "MATCH (n) RETURN count(n)") and return the integer count
+    /// This is a convenience method for counting operations
+    pub fn execute_count_query(&mut self, query: &str) -> Result<i64> {
+        let first_row = self.execute_query_first_row(query)?;
+        match first_row {
+            Some(values) => {
+                if let Some(Value::Int(count)) = values.first() {
+                    Ok(*count)
+                } else {
+                    Err(anyhow::anyhow!(
+                        "Expected integer value from count query, got: {:?}",
+                        values.first()
+                    ))
+                }
+            }
+            None => Err(anyhow::anyhow!("Count query returned no rows")),
+        }
     }
 
     /// Test if connection is alive
@@ -176,9 +226,10 @@ impl MemgraphConnection {
             .map_err(|e| anyhow::anyhow!("Failed to fetch row: {:?}", e))?
         {
             if let Some(name) = record.values.first()
-                && let rsmgclient::Value::String(constraint_name) = name {
-                    constraints.push(constraint_name.clone());
-                }
+                && let rsmgclient::Value::String(constraint_name) = name
+            {
+                constraints.push(constraint_name.clone());
+            }
         }
 
         // Commit after reading constraints
