@@ -278,7 +278,7 @@ fn run_single_dataset_benchmark(dataset_size: DatasetSize, config: &BenchmarkCon
     let size_name = dataset_size.name();
 
     // Use size-specific directories for data
-    let parquet_dir = format!("gitlab_benchmark_data/{}", size_name);
+    let parquet_dir = "gitlab_test_data".to_string();
 
     // Phase 1: Generate or reuse data
     info!("Phase 1: Checking for existing dataset or generating new one");
