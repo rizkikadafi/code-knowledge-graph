@@ -284,6 +284,12 @@ impl MemgraphBenchmark {
                 "MATCH ()-[r]->() RETURN type(r) as rel_type, count(r) as count",
                 QueryVariant::SpecificProperties,
             ),
+            // Project -> Issue -> Assignee chain
+            (
+                "Project -> Issue -> Assignee chain",
+                "MATCH (p:GitLabProject)<-[:BELONGS_TO_PROJECT]-(i:GitLabIssue)-[:ASSIGNED_TO]->(u:GitLabUser) RETURN p.name, i.title, u.username LIMIT 10",
+                QueryVariant::SpecificProperties,
+            ),
         ]
     }
 }

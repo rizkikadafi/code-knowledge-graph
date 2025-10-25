@@ -13,10 +13,10 @@
       "long_description_size_bytes": 46080
     },
     "dataset_size_name": "giant",
-    "bulk_import_time": 288.323076375,
-    "import_throughput": 108236.22025803934,
-    "final_db_size_gb": 26.78,
-    "storage_efficiency_ratio": null,
+    "bulk_import_time": 289.075424375,
+    "import_throughput": 107954.52455867383,
+    "final_db_size_mb": 0.0,
+    "storage_efficiency_ratio": 0.0,
     "total_nodes": 7352000,
     "total_relationships": 23855000
   },
@@ -29,11 +29,11 @@
       "failures": 0,
       "rows_min": 1,
       "rows_max": 1,
-      "min_ms": 6.453542,
-      "max_ms": 8.127959,
-      "avg_ms": 7.476091800000001,
-      "p50_ms": 7.89275,
-      "p95_ms": 8.127959
+      "min_ms": 6.5585,
+      "max_ms": 9.337250000000001,
+      "avg_ms": 8.413637600000001,
+      "p50_ms": 8.80875,
+      "p95_ms": 9.337250000000001
     },
     {
       "name": "Count projects [specific]",
@@ -43,11 +43,11 @@
       "failures": 0,
       "rows_min": 1,
       "rows_max": 1,
-      "min_ms": 5.411333,
-      "max_ms": 9.478083,
-      "avg_ms": 7.3381582,
-      "p50_ms": 6.85775,
-      "p95_ms": 9.478083
+      "min_ms": 5.724416000000001,
+      "max_ms": 8.485459,
+      "avg_ms": 7.061262500000001,
+      "p50_ms": 7.1852089999999995,
+      "p95_ms": 8.485459
     },
     {
       "name": "Count issues [specific]",
@@ -57,11 +57,11 @@
       "failures": 0,
       "rows_min": 1,
       "rows_max": 1,
-      "min_ms": 61.211875,
-      "max_ms": 83.39329199999999,
-      "avg_ms": 71.3644458,
-      "p50_ms": 67.13129099999999,
-      "p95_ms": 83.39329199999999
+      "min_ms": 62.713375,
+      "max_ms": 71.986125,
+      "avg_ms": 65.4555331,
+      "p50_ms": 64.01704099999999,
+      "p95_ms": 71.986125
     },
     {
       "name": "Count merge requests [specific]",
@@ -71,11 +71,11 @@
       "failures": 0,
       "rows_min": 1,
       "rows_max": 1,
-      "min_ms": 150.326833,
-      "max_ms": 170.486125,
-      "avg_ms": 159.5382792,
-      "p50_ms": 154.477792,
-      "p95_ms": 170.486125
+      "min_ms": 149.96075,
+      "max_ms": 165.78637500000002,
+      "avg_ms": 157.96961240000002,
+      "p50_ms": 158.73675,
+      "p95_ms": 165.78637500000002
     },
     {
       "name": "Issues per project (top 10) - specific [specific]",
@@ -85,11 +85,11 @@
       "failures": 0,
       "rows_min": 10,
       "rows_max": 10,
-      "min_ms": 521.2795,
-      "max_ms": 692.169333,
-      "avg_ms": 592.3274959,
-      "p50_ms": 534.782375,
-      "p95_ms": 692.169333
+      "min_ms": 497.246625,
+      "max_ms": 622.795,
+      "avg_ms": 551.8959002,
+      "p50_ms": 519.979792,
+      "p95_ms": 622.795
     },
     {
       "name": "Issues per project (top 10) - full [full]",
@@ -99,11 +99,11 @@
       "failures": 0,
       "rows_min": 10,
       "rows_max": 10,
-      "min_ms": 329.774375,
-      "max_ms": 352.545209,
-      "avg_ms": 344.0931293,
-      "p50_ms": 346.733625,
-      "p95_ms": 352.545209
+      "min_ms": 333.026541,
+      "max_ms": 355.330584,
+      "avg_ms": 342.5871168,
+      "p50_ms": 345.004167,
+      "p95_ms": 355.330584
     },
     {
       "name": "Most active users by issues authored - specific [specific]",
@@ -113,11 +113,11 @@
       "failures": 0,
       "rows_min": 10,
       "rows_max": 10,
-      "min_ms": 523.670375,
-      "max_ms": 692.715459,
-      "avg_ms": 602.6822376,
-      "p50_ms": 554.4415419999999,
-      "p95_ms": 692.715459
+      "min_ms": 502.065792,
+      "max_ms": 624.2653750000001,
+      "avg_ms": 551.4103501000001,
+      "p50_ms": 509.67633300000006,
+      "p95_ms": 624.2653750000001
     },
     {
       "name": "Most active users by issues authored - full [full]",
@@ -127,11 +127,11 @@
       "failures": 0,
       "rows_min": 10,
       "rows_max": 10,
-      "min_ms": 396.918,
-      "max_ms": 512.983334,
-      "avg_ms": 444.7899084999999,
-      "p50_ms": 405.02604199999996,
-      "p95_ms": 512.983334
+      "min_ms": 414.4715,
+      "max_ms": 435.75070900000003,
+      "avg_ms": 425.8327709,
+      "p50_ms": 431.56899999999996,
+      "p95_ms": 435.75070900000003
     },
     {
       "name": "Assigned issues count [specific]",
@@ -141,11 +141,11 @@
       "failures": 0,
       "rows_min": 1,
       "rows_max": 1,
-      "min_ms": 360.936083,
-      "max_ms": 416.69025,
-      "avg_ms": 385.32374989999994,
-      "p50_ms": 366.990292,
-      "p95_ms": 416.69025
+      "min_ms": 336.0955,
+      "max_ms": 366.53675000000004,
+      "avg_ms": 348.55939559999996,
+      "p50_ms": 338.572583,
+      "p95_ms": 366.53675000000004
     },
     {
       "name": "Merge requests closing issues [specific]",
@@ -155,11 +155,11 @@
       "failures": 0,
       "rows_min": 1,
       "rows_max": 1,
-      "min_ms": 259.58862500000004,
-      "max_ms": 345.294875,
-      "avg_ms": 299.58394169999997,
-      "p50_ms": 277.920958,
-      "p95_ms": 345.294875
+      "min_ms": 259.477333,
+      "max_ms": 309.997208,
+      "avg_ms": 283.8580833,
+      "p50_ms": 283.118334,
+      "p95_ms": 309.997208
     },
     {
       "name": "Project -> Issue -> Assignee (specific) [specific]",
@@ -169,11 +169,11 @@
       "failures": 0,
       "rows_min": 67,
       "rows_max": 67,
-      "min_ms": 4.487042,
-      "max_ms": 9.287916000000001,
-      "avg_ms": 6.4371832000000015,
-      "p50_ms": 5.057167000000001,
-      "p95_ms": 9.287916000000001
+      "min_ms": 4.7383750000000004,
+      "max_ms": 8.865875,
+      "avg_ms": 6.6163707,
+      "p50_ms": 6.769125,
+      "p95_ms": 8.865875
     },
     {
       "name": "Project -> Issue -> Assignee (full) [full]",
@@ -183,11 +183,11 @@
       "failures": 0,
       "rows_min": 67,
       "rows_max": 67,
-      "min_ms": 9.794042,
-      "max_ms": 18.615750000000002,
-      "avg_ms": 15.123158399999998,
-      "p50_ms": 16.463042,
-      "p95_ms": 18.615750000000002
+      "min_ms": 8.576625,
+      "max_ms": 20.868916000000002,
+      "avg_ms": 14.0546333,
+      "p50_ms": 15.227125,
+      "p95_ms": 20.868916000000002
     },
     {
       "name": "Issue neighbors within 2 hops (specific) [specific]",
@@ -197,11 +197,11 @@
       "failures": 0,
       "rows_min": 100,
       "rows_max": 100,
-      "min_ms": 3.570625,
-      "max_ms": 16.451166,
-      "avg_ms": 9.8040415,
-      "p50_ms": 6.64225,
-      "p95_ms": 16.451166
+      "min_ms": 4.448166,
+      "max_ms": 5.803042,
+      "avg_ms": 5.0607042,
+      "p50_ms": 4.903209,
+      "p95_ms": 5.803042
     },
     {
       "name": "Issue neighbors within 2 hops (full) [full]",
@@ -211,11 +211,11 @@
       "failures": 0,
       "rows_min": 100,
       "rows_max": 100,
-      "min_ms": 69.022917,
-      "max_ms": 203.432666,
-      "avg_ms": 161.65840840000004,
-      "p50_ms": 170.714,
-      "p95_ms": 203.432666
+      "min_ms": 89.120958,
+      "max_ms": 241.114542,
+      "avg_ms": 185.2867541,
+      "p50_ms": 179.02812500000002,
+      "p95_ms": 241.114542
     },
     {
       "name": "Issues in milestones (top 5) - specific [specific]",
@@ -225,11 +225,11 @@
       "failures": 0,
       "rows_min": 4,
       "rows_max": 4,
-      "min_ms": 83.030375,
-      "max_ms": 119.252625,
-      "avg_ms": 99.0203666,
-      "p50_ms": 93.720417,
-      "p95_ms": 119.252625
+      "min_ms": 81.588625,
+      "max_ms": 102.107084,
+      "avg_ms": 91.92319169999999,
+      "p50_ms": 90.043583,
+      "p95_ms": 102.107084
     },
     {
       "name": "Issues in milestones (top 5) - full [full]",
@@ -239,11 +239,11 @@
       "failures": 0,
       "rows_min": 5,
       "rows_max": 5,
-      "min_ms": 53.336209000000004,
-      "max_ms": 60.464375000000004,
-      "avg_ms": 56.92552920000001,
-      "p50_ms": 56.909124999999996,
-      "p95_ms": 60.464375000000004
+      "min_ms": 54.225791,
+      "max_ms": 61.309625,
+      "avg_ms": 58.4488374,
+      "p50_ms": 60.42275,
+      "p95_ms": 61.309625
     },
     {
       "name": "Issues in epics (top 5) - specific [specific]",
@@ -253,11 +253,11 @@
       "failures": 0,
       "rows_min": 5,
       "rows_max": 5,
-      "min_ms": 171.543,
-      "max_ms": 241.070292,
-      "avg_ms": 202.80704160000002,
-      "p50_ms": 181.467583,
-      "p95_ms": 241.070292
+      "min_ms": 163.146667,
+      "max_ms": 220.823708,
+      "avg_ms": 186.67221669999998,
+      "p50_ms": 165.823792,
+      "p95_ms": 220.823708
     },
     {
       "name": "Issues in epics (top 5) - full [full]",
@@ -267,11 +267,11 @@
       "failures": 0,
       "rows_min": 5,
       "rows_max": 5,
-      "min_ms": 89.18395899999999,
-      "max_ms": 104.986583,
-      "avg_ms": 98.94042499999998,
-      "p50_ms": 100.78862500000001,
-      "p95_ms": 104.986583
+      "min_ms": 90.656458,
+      "max_ms": 114.895167,
+      "avg_ms": 100.19866249999998,
+      "p50_ms": 101.963709,
+      "p95_ms": 114.895167
     },
     {
       "name": "Users by project membership (top 5) [specific]",
@@ -281,11 +281,11 @@
       "failures": 0,
       "rows_min": 5,
       "rows_max": 5,
-      "min_ms": 39.617125,
-      "max_ms": 64.623334,
-      "avg_ms": 49.6293083,
-      "p50_ms": 41.70825,
-      "p95_ms": 64.623334
+      "min_ms": 38.136042,
+      "max_ms": 51.880417,
+      "avg_ms": 44.16375409999999,
+      "p50_ms": 41.933958,
+      "p95_ms": 51.880417
     },
     {
       "name": "Relationship type distribution [specific]",
@@ -295,11 +295,25 @@
       "failures": 0,
       "rows_min": 13,
       "rows_max": 13,
-      "min_ms": 4525.773791,
-      "max_ms": 6526.334709000001,
-      "avg_ms": 5954.1934458000005,
-      "p50_ms": 6096.929375000001,
-      "p95_ms": 6526.334709000001
+      "min_ms": 4556.41575,
+      "max_ms": 7043.386167000001,
+      "avg_ms": 6461.0700958,
+      "p50_ms": 6842.962208,
+      "p95_ms": 7043.386167000001
+    },
+    {
+      "name": "Project -> Issue -> Assignee chain [specific]",
+      "query": "MATCH (p:GitLabProject)<-[:BELONGS_TO_PROJECT]-(i:GitLabIssue)-[:ASSIGNED_TO]->(u:GitLabUser) RETURN p.name, i.title, u.username LIMIT 10",
+      "runs": 10,
+      "successes": 10,
+      "failures": 0,
+      "rows_min": 10,
+      "rows_max": 10,
+      "min_ms": 4.56925,
+      "max_ms": 9.04,
+      "avg_ms": 6.5285332,
+      "p50_ms": 5.245625,
+      "p95_ms": 9.04
     }
   ],
   "kuzu_query_results": null
