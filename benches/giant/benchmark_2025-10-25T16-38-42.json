@@ -2,23 +2,23 @@
   "database": "memgraph",
   "import_metrics": {
     "dataset_config": {
-      "num_users": 1000,
-      "num_groups": 50,
-      "num_projects": 500,
-      "num_issues_per_project": 100,
-      "num_mrs_per_project": 50,
-      "num_epics_per_group": 20,
-      "num_milestones_per_project": 10,
-      "long_description_ratio": 0.0,
-      "long_description_size_bytes": 0
+      "num_users": 100000,
+      "num_groups": 2000,
+      "num_projects": 10000,
+      "num_issues_per_project": 200,
+      "num_mrs_per_project": 500,
+      "num_epics_per_group": 100,
+      "num_milestones_per_project": 4,
+      "long_description_ratio": 0.05,
+      "long_description_size_bytes": 46080
     },
-    "dataset_size_name": "medium",
-    "bulk_import_time": 2.667342167,
-    "import_throughput": 131141.78013142772,
-    "final_db_size_mb": 857.17,
+    "dataset_size_name": "giant",
+    "bulk_import_time": 288.323076375,
+    "import_throughput": 108236.22025803934,
+    "final_db_size_gb": 26.78,
     "storage_efficiency_ratio": null,
-    "total_nodes": 82550,
-    "total_relationships": 267250
+    "total_nodes": 7352000,
+    "total_relationships": 23855000
   },
   "query_results": [
     {
@@ -29,11 +29,11 @@
       "failures": 0,
       "rows_min": 1,
       "rows_max": 1,
-      "min_ms": 2.9732920000000003,
-      "max_ms": 4.636792,
-      "avg_ms": 3.6260708,
-      "p50_ms": 3.6895830000000003,
-      "p95_ms": 4.636792
+      "min_ms": 6.453542,
+      "max_ms": 8.127959,
+      "avg_ms": 7.476091800000001,
+      "p50_ms": 7.89275,
+      "p95_ms": 8.127959
     },
     {
       "name": "Count projects [specific]",
@@ -43,11 +43,11 @@
       "failures": 0,
       "rows_min": 1,
       "rows_max": 1,
-      "min_ms": 2.663208,
-      "max_ms": 5.222583,
-      "avg_ms": 3.6779831,
-      "p50_ms": 3.530125,
-      "p95_ms": 5.222583
+      "min_ms": 5.411333,
+      "max_ms": 9.478083,
+      "avg_ms": 7.3381582,
+      "p50_ms": 6.85775,
+      "p95_ms": 9.478083
     },
     {
       "name": "Count issues [specific]",
@@ -57,11 +57,11 @@
       "failures": 0,
       "rows_min": 1,
       "rows_max": 1,
-      "min_ms": 2.665209,
-      "max_ms": 4.280625,
-      "avg_ms": 3.3144001000000003,
-      "p50_ms": 3.278,
-      "p95_ms": 4.280625
+      "min_ms": 61.211875,
+      "max_ms": 83.39329199999999,
+      "avg_ms": 71.3644458,
+      "p50_ms": 67.13129099999999,
+      "p95_ms": 83.39329199999999
     },
     {
       "name": "Count merge requests [specific]",
@@ -71,11 +71,11 @@
       "failures": 0,
       "rows_min": 1,
       "rows_max": 1,
-      "min_ms": 2.720916,
-      "max_ms": 5.91525,
-      "avg_ms": 4.4528417,
-      "p50_ms": 4.122666,
-      "p95_ms": 5.91525
+      "min_ms": 150.326833,
+      "max_ms": 170.486125,
+      "avg_ms": 159.5382792,
+      "p50_ms": 154.477792,
+      "p95_ms": 170.486125
     },
     {
       "name": "Issues per project (top 10) - specific [specific]",
@@ -85,11 +85,11 @@
       "failures": 0,
       "rows_min": 10,
       "rows_max": 10,
-      "min_ms": 1.570292,
-      "max_ms": 5.5469170000000005,
-      "avg_ms": 3.4247124999999996,
-      "p50_ms": 3.405584,
-      "p95_ms": 5.5469170000000005
+      "min_ms": 521.2795,
+      "max_ms": 692.169333,
+      "avg_ms": 592.3274959,
+      "p50_ms": 534.782375,
+      "p95_ms": 692.169333
     },
     {
       "name": "Issues per project (top 10) - full [full]",
@@ -99,11 +99,11 @@
       "failures": 0,
       "rows_min": 10,
       "rows_max": 10,
-      "min_ms": 2.026166,
-      "max_ms": 5.351666,
-      "avg_ms": 4.131616500000001,
-      "p50_ms": 4.003417000000001,
-      "p95_ms": 5.351666
+      "min_ms": 329.774375,
+      "max_ms": 352.545209,
+      "avg_ms": 344.0931293,
+      "p50_ms": 346.733625,
+      "p95_ms": 352.545209
     },
     {
       "name": "Most active users by issues authored - specific [specific]",
@@ -113,11 +113,11 @@
       "failures": 0,
       "rows_min": 10,
       "rows_max": 10,
-      "min_ms": 2.810333,
-      "max_ms": 4.124375,
-      "avg_ms": 3.2783791,
-      "p50_ms": 3.270125,
-      "p95_ms": 4.124375
+      "min_ms": 523.670375,
+      "max_ms": 692.715459,
+      "avg_ms": 602.6822376,
+      "p50_ms": 554.4415419999999,
+      "p95_ms": 692.715459
     },
     {
       "name": "Most active users by issues authored - full [full]",
@@ -127,11 +127,11 @@
       "failures": 0,
       "rows_min": 10,
       "rows_max": 10,
-      "min_ms": 2.7538329999999998,
-      "max_ms": 4.613417,
-      "avg_ms": 3.8765623,
-      "p50_ms": 4.294917,
-      "p95_ms": 4.613417
+      "min_ms": 396.918,
+      "max_ms": 512.983334,
+      "avg_ms": 444.7899084999999,
+      "p50_ms": 405.02604199999996,
+      "p95_ms": 512.983334
     },
     {
       "name": "Assigned issues count [specific]",
@@ -141,11 +141,11 @@
       "failures": 0,
       "rows_min": 1,
       "rows_max": 1,
-      "min_ms": 2.999625,
-      "max_ms": 4.523375,
-      "avg_ms": 3.6589374999999995,
-      "p50_ms": 3.970167,
-      "p95_ms": 4.523375
+      "min_ms": 360.936083,
+      "max_ms": 416.69025,
+      "avg_ms": 385.32374989999994,
+      "p50_ms": 366.990292,
+      "p95_ms": 416.69025
     },
     {
       "name": "Merge requests closing issues [specific]",
@@ -155,11 +155,11 @@
       "failures": 0,
       "rows_min": 1,
       "rows_max": 1,
-      "min_ms": 1.9625,
-      "max_ms": 4.538291,
-      "avg_ms": 3.271762399999999,
-      "p50_ms": 3.164916,
-      "p95_ms": 4.538291
+      "min_ms": 259.58862500000004,
+      "max_ms": 345.294875,
+      "avg_ms": 299.58394169999997,
+      "p50_ms": 277.920958,
+      "p95_ms": 345.294875
     },
     {
       "name": "Project -> Issue -> Assignee (specific) [specific]",
@@ -167,13 +167,13 @@
       "runs": 10,
       "successes": 10,
       "failures": 0,
-      "rows_min": 34,
-      "rows_max": 34,
-      "min_ms": 3.431208,
-      "max_ms": 5.44775,
-      "avg_ms": 4.4267291,
-      "p50_ms": 4.154083,
-      "p95_ms": 5.44775
+      "rows_min": 67,
+      "rows_max": 67,
+      "min_ms": 4.487042,
+      "max_ms": 9.287916000000001,
+      "avg_ms": 6.4371832000000015,
+      "p50_ms": 5.057167000000001,
+      "p95_ms": 9.287916000000001
     },
     {
       "name": "Project -> Issue -> Assignee (full) [full]",
@@ -181,13 +181,13 @@
       "runs": 10,
       "successes": 10,
       "failures": 0,
-      "rows_min": 34,
-      "rows_max": 34,
-      "min_ms": 2.734125,
-      "max_ms": 6.591125,
-      "avg_ms": 4.380974999999999,
-      "p50_ms": 4.549959,
-      "p95_ms": 6.591125
+      "rows_min": 67,
+      "rows_max": 67,
+      "min_ms": 9.794042,
+      "max_ms": 18.615750000000002,
+      "avg_ms": 15.123158399999998,
+      "p50_ms": 16.463042,
+      "p95_ms": 18.615750000000002
     },
     {
       "name": "Issue neighbors within 2 hops (specific) [specific]",
@@ -197,11 +197,11 @@
       "failures": 0,
       "rows_min": 100,
       "rows_max": 100,
-      "min_ms": 3.5215419999999997,
-      "max_ms": 13.783458999999999,
-      "avg_ms": 7.9787418,
-      "p50_ms": 4.982958,
-      "p95_ms": 13.783458999999999
+      "min_ms": 3.570625,
+      "max_ms": 16.451166,
+      "avg_ms": 9.8040415,
+      "p50_ms": 6.64225,
+      "p95_ms": 16.451166
     },
     {
       "name": "Issue neighbors within 2 hops (full) [full]",
@@ -211,11 +211,11 @@
       "failures": 0,
       "rows_min": 100,
       "rows_max": 100,
-      "min_ms": 3.02775,
-      "max_ms": 4.4125,
-      "avg_ms": 3.7216666,
-      "p50_ms": 3.855583,
-      "p95_ms": 4.4125
+      "min_ms": 69.022917,
+      "max_ms": 203.432666,
+      "avg_ms": 161.65840840000004,
+      "p50_ms": 170.714,
+      "p95_ms": 203.432666
     },
     {
       "name": "Issues in milestones (top 5) - specific [specific]",
@@ -223,13 +223,13 @@
       "runs": 10,
       "successes": 10,
       "failures": 0,
-      "rows_min": 5,
-      "rows_max": 5,
-      "min_ms": 2.365875,
-      "max_ms": 3.183458,
-      "avg_ms": 2.7648041999999995,
-      "p50_ms": 2.746542,
-      "p95_ms": 3.183458
+      "rows_min": 4,
+      "rows_max": 4,
+      "min_ms": 83.030375,
+      "max_ms": 119.252625,
+      "avg_ms": 99.0203666,
+      "p50_ms": 93.720417,
+      "p95_ms": 119.252625
     },
     {
       "name": "Issues in milestones (top 5) - full [full]",
@@ -239,11 +239,11 @@
       "failures": 0,
       "rows_min": 5,
       "rows_max": 5,
-      "min_ms": 2.972459,
-      "max_ms": 4.050084,
-      "avg_ms": 3.3786291,
-      "p50_ms": 3.316542,
-      "p95_ms": 4.050084
+      "min_ms": 53.336209000000004,
+      "max_ms": 60.464375000000004,
+      "avg_ms": 56.92552920000001,
+      "p50_ms": 56.909124999999996,
+      "p95_ms": 60.464375000000004
     },
     {
       "name": "Issues in epics (top 5) - specific [specific]",
@@ -253,11 +253,11 @@
       "failures": 0,
       "rows_min": 5,
       "rows_max": 5,
-      "min_ms": 2.0689580000000003,
-      "max_ms": 3.4574160000000003,
-      "avg_ms": 2.8985416000000006,
-      "p50_ms": 3.236834,
-      "p95_ms": 3.4574160000000003
+      "min_ms": 171.543,
+      "max_ms": 241.070292,
+      "avg_ms": 202.80704160000002,
+      "p50_ms": 181.467583,
+      "p95_ms": 241.070292
     },
     {
       "name": "Issues in epics (top 5) - full [full]",
@@ -267,11 +267,39 @@
       "failures": 0,
       "rows_min": 5,
       "rows_max": 5,
-      "min_ms": 2.8167079999999998,
-      "max_ms": 4.693499999999999,
-      "avg_ms": 3.5892916,
-      "p50_ms": 3.53375,
-      "p95_ms": 4.693499999999999
+      "min_ms": 89.18395899999999,
+      "max_ms": 104.986583,
+      "avg_ms": 98.94042499999998,
+      "p50_ms": 100.78862500000001,
+      "p95_ms": 104.986583
+    },
+    {
+      "name": "Users by project membership (top 5) [specific]",
+      "query": "MATCH (u:GitLabUser)-[:MEMBER_OF_PROJECT]->(p:GitLabProject) RETURN u.username, count(p) as project_count ORDER BY project_count DESC LIMIT 5",
+      "runs": 10,
+      "successes": 10,
+      "failures": 0,
+      "rows_min": 5,
+      "rows_max": 5,
+      "min_ms": 39.617125,
+      "max_ms": 64.623334,
+      "avg_ms": 49.6293083,
+      "p50_ms": 41.70825,
+      "p95_ms": 64.623334
+    },
+    {
+      "name": "Relationship type distribution [specific]",
+      "query": "MATCH ()-[r]->() RETURN type(r) as rel_type, count(r) as count",
+      "runs": 10,
+      "successes": 10,
+      "failures": 0,
+      "rows_min": 13,
+      "rows_max": 13,
+      "min_ms": 4525.773791,
+      "max_ms": 6526.334709000001,
+      "avg_ms": 5954.1934458000005,
+      "p50_ms": 6096.929375000001,
+      "p95_ms": 6526.334709000001
     }
   ],
   "kuzu_query_results": null

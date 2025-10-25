@@ -33,20 +33,16 @@ impl MemgraphConnection {
         debug!("Executing query: {}", query);
 
         let start = Instant::now();
+
         self.connection
             .execute(query, None)
             .map_err(|e| anyhow::anyhow!("Failed to execute query: {:?}", e))?;
-        let duration = start.elapsed();
 
-        let mut row_count = 0;
-        while self
+        let rows = self
             .connection
-            .fetchone()
-            .map_err(|e| anyhow::anyhow!("Failed to fetch row: {:?}", e))?
-            .is_some()
-        {
-            row_count += 1;
-        }
+            .fetchall()
+            .map_err(|e| anyhow::anyhow!("Failed to fetch rows: {:?}", e))?;
+        let duration = start.elapsed();
 
         // Commit to ensure transaction is closed
         self.connection
@@ -55,7 +51,7 @@ impl MemgraphConnection {
 
         Ok(QueryExecutionResult {
             duration,
-            row_count,
+            row_count: rows.len(),
         })
     }
 

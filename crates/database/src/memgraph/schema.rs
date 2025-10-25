@@ -65,12 +65,19 @@ impl MemgraphSchemaManager {
     fn create_node_indexes(&mut self) -> Result<()> {
         let index_queries = vec![
             "CREATE INDEX ON :GitLabUser(id)",
+            "CREATE INDEX ON :GitLabUser",
             "CREATE INDEX ON :GitLabGroup(id)",
+            "CREATE INDEX ON :GitLabGroup",
             "CREATE INDEX ON :GitLabProject(id)",
+            "CREATE INDEX ON :GitLabProject",
             "CREATE INDEX ON :GitLabIssue(id)",
+            "CREATE INDEX ON :GitLabIssue",
             "CREATE INDEX ON :GitLabMergeRequest(id)",
+            "CREATE INDEX ON :GitLabMergeRequest",
             "CREATE INDEX ON :GitLabEpic(id)",
+            "CREATE INDEX ON :GitLabEpic",
             "CREATE INDEX ON :GitLabMilestone(id)",
+            "CREATE INDEX ON :GitLabMilestone",
         ];
 
         for query in index_queries {

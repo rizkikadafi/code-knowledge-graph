@@ -7,7 +7,7 @@ services:
       - "7687:7687"
       - "7444:7444"
     volumes:
-      - ./gitlab_benchmark_data/giant/:/gitlab_test_data
+      - ./gitlab_benchmark_data/small/:/gitlab_test_data
     command:
       - "--storage-mode=IN_MEMORY_ANALYTICAL"
     environment:
