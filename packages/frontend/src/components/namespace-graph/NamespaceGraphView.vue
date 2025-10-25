@@ -651,7 +651,7 @@ onUnmounted(() => {
     <div class="flex items-center justify-between px-4 py-3 border-b border-border">
       <div class="flex items-center gap-2">
         <Network class="h-5 w-5 text-foreground" />
-        <code class="text-lg px-1 bg-muted rounded">gitlab-org</code>
+        <code class="text-lg px-1 bg-muted rounded">acme-corp</code>
         <h2 class="text-lg font-medium text-foreground">Graph</h2>
       </div>
 

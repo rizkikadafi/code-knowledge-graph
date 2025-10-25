@@ -158,7 +158,7 @@ const handleViewDashboards = () => {
             <Tooltip>
               <TooltipTrigger as-child>
                 <a
-                  href="https://gitlab-knowledge-graph.michaelangelo.io/gitlab-org"
+                  href="https://gitlab-knowledge-graph.michaelangelo.io/acme-corp"
                   target="_blank"
                   rel="noopener noreferrer"
                   class="inline-flex items-center justify-center h-6 px-2 text-xs font-medium border border-input bg-background hover:bg-muted/60 rounded-md transition-colors"
