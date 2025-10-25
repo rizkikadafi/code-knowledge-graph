@@ -272,6 +272,18 @@ impl MemgraphBenchmark {
                 "MATCH (i:GitLabIssue)-[:IN_EPIC]->(e:GitLabEpic) WITH e, count(i) as issues_in_epic ORDER BY issues_in_epic DESC LIMIT 5 RETURN e, issues_in_epic",
                 QueryVariant::FullNodes,
             ),
+            // User project membership analysis
+            (
+                "Users by project membership (top 5)",
+                "MATCH (u:GitLabUser)-[:MEMBER_OF_PROJECT]->(p:GitLabProject) RETURN u.username, count(p) as project_count ORDER BY project_count DESC LIMIT 5",
+                QueryVariant::SpecificProperties,
+            ),
+            // Relationship type distribution
+            (
+                "Relationship type distribution",
+                "MATCH ()-[r]->() RETURN type(r) as rel_type, count(r) as count",
+                QueryVariant::SpecificProperties,
+            ),
         ]
     }
 }
