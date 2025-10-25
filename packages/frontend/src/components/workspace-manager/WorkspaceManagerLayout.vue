@@ -5,6 +5,7 @@ import { Moon, Sun, Monitor, Activity } from 'lucide-vue-next';
 import type { GkgEvent } from '@gitlab-org/gkg';
 import WorkspaceManagerSidebar from './WorkspaceManagerSidebar.vue';
 import WelcomeScreen from './WelcomeScreen.vue';
+import MCPSetupGuide from './MCPSetupGuide.vue';
 import { MainContent } from '@/components/content';
 import GitLabIcon from '@/components/icons/GitLabIcon.vue';
 import { SidebarProvider, SidebarInset, SidebarTrigger } from '@/components/ui/sidebar';
@@ -167,6 +168,18 @@ const handleViewDashboards = () => {
               </TooltipTrigger>
               <TooltipContent>
                 <p>Back to self-managed GitLab Instance</p>
+              </TooltipContent>
+            </Tooltip>
+
+            <!-- MCP Setup Guide -->
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <div>
+                  <MCPSetupGuide />
+                </div>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>Configure Model Context Protocol for AI agents</p>
               </TooltipContent>
             </Tooltip>
 
