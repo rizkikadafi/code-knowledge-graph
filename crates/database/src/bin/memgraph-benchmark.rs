@@ -25,6 +25,8 @@ struct BenchmarkConfig {
     compare_kuzu: bool,
     kuzu_db_path: String,
     generate_only: bool,
+    dry_run: bool,
+    query_only: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -171,6 +173,8 @@ fn parse_args(args: &[String]) -> Result<BenchmarkConfig> {
     let mut compare_kuzu = false;
     let mut kuzu_db_path = "kuzu_benchmark_db".to_string();
     let mut generate_only = false;
+    let mut dry_run = false;
+    let mut query_only = false;
 
     let mut i = 1;
     while i < args.len() {
@@ -193,6 +197,12 @@ fn parse_args(args: &[String]) -> Result<BenchmarkConfig> {
             "--generate-only" => {
                 generate_only = true;
             }
+            "--dry-run" => {
+                dry_run = true;
+            }
+            "--query-only" => {
+                query_only = true;
+            }
             "--help" | "-h" => {
                 print_help();
                 std::process::exit(0);
@@ -211,6 +221,8 @@ fn parse_args(args: &[String]) -> Result<BenchmarkConfig> {
         compare_kuzu,
         kuzu_db_path,
         generate_only,
+        dry_run,
+        query_only,
     })
 }
 
@@ -225,6 +237,10 @@ fn print_help() {
     println!("  --compare-kuzu               Also run benchmarks on Kuzu for comparison");
     println!("  --kuzu-db-path <PATH>        Kuzu database path (default: kuzu_benchmark_db)");
     println!("  --generate-only              Only generate dataset, skip Memgraph benchmarks");
+    println!("  --dry-run                    Dry run: only parse arguments and print help");
+    println!(
+        "  --query-only                 Only run query benchmarks, skip Memgraph setup and data import"
+    );
     println!("  --help, -h                   Show this help message");
     println!();
     println!(
@@ -235,6 +251,17 @@ fn print_help() {
 fn run_benchmark(config: &BenchmarkConfig) -> Result<()> {
     // Create benches directory if it doesn't exist
     fs::create_dir_all("benches").context("Failed to create benches directory")?;
+
+    // Handle dry-run mode
+    if config.dry_run {
+        info!("=== DRY RUN MODE ===");
+        info!("Generating import queries without executing them");
+        info!("");
+
+        let parquet_dir = "gitlab_test_data".to_string();
+        MemgraphSchemaManager::print_import_queries(&parquet_dir)?;
+        return Ok(());
+    }
 
     // Run benchmarks for each dataset size
     for dataset_size in &config.dataset_sizes {
@@ -279,6 +306,51 @@ fn run_single_dataset_benchmark(dataset_size: DatasetSize, config: &BenchmarkCon
 
     // Use size-specific directories for data
     let parquet_dir = "gitlab_test_data".to_string();
+
+    // Handle query-only mode: skip data import and run only benchmarks
+    if config.query_only {
+        info!("Query-only mode: Skipping data import and schema setup");
+        info!("Running query benchmarks against existing database");
+
+        // Phase 3: Run Memgraph benchmarks directly
+        let memgraph_results = run_memgraph_benchmarks()?;
+
+        // Phase 4: Optionally run Kuzu benchmarks
+        let kuzu_results = if config.compare_kuzu {
+            info!("Running Kuzu benchmarks for comparison");
+            Some(run_kuzu_benchmarks(
+                &config.kuzu_db_path,
+                &parquet_dir,
+                &dataset_config,
+            )?)
+        } else {
+            None
+        };
+
+        // Phase 5: Write results (use placeholder import metrics)
+        let placeholder_metrics = ImportMetrics {
+            dataset_config: dataset_config.clone(),
+            dataset_size_name: dataset_size.name().to_string(),
+            bulk_import_time: Duration::ZERO,
+            import_throughput: 0.0,
+            final_db_size_mb: 0.0,
+            storage_efficiency_ratio: 0.0,
+            total_nodes: 0,
+            total_relationships: 0,
+        };
+        write_results(
+            dataset_size,
+            placeholder_metrics,
+            memgraph_results,
+            kuzu_results,
+        )?;
+
+        info!(
+            "Query-only benchmark for {} dataset completed successfully!",
+            size_name
+        );
+        return Ok(());
+    }
 
     // Phase 1: Generate or reuse data
     info!("Phase 1: Checking for existing dataset or generating new one");

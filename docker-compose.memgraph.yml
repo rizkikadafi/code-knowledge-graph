@@ -7,19 +7,25 @@ services:
       - "7687:7687"
       - "7444:7444"
     volumes:
-      - ./gitlab_test_data:/import
+      - ./gitlab_benchmark_data/giant/:/gitlab_test_data
+    command:
+      - "--storage-mode=ON_DISK_TRANSACTIONAL"
     environment:
-      # Increase memory significantly for large dataset imports
-      MEMGRAPH_MEMORY_LIMIT: "16384"  # 16GB - adjust based on your system
-      # Add connection timeout settings
-      MEMGRAPH_QUERY_EXECUTION_TIMEOUT_SEC: "300"
+      MEMGRAPH_MEMORY_LIMIT: "65536"  # 64GB
       MEMGRAPH_MEMORY_QUERY_MAX_ALLOCATIONS: "0"
+      MEMGRAPH_QUERY_EXECUTION_TIMEOUT_SEC: "3600"  # 1 hour timeout for giant dataset import
+      MEMGRAPH_BOLT_SESSION_INACTIVITY_TIMEOUT: "0"  # Disable inactivity timeout
+      MEMGRAPH_MEMORY_CONTROL_ENABLED: "false"  # Disable memory control for import performance
+    deploy:
+      resources:
+        limits:
+          memory: 256G
     healthcheck:
       test: ["CMD-SHELL", "echo 'RETURN 0;' | mgconsole || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-      start_period: 0s
+      interval: 60s
+      timeout: 60s
+      retries: 20
+      start_period: 300s
 
   lab:
     image: memgraph/lab:latest

@@ -239,7 +239,7 @@ impl MemgraphBenchmark {
             // Variable-length path queries - specific properties
             (
                 "Issue neighbors within 2 hops (specific)",
-                "MATCH (issue:GitLabIssue)-[*1..2]-(connectedNode) WHERE issue.id = 1 RETURN issue.id, issue.title, type(connectedNode) as neighbor_type, id(connectedNode) as neighbor_id LIMIT 100",
+                "MATCH (issue:GitLabIssue)-[*1..2]-(connectedNode) WHERE issue.id = 1 RETURN issue.id, issue.title, labels(connectedNode)[0] as neighbor_type, id(connectedNode) as neighbor_id LIMIT 100",
                 QueryVariant::SpecificProperties,
             ),
             // Variable-length path queries - full nodes

@@ -2413,13 +2413,13 @@ impl DatasetConfig {
         Self {
             num_users: 100_000,
             num_groups: 2_000,
-            num_projects: 60_000,
+            num_projects: 10_000,
             num_issues_per_project: 200,
-            num_mrs_per_project: 1000,
+            num_mrs_per_project: 500,
             num_epics_per_group: 100,
             num_milestones_per_project: 4,
             long_description_ratio: 0.05,
-            long_description_size_bytes: 512 * 1024,
+            long_description_size_bytes: 45 * 1024,
         }
     }
 

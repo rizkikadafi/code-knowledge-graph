@@ -88,6 +88,7 @@ impl MemgraphConnection {
             .execute_without_results(query)
             .map_err(|e| anyhow::anyhow!("Failed to execute batch: {:?}", e))?;
 
+        debug!("Batch operation executed successfully");
         Ok(())
     }
 
