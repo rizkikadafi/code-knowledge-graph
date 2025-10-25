@@ -23,6 +23,9 @@ const selectedProperties = ref<{ name: string; value: any; isPrimaryKey: boolean
 const expandedNodes = ref<Set<string>>(new Set());
 const expansionData = ref<Map<string, { nodes: any[]; rels: any[] }>>(new Map());
 
+// Click delay to distinguish between single-click and double-click
+let clickTimeout: number | null = null;
+
 const { data: graphData, isLoading } = useQuery({
   queryKey: ['namespace-graph-initial'],
   queryFn: () => apiClient.fetchNamespaceGraphInitial(),
@@ -306,7 +309,19 @@ const addNeighborsToGraph = (nodes: any[], rels: any[]) => {
     edges: filteredNewEdges,
   });
 
+  // Force layout recalculation after adding new nodes
+  // Stop any existing layout animation
+  g6Graph.stopLayout();
+
+  // Re-run the layout to properly position new nodes
+  g6Graph.layout();
+
   g6Graph.render();
+
+  // Give the layout a moment to settle, then fit to view
+  setTimeout(() => {
+    g6Utils.fitToView(g6Graph as any);
+  }, 300);
 };
 
 const redrawGraph = () => {
@@ -341,37 +356,53 @@ const collapseNode = (nodeId: string) => {
 };
 
 const handleNodeClick = (nodeData: any) => {
-  selectedNode.value = nodeData;
-
-  if (!isSidePanelOpen.value) {
-    setTimeout(() => {
-      isSidePanelOpen.value = true;
-    }, 200);
+  // Clear any existing click timeout
+  if (clickTimeout !== null) {
+    clearTimeout(clickTimeout);
+    clickTimeout = null;
   }
 
-  /* eslint-disable no-underscore-dangle */
-  const props = nodeData.data.properties;
-  const label = props._label;
-  /* eslint-enable no-underscore-dangle */
+  // Delay opening sidebar to distinguish from double-click
+  // If double-click happens within 300ms, this timeout will be cancelled
+  clickTimeout = setTimeout(() => {
+    selectedNode.value = nodeData;
 
-  const nodeTable = Array.isArray(schemaData.value?.node_tables)
-    ? schemaData.value.node_tables.find((t: any) => t.name === label)
-    : null;
-  const primaryKeyProp =
-    nodeTable && Array.isArray(nodeTable.properties)
-      ? nodeTable.properties.find((p: any) => p.name === getPrimaryKeyForLabel(label))
+    if (!isSidePanelOpen.value) {
+      isSidePanelOpen.value = true;
+    }
+
+    /* eslint-disable no-underscore-dangle */
+    const props = nodeData.data.properties;
+    const label = props._label;
+    /* eslint-enable no-underscore-dangle */
+
+    const nodeTable = Array.isArray(schemaData.value?.node_tables)
+      ? schemaData.value.node_tables.find((t: any) => t.name === label)
       : null;
+    const primaryKeyProp =
+      nodeTable && Array.isArray(nodeTable.properties)
+        ? nodeTable.properties.find((p: any) => p.name === getPrimaryKeyForLabel(label))
+        : null;
 
-  selectedProperties.value = Object.entries(props)
-    .filter(([key, value]) => !key.startsWith('_') && value !== null)
-    .map(([name, value]) => ({
-      name,
-      value: String(value),
-      isPrimaryKey: name === primaryKeyProp?.name,
-    }));
+    selectedProperties.value = Object.entries(props)
+      .filter(([key, value]) => !key.startsWith('_') && value !== null)
+      .map(([name, value]) => ({
+        name,
+        value: String(value),
+        isPrimaryKey: name === primaryKeyProp?.name,
+      }));
+
+    clickTimeout = null;
+  }, 300) as unknown as number;
 };
 
 const handleNodeDoubleClick = async (nodeData: any) => {
+  // Cancel the single-click timeout to prevent sidebar from opening
+  if (clickTimeout !== null) {
+    clearTimeout(clickTimeout);
+    clickTimeout = null;
+  }
+
   const nodeId = nodeData.id;
 
   if (expandedNodes.value.has(nodeId)) {
@@ -482,6 +513,11 @@ const handleSearchNodeSelected = (node: any) => {
     expansionData.value.clear();
 
     g6Graph.setData({ nodes: [nodeData as any], edges: [] });
+
+    // Stop and restart layout for proper positioning
+    g6Graph.stopLayout();
+    g6Graph.layout();
+
     g6Graph.render();
     g6Graph.focusElement(nodeId);
   }
@@ -640,6 +676,12 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  // Clear any pending click timeout
+  if (clickTimeout !== null) {
+    clearTimeout(clickTimeout);
+    clickTimeout = null;
+  }
+
   if (g6Graph) {
     g6Graph.destroy();
   }

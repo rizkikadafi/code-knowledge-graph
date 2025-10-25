@@ -291,10 +291,10 @@ export const useGraphRenderer = () => {
   const zoomOut = () => sigmaInstance?.getCamera().animatedUnzoom({ duration: 200 });
   const resetView = () => sigmaInstance?.getCamera().animatedReset({ duration: 200 });
   const centerOnNode = (nodeId: string) => {
-    if (!sigmaInstance) return;
+    if (!sigmaInstance) return Promise.resolve();
 
     const graph = sigmaInstance.getGraph();
-    if (!graph.hasNode(nodeId)) return;
+    if (!graph.hasNode(nodeId)) return Promise.resolve();
 
     const camera = sigmaInstance.getCamera();
     const currentState = camera.getState();
@@ -309,7 +309,7 @@ export const useGraphRenderer = () => {
     graph.setNodeAttribute(nodeId, 'y', 0);
 
     // Use animatedReset to center on origin (where our node now is)
-    camera
+    return camera
       .animatedReset({ duration: 300 })
       .then(() => {
         // Restore original node position
@@ -331,12 +331,15 @@ export const useGraphRenderer = () => {
         );
       })
       .then(() => {
+        // Refresh the view after centering
+        sigmaInstance?.refresh();
         return undefined;
       })
       .catch(() => {
         // Restore node position even if animation fails
         graph.setNodeAttribute(nodeId, 'x', originalX);
         graph.setNodeAttribute(nodeId, 'y', originalY);
+        sigmaInstance?.refresh();
         return undefined;
       });
   };
