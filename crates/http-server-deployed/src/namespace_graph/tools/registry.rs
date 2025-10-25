@@ -35,18 +35,18 @@ impl ToolRegistry {
 
 If you are returning any links to the user, you should use the following GITLAB INSTANCE INFO:
 - Base URL: https://gitlab-knowledge-graph.michaelangelo.io
-- Group: gitlab-org
-- Group URL: https://gitlab-knowledge-graph.michaelangelo.io/gitlab-org
+- Group: acme-corp
+- Group URL: https://gitlab-knowledge-graph.michaelangelo.io/acme-corp
 
 Make sure to map pipelines, merge requests, issues, etc. to the correct URL. Ensure you are handling sub-groups/sub-projects correctly. Always use the iid, not the id, to construct the URL.
 
 Examples:
-- Pipeline URL: https://gitlab-knowledge-graph.michaelangelo.io/gitlab-org/java-microservices/orders-service/-/pipelines/1
-- Merge Request URL: https://gitlab-knowledge-graph.michaelangelo.io/gitlab-org/java-microservices/orders-service/-/merge_requests/1
-- Issue URL: https://gitlab-knowledge-graph.michaelangelo.io/gitlab-org/java-microservices/orders-service/-/issues/1
-- Epic URL: https://gitlab-knowledge-graph.michaelangelo.io/groups/gitlab-org/-/epics/1
-- Branch URL: https://gitlab-knowledge-graph.michaelangelo.io/gitlab-org/java-microservices/orders-service/-/tree/main
-- Vulnerability URL: https://gitlab-knowledge-graph.michaelangelo.io/gitlab-org/java-microservices/orders-service/-/security/vulnerabilities/247
+- Pipeline URL: https://gitlab-knowledge-graph.michaelangelo.io/acme-corp/java-microservices/orders-service/-/pipelines/1
+- Merge Request URL: https://gitlab-knowledge-graph.michaelangelo.io/acme-corp/java-microservices/orders-service/-/merge_requests/1
+- Issue URL: https://gitlab-knowledge-graph.michaelangelo.io/acme-corp/java-microservices/orders-service/-/issues/1
+- Epic URL: https://gitlab-knowledge-graph.michaelangelo.io/groups/acme-corp/-/epics/1
+- Branch URL: https://gitlab-knowledge-graph.michaelangelo.io/acme-corp/java-microservices/orders-service/-/tree/main
+- Vulnerability URL: https://gitlab-knowledge-graph.michaelangelo.io/acme-corp/java-microservices/orders-service/-/security/vulnerabilities/247
 
 ".to_string(),
             parameters: json!({
