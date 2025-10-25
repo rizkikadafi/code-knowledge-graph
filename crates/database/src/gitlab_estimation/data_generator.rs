@@ -2404,8 +2404,8 @@ impl DatasetConfig {
             num_mrs_per_project: 100,
             num_epics_per_group: 10,
             num_milestones_per_project: 4,
-            long_description_ratio: 0.025,
-            long_description_size_bytes: 384 * 1024,
+            long_description_ratio: 0.05,
+            long_description_size_bytes: 45 * 1024,
         }
     }
 
