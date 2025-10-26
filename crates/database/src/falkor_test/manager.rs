@@ -172,17 +172,33 @@ impl FalkorSchemaManager {
         
         // Open Parquet file and set up reader
         // Use smaller batch size to avoid Arrow i32 offset overflow on large string columns
-        let file = File::open(&parquet_file)?;
-        let builder = ParquetRecordBatchReaderBuilder::try_new(file)?;
-        let reader = builder.with_batch_size(100_000).build()?;
+        let file = File::open(&parquet_file).map_err(|e| {
+            format!("Failed to open {}: {}", parquet_file.display(), e)
+        })?;
+        
+        info!("Building Parquet reader for {}...", parquet_filename);
+        let builder = ParquetRecordBatchReaderBuilder::try_new(file).map_err(|e| {
+            format!("Failed to create Parquet reader for {}: {}", parquet_filename, e)
+        })?;
+        
+        let metadata = builder.metadata();
+        info!("Parquet file {} has {} row groups", parquet_filename, metadata.num_row_groups());
+        
+        let reader = builder.with_batch_size(100_000).build().map_err(|e| {
+            format!("Failed to build Parquet reader for {}: {}", parquet_filename, e)
+        })?;
         
         let mut total_rows = 0;
         let mut batch_num = 0;
         
         // Process each batch
         for batch_result in reader {
-            let batch = batch_result?;
+            info!("Reading batch {} from {}...", batch_num, parquet_filename);
+            let batch = batch_result.map_err(|e| {
+                format!("Failed to read batch {} from {}: {}", batch_num, parquet_filename, e)
+            })?;
             let rows_in_batch = batch.num_rows();
+            info!("Successfully read batch {} with {} rows from {}", batch_num, rows_in_batch, parquet_filename);
             
             // Create temporary CSV for this batch
             let csv_filename = format!("{}_batch_{}.csv", 
@@ -276,16 +292,32 @@ impl FalkorSchemaManager {
         
         // Open Parquet file and set up reader
         // Use smaller batch size to avoid Arrow i32 offset overflow
-        let file = File::open(&parquet_file)?;
-        let builder = ParquetRecordBatchReaderBuilder::try_new(file)?;
-        let reader = builder.with_batch_size(500_000).build()?;
+        let file = File::open(&parquet_file).map_err(|e| {
+            format!("Failed to open relationship file {}: {}", parquet_file.display(), e)
+        })?;
+        
+        info!("Building Parquet reader for {} relationships...", rel_type);
+        let builder = ParquetRecordBatchReaderBuilder::try_new(file).map_err(|e| {
+            format!("Failed to create Parquet reader for {} relationships: {}", rel_type, e)
+        })?;
+        
+        let metadata = builder.metadata();
+        info!("Relationship file {} has {} row groups", parquet_filename, metadata.num_row_groups());
+        
+        let reader = builder.with_batch_size(500_000).build().map_err(|e| {
+            format!("Failed to build Parquet reader for {} relationships: {}", rel_type, e)
+        })?;
         
         let mut total_rels = 0;
         let mut batch_num = 0;
         
         // Process each batch
         for batch_result in reader {
-            let batch = batch_result?;
+            info!("Reading relationship batch {} from {}...", batch_num, parquet_filename);
+            let batch = batch_result.map_err(|e| {
+                format!("Failed to read relationship batch {} from {}: {}", batch_num, parquet_filename, e)
+            })?;
+            info!("Successfully read relationship batch {} with {} rows", batch_num, batch.num_rows());
             let rows_in_batch = batch.num_rows();
             
             // Create temporary CSV for this batch

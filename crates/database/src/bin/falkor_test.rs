@@ -39,7 +39,7 @@ fn generate_data() -> Result<(), Box<dyn std::error::Error>> {
 
     info!("Generating GitLab test data");
     // let config = DatasetConfig::large();
-    let config = DatasetConfig::giant();
+    let config = DatasetConfig::large();
     GitLabDataGenerator::export_dataset_streaming(&config, OUTPUT_DIR)?;
 
     // info!("Generating dataset with configuration: {:?}", config);

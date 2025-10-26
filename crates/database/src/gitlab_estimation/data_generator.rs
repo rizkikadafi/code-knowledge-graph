@@ -263,18 +263,17 @@ impl GitLabDataGenerator {
             fn new(
                 path: &Path,
                 table: &'static NodeTable,
-                _row_group_size: usize,
+                row_group_size: usize,
                 expected_total_rows: usize,
                 bytes_per_row_estimate: f64,
             ) -> anyhow::Result<Self> {
                 let file = File::create(path)?;
                 // Use small row groups to avoid Arrow i32 offset overflow with large strings
                 let props = WriterProperties::builder()
-                    .set_max_row_group_size(50_000) // Small row groups for large string safety
+                    .set_max_row_group_size(row_group_size) // Small row groups for large string safety
                     .set_dictionary_enabled(PARQUET_DICTIONARY_ENABLED)
                     .set_data_page_size_limit(PARQUET_DATA_PAGE_SIZE_LIMIT_BYTES)
                     .set_compression(PARQUET_COMPRESSION)
-                    .set_write_batch_size(50_000)
                     .build();
                 let buf = std::io::BufWriter::with_capacity(PARQUET_IO_BUFFER_SIZE_BYTES, file);
                 let writer = ArrowWriter::try_new(buf, table.to_arrow_schema(), Some(props))?;
@@ -2683,11 +2682,11 @@ fn streaming_batch_rows(config: &DatasetConfig) -> usize {
     let mut rows = if bytes_per_row > 0.0 {
         (max_batch_bytes / bytes_per_row).floor().max(1.0) as usize
     } else {
-        10_000_000
+        2_000_000
     };
     // Hard caps for safety (increased for 64GB RAM systems).
-    if rows > 10_000_000 {
-        rows = 10_000_000;
+    if rows > 2_000_000 {
+        rows = 2_000_000;
     }
     if rows == 0 {
         rows = 1;
