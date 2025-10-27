@@ -483,4 +483,32 @@ mod integration_tests {
             "InnerInnerHelpers.innerDoHelp should call InnerHelpers.innerDoHelp"
         );
     }
+
+    #[traced_test]
+    #[tokio::test]
+    async fn test_java_reference_resolve_type_failing_on_nested_type() {
+        let database = Arc::new(KuzuDatabase::new());
+        let setup = setup_java_reference_pipeline(&database).await;
+
+        let database_instance = database
+            .get_or_create_database(&setup.database_path, None)
+            .expect("Failed to create database");
+        let node_database_service = NodeDatabaseService::new(&database_instance);
+
+        // ResolveTypeFailingOnNestedChild.GrandChild -> ResolveTypeFailingOnNestedChild.Child.GrandChild
+        let callers_to_grand_child = node_database_service
+            .find_calls_to_method(
+                "com.example.edgecases.ResolveTypeFailingOnNestedChild.Child.GrandChild.greet",
+            )
+            .unwrap_or_default();
+
+        println!("callers_to_grand_child: {:?}", callers_to_grand_child);
+
+        assert!(
+            callers_to_grand_child.iter().any(|c| c.ends_with(
+                "com.example.edgecases.ResolveTypeFailingOnNestedChild.GrandChild.greet"
+            )),
+            "ResolveTypeFailingOnNestedChild.Child.GrandChild.greet should call ResolveTypeFailingOnNestedChild.GrandChild.greet"
+        );
+    }
 }
