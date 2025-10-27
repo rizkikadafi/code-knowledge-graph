@@ -1,6 +1,6 @@
 package com.example.edgecases;
 
-public class ResolveTypeInfiniteWhile {
+public class ResolveTypeFailingOnNestedChild {
     static class Child {
         static abstract class GrandChild {
             void greet() {
