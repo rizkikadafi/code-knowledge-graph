@@ -38,8 +38,10 @@ fn generate_data() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     info!("Generating GitLab test data");
-    // let config = DatasetConfig::large();
+    // Start with 'large' to verify the loading system works
+    // Then scale up to 'huge' once stable
     let config = DatasetConfig::large();
+    // let config = DatasetConfig::huge(); // 600K MRs - FalkorDB may run out of memory
     GitLabDataGenerator::export_dataset_streaming(&config, OUTPUT_DIR)?;
 
     // info!("Generating dataset with configuration: {:?}", config);
