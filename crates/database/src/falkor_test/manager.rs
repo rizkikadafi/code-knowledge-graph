@@ -194,13 +194,14 @@ impl FalkorSchemaManager {
             format!("Failed to build Parquet reader for {}: {}", parquet_filename, e)
         })?;
         
-        // Process in batches
+        // Process in batches - stream directly to CSV without accumulating in memory
         let mut batch_num = 0;
         let mut total_rows = 0;
-        let mut accumulated_batches = Vec::new();
-        let mut accumulated_rows = 0;
+        let mut current_batch_rows = 0;
+        let mut csv_writer: Option<arrow_csv::Writer<std::io::BufWriter<File>>> = None;
+        let mut current_csv_file: Option<PathBuf> = None;
         
-        // Target: accumulate ~100K rows (or configured batch size) before loading
+        // Target: ~100K rows per FalkorDB load operation
         let target_batch_rows = batch_size;
         
         for batch_result in reader {
@@ -208,26 +209,52 @@ impl FalkorSchemaManager {
                 format!("Failed to read batch from {}: {}", parquet_filename, e)
             })?;
             
-            accumulated_batches.push(batch);
-            accumulated_rows += accumulated_batches.last().unwrap().num_rows();
+            let rows_in_batch = batch.num_rows();
             
-            // Load when we hit target size or this is the last batch
-            if accumulated_rows >= target_batch_rows {
-                self.load_batch_to_falkor(
+            // Start a new CSV file if we don't have one
+            if csv_writer.is_none() {
+                let csv_filename = format!("{}_batch_{}.csv", 
+                    parquet_filename.replace(".parquet", ""), 
+                    batch_num);
+                let csv_path = parquet_path.join(&csv_filename);
+                
+                let out_file = File::create(&csv_path)?;
+                let writer = CsvWriterBuilder::new()
+                    .with_header(true)
+                    .build(std::io::BufWriter::new(out_file));
+                
+                csv_writer = Some(writer);
+                current_csv_file = Some(csv_path);
+            }
+            
+            // Write batch to CSV
+            csv_writer.as_mut().unwrap().write(&batch)?;
+            current_batch_rows += rows_in_batch;
+            
+            // Load to FalkorDB when we hit target size
+            if current_batch_rows >= target_batch_rows {
+                // Close the CSV writer
+                drop(csv_writer.take());
+                
+                let csv_path = current_csv_file.take().unwrap();
+                info!("Loading {} batch {} ({} rows)...", label, batch_num, current_batch_rows);
+                
+                // Load this CSV into FalkorDB
+                self.load_csv_batch_to_falkor(
                     graph,
-                    &accumulated_batches,
-                    parquet_path,
-                    parquet_filename,
-                    batch_num,
+                    &csv_path,
                     create_clause,
                     label,
+                    batch_num,
                 )?;
                 
-                total_rows += accumulated_rows;
+                total_rows += current_batch_rows;
                 info!("{} progress: {} rows loaded across {} batches", label, total_rows, batch_num + 1);
                 
-                accumulated_batches.clear();
-                accumulated_rows = 0;
+                // Clean up
+                std::fs::remove_file(&csv_path)?;
+                
+                current_batch_rows = 0;
                 batch_num += 1;
                 
                 // Give FalkorDB time to stabilize between large batches
@@ -238,18 +265,22 @@ impl FalkorSchemaManager {
             }
         }
         
-        // Load any remaining batches
-        if !accumulated_batches.is_empty() {
-            self.load_batch_to_falkor(
+        // Load any remaining data
+        if current_batch_rows > 0 {
+            drop(csv_writer.take());
+            let csv_path = current_csv_file.take().unwrap();
+            info!("Loading {} batch {} ({} rows)...", label, batch_num, current_batch_rows);
+            
+            self.load_csv_batch_to_falkor(
                 graph,
-                &accumulated_batches,
-                parquet_path,
-                parquet_filename,
-                batch_num,
+                &csv_path,
                 create_clause,
                 label,
+                batch_num,
             )?;
-            total_rows += accumulated_rows;
+            
+            total_rows += current_batch_rows;
+            std::fs::remove_file(&csv_path)?;
             batch_num += 1;
         }
         
@@ -257,37 +288,17 @@ impl FalkorSchemaManager {
         Ok(())
     }
     
-    fn load_batch_to_falkor(
+    fn load_csv_batch_to_falkor(
         &self,
         graph: &mut falkordb::SyncGraph,
-        batches: &[arrow::record_batch::RecordBatch],
-        parquet_path: &Path,
-        parquet_filename: &str,
-        batch_num: usize,
+        csv_path: &Path,
         create_clause: &str,
         label: &str,
+        batch_num: usize,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        let csv_filename = format!("{}_batch_{}.csv", 
-            parquet_filename.replace(".parquet", ""), 
-            batch_num);
-        let csv_file = parquet_path.join(&csv_filename);
-        
-        let total_rows: usize = batches.iter().map(|b| b.num_rows()).sum();
-        info!("Loading {} batch {} ({} rows)...", label, batch_num, total_rows);
-        
-        // Write batches to CSV
-        let out_file = File::create(&csv_file)?;
-        let mut csv_writer = CsvWriterBuilder::new()
-            .with_header(true)
-            .build(out_file);
-        
-        for batch in batches {
-            csv_writer.write(batch)?;
-        }
-        drop(csv_writer);
-        
         // Load into FalkorDB with retry logic
-        let uri = Self::to_falkor_path(&csv_filename);
+        let csv_filename = csv_path.file_name().unwrap().to_str().unwrap();
+        let uri = Self::to_falkor_path(csv_filename);
         let query = format!(
             "LOAD CSV WITH HEADERS FROM '{}' AS row {}",
             uri, create_clause
@@ -305,7 +316,6 @@ impl FalkorSchemaManager {
                     retries -= 1;
                     if retries == 0 {
                         error!("Failed to load {} batch {} after all retries: {:?}", label, batch_num, e);
-                        let _ = std::fs::remove_file(&csv_file);
                         return Err(format!("Failed to load {} batch {}: {:?}", label, batch_num, e).into());
                     }
                     
@@ -322,8 +332,6 @@ impl FalkorSchemaManager {
             }
         }
         
-        // Clean up CSV
-        std::fs::remove_file(&csv_file)?;
         Ok(())
     }
     
@@ -390,11 +398,12 @@ impl FalkorSchemaManager {
             format!("Failed to build Parquet reader for {} relationships: {}", rel_type, e)
         })?;
         
-        // Process in batches
+        // Process in batches - stream directly to CSV without accumulating in memory
         let mut batch_num = 0;
         let mut total_rels = 0;
-        let mut accumulated_batches = Vec::new();
-        let mut accumulated_rows = 0;
+        let mut current_batch_rows = 0;
+        let mut csv_writer: Option<arrow_csv::Writer<std::io::BufWriter<File>>> = None;
+        let mut current_csv_file: Option<PathBuf> = None;
         let target_batch_rows = 500_000;
         
         for batch_result in reader {
@@ -402,44 +411,74 @@ impl FalkorSchemaManager {
                 format!("Failed to read batch from {}: {}", parquet_filename, e)
             })?;
             
-            accumulated_batches.push(batch);
-            accumulated_rows += accumulated_batches.last().unwrap().num_rows();
+            let rows_in_batch = batch.num_rows();
             
-            // Load when we hit target size
-            if accumulated_rows >= target_batch_rows {
-                self.load_relationship_batch_to_falkor(
+            // Start a new CSV file if we don't have one
+            if csv_writer.is_none() {
+                let csv_filename = format!("{}_batch_{}.csv", 
+                    parquet_filename.replace(".parquet", ""), 
+                    batch_num);
+                let csv_path = parquet_path.join(&csv_filename);
+                
+                let out_file = File::create(&csv_path)?;
+                let writer = CsvWriterBuilder::new()
+                    .with_header(true)
+                    .build(std::io::BufWriter::new(out_file));
+                
+                csv_writer = Some(writer);
+                current_csv_file = Some(csv_path);
+            }
+            
+            // Write batch to CSV
+            csv_writer.as_mut().unwrap().write(&batch)?;
+            current_batch_rows += rows_in_batch;
+            
+            // Load to FalkorDB when we hit target size
+            if current_batch_rows >= target_batch_rows {
+                // Close the CSV writer
+                drop(csv_writer.take());
+                
+                let csv_path = current_csv_file.take().unwrap();
+                info!("Loading {} batch {} ({} relationships)...", rel_type, batch_num, current_batch_rows);
+                
+                // Load this CSV into FalkorDB
+                self.load_relationship_csv_to_falkor(
                     graph,
-                    &accumulated_batches,
-                    parquet_path,
-                    parquet_filename,
-                    batch_num,
+                    &csv_path,
                     from_label,
                     to_label,
                     rel_type,
+                    batch_num,
                 )?;
                 
-                total_rels += accumulated_rows;
+                total_rels += current_batch_rows;
                 info!("{} progress: {} relationships loaded across {} batches", rel_type, total_rels, batch_num + 1);
                 
-                accumulated_batches.clear();
-                accumulated_rows = 0;
+                // Clean up
+                std::fs::remove_file(&csv_path)?;
+                
+                current_batch_rows = 0;
                 batch_num += 1;
             }
         }
         
-        // Load any remaining batches
-        if !accumulated_batches.is_empty() {
-            self.load_relationship_batch_to_falkor(
+        // Load any remaining data
+        if current_batch_rows > 0 {
+            drop(csv_writer.take());
+            let csv_path = current_csv_file.take().unwrap();
+            info!("Loading {} batch {} ({} relationships)...", rel_type, batch_num, current_batch_rows);
+            
+            self.load_relationship_csv_to_falkor(
                 graph,
-                &accumulated_batches,
-                parquet_path,
-                parquet_filename,
-                batch_num,
+                &csv_path,
                 from_label,
                 to_label,
                 rel_type,
+                batch_num,
             )?;
-            total_rels += accumulated_rows;
+            
+            total_rels += current_batch_rows;
+            std::fs::remove_file(&csv_path)?;
             batch_num += 1;
         }
         
@@ -448,35 +487,18 @@ impl FalkorSchemaManager {
         Ok(())
     }
     
-    fn load_relationship_batch_to_falkor(
+    fn load_relationship_csv_to_falkor(
         &self,
         graph: &mut falkordb::SyncGraph,
-        batches: &[arrow::record_batch::RecordBatch],
-        parquet_path: &Path,
-        parquet_filename: &str,
-        batch_num: usize,
+        csv_path: &Path,
         from_label: &str,
         to_label: &str,
         rel_type: &str,
+        batch_num: usize,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        let csv_filename = format!("{}_batch_{}.csv", 
-            parquet_filename.replace(".parquet", ""), 
-            batch_num);
-        let csv_file = parquet_path.join(&csv_filename);
-        
-        // Write batches to CSV
-        let out_file = File::create(&csv_file)?;
-        let mut csv_writer = CsvWriterBuilder::new()
-            .with_header(true)
-            .build(out_file);
-        
-        for batch in batches {
-            csv_writer.write(batch)?;
-        }
-        drop(csv_writer);
-        
         // Load into FalkorDB with retry logic
-        let uri = Self::to_falkor_path(&csv_filename);
+        let csv_filename = csv_path.file_name().unwrap().to_str().unwrap();
+        let uri = Self::to_falkor_path(csv_filename);
         let query = format!(
             "LOAD CSV WITH HEADERS FROM '{}' AS row \
              MATCH (from:{} {{id: toInteger(row.FROM)}}), (to:{} {{id: toInteger(row.TO)}}) \
@@ -499,7 +521,6 @@ impl FalkorSchemaManager {
                     retries -= 1;
                     if retries == 0 {
                         error!("Failed to load {} batch {} after all retries: {:?}", rel_type, batch_num, e);
-                        let _ = std::fs::remove_file(&csv_file);
                         return Err(format!("Failed to load {} batch {}: {:?}", rel_type, batch_num, e).into());
                     }
                     
@@ -516,8 +537,6 @@ impl FalkorSchemaManager {
             }
         }
         
-        // Clean up CSV
-        std::fs::remove_file(&csv_file)?;
         Ok(())
     }
     

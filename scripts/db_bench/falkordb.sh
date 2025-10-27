@@ -68,18 +68,22 @@ echo "Starting FalkorDB with CSV directory mounted to /var/lib/FalkorDB/import..
 docker rm -f "$FALKORDB_CONTAINER" 2>/dev/null || true
 
 # Configure Docker with generous resources for massive datasets
-# - 32GB memory limit (adjust based on your system)
-# - 16GB swap for overflow
-# - No CPU limits (use all available)
-# - Shared memory for large transactions
+# - Memory: No hard limit (use all available system RAM)
+# - Swap: Unlimited
+# - Shared Memory: 8GB (increased for large graph transactions)
+# - CPUs: Unlimited (uses all available)
+# - File Descriptors: 262144 (increased for many open files)
+# - OOM Kill: Disabled (prevent Docker from killing container on memory pressure)
 docker run -d --name "$FALKORDB_CONTAINER" --rm \
   -p 6379:6379 \
   -v "$CSV_DIR:/var/lib/FalkorDB/import:ro" \
-  --memory="32g" \
-  --memory-swap="48g" \
-  --shm-size="4g" \
+  --memory="0" \
+  --memory-swap="-1" \
+  --shm-size="8g" \
   --cpus="0" \
-  --ulimit nofile=65536:65536 \
+  --oom-kill-disable \
+  --ulimit nofile=262144:262144 \
+  -e REDIS_ARGS="--maxmemory 0 --maxmemory-policy noeviction --save \"\"" \
   falkordb/falkordb
 
 echo "Waiting for FalkorDB to be ready..."
