@@ -660,14 +660,13 @@ impl ExpressionResolver {
         if let Some(class_fqn) = class_fqn {
             let file = self.files.get(file_path)?;
 
-            let parts = type_name.split('.').collect::<Vec<&str>>();
-            if let Some(part) = parts.first()
-                && let Some(parent_scope) = file.scope_hierarchy.get(class_fqn)
-            {
+            if let Some(parent_scope) = file.scope_hierarchy.get(class_fqn) {
                 let mut current_scope = file.scopes.get(parent_scope);
                 while let Some(scope) = current_scope {
-                    let potential_fqn = format!("{}.{}", scope.fqn, part);
-                    if let Some(class) = file.classes.get(&potential_fqn) {
+                    let potential_fqn = format!("{}.{}", scope.fqn, type_name);
+                    if potential_fqn != class_fqn
+                        && let Some(class) = file.classes.get(&potential_fqn)
+                    {
                         return Some(ResolvedType::Definition(DefinitionResolution {
                             name: class.name.clone(),
                             fqn: class.fqn.clone(),
