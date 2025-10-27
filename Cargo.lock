@@ -1364,6 +1364,7 @@ dependencies = [
  "kuzu",
  "monitoring",
  "parquet",
+ "rayon",
  "serde",
  "serde_json",
  "strum 0.27.2",

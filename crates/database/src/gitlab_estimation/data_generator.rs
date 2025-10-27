@@ -248,7 +248,6 @@ impl GitLabDataGenerator {
         use std::fs::File;
 
         fs::create_dir_all(output_dir)?;
-
         let batch_rows = streaming_batch_rows(config);
 
         // Node writers

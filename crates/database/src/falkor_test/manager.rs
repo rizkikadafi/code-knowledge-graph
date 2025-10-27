@@ -111,6 +111,9 @@ impl FalkorSchemaManager {
     
     /// Load data from Parquet files by converting to CSV in batches
     pub fn load_data_from_parquet(&self, parquet_dir: &str) -> Result<(), Box<dyn std::error::Error>> {
+        use std::time::Instant;
+        let total_start = Instant::now();
+        
         let mut graph = self.client.select_graph(&self.graph_name);
         
         let parquet_path = if Path::new(parquet_dir).is_absolute() {
@@ -144,12 +147,23 @@ impl FalkorSchemaManager {
         ];
         
         // Load all nodes
+        let nodes_start = Instant::now();
         for (label, filename, create_clause) in node_queries {
             self.load_parquet_as_csv(&mut graph, &parquet_path, label, filename, create_clause)?;
         }
+        let nodes_duration = nodes_start.elapsed();
         
         // Load Relationships
+        let rels_start = Instant::now();
         self.load_relationships_from_parquet(&mut graph, &parquet_path)?;
+        let rels_duration = rels_start.elapsed();
+        
+        let total_duration = total_start.elapsed();
+        
+        println!("\n=== DATA LOADING PERFORMANCE SUMMARY ===");
+        println!("Nodes:          {:.2}s", nodes_duration.as_secs_f64());
+        println!("Relationships:  {:.2}s", rels_duration.as_secs_f64());
+        println!("TOTAL:          {:.2}s\n", total_duration.as_secs_f64());
         
         Ok(())
     }
@@ -162,6 +176,9 @@ impl FalkorSchemaManager {
         parquet_filename: &str,
         create_clause: &str,
     ) -> Result<(), Box<dyn std::error::Error>> {
+        use std::time::Instant;
+        let category_start = Instant::now();
+        
         let parquet_file = parquet_path.join(parquet_filename);
         if !parquet_file.exists() {
             info!("Skipping {} (file not found)", parquet_filename);
@@ -256,12 +273,6 @@ impl FalkorSchemaManager {
                 
                 current_batch_rows = 0;
                 batch_num += 1;
-                
-                // Give FalkorDB time to stabilize between large batches
-                if batch_num % 3 == 0 {
-                    info!("Pausing 3 seconds to let FalkorDB stabilize after {} batches...", batch_num);
-                    std::thread::sleep(std::time::Duration::from_secs(3));
-                }
             }
         }
         
@@ -284,7 +295,9 @@ impl FalkorSchemaManager {
             batch_num += 1;
         }
         
-        info!("{} loaded successfully: {} total rows in {} batches", label, total_rows, batch_num);
+        let category_duration = category_start.elapsed();
+        info!("✅ {} loaded successfully: {} total rows in {} batches ({:.2}s)", 
+              label, total_rows, batch_num, category_duration.as_secs_f64());
         Ok(())
     }
     
@@ -373,6 +386,9 @@ impl FalkorSchemaManager {
         to_label: &str,
         rel_type: &str,
     ) -> Result<(), Box<dyn std::error::Error>> {
+        use std::time::Instant;
+        let rel_start = Instant::now();
+        
         let parquet_file = parquet_path.join(parquet_filename);
         if !parquet_file.exists() {
             info!("Skipping {} (file not found)", parquet_filename);
@@ -482,8 +498,9 @@ impl FalkorSchemaManager {
             batch_num += 1;
         }
         
-        info!("{} relationships loaded successfully: {} total relationships in {} batches", 
-              rel_type, total_rels, batch_num);
+        let rel_duration = rel_start.elapsed();
+        info!("✅ {} relationships loaded successfully: {} total relationships in {} batches ({:.2}s)", 
+              rel_type, total_rels, batch_num, rel_duration.as_secs_f64());
         Ok(())
     }
     
