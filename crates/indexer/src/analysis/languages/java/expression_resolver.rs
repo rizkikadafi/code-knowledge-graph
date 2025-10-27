@@ -664,7 +664,9 @@ impl ExpressionResolver {
                 let mut current_scope = file.scopes.get(parent_scope);
                 while let Some(scope) = current_scope {
                     let potential_fqn = format!("{}.{}", scope.fqn, type_name);
-                    if let Some(class) = file.classes.get(&potential_fqn) {
+                    if potential_fqn != class_fqn
+                        && let Some(class) = file.classes.get(&potential_fqn)
+                    {
                         return Some(ResolvedType::Definition(DefinitionResolution {
                             name: class.name.clone(),
                             fqn: class.fqn.clone(),
