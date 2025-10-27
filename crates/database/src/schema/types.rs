@@ -38,6 +38,7 @@ pub enum RelationshipKind {
 impl RelationshipKind {
     pub fn as_str(&self) -> &str {
         match self {
+            // Code graph relationships
             RelationshipKind::DirectoryToDirectory => "DIR_CONTAINS_DIR",
             RelationshipKind::DirectoryToFile => "DIR_CONTAINS_FILE",
             RelationshipKind::FileToDefinition => "FILE_DEFINES",
