@@ -61,7 +61,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         "generate" => {
             info!("Generating GitLab test data");
-            let config = DatasetConfig::default();
+            let config = DatasetConfig::large();
             let mut generator = GitLabDataGenerator::new();
 
             info!("Generating dataset with configuration: {:?}", config);
@@ -84,17 +84,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             info!("Running benchmark suite");
             // Define scales: ~100K, 1M, 5M nodes/edges; adjust ratios
             let scales: Vec<DatasetConfig> = vec![
-                // DatasetConfig {
-                //     num_users: 10_000,
-                //     num_groups: 1_000,
-                //     num_projects: 2_000,
-                //     num_issues_per_project: 20,
-                //     num_mrs_per_project: 10,
-                //     num_epics_per_group: 5,
-                //     num_milestones_per_project: 3,
-                //     long_description_ratio: 0.0,
-                //     long_description_size_bytes: 0,
-                // },
                 DatasetConfig {
                     num_users: 100_000,
                     num_groups: 2_000,
