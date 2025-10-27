@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 use falkordb::{FalkorClientBuilder, FalkorConnectionInfo};
-use tracing::{info, error};
+use tracing::{error, info};
 use arrow_csv::WriterBuilder as CsvWriterBuilder;
 use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
 use std::fs::File;
@@ -254,7 +254,7 @@ impl FalkorSchemaManager {
                 drop(csv_writer.take());
                 
                 let csv_path = current_csv_file.take().unwrap();
-                info!("Loading {} batch {} ({} rows)...", label, batch_num, current_batch_rows);
+                println!("Loading {} batch {} ({} rows)...", label, batch_num, current_batch_rows);
                 
                 // Load this CSV into FalkorDB
                 self.load_csv_batch_to_falkor(
@@ -266,7 +266,7 @@ impl FalkorSchemaManager {
                 )?;
                 
                 total_rows += current_batch_rows;
-                info!("{} progress: {} rows loaded across {} batches", label, total_rows, batch_num + 1);
+                println!("{} progress: {} rows loaded across {} batches", label, total_rows, batch_num + 1);
                 
                 // Clean up
                 std::fs::remove_file(&csv_path)?;
@@ -280,7 +280,7 @@ impl FalkorSchemaManager {
         if current_batch_rows > 0 {
             drop(csv_writer.take());
             let csv_path = current_csv_file.take().unwrap();
-            info!("Loading {} batch {} ({} rows)...", label, batch_num, current_batch_rows);
+            println!("Loading {} batch {} ({} rows)...", label, batch_num, current_batch_rows);
             
             self.load_csv_batch_to_falkor(
                 graph,
@@ -455,7 +455,7 @@ impl FalkorSchemaManager {
                 drop(csv_writer.take());
                 
                 let csv_path = current_csv_file.take().unwrap();
-                info!("Loading {} batch {} ({} relationships)...", rel_type, batch_num, current_batch_rows);
+                println!("Loading {} batch {} ({} relationships)...", rel_type, batch_num, current_batch_rows);
                 
                 // Load this CSV into FalkorDB
                 self.load_relationship_csv_to_falkor(
@@ -468,7 +468,7 @@ impl FalkorSchemaManager {
                 )?;
                 
                 total_rels += current_batch_rows;
-                info!("{} progress: {} relationships loaded across {} batches", rel_type, total_rels, batch_num + 1);
+                println!("{} progress: {} relationships loaded across {} batches", rel_type, total_rels, batch_num + 1);
                 
                 // Clean up
                 std::fs::remove_file(&csv_path)?;
@@ -482,7 +482,7 @@ impl FalkorSchemaManager {
         if current_batch_rows > 0 {
             drop(csv_writer.take());
             let csv_path = current_csv_file.take().unwrap();
-            info!("Loading {} batch {} ({} relationships)...", rel_type, batch_num, current_batch_rows);
+            println!("Loading {} batch {} ({} relationships)...", rel_type, batch_num, current_batch_rows);
             
             self.load_relationship_csv_to_falkor(
                 graph,
