@@ -83,7 +83,7 @@ docker run -d --name "$FALKORDB_CONTAINER" --rm \
   --cpus="0" \
   --oom-kill-disable \
   --ulimit nofile=262144:262144 \
-  -e REDIS_ARGS="--maxmemory 0 --maxmemory-policy noeviction --save \"\"" \
+  -e REDIS_ARGS="--maxmemory 0 --maxmemory-policy noeviction --save \"\" --timeout 0" \
   falkordb/falkordb
 
 echo "Waiting for FalkorDB to be ready..."

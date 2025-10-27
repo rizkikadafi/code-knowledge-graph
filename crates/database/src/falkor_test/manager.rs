@@ -81,21 +81,22 @@ impl FalkorSchemaManager {
         info!("Loading data from: {}", csv_path.display());
         
         // Define node loading queries
+        // Using MERGE + SET pattern for cleaner code and idempotency
         let node_queries = vec![
             ("Users", "gitlab_users.csv", 
-                "CREATE (:GitLabUser {id: toInteger(row.id), username: row.username, name: row.name, email: row.email, created_at: row.created_at, is_admin: toInteger(row.is_admin), is_bot: toInteger(row.is_bot)})"),
+                "MERGE (n:GitLabUser {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.is_admin = toInteger(row.is_admin), n.is_bot = toInteger(row.is_bot)"),
             ("Groups", "gitlab_groups.csv",
-                "CREATE (:GitLabGroup {id: toInteger(row.id), name: row.name, path: row.path, description: row.description, visibility: row.visibility, created_at: row.created_at, updated_at: row.updated_at, projects_count: toInteger(row.projects_count), members_count: toInteger(row.members_count)})"),
+                "MERGE (n:GitLabGroup {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.projects_count = toInteger(row.projects_count), n.members_count = toInteger(row.members_count)"),
             ("Projects", "gitlab_projects.csv",
-                "CREATE (:GitLabProject {id: toInteger(row.id), name: row.name, description: row.description, visibility: row.visibility, created_at: row.created_at, updated_at: row.updated_at, stars_count: toInteger(row.stars_count), forks_count: toInteger(row.forks_count), issues_count: toInteger(row.issues_count), merge_requests_count: toInteger(row.merge_requests_count)})"),
+                "MERGE (n:GitLabProject {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.stars_count = toInteger(row.stars_count), n.forks_count = toInteger(row.forks_count), n.issues_count = toInteger(row.issues_count), n.merge_requests_count = toInteger(row.merge_requests_count)"),
             ("Issues", "gitlab_issues.csv",
-                "CREATE (:GitLabIssue {id: toInteger(row.id), iid: toInteger(row.iid), project_id: toInteger(row.project_id), author_id: toInteger(row.author_id), title: row.title, description: row.description, state: row.state, created_at: row.created_at, updated_at: row.updated_at, labels: row.labels})"),
+                "MERGE (n:GitLabIssue {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.iid = toInteger(row.iid), n.project_id = toInteger(row.project_id), n.author_id = toInteger(row.author_id), n.assignee_id = CASE WHEN row.assignee_id IS NOT NULL THEN toInteger(row.assignee_id) ELSE null END, n.weight = CASE WHEN row.weight IS NOT NULL THEN toInteger(row.weight) ELSE null END, n.milestone_id = CASE WHEN row.milestone_id IS NOT NULL THEN toInteger(row.milestone_id) ELSE null END, n.epic_id = CASE WHEN row.epic_id IS NOT NULL THEN toInteger(row.epic_id) ELSE null END"),
             ("MergeRequests", "gitlab_merge_requests.csv",
-                "CREATE (:GitLabMergeRequest {id: toInteger(row.id), iid: toInteger(row.iid), project_id: toInteger(row.project_id), author_id: toInteger(row.author_id), title: row.title, description: row.description, state: row.state, created_at: row.created_at, updated_at: row.updated_at, source_branch: row.source_branch, target_branch: row.target_branch, labels: row.labels, draft: toInteger(row.draft), changes_count: toInteger(row.changes_count), additions: toInteger(row.additions), deletions: toInteger(row.deletions), commits_count: toInteger(row.commits_count)})"),
+                "MERGE (n:GitLabMergeRequest {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.iid = toInteger(row.iid), n.project_id = toInteger(row.project_id), n.author_id = toInteger(row.author_id), n.assignee_id = CASE WHEN row.assignee_id IS NOT NULL THEN toInteger(row.assignee_id) ELSE null END, n.draft = toInteger(row.draft), n.changes_count = toInteger(row.changes_count), n.additions = toInteger(row.additions), n.deletions = toInteger(row.deletions), n.commits_count = toInteger(row.commits_count)"),
             ("Epics", "gitlab_epics.csv",
-                "CREATE (:GitLabEpic {id: toInteger(row.id), iid: toInteger(row.iid), group_id: toInteger(row.group_id), author_id: toInteger(row.author_id), title: row.title, description: row.description, state: row.state, created_at: row.created_at, updated_at: row.updated_at, labels: row.labels})"),
+                "MERGE (n:GitLabEpic {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.iid = toInteger(row.iid), n.group_id = toInteger(row.group_id), n.author_id = toInteger(row.author_id)"),
             ("Milestones", "gitlab_milestones.csv",
-                "CREATE (:GitLabMilestone {id: toInteger(row.id), project_id: toInteger(row.project_id), title: row.title, description: row.description, state: row.state, created_at: row.created_at, updated_at: row.updated_at})"),
+                "MERGE (n:GitLabMilestone {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.project_id = toInteger(row.project_id)"),
         ];
         
         // Load all nodes
@@ -129,21 +130,22 @@ impl FalkorSchemaManager {
         info!("Loading data from Parquet: {}", parquet_path.display());
         
         // Define node loading queries (same as CSV but with .parquet extension)
+        // Using MERGE + SET pattern for cleaner code and idempotency
         let node_queries = vec![
             ("Users", "gitlab_users.parquet", 
-                "CREATE (:GitLabUser {id: toInteger(row.id), username: row.username, name: row.name, email: row.email, created_at: row.created_at, is_admin: toInteger(row.is_admin), is_bot: toInteger(row.is_bot)})"),
+                "MERGE (n:GitLabUser {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.is_admin = toInteger(row.is_admin), n.is_bot = toInteger(row.is_bot)"),
             ("Groups", "gitlab_groups.parquet",
-                "CREATE (:GitLabGroup {id: toInteger(row.id), name: row.name, path: row.path, description: row.description, visibility: row.visibility, created_at: row.created_at, updated_at: row.updated_at, projects_count: toInteger(row.projects_count), members_count: toInteger(row.members_count)})"),
+                "MERGE (n:GitLabGroup {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.projects_count = toInteger(row.projects_count), n.members_count = toInteger(row.members_count)"),
             ("Projects", "gitlab_projects.parquet",
-                "CREATE (:GitLabProject {id: toInteger(row.id), name: row.name, description: row.description, visibility: row.visibility, created_at: row.created_at, updated_at: row.updated_at, stars_count: toInteger(row.stars_count), forks_count: toInteger(row.forks_count), issues_count: toInteger(row.issues_count), merge_requests_count: toInteger(row.merge_requests_count)})"),
+                "MERGE (n:GitLabProject {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.stars_count = toInteger(row.stars_count), n.forks_count = toInteger(row.forks_count), n.issues_count = toInteger(row.issues_count), n.merge_requests_count = toInteger(row.merge_requests_count)"),
             ("Issues", "gitlab_issues.parquet",
-                "CREATE (:GitLabIssue {id: toInteger(row.id), iid: toInteger(row.iid), project_id: toInteger(row.project_id), author_id: toInteger(row.author_id), title: row.title, description: row.description, state: row.state, created_at: row.created_at, updated_at: row.updated_at, labels: row.labels})"),
+                "MERGE (n:GitLabIssue {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.iid = toInteger(row.iid), n.project_id = toInteger(row.project_id), n.author_id = toInteger(row.author_id), n.assignee_id = CASE WHEN row.assignee_id IS NOT NULL THEN toInteger(row.assignee_id) ELSE null END, n.weight = CASE WHEN row.weight IS NOT NULL THEN toInteger(row.weight) ELSE null END, n.milestone_id = CASE WHEN row.milestone_id IS NOT NULL THEN toInteger(row.milestone_id) ELSE null END, n.epic_id = CASE WHEN row.epic_id IS NOT NULL THEN toInteger(row.epic_id) ELSE null END"),
             ("MergeRequests", "gitlab_merge_requests.parquet",
-                "CREATE (:GitLabMergeRequest {id: toInteger(row.id), iid: toInteger(row.iid), project_id: toInteger(row.project_id), author_id: toInteger(row.author_id), title: row.title, description: row.description, state: row.state, created_at: row.created_at, updated_at: row.updated_at, source_branch: row.source_branch, target_branch: row.target_branch, labels: row.labels, draft: toInteger(row.draft), changes_count: toInteger(row.changes_count), additions: toInteger(row.additions), deletions: toInteger(row.deletions), commits_count: toInteger(row.commits_count)})"),
+                "MERGE (n:GitLabMergeRequest {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.iid = toInteger(row.iid), n.project_id = toInteger(row.project_id), n.author_id = toInteger(row.author_id), n.assignee_id = CASE WHEN row.assignee_id IS NOT NULL THEN toInteger(row.assignee_id) ELSE null END, n.draft = toInteger(row.draft), n.changes_count = toInteger(row.changes_count), n.additions = toInteger(row.additions), n.deletions = toInteger(row.deletions), n.commits_count = toInteger(row.commits_count)"),
             ("Epics", "gitlab_epics.parquet",
-                "CREATE (:GitLabEpic {id: toInteger(row.id), iid: toInteger(row.iid), group_id: toInteger(row.group_id), author_id: toInteger(row.author_id), title: row.title, description: row.description, state: row.state, created_at: row.created_at, updated_at: row.updated_at, labels: row.labels})"),
+                "MERGE (n:GitLabEpic {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.iid = toInteger(row.iid), n.group_id = toInteger(row.group_id), n.author_id = toInteger(row.author_id)"),
             ("Milestones", "gitlab_milestones.parquet",
-                "CREATE (:GitLabMilestone {id: toInteger(row.id), project_id: toInteger(row.project_id), title: row.title, description: row.description, state: row.state, created_at: row.created_at, updated_at: row.updated_at})"),
+                "MERGE (n:GitLabMilestone {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.project_id = toInteger(row.project_id)"),
         ];
         
         // Load all nodes
@@ -321,7 +323,7 @@ impl FalkorSchemaManager {
         let mut delay_secs = 2;
         
         loop {
-            match graph.query(&query).execute() {
+            match graph.query(&query).with_timeout(300_000).execute() { // 5 minute timeout
                 Ok(_) => {
                     break;
                 }
@@ -519,7 +521,7 @@ impl FalkorSchemaManager {
         let query = format!(
             "LOAD CSV WITH HEADERS FROM '{}' AS row \
              MATCH (from:{} {{id: toInteger(row.FROM)}}), (to:{} {{id: toInteger(row.TO)}}) \
-             CREATE (from)-[:{}]->(to)",
+             MERGE (from)-[:{}]->(to)",
             uri,
             from_label,
             to_label,
@@ -530,7 +532,7 @@ impl FalkorSchemaManager {
         let mut delay_secs = 2;
         
         loop {
-            match graph.query(&query).execute() {
+            match graph.query(&query).with_timeout(300_000).execute() { // 5 minute timeout
                 Ok(_) => {
                     break;
                 }
@@ -580,7 +582,7 @@ impl FalkorSchemaManager {
         );
         
         info!("Executing query: {}", query);
-        match graph.query(&query).execute() {
+        match graph.query(&query).with_timeout(300_000).execute() { // 5 minute timeout
             Ok(_) => {
                 info!("{} loaded successfully", label);
                 Ok(())
@@ -644,14 +646,14 @@ impl FalkorSchemaManager {
         let query = format!(
             "LOAD CSV WITH HEADERS FROM '{}' AS row \
              MATCH (from:{} {{id: toInteger(row.FROM)}}), (to:{} {{id: toInteger(row.TO)}}) \
-             CREATE (from)-[:{}]->(to)",
+             MERGE (from)-[:{}]->(to)",
             Self::to_falkor_path(filename),
             from_label,
             to_label,
             rel_type
         );
         
-        match graph.query(&query).execute() {
+        match graph.query(&query).with_timeout(300_000).execute() { // 5 minute timeout
             Ok(_) => {
                 info!("{} relationships loaded successfully", rel_type);
                 Ok(())
@@ -690,7 +692,7 @@ impl FalkorSchemaManager {
         self.run_query(
             &mut graph,
             "Issues per project",
-            "MATCH (i:GitLabIssue)-[:BELONGS_TO_PROJECT]->(p:GitLabProject) \
+            "MATCH (i:GitLabIssue)-[r:BELONGS_TO_PROJECT]->(p:GitLabProject) WHERE ID(r) >= 0 \
              RETURN p.name, count(i) as issue_count \
              ORDER BY issue_count DESC LIMIT 10"
         )?;
@@ -700,7 +702,7 @@ impl FalkorSchemaManager {
         self.run_query(
             &mut graph,
             "Most active users",
-            "MATCH (i:GitLabIssue)-[:AUTHORED_BY]->(u:GitLabUser) \
+            "MATCH (i:GitLabIssue)-[r:AUTHORED_BY]->(u:GitLabUser) WHERE ID(r) >= 0 \
              RETURN u.username, count(i) as issues_authored \
              ORDER BY issues_authored DESC LIMIT 10"
         )?;
@@ -732,7 +734,7 @@ impl FalkorSchemaManager {
         self.run_query(
             &mut graph,
             "Issues in milestones",
-            "MATCH (i:GitLabIssue)-[:IN_MILESTONE]->(m:GitLabMilestone) \
+            "MATCH (i:GitLabIssue)-[r:IN_MILESTONE]->(m:GitLabMilestone) WHERE ID(r) >= 0 \
              RETURN m.title, count(i) as issues_in_milestone \
              ORDER BY issues_in_milestone DESC LIMIT 5"
         )?;
@@ -742,7 +744,7 @@ impl FalkorSchemaManager {
         self.run_query(
             &mut graph,
             "Epic to issues",
-            "MATCH (i:GitLabIssue)-[:IN_EPIC]->(e:GitLabEpic) \
+            "MATCH (i:GitLabIssue)-[r:IN_EPIC]->(e:GitLabEpic) WHERE ID(r) >= 0 \
              RETURN e.title, count(i) as issues_in_epic \
              ORDER BY issues_in_epic DESC LIMIT 5"
         )?;
@@ -752,7 +754,7 @@ impl FalkorSchemaManager {
         self.run_query(
             &mut graph,
             "Users with most projects",
-            "MATCH (u:GitLabUser)-[:MEMBER_OF_PROJECT]->(p:GitLabProject) \
+            "MATCH (u:GitLabUser)-[r:MEMBER_OF_PROJECT]->(p:GitLabProject) WHERE ID(r) >= 0 \
              RETURN u.username, count(p) as project_count \
              ORDER BY project_count DESC LIMIT 5"
         )?;
@@ -762,7 +764,8 @@ impl FalkorSchemaManager {
         self.run_query(
             &mut graph,
             "Project-Issue-Assignee chain",
-            "MATCH (p:GitLabProject)<-[:BELONGS_TO_PROJECT]-(i:GitLabIssue)-[:ASSIGNED_TO]->(u:GitLabUser) \
+            "MATCH (p:GitLabProject)<-[r1:BELONGS_TO_PROJECT]-(i:GitLabIssue)-[r2:ASSIGNED_TO]->(u:GitLabUser) \
+             WHERE ID(r1) >= 0 AND ID(r2) >= 0 \
              RETURN p.name, i.title, u.username LIMIT 10"
         )?;
         
@@ -788,7 +791,7 @@ impl FalkorSchemaManager {
         use std::time::Instant;
         
         let start = Instant::now();
-        match graph.query(query).execute() {
+        match graph.query(query).with_timeout(300_000).execute() { // 5 minute timeout
             Ok(mut result) => {
                 let duration = start.elapsed();
                 let mut row_count = 0;
