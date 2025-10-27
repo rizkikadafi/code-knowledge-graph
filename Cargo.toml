@@ -98,7 +98,8 @@ internment = "0.8.6"
 opentelemetry = "0.31.0"
 opentelemetry-otlp = { version = "0.31.0", default-features = false, features = ["grpc-tonic", "http-proto", "reqwest-blocking-client", "trace", "metrics"] }
 opentelemetry_sdk = "0.31.0"
-
+arrow-csv = "56.2.0"
+falkordb = "0.1.11"
 
 # Test dependencies
 axum-test = "18.1.0"
