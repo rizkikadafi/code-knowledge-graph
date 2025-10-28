@@ -1,3 +1,23 @@
+## [0.21.0](https://gitlab.com/gitlab-org/rust/knowledge-graph/compare/v0.20.0...v0.21.0) (2025-10-28)
+
+### :sparkles: Features
+
+* **deployed:** support gitlab monitoring for otel tracing data ([99b26b1](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/99b26b1977b68154dbb2996bac81cf842ba8717c)) by Bohdan Parkhomchuk
+* enforce unused imports as build errors ([6317d16](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/6317d1602b4d24c510a009ac02e1d4f7c3ab6302)) by Dmitry Gruzd
+* **observability:** add indexing metrics ([df1a115](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/df1a11534e5c5162b37c906927281aeeec529a77)) by Jean-Gabriel Doyon
+* **observability:** rename logging crate to monitoring ([586d75c](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/586d75c0561adf01fe70f28240ff3fe9acee8633)) by Jean-Gabriel Doyon
+
+### :bug: Fixes
+
+* **ci:** do not expire gitlab pages ([dbf852a](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/dbf852a0c470e165ab5b14527158f246dcc640e8)) by Bohdan Parkhomchuk
+* **java:** incorrect super type lookup potentially causing infinite recursion ([c8ef382](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/c8ef382ccd885e0245f82ec77875ffa3c6d558cb)) by Jean-Gabriel Doyon
+* **lint:** mark platform specific imports ([f60625d](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/f60625d1f55f357862e26bbef562e3569a52e478)) by Jean-Gabriel Doyon
+
+### :repeat: Chore
+
+* **deps:** update rmcp, otel, zip and axum-test ([7f55655](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/7f5565535f6c61c563a970f5cdf35aa94d8703f2)) by Jean-Gabriel Doyon
+* **indexing:** remove remaining parquet writer hardcoding + fqn cleanup ([c5f733b](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/c5f733bc8f7ab8a17e73108f8b4fea1fbcea4bcc)) by Michael Usachenko
+
 ## [0.20.0](https://gitlab.com/gitlab-org/rust/knowledge-graph/compare/v0.19.0...v0.20.0) (2025-10-07)
 
 ### :sparkles: Features
