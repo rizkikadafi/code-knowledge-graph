@@ -2345,6 +2345,7 @@ impl GitLabDataGenerator {
 
 #[derive(Debug, Clone)]
 pub struct DatasetConfig {
+    pub dir_name: String,
     pub num_users: usize,
     pub num_groups: usize,
     pub num_projects: usize,
@@ -2361,6 +2362,7 @@ pub struct DatasetConfig {
 impl Default for DatasetConfig {
     fn default() -> Self {
         Self {
+            dir_name: "gitlab_estimation".to_string(),
             num_users: 100,
             num_groups: 10,
             num_projects: 50,
@@ -2377,6 +2379,7 @@ impl Default for DatasetConfig {
 impl DatasetConfig {
     pub fn small() -> Self {
         Self {
+            dir_name: "gitlab_estimation_small".to_string(),
             num_users: 50,
             num_groups: 5,
             num_projects: 20,
@@ -2391,6 +2394,7 @@ impl DatasetConfig {
 
     pub fn large() -> Self {
         Self {
+            dir_name: "gitlab_estimation_large".to_string(),
             num_users: 1000,
             num_groups: 50,
             num_projects: 500,
@@ -2405,6 +2409,7 @@ impl DatasetConfig {
 
     pub fn huge() -> Self {
         Self {
+            dir_name: "gitlab_estimation_huge".to_string(),
             num_users: 10000,
             num_groups: 200,
             num_projects: 6000,
@@ -2419,6 +2424,7 @@ impl DatasetConfig {
 
     pub fn giant() -> Self {
         Self {
+            dir_name: "gitlab_estimation_giant".to_string(),
             num_users: 100_000,
             num_groups: 2_000,
             num_projects: 60_000,

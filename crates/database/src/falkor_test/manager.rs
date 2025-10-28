@@ -215,11 +215,17 @@ impl FalkorSchemaManager {
             0.0
         };
         
+        // Write JSON to file
+        let json_output = serde_json::to_string_pretty(&summary)?;
+        let output_file = "falkordb_loading_stats.json";
+        std::fs::write(output_file, &json_output)?;
+        println!("✅ Loading stats written to: {}", output_file);
+        
         // Print as pretty JSON
         println!("\n{}", "=".repeat(80));
         println!("DATA LOADING SUMMARY (JSON)");
         println!("{}", "=".repeat(80));
-        println!("{}", serde_json::to_string_pretty(&summary)?);
+        println!("{}", json_output);
         println!("{}\n", "=".repeat(80));
         
         // Print human-readable summary
@@ -699,11 +705,17 @@ impl FalkorSchemaManager {
             total_duration_ms,
         };
         
+        // Write JSON to file
+        let json_output = serde_json::to_string_pretty(&summary)?;
+        let output_file = "falkordb_query_stats.json";
+        std::fs::write(output_file, &json_output)?;
+        println!("✅ Query stats written to: {}", output_file);
+        
         // Print as pretty JSON
         println!("\n{}", "=".repeat(80));
         println!("QUERY PERFORMANCE SUMMARY (JSON)");
         println!("{}", "=".repeat(80));
-        println!("{}", serde_json::to_string_pretty(&summary)?);
+        println!("{}", json_output);
         println!("{}\n", "=".repeat(80));
         
         info!("All performance queries completed successfully!");

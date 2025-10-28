@@ -12,22 +12,26 @@ set -e
 # - File Descriptors: 262144 (for many open files)
 #
 # Usage:
-#   ./falkordb.sh [stage] [--merge]
+#   ./falkordb.sh [stage] [size]
 #
 # Stages:
 #   generate - Generate Parquet data files
-#   load     - Load data into FalkorDB (default: CREATE, --merge for MERGE)
+#   load     - Load data into FalkorDB
 #   query    - Run performance test queries
 #   all      - Run all stages (default)
 #   clean    - Remove persistent volume and generated data
 #
+# Dataset Sizes:
+#   small    - 50 users, 20 projects, ~500 items
+#   large    - 1K users, 500 projects, ~50K items (default)
+#   huge     - 10K users, 6K projects, ~600K items
+#   giant    - 100K users, 60K projects, ~60M items
+#
 # Examples:
-#   ./falkordb.sh generate
-#   ./falkordb.sh load
-#   ./falkordb.sh load --merge
-#   ./falkordb.sh query
-#   ./falkordb.sh all
-#   ./falkordb.sh clean
+#   ./falkordb.sh generate small
+#   ./falkordb.sh load large
+#   ./falkordb.sh query huge
+#   ./falkordb.sh all large
 #
 # Persistence:
 #   Data is persisted to Docker volume 'falkordb_bench_data' at /var/lib/falkordb/data
@@ -41,10 +45,18 @@ if [ "$(git branch --show-current)" != "falkordb-spike-2" ]; then
 fi
 
 STAGE="${1:-all}"
-MERGE_FLAG=""
-if [ "$2" == "--merge" ] || [ "$3" == "--merge" ]; then
-    MERGE_FLAG="--merge"
-fi
+DATASET_SIZE="${2:-large}"
+
+# Validate dataset size
+case "$DATASET_SIZE" in
+    small|large|huge|giant)
+        ;;
+    *)
+        echo "Invalid dataset size: $DATASET_SIZE"
+        echo "Must be one of: small, large, huge, giant"
+        exit 1
+        ;;
+esac
 
 FALKORDB_CONTAINER="falkordb-bench"
 VOLUME_NAME="falkordb_bench_data"
@@ -60,15 +72,15 @@ if [ "$STAGE" == "clean" ]; then
     echo "Removing persistent volume: $VOLUME_NAME"
     docker volume rm "$VOLUME_NAME" 2>/dev/null || echo "Volume does not exist or already removed"
     
-    # echo "Removing generated data directory: $CSV_DIR"
-    # cd ../..
-    # CSV_DIR="$(pwd)/gitlab_test_data_large"
-    # if [ -d "$CSV_DIR" ]; then
-    #     rm -rf "$CSV_DIR"
-    #     echo "✓ Data directory removed"
-    # else
-    #     echo "Data directory does not exist"
-    # fi
+    # Optional: Remove generated data directories
+    # Uncomment to clean up all dataset sizes
+    # for size in small large huge giant; do
+    #     data_dir="$(pwd)/gitlab_estimation_${size}"
+    #     if [ -d "$data_dir" ]; then
+    #         rm -rf "$data_dir"
+    #         echo "✓ Removed $data_dir"
+    #     fi
+    # done
     
     echo ""
     echo "✓ Cleanup complete"
@@ -96,7 +108,7 @@ trap cleanup EXIT INT TERM
 
 # Navigate to project root 
 cd ../..
-CSV_DIR="$(pwd)/gitlab_test_data_large"
+CSV_DIR="$(pwd)/gitlab_estimation_${DATASET_SIZE}"
 
 # Check if Docker has enough resources configured
 echo "Checking Docker resources..."
@@ -112,8 +124,8 @@ fi
 # Step 1: Generate Parquet files (if requested)
 if [ "$STAGE" == "generate" ] || [ "$STAGE" == "all" ]; then
     echo ""
-    echo "=== STAGE 1: GENERATING DATA ==="
-    RUST_BACKTRACE=full cargo run --release --bin falkor_test --features="falkor-test" -- generate
+    echo "=== STAGE 1: GENERATING DATA (size: $DATASET_SIZE) ==="
+    RUST_BACKTRACE=full cargo run --release --bin falkor_test --features="falkor-test" -- generate "$DATASET_SIZE"
     echo "✓ Data generation complete"
 fi
 
@@ -183,14 +195,9 @@ sleep 2
 # Step 3: Load data (if requested)
 if [ "$STAGE" == "load" ] || [ "$STAGE" == "all" ]; then
     echo ""
-    echo "=== STAGE 2: LOADING DATA ==="
-    if [ -n "$MERGE_FLAG" ]; then
-        echo "Using MERGE mode (idempotent)"
-        RUST_BACKTRACE=full cargo run --release --bin falkor_test --features="falkor-test" -- load --merge
-    else
-        echo "Using CREATE mode (fast)"
-        RUST_BACKTRACE=full cargo run --release --bin falkor_test --features="falkor-test" -- load
-    fi
+    echo "=== STAGE 2: LOADING DATA (size: $DATASET_SIZE) ==="
+    echo "Using CREATE mode (fast)"
+    RUST_BACKTRACE=full cargo run --release --bin falkor_test --features="falkor-test" -- load "$DATASET_SIZE"
     echo "✓ Data loading complete"
 fi
 

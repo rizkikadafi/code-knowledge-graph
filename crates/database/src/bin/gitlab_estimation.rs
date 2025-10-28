@@ -84,17 +84,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             info!("Running benchmark suite");
             // Define scales: ~100K, 1M, 5M nodes/edges; adjust ratios
             let scales: Vec<DatasetConfig> = vec![
-                DatasetConfig {
-                    num_users: 100_000,
-                    num_groups: 2_000,
-                    num_projects: 60_000,
-                    num_issues_per_project: 200,
-                    num_mrs_per_project: 1000,
-                    num_epics_per_group: 100,
-                    num_milestones_per_project: 4,
-                    long_description_ratio: 0.05,
-                    long_description_size_bytes: 1 * 512 * 1024,
-                },
+                DatasetConfig::giant(),
             ];
             for (i, cfg) in scales.into_iter().enumerate() {
                 let db = format!("{}_suite_{}.db", db_path, i);

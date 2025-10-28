@@ -70,3 +70,8 @@ gitlab_test_data_small
 gitlab_test_data_large
 gitlab_estimation_data/
 stats.log
+
+# FalkorDB
+falkordb_loading_stats.json
+falkordb_query_stats.json
+gitlab_estimation_*
