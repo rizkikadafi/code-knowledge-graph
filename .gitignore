@@ -65,9 +65,6 @@ profile.json.gz
 *.csv
 
 # FalkorDB - Test
-falkordb_loading_stats.json
-falkordb_query_stats.json
-falkordb_results_*
 gitlab_estimation_*
 stats.log
 falkordb.log
