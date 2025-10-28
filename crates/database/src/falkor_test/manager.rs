@@ -23,6 +23,11 @@ struct LoadingSummary {
     total_nodes_duration: f64,
     total_relationships_duration: f64,
     total_duration: f64,
+    total_nodes_loaded: usize,
+    total_relationships_loaded: usize,
+    import_throughput_items_per_sec: f64,
+    avg_nodes_per_sec: f64,
+    avg_relationships_per_sec: f64,
 }
 
 /// Query performance statistics
@@ -122,6 +127,11 @@ impl FalkorSchemaManager {
             total_nodes_duration: 0.0,
             total_relationships_duration: 0.0,
             total_duration: 0.0,
+            total_nodes_loaded: 0,
+            total_relationships_loaded: 0,
+            import_throughput_items_per_sec: 0.0,
+            avg_nodes_per_sec: 0.0,
+            avg_relationships_per_sec: 0.0,
         };
         
         let mut graph = self.client.select_graph(&self.graph_name);
@@ -178,12 +188,50 @@ impl FalkorSchemaManager {
         let total_duration = total_start.elapsed();
         summary.total_duration = total_duration.as_secs_f64();
         
+        // Calculate totals and throughput metrics
+        summary.total_nodes_loaded = summary.nodes.values()
+            .map(|stat| stat.rows_or_relationships)
+            .sum();
+        summary.total_relationships_loaded = summary.relationships.values()
+            .map(|stat| stat.rows_or_relationships)
+            .sum();
+        
+        let total_items = summary.total_nodes_loaded + summary.total_relationships_loaded;
+        summary.import_throughput_items_per_sec = if summary.total_duration > 0.0 {
+            total_items as f64 / summary.total_duration
+        } else {
+            0.0
+        };
+        
+        summary.avg_nodes_per_sec = if summary.total_nodes_duration > 0.0 {
+            summary.total_nodes_loaded as f64 / summary.total_nodes_duration
+        } else {
+            0.0
+        };
+        
+        summary.avg_relationships_per_sec = if summary.total_relationships_duration > 0.0 {
+            summary.total_relationships_loaded as f64 / summary.total_relationships_duration
+        } else {
+            0.0
+        };
+        
         // Print as pretty JSON
         println!("\n{}", "=".repeat(80));
         println!("DATA LOADING SUMMARY (JSON)");
         println!("{}", "=".repeat(80));
         println!("{}", serde_json::to_string_pretty(&summary)?);
         println!("{}\n", "=".repeat(80));
+        
+        // Print human-readable summary
+        println!("📊 Import Statistics:");
+        println!("   Total Nodes:          {}", summary.total_nodes_loaded);
+        println!("   Total Relationships:  {}", summary.total_relationships_loaded);
+        println!("   Total Items:          {}", total_items);
+        println!("   Total Time:           {:.2}s", summary.total_duration);
+        println!("   Overall Throughput:   {:.2} items/sec", summary.import_throughput_items_per_sec);
+        println!("   Nodes Throughput:     {:.2} nodes/sec", summary.avg_nodes_per_sec);
+        println!("   Rels Throughput:      {:.2} rels/sec", summary.avg_relationships_per_sec);
+        println!();
         
         Ok(())
     }
