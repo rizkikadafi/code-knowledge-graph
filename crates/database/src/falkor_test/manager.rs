@@ -4,6 +4,42 @@ use tracing::{error, info};
 use arrow_csv::WriterBuilder as CsvWriterBuilder;
 use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
 use std::fs::File;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+/// Loading statistics for a category
+#[derive(Debug, Serialize, Deserialize)]
+struct LoadingStat {
+    rows_or_relationships: usize,
+    batches: usize,
+    duration_seconds: f64,
+}
+
+/// Complete loading summary
+#[derive(Debug, Serialize, Deserialize)]
+struct LoadingSummary {
+    nodes: HashMap<String, LoadingStat>,
+    relationships: HashMap<String, LoadingStat>,
+    total_nodes_duration: f64,
+    total_relationships_duration: f64,
+    total_duration: f64,
+}
+
+/// Query performance statistics
+#[derive(Debug, Serialize, Deserialize)]
+struct QueryStat {
+    query: String,
+    duration_ms: f64,
+    row_count: usize,
+}
+
+/// Complete query performance summary
+#[derive(Debug, Serialize, Deserialize)]
+struct QuerySummary {
+    queries: Vec<QueryStat>,
+    total_queries: usize,
+    total_duration_ms: f64,
+}
 
 /// Simple schema manager for FalkorDB
 pub struct FalkorSchemaManager {
@@ -69,6 +105,14 @@ impl FalkorSchemaManager {
         use std::time::Instant;
         let total_start = Instant::now();
         
+        let mut summary = LoadingSummary {
+            nodes: HashMap::new(),
+            relationships: HashMap::new(),
+            total_nodes_duration: 0.0,
+            total_relationships_duration: 0.0,
+            total_duration: 0.0,
+        };
+        
         let mut graph = self.client.select_graph(&self.graph_name);
         
         let parquet_path = if Path::new(parquet_dir).is_absolute() {
@@ -105,21 +149,30 @@ impl FalkorSchemaManager {
         // Load all nodes
         let nodes_start = Instant::now();
         for (label, filename, create_clause) in node_queries {
-            self.load_parquet_as_csv(&mut graph, &parquet_path, label, filename, create_clause)?;
+            let stat = self.load_parquet_as_csv(&mut graph, &parquet_path, label, filename, create_clause)?;
+            if let Some(stat) = stat {
+                summary.nodes.insert(label.to_string(), stat);
+            }
         }
         let nodes_duration = nodes_start.elapsed();
+        summary.total_nodes_duration = nodes_duration.as_secs_f64();
         
         // Load Relationships
         let rels_start = Instant::now();
-        self.load_relationships_from_parquet(&mut graph, &parquet_path)?;
+        let rel_stats = self.load_relationships_from_parquet(&mut graph, &parquet_path)?;
+        summary.relationships = rel_stats;
         let rels_duration = rels_start.elapsed();
+        summary.total_relationships_duration = rels_duration.as_secs_f64();
         
         let total_duration = total_start.elapsed();
+        summary.total_duration = total_duration.as_secs_f64();
         
-        println!("\n=== DATA LOADING PERFORMANCE SUMMARY ===");
-        println!("Nodes:          {:.2}s", nodes_duration.as_secs_f64());
-        println!("Relationships:  {:.2}s", rels_duration.as_secs_f64());
-        println!("TOTAL:          {:.2}s\n", total_duration.as_secs_f64());
+        // Print as pretty JSON
+        println!("\n{}", "=".repeat(80));
+        println!("DATA LOADING SUMMARY (JSON)");
+        println!("{}", "=".repeat(80));
+        println!("{}", serde_json::to_string_pretty(&summary)?);
+        println!("{}\n", "=".repeat(80));
         
         Ok(())
     }
@@ -131,14 +184,14 @@ impl FalkorSchemaManager {
         label: &str,
         parquet_filename: &str,
         create_clause: &str,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<Option<LoadingStat>, Box<dyn std::error::Error>> {
         use std::time::Instant;
         let category_start = Instant::now();
         
         let parquet_file = parquet_path.join(parquet_filename);
         if !parquet_file.exists() {
             info!("Skipping {} (file not found)", parquet_filename);
-            return Ok(());
+            return Ok(None);
         }
         
         info!("Loading {} in batches from Parquet...", parquet_filename);
@@ -160,7 +213,7 @@ impl FalkorSchemaManager {
         let batch_size = if parquet_filename.contains("relationships") {
             500_000
         } else {
-            10_000  // Reduced from 100k - MergeRequests have large string fields that overwhelm DB
+            50_000  // Reduced from 100k - MergeRequests have large string fields that overwhelm DB
         };
         
         let reader = builder.with_batch_size(batch_size).build().map_err(|e| {
@@ -252,9 +305,13 @@ impl FalkorSchemaManager {
         }
         
         let category_duration = category_start.elapsed();
-        info!("✅ {} loaded successfully: {} total rows in {} batches ({:.2}s)", 
-              label, total_rows, batch_num, category_duration.as_secs_f64());
-        Ok(())
+        println!("✅ {} CATEGORY LOADED SUCCESSFULLY: {} total rows in {} batches ({:.2}s)", 
+                 label, total_rows, batch_num, category_duration.as_secs_f64());
+        Ok(Some(LoadingStat {
+            rows_or_relationships: total_rows,
+            batches: batch_num,
+            duration_seconds: category_duration.as_secs_f64(),
+        }))
     }
     
     fn load_csv_batch_to_falkor(
@@ -304,7 +361,7 @@ impl FalkorSchemaManager {
         Ok(())
     }
     
-    fn load_relationships_from_parquet(&self, graph: &mut falkordb::SyncGraph, parquet_path: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    fn load_relationships_from_parquet(&self, graph: &mut falkordb::SyncGraph, parquet_path: &Path) -> Result<HashMap<String, LoadingStat>, Box<dyn std::error::Error>> {
         info!("Loading relationships from Parquet...");
         
         let relationships = vec![
@@ -325,12 +382,16 @@ impl FalkorSchemaManager {
             ("gitlabmergerequest_to_gitlabmergerequest_relationships.parquet", "GitLabMergeRequest", "GitLabMergeRequest", "RELATED_TO_MERGE_REQUEST"),
         ];
         
+        let mut rel_stats = HashMap::new();
         for (filename, from_label, to_label, rel_type) in relationships {
-            self.load_relationship_from_parquet(graph, parquet_path, filename, from_label, to_label, rel_type)?;
+            let stat = self.load_relationship_from_parquet(graph, parquet_path, filename, from_label, to_label, rel_type)?;
+            if let Some(stat) = stat {
+                rel_stats.insert(rel_type.to_string(), stat);
+            }
         }
         
         info!("Relationships loaded successfully");
-        Ok(())
+        Ok(rel_stats)
     }
     
     fn load_relationship_from_parquet(
@@ -341,14 +402,14 @@ impl FalkorSchemaManager {
         from_label: &str,
         to_label: &str,
         rel_type: &str,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<Option<LoadingStat>, Box<dyn std::error::Error>> {
         use std::time::Instant;
         let rel_start = Instant::now();
         
         let parquet_file = parquet_path.join(parquet_filename);
         if !parquet_file.exists() {
             info!("Skipping {} (file not found)", parquet_filename);
-            return Ok(());
+            return Ok(None);
         }
         
         info!("Loading {} relationships in batches from Parquet...", rel_type);
@@ -455,9 +516,13 @@ impl FalkorSchemaManager {
         }
         
         let rel_duration = rel_start.elapsed();
-        info!("✅ {} relationships loaded successfully: {} total relationships in {} batches ({:.2}s)", 
-              rel_type, total_rels, batch_num, rel_duration.as_secs_f64());
-        Ok(())
+        println!("✅ {} relationships loaded successfully: {} total relationships in {} batches ({:.2}s)", 
+                 rel_type, total_rels, batch_num, rel_duration.as_secs_f64());
+        Ok(Some(LoadingStat {
+            rows_or_relationships: total_rels,
+            batches: batch_num,
+            duration_seconds: rel_duration.as_secs_f64(),
+        }))
     }
     
     fn load_relationship_csv_to_falkor(
