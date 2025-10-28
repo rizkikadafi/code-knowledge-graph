@@ -74,4 +74,5 @@ stats.log
 # FalkorDB
 falkordb_loading_stats.json
 falkordb_query_stats.json
+falkordb_results_*
 gitlab_estimation_*

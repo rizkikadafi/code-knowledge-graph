@@ -1,3 +1,3 @@
 pub mod manager;
 
-pub use manager::FalkorSchemaManager;
+pub use manager::{FalkorSchemaManager, LoadingSummary, QuerySummary};

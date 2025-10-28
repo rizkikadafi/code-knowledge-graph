@@ -9,52 +9,52 @@ use std::collections::HashMap;
 
 /// Loading statistics for a category
 #[derive(Debug, Serialize, Deserialize)]
-struct LoadingStat {
-    rows_or_relationships: usize,
-    batches: usize,
-    duration_seconds: f64,
+pub struct LoadingStat {
+    pub rows_or_relationships: usize,
+    pub batches: usize,
+    pub duration_seconds: f64,
 }
 
 /// Complete loading summary
 #[derive(Debug, Serialize, Deserialize)]
-struct LoadingSummary {
-    nodes: HashMap<String, LoadingStat>,
-    relationships: HashMap<String, LoadingStat>,
-    total_nodes_duration: f64,
-    total_relationships_duration: f64,
-    total_duration: f64,
-    total_nodes_loaded: usize,
-    total_relationships_loaded: usize,
-    import_throughput_items_per_sec: f64,
-    avg_nodes_per_sec: f64,
-    avg_relationships_per_sec: f64,
+pub struct LoadingSummary {
+    pub nodes: HashMap<String, LoadingStat>,
+    pub relationships: HashMap<String, LoadingStat>,
+    pub total_nodes_duration: f64,
+    pub total_relationships_duration: f64,
+    pub total_duration: f64,
+    pub total_nodes_loaded: usize,
+    pub total_relationships_loaded: usize,
+    pub import_throughput_items_per_sec: f64,
+    pub avg_nodes_per_sec: f64,
+    pub avg_relationships_per_sec: f64,
 }
 
 /// Query performance statistics
 #[derive(Debug, Serialize, Deserialize, Clone)]
-struct QueryStat {
-    name: String,
-    query: String,
-    runs: usize,
-    successes: usize,
-    failures: usize,
-    mean_duration_ms: f64,
-    median_duration_ms: f64,
-    p95_duration_ms: f64,
-    min_duration_ms: f64,
-    max_duration_ms: f64,
-    mean_row_count: f64,
-    total_rows: usize,
+pub struct QueryStat {
+    pub name: String,
+    pub query: String,
+    pub runs: usize,
+    pub successes: usize,
+    pub failures: usize,
+    pub mean_duration_ms: f64,
+    pub median_duration_ms: f64,
+    pub p95_duration_ms: f64,
+    pub min_duration_ms: f64,
+    pub max_duration_ms: f64,
+    pub mean_row_count: f64,
+    pub total_rows: usize,
 }
 
 /// Complete query performance summary
 #[derive(Debug, Serialize, Deserialize)]
-struct QuerySummary {
-    queries: Vec<QueryStat>,
-    total_queries: usize,
-    concurrency: usize,
-    runs_per_query: usize,
-    total_duration_ms: f64,
+pub struct QuerySummary {
+    pub queries: Vec<QueryStat>,
+    pub total_queries: usize,
+    pub concurrency: usize,
+    pub runs_per_query: usize,
+    pub total_duration_ms: f64,
 }
 
 /// Simple schema manager for FalkorDB
@@ -117,7 +117,7 @@ impl FalkorSchemaManager {
     }
     
     /// Load data from Parquet files by converting to CSV in batches
-    pub fn load_data_from_parquet(&self, parquet_dir: &str) -> Result<(), Box<dyn std::error::Error>> {
+    pub fn load_data_from_parquet(&self, parquet_dir: &str) -> Result<LoadingSummary, Box<dyn std::error::Error>> {
         use std::time::Instant;
         let total_start = Instant::now();
         
@@ -215,31 +215,7 @@ impl FalkorSchemaManager {
             0.0
         };
         
-        // Write JSON to file
-        let json_output = serde_json::to_string_pretty(&summary)?;
-        let output_file = "falkordb_loading_stats.json";
-        std::fs::write(output_file, &json_output)?;
-        println!("✅ Loading stats written to: {}", output_file);
-        
-        // Print as pretty JSON
-        println!("\n{}", "=".repeat(80));
-        println!("DATA LOADING SUMMARY (JSON)");
-        println!("{}", "=".repeat(80));
-        println!("{}", json_output);
-        println!("{}\n", "=".repeat(80));
-        
-        // Print human-readable summary
-        println!("📊 Import Statistics:");
-        println!("   Total Nodes:          {}", summary.total_nodes_loaded);
-        println!("   Total Relationships:  {}", summary.total_relationships_loaded);
-        println!("   Total Items:          {}", total_items);
-        println!("   Total Time:           {:.2}s", summary.total_duration);
-        println!("   Overall Throughput:   {:.2} items/sec", summary.import_throughput_items_per_sec);
-        println!("   Nodes Throughput:     {:.2} nodes/sec", summary.avg_nodes_per_sec);
-        println!("   Rels Throughput:      {:.2} rels/sec", summary.avg_relationships_per_sec);
-        println!();
-        
-        Ok(())
+        Ok(summary)
     }
     
     fn load_parquet_as_csv(
@@ -643,11 +619,11 @@ impl FalkorSchemaManager {
         Ok(())
     }
     
-    pub fn run_test_query(&self) -> Result<(), Box<dyn std::error::Error>> {
+    pub fn run_test_query(&self) -> Result<QuerySummary, Box<dyn std::error::Error>> {
         self.run_test_query_with_concurrency(8, 20)
     }
     
-    pub fn run_test_query_with_concurrency(&self, concurrency: usize, runs_per_query: usize) -> Result<(), Box<dyn std::error::Error>> {
+    pub fn run_test_query_with_concurrency(&self, concurrency: usize, runs_per_query: usize) -> Result<QuerySummary, Box<dyn std::error::Error>> {
         info!("Running performance test queries with concurrency={}, runs_per_query={}...", concurrency, runs_per_query);
         
         // Define all test queries
@@ -705,21 +681,8 @@ impl FalkorSchemaManager {
             total_duration_ms,
         };
         
-        // Write JSON to file
-        let json_output = serde_json::to_string_pretty(&summary)?;
-        let output_file = "falkordb_query_stats.json";
-        std::fs::write(output_file, &json_output)?;
-        println!("✅ Query stats written to: {}", output_file);
-        
-        // Print as pretty JSON
-        println!("\n{}", "=".repeat(80));
-        println!("QUERY PERFORMANCE SUMMARY (JSON)");
-        println!("{}", "=".repeat(80));
-        println!("{}", json_output);
-        println!("{}\n", "=".repeat(80));
-        
         info!("All performance queries completed successfully!");
-        Ok(())
+        Ok(summary)
     }
     
     fn run_query_concurrent(

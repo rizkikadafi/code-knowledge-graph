@@ -95,11 +95,53 @@ fn load_data(size: &str) -> Result<(), Box<dyn std::error::Error>> {
     falkor_manager.create_indexes()?;
     
     info!("Loading data from Parquet files (will convert to CSV temporarily)...");
-    falkor_manager.load_data_from_parquet(output_dir)?;
+    let loading_summary = falkor_manager.load_data_from_parquet(output_dir)?;
     
     info!("Data loading completed successfully!");
 
-    falkor_manager.run_test_query()?;
+    // Create results directory based on dataset config
+    let results_dir = format!("falkordb_results_{}", size);
+    std::fs::create_dir_all(&results_dir)?;
+    info!("Results will be written to: {}/", results_dir);
+
+    // Print and write loading summary
+    let total_items = loading_summary.total_nodes_loaded + loading_summary.total_relationships_loaded;
+    
+    let loading_json = serde_json::to_string_pretty(&loading_summary)?;
+    let loading_output_file = format!("{}/loading_stats.json", results_dir);
+    std::fs::write(&loading_output_file, &loading_json)?;
+    println!("✅ Loading stats written to: {}", loading_output_file);
+    
+    println!("\n{}", "=".repeat(80));
+    println!("DATA LOADING SUMMARY (JSON)");
+    println!("{}", "=".repeat(80));
+    println!("{}", loading_json);
+    println!("{}\n", "=".repeat(80));
+    
+    println!("📊 Import Statistics:");
+    println!("   Total Nodes:          {}", loading_summary.total_nodes_loaded);
+    println!("   Total Relationships:  {}", loading_summary.total_relationships_loaded);
+    println!("   Total Items:          {}", total_items);
+    println!("   Total Time:           {:.2}s", loading_summary.total_duration);
+    println!("   Overall Throughput:   {:.2} items/sec", loading_summary.import_throughput_items_per_sec);
+    println!("   Nodes Throughput:     {:.2} nodes/sec", loading_summary.avg_nodes_per_sec);
+    println!("   Rels Throughput:      {:.2} rels/sec", loading_summary.avg_relationships_per_sec);
+    println!();
+
+    // Run queries and get summary
+    let query_summary = falkor_manager.run_test_query()?;
+    
+    // Print and write query summary
+    let query_json = serde_json::to_string_pretty(&query_summary)?;
+    let query_output_file = format!("{}/query_stats.json", results_dir);
+    std::fs::write(&query_output_file, &query_json)?;
+    println!("✅ Query stats written to: {}", query_output_file);
+    
+    println!("\n{}", "=".repeat(80));
+    println!("QUERY PERFORMANCE SUMMARY (JSON)");
+    println!("{}", "=".repeat(80));
+    println!("{}", query_json);
+    println!("{}\n", "=".repeat(80));
 
     Ok(())
 }
