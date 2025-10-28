@@ -1,0 +1,104 @@
+{
+  "nodes": {
+    "Groups": {
+      "rows_or_relationships": 200,
+      "batches": 1,
+      "duration_seconds": 0.02490175
+    },
+    "Milestones": {
+      "rows_or_relationships": 24000,
+      "batches": 1,
+      "duration_seconds": 0.873488083
+    },
+    "Users": {
+      "rows_or_relationships": 10000,
+      "batches": 1,
+      "duration_seconds": 0.055425458
+    },
+    "Issues": {
+      "rows_or_relationships": 120000,
+      "batches": 5,
+      "duration_seconds": 5.260263542
+    },
+    "Epics": {
+      "rows_or_relationships": 2000,
+      "batches": 1,
+      "duration_seconds": 0.082941666
+    },
+    "Projects": {
+      "rows_or_relationships": 6000,
+      "batches": 1,
+      "duration_seconds": 0.250453
+    },
+    "MergeRequests": {
+      "rows_or_relationships": 600000,
+      "batches": 24,
+      "duration_seconds": 25.536316291
+    }
+  },
+  "relationships": {
+    "MEMBER_OF_GROUP": {
+      "rows_or_relationships": 12500,
+      "batches": 1,
+      "duration_seconds": 0.304801042
+    },
+    "AUTHORED_BY": {
+      "rows_or_relationships": 2000,
+      "batches": 1,
+      "duration_seconds": 0.075201791
+    },
+    "IN_MILESTONE": {
+      "rows_or_relationships": 30000,
+      "batches": 1,
+      "duration_seconds": 1.145275583
+    },
+    "BELONGS_TO_PROJECT": {
+      "rows_or_relationships": 24000,
+      "batches": 1,
+      "duration_seconds": 0.824882958
+    },
+    "BELONGS_TO_GROUP": {
+      "rows_or_relationships": 2000,
+      "batches": 1,
+      "duration_seconds": 0.045747625
+    },
+    "IN_EPIC": {
+      "rows_or_relationships": 24000,
+      "batches": 1,
+      "duration_seconds": 0.84462825
+    },
+    "RELATED_TO_ISSUE": {
+      "rows_or_relationships": 120000,
+      "batches": 1,
+      "duration_seconds": 4.506129375
+    },
+    "MEMBER_OF_PROJECT": {
+      "rows_or_relationships": 12000,
+      "batches": 1,
+      "duration_seconds": 0.442010042
+    },
+    "CONTAINS_PROJECT": {
+      "rows_or_relationships": 6000,
+      "batches": 1,
+      "duration_seconds": 0.147983208
+    },
+    "RELATED_TO_MERGE_REQUEST": {
+      "rows_or_relationships": 600000,
+      "batches": 2,
+      "duration_seconds": 22.186925167
+    },
+    "CLOSES_ISSUE": {
+      "rows_or_relationships": 120000,
+      "batches": 1,
+      "duration_seconds": 4.562418459
+    }
+  },
+  "total_nodes_duration": 32.083898583,
+  "total_relationships_duration": 72.538754667,
+  "total_duration": 104.622762083,
+  "total_nodes_loaded": 762200,
+  "total_relationships_loaded": 952500,
+  "import_throughput_items_per_sec": 16389.3589297488,
+  "avg_nodes_per_sec": 23756.46457141776,
+  "avg_relationships_per_sec": 13130.911943175666
+}
