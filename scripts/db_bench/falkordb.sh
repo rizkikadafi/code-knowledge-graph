@@ -169,15 +169,16 @@ docker run -d --name "$FALKORDB_CONTAINER" --rm \
   --cpus="0" \
   --oom-kill-disable \
   --ulimit nofile=262144:262144 \
-  -e REDIS_ARGS="--maxmemory 0 --maxmemory-policy noeviction --appendonly yes --appendfsync everysec --timeout 10" \
+  -e REDIS_ARGS="--maxmemory 0 --maxmemory-policy noeviction --appendonly yes --appendfsync everysec --timeout 300 --loglevel verbose" \
   falkordb/falkordb
 
 echo "Waiting for FalkorDB to be ready..."
 sleep 3
 
-# Stream container logs in background
+# Stream container logs in background to both stdout and file
 echo "Streaming FalkorDB logs..."
-docker logs -f "$FALKORDB_CONTAINER" 2>&1 | sed 's/^/[FalkorDB] /' &
+echo "FalkorDB logs will be written to: falkordb.log"
+docker logs -f "$FALKORDB_CONTAINER" 2>&1 | tee falkordb.log | sed 's/^/[FalkorDB] /' &
 LOGS_PID=$!
 
 # Stream container stats to file (JSON format)

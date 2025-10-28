@@ -252,9 +252,9 @@ impl FalkorSchemaManager {
         
         // Use smaller batch size for nodes (large string columns), larger for relationships
         let batch_size = if parquet_filename.contains("relationships") {
-            500_000
+            125_000
         } else {
-            50_000  // Reduced from 100k - MergeRequests have large string fields that overwhelm DB
+            25_000  // Reduced from 100k - MergeRequests have large string fields that overwhelm DB
         };
         
         let reader = builder.with_batch_size(batch_size).build().map_err(|e| {
