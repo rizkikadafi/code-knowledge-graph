@@ -5,21 +5,34 @@ set -e
 # FalkorDB Benchmark Script with Resource Configuration
 # 
 # Docker Resource Limits (adjust based on your system):
-# - Memory: 32GB (set to ~50% of your system RAM)
-# - Swap: 48GB total (32GB mem + 16GB additional swap)
-# - Shared Memory: 4GB (for large transactions)
+# - Memory: Unlimited (uses all available system RAM)
+# - Swap: Unlimited
+# - Shared Memory: 8GB (for large graph transactions)
 # - CPUs: Unlimited (uses all available)
-# - File Descriptors: 65536 (for many open files)
+# - File Descriptors: 262144 (for many open files)
 #
-# To check your system resources:
-#   - Total RAM: sysctl hw.memsize (macOS) or free -h (Linux)
-#   - Available CPUs: sysctl -n hw.ncpu (macOS) or nproc (Linux)
-#   - Docker resources: docker stats
+# Usage:
+#   ./falkordb.sh [stage] [--merge]
 #
-# If you have less RAM, reduce --memory and --memory-swap proportionally:
-#   - 16GB system: --memory="8g" --memory-swap="12g"
-#   - 32GB system: --memory="16g" --memory-swap="24g"
-#   - 64GB system: --memory="32g" --memory-swap="48g" (current)
+# Stages:
+#   generate - Generate Parquet data files
+#   load     - Load data into FalkorDB (default: CREATE, --merge for MERGE)
+#   query    - Run performance test queries
+#   all      - Run all stages (default)
+#   clean    - Remove persistent volume and generated data
+#
+# Examples:
+#   ./falkordb.sh generate
+#   ./falkordb.sh load
+#   ./falkordb.sh load --merge
+#   ./falkordb.sh query
+#   ./falkordb.sh all
+#   ./falkordb.sh clean
+#
+# Persistence:
+#   Data is persisted to Docker volume 'falkordb_bench_data' at /var/lib/falkordb/data
+#   This ensures data survives container restarts
+#   Use 'clean' stage to remove the volume and start fresh
 
 # check if branch is falkordb-spike
 if [ "$(git branch --show-current)" != "falkordb-spike-2" ]; then
@@ -27,17 +40,55 @@ if [ "$(git branch --show-current)" != "falkordb-spike-2" ]; then
     exit 1
 fi
 
-FALKORDB_CONTAINER="falkordb-bench"
-LOGS_PID=""
+STAGE="${1:-all}"
+MERGE_FLAG=""
+if [ "$2" == "--merge" ] || [ "$3" == "--merge" ]; then
+    MERGE_FLAG="--merge"
+fi
 
-# Cleanup function to ensure container and logs are stopped
+FALKORDB_CONTAINER="falkordb-bench"
+VOLUME_NAME="falkordb_bench_data"
+LOGS_PID=""
+STATS_PID=""
+
+# Handle clean stage
+if [ "$STAGE" == "clean" ]; then
+    echo "=== CLEANING UP ==="
+    echo "Stopping and removing FalkorDB container..."
+    docker rm -f "$FALKORDB_CONTAINER" 2>/dev/null || true
+    
+    echo "Removing persistent volume: $VOLUME_NAME"
+    docker volume rm "$VOLUME_NAME" 2>/dev/null || echo "Volume does not exist or already removed"
+    
+    # echo "Removing generated data directory: $CSV_DIR"
+    # cd ../..
+    # CSV_DIR="$(pwd)/gitlab_test_data_large"
+    # if [ -d "$CSV_DIR" ]; then
+    #     rm -rf "$CSV_DIR"
+    #     echo "✓ Data directory removed"
+    # else
+    #     echo "Data directory does not exist"
+    # fi
+    
+    echo ""
+    echo "✓ Cleanup complete"
+    exit 0
+fi
+
+# Cleanup function to ensure container and logs are stopped (but keep volume for persistence)
 cleanup() {
     echo ""
-    echo "Cleaning up..."
+    echo "Stopping container and background processes..."
     if [ -n "$LOGS_PID" ]; then
         kill $LOGS_PID 2>/dev/null || true
     fi
+    if [ -n "$STATS_PID" ]; then
+        kill $STATS_PID 2>/dev/null || true
+    fi
     docker rm -f "$FALKORDB_CONTAINER" 2>/dev/null || true
+    echo "✓ Container stopped (persistent volume preserved: $VOLUME_NAME)"
+    echo "  To remove the volume, run: docker volume rm $VOLUME_NAME"
+    echo "  Or use: ./falkordb.sh clean"
 }
 
 # Register cleanup on script exit (normal or interrupted)
@@ -58,13 +109,33 @@ else
     echo "⚠ Warning: Could not get Docker info. Ensure Docker is running."
 fi
 
-# # Step 1: Generate CSV files
-# echo "Generating CSV files..."
-# RUST_BACKTRACE=full cargo run --release --bin falkor_test --features="falkor-test" -- generate
+# Step 1: Generate Parquet files (if requested)
+if [ "$STAGE" == "generate" ] || [ "$STAGE" == "all" ]; then
+    echo ""
+    echo "=== STAGE 1: GENERATING DATA ==="
+    RUST_BACKTRACE=full cargo run --release --bin falkor_test --features="falkor-test" -- generate
+    echo "✓ Data generation complete"
+fi
 
-# Step 2: Start FalkorDB with CSV directory mounted to FalkorDB's import directory
+# Exit if only generating
+if [ "$STAGE" == "generate" ]; then
+    echo "Exiting after data generation (no FalkorDB needed)"
+    exit 0
+fi
+
+# Step 2: Create persistent volume and start FalkorDB
 echo ""
-echo "Starting FalkorDB with CSV directory mounted to /var/lib/FalkorDB/import..."
+echo "=== STARTING FALKORDB ==="
+
+# Create persistent volume if it doesn't exist
+if ! docker volume inspect "$VOLUME_NAME" >/dev/null 2>&1; then
+    echo "Creating persistent volume: $VOLUME_NAME"
+    docker volume create "$VOLUME_NAME"
+else
+    echo "Using existing persistent volume: $VOLUME_NAME"
+fi
+
+echo "Starting FalkorDB with persistent storage and data directory mounted..."
 docker rm -f "$FALKORDB_CONTAINER" 2>/dev/null || true
 
 # Configure Docker with generous resources for massive datasets
@@ -74,8 +145,11 @@ docker rm -f "$FALKORDB_CONTAINER" 2>/dev/null || true
 # - CPUs: Unlimited (uses all available)
 # - File Descriptors: 262144 (increased for many open files)
 # - OOM Kill: Disabled (prevent Docker from killing container on memory pressure)
+# - Persistent Volume: $VOLUME_NAME mounted to /var/lib/falkordb/data (for persistence)
+# - Import Directory: $CSV_DIR mounted to /var/lib/FalkorDB/import (read-only, for CSV loading)
 docker run -d --name "$FALKORDB_CONTAINER" --rm \
   -p 6379:6379 \
+  -v "$VOLUME_NAME:/var/lib/falkordb/data" \
   -v "$CSV_DIR:/var/lib/FalkorDB/import:ro" \
   --memory="0" \
   --memory-swap="-1" \
@@ -83,7 +157,7 @@ docker run -d --name "$FALKORDB_CONTAINER" --rm \
   --cpus="0" \
   --oom-kill-disable \
   --ulimit nofile=262144:262144 \
-  -e REDIS_ARGS="--maxmemory 0 --maxmemory-policy noeviction --save \"\" --timeout 0" \
+  -e REDIS_ARGS="--maxmemory 0 --maxmemory-policy noeviction --save \"\" --timeout 10" \
   falkordb/falkordb
 
 echo "Waiting for FalkorDB to be ready..."
@@ -94,12 +168,41 @@ echo "Streaming FalkorDB logs..."
 docker logs -f "$FALKORDB_CONTAINER" 2>&1 | sed 's/^/[FalkorDB] /' &
 LOGS_PID=$!
 
+# Stream container stats to file (JSON format)
+echo "Streaming container stats to stats.log..."
+echo "" > stats.log
+while true; do
+    docker stats "$FALKORDB_CONTAINER" --no-stream --format 'json' 2>/dev/null || break
+    sleep 0.1
+done >> stats.log &
+STATS_PID=$!
+
 # Give it a moment to start
 sleep 2
 
-# Step 3: Load data and run tests
+# Step 3: Load data (if requested)
+if [ "$STAGE" == "load" ] || [ "$STAGE" == "all" ]; then
+    echo ""
+    echo "=== STAGE 2: LOADING DATA ==="
+    if [ -n "$MERGE_FLAG" ]; then
+        echo "Using MERGE mode (idempotent)"
+        RUST_BACKTRACE=full cargo run --release --bin falkor_test --features="falkor-test" -- load --merge
+    else
+        echo "Using CREATE mode (fast)"
+        RUST_BACKTRACE=full cargo run --release --bin falkor_test --features="falkor-test" -- load
+    fi
+    echo "✓ Data loading complete"
+fi
+
+# Step 4: Run queries (if requested)
+if [ "$STAGE" == "query" ] || [ "$STAGE" == "all" ]; then
+    echo ""
+    echo "=== STAGE 3: RUNNING QUERIES ==="
+    RUST_BACKTRACE=full cargo run --release --bin falkor_test --features="falkor-test" -- query
+    echo "✓ Query tests complete"
+fi
+
 echo ""
-echo "Loading data into FalkorDB and running tests..."
-RUST_BACKTRACE=full cargo run --release --bin falkor_test --features="falkor-test" -- load
+echo "=== ALL STAGES COMPLETE ==="
 
 # Cleanup handled by trap

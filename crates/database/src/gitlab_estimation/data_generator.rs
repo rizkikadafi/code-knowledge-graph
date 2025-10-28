@@ -705,8 +705,30 @@ impl GitLabDataGenerator {
                     )
                     .fake::<DateTime<Utc>>()
                     .to_string(),
-                    merged_at: None,
-                    closed_at: None,
+                    merged_at: if state == "merged" {
+                        Some(
+                            DateTimeBetween(
+                                created_at,
+                                Utc.with_ymd_and_hms(2024, 12, 31, 23, 59, 59).unwrap(),
+                            )
+                            .fake::<DateTime<Utc>>()
+                            .to_string(),
+                        )
+                    } else {
+                        None
+                    },
+                    closed_at: if state == "closed" {
+                        Some(
+                            DateTimeBetween(
+                                created_at,
+                                Utc.with_ymd_and_hms(2024, 12, 31, 23, 59, 59).unwrap(),
+                            )
+                            .fake::<DateTime<Utc>>()
+                            .to_string(),
+                        )
+                    } else {
+                        None
+                    },
                     source_branch: generate_branch_name(),
                     target_branch: ["main", "master", "develop"][(0..3).fake::<usize>()]
                         .to_string(),

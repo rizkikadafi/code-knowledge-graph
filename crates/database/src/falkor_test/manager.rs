@@ -31,7 +31,7 @@ impl FalkorSchemaManager {
         format!("file://{}", filename)
     }
     
-    pub fn create_schema(&self) -> Result<(), Box<dyn std::error::Error>> {
+    pub fn create_indexes(&self) -> Result<(), Box<dyn std::error::Error>> {
         let mut graph = self.client.select_graph(&self.graph_name);
         
         // FalkorDB is schemaless - we don't need to explicitly create tables
@@ -64,52 +64,6 @@ impl FalkorSchemaManager {
         Ok(())
     }
     
-    pub fn load_data_from_csv(&self, csv_dir: &str) -> Result<(), Box<dyn std::error::Error>> {
-        let mut graph = self.client.select_graph(&self.graph_name);
-        
-        // Get absolute path for CSV directory
-        let csv_path = if std::path::Path::new(csv_dir).is_absolute() {
-            std::path::PathBuf::from(csv_dir)
-        } else {
-            std::env::current_dir()?.join(csv_dir)
-        };
-        
-        if !csv_path.exists() {
-            return Err(format!("CSV directory does not exist: {}", csv_path.display()).into());
-        }
-        
-        info!("Loading data from: {}", csv_path.display());
-        
-        // Define node loading queries
-        // Using MERGE + SET pattern for cleaner code and idempotency
-        let node_queries = vec![
-            ("Users", "gitlab_users.csv", 
-                "MERGE (n:GitLabUser {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.is_admin = toInteger(row.is_admin), n.is_bot = toInteger(row.is_bot)"),
-            ("Groups", "gitlab_groups.csv",
-                "MERGE (n:GitLabGroup {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.projects_count = toInteger(row.projects_count), n.members_count = toInteger(row.members_count)"),
-            ("Projects", "gitlab_projects.csv",
-                "MERGE (n:GitLabProject {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.stars_count = toInteger(row.stars_count), n.forks_count = toInteger(row.forks_count), n.issues_count = toInteger(row.issues_count), n.merge_requests_count = toInteger(row.merge_requests_count)"),
-            ("Issues", "gitlab_issues.csv",
-                "MERGE (n:GitLabIssue {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.iid = toInteger(row.iid), n.project_id = toInteger(row.project_id), n.author_id = toInteger(row.author_id), n.assignee_id = CASE WHEN row.assignee_id IS NOT NULL THEN toInteger(row.assignee_id) ELSE null END, n.weight = CASE WHEN row.weight IS NOT NULL THEN toInteger(row.weight) ELSE null END, n.milestone_id = CASE WHEN row.milestone_id IS NOT NULL THEN toInteger(row.milestone_id) ELSE null END, n.epic_id = CASE WHEN row.epic_id IS NOT NULL THEN toInteger(row.epic_id) ELSE null END"),
-            ("MergeRequests", "gitlab_merge_requests.csv",
-                "MERGE (n:GitLabMergeRequest {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.iid = toInteger(row.iid), n.project_id = toInteger(row.project_id), n.author_id = toInteger(row.author_id), n.assignee_id = CASE WHEN row.assignee_id IS NOT NULL THEN toInteger(row.assignee_id) ELSE null END, n.draft = toInteger(row.draft), n.changes_count = toInteger(row.changes_count), n.additions = toInteger(row.additions), n.deletions = toInteger(row.deletions), n.commits_count = toInteger(row.commits_count)"),
-            ("Epics", "gitlab_epics.csv",
-                "MERGE (n:GitLabEpic {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.iid = toInteger(row.iid), n.group_id = toInteger(row.group_id), n.author_id = toInteger(row.author_id)"),
-            ("Milestones", "gitlab_milestones.csv",
-                "MERGE (n:GitLabMilestone {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.project_id = toInteger(row.project_id)"),
-        ];
-        
-        // Load all nodes
-        for (label, filename, create_clause) in node_queries {
-            self.load_csv_data(&mut graph, &csv_path, label, filename, create_clause)?;
-        }
-        
-        // Load Relationships
-        self.load_relationships(&mut graph, &csv_path)?;
-        
-        Ok(())
-    }
-    
     /// Load data from Parquet files by converting to CSV in batches
     pub fn load_data_from_parquet(&self, parquet_dir: &str) -> Result<(), Box<dyn std::error::Error>> {
         use std::time::Instant;
@@ -129,23 +83,23 @@ impl FalkorSchemaManager {
         
         info!("Loading data from Parquet: {}", parquet_path.display());
         
-        // Define node loading queries (same as CSV but with .parquet extension)
-        // Using MERGE + SET pattern for cleaner code and idempotency
+        // Define node loading queries - using simple CREATE with explicit properties
+        // This pattern is faster and more reliable than MERGE + SET for bulk loads
         let node_queries = vec![
             ("Users", "gitlab_users.parquet", 
-                "MERGE (n:GitLabUser {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.is_admin = toInteger(row.is_admin), n.is_bot = toInteger(row.is_bot)"),
+                "CREATE (:GitLabUser {id: toInteger(row.id), username: row.username, name: row.name, email: row.email, created_at: row.created_at, is_admin: toInteger(row.is_admin), is_bot: toInteger(row.is_bot)})"),
             ("Groups", "gitlab_groups.parquet",
-                "MERGE (n:GitLabGroup {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.projects_count = toInteger(row.projects_count), n.members_count = toInteger(row.members_count)"),
+                "CREATE (:GitLabGroup {id: toInteger(row.id), name: row.name, path: row.path, description: row.description, visibility: row.visibility, created_at: row.created_at, updated_at: row.updated_at, projects_count: toInteger(row.projects_count), members_count: toInteger(row.members_count)})"),
             ("Projects", "gitlab_projects.parquet",
-                "MERGE (n:GitLabProject {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.stars_count = toInteger(row.stars_count), n.forks_count = toInteger(row.forks_count), n.issues_count = toInteger(row.issues_count), n.merge_requests_count = toInteger(row.merge_requests_count)"),
+                "CREATE (:GitLabProject {id: toInteger(row.id), name: row.name, description: row.description, visibility: row.visibility, created_at: row.created_at, updated_at: row.updated_at, stars_count: toInteger(row.stars_count), forks_count: toInteger(row.forks_count), issues_count: toInteger(row.issues_count), merge_requests_count: toInteger(row.merge_requests_count)})"),
             ("Issues", "gitlab_issues.parquet",
-                "MERGE (n:GitLabIssue {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.iid = toInteger(row.iid), n.project_id = toInteger(row.project_id), n.author_id = toInteger(row.author_id), n.assignee_id = CASE WHEN row.assignee_id IS NOT NULL THEN toInteger(row.assignee_id) ELSE null END, n.weight = CASE WHEN row.weight IS NOT NULL THEN toInteger(row.weight) ELSE null END, n.milestone_id = CASE WHEN row.milestone_id IS NOT NULL THEN toInteger(row.milestone_id) ELSE null END, n.epic_id = CASE WHEN row.epic_id IS NOT NULL THEN toInteger(row.epic_id) ELSE null END"),
+                "CREATE (:GitLabIssue {id: toInteger(row.id), iid: toInteger(row.iid), project_id: toInteger(row.project_id), author_id: toInteger(row.author_id), title: row.title, description: row.description, state: row.state, created_at: row.created_at, updated_at: row.updated_at, labels: row.labels})"),
             ("MergeRequests", "gitlab_merge_requests.parquet",
-                "MERGE (n:GitLabMergeRequest {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.iid = toInteger(row.iid), n.project_id = toInteger(row.project_id), n.author_id = toInteger(row.author_id), n.assignee_id = CASE WHEN row.assignee_id IS NOT NULL THEN toInteger(row.assignee_id) ELSE null END, n.draft = toInteger(row.draft), n.changes_count = toInteger(row.changes_count), n.additions = toInteger(row.additions), n.deletions = toInteger(row.deletions), n.commits_count = toInteger(row.commits_count)"),
+                "CREATE (:GitLabMergeRequest {id: toInteger(row.id), iid: toInteger(row.iid), project_id: toInteger(row.project_id), author_id: toInteger(row.author_id), title: row.title, description: row.description, state: row.state, created_at: row.created_at, updated_at: row.updated_at, source_branch: row.source_branch, target_branch: row.target_branch, labels: row.labels, draft: toInteger(row.draft), changes_count: toInteger(row.changes_count), additions: toInteger(row.additions), deletions: toInteger(row.deletions), commits_count: toInteger(row.commits_count)})"),
             ("Epics", "gitlab_epics.parquet",
-                "MERGE (n:GitLabEpic {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.iid = toInteger(row.iid), n.group_id = toInteger(row.group_id), n.author_id = toInteger(row.author_id)"),
+                "CREATE (:GitLabEpic {id: toInteger(row.id), iid: toInteger(row.iid), group_id: toInteger(row.group_id), author_id: toInteger(row.author_id), title: row.title, description: row.description, state: row.state, created_at: row.created_at, updated_at: row.updated_at, labels: row.labels})"),
             ("Milestones", "gitlab_milestones.parquet",
-                "MERGE (n:GitLabMilestone {id: toInteger(row.id)}) SET n = row, n.id = toInteger(row.id), n.project_id = toInteger(row.project_id)"),
+                "CREATE (:GitLabMilestone {id: toInteger(row.id), project_id: toInteger(row.project_id), title: row.title, description: row.description, state: row.state, created_at: row.created_at, updated_at: row.updated_at})"),
         ];
         
         // Load all nodes
@@ -206,7 +160,7 @@ impl FalkorSchemaManager {
         let batch_size = if parquet_filename.contains("relationships") {
             500_000
         } else {
-            100_000
+            10_000  // Reduced from 100k - MergeRequests have large string fields that overwhelm DB
         };
         
         let reader = builder.with_batch_size(batch_size).build().map_err(|e| {
