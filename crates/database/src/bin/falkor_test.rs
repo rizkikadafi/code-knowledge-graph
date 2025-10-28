@@ -11,16 +11,17 @@ const GRAPH_NAME: &str = "gitlab_estimation";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Initialize logging
-    tracing_subscriber::fmt::init();
+    tracing_subscriber::fmt()
+    .with_max_level(tracing::Level::INFO)
+    .init();
     let args: Vec<String> = env::args().collect();
 
     // Check for mode flag
     let mode = args.get(1).map(|s| s.as_str()).unwrap_or("all");
-    let use_merge = args.iter().any(|arg| arg == "--merge");
 
     match mode {
         "generate" => generate_data()?,
-        "load" => load_data(use_merge)?,
+        "load" => load_data()?,
         "query" => run_queries()?,
         _ => {
             eprintln!("Usage: falkor_test [generate|load|query] [--merge]");
@@ -50,25 +51,10 @@ fn generate_data() -> Result<(), Box<dyn std::error::Error>> {
     // let config = DatasetConfig::huge(); // 600K MRs - FalkorDB may run out of memory
     GitLabDataGenerator::export_dataset_streaming(&config, OUTPUT_DIR)?;
 
-    // info!("Generating dataset with configuration: {:?}", config);
-    // generator.generate_dataset(&config);
-
-    // info!("Exporting to CSV files in: {}", OUTPUT_DIR);
-    // generator
-    //     .export_to_csv(OUTPUT_DIR)
-    //     .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
-
-    // info!("Data generation completed successfully");
-    // println!(
-    //     "Generated {} total records",
-    //     config.estimate_total_records()
-    // );
-    // println!("Data exported to: {}", OUTPUT_DIR);
-
     Ok(())
 }
 
-fn load_data(use_merge: bool) -> Result<(), Box<dyn std::error::Error>> {
+fn load_data() -> Result<(), Box<dyn std::error::Error>> {
     // Verify Parquet files exist
     if !std::path::Path::new(OUTPUT_DIR).exists() {
         return Err(format!("Data directory '{}' does not exist. Run with 'generate' first.", OUTPUT_DIR).into());
@@ -78,14 +64,15 @@ fn load_data(use_merge: bool) -> Result<(), Box<dyn std::error::Error>> {
     info!("Connecting to FalkorDB...");
     let falkor_manager = FalkorSchemaManager::new("falkor://127.0.0.1:6379", GRAPH_NAME)?;
     
-    info!("Loading data from Parquet files (will convert to CSV temporarily)...");
-    falkor_manager.load_data_from_parquet(OUTPUT_DIR)?;
-
-    info!("Creating indexes for loaded nodes in FalkorDB...");
+    info!("Creating indexes first (required for efficient relationship loading)...");
     falkor_manager.create_indexes()?;
     
+    info!("Loading data from Parquet files (will convert to CSV temporarily)...");
+    falkor_manager.load_data_from_parquet(OUTPUT_DIR)?;
     
     info!("Data loading completed successfully!");
+
+    falkor_manager.run_test_query()?;
 
     Ok(())
 }
