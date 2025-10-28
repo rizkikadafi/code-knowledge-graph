@@ -26,11 +26,20 @@ struct LoadingSummary {
 }
 
 /// Query performance statistics
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 struct QueryStat {
+    name: String,
     query: String,
-    duration_ms: f64,
-    row_count: usize,
+    runs: usize,
+    successes: usize,
+    failures: usize,
+    mean_duration_ms: f64,
+    median_duration_ms: f64,
+    p95_duration_ms: f64,
+    min_duration_ms: f64,
+    max_duration_ms: f64,
+    mean_row_count: f64,
+    total_rows: usize,
 }
 
 /// Complete query performance summary
@@ -38,6 +47,8 @@ struct QueryStat {
 struct QuerySummary {
     queries: Vec<QueryStat>,
     total_queries: usize,
+    concurrency: usize,
+    runs_per_query: usize,
     total_duration_ms: f64,
 }
 
@@ -579,157 +590,203 @@ impl FalkorSchemaManager {
     }
     
     pub fn run_test_query(&self) -> Result<(), Box<dyn std::error::Error>> {
-        let mut graph = self.client.select_graph(&self.graph_name);
+        self.run_test_query_with_concurrency(8, 20)
+    }
+    
+    pub fn run_test_query_with_concurrency(&self, concurrency: usize, runs_per_query: usize) -> Result<(), Box<dyn std::error::Error>> {
+        info!("Running performance test queries with concurrency={}, runs_per_query={}...", concurrency, runs_per_query);
         
-        info!("Running performance test queries...");
-        
-        // Query 1: Count nodes by type
-        println!("\n=== Node Counts ===");
-        let count_queries = vec![
-            ("Users", "MATCH (u:GitLabUser) RETURN count(u) as count"),
-            ("Groups", "MATCH (g:GitLabGroup) RETURN count(g) as count"),
-            ("Projects", "MATCH (p:GitLabProject) RETURN count(p) as count"),
-            ("Issues", "MATCH (i:GitLabIssue) RETURN count(i) as count"),
-            ("MergeRequests", "MATCH (m:GitLabMergeRequest) RETURN count(m) as count"),
-            ("Epics", "MATCH (e:GitLabEpic) RETURN count(e) as count"),
-            ("Milestones", "MATCH (ms:GitLabMilestone) RETURN count(ms) as count"),
+        // Define all test queries
+        let all_queries = vec![
+            ("Users count", "MATCH (u:GitLabUser) RETURN count(u) as count"),
+            ("Groups count", "MATCH (g:GitLabGroup) RETURN count(g) as count"),
+            ("Projects count", "MATCH (p:GitLabProject) RETURN count(p) as count"),
+            ("Issues count", "MATCH (i:GitLabIssue) RETURN count(i) as count"),
+            ("MergeRequests count", "MATCH (m:GitLabMergeRequest) RETURN count(m) as count"),
+            ("Epics count", "MATCH (e:GitLabEpic) RETURN count(e) as count"),
+            ("Milestones count", "MATCH (ms:GitLabMilestone) RETURN count(ms) as count"),
+            ("Issues per project", "MATCH (i:GitLabIssue)-[r:BELONGS_TO_PROJECT]->(p:GitLabProject) WHERE ID(r) >= 0 \
+                                   RETURN p.name, count(i) as issue_count \
+                                   ORDER BY issue_count DESC LIMIT 10"),
+            ("Most active users", "MATCH (i:GitLabIssue)-[r:AUTHORED_BY]->(u:GitLabUser) WHERE ID(r) >= 0 \
+                                   RETURN u.username, count(i) as issues_authored \
+                                   ORDER BY issues_authored DESC LIMIT 10"),
+            ("Assigned issues", "MATCH (i:GitLabIssue)-[r:ASSIGNED_TO]->(u:GitLabUser) \
+                                 WHERE ID(r) >= 0 \
+                                 RETURN count(i) as assigned_issues_count"),
+            ("MRs closing issues", "MATCH (mr:GitLabMergeRequest)-[r:CLOSES_ISSUE]->(i:GitLabIssue) \
+                                    WHERE ID(r) >= 0 \
+                                    RETURN count(mr) as mrs_closing_issues"),
+            ("Issues in milestones", "MATCH (i:GitLabIssue)-[r:IN_MILESTONE]->(m:GitLabMilestone) WHERE ID(r) >= 0 \
+                                      RETURN m.title, count(i) as issues_in_milestone \
+                                      ORDER BY issues_in_milestone DESC LIMIT 5"),
+            ("Epic to issues", "MATCH (i:GitLabIssue)-[r:IN_EPIC]->(e:GitLabEpic) WHERE ID(r) >= 0 \
+                               RETURN e.title, count(i) as issues_in_epic \
+                               ORDER BY issues_in_epic DESC LIMIT 5"),
+            ("Users with most projects", "MATCH (u:GitLabUser)-[r:MEMBER_OF_PROJECT]->(p:GitLabProject) WHERE ID(r) >= 0 \
+                                          RETURN u.username, count(p) as project_count \
+                                          ORDER BY project_count DESC LIMIT 5"),
+            ("Project-Issue-Assignee chain", "MATCH (p:GitLabProject)<-[r1:BELONGS_TO_PROJECT]-(i:GitLabIssue)-[r2:ASSIGNED_TO]->(u:GitLabUser) \
+                                              WHERE ID(r1) >= 0 AND ID(r2) >= 0 \
+                                              RETURN p.name, i.title, u.username LIMIT 10"),
+            ("Relationship counts", "MATCH ()-[r]->() WHERE ID(r) >= 0 RETURN type(r) as rel_type, count(r) as count"),
         ];
         
-        for (label, query) in count_queries {
-            self.run_query(&mut graph, label, query)?;
+        let mut query_stats = Vec::new();
+        
+        for (name, query) in all_queries.into_iter() {
+            println!("\n=== Running query: {} ===", name);
+            let stat = self.run_query_concurrent(name, query, concurrency, runs_per_query)?;
+            query_stats.push(stat);
         }
         
-        // Query 2: Issues per project (top 10)
-        println!("\n=== Issues Per Project (Top 10) ===");
-        self.run_query(
-            &mut graph,
-            "Issues per project",
-            "MATCH (i:GitLabIssue)-[r:BELONGS_TO_PROJECT]->(p:GitLabProject) WHERE ID(r) >= 0 \
-             RETURN p.name, count(i) as issue_count \
-             ORDER BY issue_count DESC LIMIT 10"
-        )?;
+        // Calculate total duration
+        let total_duration_ms: f64 = query_stats.iter().map(|s| s.mean_duration_ms * s.runs as f64).sum();
         
-        // Query 3: Most active users by authored issues
-        println!("\n=== Most Active Users by Authored Issues ===");
-        self.run_query(
-            &mut graph,
-            "Most active users",
-            "MATCH (i:GitLabIssue)-[r:AUTHORED_BY]->(u:GitLabUser) WHERE ID(r) >= 0 \
-             RETURN u.username, count(i) as issues_authored \
-             ORDER BY issues_authored DESC LIMIT 10"
-        )?;
+        let summary = QuerySummary {
+            queries: query_stats,
+            total_queries: 16,
+            concurrency,
+            runs_per_query,
+            total_duration_ms,
+        };
         
-        // Query 4: Assigned issues count
-        // Note: Reference relationship explicitly to ensure all matches are counted (FalkorDB limitation)
-        println!("\n=== Assigned Issues Count ===");
-        self.run_query(
-            &mut graph,
-            "Assigned issues",
-            "MATCH (i:GitLabIssue)-[r:ASSIGNED_TO]->(u:GitLabUser) \
-             WHERE ID(r) >= 0 \
-             RETURN count(i) as assigned_issues_count"
-        )?;
-        
-        // Query 5: Merge requests closing issues
-        // Note: Reference relationship explicitly to ensure all matches are counted (FalkorDB limitation)
-        println!("\n=== Merge Requests Closing Issues ===");
-        self.run_query(
-            &mut graph,
-            "MRs closing issues",
-            "MATCH (mr:GitLabMergeRequest)-[r:CLOSES_ISSUE]->(i:GitLabIssue) \
-             WHERE ID(r) >= 0 \
-             RETURN count(mr) as mrs_closing_issues"
-        )?;
-        
-        // Query 6: Issues in milestones (top 5)
-        println!("\n=== Issues in Milestones (Top 5) ===");
-        self.run_query(
-            &mut graph,
-            "Issues in milestones",
-            "MATCH (i:GitLabIssue)-[r:IN_MILESTONE]->(m:GitLabMilestone) WHERE ID(r) >= 0 \
-             RETURN m.title, count(i) as issues_in_milestone \
-             ORDER BY issues_in_milestone DESC LIMIT 5"
-        )?;
-        
-        // Query 7: Epic to issues relationship (top 5)
-        println!("\n=== Epic to Issues Relationship (Top 5) ===");
-        self.run_query(
-            &mut graph,
-            "Epic to issues",
-            "MATCH (i:GitLabIssue)-[r:IN_EPIC]->(e:GitLabEpic) WHERE ID(r) >= 0 \
-             RETURN e.title, count(i) as issues_in_epic \
-             ORDER BY issues_in_epic DESC LIMIT 5"
-        )?;
-        
-        // Query 8: Users with most projects
-        println!("\n=== Users with Most Projects ===");
-        self.run_query(
-            &mut graph,
-            "Users with most projects",
-            "MATCH (u:GitLabUser)-[r:MEMBER_OF_PROJECT]->(p:GitLabProject) WHERE ID(r) >= 0 \
-             RETURN u.username, count(p) as project_count \
-             ORDER BY project_count DESC LIMIT 5"
-        )?;
-        
-        // Query 9: Project -> Issue -> Assignee chain
-        println!("\n=== Project -> Issue -> Assignee Chain ===");
-        self.run_query(
-            &mut graph,
-            "Project-Issue-Assignee chain",
-            "MATCH (p:GitLabProject)<-[r1:BELONGS_TO_PROJECT]-(i:GitLabIssue)-[r2:ASSIGNED_TO]->(u:GitLabUser) \
-             WHERE ID(r1) >= 0 AND ID(r2) >= 0 \
-             RETURN p.name, i.title, u.username LIMIT 10"
-        )?;
-        
-        // Query 10: Relationship count by type
-        // Note: Explicitly reference relationship to count all matches (FalkorDB limitation)
-        println!("\n=== Relationship Counts by Type ===");
-        self.run_query(
-            &mut graph,
-            "Relationship counts",
-            "MATCH ()-[r]->() WHERE ID(r) >= 0 RETURN type(r) as rel_type, count(r) as count"
-        )?;
+        // Print as pretty JSON
+        println!("\n{}", "=".repeat(80));
+        println!("QUERY PERFORMANCE SUMMARY (JSON)");
+        println!("{}", "=".repeat(80));
+        println!("{}", serde_json::to_string_pretty(&summary)?);
+        println!("{}\n", "=".repeat(80));
         
         info!("All performance queries completed successfully!");
         Ok(())
     }
     
-    fn run_query(
+    fn run_query_concurrent(
         &self,
-        graph: &mut falkordb::SyncGraph,
         name: &str,
         query: &str,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+        concurrency: usize,
+        runs_per_query: usize,
+    ) -> Result<QueryStat, Box<dyn std::error::Error>> {
         use std::time::Instant;
+        use std::thread;
         
-        let start = Instant::now();
-        match graph.query(query).with_timeout(300_000).execute() { // 5 minute timeout
-            Ok(mut result) => {
-                let duration = start.elapsed();
-                let mut row_count = 0;
-                
-                while let Some(row) = result.data.next() {
-                    if row_count < 10 {  // Only print first 10 rows
-                        println!("  {:?}", row);
-                    }
-                    row_count += 1;
-                }
-                
-                if row_count > 10 {
-                    println!("  ... and {} more rows", row_count - 10);
-                }
-                
-                // Print runtime statistics
-                println!("  ⏱️  Runtime: {:.2}ms | Rows: {}", duration.as_secs_f64() * 1000.0, row_count);
-                println!("Query '{}' completed in {:?}, returned {} rows", name, duration, row_count);
-                Ok(())
-            }
-            Err(e) => {
-                let duration = start.elapsed();
-                error!("Query '{}' failed after {:?}: {}", name, duration, e);
-                error!("Query was: {}", query);
-                Err(format!("Query '{}' failed: {:?}", name, e).into())
-            }
+        println!("Running query '{}' with {} threads, {} total runs", name, concurrency, runs_per_query);
+        
+        let thread_count = std::cmp::max(1, std::cmp::min(concurrency, runs_per_query));
+        let mut handles = Vec::with_capacity(thread_count);
+        
+        // Distribute runs across threads
+        let mut base = vec![runs_per_query / thread_count; thread_count];
+        for i in 0..(runs_per_query % thread_count) {
+            base[i] += 1;
         }
+        
+        let connection_url = format!("falkor://127.0.0.1:6379");
+        let graph_name = self.graph_name.clone();
+        let query_str = query.to_string();
+        let query_name = name.to_string();
+        
+        for (thread_id, runs) in base.into_iter().enumerate() {
+            let connection_url = connection_url.clone();
+            let graph_name = graph_name.clone();
+            let query_str = query_str.clone();
+            let query_name = query_name.clone();
+            
+            handles.push(thread::spawn(move || {
+                // Create new connection for this thread
+                let connection_info: FalkorConnectionInfo = connection_url.as_str().try_into().unwrap();
+                let client = FalkorClientBuilder::new()
+                    .with_connection_info(connection_info)
+                    .build()
+                    .expect("Failed to build client");
+                let mut graph = client.select_graph(&graph_name);
+                
+                let mut durations = Vec::with_capacity(runs);
+                let mut row_counts = Vec::with_capacity(runs);
+                let mut successes = 0usize;
+                let mut failures = 0usize;
+                
+                for run_num in 0..runs {
+                    if run_num % 10 == 0 && run_num > 0 {
+                        println!("  Thread {}: completed {}/{} runs", thread_id, run_num, runs);
+                    }
+                    
+                    let start = Instant::now();
+                    match graph.query(&query_str).with_timeout(300_000).execute() {
+                        Ok(mut result) => {
+                            let dur = start.elapsed();
+                            let mut row_count = 0;
+                            while let Some(_row) = result.data.next() {
+                                row_count += 1;
+                            }
+                            durations.push(dur.as_secs_f64() * 1000.0);
+                            row_counts.push(row_count);
+                            successes += 1;
+                        }
+                        Err(e) => {
+                            let dur = start.elapsed();
+                            error!("Query '{}' failed in thread {}: {}", query_name, thread_id, e);
+                            durations.push(dur.as_secs_f64() * 1000.0);
+                            row_counts.push(0);
+                            failures += 1;
+                        }
+                    }
+                }
+                
+                (durations, row_counts, successes, failures)
+            }));
+        }
+        
+        // Collect results from all threads
+        let mut all_durations = Vec::with_capacity(runs_per_query);
+        let mut all_row_counts = Vec::with_capacity(runs_per_query);
+        let mut total_successes = 0usize;
+        let mut total_failures = 0usize;
+        
+        for handle in handles {
+            let (mut durations, mut row_counts, successes, failures) = handle.join()
+                .expect("Thread panicked");
+            all_durations.append(&mut durations);
+            all_row_counts.append(&mut row_counts);
+            total_successes += successes;
+            total_failures += failures;
+        }
+        
+        // Calculate statistics
+        let mut sorted_durations = all_durations.clone();
+        sorted_durations.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        
+        let mean_duration_ms = all_durations.iter().sum::<f64>() / all_durations.len() as f64;
+        let median_duration_ms = sorted_durations[sorted_durations.len() / 2];
+        let p95_idx = (sorted_durations.len() as f64 * 0.95) as usize;
+        let p95_duration_ms = sorted_durations[p95_idx.min(sorted_durations.len() - 1)];
+        let min_duration_ms = *sorted_durations.first().unwrap_or(&0.0);
+        let max_duration_ms = *sorted_durations.last().unwrap_or(&0.0);
+        
+        let total_rows: usize = all_row_counts.iter().sum();
+        let mean_row_count = total_rows as f64 / all_row_counts.len() as f64;
+        
+        println!("✅ Query '{}' completed:", name);
+        println!("   Runs: {}, Successes: {}, Failures: {}", runs_per_query, total_successes, total_failures);
+        println!("   Duration: mean={:.2}ms, median={:.2}ms, p95={:.2}ms, min={:.2}ms, max={:.2}ms",
+                 mean_duration_ms, median_duration_ms, p95_duration_ms, min_duration_ms, max_duration_ms);
+        println!("   Rows: mean={:.1}, total={}", mean_row_count, total_rows);
+        
+        Ok(QueryStat {
+            name: name.to_string(),
+            query: query.to_string(),
+            runs: runs_per_query,
+            successes: total_successes,
+            failures: total_failures,
+            mean_duration_ms,
+            median_duration_ms,
+            p95_duration_ms,
+            min_duration_ms,
+            max_duration_ms,
+            mean_row_count,
+            total_rows,
+        })
     }
 }
