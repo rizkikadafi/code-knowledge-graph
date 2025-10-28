@@ -56,8 +56,6 @@ nextest.log
 # Ignore pipeline failure logs
 pipline fail/
 
-gitlab_estimation_data/
-
 # Kuzu
 *.db
 *.wal
@@ -65,3 +63,15 @@ gitlab_estimation_data/
 # Profiling - Samply
 profile.json.gz
 *.csv
+
+# Estimation - with fake data
+gitlab_test_data
+gitlab_test_data_small
+gitlab_test_data_large
+gitlab_estimation_data/
+stats.log
+
+# FalkorDB
+falkordb_loading_stats.json
+falkordb_query_stats.json
+gitlab_estimation_*
