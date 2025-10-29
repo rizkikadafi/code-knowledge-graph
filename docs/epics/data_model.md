@@ -1,83 +1,84 @@
-# Epic 2: Declarative Data Model
+# Epic 2: Data Model Architecture
 
-## Problem to Solve
+## 1. Problem Statement
 
-The Knowledge Graph's data model needs to be robust, scalable, and adaptable to changes in the upstream GitLab database schema. Our current model is based on a set of tables replicated from PostgreSQL via Siphon, but we need a formal process for managing this schema and its evolution. This epic will establish a declarative data model and implement the necessary tooling to handle schema changes gracefully.
+The Knowledge Graph's data model must be robust and adaptable to schema changes in the upstream GitLab database. The source of truth for the GraphDB is a ClickHouse data lake, which is populated from PostgreSQL via Siphon. The Siphon CDC process does not propagate schema migration events, only row-level changes. Therefore, the graph indexing service is responsible for detecting and handling schema evolution as it appears in ClickHouse.
 
-We will define the complete set of tables, columns, and relationships required for both SDLC and Code Indexing graphs. We will also address the challenges of keeping our data model in sync with GitLab's, including how to handle schema migrations, data backfills, and the impact of schema changes on the query layer and the graph construction process. This work will also involve decisions on the data replication strategy (e.g., slim vs. full replicas) and expanding the set of tables we ingest to achieve parity with other data consumers like ClickHouse.
+This document outlines the architecture for managing and synchronizing the schema between the ClickHouse data lake and our downstream GraphDB.
 
-The core of this epic is to move from a hand-maintained schema definition in Rust code to a declarative model managed in a manifest file, as proposed in the [Migration Analysis](../migration-analysis.md).
+## 2. Guiding Principles & Precedent
 
-## Proposed Solution: A Declarative Schema Manifest
+### 2.1. Architectural Precedent: The Data Insights Model
 
-To manage the data model systematically, we will create a single source of truth for our schema in a YAML or TOML manifest file. This file will define every table ingested by the Knowledge Graph, including primary keys, columns (with types and nullability), partition strategies, and default values.
+Our proposed schema management strategy is modeled after the process used by the Data Insights team to maintain schema parity between PostgreSQL and ClickHouse. This existing, proven model includes:
+*   **Rails Migrations:** Schema changes for ClickHouse are managed via standard Rails migration files.
+*   **Generator Tooling:** A Rails generator (`siphon_generator.rb`) bootstraps ClickHouse table definitions from their PostgreSQL counterparts.
+*   **CI Enforcement:** A CI job detects schema drift. If a developer modifies a PostgreSQL table replicated by Siphon without creating a corresponding ClickHouse migration, the pipeline fails.
+*   **Synchronized Deployments:** Migrations are executed in pre- and post-deployment phases, ensuring the ClickHouse schema is updated in lockstep with the application and PostgreSQL schema.
 
-This manifest will be used to auto-generate the Rust `TableSpec` constants and other schema-related code, ensuring that our Rust code is always in sync with our declared schema. This moves schema reviews to the YAML layer, making them easier to manage and version control.
+Our approach will adapt this model for the ClickHouse-to-GraphDB synchronization.
 
-**Reference:** [Declarative Data Model Design](../migration-analysis.md#1-specification)
+### 2.2. Core Principle: Flexible Data Population
 
-### Tooling and Automation
+The architecture must support a spectrum of data population strategies, configurable via the schema manifest. This allows us to balance query performance, storage costs, and indexing complexity. The strategies range from:
+*   **Minimalism:** The GraphDB stores only the graph **structure** (nodes, relationships) and essential metadata for traversals and authorization. It is the leanest and fastest model.
+*   **Hybrid Model:** A balanced approach where the GraphDB stores structural data plus a subset of frequently filtered or accessed properties.
+*   **Full Replica:** The GraphDB stores a near-complete replica of the ingested ClickHouse tables. This provides the most powerful querying capabilities directly within the graph but increases storage and indexing overhead.
 
-#### Schema Code Generation
+The **Data Lake (ClickHouse)** always remains the ultimate source of truth and is responsible for "hydrating" any graph query result with rich content not stored in the graph.
 
-A build script or `xtask` will be created to read the schema manifest and generate the necessary Rust code. This generator will produce:
-*   The `TableSpec` arrays used by the Delta Lake writer.
-*   Arrow schema builders.
-*   Presence mask loops for handling sparse updates.
-*   Unit tests to verify that the generated code matches the manifest's checksum.
+## 3. Schema Synchronization Architecture
 
-This automation will prevent manual edits to the generated code and ensure that any changes to the schema are made exclusively through the manifest file.
-
-**Reference:** [Code Generation](../migration-analysis.md#2-code-generation)
-
-#### CI Enforcement for Schema Drift
-
-To prevent our data model from drifting out of sync with the GitLab PostgreSQL database, we will add CI checks. These checks will:
-1.  Compare the schema defined in our manifest against the live GitLab schema (from `information_schema.columns` or the Rails `schema.rb` file). If a column exists in GitLab but not in our manifest, the CI job will fail, forcing a developer to update the manifest.
-2.  Verify that the auto-generated Rust code has been updated to reflect the latest changes in the manifest (e.g., by checking a checksum).
-
-This enforces a strict workflow where schema changes are first declared in the manifest, then propagated to the Rust code via the generator.
+The strategy is centered around a declarative manifest, code generation, and CI enforcement to ensure the GraphDB schema never drifts from its source in ClickHouse.
 
 ```mermaid
 flowchart TD
-    A[Developer changes GitLab PG Schema] --> B{CI Job: PG Schema vs. Manifest Diff};
-    B -->|Mismatch| C[Fail Build: "Manifest is out of date"];
-    B -->|Match| D[Proceed];
+    upstreamChange["Upstream Change in ClickHouse Schema"] --> driftCheck{"CI Job: Schema Drift Check"};
+    driftCheck -->|Mismatch| failDrift["Fail Build: Manifest is out of date"];
+    driftCheck -->|Match| passDrift["Build Passes"];
 
-    subgraph Developer Workflow
-        E[1. Update schema.yml manifest] --> F[2. Run `cargo xtask generate-schema`];
-        F --> G[3. Commit both `schema.yml` and `generated_schema.rs`];
+    subgraph "Developer Workflow for Schema Update"
+        updateManifest["Update schema.yml manifest"] --> runCodegen["Run cargo xtask generate-schema"];
+        runCodegen --> commitChanges["Commit schema.yml + generated_schema.rs"];
     end
 
-    G --> H{CI Job: Generated Code Checksum Verification};
-    H -->|Mismatch| I[Fail Build: "Generated code is stale"];
-    H -->|Match| J[Proceed];
+    commitChanges --> codegenCheck{"CI Job: Codegen Verification"};
+    codegenCheck -->|Mismatch| failCodegen["Fail Build: Generated code is stale"];
+    codegenCheck -->|Match| merge["Merge & Deploy"];
+    
+    merge --> detectNewSchema["Indexer detects new schema version"];
+    detectNewSchema --> triggerReindex["Triggers Full Re-index of GraphDB"];
 ```
 
-**Reference:** [Migration Workflow](../migration-analysis.md#3-migration-workflow)
+### 3.1. Declarative Manifest
 
-### Data Strategy
+A YAML manifest will define the subset of the ClickHouse schema that the Knowledge Graph consumes. This file is the single source of truth for which tables and columns are ingested and how they map to the graph model.
 
-#### Data Replication Width (Slim/Hybrid/Full)
+### 3.2. Automated Code Generation
 
-We need to decide on the "width" of the data we replicate. Do we need every column from every table (full replica), or can we be more selective (slim replica)? This has implications for storage costs, ingestion performance, and the complexity of the graph builder.
+An `xtask` build script will read the manifest and auto-generate the necessary Rust data structures and data-fetching logic. This eliminates manual updates to the schema-related code and prevents inconsistencies.
 
-This work involves:
-*   Analyzing query patterns to determine which columns are essential.
-*   Testing the performance and storage impact of different replica sizes.
-*   Making a decision on a default replication strategy.
-*   Updating the ingestion pipeline and schema manifest to support this strategy. For example, the manifest could include a flag to mark columns for exclusion from the replica.
+### 3.3. CI Enforcement
 
-The primary bottleneck to consider is aggregates. We need to evaluate if we can support the necessary aggregations with a slimmed-down replica.
+CI pipelines will enforce the schema synchronization workflow:
+1.  **Schema Drift Check:** The CI will compare the manifest against the actual schema of the ClickHouse database. Any mismatch will fail the build, forcing the developer to update the manifest.
+2.  **Codegen Verification:** The CI will verify that the generated Rust code is in sync with the manifest via a checksum, ensuring the `xtask` was run before committing.
 
-#### Table Expansion for ClickHouse Parity
+### 3.4. Handling Schema Migrations
 
-The Knowledge Graph should eventually be able to serve all the use cases that are currently handled by direct queries to the ClickHouse replicas of GitLab data. To achieve this, we need to expand the set of tables we ingest from Siphon.
+The primary migration strategy is a **full, automated re-index** of the affected graphs upon detection of a schema change. Here is how common scenarios are handled:
 
-This work involves:
-*   Identifying the full list of tables that are currently streamed to ClickHouse (see `docs/namespace-graph-tables.md` for a starting point).
-*   Prioritizing the tables based on their importance for our target use cases.
-*   Adding the new tables to our schema manifest.
-*   Updating the Siphon configuration and our ingestion pipeline to handle the new tables.
+#### Scenario: Added Column
+1.  **Detection:** The "Schema Drift Check" CI job fails because a new column exists in ClickHouse that is not in the manifest.
+2.  **Action:** The developer updates the manifest to include the new column. They also decide, based on the chosen data population strategy, whether this column should be a property in the GraphDB.
+3.  **Execution:** After the developer runs the `xtask` and commits the changes, the deployment proceeds. The indexer, now aware of the new column, will include it in subsequent batch exports. A full re-index will populate this new property in the GraphDB (with `null` values for historical data until a backfill is performed, if necessary).
 
-The ultimate goal is to reach parity with ClickHouse, making the Knowledge Graph a viable replacement for it in many scenarios.
+#### Scenario: Dropped Column
+1.  **Detection:** A CI check (or monitoring) detects that a column in the manifest no longer exists in ClickHouse.
+2.  **Action:** The developer removes the column from the manifest.
+3.  **Execution:** The `xtask` regenerates the code without the column. Upon deployment, a full re-index of the GraphDBs will remove the corresponding property from all nodes and edges.
+
+#### Scenario: Renamed Column
+1.  **Detection:** This appears as a simultaneous "dropped column" and "added column". GitLab's safe migration practice is to add the new column, backfill it, and then drop the old one in a later release.
+2.  **Action:** The manifest will be updated to support both column names temporarily, potentially with a directive: `rename: { from: old_name, to: new_name }`.
+3.  **Execution:** The `xtask` generates code that can coalesce data from both the old and new columns during a transition period. The indexer logic populates the GraphDB with the new property name. After the backfill is complete and the old column is dropped upstream, the `rename` directive and old column name are removed from the manifest in a subsequent change. A re-index finalizes the transition.
