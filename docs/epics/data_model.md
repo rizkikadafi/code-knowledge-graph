@@ -1,4 +1,4 @@
-# Epic 2: Data Model Architecture
+# Epic 2: Data Model
 
 ## 1. Problem Statement
 
