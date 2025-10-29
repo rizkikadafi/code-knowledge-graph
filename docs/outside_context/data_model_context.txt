@@ -1,0 +1,688 @@
+
+@michaelusa
+1 week ago
+Owner
+@michaelangeloio, a preliminary question (more coming soon):
+
+nats StatefulSet provides JetStream storage for CDC messages
+
+My assumption is that when we store CDC messages emitted by the logical replication stream, they will be agnostic to schema changes.
+
+Meaning, if we store an INSERTed row of TableA at time T, where TableA has N columns, and then TableA gets a new column at time T+1, and then we insert another row into TableA now with column count N+1 - at the JetStream level, we won't be storing any special "migration" metadata or immediately dispatching a migration job outside the scope of the indexer, and thus will fully rely on the indexer to handle the migration gracefully.
+
+If the prior assumption is what you have in mind, then we'll have a few options. If we use a graph DB like Neo4j, it would be best to a single leader node with read replicas, that way we can still have fast analytical queries.
+
+It's also worth noting that not all schema updates need to be handled right away for a particular table. If we're adding an additional column to an issue table for example, but it does not mutate existing edges in the graph, perhaps we can defer that schema migration (on the Neo4j side).
+
+However, deferring schema migrations would only work assuming we can retain all CDC messages since a particular schema change, that way we could "roll them" into one and deal with it as a bulk-upsert instead of something we deal with on the fly.
+
+So given the above context, if you could provide some more information on the role you have in mind for NATS, and your thoughts on handling schema migrations in general? I am happy to help you brainstorm in this regard, as I imagine our decision of database will matter quite a bit here.
+
+Edited 1 week ago by Michael Usachenko
+Michael Angelo Rivera
+Michael Angelo Rivera
+@michaelangeloio
+1 week ago
+Author
+Owner
+@michaelusa great question!
+
+Meaning, if we store an INSERTed row of TableA at time T, where TableA has N columns, and then TableA gets a new column at time T+1, and then we insert another row into TableA now with column count N+1 - at the JetStream level, we won't be storing any special "migration" metadata or immediately dispatching a migration job outside the scope of the indexer, and thus will fully rely on the indexer to handle the migration gracefully.
+
+This is precisely correct, and why it may make more sense to use ClickHouse as our "data lake".
+
+In feat: Knowledge Graph as a Service (!379), I implemented a quick Delta Lake implementation. The current implementation lives in delta_writer.rs. This is for handling those CDC events.
+
+For the hybrid experiment we were optimising for speed: we needed parquet-compatible snapshots quickly, so we embedded delta-rs alongside the indexer and wrote a thin wrapper that mirrors Siphon tables into local Delta directories. This allowed us to bootstrap without provisioning an external analytic store.
+That shortcut paid off for the demo but forces single-writer disks, keeps schema logic in rust code, and offers little leverage for downstream analytics.
+Because we do not store migration messages as you mention, the indexer is responsible for folding schema evolution into Delta metadata.
+It's also important to explain how the namespace graph indexer algorithm works before answering your question...
+
+Namespace graph indexing pipeline
+The NamespaceIndexer orchestrates the end-to-end export. It registers each Delta table with DataFusion, builds namespace/project path lookups, streams DataFusion logical plans into parquet writers, then copies those parquet batches into Kùzu.
+
+High-level flow:
+
+Registration layer – register_delta_table points DataFusion at each _delta_log, so every SQL plan streams rather than materialising entire tables.
+Lookup enrichment – path_builder builds namespace/project hierarchies and registers them as in-memory tables for joins, keeping traversal IDs available during extraction.
+Extractor modules – specialised modules (issues.rs, merge_requests.rs, ci.rs, vulnerabilities.rs, branches/epics) craft the SELECT + JOIN pipelines, apply timestamp/enum transformations, and stream results straight into Arrow writers.
+Parquet writers – create_parquet_writer writes node and edge parquet files in the schema expected by SchemaManager.
+Graph import – once the parquet directory is ready, we call SchemaManager::import_graph_data_with_existing_connection, which bulk-loads the parquet batches into a fresh Kùzu database. The web tier mounts those .kuzu files read-only.
+flowchart LR
+    subgraph CDC
+        PG[(PostgreSQL WAL)]
+        Siphon
+    end
+    PG -->|logical replication| Siphon
+    Siphon -->|Arrow batches| NATS
+    NATS -->|Delta writer| Delta[(Delta Lake tables)]
+    Delta -->|DataFusion streams| Parquet[/Namespace parquet/]
+    Parquet -->|Schema import| Kuzu[(Kùzu DB)]
+    Kuzu -->|Queries/MCP| API[Namespace Graph API]
+
+Because DataFusion executes as a stream, we never load entire tables into memory—even large relations such as notes and merge_requests are processed batch-by-batch. Kùzu import happens locally, so the only sustained I/O is the zonal PD writes noted in the POC README.
+Why ClickHouse is a better long-term lake
+Schema management in ClickHouse is already codified in the Rails monolith. The generated DDL resides in db/click_house/main.sql and is produced by the Siphon table generator. Each schema change is reviewed alongside the Rails deployment, so GitLab and ClickHouse stay in lockstep.
+Analytics already denormalise traversal paths (for example the hierarchy_* materialised views described in the hierarchical data design doc). That gives us traversal IDs, group/project rollups, and organisation partitions “for free”, all of which our design doc requires (especially for security, see the security section in gitlab-com/content-sites/handbook!16424).
+Treating ClickHouse as the lake simplifies ingestion: Siphon batches can land directly in CH via existing producers; schema evolution is validated through Rails migrations; queryable SQL views unlock ad-hoc debugging and make it easier to serve other analytics features from the same data.
+Benefits beyond migrations:
+Rich SQL pushes filtering/aggregation closer to the data, so the indexer can request scoped partitions (e.g., per top-level namespace) rather than replaying every CDC batch.
+Built-in partitioning (by namespace, project, or organisation) reduces the need for ad-hoc parquet partitioning.
+Materialised views can precompute traversal paths, membership matrices, and visibility flags that the graph exporter currently rebuilds on every run.
+Trade-offs we need to design for:
+Exporters must read ClickHouse in parallel without overwhelming the cluster. We'll need to think through how to do this, and I'll need your help on this @michaelusa.
+Note: We still need a story for low-latency CDC (branch pushes). One approach is to keep GKG subscribed to NATS for live events that trigger actions while using ClickHouse as the authoritative state snapshot.
+
+Direct NATS listening
+if you could provide some more information on the role you have in mind for NATS
+
+To directly answer your question: NATS role will likely still be important, IMO:
+
+Branch pushes for code indexing – subscribe to JetStream subjects that carry push events so code graph indexers can enqueue jobs immediately after a user pushes.
+Namespace hierarchy invalidation – watch namespaces (and projects.namespace_id) change notifications; when we detect a traversal change we can invalidate the cached tree and trigger partial reindexing.
+NATS KV for hierarchy cache – populate a KV bucket keyed by namespace ID ➝ traversal info. Indexers and query nodes can resolve hierarchy locally without hitting ClickHouse/Postgres on every request.
+HA coordination – use NATS subjects/keys for worker registration, leader election, and handoff (similar to what the snippets in kuzu hot-reload design describe). Because JetStream already sends zero-length SnapshotComplete headers, we can detect when a snapshot finishes and coordinate readers accordingly.
+I am happy to help you brainstorm in this regard, as I imagine our decision of database will matter quite a bit here.
+
+For sure, will love to get your design thoughts - are you meaning how the downstream graph database will handle schema migrations?
+
+At the summit, one thought is to just conduct a full reindex if that happens. What are your initial thoughts here?
+
+Edited 1 week ago by Michael Angelo Rivera
+Michael Angelo Rivera
+Michael Angelo Rivera
+@michaelangeloio
+1 week ago
+Author
+Owner
+cc @ahegyi @ankitbhatnagar if you want to add thoughts here 😄
+
+Michael Usachenko
+Michael Usachenko
+@michaelusa
+1 week ago
+Owner
+Note: We still need a story for low-latency CDC (branch pushes). One approach is to keep GKG subscribed to NATS for live events that trigger actions while using ClickHouse as the authoritative state snapshot.
+
+Branch pushes for code indexing – subscribe to JetStream subjects that carry push events so code graph indexers can enqueue jobs immediately after a user pushes.
+Yeah, we could apply a similar approach here as some of our early work for realtime-reindexing... we could probably batch them on the indexer side and execute them in one go. I imagine most real-time CDCs will pertain directly to source code.
+
+Exporters must read ClickHouse in parallel without overwhelming the cluster. We'll need to think through how to do this, and I'll need your help on this @michaelusa.
+I will start researching this. Core question to answer is what level of consistency we desire. Real-time is probably not realistic, but 5, 10, 15, 30 minutes - given no schema changes, we only have to export table subsets after a certain timestamp and that is very fast with OLAP. E.g only a diff. This is an oversimplification because it doesn't necessarily cover deleted/mutated rows. Arrow streaming is also something to look into (https://clickhouse.com/docs/integrations/data-formats/arrow-avro-orc#arrow-data-streaming).
+
+For sure, will love to get your design thoughts - are you meaning how the downstream graph database will handle schema migrations?
+
+Yeah, this is one of the core engineering challenges to handle in my mind. Will need to think about this more, as the rate of schema changes matters quite a bit. If they are fairly infrequent, at least for Neo4j, schema changes are fully declarative (handled via Cypher) so it's worth some effort to just stress test this in our DB eval issues (&31).
+
+Edited 1 week ago by Michael Usachenko
+Omar Qunsul
+Omar Qunsul
+@OmarQunsulGitlab
+1 week ago
+Developer
+Assuming that we don't use ClickHouse as a Knowledge Graph, why don't we have a separate Siphon producer/consumer for KG? I am asking because the producer needs to configure the tables that we listen to, and I am not sure if we want to involve ClickHouse in that pipeline. Also, with that we can get rid of the delay that you pointed out.
+
+Michael Angelo Rivera
+Michael Angelo Rivera
+@michaelangeloio
+1 week ago
+Author
+Owner
+Arrow streaming is also something to look into (https://clickhouse.com/docs/integrations/data-formats/arrow-avro-orc#arrow-data-streaming).
+
+Definitely something to look into @michaelusa. When I get the primary epic created, let's get this on the docket.
+
+why don't we have a separate Siphon producer/consumer for KG?
+
+@OmarQunsulGitlab the downside of not using ClickHouse is that the GKG service will need to listen to the raw tables themselves. This is OK for listening for particular events (branch pushes, for example), but for all other data, GKG would have to manage the schema migrations and table changes. We'd be missing out on the entire pipeline that the analytics engineers (@ahegyi, @ankitbhatnagar, and team) have built out. Either way, we need a data lake (click house or delta lake or similar) so that we have an intermediary store to build the graph from. Unless I misunderstood the question?
+
+@ankitbhatnagar @ahegyi @michaelusa @OmarQunsulGitlab, btw, here are all of the tables we will need to support: https://gitlab.com/michaelangeloio/gkg-cluster/-/blob/main/k8s/base/siphon-configmap.yaml?ref_type=heads#L59
+
+Edited 1 week ago by Michael Angelo Rivera
+Michael Usachenko
+Michael Usachenko
+@michaelusa
+1 week ago
+Owner
+@ankitbhatnagar @ahegyi @michaelusa @OmarQunsulGitlab, btw, here are all of the tables we will need to support: https://gitlab.com/michaelangeloio/gkg-cluster/-/blob/main/k8s/base/siphon-configmap.yaml?ref_type=heads#L59
+
+Do we have an idea of how often these core tables change @michaelangeloio, and what type of migrations usually occur? I'd imagine they are mostly additive e.g new nullable columns or even dropped columns that aren't foreign keys. If that's the case, migrations should be straightforward.
+
+Is there a global migration log/record for postgres I could look at (in the monolith) that gives one an idea of what type of migrations are occurring most often?
+
+Dylan Griffith
+Dylan Griffith
+@DylanGriffith
+1 week ago
+Developer
+Is there a global migration log/record for postgres I could look at (in the monolith)
+
+@michaelusa all migrations are defined in https://gitlab.com/gitlab-org/gitlab/-/tree/master/db/migrate and https://gitlab.com/gitlab-org/gitlab/-/tree/master/db/post_migrate . Some of those will just be DML migrations (data changes only) and not DDL (schema changes). You can also examine the git history of db/structure.sql to see how the schema changes https://gitlab.com/gitlab-org/gitlab/-/commits/master/db/structure.sql .
+
+Michael Angelo Rivera
+Michael Angelo Rivera
+@michaelangeloio
+6 days ago
+Author
+Owner
+@michaelusa to add to the above ☝️ , we'll want to keep track of clickhouse migration changes mentioned in #255 (comment 2832786553)
+
+Schema management in ClickHouse is already codified in the Rails monolith. The generated DDL resides in db/click_house/main.sql and is produced by the Siphon table generator. Each schema change is reviewed alongside the Rails deployment, so GitLab and ClickHouse stay in lockstep.
+
+If you go to the data_model.rs file inside !379, you will see the exact property graph data model that is derived from the SQL tables. I think one thing we can do for long-term maintainability, after we get the first few initial tables integrated into the graph, is build a translation and config layer that defines the mappings from SQL -> property graph. We can define, for instance, the issue_links table maps source_id column as the "from" and target_id column as the to for the LINKED_TO graph relationship table.
+
+We could think about doing this on init after Rails and Clickhouse are freshly deployed.
+
+@ahegyi @ankitbhatnagar stupid question - does clickhouse keep track of the rails instance version?
+
+Ankit Bhatnagar
+Ankit Bhatnagar
+@ankitbhatnagar
+6 days ago
+Developer
+@michaelangeloio
+
+does clickhouse keep track of the rails instance version?
+
+When ingesting data you mean? Nope. That information, if at all, is limited to when schema management happens - externally and manually.
+
+Michael Usachenko
+Michael Usachenko
+@michaelusa
+5 days ago
+Owner
+@michaelangeloio Cross-posting this here because it's a relevant question re: respective responsibilities of the GraphDB and data lake following some good points made by @nitinsinghal74. Also just wanted to open it to broader discussion in this epic.
+
+Original: &31 (comment 2841622402)
+
+only keeping the relationship (avoiding costly joins on the RDBMS) and we stored timeseries facts and properties in a different read optimized DB.
+
+@nitinsinghal74 This will be an interesting problem to solve - for very long strings (epic descriptions, replies, etc) it would definitely be unwise to keep them in our GraphDB. But it does pose a good question about what types of search predicates we want to make available at traversal time and where exactly the responsibility of the GraphDB ends, and the Data Lake begins.
+
+In my mind there are three paths for SDLC data:
+
+a) Minimalism: For the GraphDB, only encode the relationships between nodes and only retain critical lookup data like DB ids, traversal_id for redaction per node. This way, all specific filtering responsibility falls on the datalake (and column-based filtering is what OLAP does best), and graph traversals on the GraphDB side are only responsible for establishing a subgraph to which filters will be applied via CHouse. For example for our initial subgraph that we generated via a GraphDB query, we want to filter by updated_at > LAST_WEEK. We'd query Clickhouse, and for all the node ids in that subgraph + our predicate, would get back "graph membership" information, meaning a list of node ids that satisfy that predicate. Then we could automatically prune paths in our in-memory graph on the GKG server that do not match those predicates. Then, we'd query ClickHouse again to actually populate that graph, and forward said graph to whichever consumer needs it (RAG, etc).
+
+b) Basic Temporal & Tag filtering: This is closer on the spectrum to minimalism, and more granular filtering data would still be the responsibility of our data lake - but nodes in our graphDB would have a few extra columns to help speed up graph traversals. This requires a lot of cherry-picking and product work to choose which columns to retain, and requires extra work in terms of schema syncing, puts more strain on keeping the graph updated, etc.
+
+c) Maximalism: GraphDB and Datalake are at near parity in terms of filtering, so most of the heavy filtering work can fall on the GraphDB, and the Datalake is only responsible for populating the graph with long strings so we can return that "filled out graph" to customers, the but this requires frequent syncs to keep schemas aligned, as well as choosing which metadata belongs to the Data Lake versus the Graph DB, which seems brittle.
+
+My hunch is that option a), Minimalism would be optimal. ClickHouse is already synced up with the production database and is optimized for OLAP-style queries, and the responsibility of the graph DB would be solely structural, with only absolutely necessary metadata, which would make schema syncs and updating/removing nodes etc easier for us to handle, reduce costs. Generally, this option would establish a very clear boundary that the graph is for structure, the lake is for lookup/graph pruning/graph population.
+
+Omar Qunsul
+Omar Qunsul
+@OmarQunsulGitlab
+4 days ago
+Developer
+In the context of DB migrations, it's worth mentioning this as well: https://gitlab.com/gitlab-org/gitlab/-/blob/master/rubocop/rubocop-migrations.yml
+
+These tables should have restrictions that we shouldn't add new columns or indexes are to. See here
+
+Adam Hegyi
+Adam Hegyi
+@ahegyi
+1 day ago
+Developer
+@michaelusa, the core tables doesn't change that often, as we restrict adding new columns. A downstream database system (like the graph DB) that uses Siphon must follow the monolith's database migration schedule.
+
+Dylan mentioned that we have pre-deployment and post-deployment migrations for PostgreSQL. The downstream database system should also use the same approach when altering the database schema. Example deployment scenario when we have ClickHouse and Graph DB as downstream database systems:
+
+Run pre-deployment migrations for ClickHouse.
+Run pre-deployment migrations for Graph DB.
+Run pre-deployment migrations for PostgreSQL DB.
+Start the new version of the application.
+Stop the old version of the application.
+Run post-deployment migrations for ClickHouse.
+Run post-deployment migrations for Graph DB.
+Run post-deployment migrations for PostgreSQL.
+The challenge here is to detect and extract the relevant database schema changes which are needed for a specific downstream DB. The database schema changes (migrations) are expressed in ruby, which makes extracting the actual table/column changes is not trivial.
+
+We did some research about this topic here:
+
+gitlab-org/analytics-section/siphon#127 (closed)
+https://docs.google.com/presentation/d/19-2Fww61LyLFd5vlY2u2QR2KvGqUiiNRC_f8mg56sC0
+Adam Hegyi
+Adam Hegyi
+@ahegyi
+1 day ago
+Developer
+When ingesting data you mean? Nope. That information, if at all, is limited to when schema management happens - externally and manually.
+
+Schema management happens in the monolith for ClickHouse and running the migrations is automated (pre and post deployment migrations). This is our ClickHouse schema: https://gitlab.com/gitlab-org/gitlab/-/blob/master/db/click_house/main.sql?ref_type=heads
+
+We have a CI test case set up that ensures schema integrity between some of the PG and CH tables.
+
+
+
+----- 
+
+
+SIPHON SAMPLE Config
+
+application_identifier: "prod_cell1_main_1" # Environment_CellID_SchemaName_ID
+max_column_size_in_bytes: 8000000
+
+database:
+  host: "localhost" # can be pointed to a socket file
+  port: 5432 # optional
+  user: "myuser" # optional
+  password: "mypassword" # optional
+  database: "mydatabase"
+  advisory_lock_id: 1
+  advisory_lock_timeout_ms: 100
+  advisory_lock_timeout_fuzziness_ms: 50
+  lock_timeout_ms: 500
+  lock_timeout_fuzziness_ms: 300
+  application_name: siphon
+
+# Use snapshot_database if you want to take snapshot using a different PostgreSQL server
+# snapshot_database: # optional
+#   host: "db_host" # can be pointed to a socket file
+#   port: 5432 # optional
+#   database: "replication_poc"
+#   lock_timeout_ms: 100
+#   lock_timeout_fuzziness_ms: 50
+#   advisory_lock_id: 1
+#   advisory_lock_timeout_ms: 100
+#   advisory_lock_timeout_fuzziness_ms: 50
+
+replication:
+  publication_name: "your_publication_name"
+  slot_name: "your_slot_name"
+  initial_data_snapshot_threads_per_table: 3
+  memory_buffer_size_in_bytes: 104857600 # 100 mb
+  use_alter_publication_function: false
+
+queueing:
+  driver: "nats"
+  url: "localhost"
+  stream_name: 'test_stream-1'
+
+table_mapping:
+  - table: users
+    schema: public
+    subject: users
+
+
+SIPHON GKG CONFIG Example
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: siphon-config-template
+  namespace: gkg-system
+data:
+  config.yaml.tmpl: |
+    application_identifier: "${APPLICATION_IDENTIFIER}"
+    max_column_size_in_bytes: 8000000
+    database:
+      host: "${POSTGRES_HOST}"
+      application_name: "${APPLICATION_IDENTIFIER}"
+      port: ${POSTGRES_PORT}
+      user: "${POSTGRES_USER}"
+      password: "${POSTGRES_PASSWORD}"
+      database: "${POSTGRES_DB}"
+      advisory_lock_id: ${ADVISORY_LOCK_ID}
+      advisory_lock_timeout_ms: 100
+      advisory_lock_timeout_fuzziness_ms: 50
+      lock_timeout_ms: 500
+      lock_timeout_fuzziness_ms: 300
+    replication:
+      publication_name: "${SIPHON_PUBLICATION_NAME}"
+      slot_name: "${SIPHON_SLOT_NAME}"
+      use_alter_publication_function: true
+      initial_data_snapshot_threads_per_table: 3
+      memory_buffer_size_in_bytes: 104857600
+    snapshot:
+      user: "${POSTGRES_SNAPSHOT_USER}"
+      password: "${POSTGRES_SNAPSHOT_PASSWORD}"
+    snapshot_database:
+      host: "${POSTGRES_HOST}"
+      port: ${POSTGRES_PORT}
+      user: "${POSTGRES_SNAPSHOT_USER}"
+      password: "${POSTGRES_SNAPSHOT_PASSWORD}"
+      database: "${POSTGRES_DB}"
+      advisory_lock_id: ${ADVISORY_LOCK_ID}
+      advisory_lock_timeout_ms: 100
+      advisory_lock_timeout_fuzziness_ms: 50
+      lock_timeout_ms: 500
+      lock_timeout_fuzziness_ms: 300
+      application_name: "${APPLICATION_IDENTIFIER}_snapshot"
+    primary_database:
+      host: "${POSTGRES_HOST}"
+      port: ${POSTGRES_PORT}
+      user: "${POSTGRES_REPL_USER}"
+      password: "${POSTGRES_REPL_PASSWORD}"
+      database: "${POSTGRES_DB}"
+      advisory_lock_id: ${ADVISORY_LOCK_ID}
+      advisory_lock_timeout_ms: 100
+      advisory_lock_timeout_fuzziness_ms: 50
+      lock_timeout_ms: 500
+      lock_timeout_fuzziness_ms: 300
+      application_name: "${APPLICATION_IDENTIFIER}_replication"
+    queueing:
+      driver: "nats"
+      url: "${NATS_URL}"
+      stream_name: "${SIPHON_STREAM_NAME}"
+    table_mapping:
+      - table: projects
+        schema: public
+        subject: projects
+      - table: namespaces
+        schema: public
+        subject: namespaces
+      - table: project_repositories
+        schema: public
+        subject: project_repositories
+      - table: routes
+        schema: public
+        subject: routes
+      - table: shards
+        schema: public
+        subject: shards
+      - table: events
+        schema: public
+        subject: events
+      - table: push_event_payloads
+        schema: public
+        subject: push_event_payloads
+      - table: users
+        schema: public
+        subject: users
+      - table: issues
+        schema: public
+        subject: issues
+      - table: merge_requests
+        schema: public
+        subject: merge_requests
+      - table: merge_requests_closing_issues
+        schema: public
+        subject: merge_requests_closing_issues
+      - table: issue_links
+        schema: public
+        subject: issue_links
+      - table: merge_request_reviewers
+        schema: public
+        subject: merge_request_reviewers
+      - table: notes
+        schema: public
+        subject: notes
+      - table: members
+        schema: public
+        subject: members
+      - table: issue_assignees
+        schema: public
+        subject: issue_assignees
+      - table: merge_request_assignees
+        schema: public
+        subject: merge_request_assignees
+      - table: epics
+        schema: public
+        subject: epics
+      - table: epic_issues
+        schema: public
+        subject: epic_issues
+      - table: epic_user_mentions
+        schema: public
+        subject: epic_user_mentions
+      - table: related_epic_links
+        schema: public
+        subject: related_epic_links
+      - table: p_ci_pipelines
+        schema: public
+        subject: p_ci_pipelines
+      - table: p_ci_stages
+        schema: public
+        subject: p_ci_stages
+      - table: p_ci_builds
+        schema: public
+        subject: p_ci_builds
+      - table: p_ci_runner_machine_builds
+        schema: public
+        subject: p_ci_runner_machine_builds
+      - table: p_ci_pipeline_variables
+        schema: public
+        subject: p_ci_pipeline_variables
+      - table: ci_running_builds
+        schema: public
+        subject: ci_running_builds
+      - table: ci_runners
+        schema: public
+        subject: ci_runners
+      - table: ci_runner_machines
+        schema: public
+        subject: ci_runner_machines
+      - table: ci_runner_projects
+        schema: public
+        subject: ci_runner_projects
+      - table: ci_runner_namespaces
+        schema: public
+        subject: ci_runner_namespaces
+      - table: ci_pipeline_metadata
+        schema: public
+        subject: ci_pipeline_metadata
+      - table: vulnerabilities
+        schema: public
+        subject: vulnerabilities
+      - table: vulnerability_occurrences
+        schema: public
+        subject: vulnerability_occurrences
+      - table: vulnerability_scanners
+        schema: public
+        subject: vulnerability_scanners
+      - table: vulnerability_identifiers
+        schema: public
+        subject: vulnerability_identifiers
+      - table: vulnerability_feedback
+        schema: public
+        subject: vulnerability_feedback
+      - table: vulnerability_merge_request_links
+        schema: public
+        subject: vulnerability_merge_request_links
+      - table: vulnerability_issue_links
+        schema: public
+        subject: vulnerability_issue_links
+
+SPECIFIC MIGRATION Context
+
+Adam Hegyi
+@ahegyi
+1 day ago
+Developer
+@michaelusa, the core tables doesn't change that often, as we restrict adding new columns. A downstream database system (like the graph DB) that uses Siphon must follow the monolith's database migration schedule.
+
+Dylan mentioned that we have pre-deployment and post-deployment migrations for PostgreSQL. The downstream database system should also use the same approach when altering the database schema. Example deployment scenario when we have ClickHouse and Graph DB as downstream database systems:
+
+Run pre-deployment migrations for ClickHouse.
+Run pre-deployment migrations for Graph DB.
+Run pre-deployment migrations for PostgreSQL DB.
+Start the new version of the application.
+Stop the old version of the application.
+Run post-deployment migrations for ClickHouse.
+Run post-deployment migrations for Graph DB.
+Run post-deployment migrations for PostgreSQL.
+The challenge here is to detect and extract the relevant database schema changes which are needed for a specific downstream DB. The database schema changes (migrations) are expressed in ruby, which makes extracting the actual table/column changes is not trivial.
+
+MIGRATION ISSUE
+
+Proposal: Handle database schema changes
+Closed
+  Issue created 6 months ago by Adam Hegyi
+Schema Change Propagation for Downstream Databases (ClickHouse)
+This proposal describes an automated way to ensure that the downstream databases (ClickHouse, Iceberg?) can bring up their database schema up to date before changed rows arrive to the consumers.
+
+At a high level, we would observe database schema changes in development time and automatically write "migration" files in a platform-independent way.
+
+These migration files would be translated to database-specific statements and then executed before the PostgreSQL schema change happens.
+
+Handling Database Schema Changes in Siphon MVP
+On the producer level, Siphon is not concerned with the database schema changes. In case the schema of a configured table changes, the Siphon producer will automatically receive rows with the new column changes.
+
+Example events for projects:
+
+Logical replication stream starts.
+Relation event (PG sends over the projects table schema: columns, types).
+BEGIN event.
+INSERT event to projects, data: id: 1, name: xyz ...
+COMMIT event.
+ALTER TABLE happens, projects schema is changed: new_column added.
+Relation event (PG sends over the projects table schema: columns, types).
+BEGIN event.
+INSERT event to projects, data: id: 2, name: asd, new_column: x ...
+COMMIT event.
+The Siphon producer ensures that event packages (messages for NATS) for a given table always conform to a specific schema. In the example above, the 2 inserts would end up in separate packages because their schemas are different.
+
+On the consumer level, before invoking INSERT, we request the database schema of the ClickHouse table and take the list of columns. For each event package, we exclude columns that are not present in the ClickHouse table schema.
+
+After this step, the INSERT is executed. This means that in the MVP, database schema changes will not break when a database schema change happens on the PostgreSQL instance. Worst-case scenario: the ClickHouse consumer will not ingest the new column.
+
+Requirements
+For the PostgreSQL database generally we use safe migration techniques which can be mostly translated to other database systems (we think). For example, when we rename a database column, we don't invoke RENAME COLUMN. Instead, we add a new column, backfill it, and then at some point swap the database columns.
+
+Within this issue, we intend to handle:
+
+ADD COLUMN
+DROP COLUMN
+Swap columns (a special case when rename column happens in one transaction)
+CHANGE COLUMN (just to verify nothing destructive happens like type changes)
+Out of scope:
+
+CREATE/DROP TABLE: we don't need to automatically pick up new tables
+ADD/DROP PARTITION: will be handled in a separate issue
+Pre and Post Deployment Migrations
+In our migration tooling, there are two phases when database migrations are executed on PostgreSQL:
+
+Pre-deployment (standard migrations)
+Invoked before the new version of the application starts.
+Both old and new versions of the application are compatible with the schema changes.
+Post-deployment
+Invoked after the old version of the application has completely stopped.
+Only the new version of the application is compatible with the schema changes.
+Introduction of "Generic Migrations"
+Database schema changes are implemented in the GitLab repository, where there are many helper methods to invoke various schema-altering statements.
+
+Within the schema handling code, an extension could be implemented that observes the DDL changes and automatically translates them to a DB-independent format.
+
+Example migration, adding a column to issues: migration/20250225235323_add_title_to_issues.rb
+
+def up
+  add_column :issues, :title, :text
+end
+The code above is turned into SQL by Rails:
+
+ALTER TABLE issues ADD COLUMN title text;
+The task here is to translate the SQL statement to a generic format (example format):
+
+{
+  "table": "issues",
+  "schema": "public",
+  "operation": {
+    "type": "add_column",
+    "name": "title",
+    "type": "string"
+  }
+}
+Having the statement in a platform-independent format, we can generate the ClickHouse statement:
+
+ALTER TABLE siphon_issues ADD COLUMN title String;
+This conversion seems very simple. However, there is more work to be done. There will be materialized views defined on top of every siphon_* table, which means the materialized view definition would need to be recreated in a consistent way. This usually means adding a new materialized view where the new column is included and then dropping the old materialized view (without dropping the underlying materialized view table).
+
+How It Would Work in Production (PRD)
+The idea is to bring the downstream databases up to date before the PostgreSQL database is updated.
+
+Example flow:
+
+Deployment starts.
+Pre-deployment migration phase:
+Read the generic migration files.
+For each data store we handle (ClickHouse, Iceberg), apply the changes.
+Apply the PostgreSQL migrations.
+New and old versions of the application run at the same time.
+Post-deployment migration phase:
+Read the generic migration files.
+For each data store we handle (ClickHouse, Iceberg), apply the changes.
+Apply the PostgreSQL migrations.
+Deployment complete.
+PoC MR: gitlab-org/gitlab!188058 (closed)
+
+De-risking
+Implement schema validation into GitLab CI to ensure that schema changes are correctly propagated to ClickHouse (e.g., after migrations, the column list matches).
+Investigate the feasibility of building a DB-testing pipeline for ClickHouse so schema changes can be tested on a production-like dataset.
+ClickHouse research
+Given a ReplacingMergeTree table (siphon table) with one or more materialized views. Let's assume a column is planned to be removed from the source table.
+
+How would we alter the siphon table and materialized views in a way that it won't break queries targeting the materialized view?
+
+For each materialized views, create a temp materialized view pointing to the same table excluding the column to be deleted. (Causes double inserts but we deduplicate in query time)
+Use EXCHANGE to swap materialzied views so application code doesn't need to change.
+Remove the column from the MV table(s).
+Remove the column from the siphon table.
+
+
+@vedprakash2021, how would the source database schema change affect the iceberg consumer?
+
+Adding column
+Removing column
+Renaming column
+
+Is the schema strictly defined in Iceberg? For example, if a new column appears in a projects event payload, will it be ingested automatically, or does the table schema need to be updated manually?
+
+At this point it is defined in the config file the list of column, If the specified list of column is not passed i think it will fail to upload.
+Addition of column is not a problem but the delete and rename will impact .
+I need about the solution for the same. i think delete still we can handle but renaming is column is tricky one as it will be treated as a new column for the schema definition need to check how we can handle the same.
+
+@vedprakash2021, we need to come up with a way where the schema definition is "dynamic". Is there a programmatic way for getting the list of available columns in iceberg? If yes, then before inserting data, we could get the list of current columns from the DB instead of reading it from config.
+
+@ahegyi
+Yes, Iceberg does provide schema definitions that we can leverage for cross-validation.
+Iceberg maintains schema information as part of its table metadata, which includes column names, types, and other attributes. We can programmatically access this schema information through the Iceberg .
+For handling schema changes, we could implement:
+
+
+Schema Discovery : Before inserting data, we can query Iceberg's table metadata to get the current schema definition, making our consumer more dynamic.
+
+Schema Evolution : Iceberg supports schema evolution operations (add, drop, rename, update, reorder) that we can use to align with PostgreSQL schema changes.
+
+Schema Validation : We can implement validation between the incoming event payload schema and the Iceberg table schema to detect mismatches.
+
+Automated Schema Updates : Similar to the proposal for ClickHouse, we could generate Iceberg-specific schema migration commands from our generic migration files.
+
+This approach would allow us to handle all three cases you mentioned (adding, removing, and renaming columns) more gracefully.
+For column renames specifically, we could detect this through metadata comparison and apply the appropriate Iceberg schema evolution operation rather than treating it as a new column.
+Shall we  have an issue for handling this in Iceberg.
+
+cc @mwoolf, could you take a look at this proposal? I want to loop you in early because you're familiar with the GitLab Rails application.
+
+Seems like a sensible proposal @ahegyi.
+As we discussed in Slack, I wonder if the initial iteration should be simpler.
+
+Engineer creates DDL migration affecting one of the Siphon tables.
+CI fails, and dumps a CH migration to the CI logs.
+Engineer copies and pastes CH migration - adds it to the MR.
+ClickHouse reviewer is required and approves change.
+MR merged 🎉
+
+
+Upsides:
+
+Low-effort, just needs the CI configuration updating.
+Might have the side-effect of increasing CH knowledge amongst engineers.
+
+Downsides:
+
+Might slow down database review times.
+Adds friction to pipeline.
+Only works for GitLab ClickHouse and not other downstream consumers.
+
+
+
+CI fails, and dumps a CH migration to the CI logs.
+
+Improvement idea: if we could do this check in a rubocop rule or a runtime check (dev env only during migration run) then we would save some CI time.
+
+Even better @ahegyi. Lefthook would reject it then 👍
+
+With the introduction of tooling on the Rails side and the implementation of post migrations for ClickHouse now we have a good pattern for ensuring correct handling of DB schema changes.
+
+
+
