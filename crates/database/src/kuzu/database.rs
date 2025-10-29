@@ -53,8 +53,8 @@ impl KuzuDatabase {
 
         let mut config = config;
 
-        if config.is_none() {
-            if let Ok(value) = std::env::var("READ_ONLY") {
+        if config.is_none()
+            && let Ok(value) = std::env::var("READ_ONLY") {
                 let should_read_only = matches!(
                     value.trim().to_ascii_lowercase().as_str(),
                     "1" | "true" | "yes" | "readonly"
@@ -63,7 +63,6 @@ impl KuzuDatabase {
                     config = Some(DatabaseConfig::read_only(database_path));
                 }
             }
-        }
 
         let using_custom_config = config.is_some();
         let effective_config = config
