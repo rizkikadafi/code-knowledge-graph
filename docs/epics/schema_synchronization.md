@@ -1,35 +1,42 @@
 # Epic 2: Schema Synchronization
 
-## 1. Problem Statement
+## 1. Goal
 
-The Knowledge Graph's data model must be robust and adaptable to schema changes in the upstream GitLab database. The source of truth for the GraphDB is a ClickHouse data lake, which is populated from PostgreSQL via Siphon. The Siphon CDC process does not propagate schema migration events, only row-level changes. Therefore, the graph indexing service is responsible for detecting and handling schema evolution as it appears in ClickHouse.
+The goal is to build a robust and automated system for synchronizing the Knowledge Graph's schema with its upstream data source, ClickHouse. This system must ensure data integrity, prevent schema drift, and handle schema evolution gracefully with minimal manual intervention and without disrupting production data ingestion.
 
-This document outlines the architecture for managing and synchronizing the schema between the ClickHouse data lake and our downstream GraphDB.
+## 2. Problem Domain
 
-## 2. Guiding Principles & Precedent
+The Knowledge Graph ingests data from a ClickHouse data lake, which mirrors a subset of GitLab's PostgreSQL database via a CDC tool called Siphon. Siphon propagates row-level data changes but **does not** propagate schema migrations (e.g., `ALTER TABLE`).
 
-### 2.1. Architectural Precedent: The Data Insights Model
+This creates a key challenge: the schema of the source tables in ClickHouse can change independently, and the downstream Knowledge Graph indexer has no direct notification of these changes. If unhandled, this schema drift can lead to data corruption, ingestion failures, and runtime errors in the query service.
 
-Our proposed schema management strategy is modeled after the process used by the Data Insights team to maintain schema parity between PostgreSQL and ClickHouse. This existing, proven model includes:
-*   **Rails Migrations:** Schema changes for ClickHouse are managed via standard Rails migration files.
-*   **Generator Tooling:** A Rails generator (`siphon_generator.rb`) bootstraps ClickHouse table definitions from their PostgreSQL counterparts.
-*   **CI Enforcement:** A CI job detects schema drift. If a developer modifies a PostgreSQL table replicated by Siphon without creating a corresponding ClickHouse migration, the pipeline fails.
-*   **Synchronized Deployments:** Migrations are executed in pre- and post-deployment phases, ensuring the ClickHouse schema is updated in lockstep with the application and PostgreSQL schema.
+The system must therefore be able to:
+*   Detect schema changes in ClickHouse.
+*   Validate and adapt to these changes in a controlled manner.
+*   Manage the lifecycle of these changes, from detection to deployment and potential data backfilling.
 
-Our approach will adapt this model for the ClickHouse-to-GraphDB synchronization.
+## 3. Requirements
 
-### 2.2. Core Principle: Flexible Data Population
+#### 3.1. Automated Drift Detection and Enforcement
+The system must automatically detect any mismatch between the schema defined in ClickHouse and the schema expected by the Knowledge Graph service. This detection must be enforced via CI/CD pipelines to prevent code that is out-of-sync with the live schema from being deployed.
 
-The architecture must support a spectrum of data population strategies, configurable via the schema manifest. This allows us to balance query performance, storage costs, and indexing complexity. The strategies range from:
-*   **Minimalism:** The GraphDB stores only the graph **structure** (nodes, relationships) and essential metadata for traversals and authorization. It is the leanest and fastest model.
-*   **Hybrid Model:** A balanced approach where the GraphDB stores structural data plus a subset of frequently filtered or accessed properties.
-*   **Full Replica:** The GraphDB stores a near-complete replica of the ingested ClickHouse tables. This provides the most powerful querying capabilities directly within the graph but increases storage and indexing overhead.
+#### 3.2. Resilient and Uninterrupted Ingestion
+The live data ingestion pipeline must be resilient to schema changes. It should not fail or stop when it encounters data with a new, unexpected schema. The indexer should safely ignore new or unknown columns until the service is explicitly updated to handle them.
 
-The **Data Lake (ClickHouse)** always remains the ultimate source of truth and is responsible for "hydrating" any graph query result with rich content not stored in the graph.
+#### 3.3. Automated Code Generation and Type Safety
+To minimize manual effort and ensure correctness, changes in the data schema should automatically generate corresponding code changes (e.g., Rust structs, data access logic). This ensures that the application code remains type-safe and aligned with the actual data structures.
 
-## 3. Schema Synchronization Architecture
+#### 3.4. Flexible and Cost-Effective Migration Strategies
+The system must support different types of schema changes with appropriate migration strategies. Simple changes (e.g., adding a nullable column) should be handled with lightweight, zero-downtime updates. More complex, breaking changes (e.g., changing a data type) may require a full data re-index, but this must be a deliberate, controlled, and infrequent process.
 
-The strategy is centered around a declarative manifest, code generation, and CI enforcement to ensure the GraphDB schema never drifts from its source in ClickHouse.
+#### 3.5. Clear and Auditable Change Management
+The process for updating the schema must be transparent and auditable. Changes should be captured in version control (e.g., via automated Merge Requests) and reviewed by developers. There must be a clear record of when schema versions change in the production environment.
+
+## 4. Proposed Solution
+
+The proposed architecture is modeled on the proven schema management process used by GitLab's Data Insights team. It uses a combination of production event monitoring, CI/CD automation, and code generation to create a closed-loop system.
+
+For a more detailed technical breakdown of this architecture, please see the [Schema Synchronization Design Details](../schema_sync_design.md) document.
 
 ```mermaid
 flowchart TD
@@ -60,71 +67,20 @@ flowchart TD
     end
 ```
 
-### 3.1. Schema Definition: A Direct Adoption of the Data Insights Model
+#### 4.1. Production Change Detection
+1.  **Detection**: The indexer, as the primary consumer of the Siphon data stream, is the first point of detection for schema changes via Siphon's `Relation` events.
+2.  **Persistence**: Upon detecting a new schema, the indexer's sole responsibility is to persist the new schema definition to a versioned file in a durable storage bucket (e.g., GCS/S3). This creates an immutable, auditable log of every schema version observed in production.
 
-Our schema management strategy is a direct adoption of the proven, robust process used by GitLab's Data Insights team to keep ClickHouse synchronized with PostgreSQL. The process is centered on CI enforcement and resilient consumer-side validation.
+#### 4.2. CI-Driven Schema Synchronization and Code Generation
+1.  **Trigger**: The CI/CD pipeline is automatically triggered whenever a new schema file is written to the storage bucket.
+2.  **Drift Check**: A "Schema Sync" job in the CI pipeline fetches the new schema from the bucket and compares it against the schema definition committed in the repository. The Siphon YAML configuration files act as an "allow-list" defining the authoritative scope of tables to check.
+3.  **Code Generation**: If drift is detected, the CI job executes an `xtask` script. This script reads the new schema and automatically generates updated Rust structs and other necessary code.
+4.  **Automated Merge Request**: The CI job then commits the generated changes to a new branch and creates a Merge Request, assigning it to the development team. This brings the schema change into the standard code review and deployment workflow.
 
-1.  **Siphon YAML as the Authoritative Scope**: The Siphon YAML configuration files act as an "allow-list," defining the authoritative scope of tables and columns that the Knowledge Graph consumes.
+#### 4.3. Resilient Ingestion during Synchronization
+While the CI and MR process is underway, the live production indexer continues to operate without interruption. It validates all incoming data against its *current*, compiled-in schema and safely ignores any new columns it doesn't recognize, preventing ingestion failures. This decouples production operations from the development workflow.
 
-2.  **ClickHouse as the Schema Source of Truth**: The ground truth for the schema of these tables is ClickHouse itself. A CI job (`xtask`) is responsible for detecting schema drift. It connects to ClickHouse with read-only metadata permissions, fetches the current schema for the tables listed in the Siphon config, and compares it against our committed schema definition. If a mismatch is found, the pipeline fails, forcing a developer to update our schema to match.
-
-3.  **Triggering the Automated Schema Sync Job**: The CI pipeline will be configured to automatically trigger a "Schema Sync" job whenever a new schema file is pushed to the bucket. This job performs the following steps:
-    a.  It runs the **Schema Drift Check**, comparing the newly discovered schema from the bucket against the schema definition committed to the repository.
-    b.  If a mismatch is found, it automatically runs the `xtask` code generation, which updates the necessary schema files and Rust structs.
-    c.  Finally, it creates a new Merge Request with these changes and assigns it to the relevant development team for review.
-
-4.  **Consumer-Side Resilience**: While this CI process is happening, the live indexer remains resilient. Before processing any data, it validates incoming batches against its *current, known* graph schema. It will safely ignore any columns that are not yet present in the graph, ensuring that production ingestion is not interrupted by the schema change.
-
-### 3.2. Automated Code Generation
-
-An `xtask` build script will read the manifest and auto-generate the necessary Rust data structures and data-fetching logic. This eliminates manual updates to the schema-related code and prevents inconsistencies.
-
-This approach ensures that our Rust code, which interacts with query results, remains type-safe and aligned with the graph's structure, reducing the risk of runtime errors.
-
-### 3.3. CI Enforcement and Migration Strategy
-
-The CI/CD pipeline is central to enforcing schema synchronization and managing migrations. It automates checks and provides a clear workflow for developers.
-
-#### 3.3.1. Resilient Ingestion and CI Checks
-
-Our ingestion pipeline is designed to be resilient to schema changes, following the Siphon consumer model. When Siphon detects a schema change in PostgreSQL (e.g., an added column), it sends a "Relation" event and packages subsequent messages with the new schema. This process for detecting and handling drift involves the indexer, durable storage, and the CI pipeline working in concert.
-
-1.  **Detection by the Indexer**: As the sole consumer of the NATS stream, the indexer is the first component to be notified of a schema change via a Siphon `Relation` event.
-
-2.  **Persisting the Schema Change**: Upon receiving a new schema, the indexer's primary responsibility is to persist the new schema definition to a versioned file in a durable storage bucket (e.g., GCS or S3). This creates an immutable, auditable log of every schema version observed in production.
-
-3.  **Triggering CI via Bucket Events**: The CI pipeline will be configured to automatically trigger a workflow whenever a new schema file is pushed to this bucket. This workflow then performs the **Schema Drift Check**, comparing the newly discovered schema from the bucket against the schema definition committed to the repository. If a mismatch is found, the build fails, alerting developers that an update is required.
-
-4.  **Consumer-Side Resilience**: While this CI process is happening, the live indexer remains resilient. Before processing any data, it validates incoming batches against its *current, known* graph schema. It will safely ignore any columns that are not yet present in the graph, ensuring that production ingestion is not interrupted by the schema change.
-
-While it's technically possible for the indexer to trigger an update job directly, that approach is discouraged. It would create a tight coupling between the operational service and the development workflow, making it harder to implement our strategy of deferring non-critical updates. The bucket-based approach provides a clean, asynchronous, and auditable communication channel that preserves the flexibility of our migration strategy.
-
-#### 3.3.2. Deferred Updates and Schema Migrations
-
-Our primary migration strategy is a **full, automated re-index** of the graph, but this is a costly operation. Therefore, we will defer this process and use more lightweight solutions for common changes. A re-index will only be triggered by a CI job that runs periodically (e.g., every N days), and only if it detects a schema change that requires it.
-
-Here is how we will handle common scenarios:
-
-**Scenario: Added or Dropped Column**
-
-These changes are low-impact and do not require a re-index.
-
-1.  **Detection & Action:** The automated "Schema Sync" CI job detects the discrepancy, runs the `xtask` to update the schema files and Rust structs, and opens a Merge Request with the changes.
-2.  **Execution:** A developer reviews and merges the MR. Upon deployment, the indexer will either start ignoring the dropped column or begin populating the new one on subsequent updates.
-
-**Scenario: Renamed Column**
-
-These changes are handled seamlessly via the deferred update mechanism.
-
-1.  **Detection & Action:** The CI job detects the change (as an add/drop), runs the `xtask`, and opens an MR. The code generator is responsible for updating the internal mapping that maps the new column name to the old property name in the graph.
-2.  **Execution:** After the MR is merged and deployed, the indexer can correctly process data from the newly named column without any immediate changes to the graph database itself.
-
-#### 3.3.3. Handling a Full Re-index
-
-For more significant schema changes (e.g., changing a column's data type) that cannot be handled by a simple mapping, a full re-index is necessary.
-
-1.  **Flagging the Change**: When the automated MR is created, the developer reviewing it will add a specific label, such as `re-index-required`.
-2.  **Triggering the Re-index**: A post-merge CI job will run on every merge to the main branch. This job will check for the presence of the `re-index-required` label.
-3.  **Execution**: If the label is found, this CI job will trigger the full re-indexing process. This could involve invoking a Kubernetes job, calling a secure API on the indexer service, or using another controlled mechanism to begin the re-population of the graph data based on the new schema.
-
-This strategy of deferring updates via code generation ensures that the data ingestion pipeline is resilient to upstream changes and that costly re-indexing operations are performed only when absolutely necessary.
+#### 4.4. Managing Migrations and Re-indexing
+The system defers costly re-indexing operations and handles most changes gracefully through code generation.
+*   **Low-Impact Changes (Add/Drop/Rename Column)**: These are handled seamlessly. The automated MR updates the code, and upon deployment, the new indexer version starts handling the change. Column renames are handled by updating the mapping within the generated code. These changes **do not** require a re-index.
+*   **High-Impact Changes (e.g., Type Change)**: For changes that require a data backfill, the developer reviewing the automated MR adds a specific label (e.g., `re-index-required`). A post-merge CI job detects this label and triggers a full re-indexing job, ensuring the graph is repopulated according to the new, breaking schema. This makes costly operations an explicit, developer-initiated action.
