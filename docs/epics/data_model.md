@@ -1,130 +1,132 @@
-# Epic 2: Data Model
+# Epic: Data Model and Query Execution Strategy
 
-## 1. Problem Statement
+### Architectural Design Decision: Query Execution Strategy
 
-The Knowledge Graph's data model must be robust and adaptable to schema changes in the upstream GitLab database. The source of truth for the GraphDB is a ClickHouse data lake, which is populated from PostgreSQL via Siphon. The Siphon CDC process does not propagate schema migration events, only row-level changes. Therefore, the graph indexing service is responsible for detecting and handling schema evolution as it appears in ClickHouse.
+A key architectural decision is how to distribute the query execution load between the Graph Database (GraphDB) and the Data Lake (ClickHouse). This choice has significant implications for performance, data duplication, and orchestration complexity. Below is a detailed comparison of two competing strategies.
 
-This document outlines the architecture for managing and synchronizing the schema between the ClickHouse data lake and our downstream GraphDB.
+#### Strategy 1: Graph-First (Maximalism)
 
-## 2. Guiding Principles & Precedent
+In this model, the GraphDB is treated as a near-complete replica of the data, containing not just the graph structure but also most of the properties needed for filtering. It aims to answer as much of the query as possible within a single Cypher execution.
 
-### 2.1. Architectural Precedent: The Data Insights Model
+*   **Execution Flow**: The `ToolTranslator` receives the JSON query and constructs a single, complex Cypher query that includes both `MATCH` clauses for traversal and `WHERE` clauses for property-based filtering. The resulting Cypher is executed directly against the GraphDB. In a final, optional step, the Knowledge Graph service might query ClickHouse to "hydrate" the results with very long string content (e.g., issue descriptions) that is deemed too large to store in the graph.
 
-Our proposed schema management strategy is modeled after the process used by the Data Insights team to maintain schema parity between PostgreSQL and ClickHouse. This existing, proven model includes:
-*   **Rails Migrations:** Schema changes for ClickHouse are managed via standard Rails migration files.
-*   **Generator Tooling:** A Rails generator (`siphon_generator.rb`) bootstraps ClickHouse table definitions from their PostgreSQL counterparts.
-*   **CI Enforcement:** A CI job detects schema drift. If a developer modifies a PostgreSQL table replicated by Siphon without creating a corresponding ClickHouse migration, the pipeline fails.
-*   **Synchronized Deployments:** Migrations are executed in pre- and post-deployment phases, ensuring the ClickHouse schema is updated in lockstep with the application and PostgreSQL schema.
+*   **Data Model & Operational Impact**: This strategy requires "fat" nodes in the graph, where most queryable columns from ClickHouse are duplicated as properties. This creates a significant operational burden for schema synchronization. Every schema change in an upstream table (e.g., adding a column) necessitates a corresponding migration in the graph database and a potentially costly data backfill.
 
-Our approach will adapt this model for the ClickHouse-to-GraphDB synchronization.
+*   **Performance Profile**:
+    *   **Strengths**: This approach can be very fast for queries that are highly selective on graph structure (e.g., "find all 5th-degree connections from this node"). The filtering is applied after the traversal, which is efficient if the traversal itself dramatically reduces the number of nodes.
+    *   **Weaknesses**: It performs poorly for queries that are highly selective on properties (e.g., "find all issues created last week with the 'performance' label"). The GraphDB must first load a potentially massive number of `Issue` nodes into memory before it can apply the `created_at` filter, which is something a columnar store like ClickHouse is optimized for.
 
-### 2.2. Core Principle: Flexible Data Population
+#### Strategy 2: Lake-First (Hybrid/Minimalism)
 
-The architecture must support a spectrum of data population strategies, configurable via the schema manifest. This allows us to balance query performance, storage costs, and indexing complexity. The strategies range from:
-*   **Minimalism:** The GraphDB stores only the graph **structure** (nodes, relationships) and essential metadata for traversals and authorization. It is the leanest and fastest model.
-*   **Hybrid Model:** A balanced approach where the GraphDB stores structural data plus a subset of frequently filtered or accessed properties.
-*   **Full Replica:** The GraphDB stores a near-complete replica of the ingested ClickHouse tables. This provides the most powerful querying capabilities directly within the graph but increases storage and indexing overhead.
+This strategy establishes a clear separation of concerns, aligning with the "Minimalism" principle. The Data Lake is the primary engine for filtering and data storage, while the GraphDB's sole responsibility is resolving the graph's structure.
 
-The **Data Lake (ClickHouse)** always remains the ultimate source of truth and is responsible for "hydrating" any graph query result with rich content not stored in the graph.
+*   **Execution Flow**: The query is executed in a three-stage process orchestrated by the Knowledge Graph (GKG) service:
 
-## 3. Schema Synchronization Architecture
+    1.  **Stage 1: Filter (in ClickHouse)**: The GKG service first translates the property filters from the JSON query into a SQL `WHERE` clause. It executes a query against ClickHouse to get a set of *candidate node IDs* that match the filters. This leverages ClickHouse's columnar architecture for rapid filtering over massive datasets.
+    2.  **Stage 2: Traverse (in GraphDB)**: The GKG service then constructs a much simpler Cypher query. This query uses the candidate node IDs from Stage 1 to define a starting set of nodes (e.g., `MATCH (n) WHERE n.id IN [...]`). The rest of the query focuses purely on traversing relationships to find the structural connections between these candidate nodes. The result is a "slim subgraph" containing only node IDs, relationship information, and potentially simple structural aggregations (like `count(n)`).
+    3.  **Stage 3: Hydrate (in ClickHouse)**: The GKG service gathers all unique node IDs from the slim subgraph and executes a final query against ClickHouse to fetch the full set of properties for these nodes. It then combines the structural data from the GraphDB with the property data from ClickHouse in memory to produce the final, rich result.
 
-The strategy is centered around a declarative manifest, code generation, and CI enforcement to ensure the GraphDB schema never drifts from its source in ClickHouse.
+*   **Data Model & Operational Impact**: The graph contains "thin" nodes, storing only a stable ID, label, and potentially `traversal_id` for redaction. Schema management for the graph becomes trivial, as changes to most properties in ClickHouse have no impact on the graph's structure. This dramatically reduces operational overhead.
+
+*   **Performance Profile**:
+    *   **Strengths**: Highly efficient for queries with selective property filters, as it delegates this work to the purpose-built analytical engine (ClickHouse). The set of nodes passed to the GraphDB is minimized, making the traversal stage significantly faster and less memory-intensive.
+    *   **Weaknesses**: Introduces network latency due to multiple round-trips between the GKG service and the databases. The orchestration logic in the GKG service is more complex, requiring careful state management and error handling across the three stages.
+
+#### Handling Complex Queries within the Lake-First Strategy
+
+Committing to the Lake-First strategy, where the graph database is guaranteed to contain all unique node identifiers, provides a strong and reliable foundation. However, to handle the full spectrum of graph queries without reverting to a "Graph-First" model for complex cases, the query orchestrator must be more sophisticated than a simple, linear pipeline. Here is how we can address the previously identified "impossible" queries within this paradigm.
+
+**1. Solution for Filters on Traversed Nodes: Query Re-planning**
+
+The challenge with queries where filters apply to traversed nodes (e.g., "find `Issues` related to a `MergeRequest` by a specific author") can be solved by making the orchestrator intelligent enough to re-plan the execution order.
+
+*   **Process**: Instead of naively starting with the first node type mentioned in the query (`Issue`), the orchestrator will inspect the entire query and identify which node has the most selective filters. It will then begin the execution pipeline from that node.
+*   **Example Flow**:
+    1.  **Inspect**: The orchestrator sees the filter `author_id` is on the `MergeRequest` node.
+    2.  **Stage 1: Filter (CH)**: It starts by querying ClickHouse for `MergeRequest` IDs: `SELECT id FROM merge_requests WHERE author_id = ?`.
+    3.  **Stage 2: Traverse (GDB)**: It then uses these IDs in a Cypher query to find the connected `Issues`: `MATCH (i:Issue)-[:RELATES_TO]->(mr:MergeRequest) WHERE mr.id IN [...] RETURN i.id`.
+    4.  **Stage 3: Hydrate (CH)**: Finally, it fetches the full data for the resulting `Issue` IDs from ClickHouse.
+
+This turns a previously difficult query into an efficient, multi-stage execution by simply reversing the flow based on the query's structure.
+
+**2. Solution for Traversal Constraints: Selective Property Duplication**
+
+Queries that filter on relationship properties (e.g., `WHERE r.is_direct = true`) or on properties of intermediate nodes in a path (e.g., `WHERE intermediate_node.state <> 'closed'`) cannot be resolved by pre-filtering in ClickHouse. For these queries to be efficient, the graph database *must* have this information at traversal time.
+
+*   **The Trade-off**: This does not require abandoning the Lake-First model, but it does require a conscious evolution from pure "Minimalism" to a "Hybrid" model. A small, curated subset of critical properties must be duplicated in the graph database.
+*   **What to Duplicate**:
+    *   **Relationship Properties**: All properties on relationship tables (e.g., from `issue_links`) should be stored on the edges in the graph. The volume of this data is typically much smaller than node data, making the cost of duplication low.
+    *   **Critical Node Properties**: A small, explicit allow-list of node properties that are essential for filtering during traversals (e.g., `state`, `confidential`, `type`) should be stored on the nodes in the graph. Large text fields and most other properties would remain only in ClickHouse.
+*   **Impact**: With these critical properties present in the graph, the "Traverse" stage (Stage 2) can now include these filters in the `WHERE` clause of its Cypher query. This allows it to efficiently prune paths and return a much more accurate "slim subgraph" for the final hydration stage, avoiding the need for a full "Graph-First" fallback.
+
+**Execution Flow of the Lake-First Strategy**
 
 ```mermaid
-flowchart TD
-    subgraph "Production: Change Detection"
-        siphon["Siphon"] -- "Sends Relation Event" --> nats["NATS Stream"];
-        nats --> indexer["Indexer"];
-        indexer -- "Persists Schema to Bucket" --> bucket["Durable Storage (GCS/S3)"];
-    end
+sequenceDiagram
+    participant LLM as LLM Agent
+    participant GKG as Knowledge Graph Service
+    participant CH as ClickHouse (Data Lake)
+    participant GDB as Graph Database
 
-    subgraph "CI/CD: Automated Schema Update"
-        bucket -- "Triggers CI Pipeline" --> schemaSyncJob{"CI Job: Schema Sync"};
-        schemaSyncJob -- "Compares bucket schema to repo" --> driftCheck{Drift Detected?};
-        driftCheck -- "No" --> success["Pipeline Succeeds"];
-        driftCheck -- "Yes" --> xtask["Run `xtask` Codegen"];
-        xtask -- "Generates schema & code changes" --> createMR["Create Automated MR"];
-    end
+    LLM->>GKG: Query (JSON)
 
-    subgraph "Developer Action & Deployment"
-        createMR --> reviewMR["Developer Reviews & Merges MR"];
-        reviewMR --> deploy["Deploy New Version"];
-    end
+    GKG->>CH: **Stage 1: Filter**<br>Execute SQL query with WHERE clause to get candidate node IDs
 
-    subgraph "Conditional Re-indexing"
-        deploy --> postMergeJob{"Post-Merge CI Job"};
-        postMergeJob --> checkFlag{"MR has `re-index-required` label?"};
-        checkFlag -- "Yes" --> triggerReindex["Triggers Full Re-index"];
-        checkFlag -- "No" --> endReindex["No Re-index Needed"];
-    end
+    CH-->>GKG: Return list of node IDs
+
+    GKG->>GDB: **Stage 2: Traverse**<br>Execute Cypher query using node IDs to find relationships and structure
+
+    GDB-->>GKG: Return "slim subgraph" (nodes + relationships)
+
+    GKG->>CH: **Stage 3: Hydrate**<br>Execute SQL query to fetch full data for all nodes in the slim subgraph
+
+    CH-->>GKG: Return full node properties
+
+    GKG->>GKG: Combine structure and properties<br>Perform final aggregations
+
+    GKG-->>LLM: Return final, hydrated graph
 ```
 
-### 3.1. Schema Definition: A Direct Adoption of the Data Insights Model
+**Implementation Pseudocode**
 
-Our schema management strategy is a direct adoption of the proven, robust process used by GitLab's Data Insights team to keep ClickHouse synchronized with PostgreSQL. The process is centered on CI enforcement and resilient consumer-side validation.
+The orchestration logic within the Knowledge Graph service would manage this multi-stage process.
 
-1.  **Siphon YAML as the Authoritative Scope**: The Siphon YAML configuration files act as an "allow-list," defining the authoritative scope of tables and columns that the Knowledge Graph consumes.
+```rust
+// Pseudocode for the Lake-First orchestration
+fn execute_hybrid_query(tool_call: GraphToolCall, traversal_ids: Vec<String>) -> Result<HydratedGraph, Error> {
+    // Stage 1: Initial Filtering in ClickHouse
+    // Convert the query's filters into a SQL WHERE clause.
+    let sql_filters = convert_json_filters_to_sql(&tool_call.filters);
+    let candidate_node_ids = clickhouse.query(
+        format!("SELECT id FROM issues WHERE {}", sql_filters)
+    )?;
 
-2.  **ClickHouse as the Schema Source of Truth**: The ground truth for the schema of these tables is ClickHouse itself. A CI job (`xtask`) is responsible for detecting schema drift. It connects to ClickHouse with read-only metadata permissions, fetches the current schema for the tables listed in the Siphon config, and compares it against our committed schema definition. If a mismatch is found, the pipeline fails, forcing a developer to update our schema to match.
+    if candidate_node_ids.is_empty() {
+        return Ok(HydratedGraph::empty());
+    }
 
-3.  **Triggering the Automated Schema Sync Job**: The CI pipeline will be configured to automatically trigger a "Schema Sync" job whenever a new schema file is pushed to the bucket. This job performs the following steps:
-    a.  It runs the **Schema Drift Check**, comparing the newly discovered schema from the bucket against the schema definition committed to the repository.
-    b.  If a mismatch is found, it automatically runs the `xtask` code generation, which updates the necessary schema files and Rust structs.
-    c.  Finally, it creates a new Merge Request with these changes and assigns it to the relevant development team for review.
+    // Stage 2: Structural Traversal in GraphDB
+    // Build a minimal Cypher query using the candidate IDs to find connections.
+    // The WHERE clause is now much simpler, focusing on the ID set and traversal IDs.
+    let cypher_query = build_structural_cypher_query(
+        &tool_call.relationships,
+        candidate_node_ids,
+        traversal_ids
+    );
+    // The result contains only IDs and relationships, and perhaps simple counts.
+    let slim_subgraph = graph_db.execute(cypher_query)?;
 
-4.  **Consumer-Side Resilience**: While this CI process is happening, the live indexer remains resilient. Before processing any data, it validates incoming batches against its *current, known* graph schema. It will safely ignore any columns that are not yet present in the graph, ensuring that production ingestion is not interrupted by the schema change.
+    // Stage 3: Hydration from ClickHouse
+    // Collect all unique node IDs from the resulting subgraph.
+    let final_node_ids = slim_subgraph.nodes.iter().map(|n| n.id).collect();
+    let hydrated_nodes = clickhouse.query(
+        format!("SELECT * FROM issues WHERE id IN ({})", final_node_ids.join(", "))
+    )?;
 
-### 3.2. Automated Code Generation
+    // Combine the graph structure with the rich data from ClickHouse.
+    // More complex aggregations can be performed in memory here if needed.
+    let final_graph = combine_structure_and_data(slim_subgraph, hydrated_nodes);
 
-An `xtask` build script will read the manifest and auto-generate the necessary Rust data structures and data-fetching logic. This eliminates manual updates to the schema-related code and prevents inconsistencies.
-
-This approach ensures that our Rust code, which interacts with query results, remains type-safe and aligned with the graph's structure, reducing the risk of runtime errors.
-
-### 3.3. CI Enforcement and Migration Strategy
-
-The CI/CD pipeline is central to enforcing schema synchronization and managing migrations. It automates checks and provides a clear workflow for developers.
-
-#### 3.3.1. Resilient Ingestion and CI Checks
-
-Our ingestion pipeline is designed to be resilient to schema changes, following the Siphon consumer model. When Siphon detects a schema change in PostgreSQL (e.g., an added column), it sends a "Relation" event and packages subsequent messages with the new schema. This process for detecting and handling drift involves the indexer, durable storage, and the CI pipeline working in concert.
-
-1.  **Detection by the Indexer**: As the sole consumer of the NATS stream, the indexer is the first component to be notified of a schema change via a Siphon `Relation` event.
-
-2.  **Persisting the Schema Change**: Upon receiving a new schema, the indexer's primary responsibility is to persist the new schema definition to a versioned file in a durable storage bucket (e.g., GCS or S3). This creates an immutable, auditable log of every schema version observed in production.
-
-3.  **Triggering CI via Bucket Events**: The CI pipeline will be configured to automatically trigger a workflow whenever a new schema file is pushed to this bucket. This workflow then performs the **Schema Drift Check**, comparing the newly discovered schema from the bucket against the schema definition committed to the repository. If a mismatch is found, the build fails, alerting developers that an update is required.
-
-4.  **Consumer-Side Resilience**: While this CI process is happening, the live indexer remains resilient. Before processing any data, it validates incoming batches against its *current, known* graph schema. It will safely ignore any columns that are not yet present in the graph, ensuring that production ingestion is not interrupted by the schema change.
-
-While it's technically possible for the indexer to trigger an update job directly, that approach is discouraged. It would create a tight coupling between the operational service and the development workflow, making it harder to implement our strategy of deferring non-critical updates. The bucket-based approach provides a clean, asynchronous, and auditable communication channel that preserves the flexibility of our migration strategy.
-
-#### 3.3.2. Deferred Updates and Schema Migrations
-
-Our primary migration strategy is a **full, automated re-index** of the graph, but this is a costly operation. Therefore, we will defer this process and use more lightweight solutions for common changes. A re-index will only be triggered by a CI job that runs periodically (e.g., every N days), and only if it detects a schema change that requires it.
-
-Here is how we will handle common scenarios:
-
-**Scenario: Added or Dropped Column**
-
-These changes are low-impact and do not require a re-index.
-
-1.  **Detection & Action:** The automated "Schema Sync" CI job detects the discrepancy, runs the `xtask` to update the schema files and Rust structs, and opens a Merge Request with the changes.
-2.  **Execution:** A developer reviews and merges the MR. Upon deployment, the indexer will either start ignoring the dropped column or begin populating the new one on subsequent updates.
-
-**Scenario: Renamed Column**
-
-These changes are handled seamlessly via the deferred update mechanism.
-
-1.  **Detection & Action:** The CI job detects the change (as an add/drop), runs the `xtask`, and opens an MR. The code generator is responsible for updating the internal mapping that maps the new column name to the old property name in the graph.
-2.  **Execution:** After the MR is merged and deployed, the indexer can correctly process data from the newly named column without any immediate changes to the graph database itself.
-
-#### 3.3.3. Handling a Full Re-index
-
-For more significant schema changes (e.g., changing a column's data type) that cannot be handled by a simple mapping, a full re-index is necessary.
-
-1.  **Flagging the Change**: When the automated MR is created, the developer reviewing it will add a specific label, such as `re-index-required`.
-2.  **Triggering the Re-index**: A post-merge CI job will run on every merge to the main branch. This job will check for the presence of the `re-index-required` label.
-3.  **Execution**: If the label is found, this CI job will trigger the full re-indexing process. This could involve invoking a Kubernetes job, calling a secure API on the indexer service, or using another controlled mechanism to begin the re-population of the graph data based on the new schema.
-
-This strategy of deferring updates via code generation ensures that the data ingestion pipeline is resilient to upstream changes and that costly re-indexing operations are performed only when absolutely necessary.
+    Ok(final_graph)
+}
+```
