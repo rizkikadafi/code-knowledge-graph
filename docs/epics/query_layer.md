@@ -55,23 +55,25 @@ While this string-building method provides a baseline level of safety by control
 
 To create an ironclad defense against injection, we will evolve the translator to eliminate raw string construction in favor of a more robust, multi-stage process. We can approach this with two levels of enhancement:
 
-**Option 1: Hardening the String-Based Translator (Incremental Improvement)**
+**Hardening the String-Based Translator (Incremental Improvement)**
 
 This approach maintains the current string-building architecture but adds more rigorous checks before and after translation to reduce risk. While safer than the current implementation, it is less foolproof than a full AST-based approach.
 
-*   **Strict Pre-Validation**: Rigorously validate all identifiers for nodes, relationships, and properties against a predefined allow-list before they are used in string construction.
-*   **Post-Generation Validation**: After generating the final Cypher string, use checks (e.g., regular expressions) to ensure it does not contain forbidden keywords like `CREATE`, `DELETE`, or `SET`.
+*   **Strict Pre-Validation**: Rigorously validate all identifiers for nodes, relationships, and properties against a predefined allow-list. As an additional safeguard, the JSON parser should be configured to strip any unknown keys from the payload, ensuring that only explicitly allowed fields are processed.
+*   **Post-Generation Validation**: After generating the final Cypher string, use lightweight checks (e.g., regular expressions) to ensure the query structure is sound and doesn't contain common injection patterns like statement terminators.
 
 ```rust
 // Pseudocode for a hardened string-building approach
 fn translate_with_hardening(tool_call: GraphToolCall) -> Result<String, Error> {
-    // 1. Rigorous validation of all input identifiers
+    // 1. The JSON deserialization into the strictly-typed GraphToolCall
+    //    already serves as the primary validation. We can add allow-lists
+    //    for properties here as an extra check.
     for node in &tool_call.nodes {
-        if !ALLOWED_NODE_LABELS.contains(&node.label) {
+        if !is_label_allowed(&node.label) {
             return Err(format!("Disallowed node label: {}", node.label));
         }
         for property in node.filters.keys() {
-            if !ALLOWED_FILTER_PROPS.contains(property) {
+            if !is_property_allowed(property) {
                 return Err(format!("Disallowed filter property: {}", property));
             }
         }
@@ -81,72 +83,12 @@ fn translate_with_hardening(tool_call: GraphToolCall) -> Result<String, Error> {
     // 2. Build the query string using the existing safe-construction logic
     let query_string = build_cypher_string_safely(tool_call);
 
-    // 3. Post-generation check for forbidden operations
-    let upper_query = query_string.to_uppercase();
-    if upper_query.contains("CREATE ") || upper_query.contains("DELETE ") || upper_query.contains("SET ") {
-        return Err("Forbidden operation detected in final query string");
+    // 3. Post-generation sanity check for query structure
+    if query_string.matches(';').count() > 0 {
+        return Err("Query contains unexpected statement terminators.");
     }
 
     Ok(query_string)
-}
-```
-
-**Option 2: Migrating to an AST-Based Translator (Recommended for Highest Security)**
-
-This is the most secure long-term solution. Instead of building a string, we build a structured representation of the query (an AST), validate it, and then safely serialize it. This completely separates the query's structure from its data, eliminating injection vulnerabilities.
-
-1.  **AST Generation**: The `ToolTranslator` is refactored to construct a Cypher AST that represents the query's logical structure.
-2.  **AST Validation**: A validation layer traverses the generated AST, enforcing a strict whitelist of allowed clauses (`MATCH`, `WHERE`, `RETURN`) and rejecting any forbidden operations (`DELETE`, `CREATE`, `SET`).
-3.  **Safe Serialization**: Only after the AST is validated is it serialized into the final Cypher query string.
-
-```rust
-// Pseudocode for an AST-based approach using a hypothetical library
-use cypher_ast::{Query, Statement, Clause, MatchClause, ReturnClause, Expr};
-
-fn translate_to_ast(tool_call: GraphToolCall) -> Result<Query, Error> {
-    // 1. Build the AST from the tool call
-    let mut clauses = Vec::new();
-
-    let match_clause = build_match_ast(&tool_call.nodes, &tool_call.relationships)?;
-    clauses.push(Clause::Match(match_clause));
-
-    if let Some(where_expr) = build_where_ast(&tool_call.nodes)? {
-         clauses.push(Clause::Where(where_expr));
-    }
-
-    let return_clause = build_return_ast(&tool_call.nodes)?;
-    clauses.push(Clause::Return(return_clause));
-
-    let query = Query { body: Statement { clauses } };
-
-    // 2. Validate the AST itself
-    validate_ast(&query)?;
-
-    Ok(query)
-}
-
-fn validate_ast(query: &Query) -> Result<(), Error> {
-    for clause in &query.body.clauses {
-        match clause {
-            Clause::Match(_) | Clause::Where(_) | Clause::Return(_) => {
-                // These clauses are allowed
-            },
-            Clause::Create(_) | Clause::Delete(_) | Clause::Set(_) => {
-                return Err("Forbidden operation found in AST");
-            },
-            _ => { /* Handle other potentially disallowed clauses */ }
-        }
-    }
-    // ... perform deeper validation on node labels, properties, etc. ...
-    Ok(())
-}
-
-fn execute_query(tool_call: GraphToolCall) -> Result<QueryResult, Error> {
-    // 3. Generate, serialize, and execute
-    let ast = translate_to_ast(tool_call)?;
-    let cypher_string = ast.to_cypher_string(); // Safe serialization
-
-    db.execute(&cypher_string)
 }
 ```
 
@@ -186,6 +128,24 @@ With the secure query layer in place, we need to expose it to clients. This invo
 *   Ensuring the API is well-documented and easy to use for developers building AI agents and other clients.
 
 **Reference:** [AGENTS.md](../AGENTS.md) for context on the agent-based architecture.
+
+### Future Enhancements: Expanding Query Capabilities
+
+While the current `ToolTranslator` is capable of handling a significant range of queries, several advanced Cypher features are not yet supported. Enabling these features will require a coordinated effort to enhance both the LLM's prompting (to generate the correct JSON) and the `ToolTranslator` (to correctly interpret that JSON and build the corresponding Cypher).
+
+The following capabilities are key areas for future development:
+
+1.  **Complex `MATCH` Patterns**: The current implementation is limited to linear paths (e.g., `(a)-->(b)-->(c)`). To support more advanced graph analytics, the JSON schema and the translator must be updated to handle branching patterns where a single node connects to multiple others (e.g., `MATCH (a)-->(b), (a)-->(c)`).
+
+2.  **Flexible `WHERE` Logic**: Currently, all filter conditions are joined with `AND`. The schema should be extended to allow the expression of `OR` conditions and nested logical blocks, giving the LLM the ability to formulate more nuanced queries (e.g., `WHERE (i.state = 'opened' OR i.state = 'closed') AND i.author_id = 123`).
+
+3.  **Configurable `RETURN` Clause**: The `RETURN` clause is currently fixed and returns all properties (`.*`) for every matched node. To optimize query performance and reduce payload size, the schema should be updated to allow the LLM to specify exactly which properties, computed values, or relationship attributes to return.
+
+4.  **`WITH` Clause Support**: The `WITH` clause is a powerful tool for chaining query parts, filtering, and performing intermediate aggregations. The JSON schema and translator will need to be significantly enhanced to support a chained, multi-stage query structure that can be translated into `WITH` clauses.
+
+5.  **`OPTIONAL MATCH` Support**: To enable queries that search for patterns that may or may not exist (the equivalent of a `LEFT JOIN`), the schema needs a way to designate certain match patterns as optional. The `ToolTranslator` can then convert these into `OPTIONAL MATCH` clauses in Cypher.
+
+By incrementally adding support for these features, we will significantly expand the analytical power of the query layer, allowing for more sophisticated and efficient exploration of the Knowledge Graph.
 
 ### Deployment and Operational Considerations
 
