@@ -100,21 +100,24 @@ To enforce namespace-level permissions efficiently, we will use traversal IDs. T
 
 First, the GitLab Rails backend will be responsible for taking a user's OAuth token, determining their namespace memberships, and returning a compressed set of traversal ID prefixes using a trie structure. This logic should mirror the proven implementation in Rails (`lib/namespaces/traversal/trie_node.rb`).
 
-Second, the Query Layer in the Knowledge Graph service will accept these traversal prefixes and rewrite the Cypher query to include a `WHERE` clause that filters by `namespace_traversal_ids`. This rewriting happens *after* the core query is translated from JSON, ensuring a clean separation between the translation and authorization-enforcement steps. This provides a powerful, coarse-grained authorization filter, ensuring that queries are scoped only to the data within namespaces the user can access.
+Second, the Query Layer in the Knowledge Graph service will accept these traversal prefixes and apply them as a coarse-grained authorization filter. The exact application depends on the chosen query strategy:
+
+*   **For the Graph-First Strategy**: The `namespace_traversal_ids` are injected directly into the `WHERE` clause of the single, comprehensive Cypher query that is sent to the GraphDB.
+*   **For the Lake-First Strategy**: The traversal IDs are used as a defense-in-depth mechanism. They are applied first to the SQL query in **Stage 1** to pre-filter nodes in ClickHouse, and then applied *again* to the Cypher query in **Stage 2** to ensure the structural traversal does not leak any data from unauthorized namespaces.
+
+This provides a powerful, coarse-grained authorization filter, ensuring that queries are scoped only to the data within namespaces the user can access.
 
 **Reference:** [Authorization Flow (Query-Time)](../authorization-analysis.md#4-authorization-flow-query-time) and [Traversal ID Filtering](../redaction-security-architecture.md#1-traversal-id-filtering)
 
 #### 3. Redaction Layer
 
-Traversal IDs provide coarse-grained authorization at the namespace level. For fine-grained, resource-level permissions (e.g., confidential issues, custom roles), a redaction layer is needed. After a query is executed against the graph database, the raw results will be passed to a redaction engine within the Knowledge Graph service.
+Traversal IDs provide coarse-grained authorization at the namespace level. For fine-grained, resource-level permissions (e.g., confidential issues, custom roles), a redaction layer is needed. The implementation of this layer varies depending on the query strategy.
 
-**Responsibilities:**
-*   For each node in the result set, extract its type and ID.
-*   Make a batched call to a new internal endpoint in Rails (e.g., `/internal/redaction/batch_verify`) to check if the user has permission to read each resource.
-*   Filter out any resources the user is not authorized to see based on the response from Rails.
-*   Return the final, filtered result set to the client.
+*   **For the Graph-First Strategy**: After the single Cypher query is executed, the rich result set from the GraphDB is passed to a redaction engine. This engine extracts the type and ID of each node, makes a batched call to the Rails `batch_verify` endpoint, and filters out any resources the user is not authorized to see.
 
-This design ensures that we reuse GitLab's existing `Ability.allowed?` logic as the single source of truth for permissions, avoiding duplication and potential inconsistencies.
+*   **For the Lake-First Strategy**: The redaction step is performed as an intermediate optimization. The "slim subgraph" returned from the GraphDB in **Stage 2**, which contains only node IDs and structural information, is redacted first. By verifying access at this stage, we can remove unauthorized nodes *before* proceeding to the expensive hydration step (Stage 3). This prevents the service from wasting resources fetching data from ClickHouse that would only be discarded.
+
+In both cases, the design ensures that we reuse GitLab's existing `Ability.allowed?` logic as the single source of truth for permissions, avoiding duplication and potential inconsistencies.
 
 **Reference:** [Redaction Layer Deep Dive](../redaction-security-architecture.md#redaction-layer-deep-dive)
 
