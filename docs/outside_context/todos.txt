@@ -6,30 +6,11 @@ Redaction Layer
 Build the MCP tools and API for graph traversal
 Handle sessions affinity (always send the request for a session to the same instance)
 
-(Epic) Security between services (JWT, etc)
-
-(Epic) Database Management
-Routing requests to the correct database
-Scaling resources as the graph size increase 
-(NOTE: Need answer from legal - is physical separation required or is logical separation enough)
-
 (Epic) Data Model 
 Handling underlying schema changes: relevant discussion (https://gitlab.com/gitlab-org/rust/knowledge-graph/-/issues/255#note_2835798326)
 How this impacts the Query layer (Hops between datalake and graphDB)
 Slim/Hybrid/Full replica (minus descriptions) - this needs to be tested and decided. Aggregates are the primary bottleneck here - aggregates without predicates are possible, but path dependent aggregates with predicates are not. Question is can
 Expand table set that we are responsible for - (keeping siphon and clickhouse at parity)
-
-(Issue/Epic) Data Ingestion (Lake to Graph)
-Import the initial snapshot from ClickHouse using parquet
-Diff the data between the current graph entities and ClickHouse
-Delete the data from the graph that has been deleted in ClickHouse/Postgres
-Figure out if we are doing UPDATE Status = Delete or outright delete
-Note: Cronjob for parent_id none, do modulo num_workers for ingestion jobs
-
-(Epic) Observability 
-Add observability from the new database (tbd).
-Create the dashboards and alerts in Grafana.
-(question: is this in the same category as Finops, e.g tracking graph units??)
 
 (Epic) Unified Indexer
 Code paths have different requirements. SDLC codepath is I/O heavy, Code Indexing is CPU heavy
