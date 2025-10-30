@@ -1,0 +1,319 @@
+Knowledge Graph as a Service - Technical Planning Summary
+High-Level Overview
+This conversation documents a technical planning session for deploying Knowledge Graph as a Service (GKG) on GitLab.com, building on the Data Insights Platform. The team is preparing to formalize and communicate their deployment strategy to engineering leadership.
+Key Components Needed for GitLab.com
+The Knowledge Graph will depend on three main Data Insights Platform components:
+
+Siphon (producer and consumer deployments)
+NATS (deployment unit/cell-level, not global)
+ClickHouse (already available in cloud/SaaS)
+
+Current Status & Blockers
+Siphon Producer-Only Deployment
+
+Status: Code complete, deployment ready
+Blocker: Needs Database Reliability Engineering (DBRE) support
+Remaining Work:
+
+Helm charts already created
+GCP configuration and infrastructure setup needed
+Testing on production data
+Infrastructure readiness review mostly complete (7 months in progress)
+
+
+Note: Will deploy to staging first, then production
+
+NATS
+
+Status: Blocked by engineering resource allocation
+Key Points:
+
+Minimal development work remaining
+Infrastructure exists for global NATS (usage billing)
+Needs to copy helm charts and infrastructure pieces to deployment unit level
+Infrastructure readiness review mostly complete for global instance
+Similar review for .com would be brief
+
+
+
+Siphon Consumer to ClickHouse
+
+Status: Code complete
+Blocker: Depends on NATS deployment
+Remaining Work: Configuration only (credentials, batch sizes)
+Note: Already tested end-to-end; currently pipes GitLab.org group data to ClickHouse production
+
+Communication Strategy
+The team plans a comprehensive announcement including:
+
+Demo video - "Hype video" showing what's being built
+Slack announcement to ELT, Bill, Manav, and Sarah
+Documentation package:
+
+Product executive summary
+Product brief
+Engineering executive summary
+Second iteration epic with detailed work items
+
+
+
+Four Parallel Work Streams
+The team identified parallelizable tracks to accelerate delivery once approved:
+
+Siphon producer-only deployment
+NATS cluster deployment
+Expanding the data model
+Knowledge Graph application logic (built by KG team)
+
+
+Compressed Conversation Timeline
+Opening Context (0:00-3:00)
+
+Context: Catching up after summit; only read Bill's readout from yesterday
+Decision: Will use Data Insights Platform and ship specific components to .com
+Components needed: Siphon, NATS (ClickHouse already on SaaS)
+Action: Document everything being discussed for formal communication
+
+Documentation Strategy (3:00-5:30)
+
+Action: Create document outlining dependencies and requirements
+Structure being built:
+
+Where we are today
+What needs to ship to .com (broken down by .com, dedicated, self-managed)
+
+
+Communication Plan:
+
+Create Slack announcement to ELT, Bill, Manav, Sarah
+Include: demo video (hype video), product exec summary, product brief, engineering exec summary, second iteration epic
+Provide demo instance link for testing
+Include database selection documentation
+
+
+Epics needed:
+
+Ingesting data from ClickHouse into selected database
+Query layer implementation
+Gitaly integration for code indexing
+NATS infrastructure
+High availability design
+
+
+
+Gitaly Integration Status (5:30-7:30)
+
+Status: Path forward already exists for reading code from Gitaly
+Existing work: Rust client already written in "Hybrid" experiment issue (~200 files)
+Existing work: Full Gitaly client and NATS client code already exists
+Note: Much work is code translation from existing implementation
+Open questions/unknowns:
+
+How to export high volume data from ClickHouse to target database
+Current implementation uses Delta Lake and DataFusion on file system for CDC events
+This will require team collaboration to solve
+
+
+
+Data Source Decision (7:30-8:30)
+
+Technical decision: Will ingest data directly from ClickHouse (not Siphon)
+Rationale: ClickHouse is the best option
+Potential pushback anticipated: Customers will need to set up ClickHouse for Knowledge Graph
+Counter-argument: Already expecting customers to set up ClickHouse anyway
+Current state: No compelling features on ClickHouse yet to drive adoption
+Opportunity: Knowledge Graph requiring ClickHouse could drive adoption
+Key insight: ClickHouse is infrastructure, not a product itself; need products built on top to drive customer adoption
+
+Parallel Work Streams Review (8:30-10:00)
+
+Four parallel tracks identified:
+
+Siphon producer-only deployments
+NATS cluster ready (infra)
+Extract detailed data model expansion
+Knowledge Graph application logic (KG team builds while infra work happens)
+
+
+Action required: Need green light to allocate people to track #3 (data model expansion)
+Goal: This documentation serves as the ask for that green light
+
+Component Requirements Documentation (10:00-11:30)
+
+Documented need: Following components must ship to .com:
+
+Siphon (producer and consumer - two applications)
+NATS (deployment unit/cell level, not global)
+
+
+Note: Configuration differences for multiple database consumers don't complicate things much
+Status: Existing two Helm charts (Ankit worked on) already support this
+Deployment scope: Will document separately for .com, dedicated, and self-managed as three work streams
+
+Siphon Producer-Only Status (11:30-17:00)
+
+Current status: Deployment ready; no features missing preventing first deployment
+Note: May need tweaking as work progresses, but end-to-end pipeline (Postgres → ClickHouse) is stable
+Validation: Already working in test environment
+Epic status: Epic exists for producer-only siphon deployment ([linked in conversation])
+Blocker: Producer-only siphon deployment is blocked
+Reason for block: Didn't get infrastructure resources; not prioritized
+Current progress: One person trying to move forward slowly via BCP project, but not actively working (from data team with other priorities)
+Critical dependency: Needs Database Reliability Engineering (DBRE) support
+Without DBRE: Cannot connect Siphon to PostgreSQL
+Remaining work:
+
+Helm charts already created
+Need to move Helm charts to main SaaS repository
+GCP configuration required: IP addresses, credentials, instance selection/creation
+Infrastructure configuration needed
+Testing required (synchronous testing on prod data via Zoom call)
+
+
+Technical note: Producer-only setup doesn't process data; just throws it away (acts as sink to verify things work)
+Technical note: This deployment does NOT require NATS (uses special driver that skips NATS entirely)
+Why testing on production needed: Cannot perfectly reproduce production load in test; need to verify:
+
+How it works with multiple tables
+Can keep up with PostgreSQL logs
+What configuration tweaks needed (memory, etc.)
+This is "more of an art" requiring examination
+
+
+Future improvement: Will get easier over time with cells (decreased instance sizes, distributed load)
+
+NATS Status (17:00-22:00)
+
+Current status: Nothing on .com currently
+Blocker: Number of engineering resources
+Context: Resources being used on usage billing (global NATS instance)
+Key insight: Engineers unaware of how close Siphon/NATS are to production
+
+Engineers think it's "a ways away"
+Reality: 1-3 milestones away if people allocated
+Problem: Circular dependency - engineers say "not on production so can't rely on it" but need support to get priority
+
+
+Remaining work: Not much development work left
+
+NATS setup for usage billing is exactly what's needed for .com
+Just need to copy Helm charts and do another deployment in another cluster
+
+
+Additional requirements:
+
+Infrastructure readiness review process
+Infrastructure team sync
+Some discussions already ongoing but disrupted by usage billing higher priority
+
+
+Opportunity: Work can go parallel with usage billing to some extent
+Action item: Update existing merge request
+Existing work: Infrastructure readiness review from 7 months ago ([linked])
+Status: Did a lot of de-risking; what's left is infrastructure sign-off and help commitment
+
+Siphon Readiness Review (22:00-24:30)
+
+Status: Readiness review mostly complete
+Remaining: Just need sign-off
+Deployment process:
+
+First deploy to staging (not immediate production)
+Staging and production mirror each other from infrastructure perspective
+Then deploy to production
+
+
+Note: When discussing ".com deployment" this typically means staging first, then production
+Staging limitations: Has less data, so limited load testing capability; more for integration testing
+Staging purpose: Verify PostgreSQL connections and data flow without affecting production (stepping stone)
+
+NATS Readiness Review (24:30-27:00)
+
+Existing work: Ankit working on NATS readiness review ([linked in conversation])
+Status: Discussion ongoing; repurposed for Global NATS system
+Key point: If Global NATS gets sign-off, nothing stops production .com deployment
+Question: Would separate readiness review be needed for .com?
+Answer: Probably not; if yes, would be very short
+
+It's a copy-paste of current setup
+Slightly different aspects, but same story (dealing with prod data)
+If Global NATS signed off, shouldn't take long for SaaS sign-off
+
+
+Deployment unit consideration: Fair amount of work for deployment unit (cell-level) already done for prod data review
+Siphon-NATS connection: Just configuration (set NATS IP/host, reconfigure Siphon producer, starts working)
+
+Consumer Deployment (27:00-29:30)
+
+Action item needed: Create issue for consumer to ClickHouse deployment
+Blocker: Depends on NATS deployment (no point deploying consumers without NATS)
+Technical status: Should be turnkey theoretically
+Requirements: After configuring NATS connection credentials, just bring up instance and consumer
+Code status: Consumer to ClickHouse deployment already code complete
+Remaining work: Just configuration
+
+Configure consumer with credentials
+Figure out batch sizes and tuning
+
+
+Existing validation: Already have basic setup working
+
+Tested full end-to-end with ClickHouse
+Currently have pipeline piping GitLab.org group-specific data to ClickHouse production server
+Most configuration already ready
+
+
+
+Additional Considerations (29:30-30:30)
+
+Deployment approach: Need step-by-step approach
+
+Start with smaller table, verify it works
+Add new table, verify it works
+Gradually expand
+Monitor performance throughout
+
+
+Documentation: Can describe detailed approach in issues
+Next topic proposed: Discussion of data model (point 3)
+
+
+Action Items Summary
+
+Create formal documentation package including:
+
+Product executive summary
+Product brief
+Engineering executive summary
+Second iteration epic with all work items
+
+
+Create Slack announcement tagging ELT, Bill, Manav, Sarah with all documentation
+Provide demo instance link for hands-on testing
+Create issues/epics for:
+
+Data ingestion from ClickHouse
+Query layer
+Gitaly integration
+NATS infrastructure
+High availability design
+Consumer to ClickHouse deployment (currently missing)
+
+
+Update existing merge request for NATS infrastructure readiness
+Secure DBRE support for Siphon producer deployment (critical blocker)
+Move Helm charts to main SaaS repository
+Complete GCP configuration: IP addresses, credentials, instance setup
+Schedule synchronous testing session on production data (Zoom call)
+Get infrastructure sign-off for both Siphon and NATS readiness reviews
+Document step-by-step deployment approach (table-by-table expansion)
+
+Technical Decisions Made
+
+Data source: Ingest directly from ClickHouse (not via Siphon intermediary)
+NATS deployment scope: Deployment unit/cell level (not global)
+Deployment sequence: Staging first, then production
+Siphon approach: Producer-only first (acts as sink), then add consumers after NATS ready
+Testing strategy: Incremental table-by-table approach with performance monitoring
+Parallel work streams: Four tracks can proceed simultaneously once approved
+RetryClaude can make mistakes. Please double-check responses. Sonnet 4.5
