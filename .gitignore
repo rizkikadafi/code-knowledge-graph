@@ -58,3 +58,7 @@ pipline fail/
 
 # Profiling - Samply
 profile.json.gz
+
+
+gitlab_estimation_*
+*.log

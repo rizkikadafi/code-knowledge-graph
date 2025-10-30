@@ -1,0 +1,17 @@
+(Epic) Create Query Layer 
+JSON Schema to Cypher Translator 
+All queries MUST BE PARAMETERIZED 
+Traversal ID security
+Redaction Layer 
+Build the MCP tools and API for graph traversal
+Handle sessions affinity (always send the request for a session to the same instance)
+
+(Epic) Data Model 
+Handling underlying schema changes: relevant discussion (https://gitlab.com/gitlab-org/rust/knowledge-graph/-/issues/255#note_2835798326)
+How this impacts the Query layer (Hops between datalake and graphDB)
+Slim/Hybrid/Full replica (minus descriptions) - this needs to be tested and decided. Aggregates are the primary bottleneck here - aggregates without predicates are possible, but path dependent aggregates with predicates are not. Question is can
+Expand table set that we are responsible for - (keeping siphon and clickhouse at parity)
+
+(Epic) Unified Indexer
+Code paths have different requirements. SDLC codepath is I/O heavy, Code Indexing is CPU heavy
+Listening to branch push events (needs design)
