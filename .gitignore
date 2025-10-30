@@ -56,5 +56,13 @@ nextest.log
 # Ignore pipeline failure logs
 pipline fail/
 
+gitlab_estimation_data/
+
+# Kuzu
+*.db
+*.wal
+
 # Profiling - Samply
 profile.json.gz
+*.csv
+gitlab_estimation_*
