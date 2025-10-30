@@ -97,3 +97,38 @@ For more significant schema changes (e.g., changing a column's data type) that c
 3.  **Execution**: If the label is found, this CI job will trigger the full re-indexing process. This could involve invoking a Kubernetes job, calling a secure API on the indexer service, or using another controlled mechanism to begin the re-population of the graph data based on the new schema.
 
 This strategy of deferring updates via code generation ensures that the data ingestion pipeline is resilient to upstream changes and that costly re-indexing operations are performed only when absolutely necessary.
+
+## 4. Proposed Solution
+
+The proposed architecture is modeled on the proven schema management process used by GitLab's Data Insights team. It uses a combination of production event monitoring, CI/CD automation, and code generation to create a closed-loop system.
+
+For a more detailed technical breakdown of this architecture, please see the [Schema Synchronization Design Details](../schema_sync_design.md) document.
+
+```mermaid
+flowchart TD
+    subgraph "Production: Change Detection"
+        siphon["Siphon"] -- "Sends Relation Event" --> nats["NATS Stream"];
+        nats --> indexer["Indexer"];
+        indexer -- "Persists Schema to Bucket" --> bucket["Durable Storage (GCS/S3)"];
+    end
+
+    subgraph "CI/CD: Automated Schema Update"
+        bucket -- "Triggers CI Pipeline" --> schemaSyncJob{"CI Job: Schema Sync"};
+        schemaSyncJob -- "Compares bucket schema to repo" --> driftCheck{Drift Detected?};
+        driftCheck -- "No" --> success["Pipeline Succeeds"];
+        driftCheck -- "Yes" --> xtask["Run `xtask` Codegen"];
+        xtask -- "Generates schema & code changes" --> createMR["Create Automated MR"];
+    end
+
+    subgraph "Developer Action & Deployment"
+        createMR --> reviewMR["Developer Reviews & Merges MR"];
+        reviewMR --> deploy["Deploy New Version"];
+    end
+
+    subgraph "Conditional Re-indexing"
+        deploy --> postMergeJob{"Post-Merge CI Job"};
+        postMergeJob --> checkFlag{"MR has `re-index-required` label?"};
+        checkFlag -- "Yes" --> triggerReindex["Triggers Full Re-index"];
+        checkFlag -- "No" --> endReindex["No Re-index Needed"];
+    end
+```
