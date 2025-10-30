@@ -66,3 +66,7 @@ gitlab_estimation_data/
 profile.json.gz
 *.csv
 gitlab_estimation_*
+
+# Neo4j - Test
+neo4j.log
+stats.log
