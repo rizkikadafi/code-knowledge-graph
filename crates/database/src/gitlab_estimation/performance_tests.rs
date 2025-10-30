@@ -774,7 +774,7 @@ impl PerformanceResults {
 
         println!("\n=== Parquet Files: Relationships ===");
         for &rel_table in GITLAB_RELATIONSHIP_TABLES.iter() {
-            for (from, to, rel_kind) in rel_table.from_to_pairs.iter() {
+            for (from, to, _rel_kind) in rel_table.from_to_pairs.iter() {
                 let filename = from.relationship_filename(to);
                 let path = pdir.join(filename);
                 let size = Self::safe_metadata_len(&path);

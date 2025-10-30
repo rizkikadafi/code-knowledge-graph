@@ -21,7 +21,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
         println!("  quick        - Run quick estimation test with small dataset");
         println!("  comprehensive - Run comprehensive test with large dataset");
-        println!("  generate     - Just generate and export data to Parquet");
+        println!("  generate     - Generate and export data to compressed CSV");
+        println!("                 Usage: generate [small|medium|large|huge|giant] [output_dir]");
+        println!("                 Default: medium size, output to 'gitlab_test_data'");
         println!("  suite        - Run a benchmark suite across sizes");
         println!("  query        - Run query benchmarks concurrently (reuse connections)");
         return Ok(());
@@ -60,17 +62,59 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         "generate" => {
-            info!("Generating GitLab test data");
-            let config = DatasetConfig::default();
-            let mut generator = GitLabDataGenerator::new();
+            // Parse arguments: generate [size] [output_dir]
+            // size can be: small, medium (default), large, huge, giant
+            let size_arg = if args.len() > 2 {
+                Some(args[2].as_str())
+            } else {
+                None
+            };
+            
+            let base_output_dir = if args.len() > 3 {
+                &args[3]
+            } else if args.len() > 2 && !matches!(args[2].as_str(), "small" | "medium" | "large" | "huge" | "giant") {
+                // If arg 2 is not a size, treat it as output dir
+                &args[2]
+            } else {
+                "gitlab_test_data"
+            };
 
-            info!("Generating dataset with configuration: {:?}", config);
-            generator.generate_dataset(&config);
+            let (config, size_name) = match size_arg {
+                Some("small") => {
+                    info!("Using small dataset configuration");
+                    (DatasetConfig::small(), "small")
+                }
+                Some("large") => {
+                    info!("Using large dataset configuration");
+                    (DatasetConfig::large(), "large")
+                }
+                Some("huge") => {
+                    info!("Using huge dataset configuration");
+                    (DatasetConfig::huge(), "huge")
+                }
+                Some("giant") => {
+                    info!("Using giant dataset configuration");
+                    (DatasetConfig::giant(), "giant")
+                }
+                Some("medium") | None => {
+                    info!("Using medium dataset configuration (default)");
+                    (DatasetConfig::default(), "medium")
+                }
+                Some(invalid) => {
+                    eprintln!("Invalid size '{}'. Use 'small', 'medium', 'large', 'huge', or 'giant'", invalid);
+                    eprintln!("Usage: generate [small|medium|large|huge|giant] [output_dir]");
+                    return Ok(());
+                }
+            };
 
-            let output_dir = "gitlab_test_data";
-            info!("Exporting to Parquet files in: {}", output_dir);
-            generator
-                .export_to_parquet(output_dir)
+            // Create output directory with size subdirectory
+            let output_dir = format!("{}/{}", base_output_dir, size_name);
+
+            info!("Generating GitLab test data using streaming export");
+            info!("Configuration: {:?}", config);
+            info!("Exporting to compressed CSV files in: {}", output_dir);
+            
+            GitLabDataGenerator::export_dataset_streaming(&config, &output_dir)
                 .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
 
             info!("Data generation completed successfully");
