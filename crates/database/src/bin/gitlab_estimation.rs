@@ -69,10 +69,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 None
             };
-            
+
             let base_output_dir = if args.len() > 3 {
                 &args[3]
-            } else if args.len() > 2 && !matches!(args[2].as_str(), "small" | "medium" | "large" | "huge" | "giant") {
+            } else if args.len() > 2
+                && !matches!(
+                    args[2].as_str(),
+                    "small" | "medium" | "large" | "huge" | "giant"
+                )
+            {
                 // If arg 2 is not a size, treat it as output dir
                 &args[2]
             } else {
@@ -101,7 +106,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     (DatasetConfig::default(), "medium")
                 }
                 Some(invalid) => {
-                    eprintln!("Invalid size '{}'. Use 'small', 'medium', 'large', 'huge', or 'giant'", invalid);
+                    eprintln!(
+                        "Invalid size '{}'. Use 'small', 'medium', 'large', 'huge', or 'giant'",
+                        invalid
+                    );
                     eprintln!("Usage: generate [small|medium|large|huge|giant] [output_dir]");
                     return Ok(());
                 }
@@ -113,7 +121,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             info!("Generating GitLab test data using streaming export");
             info!("Configuration: {:?}", config);
             info!("Exporting to compressed CSV files in: {}", output_dir);
-            
+
             GitLabDataGenerator::export_dataset_streaming(&config, &output_dir)
                 .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
 

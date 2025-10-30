@@ -1,4 +1,6 @@
-use crate::schema::types::{ColumnDefinition, NodeFieldAccess, NodeTable, RelationshipKind, RelationshipTable};
+use crate::schema::types::{
+    ColumnDefinition, NodeFieldAccess, NodeTable, RelationshipKind, RelationshipTable,
+};
 use serde::{Deserialize, Serialize};
 
 // GitLab Node Types
@@ -455,22 +457,42 @@ pub static GITLAB_NODE_TABLES: &[NodeTable] = &[
 pub static OWNS_PROJECT: RelationshipTable = RelationshipTable {
     name: "OWNS_PROJECT",
     columns: &[],
-    from_to_pairs: &[(&GITLAB_USER_TABLE, &GITLAB_PROJECT_TABLE, Some(&RelationshipKind::OwnsProject))],
+    from_to_pairs: &[(
+        &GITLAB_USER_TABLE,
+        &GITLAB_PROJECT_TABLE,
+        Some(&RelationshipKind::OwnsProject),
+    )],
 };
 
 pub static CONTAINS_PROJECT: RelationshipTable = RelationshipTable {
     name: "CONTAINS_PROJECT",
     columns: &[],
-    from_to_pairs: &[(&GITLAB_GROUP_TABLE, &GITLAB_PROJECT_TABLE, Some(&RelationshipKind::ContainsProject))],
+    from_to_pairs: &[(
+        &GITLAB_GROUP_TABLE,
+        &GITLAB_PROJECT_TABLE,
+        Some(&RelationshipKind::ContainsProject),
+    )],
 };
 
 pub static BELONGS_TO_PROJECT: RelationshipTable = RelationshipTable {
     name: "BELONGS_TO_PROJECT",
     columns: &[],
     from_to_pairs: &[
-        (&GITLAB_ISSUE_TABLE, &GITLAB_PROJECT_TABLE, Some(&RelationshipKind::BelongsToProject)),
-        (&GITLAB_MERGE_REQUEST_TABLE, &GITLAB_PROJECT_TABLE, Some(&RelationshipKind::BelongsToProject)),
-        (&GITLAB_MILESTONE_TABLE, &GITLAB_PROJECT_TABLE, Some(&RelationshipKind::BelongsToProject)),
+        (
+            &GITLAB_ISSUE_TABLE,
+            &GITLAB_PROJECT_TABLE,
+            Some(&RelationshipKind::BelongsToProject),
+        ),
+        (
+            &GITLAB_MERGE_REQUEST_TABLE,
+            &GITLAB_PROJECT_TABLE,
+            Some(&RelationshipKind::BelongsToProject),
+        ),
+        (
+            &GITLAB_MILESTONE_TABLE,
+            &GITLAB_PROJECT_TABLE,
+            Some(&RelationshipKind::BelongsToProject),
+        ),
     ],
 };
 
@@ -478,9 +500,21 @@ pub static AUTHORED_BY: RelationshipTable = RelationshipTable {
     name: "AUTHORED_BY",
     columns: &[],
     from_to_pairs: &[
-        (&GITLAB_ISSUE_TABLE, &GITLAB_USER_TABLE, Some(&RelationshipKind::AuthoredBy)),
-        (&GITLAB_MERGE_REQUEST_TABLE, &GITLAB_USER_TABLE, Some(&RelationshipKind::AuthoredBy)),
-        (&GITLAB_EPIC_TABLE, &GITLAB_USER_TABLE, Some(&RelationshipKind::AuthoredBy)),
+        (
+            &GITLAB_ISSUE_TABLE,
+            &GITLAB_USER_TABLE,
+            Some(&RelationshipKind::AuthoredBy),
+        ),
+        (
+            &GITLAB_MERGE_REQUEST_TABLE,
+            &GITLAB_USER_TABLE,
+            Some(&RelationshipKind::AuthoredBy),
+        ),
+        (
+            &GITLAB_EPIC_TABLE,
+            &GITLAB_USER_TABLE,
+            Some(&RelationshipKind::AuthoredBy),
+        ),
     ],
 };
 
@@ -488,57 +522,97 @@ pub static ASSIGNED_TO: RelationshipTable = RelationshipTable {
     name: "ASSIGNED_TO",
     columns: &[],
     from_to_pairs: &[
-        (&GITLAB_ISSUE_TABLE, &GITLAB_USER_TABLE, Some(&RelationshipKind::AssignedTo)),
-        (&GITLAB_MERGE_REQUEST_TABLE, &GITLAB_USER_TABLE, Some(&RelationshipKind::AssignedTo)),
+        (
+            &GITLAB_ISSUE_TABLE,
+            &GITLAB_USER_TABLE,
+            Some(&RelationshipKind::AssignedTo),
+        ),
+        (
+            &GITLAB_MERGE_REQUEST_TABLE,
+            &GITLAB_USER_TABLE,
+            Some(&RelationshipKind::AssignedTo),
+        ),
     ],
 };
 
 pub static IN_MILESTONE: RelationshipTable = RelationshipTable {
     name: "IN_MILESTONE",
     columns: &[],
-    from_to_pairs: &[(&GITLAB_ISSUE_TABLE, &GITLAB_MILESTONE_TABLE, Some(&RelationshipKind::InMilestone))],
+    from_to_pairs: &[(
+        &GITLAB_ISSUE_TABLE,
+        &GITLAB_MILESTONE_TABLE,
+        Some(&RelationshipKind::InMilestone),
+    )],
 };
 
 pub static IN_EPIC: RelationshipTable = RelationshipTable {
     name: "IN_EPIC",
     columns: &[],
-    from_to_pairs: &[(&GITLAB_ISSUE_TABLE, &GITLAB_EPIC_TABLE, Some(&RelationshipKind::InEpic))],
+    from_to_pairs: &[(
+        &GITLAB_ISSUE_TABLE,
+        &GITLAB_EPIC_TABLE,
+        Some(&RelationshipKind::InEpic),
+    )],
 };
 
 pub static CLOSES_ISSUE: RelationshipTable = RelationshipTable {
     name: "CLOSES_ISSUE",
     columns: &[],
-    from_to_pairs: &[(&GITLAB_MERGE_REQUEST_TABLE, &GITLAB_ISSUE_TABLE, Some(&RelationshipKind::ClosesIssue))],
+    from_to_pairs: &[(
+        &GITLAB_MERGE_REQUEST_TABLE,
+        &GITLAB_ISSUE_TABLE,
+        Some(&RelationshipKind::ClosesIssue),
+    )],
 };
 
 pub static BELONGS_TO_GROUP: RelationshipTable = RelationshipTable {
     name: "BELONGS_TO_GROUP",
     columns: &[],
-    from_to_pairs: &[(&GITLAB_EPIC_TABLE, &GITLAB_GROUP_TABLE, Some(&RelationshipKind::BelongsToGroup))],
+    from_to_pairs: &[(
+        &GITLAB_EPIC_TABLE,
+        &GITLAB_GROUP_TABLE,
+        Some(&RelationshipKind::BelongsToGroup),
+    )],
 };
 
 pub static MEMBER_OF_GROUP: RelationshipTable = RelationshipTable {
     name: "MEMBER_OF_GROUP",
     columns: &[],
-    from_to_pairs: &[(&GITLAB_USER_TABLE, &GITLAB_GROUP_TABLE, Some(&RelationshipKind::MemberOfGroup))],
+    from_to_pairs: &[(
+        &GITLAB_USER_TABLE,
+        &GITLAB_GROUP_TABLE,
+        Some(&RelationshipKind::MemberOfGroup),
+    )],
 };
 
 pub static MEMBER_OF_PROJECT: RelationshipTable = RelationshipTable {
     name: "MEMBER_OF_PROJECT",
     columns: &[],
-    from_to_pairs: &[(&GITLAB_USER_TABLE, &GITLAB_PROJECT_TABLE, Some(&RelationshipKind::MemberOfProject))],
+    from_to_pairs: &[(
+        &GITLAB_USER_TABLE,
+        &GITLAB_PROJECT_TABLE,
+        Some(&RelationshipKind::MemberOfProject),
+    )],
 };
 
 pub static RELATED_TO_ISSUE: RelationshipTable = RelationshipTable {
     name: "RELATED_TO_ISSUE",
     columns: &[],
-    from_to_pairs: &[(&GITLAB_ISSUE_TABLE, &GITLAB_ISSUE_TABLE, Some(&RelationshipKind::RelatedToIssue))],
+    from_to_pairs: &[(
+        &GITLAB_ISSUE_TABLE,
+        &GITLAB_ISSUE_TABLE,
+        Some(&RelationshipKind::RelatedToIssue),
+    )],
 };
 
 pub static RELATED_TO_MERGE_REQUEST: RelationshipTable = RelationshipTable {
     name: "RELATED_TO_MERGE_REQUEST",
     columns: &[],
-    from_to_pairs: &[(&GITLAB_MERGE_REQUEST_TABLE, &GITLAB_MERGE_REQUEST_TABLE, Some(&RelationshipKind::RelatedToMergeRequest))],
+    from_to_pairs: &[(
+        &GITLAB_MERGE_REQUEST_TABLE,
+        &GITLAB_MERGE_REQUEST_TABLE,
+        Some(&RelationshipKind::RelatedToMergeRequest),
+    )],
 };
 
 // Collect all GitLab relationship tables

@@ -247,8 +247,8 @@ impl GitLabDataGenerator {
         output_dir: &str,
     ) -> anyhow::Result<()> {
         use csv::WriterBuilder;
-        use flate2::write::GzEncoder;
         use flate2::Compression;
+        use flate2::write::GzEncoder;
         use std::fs::File;
 
         fs::create_dir_all(output_dir)?;
@@ -274,12 +274,13 @@ impl GitLabDataGenerator {
                 let buf = std::io::BufWriter::with_capacity(PARQUET_IO_BUFFER_SIZE_BYTES, file);
                 let gz = GzEncoder::new(buf, Compression::default());
                 let mut writer = WriterBuilder::new().has_headers(true).from_writer(gz);
-                
+
                 // Write CSV headers
-                let headers: Vec<String> = table.columns.iter().map(|c| c.name.to_string()).collect();
+                let headers: Vec<String> =
+                    table.columns.iter().map(|c| c.name.to_string()).collect();
                 writer.write_record(&headers)?;
                 writer.flush()?;
-                
+
                 let progress = ProgressPrinter::new(
                     table.name,
                     path,
@@ -303,7 +304,7 @@ impl GitLabDataGenerator {
                 if chunk.is_empty() {
                     return Ok(());
                 }
-                
+
                 // Write each row as CSV
                 for item in chunk {
                     let mut row = Vec::new();
@@ -334,7 +335,7 @@ impl GitLabDataGenerator {
                     }
                     self.writer.write_record(&row)?;
                 }
-                
+
                 self.total_rows += chunk.len();
                 // Flush after every write to reduce memory accumulation
                 self.writer.flush()?;
@@ -529,7 +530,8 @@ impl GitLabDataGenerator {
 
         // 4) Milestones and BELONGS_TO_PROJECT
         let mut milestone_writer = NodeStreamWriter::new(
-            &Path::new(output_dir).join(Self::csv_filename(GITLAB_MILESTONE_TABLE.parquet_filename)),
+            &Path::new(output_dir)
+                .join(Self::csv_filename(GITLAB_MILESTONE_TABLE.parquet_filename)),
             &GITLAB_MILESTONE_TABLE,
             expected_milestones,
             Self::estimate_bytes_per_row(config, &GITLAB_MILESTONE_TABLE),
@@ -696,7 +698,9 @@ impl GitLabDataGenerator {
 
         // 7) Merge Requests (+ rels)
         let mut mr_writer = NodeStreamWriter::new(
-            &Path::new(output_dir).join(Self::csv_filename(GITLAB_MERGE_REQUEST_TABLE.parquet_filename)),
+            &Path::new(output_dir).join(Self::csv_filename(
+                GITLAB_MERGE_REQUEST_TABLE.parquet_filename,
+            )),
             &GITLAB_MERGE_REQUEST_TABLE,
             expected_mrs,
             Self::estimate_bytes_per_row(config, &GITLAB_MERGE_REQUEST_TABLE),
@@ -801,8 +805,8 @@ impl GitLabDataGenerator {
                 let path = Path::new(output_dir).join(&csv_filename);
                 let mut writer = {
                     use csv::WriterBuilder;
-                    use flate2::write::GzEncoder;
                     use flate2::Compression;
+                    use flate2::write::GzEncoder;
                     use std::fs::File;
                     let file = File::create(&path)?;
                     let buf = std::io::BufWriter::with_capacity(PARQUET_IO_BUFFER_SIZE_BYTES, file);
@@ -917,7 +921,9 @@ impl GitLabDataGenerator {
                     pp.print_initial();
                     pp
                 };
-                let flush = |csv_writer: &mut csv::Writer<flate2::write::GzEncoder<std::io::BufWriter<std::fs::File>>>,
+                let flush = |csv_writer: &mut csv::Writer<
+                    flate2::write::GzEncoder<std::io::BufWriter<std::fs::File>>,
+                >,
                              from_buf: &mut Vec<u32>,
                              to_buf: &mut Vec<u32>|
                  -> anyhow::Result<()> {
@@ -925,10 +931,8 @@ impl GitLabDataGenerator {
                         return Ok(());
                     }
                     for i in 0..from_buf.len() {
-                        csv_writer.write_record(&[
-                            from_buf[i].to_string(),
-                            to_buf[i].to_string(),
-                        ])?;
+                        csv_writer
+                            .write_record(&[from_buf[i].to_string(), to_buf[i].to_string()])?;
                     }
                     from_buf.clear();
                     to_buf.clear();
@@ -936,7 +940,9 @@ impl GitLabDataGenerator {
                     csv_writer.flush()?;
                     Ok(())
                 };
-                let flush_and_report = |csv_writer: &mut csv::Writer<flate2::write::GzEncoder<std::io::BufWriter<std::fs::File>>>,
+                let flush_and_report = |csv_writer: &mut csv::Writer<
+                    flate2::write::GzEncoder<std::io::BufWriter<std::fs::File>>,
+                >,
                                         from_buf: &mut Vec<u32>,
                                         to_buf: &mut Vec<u32>,
                                         progress: &mut ProgressPrinter,

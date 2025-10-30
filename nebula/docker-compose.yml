@@ -1,0 +1,108 @@
+version: '3.8'
+
+services:
+  # Nebula MetaD - Metadata service
+  nebula-metad:
+    image: vesoft/nebula-metad:v3.8.0
+    hostname: nebula-metad0
+    container_name: gkg-nebula-metad
+    restart: always
+    ports:
+      - "9559:9559"  # MetaD HTTP port
+      - "19559:19559"  # MetaD HTTP port (internal)
+      - "19560:19560"  # MetaD gRPC port
+    environment:
+      - USER=root
+    volumes:
+      - ./nebula-metad.conf:/usr/local/nebula/etc/nebula-metad.conf
+      - nebula-metad-data:/data
+      - nebula-metad-logs:/logs
+    networks:
+      - gkg-nebula
+    command:
+      - --flagfile=/usr/local/nebula/etc/nebula-metad.conf
+
+  # Nebula GraphD - Query service
+  nebula-graphd:
+    image: vesoft/nebula-graphd:v3.8.0
+    container_name: gkg-nebula-graphd
+    restart: always
+    ports:
+      - "9669:9669"  # GraphD HTTP port
+      - "19669:19669"  # GraphD HTTP port (internal)
+      - "19670:19670"  # GraphD gRPC port
+    environment:
+      - USER=root
+    volumes:
+      - ./nebula-graphd.conf:/usr/local/nebula/etc/nebula-graphd.conf
+      - nebula-graphd-logs:/logs
+    networks:
+      - gkg-nebula
+    depends_on:
+      - nebula-metad
+    command:
+      - --flagfile=/usr/local/nebula/etc/nebula-graphd.conf
+
+  # Nebula StorageD - Storage service
+  nebula-storaged:
+    image: vesoft/nebula-storaged:v3.8.0
+    container_name: gkg-nebula-storaged
+    restart: always
+    ports:
+      - "9779:9779"  # StorageD HTTP port
+      - "19779:19779"  # StorageD HTTP port (internal)
+      - "19780:19780"  # StorageD gRPC port
+    environment:
+      - USER=root
+    volumes:
+      - ./nebula-storaged.conf:/usr/local/nebula/etc/nebula-storaged.conf
+      - nebula-storaged-data:/data
+      - nebula-storaged-logs:/logs
+    networks:
+      - gkg-nebula
+    depends_on:
+      - nebula-metad
+    command:
+      - --flagfile=/usr/local/nebula/etc/nebula-storaged.conf
+
+  # Nebula Console - CLI tool for interacting with Nebula Graph
+  nebula-console:
+    image: vesoft/nebula-console:v3.8.0
+    container_name: gkg-nebula-console
+    networks:
+      - gkg-nebula
+    depends_on:
+      - nebula-graphd
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - "sleep infinity"
+    tty: true
+    stdin_open: true
+
+  # Nebula Studio - Web UI for visualizing and managing Nebula Graph
+  nebula-studio:
+    image: vesoft/nebula-graph-studio:v3.8.0
+    container_name: gkg-nebula-studio
+    restart: always
+    ports:
+      - "7001:7001"  # Studio web UI
+    environment:
+      - USER=root
+      - STORAGE_HOSTS=nebula-storaged:9779
+    networks:
+      - gkg-nebula
+    depends_on:
+      - nebula-graphd
+      - nebula-storaged
+
+networks:
+  gkg-nebula:
+    driver: bridge
+
+volumes:
+  nebula-metad-data:
+  nebula-metad-logs:
+  nebula-graphd-logs:
+  nebula-storaged-data:
+  nebula-storaged-logs:
+
