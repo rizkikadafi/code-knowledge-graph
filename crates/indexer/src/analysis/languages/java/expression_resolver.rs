@@ -91,7 +91,7 @@ impl ExpressionResolver {
 
                 if let Some(expression) = expression {
                     let mut resolutions = Resolutions::default();
-                    debug!("Resolving Java expression {}.", reference.name);
+                    debug!("Resolving Java expression {:#?}.", expression);
                     self.resolve_expression(file_path, range, &expression, &mut resolutions);
 
                     for resolved_definition in resolutions.definition_resolutions {
@@ -198,9 +198,12 @@ impl ExpressionResolver {
             JavaExpression::This => self.resolve_this_reference(file_path, range),
             JavaExpression::Super => self.resolve_super_reference(file_path, range),
             JavaExpression::ArrayAccess { target } => {
+                debug!("Resolving Java array access.");
                 self.resolve_expression(file_path, range, target, resolutions)
             }
             JavaExpression::Annotation { name } => {
+                debug!("Resolving Java annotation {name}.");
+
                 if let Some(resolution) = self.resolve_type(file_path, None, name) {
                     match resolution {
                         ResolvedType::Definition(definition) => {
@@ -226,6 +229,11 @@ impl ExpressionResolver {
         member: &str,
         resolutions: &mut Resolutions,
     ) -> Option<ResolvedType> {
+        debug!(
+            "Resolving Java method call {member} in target {}.",
+            target.fqn
+        );
+
         let relative_path = self
             .definition_nodes
             .get(target.fqn.as_str())?
@@ -244,6 +252,11 @@ impl ExpressionResolver {
         file: &JavaFile,
         resolutions: &mut Resolutions,
     ) -> Option<ResolvedType> {
+        debug!(
+            "Resolving Java method call {member} in class hierarchy of {}.",
+            class.fqn
+        );
+
         // Look for method in current class
         let method_fqn = format!("{}.{}", class.fqn, member);
         if let Some(method) = file.methods.get(&method_fqn) {
@@ -302,6 +315,8 @@ impl ExpressionResolver {
         name: &str,
         resolutions: &mut Resolutions,
     ) -> Option<ResolvedType> {
+        debug!("Resolving Java class method call {name}.");
+
         // Find the enclosing class to look for the method
         let file = self.files.get(file_path)?;
         let class = file.get_class_at_offset(range.0)?;
