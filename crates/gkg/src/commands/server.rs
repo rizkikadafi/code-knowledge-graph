@@ -2,11 +2,14 @@ use anyhow::{Result, bail};
 use mcp::configuration::get_or_create_mcp_configuration;
 use mcp::duo_configuration::add_local_http_server_to_mcp_config;
 use serde_json;
+#[cfg(unix)]
 use std::env;
 use std::io::Write;
 #[cfg(unix)]
 use std::os::unix::process::CommandExt;
-use std::process::{Command, Stdio};
+use std::process::Command;
+#[cfg(unix)]
+use std::process::Stdio;
 use std::sync::Arc;
 use std::{fs, process};
 use tracing::info;
@@ -15,9 +18,6 @@ use tracing::info;
 use nix::sys::signal::{Signal::SIGTERM, kill};
 #[cfg(unix)]
 use nix::unistd::Pid;
-
-#[cfg(windows)]
-use std::time::Duration;
 
 use crate::utils::{
     ServerInfo, ServerLockInfo, get_lock_file_path, get_single_instance, is_server_running,
