@@ -1,3 +1,9 @@
+## [0.22.0](https://gitlab.com/gitlab-org/rust/knowledge-graph/compare/v0.21.0...v0.22.0) (2025-10-30)
+
+### :sparkles: Features
+
+* **java:** add debug logs for each resolution step ([9c99995](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/9c999952892d185f3fccdb5fd819b9ac18614c39)) by Jean-Gabriel Doyon
+
 ## [0.21.0](https://gitlab.com/gitlab-org/rust/knowledge-graph/compare/v0.20.0...v0.21.0) (2025-10-28)
 
 ### :sparkles: Features
