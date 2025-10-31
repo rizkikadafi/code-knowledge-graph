@@ -270,8 +270,8 @@ fi
 # Step 4: Run queries (if requested)
 if [ "$STAGE" == "query" ] || [ "$STAGE" == "all" ]; then
     echo ""
-    echo "=== STAGE 3: RUNNING QUERIES ==="
-    RUST_BACKTRACE=full cargo run --release --bin neo4j_test --features="neo4j-test" -- query
+    echo "=== STAGE 3: RUNNING QUERIES (size: $DATASET_SIZE) ==="
+    RUST_BACKTRACE=full cargo run --release --bin neo4j_test --features="neo4j-test" -- query "$DATASET_SIZE"
     echo "✓ Query tests complete"
 fi
 

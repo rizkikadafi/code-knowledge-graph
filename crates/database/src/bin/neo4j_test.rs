@@ -25,12 +25,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match mode {
         "generate" => generate_data(dataset_size)?,
         "load" => load_data(dataset_size).await?,
-        "query" => run_queries().await?,
+        "query" => run_queries(dataset_size).await?,
         "help" | _ => {
             eprintln!("Usage: neo4j_test [generate|load|query] [size]");
             eprintln!("  generate [size] - Generate Parquet files");
             eprintln!("  load [size]     - Load Parquet data into Neo4j");
-            eprintln!("  query           - Run performance test queries against loaded data");
+            eprintln!("  query [size]    - Run performance test queries against loaded data");
             eprintln!();
             eprintln!("Dataset sizes:");
             eprintln!("  small  - 50 users, 20 projects, ~500 items");
@@ -134,7 +134,7 @@ async fn load_data(size: &str) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-async fn run_queries() -> Result<(), Box<dyn std::error::Error>> {
+async fn run_queries(size: &str) -> Result<(), Box<dyn std::error::Error>> {
     // Connect to Neo4j
     info!("Connecting to Neo4j...");
     let neo4j_manager = Neo4jSchemaManager::new(NEO4J_URL, NEO4J_USER, NEO4J_PASSWORD).await?;
@@ -144,8 +144,8 @@ async fn run_queries() -> Result<(), Box<dyn std::error::Error>> {
     
     info!("All queries completed successfully!");
 
-    // Create results directory
-    let results_dir = "neo4j_results_query";
+    // Create results directory based on dataset config (same as loading stats)
+    let results_dir = format!("neo4j_results_{}", size);
     std::fs::create_dir_all(&results_dir)?;
     info!("Results will be written to: {}/", results_dir);
 
