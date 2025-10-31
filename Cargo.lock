@@ -1395,6 +1395,7 @@ dependencies = [
  "fake",
  "fbthrift-transport",
  "flate2",
+ "futures 0.3.31",
  "kuzu",
  "monitoring",
  "nebula-client",

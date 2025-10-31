@@ -1,9 +1,9 @@
 //! Nebula Graph Dataset Import Script
 //!
 //! This script dynamically imports CSV datasets into Nebula Graph by:
-//! 1. Creating a space with the dataset name
-//! 2. Automatically detecting CSV schemas
-//! 3. Creating tags (nodes) and edges (relationships) based on file names
+//! 1. Creating a space with the dataset name and waiting until it is accessible
+//! 2. Detecting all CSV schemas for nodes and edges
+//! 3. Creating all tag (node) and edge schemas in parallel, waiting until all are accessible
 //! 4. Batch importing data for efficiency
 //!
 //! # Usage
@@ -37,6 +37,7 @@ use clap::Parser;
 use csv::Reader;
 use fbthrift_transport::{AsyncTransport, AsyncTransportConfiguration};
 use flate2::read::GzDecoder;
+use futures::future::join_all;
 use nebula_client::v3::common::NullType;
 use nebula_client::v3::{GraphClient, GraphTransportResponseHandler, Value};
 use std::collections::{BTreeMap, HashMap};
@@ -242,9 +243,10 @@ impl NebulaClient {
 
         info!("Executed parameterized query: {}", query);
         if let Some(error_msg) = &result.error_msg
-            && !error_msg.is_empty() {
-                info!("Execution result: {:?}", str::from_utf8(error_msg));
-            }
+            && !error_msg.is_empty()
+        {
+            info!("Execution result: {:?}", str::from_utf8(error_msg));
+        }
 
         Ok(())
     }
@@ -324,7 +326,7 @@ impl NebulaClient {
             .collect();
 
         let prop_clause = if props.is_empty() {
-            String::new()
+            "()".to_string()
         } else {
             format!("({})", props.join(", "))
         };
@@ -340,9 +342,126 @@ impl NebulaClient {
             .await
             .with_context(|| format!("Edge '{}' did not become available", edge_name))?;
 
+        // Wait until the edge is ready for INSERT operations
+        // Use a test INSERT query with dummy VIDs to verify the edge is fully available
+        let test_from_id = "__test_edge_from__";
+        let test_to_id = "__test_edge_to__";
+        let test_query = if properties.is_empty() {
+            format!(
+                "INSERT EDGE {} () VALUES \"{}\" -> \"{}\":();",
+                edge_name, test_from_id, test_to_id
+            )
+        } else {
+            // For edges with properties, we need to provide property names and NULL values
+            let prop_names: Vec<String> = properties
+                .iter()
+                .map(|(name, _)| format!("`{}`", name))
+                .collect();
+            let null_values: Vec<String> = properties.iter().map(|_| "NULL".to_string()).collect();
+            format!(
+                "INSERT EDGE {} ({}) VALUES \"{}\" -> \"{}\":({});",
+                edge_name,
+                prop_names.join(", "),
+                test_from_id,
+                test_to_id,
+                null_values.join(", ")
+            )
+        };
+
+        // Delete the test edge first if it exists (ignore errors)
+        let _ = self
+            .execute(&format!(
+                "DELETE EDGE {} \"{}\" -> \"{}\"",
+                edge_name, test_from_id, test_to_id
+            ))
+            .await;
+
+        // Wait until INSERT succeeds
+        self.wait_until(&test_query, 30)
+            .await
+            .with_context(|| format!("Edge '{}' not ready for INSERT operations", edge_name))?;
+
+        // Clean up test edge
+        let _ = self
+            .execute(&format!(
+                "DELETE EDGE {} \"{}\" -> \"{}\"",
+                edge_name, test_from_id, test_to_id
+            ))
+            .await;
+
         info!("Edge '{}' is now available", edge_name);
         Ok(())
     }
+}
+
+/// Helper function to create a tag schema in parallel.
+/// Creates its own client connection to allow parallel execution.
+async fn create_tag_parallel(
+    host: String,
+    port: u16,
+    user: String,
+    password: String,
+    space_name: String,
+    tag_name: String,
+    properties: Vec<(String, String)>,
+) -> Result<()> {
+    let mut client = NebulaClient::new(&host, port, &user, &password).await?;
+    client.use_space(&space_name).await?;
+    client.create_tag(&tag_name, &properties).await?;
+
+    // Wait until the tag is ready for INSERT operations
+    let test_vid = "__test_tag_ready__";
+    let test_query = if properties.is_empty() {
+        format!("INSERT VERTEX {}() VALUES \"{}\":();", tag_name, test_vid)
+    } else {
+        let prop_names: Vec<String> = properties
+            .iter()
+            .map(|(name, _)| format!("`{}`", name))
+            .collect();
+        let null_values: Vec<String> = properties.iter().map(|_| "NULL".to_string()).collect();
+        format!(
+            "INSERT VERTEX {} ({}) VALUES \"{}\":({});",
+            tag_name,
+            prop_names.join(", "),
+            test_vid,
+            null_values.join(", ")
+        )
+    };
+
+    // Delete the test vertex first if it exists (ignore errors)
+    let _ = client
+        .execute(&format!("DELETE VERTEX \"{}\"", test_vid))
+        .await;
+
+    // Wait until INSERT succeeds
+    client
+        .wait_until(&test_query, 30)
+        .await
+        .with_context(|| format!("Tag '{}' not ready for INSERT operations", tag_name))?;
+
+    // Clean up test vertex
+    let _ = client
+        .execute(&format!("DELETE VERTEX \"{}\"", test_vid))
+        .await;
+
+    Ok(())
+}
+
+/// Helper function to create an edge schema in parallel.
+/// Creates its own client connection to allow parallel execution.
+async fn create_edge_parallel(
+    host: String,
+    port: u16,
+    user: String,
+    password: String,
+    space_name: String,
+    edge_name: String,
+    properties: Vec<(String, String)>,
+) -> Result<()> {
+    let mut client = NebulaClient::new(&host, port, &user, &password).await?;
+    client.use_space(&space_name).await?;
+    client.create_edge(&edge_name, &properties).await?;
+    Ok(())
 }
 
 fn infer_nebula_type(csv_type: &str) -> String {
@@ -574,16 +693,18 @@ async fn import_csv_edges(
 
     // Build query template with property names and parameter placeholders
     // Expect format: from_id, to_id, [properties...]
-    let prop_names: Vec<String> = headers.iter().skip(2).map(|s| s.to_string()).collect();
+    let prop_names: Vec<String> = headers.iter().skip(2).map(|s| format!("`{s}`")).collect();
     let prop_count = prop_names.len();
 
     let query_template = if prop_count == 0 {
         // from_id and to_id will be inserted as literals, no properties
+        // Format: INSERT EDGE edge_name () VALUES "from_id" -> "to_id":();
         format!(
-            "INSERT EDGE {} VALUES \"{}\" -> \"{}\":();",
+            "INSERT EDGE {} () VALUES \"{}\" -> \"{}\":();",
             edge_name, "{from_id}", "{to_id}"
         )
     } else {
+        // Format: INSERT EDGE edge_name (prop1, prop2) VALUES "from_id" -> "to_id":($prop1, $prop2);
         let names_clause = format!("({})", prop_names.join(", "));
         let param_placeholders: Vec<String> =
             (0..prop_count).map(|i| format!("$prop{}", i)).collect();
@@ -751,17 +872,32 @@ async fn main() -> Result<()> {
         edge_files.len()
     );
 
-    // Import node files
+    // Step 2: Detect all schemas first
+    info!("Step 2: Detecting schemas for all files...");
+    struct TagSchema {
+        file_path: PathBuf,
+        tag_name: String,
+        properties: Vec<(String, String)>,
+    }
+
+    struct EdgeSchema {
+        file_path: PathBuf,
+        edge_name: String,
+        properties: Vec<(String, String)>,
+    }
+
+    let mut tag_schemas = Vec::new();
+    let mut edge_schemas = Vec::new();
+
+    // Detect node file schemas
     for node_file in &node_files {
         let file_name = node_file
             .file_stem()
             .and_then(|s| s.to_str())
             .unwrap_or("unknown");
 
-        // Remove .csv or .csv.gz extension
         let tag_name = file_name.replace(".csv", "").replace(".gz", "");
 
-        // Create tag schema
         match detect_csv_schema(node_file) {
             Ok(schema) => {
                 let properties: Vec<(String, String)> = schema
@@ -769,47 +905,11 @@ async fn main() -> Result<()> {
                     .skip(1) // Skip VID column
                     .map(|(name, type_)| (name.clone(), type_.clone()))
                     .collect();
-
-                client.create_tag(&tag_name, &properties).await?;
-
-                // Wait until the tag is ready for INSERT operations
-                // Use a test INSERT query with a dummy VID to verify the tag is fully available
-                let test_vid = "__test_tag_ready__";
-                let test_query = if properties.is_empty() {
-                    format!("INSERT VERTEX {}() VALUES \"{}\":();", tag_name, test_vid)
-                } else {
-                    // For tags with properties, we need to provide property names and NULL values
-                    let prop_names: Vec<String> = properties
-                        .iter()
-                        .map(|(name, _)| format!("`{}`", name))
-                        .collect();
-                    let null_values: Vec<String> =
-                        properties.iter().map(|_| "NULL".to_string()).collect();
-                    format!(
-                        "INSERT VERTEX {} ({}) VALUES \"{}\":({});",
-                        tag_name,
-                        prop_names.join(", "),
-                        test_vid,
-                        null_values.join(", ")
-                    )
-                };
-
-                // Delete the test vertex first if it exists (ignore errors)
-                let _ = client
-                    .execute(&format!("DELETE VERTEX \"{}\"", test_vid))
-                    .await;
-
-                // Wait until INSERT succeeds
-                client.wait_until(&test_query, 30).await.with_context(|| {
-                    format!("Tag '{}' not ready for INSERT operations", tag_name)
-                })?;
-
-                // Clean up test vertex
-                let _ = client
-                    .execute(&format!("DELETE VERTEX \"{}\"", test_vid))
-                    .await;
-
-                import_csv_nodes(&mut client, node_file, &tag_name, args.batch_size).await?;
+                tag_schemas.push(TagSchema {
+                    file_path: node_file.clone(),
+                    tag_name,
+                    properties,
+                });
             }
             Err(e) => {
                 warn!("Failed to detect schema for {}: {}", node_file.display(), e);
@@ -818,38 +918,186 @@ async fn main() -> Result<()> {
         }
     }
 
-    // // Import edge files
-    // for edge_file in &edge_files {
-    //     let file_name = edge_file
-    //         .file_stem()
-    //         .and_then(|s| s.to_str())
-    //         .unwrap_or("unknown");
+    // Detect edge file schemas
+    for edge_file in &edge_files {
+        let file_name = edge_file
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("unknown");
 
-    //     // Remove .csv or .csv.gz extension and extract edge name
-    //     let edge_name = file_name
-    //         .replace(".csv", "")
-    //         .replace(".gz", "")
-    //         .replace("_relationships", "")
-    //         .replace("_to_", "_");
+        let edge_name = file_name
+            .replace(".csv", "")
+            .replace(".gz", "")
+            .replace("_relationships", "")
+            .replace("_to_", "_");
 
-    //     // Create edge schema
-    //     match detect_csv_schema(edge_file) {
-    //         Ok(schema) => {
-    //             let properties: Vec<(String, String)> = schema
-    //                 .iter()
-    //                 .skip(2) // Skip from_id and to_id columns
-    //                 .map(|(name, type_)| (name.clone(), type_.clone()))
-    //                 .collect();
+        match detect_csv_schema(edge_file) {
+            Ok(schema) => {
+                let properties: Vec<(String, String)> = schema
+                    .iter()
+                    .skip(2) // Skip from_id and to_id columns
+                    .map(|(name, type_)| (name.clone(), type_.clone()))
+                    .collect();
+                edge_schemas.push(EdgeSchema {
+                    file_path: edge_file.clone(),
+                    edge_name,
+                    properties,
+                });
+            }
+            Err(e) => {
+                warn!("Failed to detect schema for {}: {}", edge_file.display(), e);
+                warn!("Skipping file");
+            }
+        }
+    }
 
-    //             client.create_edge(&edge_name, &properties).await?;
-    //             import_csv_edges(&mut client, edge_file, &edge_name, args.batch_size).await?;
-    //         }
-    //         Err(e) => {
-    //             warn!("Failed to detect schema for {}: {}", edge_file.display(), e);
-    //             warn!("Skipping file");
-    //         }
-    //     }
-    // }
+    info!(
+        "Detected {} tag schemas and {} edge schemas",
+        tag_schemas.len(),
+        edge_schemas.len()
+    );
+
+    // Step 3: Create all tag and edge schemas in parallel
+    info!("Step 3: Creating all schemas in parallel...");
+    let host = nebula_host.clone();
+    let user = nebula_user.clone();
+    let password = nebula_password.clone();
+    let space = space_name.clone();
+
+    // Create all tags in parallel
+    let tag_handles: Vec<_> = tag_schemas
+        .iter()
+        .map(|schema| {
+            let host = host.clone();
+            let user = user.clone();
+            let password = password.clone();
+            let space = space.clone();
+            let tag_name = schema.tag_name.clone();
+            let properties = schema.properties.clone();
+            tokio::spawn(async move {
+                create_tag_parallel(
+                    host,
+                    nebula_port,
+                    user,
+                    password,
+                    space,
+                    tag_name,
+                    properties,
+                )
+                .await
+            })
+        })
+        .collect();
+
+    // Create all edges in parallel
+    let edge_handles: Vec<_> = edge_schemas
+        .iter()
+        .map(|schema| {
+            let host = host.clone();
+            let user = user.clone();
+            let password = password.clone();
+            let space = space.clone();
+            let edge_name = schema.edge_name.clone();
+            let properties = schema.properties.clone();
+            tokio::spawn(async move {
+                create_edge_parallel(
+                    host,
+                    nebula_port,
+                    user,
+                    password,
+                    space,
+                    edge_name,
+                    properties,
+                )
+                .await
+            })
+        })
+        .collect();
+
+    // Wait for all schemas to be created and ready
+    let (tag_results, edge_results) = tokio::join!(join_all(tag_handles), join_all(edge_handles));
+
+    // Check for errors in tag creation
+    for (i, join_result) in tag_results.iter().enumerate() {
+        match join_result {
+            Ok(Ok(())) => {} // Success
+            Ok(Err(e)) => {
+                error!("Failed to create tag '{}': {}", tag_schemas[i].tag_name, e);
+                return Err(anyhow::anyhow!(
+                    "Failed to create tag '{}': {}",
+                    tag_schemas[i].tag_name,
+                    e
+                ));
+            }
+            Err(join_error) => {
+                error!(
+                    "Task panicked while creating tag '{}': {}",
+                    tag_schemas[i].tag_name, join_error
+                );
+                return Err(anyhow::anyhow!(
+                    "Task panicked while creating tag '{}': {}",
+                    tag_schemas[i].tag_name,
+                    join_error
+                ));
+            }
+        }
+    }
+
+    // Check for errors in edge creation
+    for (i, join_result) in edge_results.iter().enumerate() {
+        match join_result {
+            Ok(Ok(())) => {} // Success
+            Ok(Err(e)) => {
+                error!(
+                    "Failed to create edge '{}': {}",
+                    edge_schemas[i].edge_name, e
+                );
+                return Err(anyhow::anyhow!(
+                    "Failed to create edge '{}': {}",
+                    edge_schemas[i].edge_name,
+                    e
+                ));
+            }
+            Err(join_error) => {
+                error!(
+                    "Task panicked while creating edge '{}': {}",
+                    edge_schemas[i].edge_name, join_error
+                );
+                return Err(anyhow::anyhow!(
+                    "Task panicked while creating edge '{}': {}",
+                    edge_schemas[i].edge_name,
+                    join_error
+                ));
+            }
+        }
+    }
+
+    info!("All schemas created and ready!");
+
+    // Step 4: Import data
+    info!("Step 4: Importing data...");
+
+    // Import node files
+    for schema in &tag_schemas {
+        import_csv_nodes(
+            &mut client,
+            &schema.file_path,
+            &schema.tag_name,
+            args.batch_size,
+        )
+        .await?;
+    }
+
+    // Import edge files
+    for schema in &edge_schemas {
+        import_csv_edges(
+            &mut client,
+            &schema.file_path,
+            &schema.edge_name,
+            args.batch_size,
+        )
+        .await?;
+    }
 
     info!("Import completed successfully!");
     Ok(())
