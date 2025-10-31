@@ -1863,6 +1863,7 @@ impl GitLabDataGenerator {
 
 #[derive(Debug, Clone)]
 pub struct DatasetConfig {
+    pub dir_name: String,
     pub num_users: usize,
     pub num_groups: usize,
     pub num_projects: usize,
@@ -1879,6 +1880,7 @@ pub struct DatasetConfig {
 impl Default for DatasetConfig {
     fn default() -> Self {
         Self {
+            dir_name: "gitlab_estimation".to_string(),
             num_users: 100,
             num_groups: 10,
             num_projects: 50,
@@ -1895,6 +1897,7 @@ impl Default for DatasetConfig {
 impl DatasetConfig {
     pub fn small() -> Self {
         Self {
+            dir_name: "gitlab_estimation_small".to_string(),
             num_users: 50,
             num_groups: 5,
             num_projects: 20,
@@ -1909,6 +1912,7 @@ impl DatasetConfig {
 
     pub fn large() -> Self {
         Self {
+            dir_name: "gitlab_estimation_large".to_string(),
             num_users: 1000,
             num_groups: 50,
             num_projects: 500,
@@ -1918,6 +1922,36 @@ impl DatasetConfig {
             num_milestones_per_project: 10,
             long_description_ratio: 0.0,
             long_description_size_bytes: 0,
+        }
+    }
+
+    pub fn huge() -> Self {
+        Self {
+            dir_name: "gitlab_estimation_huge".to_string(),
+            num_users: 10000,
+            num_groups: 200,
+            num_projects: 6000,
+            num_issues_per_project: 20,
+            num_mrs_per_project: 100,
+            num_epics_per_group: 10,
+            num_milestones_per_project: 4,
+            long_description_ratio: 0.025,
+            long_description_size_bytes: 1 * 384 * 1024,
+        }
+    }
+
+    pub fn giant() -> Self {
+        Self {
+            dir_name: "gitlab_estimation_giant".to_string(),
+            num_users: 100000,
+            num_groups: 2000,
+            num_projects: 10000,
+            num_issues_per_project: 200,
+            num_mrs_per_project: 500,
+            num_epics_per_group: 100,
+            num_milestones_per_project: 4,
+            long_description_ratio: 0.05,
+            long_description_size_bytes: 46080,
         }
     }
 
