@@ -1441,7 +1441,7 @@ dependencies = [
 [[package]]
 name = "deserialize-nebula-fbthrift"
 version = "0.3.3"
-source = "git+https://gitlab.com/jgdoyon1/nebula-rust#c3611445e985ee937cdf18a5db6e8d8b0bd8ab99"
+source = "git+https://gitlab.com/jgdoyon1/nebula-rust#15d25ffee67a67c1bb7e5cbbc37e3b91c1200f19"
 dependencies = [
  "chrono",
  "nebula-fbthrift-graph",
@@ -3471,7 +3471,7 @@ dependencies = [
 [[package]]
 name = "nebula-client"
 version = "0.7.3"
-source = "git+https://gitlab.com/jgdoyon1/nebula-rust#c3611445e985ee937cdf18a5db6e8d8b0bd8ab99"
+source = "git+https://gitlab.com/jgdoyon1/nebula-rust#15d25ffee67a67c1bb7e5cbbc37e3b91c1200f19"
 dependencies = [
  "async-compat",
  "async-trait",
@@ -3523,7 +3523,7 @@ dependencies = [
 [[package]]
 name = "nebula-fbthrift-common-v3"
 version = "0.3.0"
-source = "git+https://gitlab.com/jgdoyon1/nebula-rust#c3611445e985ee937cdf18a5db6e8d8b0bd8ab99"
+source = "git+https://gitlab.com/jgdoyon1/nebula-rust#15d25ffee67a67c1bb7e5cbbc37e3b91c1200f19"
 dependencies = [
  "anyhow",
  "fbthrift-git",
@@ -3543,7 +3543,7 @@ dependencies = [
 [[package]]
 name = "nebula-fbthrift-double"
 version = "0.3.0"
-source = "git+https://gitlab.com/jgdoyon1/nebula-rust#c3611445e985ee937cdf18a5db6e8d8b0bd8ab99"
+source = "git+https://gitlab.com/jgdoyon1/nebula-rust#15d25ffee67a67c1bb7e5cbbc37e3b91c1200f19"
 dependencies = [
  "anyhow",
  "fbthrift-git",
@@ -3552,7 +3552,7 @@ dependencies = [
 [[package]]
 name = "nebula-fbthrift-graph"
 version = "0.3.0"
-source = "git+https://gitlab.com/jgdoyon1/nebula-rust#c3611445e985ee937cdf18a5db6e8d8b0bd8ab99"
+source = "git+https://gitlab.com/jgdoyon1/nebula-rust#15d25ffee67a67c1bb7e5cbbc37e3b91c1200f19"
 dependencies = [
  "nebula-fbthrift-graph-v3 0.3.0 (git+https://gitlab.com/jgdoyon1/nebula-rust)",
 ]
@@ -3605,7 +3605,7 @@ dependencies = [
 [[package]]
 name = "nebula-fbthrift-graph-v3"
 version = "0.3.0"
-source = "git+https://gitlab.com/jgdoyon1/nebula-rust#c3611445e985ee937cdf18a5db6e8d8b0bd8ab99"
+source = "git+https://gitlab.com/jgdoyon1/nebula-rust#15d25ffee67a67c1bb7e5cbbc37e3b91c1200f19"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3619,7 +3619,7 @@ dependencies = [
 [[package]]
 name = "nebula-fbthrift-meta"
 version = "0.3.0"
-source = "git+https://gitlab.com/jgdoyon1/nebula-rust#c3611445e985ee937cdf18a5db6e8d8b0bd8ab99"
+source = "git+https://gitlab.com/jgdoyon1/nebula-rust#15d25ffee67a67c1bb7e5cbbc37e3b91c1200f19"
 dependencies = [
  "nebula-fbthrift-meta-v3 0.3.0 (git+https://gitlab.com/jgdoyon1/nebula-rust)",
 ]
@@ -3642,7 +3642,7 @@ dependencies = [
 [[package]]
 name = "nebula-fbthrift-meta-v3"
 version = "0.3.0"
-source = "git+https://gitlab.com/jgdoyon1/nebula-rust#c3611445e985ee937cdf18a5db6e8d8b0bd8ab99"
+source = "git+https://gitlab.com/jgdoyon1/nebula-rust#15d25ffee67a67c1bb7e5cbbc37e3b91c1200f19"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3656,7 +3656,7 @@ dependencies = [
 [[package]]
 name = "nebula-fbthrift-storage"
 version = "0.3.0"
-source = "git+https://gitlab.com/jgdoyon1/nebula-rust#c3611445e985ee937cdf18a5db6e8d8b0bd8ab99"
+source = "git+https://gitlab.com/jgdoyon1/nebula-rust#15d25ffee67a67c1bb7e5cbbc37e3b91c1200f19"
 dependencies = [
  "nebula-fbthrift-storage-v3",
 ]
@@ -3664,7 +3664,7 @@ dependencies = [
 [[package]]
 name = "nebula-fbthrift-storage-v3"
 version = "0.3.0"
-source = "git+https://gitlab.com/jgdoyon1/nebula-rust#c3611445e985ee937cdf18a5db6e8d8b0bd8ab99"
+source = "git+https://gitlab.com/jgdoyon1/nebula-rust#15d25ffee67a67c1bb7e5cbbc37e3b91c1200f19"
 dependencies = [
  "anyhow",
  "async-trait",

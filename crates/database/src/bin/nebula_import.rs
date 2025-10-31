@@ -37,8 +37,9 @@ use clap::Parser;
 use csv::Reader;
 use fbthrift_transport::{AsyncTransport, AsyncTransportConfiguration};
 use flate2::read::GzDecoder;
-use nebula_client::v3::{GraphClient, GraphTransportResponseHandler};
-use std::collections::BTreeMap;
+use nebula_client::v3::common::NullType;
+use nebula_client::v3::{GraphClient, GraphTransportResponseHandler, Value};
+use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -149,6 +150,105 @@ impl NebulaClient {
         Ok(())
     }
 
+    /// Execute a query and check if it succeeded (empty error message)
+    async fn execute_and_check(&mut self, query: &str) -> Result<bool> {
+        let query_bytes = query.as_bytes().to_vec();
+
+        let result = self
+            .session
+            .execute(&query_bytes)
+            .await
+            .with_context(|| format!("Failed to execute query: {}", query))?;
+
+        // Query succeeds if error_msg is None or empty
+        let success = result
+            .error_msg
+            .as_ref()
+            .map(|msg| msg.is_empty())
+            .unwrap_or(true);
+
+        if !success {
+            let error_msg = result
+                .error_msg
+                .as_ref()
+                .and_then(|msg| str::from_utf8(msg).ok())
+                .unwrap_or("Unknown error");
+            info!("Query failed: {}", error_msg);
+        }
+
+        Ok(success)
+    }
+
+    /// Wait until a query succeeds, retrying with exponential backoff
+    /// Returns Ok(()) when the query succeeds, or Err if max retries exceeded
+    async fn wait_until(&mut self, query: &str, max_retries: u32) -> Result<()> {
+        let mut retries = 0;
+        let mut delay = Duration::from_millis(100); // Start with 100ms
+
+        while retries < max_retries {
+            match self.execute_and_check(query).await {
+                Ok(true) => {
+                    info!("Query succeeded after {} retries", retries);
+                    return Ok(());
+                }
+                Ok(false) => {
+                    retries += 1;
+                    if retries < max_retries {
+                        info!(
+                            "Query failed, retrying in {:?} (attempt {}/{})",
+                            delay, retries, max_retries
+                        );
+                        tokio::time::sleep(delay).await;
+                        // Exponential backoff: cap at 2 seconds
+                        delay = (delay * 2).min(Duration::from_secs(2));
+                    }
+                }
+                Err(e) => {
+                    // If execution itself fails (network error, etc.), retry
+                    retries += 1;
+                    if retries < max_retries {
+                        info!(
+                            "Query execution error, retrying in {:?} (attempt {}/{})",
+                            delay, retries, max_retries
+                        );
+                        tokio::time::sleep(delay).await;
+                        delay = (delay * 2).min(Duration::from_secs(2));
+                    } else {
+                        return Err(e.context("Query execution failed after max retries"));
+                    }
+                }
+            }
+        }
+
+        Err(anyhow::anyhow!(
+            "Query did not succeed after {} retries: {}",
+            max_retries,
+            query
+        ))
+    }
+
+    async fn execute_with_parameter(
+        &mut self,
+        query: &str,
+        parameters: BTreeMap<Vec<u8>, Value>,
+    ) -> Result<()> {
+        let query_bytes = query.as_bytes().to_vec();
+
+        let result = self
+            .session
+            .execute_with_parameter(&query_bytes, &parameters)
+            .await
+            .with_context(|| format!("Failed to execute query with parameters: {}", query))?;
+
+        info!("Executed parameterized query: {}", query);
+        if let Some(error_msg) = &result.error_msg
+            && !error_msg.is_empty() {
+                info!("Execution result: {:?}", str::from_utf8(error_msg));
+            }
+
+        Ok(())
+    }
+
     async fn create_space(
         &mut self,
         space_name: &str,
@@ -172,24 +272,11 @@ impl NebulaClient {
         self.execute(&query).await?;
         info!("Space '{}' created successfully", space_name);
 
-        // Wait for space to be ready
+        // Wait until the space is ready
         let use_query = format!("USE {}", space_name);
-        let mut retries = 0;
-        loop {
-            match self.execute(&use_query).await {
-                Ok(_) => break,
-                Err(_e) if retries < 10 => {
-                    retries += 1;
-                    info!("Waiting for space to be ready (attempt {}/10)...", retries);
-                    tokio::time::sleep(Duration::from_secs(2)).await;
-                }
-                Err(e) => return Err(e.context("Space did not become ready in time")),
-            }
-        }
-
-        self.session
-            .execute_with_parameter(&query.as_bytes().to_vec(), &BTreeMap::new())
-            .await?;
+        self.wait_until(&use_query, 30)
+            .await
+            .with_context(|| format!("Space '{}' did not become ready", space_name))?;
 
         info!("Space '{}' is ready", space_name);
         Ok(())
@@ -204,7 +291,7 @@ impl NebulaClient {
     async fn create_tag(&mut self, tag_name: &str, properties: &[(String, String)]) -> Result<()> {
         let props: Vec<String> = properties
             .iter()
-            .map(|(name, type_)| format!("{} {}", name, type_))
+            .map(|(name, type_)| format!("`{}` {}", name, type_))
             .collect();
 
         let query = format!(
@@ -215,6 +302,14 @@ impl NebulaClient {
 
         info!("Creating tag: {}", tag_name);
         self.execute(&query).await?;
+
+        // Wait until the tag is available
+        let check_query = format!("DESCRIBE TAG {}", tag_name);
+        self.wait_until(&check_query, 30)
+            .await
+            .with_context(|| format!("Tag '{}' did not become available", tag_name))?;
+
+        info!("Tag '{}' is now available", tag_name);
         Ok(())
     }
 
@@ -225,7 +320,7 @@ impl NebulaClient {
     ) -> Result<()> {
         let props: Vec<String> = properties
             .iter()
-            .map(|(name, type_)| format!("{} {}", name, type_))
+            .map(|(name, type_)| format!("`{}` {}", name, type_))
             .collect();
 
         let prop_clause = if props.is_empty() {
@@ -238,6 +333,14 @@ impl NebulaClient {
 
         info!("Creating edge: {}", edge_name);
         self.execute(&query).await?;
+
+        // Wait until the edge is available
+        let check_query = format!("DESCRIBE EDGE {}", edge_name);
+        self.wait_until(&check_query, 30)
+            .await
+            .with_context(|| format!("Edge '{}' did not become available", edge_name))?;
+
+        info!("Edge '{}' is now available", edge_name);
         Ok(())
     }
 }
@@ -252,6 +355,58 @@ fn infer_nebula_type(csv_type: &str) -> String {
         s if s.contains("is_") || s.contains("has_") => "BOOL".to_string(),
         s if s == "true" || s == "false" => "BOOL".to_string(),
         _ => "STRING".to_string(),
+    }
+}
+
+fn csv_value_to_nebula_value(value: &str, inferred_type: &str) -> Value {
+    if value.is_empty() {
+        Value::nVal(NullType::__NULL__)
+    } else if inferred_type == "INT64" {
+        if let Ok(i) = value.parse::<i64>() {
+            Value::iVal(i)
+        } else {
+            // Fallback to string if parsing fails
+            Value::sVal(value.as_bytes().to_vec())
+        }
+    } else if inferred_type == "BOOL" {
+        if let Ok(b) = value.parse::<bool>() {
+            Value::bVal(b)
+        } else {
+            // Fallback to string if parsing fails
+            Value::sVal(value.as_bytes().to_vec())
+        }
+    } else {
+        // Default to string
+        Value::sVal(value.as_bytes().to_vec())
+    }
+}
+
+/// Convert a CSV value to its literal string representation for NebulaGraph INSERT queries.
+/// According to NebulaGraph docs:
+/// - Strings: "value" (quoted and escaped)
+/// - Integers: 123 (unquoted)
+/// - Booleans: true/false (unquoted)
+/// - NULL: NULL (unquoted)
+fn csv_value_to_nebula_literal(value: &str, inferred_type: &str) -> String {
+    if value.is_empty() {
+        "NULL".to_string()
+    } else if inferred_type == "INT64" {
+        if value.parse::<i64>().is_ok() {
+            value.to_string()
+        } else {
+            // Fallback to string if parsing fails
+            format!("\"{}\"", value.replace('"', "\\\"").replace('\\', "\\\\"))
+        }
+    } else if inferred_type == "BOOL" {
+        if value.parse::<bool>().is_ok() {
+            value.to_string()
+        } else {
+            // Fallback to string if parsing fails
+            format!("\"{}\"", value.replace('"', "\\\"").replace('\\', "\\\\"))
+        }
+    } else {
+        // Default to string - escape quotes and backslashes
+        format!("\"{}\"", value.replace('"', "\\\"").replace('\\', "\\\\"))
     }
 }
 
@@ -310,82 +465,85 @@ async fn import_csv_nodes(
     let mut csv_reader = Reader::from_reader(BufReader::new(reader));
     let headers = csv_reader.headers()?.clone();
 
-    let mut batch = Vec::new();
+    // Detect schema for type inference
+    let schema = detect_csv_schema(file_path)?;
+    let mut schema_map = HashMap::new();
+    for (idx, (header, type_)) in schema.iter().enumerate() {
+        schema_map.insert(idx, (header.clone(), type_.clone()));
+    }
+
+    // Build property names list
+    let prop_names: Vec<String> = headers.iter().skip(1).map(|s| format!("`{s}`")).collect();
+    let prop_count = prop_names.len();
+
+    // Build query template with property names and parameter placeholders
+    let tag_props_clause = if prop_count == 0 {
+        // Vertex without properties: tag_name()
+        format!("{}()", tag_name)
+    } else {
+        format!("{} ({})", tag_name, prop_names.join(", "))
+    };
+
+    let query_template = if prop_count == 0 {
+        // VID will be inserted as literal, no properties
+        format!(
+            "INSERT VERTEX {} VALUES \"{}\":();",
+            tag_props_clause, "{vid}"
+        )
+    } else {
+        let param_placeholders: Vec<String> =
+            (0..prop_count).map(|i| format!("$prop{}", i)).collect();
+        let values_clause = format!("({})", param_placeholders.join(", "));
+        format!(
+            "INSERT VERTEX {} VALUES \"{}\":{};",
+            tag_props_clause, "{vid}", values_clause
+        )
+    };
+
     let mut count = 0;
 
     for result in csv_reader.records() {
         let record = result?;
 
-        // First column is VID (vertex ID)
-        let vid = record.get(0).context("Missing VID column")?.to_string();
+        // First column is VID (vertex ID) - keep as literal for consistency with edge import
+        let vid = record.get(0).context("Missing VID column")?;
+        // Escape VID properly for use in query string
+        let escaped_vid = vid.replace('"', "\\\"").replace('\\', "\\\\");
 
-        // Build property names and values
-        let mut prop_names = Vec::new();
-        let mut prop_values = Vec::new();
+        // Build the query with VID as literal
+        let query = query_template.replace("{vid}", &escaped_vid);
+
+        // Build parameter map (only for property values)
+        let mut parameters = BTreeMap::new();
+
+        // Add property values as parameters
         for (i, header) in headers.iter().enumerate().skip(1) {
-            // Skip VID column
             let value = record.get(i).unwrap_or("");
-            prop_names.push(header.to_string());
-
-            // Format value based on inferred type
-            let formatted_value = if value.is_empty() {
-                "NULL".to_string()
-            } else if value.parse::<i64>().is_ok() {
-                value.to_string() // Numeric value without quotes
-            } else if value.parse::<bool>().is_ok() {
-                value.to_string() // Boolean value without quotes
-            } else {
-                // String value - escape quotes and wrap
-                let escaped_value = value.replace('"', "\\\"").replace('\\', "\\\\");
-                format!("\"{}\"", escaped_value)
-            };
-            prop_values.push(formatted_value);
+            let default_type = (header.to_string(), "STRING".to_string());
+            let (_, inferred_type) = schema_map.get(&i).unwrap_or(&default_type);
+            let nebula_value = csv_value_to_nebula_value(value, inferred_type);
+            parameters.insert(format!("prop{}", i - 1).as_bytes().to_vec(), nebula_value);
         }
 
-        let insert_query = if prop_names.is_empty() {
-            format!("INSERT VERTEX {} VALUES \"{}\":();", tag_name, vid)
-        } else {
-            let names_clause = format!("({})", prop_names.join(", "));
-            let values_clause = format!("({})", prop_values.join(", "));
-            format!(
-                "INSERT VERTEX {} {} VALUES \"{}\":{};",
-                tag_name, names_clause, vid, values_clause
-            )
-        };
-
-        batch.push(insert_query);
-
-        if batch.len() >= batch_size {
-            let query = batch.join("\n");
-            match client.execute(&query).await {
-                Ok(_) => {
-                    count += batch.len();
-                    info!("Imported {} nodes (total: {})", batch.len(), count);
-                }
-                Err(e) => {
-                    error!("Failed to import batch: {}", e);
-                    return Err(e);
-                }
-            }
-            batch.clear();
-        }
-    }
-
-    if !batch.is_empty() {
-        let query = batch.join("\n");
-        match client.execute(&query).await {
+        match client.execute_with_parameter(&query, parameters).await {
             Ok(_) => {
-                count += batch.len();
-                info!("Imported {} nodes (total: {})", batch.len(), count);
+                count += 1;
+                if count % batch_size == 0 {
+                    info!("Imported {} nodes", count);
+                }
             }
             Err(e) => {
-                error!("Failed to import final batch: {}", e);
+                error!("Failed to import node: {}", e);
                 return Err(e);
             }
         }
     }
 
-    info!("Finished importing nodes from {}", file_path.display());
+    info!(
+        "Finished importing {} nodes from {}",
+        count,
+        file_path.display()
+    );
     Ok(())
 }
 
@@ -407,8 +565,35 @@ async fn import_csv_edges(
     let mut csv_reader = Reader::from_reader(BufReader::new(reader));
     let headers = csv_reader.headers()?.clone();
 
+    // Detect schema for type inference
+    let schema = detect_csv_schema(file_path)?;
+    let mut schema_map = HashMap::new();
+    for (idx, (header, type_)) in schema.iter().enumerate() {
+        schema_map.insert(idx, (header.clone(), type_.clone()));
+    }
+
+    // Build query template with property names and parameter placeholders
     // Expect format: from_id, to_id, [properties...]
-    let mut batch = Vec::new();
+    let prop_names: Vec<String> = headers.iter().skip(2).map(|s| s.to_string()).collect();
+    let prop_count = prop_names.len();
+
+    let query_template = if prop_count == 0 {
+        // from_id and to_id will be inserted as literals, no properties
+        format!(
+            "INSERT EDGE {} VALUES \"{}\" -> \"{}\":();",
+            edge_name, "{from_id}", "{to_id}"
+        )
+    } else {
+        let names_clause = format!("({})", prop_names.join(", "));
+        let param_placeholders: Vec<String> =
+            (0..prop_count).map(|i| format!("$prop{}", i)).collect();
+        let values_clause = format!("({})", param_placeholders.join(", "));
+        format!(
+            "INSERT EDGE {} {} VALUES \"{}\" -> \"{}\":{};",
+            edge_name, names_clause, "{from_id}", "{to_id}", values_clause
+        )
+    };
+
     let mut count = 0;
 
     for result in csv_reader.records() {
@@ -417,76 +602,47 @@ async fn import_csv_edges(
         let from_id = record.get(0).context("Missing from_id column")?;
         let to_id = record.get(1).context("Missing to_id column")?;
 
-        // Build property names and values
-        let mut prop_names = Vec::new();
-        let mut prop_values = Vec::new();
+        // Escape IDs properly for use in query string
+        let escaped_from_id = from_id.replace('"', "\\\"").replace('\\', "\\\\");
+        let escaped_to_id = to_id.replace('"', "\\\"").replace('\\', "\\\\");
+
+        // Build the query with from_id and to_id as literals
+        let query = query_template
+            .replace("{from_id}", &escaped_from_id)
+            .replace("{to_id}", &escaped_to_id);
+
+        // Build parameter map (only for property values)
+        let mut parameters = BTreeMap::new();
+
+        // Add property values as parameters
         for (i, header) in headers.iter().enumerate().skip(2) {
             // Skip from_id and to_id columns
             let value = record.get(i).unwrap_or("");
-            prop_names.push(header.to_string());
-
-            // Format value based on inferred type
-            let formatted_value = if value.is_empty() {
-                "NULL".to_string()
-            } else if value.parse::<i64>().is_ok() {
-                value.to_string() // Numeric value without quotes
-            } else if value.parse::<bool>().is_ok() {
-                value.to_string() // Boolean value without quotes
-            } else {
-                // String value - escape quotes and wrap
-                let escaped_value = value.replace('"', "\\\"").replace('\\', "\\\\");
-                format!("\"{}\"", escaped_value)
-            };
-            prop_values.push(formatted_value);
+            let default_type = (header.to_string(), "STRING".to_string());
+            let (_, inferred_type) = schema_map.get(&i).unwrap_or(&default_type);
+            let nebula_value = csv_value_to_nebula_value(value, inferred_type);
+            parameters.insert(format!("prop{}", i - 2).as_bytes().to_vec(), nebula_value);
         }
 
-        let insert_query = if prop_names.is_empty() {
-            format!(
-                "INSERT EDGE {} VALUES \"{}\" -> \"{}\":();",
-                edge_name, from_id, to_id
-            )
-        } else {
-            let names_clause = format!("({})", prop_names.join(", "));
-            let values_clause = format!("({})", prop_values.join(", "));
-            format!(
-                "INSERT EDGE {} {} VALUES \"{}\" -> \"{}\":{};",
-                edge_name, names_clause, from_id, to_id, values_clause
-            )
-        };
-
-        batch.push(insert_query);
-
-        if batch.len() >= batch_size {
-            let query = batch.join("\n");
-            match client.execute(&query).await {
-                Ok(_) => {
-                    count += batch.len();
-                    info!("Imported {} edges (total: {})", batch.len(), count);
-                }
-                Err(e) => {
-                    error!("Failed to import batch: {}", e);
-                    return Err(e);
-                }
-            }
-            batch.clear();
-        }
-    }
-
-    if !batch.is_empty() {
-        let query = batch.join("\n");
-        match client.execute(&query).await {
+        match client.execute_with_parameter(&query, parameters).await {
             Ok(_) => {
-                count += batch.len();
-                info!("Imported {} edges (total: {})", batch.len(), count);
+                count += 1;
+                if count % batch_size == 0 {
+                    info!("Imported {} edges", count);
+                }
             }
             Err(e) => {
-                error!("Failed to import final batch: {}", e);
+                error!("Failed to import edge: {}", e);
                 return Err(e);
             }
         }
     }
 
-    info!("Finished importing edges from {}", file_path.display());
+    info!(
+        "Finished importing {} edges from {}",
+        count,
+        file_path.display()
+    );
     Ok(())
 }
 
@@ -584,9 +740,6 @@ async fn main() -> Result<()> {
         )
         .await?;
 
-    // Wait 10 seconds before using the space, to allow meta changes to propagate
-    tokio::time::sleep(Duration::from_secs(2)).await;
-
     // Use the space
     client.use_space(&space_name).await?;
 
@@ -618,6 +771,44 @@ async fn main() -> Result<()> {
                     .collect();
 
                 client.create_tag(&tag_name, &properties).await?;
+
+                // Wait until the tag is ready for INSERT operations
+                // Use a test INSERT query with a dummy VID to verify the tag is fully available
+                let test_vid = "__test_tag_ready__";
+                let test_query = if properties.is_empty() {
+                    format!("INSERT VERTEX {}() VALUES \"{}\":();", tag_name, test_vid)
+                } else {
+                    // For tags with properties, we need to provide property names and NULL values
+                    let prop_names: Vec<String> = properties
+                        .iter()
+                        .map(|(name, _)| format!("`{}`", name))
+                        .collect();
+                    let null_values: Vec<String> =
+                        properties.iter().map(|_| "NULL".to_string()).collect();
+                    format!(
+                        "INSERT VERTEX {} ({}) VALUES \"{}\":({});",
+                        tag_name,
+                        prop_names.join(", "),
+                        test_vid,
+                        null_values.join(", ")
+                    )
+                };
+
+                // Delete the test vertex first if it exists (ignore errors)
+                let _ = client
+                    .execute(&format!("DELETE VERTEX \"{}\"", test_vid))
+                    .await;
+
+                // Wait until INSERT succeeds
+                client.wait_until(&test_query, 30).await.with_context(|| {
+                    format!("Tag '{}' not ready for INSERT operations", tag_name)
+                })?;
+
+                // Clean up test vertex
+                let _ = client
+                    .execute(&format!("DELETE VERTEX \"{}\"", test_vid))
+                    .await;
+
                 import_csv_nodes(&mut client, node_file, &tag_name, args.batch_size).await?;
             }
             Err(e) => {
@@ -627,7 +818,7 @@ async fn main() -> Result<()> {
         }
     }
 
-    // Import edge files
+    // // Import edge files
     // for edge_file in &edge_files {
     //     let file_name = edge_file
     //         .file_stem()
