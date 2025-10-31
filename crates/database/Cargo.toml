@@ -25,6 +25,7 @@ monitoring = { path = "../monitoring" }
 neo4rs = { version = "0.8" }
 tokio = { workspace = true }
 arrow-csv = { workspace = true }
+futures = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

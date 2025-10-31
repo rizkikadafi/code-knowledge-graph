@@ -16,6 +16,33 @@ pub struct LoadingStat {
     pub duration_seconds: f64,
 }
 
+/// Query performance statistics
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct QueryStat {
+    pub name: String,
+    pub query: String,
+    pub runs: usize,
+    pub successes: usize,
+    pub failures: usize,
+    pub mean_duration_ms: f64,
+    pub median_duration_ms: f64,
+    pub p95_duration_ms: f64,
+    pub min_duration_ms: f64,
+    pub max_duration_ms: f64,
+    pub mean_row_count: f64,
+    pub total_rows: usize,
+}
+
+/// Complete query performance summary
+#[derive(Debug, Serialize, Deserialize)]
+pub struct QuerySummary {
+    pub queries: Vec<QueryStat>,
+    pub total_queries: usize,
+    pub concurrency: usize,
+    pub runs_per_query: usize,
+    pub total_duration_ms: f64,
+}
+
 /// Complete loading summary
 #[derive(Debug, Serialize, Deserialize)]
 pub struct LoadingSummary {
@@ -34,6 +61,9 @@ pub struct LoadingSummary {
 /// Neo4j schema manager for bulk loading
 pub struct Neo4jSchemaManager {
     graph: Graph,
+    connection_url: String,
+    username: String,
+    password: String,
 }
 
 impl Neo4jSchemaManager {
@@ -54,6 +84,9 @@ impl Neo4jSchemaManager {
         
         Ok(Self {
             graph,
+            connection_url: connection_url.to_string(),
+            username: username.to_string(),
+            password: password.to_string(),
         })
     }
     
@@ -545,5 +578,204 @@ impl Neo4jSchemaManager {
         }
         
         Ok(())
+    }
+
+    pub async fn run_test_query(&self) -> Result<QuerySummary, Box<dyn std::error::Error>> {
+        self.run_test_query_with_concurrency(8, 20).await
+    }
+    
+    pub async fn run_test_query_with_concurrency(&self, concurrency: usize, runs_per_query: usize) -> Result<QuerySummary, Box<dyn std::error::Error>> {
+        info!("Running performance test queries with concurrency={}, runs_per_query={}...", concurrency, runs_per_query);
+        
+        // Define all test queries (adapted from FalkorDB version)
+        // Note: Neo4j doesn't use ID(r) checks like FalkorDB, so queries are simpler
+        let all_queries = vec![
+            ("Users count", "MATCH (u:GitLabUser) RETURN count(u) as count"),
+            ("Groups count", "MATCH (g:GitLabGroup) RETURN count(g) as count"),
+            ("Projects count", "MATCH (p:GitLabProject) RETURN count(p) as count"),
+            ("Issues count", "MATCH (i:GitLabIssue) RETURN count(i) as count"),
+            ("MergeRequests count", "MATCH (m:GitLabMergeRequest) RETURN count(m) as count"),
+            ("Epics count", "MATCH (e:GitLabEpic) RETURN count(e) as count"),
+            ("Milestones count", "MATCH (ms:GitLabMilestone) RETURN count(ms) as count"),
+            ("Issues per project", "MATCH (i:GitLabIssue)-[:BELONGS_TO_PROJECT]->(p:GitLabProject) \
+                                   RETURN p.name, count(i) as issue_count \
+                                   ORDER BY issue_count DESC LIMIT 10"),
+            ("Most active users", "MATCH (i:GitLabIssue)-[:AUTHORED_BY]->(u:GitLabUser) \
+                                   RETURN u.username, count(i) as issues_authored \
+                                   ORDER BY issues_authored DESC LIMIT 10"),
+            ("Assigned issues", "MATCH (i:GitLabIssue)-[:ASSIGNED_TO]->(u:GitLabUser) \
+                                 RETURN count(i) as assigned_issues_count"),
+            ("MRs closing issues", "MATCH (mr:GitLabMergeRequest)-[:CLOSES_ISSUE]->(i:GitLabIssue) \
+                                    RETURN count(mr) as mrs_closing_issues"),
+            ("Issues in milestones", "MATCH (i:GitLabIssue)-[:IN_MILESTONE]->(m:GitLabMilestone) \
+                                      RETURN m.title, count(i) as issues_in_milestone \
+                                      ORDER BY issues_in_milestone DESC LIMIT 5"),
+            ("Epic to issues", "MATCH (i:GitLabIssue)-[:IN_EPIC]->(e:GitLabEpic) \
+                               RETURN e.title, count(i) as issues_in_epic \
+                               ORDER BY issues_in_epic DESC LIMIT 5"),
+            ("Users with most projects", "MATCH (u:GitLabUser)-[:MEMBER_OF_PROJECT]->(p:GitLabProject) \
+                                          RETURN u.username, count(p) as project_count \
+                                          ORDER BY project_count DESC LIMIT 5"),
+            ("Project-Issue-Assignee chain", "MATCH (p:GitLabProject)<-[:BELONGS_TO_PROJECT]-(i:GitLabIssue)-[:ASSIGNED_TO]->(u:GitLabUser) \
+                                              RETURN p.name, i.title, u.username LIMIT 10"),
+            ("Relationship counts", "MATCH ()-[r]->() RETURN type(r) as rel_type, count(r) as count"),
+        ];
+        
+        let mut query_stats = Vec::new();
+        
+        for (name, query_str) in all_queries.into_iter() {
+            println!("\n=== Running query: {} ===", name);
+            let stat = self.run_query_concurrent(name, query_str, concurrency, runs_per_query).await?;
+            query_stats.push(stat);
+        }
+        
+        // Calculate total duration
+        let total_duration_ms: f64 = query_stats.iter().map(|s| s.mean_duration_ms * s.runs as f64).sum();
+        
+        let summary = QuerySummary {
+            queries: query_stats,
+            total_queries: 16,
+            concurrency,
+            runs_per_query,
+            total_duration_ms,
+        };
+        
+        info!("All performance queries completed successfully!");
+        Ok(summary)
+    }
+    
+    async fn run_query_concurrent(
+        &self,
+        name: &str,
+        query_str: &str,
+        concurrency: usize,
+        runs_per_query: usize,
+    ) -> Result<QueryStat, Box<dyn std::error::Error>> {
+        println!("Running query '{}' with {} tasks, {} total runs", name, concurrency, runs_per_query);
+        
+        let task_count = std::cmp::max(1, std::cmp::min(concurrency, runs_per_query));
+        
+        // Distribute runs across tasks
+        let mut base = vec![runs_per_query / task_count; task_count];
+        for i in 0..(runs_per_query % task_count) {
+            base[i] += 1;
+        }
+        
+        let connection_url = self.connection_url.clone();
+        let username = self.username.clone();
+        let password = self.password.clone();
+        let query_str = query_str.to_string();
+        let query_name = name.to_string();
+        
+        let mut handles = Vec::with_capacity(task_count);
+        
+        for (task_id, runs) in base.into_iter().enumerate() {
+            let connection_url = connection_url.clone();
+            let username = username.clone();
+            let password = password.clone();
+            let query_str = query_str.clone();
+            let query_name = query_name.clone();
+            
+            handles.push(tokio::spawn(async move {
+                // Create new connection for this task
+                let uri = connection_url
+                    .strip_prefix("bolt://")
+                    .unwrap_or(&connection_url)
+                    .strip_prefix("bolt+s://")
+                    .unwrap_or(&connection_url);
+                
+                let graph = match Graph::new(uri, &username, &password).await {
+                    Ok(g) => g,
+                    Err(e) => {
+                        error!("Failed to create graph connection in task {}: {}", task_id, e);
+                        return (Vec::new(), Vec::new(), 0usize, runs);
+                    }
+                };
+                
+                let mut durations = Vec::with_capacity(runs);
+                let mut row_counts = Vec::with_capacity(runs);
+                let mut successes = 0usize;
+                let mut failures = 0usize;
+                
+                for run_num in 0..runs {
+                    if run_num % 10 == 0 && run_num > 0 {
+                        println!("  Task {}: completed {}/{} runs", task_id, run_num, runs);
+                    }
+                    
+                    let start = Instant::now();
+                    match graph.execute(query(query_str.as_str())).await {
+                        Ok(mut result) => {
+                            let dur = start.elapsed();
+                            let mut row_count = 0;
+                            while let Ok(Some(_row)) = result.next().await {
+                                row_count += 1;
+                            }
+                            durations.push(dur.as_secs_f64() * 1000.0);
+                            row_counts.push(row_count);
+                            successes += 1;
+                        }
+                        Err(e) => {
+                            let dur = start.elapsed();
+                            error!("Query '{}' failed in task {}: {}", query_name, task_id, e);
+                            durations.push(dur.as_secs_f64() * 1000.0);
+                            row_counts.push(0);
+                            failures += 1;
+                        }
+                    }
+                }
+                
+                (durations, row_counts, successes, failures)
+            }));
+        }
+        
+        // Collect results from all tasks
+        let mut all_durations = Vec::with_capacity(runs_per_query);
+        let mut all_row_counts = Vec::with_capacity(runs_per_query);
+        let mut total_successes = 0usize;
+        let mut total_failures = 0usize;
+        
+        for handle in handles {
+            let (mut durations, mut row_counts, successes, failures) = handle.await
+                .map_err(|e| format!("Task panicked: {:?}", e))?;
+            all_durations.append(&mut durations);
+            all_row_counts.append(&mut row_counts);
+            total_successes += successes;
+            total_failures += failures;
+        }
+        
+        // Calculate statistics
+        let mut sorted_durations = all_durations.clone();
+        sorted_durations.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        
+        let mean_duration_ms = all_durations.iter().sum::<f64>() / all_durations.len() as f64;
+        let median_duration_ms = sorted_durations[sorted_durations.len() / 2];
+        let p95_idx = (sorted_durations.len() as f64 * 0.95) as usize;
+        let p95_duration_ms = sorted_durations[p95_idx.min(sorted_durations.len() - 1)];
+        let min_duration_ms = *sorted_durations.first().unwrap_or(&0.0);
+        let max_duration_ms = *sorted_durations.last().unwrap_or(&0.0);
+        
+        let total_rows: usize = all_row_counts.iter().sum();
+        let mean_row_count = total_rows as f64 / all_row_counts.len() as f64;
+        
+        println!("✅ Query '{}' completed:", name);
+        println!("   Runs: {}, Successes: {}, Failures: {}", runs_per_query, total_successes, total_failures);
+        println!("   Duration: mean={:.2}ms, median={:.2}ms, p95={:.2}ms, min={:.2}ms, max={:.2}ms",
+                 mean_duration_ms, median_duration_ms, p95_duration_ms, min_duration_ms, max_duration_ms);
+        println!("   Rows: mean={:.1}, total={}", mean_row_count, total_rows);
+        
+        Ok(QueryStat {
+            name: name.to_string(),
+            query: query_str.to_string(),
+            runs: runs_per_query,
+            successes: total_successes,
+            failures: total_failures,
+            mean_duration_ms,
+            median_duration_ms,
+            p95_duration_ms,
+            min_duration_ms,
+            max_duration_ms,
+            mean_row_count,
+            total_rows,
+        })
     }
 }

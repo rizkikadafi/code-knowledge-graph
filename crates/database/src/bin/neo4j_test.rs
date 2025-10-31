@@ -135,9 +135,31 @@ async fn load_data(size: &str) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 async fn run_queries() -> Result<(), Box<dyn std::error::Error>> {
-    info!("🔧 Neo4j test: run_queries command called");
-    println!("🔍 Run queries command");
-    println!("   Neo4j URL: {}", NEO4J_URL);
-    println!("   (Implementation coming soon)");
+    // Connect to Neo4j
+    info!("Connecting to Neo4j...");
+    let neo4j_manager = Neo4jSchemaManager::new(NEO4J_URL, NEO4J_USER, NEO4J_PASSWORD).await?;
+    
+    info!("Running performance test queries...");
+    let query_summary = neo4j_manager.run_test_query().await?;
+    
+    info!("All queries completed successfully!");
+
+    // Create results directory
+    let results_dir = "neo4j_results_query";
+    std::fs::create_dir_all(&results_dir)?;
+    info!("Results will be written to: {}/", results_dir);
+
+    // Print and write query summary
+    let query_json = serde_json::to_string_pretty(&query_summary)?;
+    let query_output_file = format!("{}/query_stats.json", results_dir);
+    std::fs::write(&query_output_file, &query_json)?;
+    println!("✅ Query stats written to: {}", query_output_file);
+    
+    println!("\n{}", "=".repeat(80));
+    println!("QUERY PERFORMANCE SUMMARY (JSON)");
+    println!("{}", "=".repeat(80));
+    println!("{}", query_json);
+    println!("{}\n", "=".repeat(80));
+
     Ok(())
 }

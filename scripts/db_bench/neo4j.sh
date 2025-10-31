@@ -267,13 +267,13 @@ if [ "$STAGE" == "load" ] || [ "$STAGE" == "all" ]; then
     echo "✓ Data loading complete"
 fi
 
-# # Step 4: Run queries (if requested)
-# if [ "$STAGE" == "query" ] || [ "$STAGE" == "all" ]; then
-#     echo ""
-#     echo "=== STAGE 3: RUNNING QUERIES ==="
-#     RUST_BACKTRACE=full cargo run --release --bin neo4j_test --features="neo4j-test" -- query
-#     echo "✓ Query tests complete"
-# fi
+# Step 4: Run queries (if requested)
+if [ "$STAGE" == "query" ] || [ "$STAGE" == "all" ]; then
+    echo ""
+    echo "=== STAGE 3: RUNNING QUERIES ==="
+    RUST_BACKTRACE=full cargo run --release --bin neo4j_test --features="neo4j-test" -- query
+    echo "✓ Query tests complete"
+fi
 
 echo ""
 echo "=== ALL STAGES COMPLETE ==="

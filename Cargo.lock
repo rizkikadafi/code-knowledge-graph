@@ -1383,6 +1383,7 @@ dependencies = [
  "cxx-build",
  "dunce",
  "fake",
+ "futures",
  "kuzu",
  "monitoring",
  "neo4rs",
