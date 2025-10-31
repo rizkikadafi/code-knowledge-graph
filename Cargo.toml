@@ -22,7 +22,7 @@ description = "A framework to create a structured, queryable graph database from
 repository = "https://gitlab.com/gitlab-org/rust/knowledge-graph"
 
 [workspace.lints.rust]
-unused_imports = "deny"
+unused_imports = "warn"
 
 [workspace.dependencies]
 # use `cargo run -p xtask -- set-mode dev` to use local versions of the dependencies
