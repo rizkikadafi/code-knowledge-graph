@@ -1,11 +1,14 @@
 use std::env;
 use tracing::info;
+use database::gitlab_estimation::data_generator::{DatasetConfig, GitLabDataGenerator};
+use database::neo4j_test::manager::Neo4jSchemaManager;
 
 const NEO4J_URL: &str = "bolt://127.0.0.1:7687";
 const NEO4J_USER: &str = "neo4j";
 const NEO4J_PASSWORD: &str = "password";
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Initialize logging
     tracing_subscriber::fmt()
         .with_max_level(tracing::Level::INFO)
@@ -21,8 +24,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     match mode {
         "generate" => generate_data(dataset_size)?,
-        "load" => load_data(dataset_size)?,
-        "query" => run_queries()?,
+        "load" => load_data(dataset_size).await?,
+        "query" => run_queries().await?,
         "help" | _ => {
             eprintln!("Usage: neo4j_test [generate|load|query] [size]");
             eprintln!("  generate [size] - Generate Parquet files");
@@ -42,21 +45,96 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn generate_data(size: &str) -> Result<(), Box<dyn std::error::Error>> {
-    info!("🔧 Neo4j test: generate_data command called with size: {}", size);
-    println!("📊 Generate data command - size: {}", size);
-    println!("   (Implementation coming soon)");
+    let config = match size {
+        "small" => DatasetConfig::small(),
+        "large" => DatasetConfig::large(),
+        "huge" => DatasetConfig::huge(),
+        "giant" => DatasetConfig::giant(),
+        _ => {
+            eprintln!("Invalid size: {}. Must be one of: small, large, huge, giant", size);
+            std::process::exit(1);
+        }
+    };
+    
+    info!("Generating GitLab test data (size: {})", size);
+    let output_dir = &config.dir_name;
+    
+    // Delete old output directory
+    if std::path::Path::new(output_dir).exists() {
+        std::fs::remove_dir_all(output_dir)?;
+    }
+
+    GitLabDataGenerator::export_dataset_streaming(&config, output_dir)?;
+
     Ok(())
 }
 
-fn load_data(size: &str) -> Result<(), Box<dyn std::error::Error>> {
-    info!("🔧 Neo4j test: load_data command called with size: {}", size);
-    println!("📥 Load data command - size: {}", size);
-    println!("   Neo4j URL: {}", NEO4J_URL);
-    println!("   (Implementation coming soon)");
+async fn load_data(size: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let config = match size {
+        "small" => DatasetConfig::small(),
+        "large" => DatasetConfig::large(),
+        "huge" => DatasetConfig::huge(),
+        "giant" => DatasetConfig::giant(),
+        _ => {
+            eprintln!("Invalid size: {}. Must be one of: small, large, huge, giant", size);
+            std::process::exit(1);
+        }
+    };
+    
+    let output_dir = &config.dir_name;
+    
+    // Verify Parquet files exist
+    if !std::path::Path::new(output_dir).exists() {
+        return Err(format!("Data directory '{}' does not exist. Run with 'generate {}' first.", output_dir, size).into());
+    }
+
+    info!("Loading data from {} dataset", size);
+    
+    // Connect to Neo4j and load the data
+    info!("Connecting to Neo4j...");
+    let neo4j_manager = Neo4jSchemaManager::new(NEO4J_URL, NEO4J_USER, NEO4J_PASSWORD).await?;
+    
+    info!("Creating indexes first (required for efficient relationship loading)...");
+    neo4j_manager.create_indexes().await?;
+    
+    info!("Loading data from Parquet files (will convert to CSV temporarily)...");
+    let loading_summary = neo4j_manager.load_data_from_parquet(output_dir).await?;
+    
+    info!("Data loading completed successfully!");
+
+    // Create results directory based on dataset config
+    let results_dir = format!("neo4j_results_{}", size);
+    std::fs::create_dir_all(&results_dir)?;
+    info!("Results will be written to: {}/", results_dir);
+
+    // Print and write loading summary
+    let total_items = loading_summary.total_nodes_loaded + loading_summary.total_relationships_loaded;
+    
+    let loading_json = serde_json::to_string_pretty(&loading_summary)?;
+    let loading_output_file = format!("{}/loading_stats.json", results_dir);
+    std::fs::write(&loading_output_file, &loading_json)?;
+    println!("✅ Loading stats written to: {}", loading_output_file);
+    
+    println!("\n{}", "=".repeat(80));
+    println!("DATA LOADING SUMMARY (JSON)");
+    println!("{}", "=".repeat(80));
+    println!("{}", loading_json);
+    println!("{}\n", "=".repeat(80));
+    
+    println!("📊 Import Statistics:");
+    println!("   Total Nodes:          {}", loading_summary.total_nodes_loaded);
+    println!("   Total Relationships:  {}", loading_summary.total_relationships_loaded);
+    println!("   Total Items:          {}", total_items);
+    println!("   Total Time:           {:.2}s", loading_summary.total_duration);
+    println!("   Overall Throughput:   {:.2} items/sec", loading_summary.import_throughput_items_per_sec);
+    println!("   Nodes Throughput:     {:.2} nodes/sec", loading_summary.avg_nodes_per_sec);
+    println!("   Rels Throughput:      {:.2} rels/sec", loading_summary.avg_relationships_per_sec);
+    println!();
+
     Ok(())
 }
 
-fn run_queries() -> Result<(), Box<dyn std::error::Error>> {
+async fn run_queries() -> Result<(), Box<dyn std::error::Error>> {
     info!("🔧 Neo4j test: run_queries command called");
     println!("🔍 Run queries command");
     println!("   Neo4j URL: {}", NEO4J_URL);
