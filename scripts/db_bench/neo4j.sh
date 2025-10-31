@@ -41,7 +41,7 @@ set -e
 #   Use 'clean' stage to remove the volumes and start fresh
 
 # check if branch is neo4j-spike (adjust branch name as needed)
-BRANCH_NAME="neo4j-spike"
+BRANCH_NAME="neo4j-analysis"
 if [ "$(git branch --show-current)" != "$BRANCH_NAME" ]; then
     echo "Error: You are not on the $BRANCH_NAME branch"
     echo "Current branch: $(git branch --show-current)"
@@ -67,7 +67,7 @@ DATA_VOLUME_NAME="neo4j_bench_data"
 LOGS_VOLUME_NAME="neo4j_bench_logs"
 LOGS_PID=""
 STATS_PID=""
-NEO4J_VERSION="2025.10.1"
+NEO4J_VERSION="2025.10.1-community-bullseye"
 
 # Handle clean stage
 if [ "$STAGE" == "clean" ]; then
@@ -132,19 +132,19 @@ else
     echo "⚠ Warning: Could not get Docker info. Ensure Docker is running."
 fi
 
-# Step 1: Generate Parquet files (if requested)
-if [ "$STAGE" == "generate" ] || [ "$STAGE" == "all" ]; then
-    echo ""
-    echo "=== STAGE 1: GENERATING DATA (size: $DATASET_SIZE) ==="
-    RUST_BACKTRACE=full cargo run --release --bin neo4j_test --features="neo4j-test" -- generate "$DATASET_SIZE"
-    echo "✓ Data generation complete"
-fi
+# # Step 1: Generate Parquet files (if requested)
+# if [ "$STAGE" == "generate" ] || [ "$STAGE" == "all" ]; then
+#     echo ""
+#     echo "=== STAGE 1: GENERATING DATA (size: $DATASET_SIZE) ==="
+#     RUST_BACKTRACE=full cargo run --release --bin neo4j_test --features="neo4j-test" -- generate "$DATASET_SIZE"
+#     echo "✓ Data generation complete"
+# fi
 
-# Exit if only generating
-if [ "$STAGE" == "generate" ]; then
-    echo "Exiting after data generation (no Neo4j needed)"
-    exit 0
-fi
+# # Exit if only generating
+# if [ "$STAGE" == "generate" ]; then
+#     echo "Exiting after data generation (no Neo4j needed)"
+#     exit 0
+# fi
 
 # Step 2: Create persistent volumes and start Neo4j
 echo ""
@@ -181,7 +181,7 @@ docker rm -f "$NEO4J_CONTAINER" 2>/dev/null || true
 # - Persistent Volumes:
 #     - $DATA_VOLUME_NAME mounted to /data (database data persistence)
 #     - $LOGS_VOLUME_NAME mounted to /logs (log file persistence)
-# - Import Directory: $DATA_DIR mounted to /var/lib/neo4j/import (read-only, for CSV loading)
+# - Import Directory: $DATA_DIR mounted to /var/lib/neo4j/import (read-write, Neo4j needs write access for chown operations)
 # Neo4j configuration (see https://neo4j.com/docs/operations-manual/current/docker/):
 #   - NEO4J_AUTH: neo4j/password (sets initial password, only works on fresh database)
 #   - NEO4J_PLUGINS: ["apoc"] (installs APOC plugin for advanced procedures)
@@ -195,13 +195,11 @@ docker run -d --name "$NEO4J_CONTAINER" \
   -p 7687:7687 \
   -v "$DATA_VOLUME_NAME:/data" \
   -v "$LOGS_VOLUME_NAME:/logs" \
-  -v "$DATA_DIR:/var/lib/neo4j/import:ro" \
+  -v "$DATA_DIR:/var/lib/neo4j/import" \
   --memory="0" \
   --memory-swap="-1" \
   --shm-size="8g" \
   --cpus="0" \
-  --oom-kill-disable \
-  --ulimit nofile=262144:262144 \
   -e NEO4J_AUTH=neo4j/password \
   -e NEO4J_PLUGINS='["apoc"]' \
   -e NEO4J_dbms_memory_heap_initial__size=2G \
@@ -214,13 +212,23 @@ docker run -d --name "$NEO4J_CONTAINER" \
 echo "Waiting for Neo4j to be ready..."
 sleep 5
 
-# Wait for Neo4j to actually be ready (check HTTP endpoint)
-MAX_RETRIES=30
+# Wait for Neo4j to actually be ready (check multiple endpoints)
+# Try the browser endpoint first (most reliable), then fall back to root
+MAX_RETRIES=60
 RETRY_COUNT=0
 while [ $RETRY_COUNT -lt $MAX_RETRIES ]; do
-    if curl -s http://localhost:7474 >/dev/null 2>&1; then
-        echo "✓ Neo4j is ready"
-        break
+    # Check if Neo4j HTTP endpoint is responding
+    # Try /browser endpoint which is more reliable than root
+    if curl -s -f http://localhost:7474/browser/ >/dev/null 2>&1 || \
+       curl -s -f http://localhost:7474/ >/dev/null 2>&1; then
+        echo "✓ Neo4j HTTP endpoint is responding"
+        
+        # Additional check: try to verify Neo4j is actually ready (not just HTTP server)
+        # Check if we can get database info (this requires auth, but endpoint should respond)
+        if curl -s -o /dev/null -w "%{http_code}" http://localhost:7474/db/neo4j | grep -q "200\|401\|403"; then
+            echo "✓ Neo4j is ready and accepting connections"
+            break
+        fi
     fi
     RETRY_COUNT=$((RETRY_COUNT + 1))
     echo "  Waiting for Neo4j... ($RETRY_COUNT/$MAX_RETRIES)"
@@ -228,7 +236,9 @@ while [ $RETRY_COUNT -lt $MAX_RETRIES ]; do
 done
 
 if [ $RETRY_COUNT -eq $MAX_RETRIES ]; then
-    echo "⚠ Warning: Neo4j may not be fully ready, but continuing..."
+    echo "⚠ Warning: Neo4j may not be fully ready after $MAX_RETRIES attempts"
+    echo "  Check container logs: docker logs $NEO4J_CONTAINER"
+    echo "  Continuing anyway..."
 fi
 
 # Stream container logs in background to both stdout and file
@@ -257,13 +267,13 @@ if [ "$STAGE" == "load" ] || [ "$STAGE" == "all" ]; then
     echo "✓ Data loading complete"
 fi
 
-# Step 4: Run queries (if requested)
-if [ "$STAGE" == "query" ] || [ "$STAGE" == "all" ]; then
-    echo ""
-    echo "=== STAGE 3: RUNNING QUERIES ==="
-    RUST_BACKTRACE=full cargo run --release --bin neo4j_test --features="neo4j-test" -- query
-    echo "✓ Query tests complete"
-fi
+# # Step 4: Run queries (if requested)
+# if [ "$STAGE" == "query" ] || [ "$STAGE" == "all" ]; then
+#     echo ""
+#     echo "=== STAGE 3: RUNNING QUERIES ==="
+#     RUST_BACKTRACE=full cargo run --release --bin neo4j_test --features="neo4j-test" -- query
+#     echo "✓ Query tests complete"
+# fi
 
 echo ""
 echo "=== ALL STAGES COMPLETE ==="
