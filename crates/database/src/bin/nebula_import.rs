@@ -4,7 +4,8 @@
 //! 1. Creating a space with the dataset name and waiting until it is accessible
 //! 2. Detecting all CSV schemas for nodes and edges
 //! 3. Creating all tag (node) and edge schemas in parallel, waiting until all are accessible
-//! 4. Batch importing data for efficiency
+//! 4. Creating indexes for tags and edges (tag index, id property index if exists, edge index)
+//! 5. Batch importing data for efficiency
 //!
 //! # Usage
 //!
@@ -392,6 +393,58 @@ impl NebulaClient {
         info!("Edge '{}' is now available", edge_name);
         Ok(())
     }
+
+    async fn create_tag_index(&mut self, tag_name: &str) -> Result<()> {
+        let index_name = format!("i_{}", tag_name);
+        let query = format!(
+            "CREATE TAG INDEX IF NOT EXISTS {} ON {}()",
+            index_name, tag_name
+        );
+
+        info!("Creating tag index: {} for tag: {}", index_name, tag_name);
+        self.execute(&query).await?;
+
+        info!("Tag index '{}' is now available", index_name);
+        Ok(())
+    }
+
+    async fn create_tag_property_index(
+        &mut self,
+        tag_name: &str,
+        property_name: &str,
+    ) -> Result<()> {
+        let index_name = format!("i_{}_{}", tag_name, property_name);
+        let query = format!(
+            "CREATE TAG INDEX IF NOT EXISTS {} ON {}(`{}`)",
+            index_name, tag_name, property_name
+        );
+
+        info!(
+            "Creating property index: {} for tag: {} property: {}",
+            index_name, tag_name, property_name
+        );
+        self.execute(&query).await?;
+
+        info!("Property index '{}' is now available", index_name);
+        Ok(())
+    }
+
+    async fn create_edge_index(&mut self, edge_name: &str) -> Result<()> {
+        let index_name = format!("i_{}", edge_name);
+        let query = format!(
+            "CREATE EDGE INDEX IF NOT EXISTS {} ON {}()",
+            index_name, edge_name
+        );
+
+        info!(
+            "Creating edge index: {} for edge: {}",
+            index_name, edge_name
+        );
+        self.execute(&query).await?;
+
+        info!("Edge index '{}' is now available", index_name);
+        Ok(())
+    }
 }
 
 /// Helper function to create a tag schema in parallel.
@@ -461,6 +514,47 @@ async fn create_edge_parallel(
     let mut client = NebulaClient::new(&host, port, &user, &password).await?;
     client.use_space(&space_name).await?;
     client.create_edge(&edge_name, &properties).await?;
+    Ok(())
+}
+
+/// Helper function to create tag indexes in parallel.
+/// Creates its own client connection to allow parallel execution.
+async fn create_tag_indexes_parallel(
+    host: String,
+    port: u16,
+    user: String,
+    password: String,
+    space_name: String,
+    tag_name: String,
+    has_id_property: bool,
+) -> Result<()> {
+    let mut client = NebulaClient::new(&host, port, &user, &password).await?;
+    client.use_space(&space_name).await?;
+
+    // Create tag index
+    client.create_tag_index(&tag_name).await?;
+
+    // Create id property index if id property exists
+    if has_id_property {
+        client.create_tag_property_index(&tag_name, "id").await?;
+    }
+
+    Ok(())
+}
+
+/// Helper function to create edge indexes in parallel.
+/// Creates its own client connection to allow parallel execution.
+async fn create_edge_index_parallel(
+    host: String,
+    port: u16,
+    user: String,
+    password: String,
+    space_name: String,
+    edge_name: String,
+) -> Result<()> {
+    let mut client = NebulaClient::new(&host, port, &user, &password).await?;
+    client.use_space(&space_name).await?;
+    client.create_edge_index(&edge_name).await?;
     Ok(())
 }
 
@@ -1074,8 +1168,124 @@ async fn main() -> Result<()> {
 
     info!("All schemas created and ready!");
 
-    // Step 4: Import data
-    info!("Step 4: Importing data...");
+    // Step 4: Create indexes for tags and edges
+    info!("Step 4: Creating indexes for tags and edges...");
+    let host = nebula_host.clone();
+    let user = nebula_user.clone();
+    let password = nebula_password.clone();
+    let space = space_name.clone();
+
+    // Create tag indexes in parallel
+    let tag_index_handles: Vec<_> = tag_schemas
+        .iter()
+        .map(|schema| {
+            let host = host.clone();
+            let user = user.clone();
+            let password = password.clone();
+            let space = space.clone();
+            let tag_name = schema.tag_name.clone();
+            // Check if tag has an 'id' property
+            let has_id_property = schema
+                .properties
+                .iter()
+                .any(|(name, _)| name.to_lowercase() == "id");
+            tokio::spawn(async move {
+                create_tag_indexes_parallel(
+                    host,
+                    nebula_port,
+                    user,
+                    password,
+                    space,
+                    tag_name,
+                    has_id_property,
+                )
+                .await
+            })
+        })
+        .collect();
+
+    // Create edge indexes in parallel
+    let edge_index_handles: Vec<_> = edge_schemas
+        .iter()
+        .map(|schema| {
+            let host = host.clone();
+            let user = user.clone();
+            let password = password.clone();
+            let space = space.clone();
+            let edge_name = schema.edge_name.clone();
+            tokio::spawn(async move {
+                create_edge_index_parallel(host, nebula_port, user, password, space, edge_name)
+                    .await
+            })
+        })
+        .collect();
+
+    // Wait for all indexes to be created
+    let (tag_index_results, edge_index_results) =
+        tokio::join!(join_all(tag_index_handles), join_all(edge_index_handles));
+
+    // Check for errors in tag index creation
+    for (i, join_result) in tag_index_results.iter().enumerate() {
+        match join_result {
+            Ok(Ok(())) => {} // Success
+            Ok(Err(e)) => {
+                error!(
+                    "Failed to create indexes for tag '{}': {}",
+                    tag_schemas[i].tag_name, e
+                );
+                return Err(anyhow::anyhow!(
+                    "Failed to create indexes for tag '{}': {}",
+                    tag_schemas[i].tag_name,
+                    e
+                ));
+            }
+            Err(join_error) => {
+                error!(
+                    "Task panicked while creating indexes for tag '{}': {}",
+                    tag_schemas[i].tag_name, join_error
+                );
+                return Err(anyhow::anyhow!(
+                    "Task panicked while creating indexes for tag '{}': {}",
+                    tag_schemas[i].tag_name,
+                    join_error
+                ));
+            }
+        }
+    }
+
+    // Check for errors in edge index creation
+    for (i, join_result) in edge_index_results.iter().enumerate() {
+        match join_result {
+            Ok(Ok(())) => {} // Success
+            Ok(Err(e)) => {
+                error!(
+                    "Failed to create index for edge '{}': {}",
+                    edge_schemas[i].edge_name, e
+                );
+                return Err(anyhow::anyhow!(
+                    "Failed to create index for edge '{}': {}",
+                    edge_schemas[i].edge_name,
+                    e
+                ));
+            }
+            Err(join_error) => {
+                error!(
+                    "Task panicked while creating index for edge '{}': {}",
+                    edge_schemas[i].edge_name, join_error
+                );
+                return Err(anyhow::anyhow!(
+                    "Task panicked while creating index for edge '{}': {}",
+                    edge_schemas[i].edge_name,
+                    join_error
+                ));
+            }
+        }
+    }
+
+    info!("All indexes created and ready!");
+
+    // Step 5: Import data
+    info!("Step 5: Importing data...");
 
     // Import node files
     for schema in &tag_schemas {
