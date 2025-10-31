@@ -9,3 +9,6 @@ pub mod testing;
 
 #[cfg(any(test, feature = "test-utils", feature = "gitlab-estimation"))]
 pub mod gitlab_estimation;
+
+#[cfg(any(test, feature = "test-utils", feature = "gitlab-estimation", feature = "neo4j-test"))]
+pub mod neo4j_test;
