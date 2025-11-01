@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum RelationshipKind {
+    // Code graph relationships
     DirectoryToDirectory,
     DirectoryToFile,
     FileToDefinition,
@@ -16,6 +17,20 @@ pub enum RelationshipKind {
     ImportedSymbolToImportedSymbol,
     ImportedSymbolToDefinition,
     ImportedSymbolToFile,
+    // GitLab relationships
+    OwnsProject,
+    ContainsProject,
+    BelongsToProject,
+    AuthoredBy,
+    AssignedTo,
+    InMilestone,
+    InEpic,
+    ClosesIssue,
+    BelongsToGroup,
+    MemberOfGroup,
+    MemberOfProject,
+    RelatedToIssue,
+    RelatedToMergeRequest,
     #[default]
     Empty,
 }
@@ -34,6 +49,20 @@ impl RelationshipKind {
             }
             RelationshipKind::ImportedSymbolToDefinition => "IMPORTED_SYMBOL_TO_DEFINITION",
             RelationshipKind::ImportedSymbolToFile => "IMPORTED_SYMBOL_TO_FILE",
+            // GitLab relationships
+            RelationshipKind::OwnsProject => "OWNS_PROJECT",
+            RelationshipKind::ContainsProject => "CONTAINS_PROJECT",
+            RelationshipKind::BelongsToProject => "BELONGS_TO_PROJECT",
+            RelationshipKind::AuthoredBy => "AUTHORED_BY",
+            RelationshipKind::AssignedTo => "ASSIGNED_TO",
+            RelationshipKind::InMilestone => "IN_MILESTONE",
+            RelationshipKind::InEpic => "IN_EPIC",
+            RelationshipKind::ClosesIssue => "CLOSES_ISSUE",
+            RelationshipKind::BelongsToGroup => "BELONGS_TO_GROUP",
+            RelationshipKind::MemberOfGroup => "MEMBER_OF_GROUP",
+            RelationshipKind::MemberOfProject => "MEMBER_OF_PROJECT",
+            RelationshipKind::RelatedToIssue => "RELATED_TO_ISSUE",
+            RelationshipKind::RelatedToMergeRequest => "RELATED_TO_MERGE_REQUEST",
             RelationshipKind::Empty => "EMPTY",
         }
     }
