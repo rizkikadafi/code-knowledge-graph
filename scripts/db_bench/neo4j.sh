@@ -185,9 +185,9 @@ docker rm -f "$NEO4J_CONTAINER" 2>/dev/null || true
 # Neo4j configuration (see https://neo4j.com/docs/operations-manual/current/docker/):
 #   - NEO4J_AUTH: neo4j/password (sets initial password, only works on fresh database)
 #   - NEO4J_PLUGINS: ["apoc"] (installs APOC plugin for advanced procedures)
-#   - NEO4J_dbms_memory_heap_initial__size: 2G (initial Java heap size)
-#   - NEO4J_dbms_memory_heap_max__size: 4G (maximum Java heap size)
-#   - NEO4J_dbms_memory_pagecache_size: 2G (page cache size for data files)
+#   - NEO4J_dbms_memory_heap_initial__size: 8G (initial Java heap size)
+#   - NEO4J_dbms_memory_heap_max__size: 16G (maximum Java heap size)
+#   - NEO4J_dbms_memory_pagecache_size: 8G (page cache size for data files)
 #   - NEO4J_dbms_security_procedures_unrestricted: apoc.* (allows all APOC procedures)
 #   - NEO4J_dbms_security_procedures_allowlist: apoc.* (whitelist for APOC procedures)
 # Note: Parallel runtime is Enterprise-only (Neo4j 5.13+) and not available in Community edition.
@@ -204,9 +204,9 @@ docker run -d --name "$NEO4J_CONTAINER" \
   --cpus="0" \
   -e NEO4J_AUTH=neo4j/password \
   -e NEO4J_PLUGINS='["apoc"]' \
-  -e NEO4J_dbms_memory_heap_initial__size=2G \
-  -e NEO4J_dbms_memory_heap_max__size=4G \
-  -e NEO4J_dbms_memory_pagecache_size=2G \
+  -e NEO4J_dbms_memory_heap_initial__size=4G \
+  -e NEO4J_dbms_memory_heap_max__size=16G \
+  -e NEO4J_dbms_memory_pagecache_size=4G \
   -e NEO4J_dbms_security_procedures_unrestricted=apoc.* \
   -e NEO4J_dbms_security_procedures_allowlist=apoc.* \
   "neo4j:${NEO4J_VERSION}"
@@ -234,7 +234,7 @@ while [ $RETRY_COUNT -lt $MAX_RETRIES ]; do
     fi
     RETRY_COUNT=$((RETRY_COUNT + 1))
     echo "  Waiting for Neo4j... ($RETRY_COUNT/$MAX_RETRIES)"
-    sleep 2
+    sleep 5
 done
 
 if [ $RETRY_COUNT -eq $MAX_RETRIES ]; then

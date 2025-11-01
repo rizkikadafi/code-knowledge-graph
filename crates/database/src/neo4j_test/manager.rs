@@ -77,8 +77,41 @@ impl Neo4jSchemaManager {
         
         let graph = Graph::new(uri, username, password).await?;
         
-        // Verify connection with a simple query
-        graph.run(query("RETURN 1")).await?;
+        // Wait for database to be fully ready (recovery might be in progress)
+        info!("Waiting for Neo4j to be ready...");
+        let mut retries = 30;
+        let mut delay_secs = 2;
+        let mut connected = false;
+        
+        while retries > 0 {
+            match graph.run(query("RETURN 1")).await {
+                Ok(_) => {
+                    connected = true;
+                    break;
+                }
+                Err(e) => {
+                    retries -= 1;
+                    let error_msg = format!("{:?}", e);
+                    // Check if this is a recovery-related error
+                    if error_msg.contains("recovery") || error_msg.contains("unavailable") || error_msg.contains("Database unavailable") {
+                        if retries > 0 {
+                            info!("Database still recovering ({} retries left), waiting {}s...", retries, delay_secs);
+                            tokio::time::sleep(tokio::time::Duration::from_secs(delay_secs)).await;
+                            delay_secs = (delay_secs * 2).min(10); // Cap at 10 seconds
+                        } else {
+                            return Err(format!("Database not ready after all retries: {:?}", e).into());
+                        }
+                    } else {
+                        // Some other error, fail immediately
+                        return Err(format!("Failed to connect to Neo4j: {:?}", e).into());
+                    }
+                }
+            }
+        }
+        
+        if !connected {
+            return Err("Failed to connect to Neo4j: database not ready after all retries".into());
+        }
         
         info!("Connected to Neo4j at {}", connection_url);
         
