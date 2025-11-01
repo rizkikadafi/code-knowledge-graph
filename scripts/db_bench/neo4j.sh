@@ -190,6 +190,8 @@ docker rm -f "$NEO4J_CONTAINER" 2>/dev/null || true
 #   - NEO4J_dbms_memory_pagecache_size: 2G (page cache size for data files)
 #   - NEO4J_dbms_security_procedures_unrestricted: apoc.* (allows all APOC procedures)
 #   - NEO4J_dbms_security_procedures_allowlist: apoc.* (whitelist for APOC procedures)
+# Note: Parallel runtime is Enterprise-only (Neo4j 5.13+) and not available in Community edition.
+#       Block storage format (Neo4j 5.17+) is enabled automatically for new databases in Enterprise edition.
 docker run -d --name "$NEO4J_CONTAINER" \
   -p 7474:7474 \
   -p 7687:7687 \
