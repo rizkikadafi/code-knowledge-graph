@@ -382,7 +382,7 @@ impl Neo4jSchemaManager {
         // This is the modern approach (replaces deprecated USING PERIODIC COMMIT)
         // For Neo4j 5.23+ you can use CALL (row) { ... }, for older versions use WITH row before CALL
         let query_str = format!(
-            "LOAD CSV WITH HEADERS FROM '{}' AS row\nCALL {{\n  WITH row\n  {}\n}} IN TRANSACTIONS OF 10000 ROWS",
+            "LOAD CSV WITH HEADERS FROM '{}' AS row\nCALL {{\n  WITH row\n  {}\n}} IN TRANSACTIONS OF 25000 ROWS",
             uri, create_clause
         );
         
@@ -578,7 +578,7 @@ impl Neo4jSchemaManager {
         // This is the modern approach (replaces deprecated USING PERIODIC COMMIT)
         // For Neo4j 5.23+ you can use CALL (row) { ... }, for older versions use WITH row before CALL
         let query_str = format!(
-            "LOAD CSV WITH HEADERS FROM '{}' AS row\nCALL {{\n  WITH row\n  MATCH (from:{} {{id: toInteger(row.FROM)}}), (to:{} {{id: toInteger(row.TO)}})\n  MERGE (from)-[:{}]->(to)\n}} IN TRANSACTIONS OF 10000 ROWS",
+            "LOAD CSV WITH HEADERS FROM '{}' AS row\nCALL {{\n  WITH row\n  MATCH (from:{} {{id: toInteger(row.FROM)}}), (to:{} {{id: toInteger(row.TO)}})\n  MERGE (from)-[:{}]->(to)\n}} IN TRANSACTIONS OF 50000 ROWS",
             uri,
             from_label,
             to_label,
