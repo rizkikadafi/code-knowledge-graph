@@ -119,7 +119,7 @@ MULTI-HOP: Chain relationships: [{type: 'AUTHORED_ISSUE'}, {type: 'ISSUE_IN_PROJ
 VARIABLE-LENGTH: Use max_hops > 1 for indirect connections: {type: 'LINKED_TO', max_hops: 3} finds transitive relationships.".to_string(),
             parameters: json!({
                 "type": "object",
-                "required": ["from_nodes", "relationships"],
+                "required": ["from_nodes", "relationships", "to_nodes"],
                 "properties": {
                     "from_nodes": {
                         "type": "object",
@@ -144,6 +144,7 @@ VARIABLE-LENGTH: Use max_hops > 1 for indirect connections: {type: 'LINKED_TO', 
                     },
                     "relationships": {
                         "type": "array",
+                        "minItems": 1,
                         "items": {
                             "type": "object",
                             "required": ["type"],
@@ -178,6 +179,7 @@ VARIABLE-LENGTH: Use max_hops > 1 for indirect connections: {type: 'LINKED_TO', 
                     },
                     "to_nodes": {
                         "type": "object",
+                        "required": ["label"],
                         "properties": {
                             "label": {
                                 "type": "string",
@@ -189,7 +191,7 @@ VARIABLE-LENGTH: Use max_hops > 1 for indirect connections: {type: 'LINKED_TO', 
                                 "description": "Filter destination nodes by properties"
                             }
                         },
-                        "description": "Optional constraints on destination nodes"
+                        "description": "Constraints on destination nodes (must include label when relationships are provided)"
                     },
                     "limit": {
                         "type": "integer",

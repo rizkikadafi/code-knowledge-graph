@@ -18,6 +18,8 @@ export GITLAB_BASE_URL="http://127.0.0.1:3000"
 export RUST_LOG="info,http_server_deployed=debug"
 export DELTA_LAKE_ROOT="${DELTA_LAKE_ROOT:-$HOME/.gkg/delta}"
 export NAMESPACE_GRAPH_MCP_ENABLED="true"
+export NAMESPACE_GRAPH_CLICKHOUSE_URL="${NAMESPACE_GRAPH_CLICKHOUSE_URL:-http://localhost:8123}"
+export NAMESPACE_GRAPH_CLICKHOUSE_DATABASE="${NAMESPACE_GRAPH_CLICKHOUSE_DATABASE:-namespace_graph}"
 
 echo "Starting Knowledge Graph HTTP Server (webserver mode)..."
 echo "GITLAB_BASE_URL: $GITLAB_BASE_URL"

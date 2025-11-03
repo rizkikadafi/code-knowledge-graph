@@ -1,3 +1,4 @@
+pub mod brahmand_query_engine;
 mod builder;
 mod data_model;
 mod indexer;
