@@ -80,7 +80,7 @@ const hasWorkspaces = computed(() => workspaces.value.length > 0);
         @click="emit('viewNamespaceGraph')"
       >
         <Network class="h-3 w-3 mr-1.5" />
-        <code class="text-xs mr-1.5 px-1 bg-muted rounded">gitlab-org</code>
+        <code class="text-xs mr-1.5 px-1 bg-muted rounded">acme-corp</code>
         Namespace Graph
       </Button>
 

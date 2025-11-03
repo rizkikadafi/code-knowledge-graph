@@ -14,6 +14,8 @@ pub struct GraphSchema {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct NodeTableInfo {
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub primary_key: Option<String>,
     pub properties: Vec<PropertyInfo>,
 }
 
@@ -26,6 +28,12 @@ pub struct RelTableInfo {
     pub from_table: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub to_table: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stored_direction: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from_column: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to_column: Option<String>,
 }
 
 /// Information about a property/column
@@ -52,6 +60,7 @@ pub fn get_schema_from_model() -> Result<GraphSchema> {
 
             NodeTableInfo {
                 name: table.name.to_string(),
+                primary_key: table.get_primary_key().map(|pk| pk.to_string()),
                 properties,
             }
         })
@@ -75,12 +84,30 @@ pub fn get_schema_from_model() -> Result<GraphSchema> {
                 .first()
                 .map(|(from, to)| (Some(from.name.to_string()), Some(to.name.to_string())))
                 .unwrap_or((None, None));
+            let (from_column, to_column) = rel_table
+                .from_to_pairs
+                .first()
+                .map(|(from, to)| {
+                    (
+                        Some(format!("from_{}", from.name)),
+                        Some(format!("to_{}", to.name)),
+                    )
+                })
+                .unwrap_or((None, None));
+
+            let stored_direction = match (&from_table, &to_table) {
+                (Some(from), Some(to)) => Some(format!("{from} → {to}")),
+                _ => None,
+            };
 
             RelTableInfo {
                 name: rel_table.name.to_string(),
                 properties,
-                from_table,
-                to_table,
+                from_table: from_table.clone(),
+                to_table: to_table.clone(),
+                stored_direction,
+                from_column,
+                to_column,
             }
         })
         .collect();
@@ -89,6 +116,82 @@ pub fn get_schema_from_model() -> Result<GraphSchema> {
         node_tables,
         relationship_tables,
     })
+}
+
+impl GraphSchema {
+    /// Render schema in a human-readable Markdown format for LLM consumption.
+    pub fn to_markdown(&self) -> String {
+        use std::fmt::Write;
+
+        let mut output = String::new();
+
+        writeln!(&mut output, "# Knowledge Graph Schema").ok();
+        writeln!(
+            &mut output,
+            "This summary reflects the ClickHouse-backed namespace graph. Use the stored directions when traversing relationships.\n"
+        )
+        .ok();
+
+        writeln!(
+            &mut output,
+            "## Node Tables ({} total)\n",
+            self.node_tables.len()
+        )
+        .ok();
+
+        for table in &self.node_tables {
+            writeln!(&mut output, "### {}\n", table.name).ok();
+            if let Some(pk) = &table.primary_key {
+                writeln!(&mut output, "- Primary key: `{}`", pk).ok();
+            }
+            writeln!(&mut output, "- Columns:").ok();
+            for prop in &table.properties {
+                writeln!(&mut output, "  - `{}` `{}`", prop.name, prop.data_type).ok();
+            }
+            output.push('\n');
+        }
+
+        writeln!(
+            &mut output,
+            "## Relationship Tables ({} total)\n",
+            self.relationship_tables.len()
+        )
+        .ok();
+
+        for rel in &self.relationship_tables {
+            writeln!(&mut output, "### {}\n", rel.name).ok();
+            if let Some(direction) = rel.stored_direction.as_deref() {
+                writeln!(&mut output, "- Stored direction: {}", direction).ok();
+            }
+            if let (Some(from), Some(to)) = (&rel.from_table, &rel.to_table) {
+                writeln!(&mut output, "- From table: `{}` → To table: `{}`", from, to).ok();
+                writeln!(
+                    &mut output,
+                    "- Traversal: from `{}` use `direction='outgoing'`; from `{}` use `direction='incoming'`.",
+                    from,
+                    to
+                )
+                .ok();
+            }
+            if let Some(from_col) = rel.from_column.as_deref() {
+                writeln!(&mut output, "- Source column: `{}`", from_col).ok();
+            }
+            if let Some(to_col) = rel.to_column.as_deref() {
+                writeln!(&mut output, "- Target column: `{}`", to_col).ok();
+            }
+            if rel.properties.is_empty() {
+                writeln!(&mut output, "- Columns: (none)").ok();
+            } else {
+                writeln!(&mut output, "- Columns:").ok();
+                for prop in &rel.properties {
+                    writeln!(&mut output, "  - `{}` `{}`", prop.name, prop.data_type).ok();
+                }
+            }
+            output.push('\n');
+        }
+
+        output.trim_end().to_string()
+    }
 }
 
 /// Format KuzuDataType for LLM-friendly output
@@ -126,6 +229,7 @@ mod tests {
             .iter()
             .find(|t| t.name == "gl_group")
             .expect("gl_group table should exist");
+        assert_eq!(group_table.primary_key.as_deref(), Some("group_id"));
         assert!(group_table.properties.iter().any(|p| p.name == "group_id"));
         assert!(group_table.properties.iter().any(|p| p.name == "full_path"));
 
@@ -147,6 +251,12 @@ mod tests {
             .expect("AUTHORED_ISSUE relationship should exist");
         assert_eq!(authored_issue.from_table, Some("gl_user".to_string()));
         assert_eq!(authored_issue.to_table, Some("gl_issue".to_string()));
+        assert_eq!(
+            authored_issue.stored_direction.as_deref(),
+            Some("gl_user → gl_issue")
+        );
+        assert_eq!(authored_issue.from_column.as_deref(), Some("from_gl_user"));
+        assert_eq!(authored_issue.to_column.as_deref(), Some("to_gl_issue"));
     }
 
     #[test]
@@ -160,5 +270,17 @@ mod tests {
             json.len() < 50000,
             "Schema JSON should be compact for LLM token efficiency"
         );
+    }
+
+    #[test]
+    fn test_schema_markdown_contains_direction_info() {
+        let schema = get_schema_from_model().unwrap();
+        let markdown = schema.to_markdown();
+
+        assert!(markdown.contains("## Relationship Tables"));
+        assert!(markdown.contains("PARENT_GROUP"));
+        assert!(markdown.contains("Stored direction"));
+        assert!(markdown.contains("Source column"));
+        assert!(markdown.contains("direction='incoming'"));
     }
 }

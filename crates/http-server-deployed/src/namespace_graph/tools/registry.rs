@@ -31,7 +31,24 @@ impl ToolRegistry {
     fn get_graph_schema() -> ToolDefinition {
         ToolDefinition {
             name: "get_graph_schema".to_string(),
-            description: "Retrieve the complete schema of the knowledge graph. Returns all node types with properties, and all relationship types with from_table → to_table showing stored direction. Essential for understanding what data exists and how entities connect. Use this first to discover node labels (gl_group, gl_project, gl_user, gl_issue, gl_mr, gl_epic, gl_branch) and relationship types (PROJECT_TO_GROUP, AUTHORED_ISSUE, CLOSES, ISSUE_IN_PROJECT, etc.). The from_table and to_table fields indicate relationship direction.".to_string(),
+            description: "Retrieve the complete schema of the knowledge graph. Returns all node types with properties, and all relationship types with from_table → to_table showing stored direction. Essential for understanding what data exists and how entities connect. Use this first to discover node labels (gl_group, gl_project, gl_user, gl_issue, gl_mr, gl_epic, gl_branch) and relationship types (PROJECT_TO_GROUP, AUTHORED_ISSUE, CLOSES, ISSUE_IN_PROJECT, etc.). The from_table and to_table fields indicate relationship direction.
+
+If you are returning any links to the user, you should use the following GITLAB INSTANCE INFO:
+- Base URL: https://gitlab-knowledge-graph.michaelangelo.io
+- Group: acme-corp
+- Group URL: https://gitlab-knowledge-graph.michaelangelo.io/acme-corp
+
+Make sure to map pipelines, merge requests, issues, etc. to the correct URL. Ensure you are handling sub-groups/sub-projects correctly. Always use the iid, not the id, to construct the URL.
+
+Examples:
+- Pipeline URL: https://gitlab-knowledge-graph.michaelangelo.io/acme-corp/java-microservices/orders-service/-/pipelines/1
+- Merge Request URL: https://gitlab-knowledge-graph.michaelangelo.io/acme-corp/java-microservices/orders-service/-/merge_requests/1
+- Issue URL: https://gitlab-knowledge-graph.michaelangelo.io/acme-corp/java-microservices/orders-service/-/issues/1
+- Epic URL: https://gitlab-knowledge-graph.michaelangelo.io/groups/acme-corp/-/epics/1
+- Branch URL: https://gitlab-knowledge-graph.michaelangelo.io/acme-corp/java-microservices/orders-service/-/tree/main
+- Vulnerability URL: https://gitlab-knowledge-graph.michaelangelo.io/acme-corp/java-microservices/orders-service/-/security/vulnerabilities/247
+
+".to_string(),
             parameters: json!({
                 "type": "object",
                 "properties": {}
@@ -102,7 +119,7 @@ MULTI-HOP: Chain relationships: [{type: 'AUTHORED_ISSUE'}, {type: 'ISSUE_IN_PROJ
 VARIABLE-LENGTH: Use max_hops > 1 for indirect connections: {type: 'LINKED_TO', max_hops: 3} finds transitive relationships.".to_string(),
             parameters: json!({
                 "type": "object",
-                "required": ["from_nodes", "relationships"],
+                "required": ["from_nodes", "relationships", "to_nodes"],
                 "properties": {
                     "from_nodes": {
                         "type": "object",
@@ -127,6 +144,7 @@ VARIABLE-LENGTH: Use max_hops > 1 for indirect connections: {type: 'LINKED_TO', 
                     },
                     "relationships": {
                         "type": "array",
+                        "minItems": 1,
                         "items": {
                             "type": "object",
                             "required": ["type"],
@@ -161,6 +179,7 @@ VARIABLE-LENGTH: Use max_hops > 1 for indirect connections: {type: 'LINKED_TO', 
                     },
                     "to_nodes": {
                         "type": "object",
+                        "required": ["label"],
                         "properties": {
                             "label": {
                                 "type": "string",
@@ -172,7 +191,7 @@ VARIABLE-LENGTH: Use max_hops > 1 for indirect connections: {type: 'LINKED_TO', 
                                 "description": "Filter destination nodes by properties"
                             }
                         },
-                        "description": "Optional constraints on destination nodes"
+                        "description": "Constraints on destination nodes (must include label when relationships are provided)"
                     },
                     "limit": {
                         "type": "integer",

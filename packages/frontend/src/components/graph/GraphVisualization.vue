@@ -186,9 +186,8 @@ const handleNodeDoubleClick = async (node: TypedGraphNode) => {
 
     await addNodesToGraph(newNodes, newRelationships);
 
-    if (newNodes.length > 0) {
-      centerOnNode(node.id);
-    }
+    // Always recenter on the node after expansion to ensure proper focus
+    await centerOnNode(node.id);
   } catch (_error) {
     // no-op
   }
@@ -245,7 +244,7 @@ const handleNodeSelected = async (node: TypedGraphNode) => {
       onNodeDoubleClick: handleNodeDoubleClick,
     });
 
-    centerOnNode(node.id);
+    await centerOnNode(node.id);
     isSearchVisible.value = false;
   } catch (_error) {
     // no-op

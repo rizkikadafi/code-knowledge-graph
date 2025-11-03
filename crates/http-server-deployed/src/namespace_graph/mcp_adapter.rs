@@ -1,21 +1,22 @@
 use crate::gitlab_client::GitLabClient;
 use crate::namespace_graph::{
+    brahmand_query_engine::{explore_neighborhood, NeighborhoodRequest},
     querying::QueryingService,
     tools::{
-        AggFunction, Aggregation, Direction, Filter, FilterValue, GraphToolCall, NodeLabel,
-        NodeSelector, OrderBy, OrderDirection, PathConfig, PathType, PropertyFilter, QueryType,
-        RelationshipSelector, RelationshipType, ToolRegistry,
+        AggFunction, Aggregation, AggregationSort, Direction, Filter, FilterValue, GraphToolCall,
+        NodeLabel, NodeSelector, OrderBy, OrderDirection, PathConfig, PathType, PropertyFilter,
+        QueryType, RelationshipSelector, RelationshipType, ToolRegistry,
     },
 };
 use anyhow::Result;
 use mcp::ProjectToolsService;
 use rmcp::model::{object, CallToolResult, Content, Tool as McpTool};
-use serde_json::Value as JsonValue;
+use serde_json::{json, Value as JsonValue};
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
-use tracing::{debug, info};
+use tracing::{debug, info, warn};
 
 /// MCP adapter that exposes namespace graph tools via MCP protocol
 pub struct NamespaceGraphMcpAdapter {
@@ -154,7 +155,7 @@ impl NamespaceGraphMcpAdapter {
 
         // Convert response to MCP format - only return raw results + cypher
         let simplified_response = serde_json::json!({
-            "cypher": response.cypher,
+            "sql": response.sql,
             "results": response.rows,
         });
 
@@ -175,16 +176,15 @@ impl NamespaceGraphMcpAdapter {
             .map_err(|e| format!("Failed to lock service: {}", e))?;
 
         let schema = service
-            .get_schema(db_path.clone())
+            .get_schema(db_path)
             .map_err(|e| format!("Schema introspection failed: {}", e))?;
 
-        let schema_text = serde_json::to_string_pretty(&schema)
-            .map_err(|e| format!("Failed to serialize schema: {}", e))?;
+        let schema_text = schema.to_markdown();
 
         Ok(CallToolResult::success(vec![Content::text(schema_text)]))
     }
 
-    /// Handle explore_neighborhood with custom two-query implementation
+    /// Handle explore_neighborhood using ClickHouse SQL traversals
     async fn handle_explore_neighborhood(
         &self,
         db_path: PathBuf,
@@ -209,144 +209,97 @@ impl NamespaceGraphMcpAdapter {
             .and_then(|v| v.as_u64())
             .map(|v| v as u32)
             .unwrap_or(2)
+            .max(1)
             .min(3);
 
         let limit = args
             .get("limit")
             .and_then(|v| v.as_u64())
             .map(|v| v as u32)
-            .unwrap_or(30)
-            .min(100);
+            .unwrap_or(30);
 
-        let id_property = self.get_id_property_for_label(label);
-        let node_label = self.parse_node_label(label)?;
-        let label_str = node_label.as_str();
+        let label_filter =
+            if let Some(values) = args.get("node_label_filter").and_then(|v| v.as_array()) {
+                let mut filter = HashSet::new();
+                for value in values {
+                    let label_str = value
+                        .as_str()
+                        .ok_or("node_label_filter must contain string labels")?;
+                    let label = self
+                        .parse_node_label(label_str)
+                        .map_err(|e| format!("Invalid node label in filter: {}", e))?;
+                    filter.insert(label);
+                }
+                Some(filter)
+            } else {
+                None
+            };
 
-        let incoming_query = if max_hops == 1 {
-            format!(
-                "MATCH (dst)-[r]->(src:{}) WHERE src.{} = {} RETURN r AS r, dst AS dst LIMIT {}",
-                label_str, id_property, node_id, limit
-            )
+        let exclude_labels =
+            if let Some(values) = args.get("exclude_node_labels").and_then(|v| v.as_array()) {
+                let mut filter = HashSet::new();
+                for value in values {
+                    let label_str = value
+                        .as_str()
+                        .ok_or("exclude_node_labels must contain string labels")?;
+                    let label = self
+                        .parse_node_label(label_str)
+                        .map_err(|e| format!("Invalid exclude node label: {}", e))?;
+                    filter.insert(label);
+                }
+                Some(filter)
+            } else {
+                None
+            };
+
+        let relationship_filter = if let Some(values) = args
+            .get("relationship_type_filter")
+            .and_then(|v| v.as_array())
+        {
+            let mut filter = HashSet::new();
+            for value in values {
+                let rel_type = value
+                    .as_str()
+                    .ok_or("relationship_type_filter must contain string values")?;
+                filter.insert(rel_type.to_ascii_uppercase());
+            }
+            Some(filter)
         } else {
-            format!(
-                "MATCH (dst)-[r*1..{}]->(src:{}) WHERE src.{} = {} RETURN r AS r, dst AS dst LIMIT {}",
-                max_hops, label_str, id_property, node_id, limit
-            )
+            None
         };
 
-        let outgoing_query = if max_hops == 1 {
-            format!(
-                "MATCH (src:{})-[r]->(dst) WHERE src.{} = {} RETURN r AS r, dst AS dst LIMIT {}",
-                label_str, id_property, node_id, limit
-            )
-        } else {
-            format!(
-                "MATCH (src:{})-[r*1..{}]->(dst) WHERE src.{} = {} RETURN r AS r, dst AS dst LIMIT {}",
-                label_str, max_hops, id_property, node_id, limit
-            )
-        };
-
-        debug!("Neighborhood incoming: {}", incoming_query);
-        debug!("Neighborhood outgoing: {}", outgoing_query);
+        let start_label = self.parse_node_label(label)?;
 
         let service = self
             .querying_service
             .lock()
             .map_err(|e| format!("Failed to lock service: {}", e))?;
 
-        let mut nodes_map: HashMap<String, serde_json::Value> = HashMap::new();
-        let mut relationships: Vec<serde_json::Value> = Vec::new();
+        let request = NeighborhoodRequest {
+            start_label,
+            start_id: node_id,
+            max_hops,
+            limit: Some(limit),
+            include_labels: label_filter,
+            exclude_labels,
+            relationship_types: relationship_filter,
+        };
 
-        for cypher in [incoming_query.clone(), outgoing_query.clone()] {
-            let response = service
-                .execute_cypher(db_path.clone(), &cypher, None)
-                .map_err(|e| format!("Neighborhood query failed: {}", e))?;
+        let result = explore_neighborhood(&service, &db_path, request)
+            .map_err(|e| format!("Neighborhood exploration failed: {}", e))?;
 
-            for row in response.rows {
-                if let Some(rel_value) = row.get("r") {
-                    let normalized_rel = Self::normalize_graph_json_value(rel_value.clone());
-                    if !normalized_rel.is_null() {
-                        relationships.push(normalized_rel);
-                    }
-                }
-
-                if let Some(node_value) = row.get("dst") {
-                    let normalized_node = Self::normalize_graph_json_value(node_value.clone());
-                    if let Some(key) = Self::extract_node_key(&normalized_node) {
-                        nodes_map.entry(key).or_insert(normalized_node);
-                    }
-                }
-            }
-        }
-
-        let nodes: Vec<_> = nodes_map.into_values().collect();
-
-        let result = serde_json::json!({
-            "cypher": format!("{}\nUNION\n{}", incoming_query, outgoing_query),
-            "nodes": nodes,
-            "relationships": relationships,
-            "node_count": nodes.len(),
-            "relationship_count": relationships.len(),
+        let response_json = json!({
+            "sql": result.sql,
+            "nodes": result.nodes,
+            "relationships": result.relationships,
+            "node_count": result.nodes.len(),
+            "relationship_count": result.relationships.len(),
         });
 
-        let response_text = serde_json::to_string_pretty(&result)
+        let response_text = serde_json::to_string_pretty(&response_json)
             .map_err(|e| format!("Failed to serialize response: {}", e))?;
 
         Ok(CallToolResult::success(vec![Content::text(response_text)]))
-    }
-
-    fn normalize_key(key: &str) -> String {
-        match key {
-            "_ID" => "_id".to_string(),
-            "_LABEL" => "_label".to_string(),
-            "_SRC" => "_src".to_string(),
-            "_DST" => "_dst".to_string(),
-            "_NODES" => "_nodes".to_string(),
-            "_RELS" => "_rels".to_string(),
-            other => other.to_string(),
-        }
-    }
-
-    fn normalize_graph_json_value(value: serde_json::Value) -> serde_json::Value {
-        match value {
-            serde_json::Value::Object(map) => {
-                let mut normalized = serde_json::Map::with_capacity(map.len());
-                for (key, val) in map {
-                    let normalized_value = Self::normalize_graph_json_value(val);
-                    if normalized_value.is_null() {
-                        continue;
-                    }
-                    normalized.insert(Self::normalize_key(&key), normalized_value);
-                }
-                serde_json::Value::Object(normalized)
-            }
-            serde_json::Value::Array(items) => serde_json::Value::Array(
-                items
-                    .into_iter()
-                    .map(Self::normalize_graph_json_value)
-                    .filter(|v| !v.is_null())
-                    .collect(),
-            ),
-            other => other,
-        }
-    }
-
-    fn extract_node_key(node: &serde_json::Value) -> Option<String> {
-        if let serde_json::Value::Object(map) = node {
-            if let Some(id_value) = map
-                .get("_id")
-                .or_else(|| map.get("id"))
-                .or_else(|| map.get("node_id"))
-            {
-                return match id_value {
-                    serde_json::Value::String(s) => Some(s.clone()),
-                    serde_json::Value::Number(num) => Some(num.to_string()),
-                    serde_json::Value::Bool(b) => Some(b.to_string()),
-                    other => Some(other.to_string()),
-                };
-            }
-        }
-        None
     }
 
     /// Handle view_merge_request_diffs tool
@@ -475,13 +428,6 @@ impl NamespaceGraphMcpAdapter {
         Ok(CallToolResult::success(vec![Content::text(response_text)]))
     }
 
-    fn get_id_property_for_label(&self, label: &str) -> &str {
-        match label {
-            "gl_group" => "group_id",
-            _ => "id",
-        }
-    }
-
     /// Parse tool arguments into GraphToolCall
     fn parse_tool_arguments(
         &self,
@@ -538,26 +484,60 @@ impl NamespaceGraphMcpAdapter {
             path: None,
             limit,
             order_by,
+            aggregation_sort: None,
         })
     }
 
     /// Parse traverse_relationships tool arguments
     fn parse_traverse_relationships(&self, args: JsonValue) -> Result<GraphToolCall, String> {
-        let from_nodes = args
-            .get("from_nodes")
-            .ok_or("Missing required field: from_nodes")?;
+        let args_obj = match &args {
+            JsonValue::Object(map) => map,
+            _ => {
+                warn!(args=?args, "traverse_relationships args must be an object");
+                return Err("Invalid arguments: expected object".to_string());
+            }
+        };
 
-        let relationships = args
-            .get("relationships")
-            .and_then(|v| v.as_array())
-            .ok_or("Missing required field: relationships")?;
+        let from_nodes_value = match args_obj.get("from_nodes") {
+            Some(value) => value,
+            None => {
+                warn!(args=?args, "Missing required field: from_nodes");
+                return Err("Missing required field: from_nodes".to_string());
+            }
+        };
+
+        let from_nodes = match from_nodes_value.as_object() {
+            Some(obj) => obj,
+            None => {
+                warn!(from_nodes=?from_nodes_value, "from_nodes must be a JSON object");
+                return Err("from_nodes must be an object".to_string());
+            }
+        };
+
+        let relationships = match args_obj.get("relationships") {
+            Some(JsonValue::Array(arr)) if !arr.is_empty() => arr,
+            Some(JsonValue::Array(_)) => {
+                warn!(args=?args, "relationships array was empty");
+                return Err("At least one relationship required".to_string());
+            }
+            Some(other) => {
+                warn!(relationships=?other, "relationships must be an array");
+                return Err("relationships must be an array".to_string());
+            }
+            None => {
+                warn!(args=?args, "Missing required field: relationships");
+                return Err("Missing required field: relationships".to_string());
+            }
+        };
 
         // Parse from nodes
-        let from_label = from_nodes
-            .get("label")
-            .and_then(|v| v.as_str())
-            .ok_or("from_nodes missing label")?;
-
+        let from_label = match from_nodes.get("label").and_then(|v| v.as_str()) {
+            Some(label) => label,
+            None => {
+                warn!(from_nodes=?from_nodes_value, "from_nodes missing label");
+                return Err("from_nodes missing label".to_string());
+            }
+        };
         let from_node_label = self.parse_node_label(from_label)?;
 
         let from_node_ids = from_nodes
@@ -572,32 +552,43 @@ impl NamespaceGraphMcpAdapter {
             .unwrap_or_default();
 
         // Parse to nodes (optional)
-        let to_nodes = args.get("to_nodes");
-        let to_node_label = to_nodes
-            .and_then(|n| n.get("label"))
-            .and_then(|v| v.as_str())
-            .map(|l| self.parse_node_label(l))
-            .transpose()?;
+        let to_nodes_value = args_obj.get("to_nodes");
+        let to_nodes = to_nodes_value.and_then(|v| v.as_object());
 
-        let to_filters = to_nodes
-            .and_then(|n| n.get("property_filters"))
-            .map(|v| self.parse_filters(v))
-            .transpose()?
-            .unwrap_or_default();
+        if to_nodes_value.is_some() && to_nodes.is_none() {
+            warn!(to_nodes=?to_nodes_value, "to_nodes must be an object when provided");
+        }
+
+        let to_node_label = match to_nodes {
+            Some(node_obj) => match node_obj.get("label").and_then(|v| v.as_str()) {
+                Some(label) => Some(self.parse_node_label(label)?),
+                None => {
+                    warn!(to_nodes=?to_nodes_value, "to_nodes provided without label");
+                    None
+                }
+            },
+            None => None,
+        };
+
+        let to_filters = if let Some(node_obj) = to_nodes {
+            node_obj
+                .get("property_filters")
+                .map(|v| self.parse_filters(v))
+                .transpose()?
+                .unwrap_or_default()
+        } else {
+            HashMap::new()
+        };
 
         // Parse relationships - create intermediate nodes for multi-hop traversals
         let num_rels = relationships.len();
-        if num_rels == 0 {
-            return Err("At least one relationship required".to_string());
-        }
 
         // Detect if this should be a fan-out pattern:
         // If ALL relationships are 1-hop, treat as fan-out (all relationships from same source node)
         let is_fan_out = num_rels > 1
-            && relationships.iter().all(|r| {
-                let max_hops = r.get("max_hops").and_then(|v| v.as_u64()).unwrap_or(1);
-                max_hops == 1
-            });
+            && relationships
+                .iter()
+                .all(|r| r.get("max_hops").and_then(|v| v.as_u64()).unwrap_or(1) == 1);
 
         // Build nodes based on pattern type
         let mut nodes = vec![NodeSelector {
@@ -611,6 +602,18 @@ impl NamespaceGraphMcpAdapter {
 
         // Build relationship selectors
         let mut rel_selectors = Vec::new();
+
+        if to_node_label.is_none() {
+            warn!(
+                ?to_nodes_value,
+                relationship_count = num_rels,
+                "to_nodes label missing; traversal requests require explicit target labels"
+            );
+            return Err(
+                "to_nodes.label must be provided when specifying relationships to traverse"
+                    .to_string(),
+            );
+        }
 
         if is_fan_out {
             // Fan-out pattern: all relationships from "from" node to different targets
@@ -631,7 +634,10 @@ impl NamespaceGraphMcpAdapter {
                 let rel_type = rel_json
                     .get("type")
                     .and_then(|v| v.as_str())
-                    .ok_or("relationship missing type")?;
+                    .ok_or_else(|| {
+                        warn!(relationship_index=i, relationship=?rel_json, "relationship missing type");
+                        "relationship missing type".to_string()
+                    })?;
 
                 let direction = rel_json
                     .get("direction")
@@ -714,7 +720,10 @@ impl NamespaceGraphMcpAdapter {
                 let rel_type = rel_json
                     .get("type")
                     .and_then(|v| v.as_str())
-                    .ok_or("relationship missing type")?;
+                    .ok_or_else(|| {
+                        warn!(relationship_index=i, relationship=?rel_json, "relationship missing type");
+                        "relationship missing type".to_string()
+                    })?;
 
                 let direction = rel_json
                     .get("direction")
@@ -753,7 +762,10 @@ impl NamespaceGraphMcpAdapter {
             }
         }
 
-        let limit = args.get("limit").and_then(|v| v.as_u64()).map(|v| v as u32);
+        let limit = args_obj
+            .get("limit")
+            .and_then(|v| v.as_u64())
+            .map(|v| v as u32);
 
         Ok(GraphToolCall {
             query_type: QueryType::Traversal,
@@ -763,6 +775,7 @@ impl NamespaceGraphMcpAdapter {
             path: None,
             limit,
             order_by: None,
+            aggregation_sort: None,
         })
     }
 
@@ -823,6 +836,7 @@ impl NamespaceGraphMcpAdapter {
             path: None,
             limit: Some(30),
             order_by: None,
+            aggregation_sort: None,
         })
     }
 
@@ -904,6 +918,7 @@ impl NamespaceGraphMcpAdapter {
             }),
             limit: None,
             order_by: None,
+            aggregation_sort: None,
         })
     }
 
@@ -933,7 +948,8 @@ impl NamespaceGraphMcpAdapter {
 
         let aggregations = aggregations_arr
             .iter()
-            .map(|agg| self.parse_aggregation(agg, has_group_by))
+            .enumerate()
+            .map(|(idx, agg)| self.parse_aggregation(agg, has_group_by, idx))
             .collect::<Result<Vec<_>, _>>()?;
 
         let mut nodes = vec![NodeSelector {
@@ -964,18 +980,63 @@ impl NamespaceGraphMcpAdapter {
                         id_property: None,
                     });
 
+                    let direction = group_by_obj
+                        .get("direction")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("outgoing");
+
+                    // Swap orientation for incoming relationships so the traversal planner can handle direction.
+                    let (from_id, to_id, rel_direction) = match direction {
+                        "incoming" => ("group".to_string(), "n".to_string(), Direction::Incoming),
+                        "both" => ("n".to_string(), "group".to_string(), Direction::Both),
+                        _ => ("n".to_string(), "group".to_string(), Direction::Outgoing),
+                    };
+
                     relationships.push(RelationshipSelector {
                         rel_type: RelationshipType::Single(rel_type.to_string()),
-                        from: "n".to_string(),
-                        to: "group".to_string(),
+                        from: from_id,
+                        to: to_id,
                         min_hops: 1,
                         max_hops: 1,
-                        direction: Direction::Outgoing,
+                        direction: rel_direction,
                         filters: HashMap::new(),
                     });
                 }
             }
         }
+
+        let aggregation_sort = if let Some(order_obj) = args.get("order_by") {
+            let aggregation_name = order_obj
+                .get("aggregation")
+                .and_then(|v| v.as_str())
+                .ok_or("order_by missing aggregation")?;
+
+            let direction = order_obj
+                .get("direction")
+                .and_then(|v| v.as_str())
+                .map(|d| d.to_ascii_lowercase())
+                .unwrap_or_else(|| "desc".to_string());
+            let direction = if direction == "asc" {
+                OrderDirection::ASC
+            } else {
+                OrderDirection::DESC
+            };
+
+            let agg_index = resolve_aggregation_reference(&aggregations, aggregation_name)
+                .ok_or_else(|| {
+                    format!(
+                        "order_by references unknown aggregation '{}'",
+                        aggregation_name
+                    )
+                })?;
+
+            Some(AggregationSort {
+                agg_index,
+                direction,
+            })
+        } else {
+            None
+        };
 
         Ok(GraphToolCall {
             query_type: QueryType::Aggregation,
@@ -985,6 +1046,7 @@ impl NamespaceGraphMcpAdapter {
             path: None,
             limit: args.get("limit").and_then(|v| v.as_u64()).map(|v| v as u32),
             order_by: None,
+            aggregation_sort,
         })
     }
 
@@ -1101,6 +1163,7 @@ impl NamespaceGraphMcpAdapter {
         &self,
         agg_json: &JsonValue,
         has_group_by: bool,
+        index: usize,
     ) -> Result<Aggregation, String> {
         let function = agg_json
             .get("function")
@@ -1122,6 +1185,12 @@ impl NamespaceGraphMcpAdapter {
             .and_then(|v| v.as_str())
             .map(|s| s.to_string());
 
+        let alias = agg_json
+            .get("alias")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string())
+            .or_else(|| default_aggregation_alias(&agg_func, property.as_deref(), index));
+
         Ok(Aggregation {
             function: agg_func,
             target: Some("n".to_string()),
@@ -1131,6 +1200,7 @@ impl NamespaceGraphMcpAdapter {
                 None
             },
             property,
+            alias,
         })
     }
 
@@ -1516,4 +1586,104 @@ mod tests {
             "Expected neighborhood relationships in response"
         );
     }
+}
+
+fn resolve_aggregation_reference(aggregations: &[Aggregation], reference: &str) -> Option<usize> {
+    if aggregations.is_empty() {
+        return None;
+    }
+
+    let reference_lc = reference.to_ascii_lowercase();
+
+    // First try alias match (case-insensitive)
+    if let Some(idx) = aggregations.iter().position(|agg| {
+        agg.alias
+            .as_ref()
+            .map(|alias| alias.eq_ignore_ascii_case(&reference_lc))
+            .unwrap_or(false)
+    }) {
+        return Some(idx);
+    }
+
+    // Allow syntax like "avg:duration" to disambiguate property-based aggregates.
+    let (func_hint, property_hint) = if let Some((lhs, rhs)) = reference_lc.split_once(':') {
+        (lhs, Some(rhs))
+    } else {
+        (reference_lc.as_str(), None)
+    };
+
+    let func_match = match func_hint {
+        "count" => Some(AggFunction::Count),
+        "sum" => Some(AggFunction::Sum),
+        "avg" => Some(AggFunction::Avg),
+        "min" => Some(AggFunction::Min),
+        "max" => Some(AggFunction::Max),
+        "collect" => Some(AggFunction::Collect),
+        _ => None,
+    };
+
+    if let Some(func) = func_match {
+        for (idx, agg) in aggregations.iter().enumerate() {
+            if agg.function != func {
+                continue;
+            }
+            if let Some(prop_hint) = property_hint {
+                if agg
+                    .property
+                    .as_deref()
+                    .map(|p| p.eq_ignore_ascii_case(prop_hint))
+                    .unwrap_or(false)
+                {
+                    return Some(idx);
+                } else {
+                    continue;
+                }
+            }
+            return Some(idx);
+        }
+    }
+
+    // Final attempt: match on property-derived alias (e.g., duration_avg)
+    aggregations.iter().enumerate().find_map(|(idx, agg)| {
+        agg.property.as_ref().and_then(|prop| {
+            let candidate = format!("{}_{}", prop.to_ascii_lowercase(), agg.function.as_str());
+            if candidate == reference_lc {
+                Some(idx)
+            } else {
+                None
+            }
+        })
+    })
+}
+
+fn default_aggregation_alias(
+    function: &AggFunction,
+    property: Option<&str>,
+    index: usize,
+) -> Option<String> {
+    let alias = match *function {
+        AggFunction::Count => {
+            if index == 0 {
+                "count".to_string()
+            } else {
+                format!("count_{}", index)
+            }
+        }
+        AggFunction::Collect => property
+            .map(|prop| format!("{}_list", prop))
+            .unwrap_or_else(|| format!("collect_{}", index)),
+        AggFunction::Sum => property
+            .map(|prop| format!("{}_sum", prop))
+            .unwrap_or_else(|| format!("sum_{}", index)),
+        AggFunction::Avg => property
+            .map(|prop| format!("{}_avg", prop))
+            .unwrap_or_else(|| format!("avg_{}", index)),
+        AggFunction::Min => property
+            .map(|prop| format!("{}_min", prop))
+            .unwrap_or_else(|| format!("min_{}", index)),
+        AggFunction::Max => property
+            .map(|prop| format!("{}_max", prop))
+            .unwrap_or_else(|| format!("max_{}", index)),
+    };
+    Some(alias)
 }

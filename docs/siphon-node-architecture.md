@@ -774,7 +774,7 @@ async fn handle_query(
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     
     // Execute query
-    let result = conn.query(&req.cypher_query)
+    let result = conn.query(&req.sql_query)
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     
     Ok(Json(QueryResponse { result }))

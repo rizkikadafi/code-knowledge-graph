@@ -39,6 +39,7 @@ uuid = { workspace = true }
 kuzu = { workspace = true }
 rmcp = { workspace = true }
 mcp = { path = "../mcp" }
+clickhouse = { workspace = true }
 
 # data lake stuff
 deltalake = { workspace = true }
