@@ -5,8 +5,9 @@ use std::fmt;
 /// Response from a graph query
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QueryResponse {
-    /// The cypher query that was executed
-    pub cypher: String,
+    /// The ClickHouse SQL query that was executed
+    #[serde(rename = "sql", alias = "cypher")]
+    pub sql: String,
 
     /// Columns returned
     pub columns: Vec<String>,
@@ -39,7 +40,8 @@ pub struct QueryMetadata {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QueryError {
     pub error: String,
-    pub cypher: Option<String>,
+    #[serde(rename = "sql", alias = "cypher")]
+    pub sql: Option<String>,
     pub details: Option<String>,
 }
 
@@ -47,13 +49,13 @@ impl QueryError {
     pub fn new(error: impl Into<String>) -> Self {
         Self {
             error: error.into(),
-            cypher: None,
+            sql: None,
             details: None,
         }
     }
 
-    pub fn with_cypher(mut self, cypher: impl Into<String>) -> Self {
-        self.cypher = Some(cypher.into());
+    pub fn with_sql(mut self, sql: impl Into<String>) -> Self {
+        self.sql = Some(sql.into());
         self
     }
 
@@ -66,8 +68,8 @@ impl QueryError {
 impl fmt::Display for QueryError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}", self.error)?;
-        if let Some(cypher) = &self.cypher {
-            write!(f, " (cypher: {})", cypher)?;
+        if let Some(sql) = &self.sql {
+            write!(f, " (sql: {})", sql)?;
         }
         if let Some(details) = &self.details {
             write!(f, " (details: {})", details)?;

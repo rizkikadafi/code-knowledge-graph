@@ -30,6 +30,10 @@ pub struct GraphToolCall {
     /// Optional ordering
     #[serde(skip_serializing_if = "Option::is_none")]
     pub order_by: Option<OrderBy>,
+
+    /// Optional ordering for aggregation outputs
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aggregation_sort: Option<AggregationSort>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -311,6 +315,10 @@ pub struct Aggregation {
     /// Property to aggregate (for sum, avg, min, max)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub property: Option<String>,
+
+    /// Optional alias for the aggregation output
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alias: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -322,6 +330,19 @@ pub enum AggFunction {
     Min,
     Max,
     Collect,
+}
+
+impl AggFunction {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            AggFunction::Count => "count",
+            AggFunction::Sum => "sum",
+            AggFunction::Avg => "avg",
+            AggFunction::Min => "min",
+            AggFunction::Max => "max",
+            AggFunction::Collect => "collect",
+        }
+    }
 }
 
 /// Path finding configuration
@@ -358,6 +379,14 @@ pub enum PathType {
 pub struct OrderBy {
     pub node: String,
     pub property: String,
+    #[serde(default)]
+    pub direction: OrderDirection,
+}
+
+/// Aggregation sorting (refers to aggregation index within the request)
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AggregationSort {
+    pub agg_index: usize,
     #[serde(default)]
     pub direction: OrderDirection,
 }

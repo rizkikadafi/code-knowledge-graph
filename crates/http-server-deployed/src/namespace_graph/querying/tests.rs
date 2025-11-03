@@ -353,6 +353,7 @@ fn test_find_issues_by_state() {
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service
@@ -360,7 +361,7 @@ fn test_find_issues_by_state() {
         .unwrap();
 
     assert_eq!(result.row_count, 4); // 4 opened issues
-    assert!(result.cypher.contains("state_id = 1"));
+    assert!(result.sql.contains("state_id = 1"));
 }
 
 #[test]
@@ -383,6 +384,7 @@ fn test_find_issues_by_id_list() {
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service
@@ -390,7 +392,7 @@ fn test_find_issues_by_id_list() {
         .unwrap();
 
     assert_eq!(result.row_count, 3);
-    assert!(result.cypher.contains("IN [1, 2, 3]"));
+    assert!(result.sql.contains("IN [1, 2, 3]"));
 }
 
 #[test]
@@ -437,6 +439,7 @@ fn test_find_issues_with_project() {
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service
@@ -444,7 +447,7 @@ fn test_find_issues_with_project() {
         .unwrap();
 
     assert_eq!(result.row_count, 3); // 3 issues in Backend API project
-    assert!(result.cypher.contains("ISSUE_IN_PROJECT"));
+    assert!(result.sql.contains("ISSUE_IN_PROJECT"));
 }
 
 #[test]
@@ -485,6 +488,7 @@ fn test_find_blocking_issues() {
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service
@@ -492,7 +496,7 @@ fn test_find_blocking_issues() {
         .unwrap();
 
     assert_eq!(result.row_count, 2); // Issue 1 is linked to issues 2 and 5
-    assert!(result.cypher.contains("LINKED_TO"));
+    assert!(result.sql.contains("LINKED_TO"));
 }
 
 #[test]
@@ -533,6 +537,7 @@ fn test_find_mrs_closing_issues() {
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service
@@ -540,7 +545,7 @@ fn test_find_mrs_closing_issues() {
         .unwrap();
 
     assert_eq!(result.row_count, 1); // MR 100 closes issue 1
-    assert!(result.cypher.contains("CLOSES"));
+    assert!(result.sql.contains("CLOSES"));
 }
 
 #[test]
@@ -582,10 +587,12 @@ fn test_count_issues_by_project() {
             target: Some("i".to_string()),
             group_by: Some("p".to_string()),
             property: None,
+            alias: None,
         }],
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service
@@ -594,7 +601,7 @@ fn test_count_issues_by_project() {
 
     // Should have 2 projects with issues (Backend API: 3, Frontend: 2)
     assert_eq!(result.row_count, 2);
-    assert!(result.cypher.contains("COUNT(i)"));
+    assert!(result.sql.contains("COUNT(i)"));
 }
 
 #[test]
@@ -635,6 +642,7 @@ fn test_variable_length_relationship() {
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service
@@ -643,7 +651,7 @@ fn test_variable_length_relationship() {
 
     // Issue 1 is linked to issue 2 and 5 (1 hop away)
     assert!(result.row_count >= 1);
-    assert!(result.cypher.contains("*1..3"));
+    assert!(result.sql.contains("*1..3"));
 }
 
 #[test]
@@ -683,6 +691,7 @@ fn test_path_finding() {
         }),
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service
@@ -692,7 +701,7 @@ fn test_path_finding() {
     // Should find a path from issue 1 to user 100 (issue 1 is authored by user 100)
     assert!(result.row_count >= 1);
     // Note: SHORTEST keyword is not currently supported in Kuzu, so we just use variable-length paths
-    assert!(result.cypher.contains("*1..5"));
+    assert!(result.sql.contains("*1..5"));
 }
 
 #[test]
@@ -734,6 +743,7 @@ fn test_expand_from_issue() {
         path: None,
         limit: Some(30), // Reduced to max allowed
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service
@@ -742,7 +752,7 @@ fn test_expand_from_issue() {
 
     // Should find multiple connected entities
     assert!(result.row_count > 0);
-    assert!(result.cypher.contains("*1..2"));
+    assert!(result.sql.contains("*1..2"));
 }
 
 // ============================================================================
@@ -783,6 +793,7 @@ fn test_max_hops_enforcement_rejects_excessive_hops() {
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     // TODO: Once we add validation, this should return an error
@@ -833,6 +844,7 @@ fn test_max_hops_three_is_maximum_safe_value() {
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
@@ -843,7 +855,7 @@ fn test_max_hops_three_is_maximum_safe_value() {
     match result {
         Ok(res) => {
             // If it succeeds, verify the cypher contains the hop specification
-            assert!(res.cypher.contains("*1..3"));
+            assert!(res.sql.contains("*1..3"));
         }
         Err(e) => {
             // If it fails, it should be a Kuzu syntax error, not a validation error
@@ -881,6 +893,7 @@ fn test_cypher_injection_in_node_ids() {
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
@@ -914,6 +927,7 @@ fn test_cypher_injection_in_property_filters() {
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
@@ -923,7 +937,7 @@ fn test_cypher_injection_in_property_filters() {
     let res = result.unwrap();
 
     // Verify the string is properly escaped (contains escaped quote)
-    assert!(res.cypher.contains("\\'") || res.cypher.contains("opened' OR 1=1 --"));
+    assert!(res.sql.contains("\\'") || res.sql.contains("opened' OR 1=1 --"));
 
     // Should return 0 results (no issue has this exact state value)
     assert_eq!(
@@ -968,6 +982,7 @@ fn test_sql_injection_attempts_in_relationship_types() {
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
@@ -990,6 +1005,7 @@ fn test_sql_injection_attempts_in_relationship_types() {
                 path: None,
                 limit: Some(1),
                 order_by: None,
+                aggregation_sort: None,
             };
             let verify_result = service.execute_tool_call(db.path().to_path_buf(), &verify_call);
             assert!(verify_result.is_ok(), "Issue table should still exist");
@@ -1014,6 +1030,7 @@ fn test_empty_node_list_handled_gracefully() {
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
@@ -1048,6 +1065,7 @@ fn test_null_label_with_wildcards_limited_results() {
         path: None,
         limit: Some(10), // Important: must have a limit
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
@@ -1077,6 +1095,7 @@ fn test_excessive_limit_is_rejected() {
         path: None,
         limit: Some(1_000), // Excessive limit - max is 30
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
@@ -1117,6 +1136,7 @@ fn test_resource_exhaustion_large_cartesian_product() {
         path: None,
         limit: Some(30), // Must have a limit to prevent explosion (max allowed)
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
@@ -1146,10 +1166,12 @@ fn test_aggregation_without_group_by_safe() {
             target: Some("i".to_string()),
             group_by: None, // No grouping - aggregates all matching nodes
             property: None,
+            alias: None,
         }],
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
@@ -1159,7 +1181,7 @@ fn test_aggregation_without_group_by_safe() {
 
     // Should return count of all issues
     assert!(res.row_count > 0);
-    assert!(res.cypher.contains("COUNT"));
+    assert!(res.sql.contains("COUNT"));
 }
 
 #[test]
@@ -1194,6 +1216,7 @@ fn test_filter_value_escaping_special_chars() {
             path: None,
             limit: None,
             order_by: None,
+            aggregation_sort: None,
         };
 
         let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
@@ -1229,6 +1252,7 @@ fn test_node_id_range_validates_bounds() {
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
@@ -1238,8 +1262,8 @@ fn test_node_id_range_validates_bounds() {
 
     // Should return issues with IDs 1, 2, 3
     assert!(res.row_count >= 1 && res.row_count <= 3);
-    assert!(res.cypher.contains(">= 1"));
-    assert!(res.cypher.contains("<= 3"));
+    assert!(res.sql.contains(">= 1"));
+    assert!(res.sql.contains("<= 3"));
 }
 
 #[test]
@@ -1279,6 +1303,7 @@ fn test_multiple_relationship_types_with_union() {
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
@@ -1287,7 +1312,7 @@ fn test_multiple_relationship_types_with_union() {
     let res = result.unwrap();
 
     // Should use | syntax for multiple types
-    assert!(res.cypher.contains("LINKED_TO|CLOSES") || res.cypher.contains("CLOSES|LINKED_TO"));
+    assert!(res.sql.contains("LINKED_TO|CLOSES") || res.sql.contains("CLOSES|LINKED_TO"));
 }
 
 #[test]
@@ -1324,6 +1349,7 @@ fn test_zero_hops_rejected_or_handled() {
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
@@ -1374,13 +1400,14 @@ fn test_find_nodes_with_order_by() {
             property: "id".to_string(),
             direction: OrderDirection::DESC,
         }),
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
     assert!(result.is_ok());
 
     let response = result.unwrap();
-    assert!(response.cypher.contains("ORDER BY i.id DESC"));
+    assert!(response.sql.contains("ORDER BY i.id DESC"));
     assert!(response.row_count > 0);
 }
 
@@ -1402,14 +1429,15 @@ fn test_find_nodes_with_id_range() {
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
     assert!(result.is_ok());
 
     let response = result.unwrap();
-    assert!(response.cypher.contains("i.id >= 1"));
-    assert!(response.cypher.contains("i.id <= 3"));
+    assert!(response.sql.contains("i.id >= 1"));
+    assert!(response.sql.contains("i.id <= 3"));
 }
 
 #[test]
@@ -1430,13 +1458,14 @@ fn test_find_nodes_different_labels() {
         path: None,
         limit: Some(10),
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
     assert!(result.is_ok());
 
     let response = result.unwrap();
-    assert!(response.cypher.contains("u:gl_user"));
+    assert!(response.sql.contains("u:gl_user"));
     assert!(response.row_count > 0);
 }
 
@@ -1468,14 +1497,15 @@ fn test_find_nodes_with_multiple_filters() {
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
     assert!(result.is_ok());
 
     let response = result.unwrap();
-    assert!(response.cypher.contains("i.state_id = 1"));
-    assert!(response.cypher.contains("i.project_id = 10"));
+    assert!(response.sql.contains("i.state_id = 1"));
+    assert!(response.sql.contains("i.project_id = 10"));
 }
 
 // ----------------------------------------------------------------------------
@@ -1517,6 +1547,7 @@ fn test_traverse_relationships_incoming_direction() {
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
@@ -1525,11 +1556,11 @@ fn test_traverse_relationships_incoming_direction() {
     // (execution might fail if there's no matching data)
     match result {
         Ok(response) => {
-            assert!(response.cypher.contains("<-")); // Incoming arrow
+            assert!(response.sql.contains("<-")); // Incoming arrow
         }
         Err(e) => {
             // If it fails, at least check the Cypher was generated correctly
-            if let Some(cypher) = e.cypher {
+            if let Some(cypher) = e.sql {
                 assert!(cypher.contains("<-")); // Incoming arrow
             } else {
                 panic!("Expected Cypher to be generated");
@@ -1574,6 +1605,7 @@ fn test_traverse_relationships_with_multiple_types() {
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
@@ -1581,8 +1613,7 @@ fn test_traverse_relationships_with_multiple_types() {
 
     let response = result.unwrap();
     assert!(
-        response.cypher.contains(":LINKED_TO|CLOSES")
-            || response.cypher.contains(":CLOSES|LINKED_TO")
+        response.sql.contains(":LINKED_TO|CLOSES") || response.sql.contains(":CLOSES|LINKED_TO")
     );
 }
 
@@ -1619,6 +1650,7 @@ fn test_traverse_relationships_wildcard_type() {
         path: None,
         limit: Some(30),
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
@@ -1626,7 +1658,7 @@ fn test_traverse_relationships_wildcard_type() {
 
     let response = result.unwrap();
     // Wildcard should not have a type restriction
-    assert!(response.cypher.contains("-[*1..2]->") || response.cypher.contains("-[*1..2]->"));
+    assert!(response.sql.contains("-[*1..2]->") || response.sql.contains("-[*1..2]->"));
 }
 
 #[test]
@@ -1669,6 +1701,7 @@ fn test_traverse_relationships_with_filters() {
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
@@ -1676,8 +1709,8 @@ fn test_traverse_relationships_with_filters() {
     // Query will fail because relationship doesn't have that property,
     // but we can check the Cypher was generated correctly
     if let Err(e) = result {
-        assert!(e.cypher.is_some());
-        let cypher = e.cypher.unwrap();
+        assert!(e.sql.is_some());
+        let cypher = e.sql.unwrap();
         assert!(cypher.contains("r0.created_at"));
     }
 }
@@ -1720,6 +1753,7 @@ fn test_explore_neighborhood_single_hop() {
         path: None,
         limit: Some(30),
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
@@ -1762,13 +1796,14 @@ fn test_explore_neighborhood_two_hops() {
         path: None,
         limit: Some(30),
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
     assert!(result.is_ok());
 
     let response = result.unwrap();
-    assert!(response.cypher.contains("*1..2"));
+    assert!(response.sql.contains("*1..2"));
 }
 
 #[test]
@@ -1805,13 +1840,14 @@ fn test_explore_neighborhood_with_label_filter() {
         path: None,
         limit: Some(30),
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
     assert!(result.is_ok());
 
     let response = result.unwrap();
-    assert!(response.cypher.contains(":"));
+    assert!(response.sql.contains(":"));
 }
 
 // ----------------------------------------------------------------------------
@@ -1851,12 +1887,13 @@ fn test_find_paths_shortest() {
         }),
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
     // May fail due to Kuzu limitations, but should generate valid Cypher
     if let Err(e) = result {
-        assert!(e.cypher.is_some());
+        assert!(e.sql.is_some());
     }
 }
 
@@ -1893,13 +1930,14 @@ fn test_find_paths_with_relationship_filter() {
         }),
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
     // Check that relationship types are included in query
     if let Err(e) = result {
-        assert!(e.cypher.is_some());
-        let cypher = e.cypher.unwrap();
+        assert!(e.sql.is_some());
+        let cypher = e.sql.unwrap();
         assert!(cypher.contains("LINKED_TO") || cypher.contains("CLOSES"));
     }
 }
@@ -1943,17 +1981,19 @@ fn test_aggregate_nodes_sum() {
             target: Some("i".to_string()),
             group_by: Some("p".to_string()),
             property: Some("id".to_string()),
+            alias: None,
         }],
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
     assert!(result.is_ok());
 
     let response = result.unwrap();
-    assert!(response.cypher.contains("SUM(i.id)"));
+    assert!(response.sql.contains("SUM(i.id)"));
 }
 
 #[test]
@@ -1989,17 +2029,19 @@ fn test_aggregate_nodes_avg() {
             target: Some("i".to_string()),
             group_by: Some("p".to_string()),
             property: Some("id".to_string()),
+            alias: None,
         }],
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
     assert!(result.is_ok());
 
     let response = result.unwrap();
-    assert!(response.cypher.contains("AVG(i.id)"));
+    assert!(response.sql.contains("AVG(i.id)"));
 }
 
 #[test]
@@ -2036,25 +2078,28 @@ fn test_aggregate_nodes_min_max() {
                 target: Some("i".to_string()),
                 group_by: Some("p".to_string()),
                 property: Some("id".to_string()),
+                alias: None,
             },
             Aggregation {
                 function: AggFunction::Max,
                 target: Some("i".to_string()),
                 group_by: Some("p".to_string()),
                 property: Some("id".to_string()),
+                alias: None,
             },
         ],
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
     assert!(result.is_ok());
 
     let response = result.unwrap();
-    assert!(response.cypher.contains("MIN(i.id)"));
-    assert!(response.cypher.contains("MAX(i.id)"));
+    assert!(response.sql.contains("MIN(i.id)"));
+    assert!(response.sql.contains("MAX(i.id)"));
 }
 
 #[test]
@@ -2090,17 +2135,19 @@ fn test_aggregate_nodes_collect() {
             target: Some("i".to_string()),
             group_by: Some("p".to_string()),
             property: Some("title".to_string()),
+            alias: None,
         }],
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
     assert!(result.is_ok());
 
     let response = result.unwrap();
-    assert!(response.cypher.contains("COLLECT(i.title)"));
+    assert!(response.sql.contains("COLLECT(i.title)"));
 }
 
 #[test]
@@ -2143,16 +2190,18 @@ fn test_aggregate_nodes_with_property_filters() {
             target: Some("i".to_string()),
             group_by: Some("p".to_string()),
             property: None,
+            alias: None,
         }],
         path: None,
         limit: None,
         order_by: None,
+        aggregation_sort: None,
     };
 
     let result = service.execute_tool_call(db.path().to_path_buf(), &tool_call);
     assert!(result.is_ok());
 
     let response = result.unwrap();
-    assert!(response.cypher.contains("i.state_id = 1"));
-    assert!(response.cypher.contains("COUNT(i)"));
+    assert!(response.sql.contains("i.state_id = 1"));
+    assert!(response.sql.contains("COUNT(i)"));
 }
