@@ -58,3 +58,12 @@ pipline fail/
 
 # Profiling - Samply
 profile.json.gz
+
+# ClickHouse database files
+monolith_parquet/data/
+monolith_parquet/store/
+monolith_parquet/metadata/
+monolith_parquet/preprocessed_configs/
+monolith_parquet/user_files/
+monolith_parquet/status
+monolith_parquet/uuid
