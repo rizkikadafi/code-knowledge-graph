@@ -581,6 +581,30 @@ class QueryBenchmark:
         
         return results
     
+    def _query_name_to_slug(self, query_name: str) -> str:
+        """Convert query name to a URL-friendly slug.
+        
+        Args:
+            query_name: Query name like "Q1: Files in Directory"
+        
+        Returns:
+            Slug like "files_in_directory"
+        """
+        # Remove the "Q1: " prefix if present
+        if ": " in query_name:
+            name_part = query_name.split(": ", 1)[1]
+        else:
+            name_part = query_name
+        
+        # Convert to lowercase and replace spaces/special chars with underscores
+        slug = name_part.lower()
+        # Replace spaces and other special characters with underscores
+        slug = "".join(c if c.isalnum() or c in "-_" else "_" for c in slug)
+        # Replace multiple underscores with single underscore
+        slug = "_".join(filter(None, slug.split("_")))
+        
+        return slug
+    
     def save_results(self, results: List[QueryResult], output_dir: Path):
         """Save benchmark results to files in the output directory.
         
@@ -632,8 +656,8 @@ class QueryBenchmark:
         
         # Save individual query files
         for i, result in enumerate(results, 1):
-            query_num = result.query_name.split(":")[0]  # Get Q1, Q2, etc.
-            query_file = output_dir / f"{query_num.lower().replace(' ', '_')}.md"
+            slug = self._query_name_to_slug(result.query_name)
+            query_file = output_dir / f"{slug}.md"
             
             with open(query_file, "w") as f:
                 f.write(f"# {result.query_name}\n\n")
