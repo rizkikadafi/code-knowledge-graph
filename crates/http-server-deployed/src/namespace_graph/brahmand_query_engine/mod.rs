@@ -1,3 +1,4 @@
+mod benchmarks;
 mod neighborhood;
 mod planner;
 mod schema;

@@ -543,6 +543,32 @@ class DataModelSchemaLoader:
         self.execute_query(query, database="default")
         print(f"✓ Database {self.database} ready")
 
+    def drop_all_tables(self):
+        """Drop all existing node and relationship tables."""
+        print("\nDropping existing tables...")
+
+        # Drop all relationship tables first (they may have dependencies on node tables)
+        print("  Dropping relationship tables...")
+        for rel_name, _, _, _, _ in RELATIONSHIP_TABLES:
+            try:
+                query = f"DROP TABLE IF EXISTS {self.database}.{rel_name}"
+                self.execute_query(query)
+                print(f"    ✓ Dropped {rel_name}")
+            except Exception as e:
+                print(f"    ⚠ Warning: Could not drop {rel_name}: {e}")
+
+        # Drop all node tables
+        print("  Dropping node tables...")
+        for table_name in NODE_TABLES.keys():
+            try:
+                query = f"DROP TABLE IF EXISTS {self.database}.{table_name}"
+                self.execute_query(query)
+                print(f"    ✓ Dropped {table_name}")
+            except Exception as e:
+                print(f"    ⚠ Warning: Could not drop {table_name}: {e}")
+
+        print("✓ All tables dropped")
+
     def create_node_table(self, table_name: str, table_schema: Dict):
         """Create a node table based on data_model.rs schema."""
         columns = table_schema['columns']
@@ -735,6 +761,7 @@ class DataModelSchemaLoader:
         print(f"Parquet directory: {self.parquet_dir}")
 
         self.create_database()
+        self.drop_all_tables()  # Clean slate before loading
 
         # Create node tables
         print("\nCreating node tables...")
@@ -763,7 +790,7 @@ class DataModelSchemaLoader:
 
 def main():
     parser = argparse.ArgumentParser(description='Load data with data_model.rs schema')
-    parser.add_argument('--parquet-dir', default='tmp/cluster-parquet',
+    parser.add_argument('--parquet-dir', default='tmp/big_data',
                        help='Directory containing parquet files')
     parser.add_argument('--host', default='localhost', help='ClickHouse host')
     parser.add_argument('--port', type=int, default=8123, help='ClickHouse HTTP port')
