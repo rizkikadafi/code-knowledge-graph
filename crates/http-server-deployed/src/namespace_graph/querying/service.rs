@@ -3,10 +3,15 @@ use super::schema_from_model::GraphSchema;
 use super::types::{QueryError, QueryMetadata, QueryResponse};
 use crate::namespace_graph::tools::{GraphToolCall, ToolTranslator};
 use anyhow::Result;
+use clickhouse::Client as ClickHouseClient;
 use database::querying::QueryingService as DatabaseQueryingService;
+use serde_json::Value;
 use std::collections::HashMap;
+use std::env;
 use std::path::PathBuf;
 use std::time::Instant;
+use tokio::runtime::{Builder as RuntimeBuilder, Handle};
+use tokio::task::block_in_place;
 use tracing::{debug, error, info};
 
 /// Service for executing graph queries against namespace graphs
@@ -14,6 +19,7 @@ use tracing::{debug, error, info};
 pub struct QueryingService {
     translator: ToolTranslator,
     db_service: Box<dyn DatabaseQueryingService>,
+    clickhouse: Option<ClickHouseClient>,
 }
 
 impl QueryingService {
@@ -21,6 +27,7 @@ impl QueryingService {
         Self {
             translator: ToolTranslator::new(),
             db_service,
+            clickhouse: init_clickhouse_client(),
         }
     }
 
@@ -40,16 +47,16 @@ impl QueryingService {
         // Validate the tool call
         self.validate_tool_call(tool_call)?;
 
-        // Translate tool call to Cypher
-        let cypher = self
+        // Translate tool call to ClickHouse SQL
+        let query = self
             .translator
             .translate(tool_call)
             .map_err(|e| QueryError::new(format!("Translation error: {}", e)))?;
 
-        debug!("Translated tool call to Cypher: {}", cypher);
+        debug!("Translated tool call to SQL: {}", query.sql);
 
         // Execute the query
-        self.execute_cypher(db_path, &cypher, Some(tool_call))
+        self.execute_sql(db_path, &query.sql, Some(tool_call))
     }
 
     /// Validate a tool call for security and resource constraints
@@ -117,22 +124,45 @@ impl QueryingService {
         Ok(())
     }
 
-    /// Execute a raw Cypher query using database crate infrastructure
-    pub fn execute_cypher(
+    /// Execute a ClickHouse SQL query using database crate infrastructure
+    pub fn execute_sql(
         &self,
         db_path: PathBuf,
-        cypher: &str,
+        sql: &str,
         tool_call: Option<&GraphToolCall>,
     ) -> Result<QueryResponse, QueryError> {
         let start = Instant::now();
 
+        if let Some(client) = &self.clickhouse {
+            let (columns, rows) = self.execute_clickhouse_query(client, sql)?;
+            let execution_time_ms = start.elapsed().as_millis() as u64;
+            let row_count = rows.len();
+
+            info!(
+                "ClickHouse query executed successfully: {} rows in {}ms",
+                row_count, execution_time_ms
+            );
+
+            return Ok(QueryResponse {
+                sql: sql.to_string(),
+                columns,
+                rows,
+                row_count,
+                metadata: QueryMetadata {
+                    execution_time_ms,
+                    truncated: false,
+                    tool_call: tool_call.map(|tc| serde_json::to_value(tc).unwrap_or(Value::Null)),
+                },
+            });
+        }
+
         // Use database crate's QueryingService
         let mut result = self
             .db_service
-            .execute_query(db_path, cypher.to_string(), serde_json::Map::new())
+            .execute_query(db_path, sql.to_string(), serde_json::Map::new())
             .map_err(|e| {
                 QueryError::new(format!("Query execution failed: {}", e))
-                    .with_cypher(cypher)
+                    .with_sql(sql)
                     .with_details(format!("{:?}", e))
             })?;
 
@@ -160,16 +190,103 @@ impl QueryingService {
         );
 
         Ok(QueryResponse {
-            cypher: cypher.to_string(),
+            sql: sql.to_string(),
             columns,
             rows,
             row_count,
             metadata: QueryMetadata {
                 execution_time_ms,
                 truncated: false,
-                tool_call: tool_call.map(|tc| serde_json::to_value(tc).unwrap_or_default()),
+                tool_call: tool_call.map(|tc| serde_json::to_value(tc).unwrap_or(Value::Null)),
             },
         })
+    }
+
+    /// Backwards compatible wrapper for legacy callers expecting Cypher queries
+    pub fn execute_cypher(
+        &self,
+        db_path: PathBuf,
+        query: &str,
+        tool_call: Option<&GraphToolCall>,
+    ) -> Result<QueryResponse, QueryError> {
+        self.execute_sql(db_path, query, tool_call)
+    }
+
+    fn execute_clickhouse_query(
+        &self,
+        client: &ClickHouseClient,
+        sql: &str,
+    ) -> Result<(Vec<String>, Vec<HashMap<String, serde_json::Value>>), QueryError> {
+        let sql_owned = sql.to_string();
+        let future = async {
+            let mut cursor = client
+                .query(&sql_owned)
+                .fetch_bytes("JSONEachRow")
+                .map_err(|err| {
+                    QueryError::new(format!("ClickHouse query prepare failed: {}", err))
+                        .with_sql(sql_owned.clone())
+                })?;
+
+            let raw = cursor.collect().await.map_err(|err| {
+                QueryError::new(format!("ClickHouse query failed: {}", err))
+                    .with_sql(sql_owned.clone())
+            })?;
+
+            let text = String::from_utf8(raw.to_vec()).map_err(|err| {
+                QueryError::new(format!("ClickHouse returned invalid UTF-8: {}", err))
+                    .with_sql(sql_owned.clone())
+            })?;
+
+            let mut columns: Vec<String> = Vec::new();
+            let mut rows: Vec<HashMap<String, serde_json::Value>> = Vec::new();
+
+            for line in text.lines().filter(|l| !l.trim().is_empty()) {
+                let value: serde_json::Value = serde_json::from_str(line).map_err(|err| {
+                    QueryError::new(format!("Failed to parse ClickHouse JSON row: {}", err))
+                        .with_sql(sql_owned.clone())
+                        .with_details(line.to_string())
+                })?;
+
+                match value {
+                    serde_json::Value::Object(map) => {
+                        if columns.is_empty() {
+                            columns = map.keys().cloned().collect();
+                        }
+                        rows.push(map.into_iter().collect());
+                    }
+                    other => {
+                        if columns.is_empty() {
+                            columns.push("value".to_string());
+                        }
+                        let mut map = HashMap::new();
+                        map.insert("value".to_string(), other);
+                        rows.push(map);
+                    }
+                }
+            }
+
+            Ok::<_, QueryError>((columns, rows))
+        };
+
+        self.block_on_query(future)
+    }
+
+    fn block_on_query<T>(
+        &self,
+        future: impl std::future::Future<Output = Result<T, QueryError>>,
+    ) -> Result<T, QueryError> {
+        match Handle::try_current() {
+            Ok(handle) => block_in_place(|| handle.block_on(future)),
+            Err(_) => {
+                let runtime = RuntimeBuilder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .map_err(|err| {
+                        QueryError::new(format!("Failed to create Tokio runtime: {}", err))
+                    })?;
+                runtime.block_on(future)
+            }
+        }
     }
 
     fn extract_row(
@@ -264,6 +381,33 @@ impl QueryingService {
     }
 }
 
+fn init_clickhouse_client() -> Option<ClickHouseClient> {
+    let url = match env::var("NAMESPACE_GRAPH_CLICKHOUSE_URL") {
+        Ok(v) if !v.trim().is_empty() => v,
+        _ => return None,
+    };
+
+    let mut client = ClickHouseClient::default().with_url(url).with_database(
+        env::var("NAMESPACE_GRAPH_CLICKHOUSE_DATABASE")
+            .unwrap_or_else(|_| "namespace_graph".to_string()),
+    );
+
+    if let Ok(user) = env::var("NAMESPACE_GRAPH_CLICKHOUSE_USER") {
+        if !user.is_empty() {
+            client = client.with_user(user);
+        }
+    }
+
+    if let Ok(password) = env::var("NAMESPACE_GRAPH_CLICKHOUSE_PASSWORD") {
+        if !password.is_empty() {
+            client = client.with_password(password);
+        }
+    }
+
+    info!("ClickHouse client initialized for namespace graph tool calls");
+    Some(client)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -346,6 +490,7 @@ mod tests {
             path: None,
             limit: None,
             order_by: None,
+            aggregation_sort: None,
         };
 
         let result = service.execute_tool_call(db_path, &tool_call);
@@ -353,7 +498,7 @@ mod tests {
 
         let response = result.unwrap();
         assert!(response.row_count > 0);
-        assert!(response.cypher.contains("state = 'opened'"));
+        assert!(response.sql.contains("state = 'opened'"));
     }
 
     #[test]
@@ -395,6 +540,7 @@ mod tests {
             path: None,
             limit: None,
             order_by: None,
+            aggregation_sort: None,
         };
 
         let result = service.execute_tool_call(db_path, &tool_call);
@@ -443,6 +589,7 @@ mod tests {
             path: None,
             limit: None,
             order_by: None,
+            aggregation_sort: None,
         };
 
         let result = service.execute_tool_call(db_path, &tool_call);

@@ -438,7 +438,7 @@ let response = query_service
     .unwrap();
 
 println!("Found {} issues", response.row_count);
-println!("Executed: {}", response.cypher);
+println!("Executed: {}", response.sql);
 ```
 
 ## Testing
