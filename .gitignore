@@ -67,4 +67,3 @@ monolith_parquet/preprocessed_configs/
 monolith_parquet/user_files/
 monolith_parquet/status
 monolith_parquet/uuid
-monolith_parquet/benches/
