@@ -1,44 +1,44 @@
-# Q3: Imports in File
+# Q2: Definitions in File
 
 **Type:** basic
 **Status:** SUCCESS
 
 ## Performance Metrics
 
-- **Mean:** 14.56ms
-- **Median:** 11.98ms
-- **P95:** 35.14ms
-- **P99:** 35.14ms
-- **Min:** 10.63ms
-- **Max:** 35.14ms
-- **Std Dev:** 7.35ms
-- **Throughput:** 68.70 queries/sec
-- **Data Throughput:** 1,992 rows/sec
-- **Row Count:** 29
+- **Mean:** 19.09ms
+- **Median:** 15.03ms
+- **P95:** 48.40ms
+- **P99:** 48.40ms
+- **Min:** 14.10ms
+- **Max:** 48.40ms
+- **Std Dev:** 10.59ms
+- **Throughput:** 52.37 queries/sec
+- **Data Throughput:** 5,237 rows/sec
+- **Row Count:** 100
 - **Executions:** 10
 
 ## SQL Query
 
 ```sql
 SELECT
-                    imp.id,
-                    imp.name,
-                    imp.import_type,
-                    imp.import_path,
-                    imp.alias,
-                    imp.start_line
+                    def.id,
+                    def.name,
+                    def.fqn,
+                    def.definition_type,
+                    def.start_line,
+                    def.end_line
                 FROM knowledge_graph.FileNode f
-                JOIN knowledge_graph.FileNodeToImportedSymbolNode rel ON f.id = rel.source_id
-                JOIN knowledge_graph.ImportedSymbolNode imp ON rel.target_id = imp.id
-                WHERE f.path LIKE '%tags_list_row_spec.js'
-                ORDER BY imp.start_line
+                JOIN knowledge_graph.FileNodeToDefinitionNode rel ON f.id = rel.source_id
+                JOIN knowledge_graph.DefinitionNode def ON rel.target_id = def.id
+                WHERE f.path LIKE '%project.rb'
+                ORDER BY def.start_line
                 LIMIT 100
 ```
 
 ## Cypher Equivalent
 
 ```cypher
-MATCH (f:File)-[:FILE_IMPORTS]->(imp:ImportedSymbol) WHERE f.path =~ '.*tags_list_row_spec.js' RETURN imp ORDER BY imp.start_line LIMIT 100
+MATCH (f:File)-[:FILE_DEFINES]->(def:Definition) WHERE f.path =~ '.*project.rb' RETURN def ORDER BY def.start_line LIMIT 100
 ```
 
 ## EXPLAIN Output
@@ -58,9 +58,9 @@ Expression (Project names)
                       ReadFromMergeTree (knowledge_graph.FileNode)
                   Expression (Right Pre Join Actions)
                     Expression (Change column names to column identifiers)
-                      ReadFromMergeTree (knowledge_graph.FileNodeToImportedSymbolNode)
+                      ReadFromMergeTree (knowledge_graph.FileNodeToDefinitionNode)
             Expression (Right Pre Join Actions)
               Expression (Change column names to column identifiers)
-                ReadFromMergeTree (knowledge_graph.ImportedSymbolNode)
+                ReadFromMergeTree (knowledge_graph.DefinitionNode)
 ```
 

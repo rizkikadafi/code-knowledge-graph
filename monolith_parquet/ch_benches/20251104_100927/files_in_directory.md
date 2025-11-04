@@ -5,15 +5,15 @@
 
 ## Performance Metrics
 
-- **Mean:** 16.22ms
-- **Median:** 13.53ms
-- **P95:** 38.18ms
-- **P99:** 38.18ms
-- **Min:** 9.72ms
-- **Max:** 38.18ms
-- **Std Dev:** 8.29ms
-- **Throughput:** 61.65 queries/sec
-- **Data Throughput:** 801 rows/sec
+- **Mean:** 14.04ms
+- **Median:** 9.75ms
+- **P95:** 39.33ms
+- **P99:** 39.33ms
+- **Min:** 8.27ms
+- **Max:** 39.33ms
+- **Std Dev:** 9.47ms
+- **Throughput:** 71.24 queries/sec
+- **Data Throughput:** 926 rows/sec
 - **Row Count:** 13
 - **Executions:** 10
 
