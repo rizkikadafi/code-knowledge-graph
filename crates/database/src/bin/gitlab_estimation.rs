@@ -33,7 +33,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         "gitlab_estimation.db"
     };
-
+    
+    let output_dir = if args.len() > 3 {
+        &args[3]
+    } else {
+        "gitlab_estimation_data"
+    };
+    let concurrency = if args.len() > 4 {
+        args[4].parse().unwrap_or(4)
+    } else {
+        4
+    };
+    let runs = if args.len() > 5 {
+        args[5].parse().unwrap_or(20)
+    } else {
+        3
+    };
     match command.as_str() {
         "quick" => {
             info!("Running quick GitLab estimation test");
@@ -61,13 +76,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         "generate" => {
             info!("Generating GitLab test data");
+            println!("📁 Output directory: {}", output_dir);
             let config = DatasetConfig::default();
             let mut generator = GitLabDataGenerator::new();
 
+            println!("📊 Dataset configuration: {} users, {} groups, {} projects",
+                config.num_users, config.num_groups, config.num_projects);
             info!("Generating dataset with configuration: {:?}", config);
             generator.generate_dataset(&config);
 
-            let output_dir = "gitlab_test_data";
+            println!("💾 Exporting to Parquet files in: {}", output_dir);
             info!("Exporting to Parquet files in: {}", output_dir);
             generator
                 .export_to_parquet(output_dir)
@@ -103,6 +121,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     num_mrs_per_project: 1000,
                     num_epics_per_group: 100,
                     num_milestones_per_project: 4,
+                    num_branches_per_project: 3,
+                    num_notes_per_issue: 2,
+                    num_notes_per_mr: 2,
+                    num_pipelines_per_project: 3,
+                    num_stages_per_pipeline: 2,
+                    num_jobs_per_stage: 3,
+                    num_runners: 5,
+                    num_machines_per_runner: 1,
+                    num_variables_per_pipeline: 2,
+                    num_vulnerabilities_per_project: 1,
+                    num_findings_per_vulnerability: 1,
+                    num_scanners: 3,
+                    num_identifiers_per_finding: 1,
+                    num_feedback_per_vulnerability: 0,
                     long_description_ratio: 0.05,
                     long_description_size_bytes: 1 * 512 * 1024,
                 },

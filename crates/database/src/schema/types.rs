@@ -29,6 +29,8 @@ pub enum RelationshipKind {
     BelongsToGroup,
     MemberOfGroup,
     MemberOfProject,
+    ParentGroup,
+    ProjectToGroup,
     RelatedToIssue,
     RelatedToMergeRequest,
     #[default]
@@ -61,6 +63,8 @@ impl RelationshipKind {
             RelationshipKind::BelongsToGroup => "BELONGS_TO_GROUP",
             RelationshipKind::MemberOfGroup => "MEMBER_OF_GROUP",
             RelationshipKind::MemberOfProject => "MEMBER_OF_PROJECT",
+            RelationshipKind::ParentGroup => "PARENT_GROUP",
+            RelationshipKind::ProjectToGroup => "PROJECT_TO_GROUP",
             RelationshipKind::RelatedToIssue => "RELATED_TO_ISSUE",
             RelationshipKind::RelatedToMergeRequest => "RELATED_TO_MERGE_REQUEST",
             RelationshipKind::Empty => "EMPTY",
@@ -312,9 +316,33 @@ impl NodeTable {
     pub fn relationship_filename(&self, to_table: &NodeTable) -> String {
         format!(
             "{}_to_{}_relationships.parquet",
-            self.name.to_lowercase(),
-            to_table.name.to_lowercase()
+            Self::to_snake_case_table_name(self.name),
+            Self::to_snake_case_table_name(to_table.name)
         )
+    }
+
+    fn to_snake_case_table_name(name: &str) -> String {
+        // Convert GitLabXxx to gl_xxx format
+        let without_prefix = name.strip_prefix("GitLab").unwrap_or(name);
+
+        // Special case for MergeRequest -> mr and specific abbreviations
+        let result = without_prefix
+            .replace("MergeRequest", "Mr")
+            .replace("CIPipeline", "CiPipeline")
+            .replace("CIStage", "CiStage")
+            .replace("CIJob", "CiJob")
+            .replace("CIRunner", "CiRunner");
+
+        // Convert camelCase to snake_case
+        let mut snake = String::new();
+        for (i, ch) in result.chars().enumerate() {
+            if ch.is_uppercase() && i > 0 {
+                snake.push('_');
+            }
+            snake.push(ch.to_ascii_lowercase());
+        }
+
+        format!("gl_{}", snake)
     }
 }
 
