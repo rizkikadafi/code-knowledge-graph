@@ -7,6 +7,7 @@
 
 param(
     [string]$Version = "",
+    [string]$InstallDir = "$env:LOCALAPPDATA\Programs\gkg",
     [switch]$Force,
     [switch]$Help
 )
@@ -16,7 +17,6 @@ $ErrorActionPreference = "Stop"
 # Configuration
 $GkgName = "GitLab Knowledge Graph (gkg)"
 $BinaryName = "gkg"
-$InstallDir = "$env:LOCALAPPDATA\Programs\gkg"
 $Platform = "windows"
 $Arch = "x86_64"
 $ProjectPath = "69095239"
