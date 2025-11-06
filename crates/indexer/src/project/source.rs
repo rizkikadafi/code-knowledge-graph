@@ -104,6 +104,7 @@ impl FileSource for PathFileSource {
 pub struct GitaliskFileSource {
     pub repository: gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository,
     pub supported_extensions: HashSet<String>,
+    pub context_exclusion_patterns: Vec<String>,
 }
 
 impl GitaliskFileSource {
@@ -118,6 +119,23 @@ impl GitaliskFileSource {
         Self {
             repository,
             supported_extensions,
+            context_exclusion_patterns: Vec::new(),
+        }
+    }
+
+    pub fn new_with_context_exclusion(
+        repository: gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository,
+        context_exclusion_patterns: Vec<String>,
+    ) -> Self {
+        let supported_extensions: HashSet<String> = get_supported_extensions()
+            .iter()
+            .map(|ext| ext.to_string())
+            .collect();
+
+        Self {
+            repository,
+            supported_extensions,
+            context_exclusion_patterns,
         }
     }
 }
@@ -130,6 +148,7 @@ impl FileSource for GitaliskFileSource {
             gitalisk_core::repository::gitalisk_repository::IterFileOptions {
                 include_ignored: !config.respect_gitignore,
                 include_hidden: false,
+                exclude_patterns: self.context_exclusion_patterns.clone(),
             },
         )?;
 
@@ -187,4 +206,128 @@ impl FileSource for ChangesFileSource {
 fn should_process_file_info(file_info: &FileInfo, supported_extensions: &HashSet<String>) -> bool {
     let extension = file_info.extension();
     supported_extensions.contains(extension)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use tempfile::TempDir;
+
+    fn create_test_repo_with_files(
+        files: Vec<&str>,
+    ) -> (
+        TempDir,
+        gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository,
+    ) {
+        let temp_dir = TempDir::new().unwrap();
+        let repo_path = temp_dir.path();
+
+        // Initialize git repo
+        std::process::Command::new("git")
+            .args(["init"])
+            .current_dir(repo_path)
+            .output()
+            .unwrap();
+
+        std::process::Command::new("git")
+            .args(["config", "user.email", "test@example.com"])
+            .current_dir(repo_path)
+            .output()
+            .unwrap();
+
+        std::process::Command::new("git")
+            .args(["config", "user.name", "Test User"])
+            .current_dir(repo_path)
+            .output()
+            .unwrap();
+
+        // Create test files
+        for file in files {
+            let file_path = repo_path.join(file);
+            if let Some(parent) = file_path.parent() {
+                fs::create_dir_all(parent).unwrap();
+            }
+            fs::write(&file_path, format!("# Test content for {}", file)).unwrap();
+        }
+
+        // Commit files
+        std::process::Command::new("git")
+            .args(["add", "."])
+            .current_dir(repo_path)
+            .output()
+            .unwrap();
+
+        std::process::Command::new("git")
+            .args(["commit", "-m", "Initial commit"])
+            .current_dir(repo_path)
+            .output()
+            .unwrap();
+
+        let repo_path_str = repo_path.to_string_lossy().to_string();
+        let repository =
+            gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository::new(
+                repo_path_str.clone(),
+                repo_path_str,
+            );
+
+        (temp_dir, repository)
+    }
+
+    #[test]
+    fn test_context_exclusion_multiple_patterns() {
+        let (_temp_dir, repository) = create_test_repo_with_files(vec![
+            "src/main.py",
+            "src/agent_model.py",
+            "tests/test_main.py",
+            "src/utils.py",
+        ]);
+
+        let source = GitaliskFileSource::new_with_context_exclusion(
+            repository,
+            vec!["**/*agent_model*".to_string(), "tests/**".to_string()],
+        );
+        let config = IndexingConfig::default();
+
+        let files = source.get_files(&config).unwrap();
+        let file_names: Vec<String> = files
+            .iter()
+            .map(|f| {
+                std::path::Path::new(&f.path)
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .to_string()
+            })
+            .collect();
+
+        assert!(file_names.contains(&"main.py".to_string()));
+        assert!(file_names.contains(&"utils.py".to_string()));
+        assert!(!file_names.contains(&"agent_model.py".to_string()));
+        assert!(!file_names.contains(&"test_main.py".to_string()));
+    }
+
+    #[test]
+    fn test_context_exclusion_no_patterns() {
+        let (_temp_dir, repository) =
+            create_test_repo_with_files(vec!["src/main.py", "src/utils.py"]);
+
+        let source = GitaliskFileSource::new(repository);
+        let config = IndexingConfig::default();
+
+        let files = source.get_files(&config).unwrap();
+        let file_names: Vec<String> = files
+            .iter()
+            .map(|f| {
+                std::path::Path::new(&f.path)
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .to_string()
+            })
+            .collect();
+
+        assert!(file_names.contains(&"main.py".to_string()));
+        assert!(file_names.contains(&"utils.py".to_string()));
+    }
 }
