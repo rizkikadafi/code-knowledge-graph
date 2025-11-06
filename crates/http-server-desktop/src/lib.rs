@@ -10,6 +10,7 @@ pub mod testing;
 use crate::{
     contract::EndpointContract,
     endpoints::{
+        context_exclusion::{ContextExclusionEndpoint, context_exclusion_handler},
         events::{EventsEndpoint, events_handler},
         graph::{
             graph_initial::{GraphInitialEndpoint, graph_initial_handler},
@@ -146,6 +147,7 @@ pub async fn run(
         .route(GraphNeighborsEndpoint::PATH, get(graph_neighbors_handler))
         .route(GraphSearchEndpoint::PATH, get(graph_search_handler))
         .route(GraphStatsEndpoint::PATH, get(graph_stats_handler))
+        .route(ContextExclusionEndpoint::PATH, post(context_exclusion_handler))
         .with_state(state);
 
     let app = Router::new()
