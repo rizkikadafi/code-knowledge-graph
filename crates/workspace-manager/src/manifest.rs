@@ -27,6 +27,7 @@ impl fmt::Display for Status {
     }
 }
 
+#[allow(clippy::derivable_impls)]
 impl Default for Status {
     fn default() -> Self {
         Self::Pending
