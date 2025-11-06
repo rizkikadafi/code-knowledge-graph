@@ -22,6 +22,15 @@ use crate::{
 use internment::ArcIntern;
 use rustc_hash::FxHashMap;
 
+enum ExpressionType {
+    Field,
+    Method,
+    MethodReference,
+    Index,
+    ArrayItem,
+    ArrayAccess,
+}
+
 #[derive(Default)]
 pub(crate) struct Resolutions {
     definition_resolutions: Vec<DefinitionResolution>,
@@ -143,48 +152,47 @@ impl ExpressionResolver {
         expression: &JavaExpression,
         resolutions: &mut Resolutions,
     ) -> Option<ResolvedType> {
-        match expression {
+        let mut expression_stack = Vec::new();
+        let mut current_expression = expression;
+
+        // Walk down the expression tree to find the base expression
+        loop {
+            match current_expression {
+                JavaExpression::FieldAccess { target, member } => {
+                    expression_stack.push((ExpressionType::Field, member.as_str()));
+                    current_expression = target;
+                }
+                JavaExpression::MemberMethodCall { target, member } => {
+                    expression_stack.push((ExpressionType::Method, member.as_str()));
+                    current_expression = target;
+                }
+                JavaExpression::MethodReference { target, member } => {
+                    expression_stack.push((ExpressionType::MethodReference, member.as_str()));
+                    current_expression = target;
+                }
+                JavaExpression::Index { target } => {
+                    expression_stack.push((ExpressionType::Index, ""));
+                    current_expression = target;
+                }
+                JavaExpression::ArrayItem { target } => {
+                    expression_stack.push((ExpressionType::ArrayItem, ""));
+                    current_expression = target;
+                }
+                JavaExpression::ArrayAccess { target } => {
+                    expression_stack.push((ExpressionType::ArrayAccess, ""));
+                    current_expression = target;
+                }
+                _ => break, // Found the base expression
+            }
+        }
+
+        // Resolve the base expression
+        let mut current_result = match current_expression {
             JavaExpression::Identifier { name } => {
                 self.resolve_identifier_expression(file_path, range, name)
             }
-            JavaExpression::FieldAccess { target, member } => {
-                let target = self.resolve_expression(file_path, range, target, resolutions);
-
-                if let Some(ResolvedType::Definition(target)) = target {
-                    return self.resolve_field_access(&target, member);
-                } else if let Some(ResolvedType::Import(import)) = target {
-                    resolutions.import_resolutions.push(import);
-                }
-
-                None
-            }
-            JavaExpression::MemberMethodCall { target, member } => {
-                let target = self.resolve_expression(file_path, range, target, resolutions);
-
-                if let Some(ResolvedType::Definition(target)) = target {
-                    return self.resolve_method_call(&target, member, resolutions);
-                } else if let Some(ResolvedType::Import(import)) = target {
-                    resolutions.import_resolutions.push(import);
-                }
-
-                None
-            }
             JavaExpression::MethodCall { name } => {
                 self.resolve_class_method_call(file_path, range, name, resolutions)
-            }
-            JavaExpression::MethodReference { target, member } => {
-                let target = self.resolve_expression(file_path, range, target, resolutions);
-
-                if let Some(ResolvedType::Definition(target)) = target {
-                    return self.resolve_method_call(&target, member, resolutions);
-                } else if let Some(ResolvedType::Import(import)) = target {
-                    resolutions.import_resolutions.push(import);
-                }
-
-                None
-            }
-            JavaExpression::Index { target } => {
-                self.resolve_expression(file_path, range, target, resolutions)
             }
             JavaExpression::ObjectCreation { target } => {
                 self.resolve_constructor_call(file_path, &target.name, resolutions)
@@ -192,15 +200,8 @@ impl ExpressionResolver {
             JavaExpression::ArrayCreation { target } => {
                 self.resolve_constructor_call(file_path, &target.name, resolutions)
             }
-            JavaExpression::ArrayItem { target } => {
-                self.resolve_expression(file_path, range, target, resolutions)
-            }
             JavaExpression::This => self.resolve_this_reference(file_path, range),
             JavaExpression::Super => self.resolve_super_reference(file_path, range),
-            JavaExpression::ArrayAccess { target } => {
-                debug!("Resolving Java array access.");
-                self.resolve_expression(file_path, range, target, resolutions)
-            }
             JavaExpression::Annotation { name } => {
                 debug!("Resolving Java annotation {name}.");
 
@@ -220,7 +221,49 @@ impl ExpressionResolver {
                 None
             }
             JavaExpression::Literal => None,
+            _ => {
+                debug!(
+                    "Unexpected nested expression in base case {:#?}.",
+                    current_expression
+                );
+                None
+            }
+        };
+
+        while let Some((expression_type, member)) = expression_stack.pop() {
+            current_result = match (expression_type, current_result) {
+                (ExpressionType::Field, Some(ResolvedType::Definition(target))) => {
+                    self.resolve_field_access(&target, member)
+                }
+                (ExpressionType::Field, Some(ResolvedType::Import(import))) => {
+                    resolutions.import_resolutions.push(import);
+                    None
+                }
+                (ExpressionType::Method, Some(ResolvedType::Definition(target)))
+                | (ExpressionType::MethodReference, Some(ResolvedType::Definition(target))) => {
+                    self.resolve_method_call(&target, member, resolutions)
+                }
+                (ExpressionType::Method, Some(ResolvedType::Import(import)))
+                | (ExpressionType::MethodReference, Some(ResolvedType::Import(import))) => {
+                    resolutions.import_resolutions.push(import);
+                    None
+                }
+                (ExpressionType::Index, result)
+                | (ExpressionType::ArrayItem, result)
+                | (ExpressionType::ArrayAccess, result) => {
+                    // These operations don't change the result type, just pass through
+                    result
+                }
+                _ => None,
+            };
+
+            // Early exit if we lost the result chain
+            if current_result.is_none() {
+                break;
+            }
         }
+
+        current_result
     }
 
     pub fn resolve_method_call(
