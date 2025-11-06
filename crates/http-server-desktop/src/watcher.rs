@@ -375,7 +375,7 @@ impl Watcher {
         let projects = workspace_manager.list_all_projects();
         let other_project_paths: std::collections::HashSet<PathBuf> = projects
             .iter()
-            .filter(|p| PathBuf::from(&p.project_path) != project_path)
+            .filter(|p| &p.project_path != project_path)
             .map(|p| PathBuf::from(&p.project_path))
             .collect();
 
