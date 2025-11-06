@@ -1,4 +1,5 @@
 use crate::endpoints::{
+    context_exclusion::ContextExclusionEndpointDef,
     events::EventsEndpointDef,
     graph::{
         graph_initial::GraphInitialEndpointDef, graph_neighbors::GraphNeighborsEndpointDef,
@@ -26,4 +27,5 @@ pub struct ApiContract {
     pub graph_neighbors: GraphNeighborsEndpointDef,
     pub graph_search: GraphSearchEndpointDef,
     pub graph_stats: GraphStatsEndpointDef,
+    pub context_exclusion: ContextExclusionEndpointDef,
 }

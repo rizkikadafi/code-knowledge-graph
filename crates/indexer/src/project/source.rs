@@ -133,10 +133,46 @@ impl FileSource for GitaliskFileSource {
             },
         )?;
 
-        let filtered_files = gitalisk_files
-            .into_iter()
-            .filter(|file_info| should_process_file_info(file_info, &self.supported_extensions))
-            .collect();
+        // Apply context exclusion patterns if provided
+        let filtered_files = if !config.context_exclusion_patterns.is_empty() {
+            use ignore::overrides::OverrideBuilder;
+            
+            let mut override_builder = OverrideBuilder::new(&self.repository.path);
+            
+            for pattern in &config.context_exclusion_patterns {
+                override_builder
+                    .add(pattern)
+                    .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+            }
+            
+            let overrides = override_builder
+                .build()
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+            
+            gitalisk_files
+                .into_iter()
+                .filter(|file_info| {
+                    if !should_process_file_info(file_info, &self.supported_extensions) {
+                        return false;
+                    }
+                    
+                    let relative_path = std::path::Path::new(&file_info.path)
+                        .strip_prefix(&self.repository.path)
+                        .unwrap_or(std::path::Path::new(&file_info.path));
+                    
+                    // Check if file matches any exclusion pattern
+                    match overrides.matched(relative_path, false) {
+                        ignore::Match::None | ignore::Match::Whitelist(_) => true,
+                        ignore::Match::Ignore(_) => false,
+                    }
+                })
+                .collect()
+        } else {
+            gitalisk_files
+                .into_iter()
+                .filter(|file_info| should_process_file_info(file_info, &self.supported_extensions))
+                .collect()
+        };
 
         Ok(filtered_files)
     }
