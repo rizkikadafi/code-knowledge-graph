@@ -145,7 +145,6 @@ impl ExpressionResolver {
     }
 
     // Resolve an expression and returns the resolved type.
-    // Uses an iterative approach to avoid stack overflow on deeply nested expressions.
     pub fn resolve_expression(
         &self,
         file_path: &str,
