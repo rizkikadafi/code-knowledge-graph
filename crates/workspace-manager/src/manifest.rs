@@ -45,6 +45,9 @@ pub struct ProjectMetadata {
     pub status: Status,
     /// Error message if status is Error
     pub error_message: Option<String>,
+    /// Context exclusion patterns (gitignore-like patterns)
+    #[serde(default)]
+    pub context_exclusion_patterns: Vec<String>,
 }
 
 impl ProjectMetadata {
@@ -54,6 +57,7 @@ impl ProjectMetadata {
             last_indexed_at: None,
             status: Status::default(),
             error_message: None,
+            context_exclusion_patterns: Vec::new(),
         }
     }
 
