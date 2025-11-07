@@ -57,11 +57,12 @@ enum IndexingProcessingResult {
     Error(ErroredFile),
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct IndexingConfig {
     pub worker_threads: usize,
     pub max_file_size: usize,
     pub respect_gitignore: bool,
+    pub context_exclusion_patterns: Vec<String>,
 }
 
 impl Default for IndexingConfig {
@@ -70,6 +71,7 @@ impl Default for IndexingConfig {
             worker_threads: 0,
             max_file_size: 5_000_000,
             respect_gitignore: true,
+            context_exclusion_patterns: Vec::new(),
         }
     }
 }
