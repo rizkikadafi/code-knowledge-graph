@@ -1,3 +1,9 @@
+## [0.22.1](https://gitlab.com/gitlab-org/rust/knowledge-graph/compare/v0.22.0...v0.22.1) (2025-11-07)
+
+### :bug: Fixes
+
+* **java:** resolve expressions iteratively instead of recursively ([d49585f](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/d49585f2b70a3be185b984d139520f1c9679e1e8)) by Jean-Gabriel Doyon
+
 ## [0.22.0](https://gitlab.com/gitlab-org/rust/knowledge-graph/compare/v0.21.0...v0.22.0) (2025-10-30)
 
 ### :sparkles: Features

@@ -1301,7 +1301,7 @@ dependencies = [
 
 [[package]]
 name = "database"
-version = "0.22.0"
+version = "0.22.1"
 dependencies = [
  "anyhow",
  "arrow",
@@ -1503,7 +1503,7 @@ dependencies = [
 
 [[package]]
 name = "event-bus"
-version = "0.22.0"
+version = "0.22.1"
 dependencies = [
  "chrono",
  "serde",
@@ -2056,7 +2056,7 @@ dependencies = [
 
 [[package]]
 name = "gkg"
-version = "0.22.0"
+version = "0.22.1"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -2266,7 +2266,7 @@ dependencies = [
 
 [[package]]
 name = "http-server-deployed"
-version = "0.22.0"
+version = "0.22.1"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -2297,7 +2297,7 @@ dependencies = [
 
 [[package]]
 name = "http-server-desktop"
-version = "0.22.0"
+version = "0.22.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -2620,7 +2620,7 @@ dependencies = [
 
 [[package]]
 name = "indexer"
-version = "0.22.0"
+version = "0.22.1"
 dependencies = [
  "anyhow",
  "arrow",
@@ -3109,7 +3109,7 @@ checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
 
 [[package]]
 name = "mcp"
-version = "0.22.0"
+version = "0.22.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3237,7 +3237,7 @@ dependencies = [
 
 [[package]]
 name = "monitoring"
-version = "0.22.0"
+version = "0.22.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -5267,7 +5267,7 @@ dependencies = [
 
 [[package]]
 name = "testing"
-version = "0.22.0"
+version = "0.22.1"
 dependencies = [
  "anyhow",
  "reqwest",
@@ -6788,7 +6788,7 @@ checksum = "f17a85883d4e6d00e8a97c586de764dabcc06133f7f1d55dce5cdc070ad7fe59"
 
 [[package]]
 name = "workspace-manager"
-version = "0.22.0"
+version = "0.22.1"
 dependencies = [
  "chrono",
  "dirs",
@@ -6812,7 +6812,7 @@ checksum = "ea2f10b9bb0928dfb1b42b65e1f9e36f7f54dbdf08457afefb38afcdec4fa2bb"
 
 [[package]]
 name = "xtask"
-version = "0.22.0"
+version = "0.22.1"
 dependencies = [
  "anyhow",
  "clap",
