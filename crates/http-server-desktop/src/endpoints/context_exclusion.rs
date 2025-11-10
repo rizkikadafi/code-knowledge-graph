@@ -125,12 +125,57 @@ pub async fn context_exclusion_handler(
     // If patterns changed, trigger re-indexing to clean up excluded files
     if patterns_changed {
         info!(
-            "Context exclusion patterns changed, triggering re-index for project: {}",
-            payload.project_path
+            "Context exclusion patterns changed, triggering clean re-index for workspace: {}",
+            payload.workspace_folder_path
         );
 
+        // Delete the workspace data directory to force a complete clean re-index
+        // This is necessary because changing exclusion patterns can create orphaned
+        // relationships in the database (relationships pointing to nodes in excluded files)
+        if let Some(workspace_info) = state
+            .workspace_manager
+            .get_workspace_folder_info(&payload.workspace_folder_path)
+        {
+            info!(
+                "Deleting workspace data directory to ensure clean re-index: {}",
+                workspace_info.data_directory_name
+            );
+
+            // First, drop all database connections from the cache for this workspace
+            // This is critical - the database must be removed from memory before deleting files
+            let projects = state
+                .workspace_manager
+                .list_projects_in_workspace(&payload.workspace_folder_path);
+
+            for project in projects {
+                let db_path = project.database_path.to_string_lossy().to_string();
+                info!("Dropping database from cache: {}", db_path);
+                state.database.drop_database(&db_path);
+            }
+
+            // Now remove the data directory from disk
+            if let Err(e) = state
+                .workspace_manager
+                .data_directory
+                .remove_workspace_folder_directory(&workspace_info.data_directory_name)
+            {
+                error!("Failed to delete workspace data directory: {}", e);
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(StatusResponse {
+                        status: format!(
+                            "Configuration updated but failed to clean workspace data: {e}"
+                        ),
+                    }),
+                )
+                    .into_response();
+            }
+
+            info!("Successfully deleted workspace data directory for clean re-index");
+        }
+
         // Dispatch full re-indexing job (not incremental)
-        // This will re-index the entire project with the new exclusion patterns
+        // This will re-index the entire workspace with the new exclusion patterns
         let job = Job::IndexWorkspaceFolder {
             workspace_folder_path: payload.workspace_folder_path.clone(),
             priority: JobPriority::High,
@@ -306,5 +351,105 @@ mod tests {
         assert!(body.patterns.contains(&"*.test.rb".to_string()));
         assert!(body.patterns.contains(&"fixtures/**".to_string()));
         assert!(body.reindexing_triggered); // Should trigger reindex on first set
+    }
+
+    #[tokio::test]
+    async fn test_context_exclusion_patterns_changed_triggers_cleanup() {
+        let (server, _temp_data_dir, temp_workspace, workspace_manager) = create_test_app().await;
+
+        // Create a test project
+        let project_path = temp_workspace.path().join("test_project");
+        create_test_git_repo(&project_path);
+
+        // Register the workspace
+        workspace_manager
+            .register_workspace_folder(temp_workspace.path())
+            .unwrap();
+
+        let workspace_path = temp_workspace.path().canonicalize().unwrap();
+        let project_path_canonical = project_path.canonicalize().unwrap();
+
+        // Set initial patterns
+        let request_body = ContextExclusionBodyRequest {
+            workspace_folder_path: workspace_path.to_string_lossy().to_string(),
+            project_path: project_path_canonical.to_string_lossy().to_string(),
+            patterns: vec!["*.test.rb".to_string()],
+        };
+
+        let response = server
+            .post("/project/context-exclusion")
+            .json(&request_body)
+            .await;
+
+        response.assert_status_ok();
+        let body: ContextExclusionSuccessResponse = response.json();
+        assert!(body.reindexing_triggered);
+
+        // Update patterns - should trigger cleanup and re-index
+        let request_body = ContextExclusionBodyRequest {
+            workspace_folder_path: workspace_path.to_string_lossy().to_string(),
+            project_path: project_path_canonical.to_string_lossy().to_string(),
+            patterns: vec!["**/*test*".to_string()],
+        };
+
+        let response = server
+            .post("/project/context-exclusion")
+            .json(&request_body)
+            .await;
+
+        response.assert_status_ok();
+        let body: ContextExclusionSuccessResponse = response.json();
+        assert_eq!(body.patterns.len(), 1);
+        assert!(body.patterns.contains(&"**/*test*".to_string()));
+        assert!(body.reindexing_triggered); // Should trigger reindex when patterns change
+    }
+
+    #[tokio::test]
+    async fn test_context_exclusion_same_patterns_no_reindex() {
+        let (server, _temp_data_dir, temp_workspace, workspace_manager) = create_test_app().await;
+
+        // Create a test project
+        let project_path = temp_workspace.path().join("test_project");
+        create_test_git_repo(&project_path);
+
+        // Register the workspace
+        workspace_manager
+            .register_workspace_folder(temp_workspace.path())
+            .unwrap();
+
+        let workspace_path = temp_workspace.path().canonicalize().unwrap();
+        let project_path_canonical = project_path.canonicalize().unwrap();
+
+        // Set initial patterns
+        let request_body = ContextExclusionBodyRequest {
+            workspace_folder_path: workspace_path.to_string_lossy().to_string(),
+            project_path: project_path_canonical.to_string_lossy().to_string(),
+            patterns: vec!["*.test.rb".to_string()],
+        };
+
+        let response = server
+            .post("/project/context-exclusion")
+            .json(&request_body)
+            .await;
+
+        response.assert_status_ok();
+        let body: ContextExclusionSuccessResponse = response.json();
+        assert!(body.reindexing_triggered);
+
+        // Set same patterns again - should NOT trigger re-index
+        let request_body = ContextExclusionBodyRequest {
+            workspace_folder_path: workspace_path.to_string_lossy().to_string(),
+            project_path: project_path_canonical.to_string_lossy().to_string(),
+            patterns: vec!["*.test.rb".to_string()],
+        };
+
+        let response = server
+            .post("/project/context-exclusion")
+            .json(&request_body)
+            .await;
+
+        response.assert_status_ok();
+        let body: ContextExclusionSuccessResponse = response.json();
+        assert!(!body.reindexing_triggered); // Should NOT trigger reindex when patterns unchanged
     }
 }

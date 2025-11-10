@@ -17,7 +17,7 @@ const FRAMEWORK_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Main workspace management service that orchestrates all workspace and project operations
 #[derive(Clone)]
 pub struct WorkspaceManager {
-    data_directory: DataDirectory,
+    pub data_directory: DataDirectory,
     state_service: LocalStateService,
     gitalisk_workspaces: Arc<RwLock<HashMap<String, Arc<CoreGitaliskWorkspaceFolder>>>>,
 }
