@@ -140,7 +140,6 @@ impl FileSource for GitaliskFileSource {
             let mut gitignore_builder = GitignoreBuilder::new(&self.repository.path);
 
             // Add exclusion patterns using gitignore syntax
-            // GitignoreBuilder treats patterns as exclusions by default (like .gitignore)
             for pattern in &config.context_exclusion_patterns {
                 gitignore_builder
                     .add_line(None, pattern)
