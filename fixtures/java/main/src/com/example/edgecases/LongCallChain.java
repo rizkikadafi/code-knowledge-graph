@@ -1,17 +1,8 @@
 package com.example.edgecases;
 
 public class LongCallChain {
-    public static String buildReallyLongString() {
-        return new StringBuilder().append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
-				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
-				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
-				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
-				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
-				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
-				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
-				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
-				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
-				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+    public String buildReallyLongString() {
+		return new StringBuilder()
 
 				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
 				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
@@ -89,6 +80,40 @@ public class LongCallChain {
 				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
 				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
 				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
+
 
 				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
 				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
@@ -113,5 +138,5 @@ public class LongCallChain {
 				.append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a").append("a")
 
 				.toString();
-    }
+	}
 }
