@@ -1,3 +1,9 @@
+## [0.22.2](https://gitlab.com/gitlab-org/rust/knowledge-graph/compare/v0.22.1...v0.22.2) (2025-11-11)
+
+### :repeat: Chore
+
+* **parser:** upgrade parser to latest version ([85ff2e9](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/85ff2e9fbae0827bc409f709d0f6aaee5556a612)) by Jean-Gabriel Doyon
+
 ## [0.22.1](https://gitlab.com/gitlab-org/rust/knowledge-graph/compare/v0.22.0...v0.22.1) (2025-11-07)
 
 ### :bug: Fixes
