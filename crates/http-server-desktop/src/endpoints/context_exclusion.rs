@@ -2,7 +2,7 @@ use crate::AppState;
 use crate::contract::{EmptyRequest, EndpointConfigTypes};
 use crate::define_endpoint;
 use crate::endpoints::shared::StatusResponse;
-use crate::queue::job::{Job, JobPriority};
+use crate::queue::job::JobPriority;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json};
@@ -14,8 +14,6 @@ use ts_rs::TS;
 #[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct ContextExclusionBodyRequest {
     #[serde(default)]
-    pub workspace_folder_path: String,
-    #[serde(default)]
     pub project_path: String,
     #[serde(default)]
     pub patterns: Vec<String>,
@@ -24,8 +22,6 @@ pub struct ContextExclusionBodyRequest {
 #[derive(Serialize, Deserialize, TS, Default)]
 #[ts(export, export_to = "../../../packages/gkg/src/api.ts")]
 pub struct ContextExclusionSuccessResponse {
-    #[serde(default)]
-    pub workspace_folder_path: String,
     #[serde(default)]
     pub project_path: String,
     #[serde(default)]
@@ -71,14 +67,14 @@ pub async fn context_exclusion_handler(
     Json(payload): Json<ContextExclusionBodyRequest>,
 ) -> impl IntoResponse {
     info!(
-        "Configuring context exclusion patterns for project: {} in workspace: {}",
-        payload.project_path, payload.workspace_folder_path
+        "Configuring context exclusion patterns for project: {}",
+        payload.project_path
     );
 
-    // Validate project exists
-    let _project_info = match state
+    // Look up project to get workspace folder path
+    let project_info = match state
         .workspace_manager
-        .get_project_info(&payload.workspace_folder_path, &payload.project_path)
+        .get_project_for_path(&payload.project_path)
     {
         Some(info) => info,
         None => {
@@ -92,14 +88,13 @@ pub async fn context_exclusion_handler(
         }
     };
 
+    let workspace_folder_path = &project_info.workspace_folder_path;
+
     // Get current patterns to check if they changed
     let patterns_changed = {
         let current_patterns = state
             .workspace_manager
-            .get_project_context_exclusion_patterns(
-                &payload.workspace_folder_path,
-                &payload.project_path,
-            );
+            .get_project_context_exclusion_patterns(workspace_folder_path, &payload.project_path);
         current_patterns != payload.patterns
     };
 
@@ -107,7 +102,7 @@ pub async fn context_exclusion_handler(
     if let Err(e) = state
         .workspace_manager
         .update_project_context_exclusion_patterns(
-            &payload.workspace_folder_path,
+            workspace_folder_path,
             &payload.project_path,
             payload.patterns.clone(),
         )
@@ -125,68 +120,25 @@ pub async fn context_exclusion_handler(
     // If patterns changed, trigger re-indexing to clean up excluded files
     if patterns_changed {
         info!(
-            "Context exclusion patterns changed, triggering clean re-index for workspace: {}",
-            payload.workspace_folder_path
+            "Context exclusion patterns changed, triggering clean re-index for project: {}",
+            payload.project_path
         );
 
-        // Delete the workspace data directory to force a complete clean re-index
-        // This is necessary because changing exclusion patterns can create orphaned
-        // relationships in the database (relationships pointing to nodes in excluded files)
-        if let Some(workspace_info) = state
-            .workspace_manager
-            .get_workspace_folder_info(&payload.workspace_folder_path)
-        {
-            info!(
-                "Deleting workspace data directory to ensure clean re-index: {}",
-                workspace_info.data_directory_name
-            );
-
-            // First, drop all database connections from the cache for this workspace
-            // This is critical - the database must be removed from memory before deleting files
-            let projects = state
-                .workspace_manager
-                .list_projects_in_workspace(&payload.workspace_folder_path);
-
-            for project in projects {
-                let db_path = project.database_path.to_string_lossy().to_string();
-                info!("Dropping database from cache: {}", db_path);
-                state.database.drop_database(&db_path);
-            }
-
-            // Now remove the data directory from disk
-            if let Err(e) = state
-                .workspace_manager
-                .data_directory
-                .remove_workspace_folder_directory(&workspace_info.data_directory_name)
-            {
-                error!("Failed to delete workspace data directory: {}", e);
-                return (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(StatusResponse {
-                        status: format!(
-                            "Configuration updated but failed to clean workspace data: {e}"
-                        ),
-                    }),
-                )
-                    .into_response();
-            }
-
-            info!("Successfully deleted workspace data directory for clean re-index");
-        }
-
-        // Dispatch full re-indexing job (not incremental)
-        // This will re-index the entire workspace with the new exclusion patterns
-        let job = Job::IndexWorkspaceFolder {
-            workspace_folder_path: payload.workspace_folder_path.clone(),
+        // Dispatch a high-priority indexing job for the workspace
+        let job = crate::queue::job::Job::IndexWorkspaceFolder {
+            workspace_folder_path: workspace_folder_path.to_string(),
             priority: JobPriority::High,
         };
 
         if let Err(e) = state.job_dispatcher.dispatch(job).await {
-            error!("Failed to dispatch re-indexing job: {}", e);
+            error!(
+                "Failed to dispatch re-indexing job for project {}: {}",
+                payload.project_path, e
+            );
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(StatusResponse {
-                    status: format!("Configuration updated but failed to trigger re-index: {e}"),
+                    status: format!("Failed to schedule re-indexing: {e}"),
                 }),
             )
                 .into_response();
@@ -202,7 +154,6 @@ pub async fn context_exclusion_handler(
     (
         StatusCode::OK,
         Json(ContextExclusionSuccessResponse {
-            workspace_folder_path: payload.workspace_folder_path,
             project_path: payload.project_path,
             patterns: payload.patterns,
             reindexing_triggered: patterns_changed,
@@ -303,7 +254,6 @@ mod tests {
         let (server, _temp_data_dir, _temp_workspace, _workspace_manager) = create_test_app().await;
 
         let request_body = ContextExclusionBodyRequest {
-            workspace_folder_path: "/nonexistent/workspace".to_string(),
             project_path: "/nonexistent/project".to_string(),
             patterns: vec!["*.test.rb".to_string()],
         };
@@ -331,11 +281,9 @@ mod tests {
             .register_workspace_folder(temp_workspace.path())
             .unwrap();
 
-        let workspace_path = temp_workspace.path().canonicalize().unwrap();
         let project_path_canonical = project_path.canonicalize().unwrap();
 
         let request_body = ContextExclusionBodyRequest {
-            workspace_folder_path: workspace_path.to_string_lossy().to_string(),
             project_path: project_path_canonical.to_string_lossy().to_string(),
             patterns: vec!["*.test.rb".to_string(), "fixtures/**".to_string()],
         };
@@ -366,12 +314,10 @@ mod tests {
             .register_workspace_folder(temp_workspace.path())
             .unwrap();
 
-        let workspace_path = temp_workspace.path().canonicalize().unwrap();
         let project_path_canonical = project_path.canonicalize().unwrap();
 
         // Set initial patterns
         let request_body = ContextExclusionBodyRequest {
-            workspace_folder_path: workspace_path.to_string_lossy().to_string(),
             project_path: project_path_canonical.to_string_lossy().to_string(),
             patterns: vec!["*.test.rb".to_string()],
         };
@@ -387,7 +333,6 @@ mod tests {
 
         // Update patterns - should trigger cleanup and re-index
         let request_body = ContextExclusionBodyRequest {
-            workspace_folder_path: workspace_path.to_string_lossy().to_string(),
             project_path: project_path_canonical.to_string_lossy().to_string(),
             patterns: vec!["**/*test*".to_string()],
         };
@@ -417,12 +362,10 @@ mod tests {
             .register_workspace_folder(temp_workspace.path())
             .unwrap();
 
-        let workspace_path = temp_workspace.path().canonicalize().unwrap();
         let project_path_canonical = project_path.canonicalize().unwrap();
 
         // Set initial patterns
         let request_body = ContextExclusionBodyRequest {
-            workspace_folder_path: workspace_path.to_string_lossy().to_string(),
             project_path: project_path_canonical.to_string_lossy().to_string(),
             patterns: vec!["*.test.rb".to_string()],
         };
@@ -438,7 +381,6 @@ mod tests {
 
         // Set same patterns again - should NOT trigger re-index
         let request_body = ContextExclusionBodyRequest {
-            workspace_folder_path: workspace_path.to_string_lossy().to_string(),
             project_path: project_path_canonical.to_string_lossy().to_string(),
             patterns: vec!["*.test.rb".to_string()],
         };
