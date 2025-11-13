@@ -130,57 +130,14 @@ impl FileSource for GitaliskFileSource {
             gitalisk_core::repository::gitalisk_repository::IterFileOptions {
                 include_ignored: !config.respect_gitignore,
                 include_hidden: false,
+                exclude_patterns: config.context_exclusion_patterns.clone(),
             },
         )?;
 
-        // Apply context exclusion patterns if provided
-        let filtered_files = if !config.context_exclusion_patterns.is_empty() {
-            use ignore::gitignore::GitignoreBuilder;
-
-            let mut gitignore_builder = GitignoreBuilder::new(&self.repository.path);
-
-            // Add exclusion patterns using gitignore syntax
-            for pattern in &config.context_exclusion_patterns {
-                gitignore_builder
-                    .add_line(None, pattern)
-                    .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
-            }
-
-            let gitignore = gitignore_builder
-                .build()
-                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
-
-            gitalisk_files
-                .into_iter()
-                .filter(|file_info| {
-                    if !should_process_file_info(file_info, &self.supported_extensions) {
-                        return false;
-                    }
-
-                    let relative_path = std::path::Path::new(&file_info.path)
-                        .strip_prefix(&self.repository.path)
-                        .unwrap_or(std::path::Path::new(&file_info.path));
-
-                    // Check if file matches any exclusion pattern
-                    // GitignoreBuilder returns Ignore for files that should be excluded
-                    match gitignore.matched(relative_path, false) {
-                        ignore::Match::None | ignore::Match::Whitelist(_) => true,
-                        ignore::Match::Ignore(_) => {
-                            tracing::debug!(
-                                "Excluding file due to context exclusion pattern: {:?}",
-                                relative_path
-                            );
-                            false
-                        }
-                    }
-                })
-                .collect()
-        } else {
-            gitalisk_files
-                .into_iter()
-                .filter(|file_info| should_process_file_info(file_info, &self.supported_extensions))
-                .collect()
-        };
+        let filtered_files = gitalisk_files
+            .into_iter()
+            .filter(|file_info| should_process_file_info(file_info, &self.supported_extensions))
+            .collect();
 
         Ok(filtered_files)
     }
