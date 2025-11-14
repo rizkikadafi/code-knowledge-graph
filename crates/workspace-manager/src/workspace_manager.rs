@@ -17,7 +17,7 @@ const FRAMEWORK_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Main workspace management service that orchestrates all workspace and project operations
 #[derive(Clone)]
 pub struct WorkspaceManager {
-    data_directory: DataDirectory,
+    pub data_directory: DataDirectory,
     state_service: LocalStateService,
     gitalisk_workspaces: Arc<RwLock<HashMap<String, Arc<CoreGitaliskWorkspaceFolder>>>>,
 }
@@ -644,6 +644,35 @@ impl WorkspaceManager {
         Ok(self
             .state_service
             .with_manifest(|manifest| manifest.framework_version.clone()))
+    }
+
+    /// Get context exclusion patterns for a project
+    pub fn get_project_context_exclusion_patterns(
+        &self,
+        workspace_folder_path: &str,
+        project_path: &str,
+    ) -> Vec<String> {
+        self.state_service.with_manifest(|manifest| {
+            manifest
+                .get_workspace_folder(workspace_folder_path)
+                .and_then(|ws| ws.get_project(project_path))
+                .map(|p| p.context_exclusion_patterns.clone())
+                .unwrap_or_default()
+        })
+    }
+
+    /// Update context exclusion patterns for a project
+    pub fn update_project_context_exclusion_patterns(
+        &self,
+        workspace_folder_path: &str,
+        project_path: &str,
+        patterns: Vec<String>,
+    ) -> Result<()> {
+        self.state_service
+            .update_project(workspace_folder_path, project_path, |project| {
+                project.context_exclusion_patterns = patterns;
+            })
+            .map(|_| ())
     }
 
     pub fn get_or_register_workspace_folder(
