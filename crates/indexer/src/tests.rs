@@ -163,7 +163,6 @@ async fn setup_reindexing_pipeline(
         worker_threads: 1, // Use single thread for deterministic testing
         max_file_size: 5_000_000,
         respect_gitignore: false, // Don't use gitignore in tests
-        context_exclusion_patterns: Vec::new(),
     };
 
     // Create output directory for this test
@@ -535,7 +534,6 @@ async fn setup_end_to_end_kuzu(temp_repo: &LocalGitRepository) -> Arc<KuzuDataba
         worker_threads: 1,
         max_file_size: 5_000_000,
         respect_gitignore: false,
-        context_exclusion_patterns: Vec::new(),
     };
 
     // Run full processing pipeline
@@ -577,7 +575,6 @@ async fn test_new_indexer_with_gitalisk_file_source() {
         worker_threads: 1,
         max_file_size: 5_000_000,
         respect_gitignore: false,
-        context_exclusion_patterns: Vec::new(),
     };
 
     let temp_output_dir = temp_repo.workspace_path.join("output");
@@ -625,7 +622,6 @@ async fn test_new_indexer_with_path_file_source() {
         worker_threads: 1,
         max_file_size: 5_000_000,
         respect_gitignore: false,
-        context_exclusion_patterns: Vec::new(),
     };
 
     let temp_output_dir = temp_repo.workspace_path.join("output");
@@ -671,7 +667,6 @@ async fn test_full_indexing_pipeline() {
         worker_threads: 1, // Use single thread for deterministic testing
         max_file_size: 5_000_000,
         respect_gitignore: false, // Don't use gitignore in tests
-        context_exclusion_patterns: Vec::new(),
     };
 
     // Create output directory for this test
@@ -823,7 +818,6 @@ async fn test_inheritance_relationships() {
         worker_threads: 1,
         max_file_size: 5_000_000,
         respect_gitignore: false,
-        context_exclusion_patterns: Vec::new(),
     };
 
     // Run full processing
@@ -1150,7 +1144,6 @@ async fn test_detailed_data_inspection() {
         worker_threads: 1,
         max_file_size: 5_000_000,
         respect_gitignore: false,
-        context_exclusion_patterns: Vec::new(),
     };
 
     // Run full processing pipeline
@@ -1221,7 +1214,6 @@ async fn test_parquet_file_structure() {
         worker_threads: 1,
         max_file_size: 5_000_000,
         respect_gitignore: false,
-        context_exclusion_patterns: Vec::new(),
     };
 
     // Create a known output directory

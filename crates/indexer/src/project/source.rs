@@ -104,6 +104,7 @@ impl FileSource for PathFileSource {
 pub struct GitaliskFileSource {
     pub repository: gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository,
     pub supported_extensions: HashSet<String>,
+    pub context_exclusion_patterns: Vec<String>,
 }
 
 impl GitaliskFileSource {
@@ -118,6 +119,23 @@ impl GitaliskFileSource {
         Self {
             repository,
             supported_extensions,
+            context_exclusion_patterns: Vec::new(),
+        }
+    }
+
+    pub fn new_with_context_exclusion(
+        repository: gitalisk_core::repository::gitalisk_repository::CoreGitaliskRepository,
+        context_exclusion_patterns: Vec<String>,
+    ) -> Self {
+        let supported_extensions: HashSet<String> = get_supported_extensions()
+            .iter()
+            .map(|ext| ext.to_string())
+            .collect();
+
+        Self {
+            repository,
+            supported_extensions,
+            context_exclusion_patterns,
         }
     }
 }
@@ -130,7 +148,7 @@ impl FileSource for GitaliskFileSource {
             gitalisk_core::repository::gitalisk_repository::IterFileOptions {
                 include_ignored: !config.respect_gitignore,
                 include_hidden: false,
-                exclude_patterns: config.context_exclusion_patterns.clone(),
+                exclude_patterns: self.context_exclusion_patterns.clone(),
             },
         )?;
 
@@ -265,14 +283,11 @@ mod tests {
             "src/utils.py",
         ]);
 
-        let source = GitaliskFileSource::new(repository);
-        let config = IndexingConfig {
-            context_exclusion_patterns: vec![
-                "**/*agent_model*".to_string(),
-                "tests/**".to_string(),
-            ],
-            ..Default::default()
-        };
+        let source = GitaliskFileSource::new_with_context_exclusion(
+            repository,
+            vec!["**/*agent_model*".to_string(), "tests/**".to_string()],
+        );
+        let config = IndexingConfig::default();
 
         let files = source.get_files(&config).unwrap();
         let file_names: Vec<String> = files
@@ -298,10 +313,7 @@ mod tests {
             create_test_repo_with_files(vec!["src/main.py", "src/utils.py"]);
 
         let source = GitaliskFileSource::new(repository);
-        let config = IndexingConfig {
-            context_exclusion_patterns: vec![],
-            ..Default::default()
-        };
+        let config = IndexingConfig::default();
 
         let files = source.get_files(&config).unwrap();
         let file_names: Vec<String> = files

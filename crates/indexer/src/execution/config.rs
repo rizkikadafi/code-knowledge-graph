@@ -9,17 +9,6 @@ impl IndexingConfigBuilder {
             worker_threads: effective_threads,
             max_file_size: 5_000_000,
             respect_gitignore: true,
-            context_exclusion_patterns: Vec::new(),
-        }
-    }
-
-    pub fn build_with_context_exclusion(threads: usize, patterns: Vec<String>) -> IndexingConfig {
-        let effective_threads = IndexingConfigBuilder::get_effective_threads(threads);
-        IndexingConfig {
-            worker_threads: effective_threads,
-            max_file_size: 5_000_000,
-            respect_gitignore: true,
-            context_exclusion_patterns: patterns,
         }
     }
 

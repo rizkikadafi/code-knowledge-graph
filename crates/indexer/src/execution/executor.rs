@@ -273,22 +273,22 @@ impl IndexingExecutor {
             .unwrap_or("unknown")
             .to_string();
         let indexer = RepositoryIndexer::new(repo_name.clone(), project_info.project_path.clone());
-        let file_source = GitaliskFileSource::new(project_info.repository.clone());
 
         // Get context exclusion patterns from project metadata
         let context_exclusion_patterns = self
             .workspace_manager
             .get_project_context_exclusion_patterns(workspace_folder_path, project_path);
 
-        // Build config with context exclusion patterns
-        let mut config = self.config.clone();
-        config.context_exclusion_patterns = context_exclusion_patterns;
+        let file_source = GitaliskFileSource::new_with_context_exclusion(
+            project_info.repository.clone(),
+            context_exclusion_patterns,
+        );
 
         match indexer
             .process_files_full_with_database(
                 &self.database,
                 file_source,
-                &config,
+                &self.config,
                 &parquet_directory,
                 &database_path,
             )
@@ -390,15 +390,6 @@ impl IndexingExecutor {
             RepositoryIndexer::new(repo_name.clone(), project_info.project_path.clone());
         let changes = FileChanges::from_watched_files(changes_as_strs);
 
-        // Get context exclusion patterns from project metadata
-        let context_exclusion_patterns = self
-            .workspace_manager
-            .get_project_context_exclusion_patterns(workspace_folder_path, project_path);
-
-        // Build config with context exclusion patterns
-        let mut config = self.config.clone();
-        config.context_exclusion_patterns = context_exclusion_patterns;
-
         info!("Re-indexing project with changes: {:?}", changes);
         info!("Re-indexing project with path: {:?}", project_path);
         info!(
@@ -419,7 +410,7 @@ impl IndexingExecutor {
             .reindex_repository(
                 &self.database,
                 changes,
-                &config,
+                &self.config,
                 &database_path,
                 &parquet_directory,
             )
