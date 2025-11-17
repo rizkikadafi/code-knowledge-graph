@@ -59,6 +59,12 @@ irm https://gitlab.com/gitlab-org/rust/knowledge-graph/-/raw/main/install.ps1 -O
 irm https://gitlab.com/gitlab-org/rust/knowledge-graph/-/raw/main/install.ps1 -OutFile install.ps1; .\install.ps1 -Force
 ```
 
+**Install to a custom directory:**
+
+```powershell
+irm https://gitlab.com/gitlab-org/rust/knowledge-graph/-/raw/main/install.ps1 -OutFile install.ps1; .\install.ps1 -InstallDir "C:\Tools\gkg"
+```
+
 ## Build from Source
 
 If pre-built binaries are not available for your platform, you can [build from the source](/contribute/build).
