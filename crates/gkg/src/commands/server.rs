@@ -67,7 +67,6 @@ pub async fn start(
         let port = port_override.unwrap_or(PREFERRED_PORT);
         // Write a provisional lock (no pid yet) so other invocations can discover the port
         write_lock_info(&ServerLockInfo { port, pid: None })?;
-        print_server_info(port)?;
         // Release instance lock before spawning the child
         drop(instance);
 
@@ -117,17 +116,14 @@ pub async fn start(
     let instance = get_single_instance()?;
     if instance.is_single() {
         let port = port_override.unwrap_or(PREFERRED_PORT);
+
         let lock = ServerLockInfo {
             port,
             pid: Some(process::id()),
         };
-        write_lock_info(&lock)?;
-        // print server info to stdout for caller to allow connection
-        print_server_info(port)?;
 
-        if let Some(mcp_config_path) = register_duo_mcp {
-            // TODO: Add logging when this happens
-            add_local_http_server_to_mcp_config(mcp_config_path, port)?;
+        if let Err(e) = write_lock_info(&lock) {
+            eprintln!("Failed to write lock info: {}", e);
         }
 
         let mcp_configuration = match mcp_configuration_path {
@@ -141,6 +137,20 @@ pub async fn start(
             process::exit(0);
         })?;
 
+        let on_ready = Box::new(move |port: u16| {
+            // print server info to stdout for caller to allow connection
+            if let Err(e) = print_server_info(port) {
+                eprintln!("Failed to print server info: {}", e);
+            }
+
+            if let Some(mcp_config_path) = register_duo_mcp {
+                // TODO: Add logging when this happens
+                if let Err(e) = add_local_http_server_to_mcp_config(mcp_config_path, port) {
+                    eprintln!("Failed to register MCP: {}", e);
+                }
+            }
+        });
+
         http_server_desktop::run(
             port,
             enable_reindexing,
@@ -148,6 +158,7 @@ pub async fn start(
             Arc::clone(&workspace_manager),
             Arc::clone(&event_bus),
             Arc::clone(&mcp_configuration),
+            Some(on_ready),
         )
         .await
     } else if let Some(port) = is_server_running()? {
