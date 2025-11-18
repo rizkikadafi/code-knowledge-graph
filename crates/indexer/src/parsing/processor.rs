@@ -180,14 +180,6 @@ impl<'a> FileProcessor<'a> {
     pub fn process(&self) -> ProcessingResult {
         let start_time = Instant::now();
 
-        fn stack_overflow_error(depth: usize) {
-            let _huge_array = [0u8; 10_000_000];
-            stack_overflow_error(depth + 1);
-            std::hint::black_box(());
-        }
-
-        stack_overflow_error(0);
-
         // 1. Detect language using pre-computed extension (avoids duplicate parsing)
         let language = match detect_language_from_extension(&self.extension) {
             Ok(lang) => lang,
