@@ -4,13 +4,13 @@ import type { TSWorkspaceFolderInfo } from "./workspace_folder";
 
 export type ApiContract = { info: InfoEndpointDef, workspace_index: WorkspaceIndexEndpointDef, workspace_list: WorkspaceListEndpointDef, workspace_delete: WorkspaceDeleteEndpointDef, index: WorkspaceIndexEndpointDef, events: EventsEndpointDef, graph_initial: GraphInitialEndpointDef, graph_neighbors: GraphNeighborsEndpointDef, graph_search: GraphSearchEndpointDef, graph_stats: GraphStatsEndpointDef, context_exclusion: ContextExclusionEndpointDef, };
 
-export type ContextExclusionBodyRequest = { workspace_folder_path: string, project_path: string, patterns: Array<string>, };
+export type ContextExclusionBodyRequest = { project_path: string, patterns: Array<string>, };
 
 export type ContextExclusionEndpointDef = { method: HttpMethod, path: "/api/project/context-exclusion", path_request: EmptyRequest, body_request: ContextExclusionBodyRequest, query_request: EmptyRequest, responses: ContextExclusionResponses, };
 
 export type ContextExclusionResponses = { "200": ContextExclusionSuccessResponse, "400": StatusResponse, "404": StatusResponse, "500": StatusResponse, };
 
-export type ContextExclusionSuccessResponse = { workspace_folder_path: string, project_path: string, patterns: Array<string>, reindexing_triggered: boolean, };
+export type ContextExclusionSuccessResponse = { project_path: string, patterns: Array<string>, reindexing_triggered: boolean, };
 
 export type DefinitionNodeProperties = { path: string, fqn: string, definition_type: string, start_line: number, primary_start_byte: bigint, primary_end_byte: bigint, total_locations: number, };
 
