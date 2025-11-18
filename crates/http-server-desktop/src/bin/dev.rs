@@ -48,6 +48,7 @@ async fn main() -> Result<()> {
         workspace_manager,
         event_bus,
         mcp_configuration,
+        None,
     )
     .await
 }
