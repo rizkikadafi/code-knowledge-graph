@@ -48,11 +48,15 @@ export type GraphSearchPathRequest = { workspace_folder_path: string, project_pa
 
 export type GraphSearchQueryRequest = { search_term: string, limit: number | null, };
 
+export type GraphSearchResponses = { "200": GraphSearchSuccessResponse | null, "404": StatusResponse | null, "400": StatusResponse | null, "500": StatusResponse | null, };
+
 export type GraphSearchSuccessResponse = { nodes: Array<TypedGraphNode>, project_info: TSProjectInfo, };
 
 export type GraphStatsEndpointDef = { method: HttpMethod, path: "/api/graph/stats/{workspace_folder_path}/{project_path}", path_request: GraphStatsPathRequest, body_request: EmptyRequest, query_request: EmptyRequest, responses: GraphStatsSuccessResponse, };
 
 export type GraphStatsPathRequest = { workspace_folder_path: string, project_path: string, };
+
+export type GraphStatsResponses = { "200": GraphStatsSuccessResponse | null, "404": StatusResponse | null, "400": StatusResponse | null, "500": StatusResponse | null, };
 
 export type GraphStatsSuccessResponse = { total_nodes: number, total_relationships: number, node_counts: GraphNodeCountsResponse, relationship_counts: GraphRelationshipCountsResponse, project_info: TSProjectInfo, };
 
@@ -63,6 +67,26 @@ export type ImportedSymbolNodeProperties = { path: string, start_line: number, p
 export type InfoEndpointDef = { method: HttpMethod, path: "/api/info", path_request: EmptyRequest, body_request: EmptyRequest, query_request: EmptyRequest, responses: InfoResponses, };
 
 export type InfoResponses = { "200": ServerInfoResponse, };
+
+/**
+ * Job types that can be processed by the queue system.
+ *
+ * Each job variant represents a different type of work that can be performed.
+ * Jobs are routed to workspace-specific queues for sequential processing.
+ */
+export type Job = { "type": "IndexWorkspaceFolder", "data": { workspace_folder_path: string, priority: JobPriority, } } | { "type": "ReindexWorkspaceFolderWithWatchedFiles", "data": { workspace_folder_path: string, workspace_changes: Array<string>, priority: JobPriority, } } | { "type": "ReindexProjectFolderWithWatchedFiles", "data": { workspace_folder_path: string, project_folder_path: string, project_changes: Array<string>, priority: JobPriority, } };
+
+export type JobInfo = { id: string, job: Job, created_at: string, started_at: string | null, completed_at: string | null, status: JobStatus, error: string | null, };
+
+/**
+ * Priority levels for job processing.
+ *
+ * Higher priority jobs can cancel existing lower priority jobs for the same workspace.
+ * This ensures user-triggered or high-priority operations take precedence over background tasks.
+ */
+export type JobPriority = "Low" | "Normal" | "High";
+
+export type JobStatus = "Pending" | "Running" | "Completed" | "Failed" | "Cancelled";
 
 export type ServerInfoResponse = { port: number, version: string, };
 
