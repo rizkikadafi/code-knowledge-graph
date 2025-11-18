@@ -273,7 +273,16 @@ impl IndexingExecutor {
             .unwrap_or("unknown")
             .to_string();
         let indexer = RepositoryIndexer::new(repo_name.clone(), project_info.project_path.clone());
-        let file_source = GitaliskFileSource::new(project_info.repository.clone());
+
+        // Get context exclusion patterns from project metadata
+        let context_exclusion_patterns = self
+            .workspace_manager
+            .get_project_context_exclusion_patterns(workspace_folder_path, project_path);
+
+        let file_source = GitaliskFileSource::new_with_context_exclusion(
+            project_info.repository.clone(),
+            context_exclusion_patterns,
+        );
 
         match indexer
             .process_files_full_with_database(

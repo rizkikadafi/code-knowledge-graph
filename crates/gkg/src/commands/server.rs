@@ -25,6 +25,7 @@ use crate::utils::{
 };
 use database::kuzu::database::KuzuDatabase;
 use event_bus::EventBus;
+use http_server_desktop::PREFERRED_PORT;
 use workspace_manager::WorkspaceManager;
 
 pub fn print_server_info(port: u16) -> Result<()> {
@@ -63,7 +64,7 @@ pub async fn start(
         }
 
         // Preselect a port and create lock file before forking
-        let port = port_override.unwrap_or(http_server_desktop::find_unused_port()?);
+        let port = port_override.unwrap_or(PREFERRED_PORT);
         // Write a provisional lock (no pid yet) so other invocations can discover the port
         write_lock_info(&ServerLockInfo { port, pid: None })?;
         // Release instance lock before spawning the child
@@ -114,7 +115,7 @@ pub async fn start(
 
     let instance = get_single_instance()?;
     if instance.is_single() {
-        let port = port_override.unwrap_or(http_server_desktop::find_unused_port()?);
+        let port = port_override.unwrap_or(PREFERRED_PORT);
 
         let lock = ServerLockInfo {
             port,

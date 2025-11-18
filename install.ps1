@@ -7,6 +7,7 @@
 
 param(
     [string]$Version = "",
+    [string]$InstallDir = "$env:LOCALAPPDATA\Programs\gkg",
     [switch]$Force,
     [switch]$Help
 )
@@ -16,7 +17,6 @@ $ErrorActionPreference = "Stop"
 # Configuration
 $GkgName = "GitLab Knowledge Graph (gkg)"
 $BinaryName = "gkg"
-$InstallDir = "$env:LOCALAPPDATA\Programs\gkg"
 $Platform = "windows"
 $Arch = "x86_64"
 $ProjectPath = "69095239"
@@ -32,9 +32,10 @@ if ($Help) {
 Usage: .\install.ps1 [OPTIONS]
 
 OPTIONS:
-    -Version VERSION    Install specific version (e.g., v1.2.3)
-    -Force             Force installation even if gkg already exists
-    -Help              Show this help message
+    -Version VERSION         Install specific version (e.g., v1.2.3)
+    -InstallDir INSTALL_DIR  Install to a custom directory
+    -Force                   Force installation even if gkg already exists
+    -Help                    Show this help message
 
 ENVIRONMENT VARIABLES:
     GITLAB_TOKEN       GitLab personal access token for authentication
@@ -45,6 +46,9 @@ EXAMPLES:
 
     # Install specific version
     irm https://example.com/install.ps1 -OutFile install.ps1; .\install.ps1 -Version v1.2.3
+
+    # Install to a custom directory
+    irm https://example.com/install.ps1 -OutFile install.ps1; .\install.ps1 -InstallDir "C:\Tools\gkg"
 
     # Install with GitLab authentication
     `$env:GITLAB_TOKEN="your-token"; irm https://example.com/install.ps1 | iex
@@ -106,7 +110,8 @@ if ($env:GITLAB_TOKEN) {
 }
 
 # Download the tarball
-$tempDir = New-TemporaryFile | ForEach-Object { Remove-Item $_; New-Item -ItemType Directory -Path $_ }
+$tempDir = Join-Path $env:TEMP ([System.IO.Path]::GetRandomFileName())
+New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
 $tarballPath = Join-Path $tempDir $artifactName
 
 try {
@@ -163,9 +168,16 @@ try {
 # Extract the tarball (requires tar in Windows 10+)
 Write-Host "Extracting $BinaryName..."
 try {
-    tar -xzf $tarballPath -C $tempDir
+    Push-Location $tempDir
+    tar -xzf $artifactName
+    if ($LASTEXITCODE -eq 0) {
+        Pop-Location
+    } else {
+        throw "Failed to extract the tarball"
+    }
 } catch {
-    Write-Error "Failed to extract the tarball. Make sure 'tar' is available (Windows 10+ required)."
+    Write-Error "$_; Make sure 'tar' is available (Windows 10+ required)."
+    Pop-Location
     Remove-Item -Recurse -Force $tempDir
     return
 }

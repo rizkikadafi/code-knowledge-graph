@@ -33,6 +33,7 @@ const endpointPaths = {
     '/api/graph/neighbors/{workspace_folder_path}/{project_path}/{node_type}/{node_id}',
   graph_search: '/api/graph/search/{workspace_folder_path}/{project_path}',
   graph_stats: '/api/graph/stats/{workspace_folder_path}/{project_path}',
+  context_exclusion: '/api/project/context-exclusion',
 } satisfies Record<keyof ApiContract, ApiContract[keyof ApiContract]['path']>;
 
 export class ApiError extends Error {

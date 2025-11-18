@@ -1,7 +1,7 @@
 use anyhow::Result;
 use database::kuzu::database::KuzuDatabase;
 use event_bus::EventBus;
-use http_server_desktop::{find_unused_port, run};
+use http_server_desktop::{PREFERRED_PORT, run};
 use monitoring::{LogMode, init_logging};
 use std::env;
 use std::sync::Arc;
@@ -15,7 +15,7 @@ async fn main() -> Result<()> {
     let port = env::var("DEV_PORT")
         .ok()
         .and_then(|p| p.parse().ok())
-        .unwrap_or_else(|| find_unused_port().unwrap_or(27495));
+        .unwrap_or(PREFERRED_PORT);
     let enable_reindexing = std::env::args().any(|arg| arg == "--enable-reindexing");
     info!("🚀 Development server starting on port {port} with reindexing: {enable_reindexing}");
 

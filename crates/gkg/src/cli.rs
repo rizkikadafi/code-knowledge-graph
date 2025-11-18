@@ -109,8 +109,8 @@ pub struct ServerStartArgs {
     #[arg(long, default_value_t = false)]
     pub detached: bool,
 
-    /// Internal: specify port to bind (used by detached launcher)
-    #[arg(long, hide = true)]
+    /// Port to bind the server to (default: 27495)
+    #[arg(long)]
     pub port: Option<u16>,
 
     /// Path to MCP configuration file (example: ~/.gkg/mcp.settings.json)
