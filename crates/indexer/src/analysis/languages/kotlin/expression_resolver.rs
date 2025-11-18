@@ -1,4 +1,5 @@
 use database::graph::RelationshipType;
+use log::debug;
 use parser_core::{
     Range,
     kotlin::{
@@ -106,6 +107,7 @@ impl KotlinExpressionResolver {
         references: &References,
         relationships: &mut Vec<ConsolidatedRelationship>,
     ) {
+        debug!("Resolving Kotlin references in file {file_path}.");
         if let Some(iterator) = references.iter_kotlin() {
             for reference in iterator {
                 let expression = reference.metadata.as_ref().map(|m| (**m).clone());
@@ -125,6 +127,7 @@ impl KotlinExpressionResolver {
 
                 if let Some(expression) = expression {
                     let mut resolutions = Resolutions::default();
+                    debug!("Resolving Kotlin expression {:#?}.", expression);
                     self.resolve_expression(file_path, &expression, &mut resolutions);
 
                     for resolved_definition in resolutions.definition_resolutions {
@@ -290,6 +293,8 @@ impl KotlinExpressionResolver {
                 None
             }
             KotlinExpression::Annotation { name } => {
+                debug!("Resolving Kotlin annotation {name}.");
+
                 if let Some(resolution) = self.resolve_type_reference(name, None, file_path) {
                     match resolution {
                         ResolvedType::Definition(definition) => {
@@ -586,6 +591,10 @@ impl KotlinExpressionResolver {
         range: Range,
         label: Option<String>,
     ) -> Option<ResolvedType> {
+        debug!(
+            "Resolving Kotlin this reference in file {} at range ({}, {}).",
+            file_path, range.byte_offset.0, range.byte_offset.1
+        );
         let file = self.files.get(file_path)?;
         let label = label.unwrap_or("".to_string());
 
@@ -713,12 +722,15 @@ impl KotlinExpressionResolver {
         name: &str,
         resolutions: &mut Resolutions,
     ) -> Option<ResolvedType> {
+        debug!("Resolving Kotlin call expression {name}.");
         let file = self.files.get(file_path)?;
 
         let mut current_scope = file.get_scope_at_offset(range.byte_offset.0);
         while let Some(scope) = current_scope {
             let potential_fqn = format!("{}.{}", scope.fqn, name);
-            if let Some(function) = file.functions.get(&potential_fqn) {
+            if let Some(function) = file.functions.get(&potential_fqn)
+                && let Some(_guard) = self.enter_fqn_guard(&function.fqn)
+            {
                 resolutions
                     .definition_resolutions
                     .push(DefinitionResolution {
@@ -826,6 +838,7 @@ impl KotlinExpressionResolver {
         name: &str,
         resolutions: &mut Resolutions,
     ) -> Option<ResolvedType> {
+        debug!("Resolving Kotlin method call {name} in target {class_fqn}.");
         let file_path = self.definition_nodes.get(class_fqn)?.file_path.clone();
         let file = self.files.get(file_path.as_ref())?;
         let class = file.classes.get(class_fqn)?;
@@ -861,7 +874,9 @@ impl KotlinExpressionResolver {
             }));
         }
 
-        if let Some(function) = file.functions.get(&potential_fqn) {
+        if let Some(function) = file.functions.get(&potential_fqn)
+            && let Some(_guard) = self.enter_fqn_guard(&function.fqn)
+        {
             resolutions
                 .definition_resolutions
                 .push(DefinitionResolution {
@@ -1053,6 +1068,7 @@ impl KotlinExpressionResolver {
         name: &str,
         resolutions: &mut Resolutions,
     ) -> Option<ResolvedType> {
+        debug!("Resolving Kotlin identifier expression {name} in file {file_path}.");
         if let Some(resolved) =
             self.resolve_binding_type_from_scope_hierarchy(file_path, range, name)
         {
@@ -1068,6 +1084,7 @@ impl KotlinExpressionResolver {
         range: Range,
         name: &str,
     ) -> Option<ResolvedType> {
+        debug!("Resolving Kotlin identifier type {name} in file {file_path} at range.");
         let file = self.files.get(file_path)?;
 
         let mut current_scope = file.get_scope_at_offset(range.byte_offset.0);
@@ -1212,6 +1229,10 @@ impl KotlinExpressionResolver {
     }
 
     fn resolve_member_type_in_class(&self, type_fqn: &str, name: &str) -> Option<ResolvedType> {
+        debug!(
+            "Resolving Kotlin field access {} in target {}.",
+            name, type_fqn
+        );
         // Find the file containing this type
         let target_file_path = self.definition_nodes.get(type_fqn)?.file_path.clone();
         let target_file = self.files.get(target_file_path.as_ref())?;
@@ -1282,6 +1303,12 @@ impl KotlinExpressionResolver {
         class_fqn: Option<&str>,
         file_path: &str,
     ) -> Option<ResolvedType> {
+        debug!(
+            "Resolving Kotlin type {} in file {} in class {}.",
+            type_name,
+            file_path,
+            class_fqn.unwrap_or("N/A")
+        );
         // if type name first letter is a lowercase, it's a FQN.
         if let Some(first_letter) = type_name.chars().next()
             && first_letter.is_lowercase()
