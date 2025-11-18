@@ -40,12 +40,12 @@ use database::{kuzu::database::KuzuDatabase, querying::QueryingService};
 use event_bus::EventBus;
 use mcp::{configuration::McpConfiguration, http::mcp_http_service, sse::mcp_sse_router};
 use rust_embed::Embed;
-use std::net::{SocketAddr, TcpListener};
+use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::signal;
 use tower::ServiceBuilder;
 use tower_http::cors::CorsLayer;
-use tracing::{error, info};
+use tracing::info;
 use workspace_manager::WorkspaceManager;
 
 #[derive(Clone)]
@@ -162,7 +162,18 @@ pub async fn run(
         .layer(ServiceBuilder::new().layer(cors_layer));
 
     info!("HTTP server listening on http://{}", addr);
-    let listener = tokio::net::TcpListener::bind(addr).await?;
+    let listener = tokio::net::TcpListener::bind(addr).await.map_err(|e| {
+        if e.kind() == std::io::ErrorKind::AddrInUse {
+            anyhow::anyhow!(
+                "Port {} is already in use. The Knowledge Graph server may already be running.\n\
+                 Check if a server is running with: gkg server stop\n\
+                 Or specify a different port with: --port <port_number>",
+                port
+            )
+        } else {
+            anyhow::anyhow!("Failed to bind to port {}: {}", port, e)
+        }
+    })?;
 
     // Set up graceful shutdown
     let server = axum::serve(listener, app).with_graceful_shutdown(shutdown_signal());
@@ -209,23 +220,4 @@ async fn shutdown_signal() {
 
 // The preferred port is an easter egg from "knowledge graph":
 // 'k' -> 0x6b, 'g' -> 0x67 => 0x6b67 => 27495
-const PREFERRED_PORT: u16 = 27495;
-
-pub fn find_unused_port() -> Result<u16> {
-    match TcpListener::bind(("127.0.0.1", PREFERRED_PORT)) {
-        Ok(listener) => Ok(listener.local_addr()?.port()),
-        Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
-            info!(
-                "Preferred port {} is busy, finding a random unused port",
-                PREFERRED_PORT
-            );
-            let listener = TcpListener::bind("127.0.0.1:0")?;
-            let port = listener.local_addr()?.port();
-            Ok(port)
-        }
-        Err(e) => {
-            error!("Error finding unused port: {e}");
-            Err(e.into())
-        }
-    }
-}
+pub const PREFERRED_PORT: u16 = 27495;
