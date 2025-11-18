@@ -74,6 +74,7 @@ pub async fn run(
     workspace_manager: Arc<WorkspaceManager>,
     event_bus: Arc<EventBus>,
     mcp_configuration: Arc<McpConfiguration>,
+    on_ready: Option<Box<dyn FnOnce(u16) + Send>>,
 ) -> Result<()> {
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     let cors_layer = CorsLayer::new().allow_origin(tower_http::cors::AllowOrigin::predicate(
@@ -156,8 +157,13 @@ pub async fn run(
         .fallback_service(serve_assets)
         .layer(ServiceBuilder::new().layer(cors_layer));
 
-    info!("HTTP server listening on http://{}", addr);
     let listener = tokio::net::TcpListener::bind(addr).await?;
+    let port = listener.local_addr()?.port();
+    info!("HTTP server listening on http://localhost:{}", port);
+
+    if let Some(callback) = on_ready {
+        callback(port);
+    }
 
     // Set up graceful shutdown
     let server = axum::serve(listener, app).with_graceful_shutdown(shutdown_signal());
