@@ -1,3 +1,16 @@
+## [0.23.0](https://gitlab.com/gitlab-org/rust/knowledge-graph/compare/v0.22.2...v0.23.0) (2025-11-19)
+
+### :sparkles: Features
+
+* add support for Context Exclusion in Knowledge Graph ([0469622](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/0469622c891e6dc4f70d34ec19d4a489bf59644e)) by Allen Cook
+* **install:** support a custom install directory via PowerShell ([55affe1](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/55affe1b6e0976e7cf451f8dcf85d92ee9be3cfd)) by Erran Carey
+
+### :bug: Fixes
+
+* **gkg:** print local server port after server started ([1aaea4e](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/1aaea4e2c662d19de7c4eeaf69b102bd57265f92)) by Jean-Gabriel Doyon
+* **kotlin:** add enter function guard ([bada596](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/bada596bcbe785d4d449a8ef4e7c29123471cf97)) by Jean-Gabriel Doyon
+* **server:** always attempt to use preferred port unless overriden ([7b59e98](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/7b59e9893162ca9b72f95712b92522bd3f1bae0c)) by Bohdan Parkhomchuk
+
 ## [0.22.2](https://gitlab.com/gitlab-org/rust/knowledge-graph/compare/v0.22.1...v0.22.2) (2025-11-11)
 
 ### :repeat: Chore
