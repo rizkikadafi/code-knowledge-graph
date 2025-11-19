@@ -1,7 +1,6 @@
 # GitLab Knowledge Graph (gkg) Installation Script for Windows
 # Usage: irm https://example.com/install.ps1 | iex
 #    or: irm https://example.com/install.ps1 -OutFile install.ps1; .\install.ps1 -Version v1.2.3
-#    or: $env:GITLAB_TOKEN="your-token"; irm https://example.com/install.ps1 | iex
 # To run the already downloaded script:
 # Get-Content install.ps1 -Raw | iex
 
@@ -37,9 +36,6 @@ OPTIONS:
     -Force                   Force installation even if gkg already exists
     -Help                    Show this help message
 
-ENVIRONMENT VARIABLES:
-    GITLAB_TOKEN       GitLab personal access token for authentication
-
 EXAMPLES:
     # Install latest version
     irm https://example.com/install.ps1 | iex
@@ -49,9 +45,6 @@ EXAMPLES:
 
     # Install to a custom directory
     irm https://example.com/install.ps1 -OutFile install.ps1; .\install.ps1 -InstallDir "C:\Tools\gkg"
-
-    # Install with GitLab authentication
-    `$env:GITLAB_TOKEN="your-token"; irm https://example.com/install.ps1 | iex
 
     # Force reinstall
     irm https://example.com/install.ps1 -OutFile install.ps1; .\install.ps1 -Force
