@@ -104,11 +104,6 @@ $curlArgs = @(
     "--show-error"      # Show errors
 )
 
-if ($env:GITLAB_TOKEN) {
-    Write-Host "Using GitLab authentication token..."
-    $curlArgs += @("--header", "Authorization: Bearer $env:GITLAB_TOKEN")
-}
-
 # Download the tarball
 $tempDir = Join-Path $env:TEMP ([System.IO.Path]::GetRandomFileName())
 New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
