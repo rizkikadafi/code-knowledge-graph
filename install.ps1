@@ -123,11 +123,7 @@ try {
         throw "curl failed with exit code $LASTEXITCODE. Output: $result"
     }
 } catch {
-    if (-not $env:GITLAB_TOKEN) {
-        Write-Error "Failed to download $GkgName. If the repository requires authentication, please set GITLAB_TOKEN environment variable."
-    } else {
-        Write-Error "Failed to download $GkgName. Please check your internet connection, GitLab token permissions, and the version number."
-    }
+    Write-Error "Failed to download $GkgName. Please check your internet connection and the version number."
     Write-Error "Error details: $_"
     Remove-Item -Recurse -Force $tempDir
     return
