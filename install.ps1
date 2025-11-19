@@ -104,11 +104,6 @@ $curlArgs = @(
     "--show-error"      # Show errors
 )
 
-if ($env:GITLAB_TOKEN) {
-    Write-Host "Using GitLab authentication token..."
-    $curlArgs += @("--header", "Authorization: Bearer $env:GITLAB_TOKEN")
-}
-
 # Download the tarball
 $tempDir = Join-Path $env:TEMP ([System.IO.Path]::GetRandomFileName())
 New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
@@ -123,11 +118,7 @@ try {
         throw "curl failed with exit code $LASTEXITCODE. Output: $result"
     }
 } catch {
-    if (-not $env:GITLAB_TOKEN) {
-        Write-Error "Failed to download $GkgName. If the repository requires authentication, please set GITLAB_TOKEN environment variable."
-    } else {
-        Write-Error "Failed to download $GkgName. Please check your internet connection, GitLab token permissions, and the version number."
-    }
+    Write-Error "Failed to download $GkgName. Please check your internet connection and the version number."
     Write-Error "Error details: $_"
     Remove-Item -Recurse -Force $tempDir
     return
