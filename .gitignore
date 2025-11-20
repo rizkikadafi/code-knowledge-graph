@@ -44,10 +44,14 @@ __pycache__/
 packages/gkg-evals/data
 packages/gkg-evals/run_artifacts
 
+# Synthetic Data
+gitlab_estimation_*
+
 # Summarization
 git_diff_full.txt
 logs.txt
 nextest.log
+*.log
 
 # Gemini
 /.gemini
