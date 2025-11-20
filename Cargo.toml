@@ -98,6 +98,7 @@ internment = "0.8.6"
 opentelemetry = "0.31.0"
 opentelemetry-otlp = { version = "0.31.0", default-features = false, features = ["grpc-tonic", "http-proto", "reqwest-blocking-client", "trace", "metrics"] }
 opentelemetry_sdk = "0.31.0"
+serde_json5 = "0.2.1"
 
 
 # Test dependencies
