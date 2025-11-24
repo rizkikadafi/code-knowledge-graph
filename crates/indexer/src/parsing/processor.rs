@@ -15,10 +15,7 @@ use parser_core::{
         analyzer::KotlinAnalyzer,
         types::{KotlinDefinitionInfo, KotlinImportedSymbolInfo, KotlinReferenceInfo},
     },
-    parser::{
-        ParserType, UnifiedParseResult, SupportedLanguage,
-        detect_language_from_extension,
-    },
+    parser::{ParserType, SupportedLanguage, UnifiedParseResult, detect_language_from_extension},
     python::{
         analyzer::PythonAnalyzer,
         types::{PythonDefinitionInfo, PythonImportedSymbolInfo, PythonReferenceInfo},
@@ -437,20 +434,18 @@ impl<'a> FileProcessor<'a> {
             SupportedLanguage::TypeScript => {
                 let analyzer = TypeScriptAnalyzer::new();
                 match parse_result {
-                    UnifiedParseResult::AstGrep(ast_result) => {
-                        match analyzer.analyze(ast_result) {
-                            Ok(analysis_result) => Ok((
-                                Definitions::TypeScript(analysis_result.definitions),
-                                Some(ImportedSymbols::TypeScript(analysis_result.imports)),
-                                Some(References::TypeScript(analysis_result.references)),
-                            )),
-                            Err(e) => Err(anyhow::anyhow!(
-                                "Failed to analyze TypeScript file '{}': {}",
-                                self.path,
-                                e
-                            )),
-                        }
-                    }
+                    UnifiedParseResult::AstGrep(ast_result) => match analyzer.analyze(ast_result) {
+                        Ok(analysis_result) => Ok((
+                            Definitions::TypeScript(analysis_result.definitions),
+                            Some(ImportedSymbols::TypeScript(analysis_result.imports)),
+                            Some(References::TypeScript(analysis_result.references)),
+                        )),
+                        Err(e) => Err(anyhow::anyhow!(
+                            "Failed to analyze TypeScript file '{}': {}",
+                            self.path,
+                            e
+                        )),
+                    },
                     UnifiedParseResult::TypeScript(typescript_result) => {
                         match analyzer.analyze_swc(typescript_result) {
                             Ok(analysis_result) => Ok((
