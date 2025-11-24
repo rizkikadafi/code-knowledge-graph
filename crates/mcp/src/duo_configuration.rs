@@ -60,7 +60,7 @@ impl DuoMcpConfig {
         }
 
         let content = fs::read_to_string(path.clone())?;
-        let json: DuoMcpConfig = serde_json::from_str(&content)?;
+        let json: DuoMcpConfig = serde_json5::from_str(&content)?;
 
         Ok(Self {
             path,
@@ -545,5 +545,28 @@ mod tests {
         assert_eq!(approved.as_bool(), Some(true));
 
         temp_dir.close().unwrap();
+    }
+
+    #[test]
+    fn test_it_does_not_crash_when_the_json_has_trailing_commas() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let mcp_config_path = temp_dir.path().join("mcp.json");
+
+        let content = r#"
+        {
+            "mcpServers": {
+                "gitlab": {
+                    "command": "gitlab",
+                    "args": ["mcp", "server"],
+                    "approvedTools": true,
+                }
+            }
+        }
+        "#;
+
+        fs::write(mcp_config_path.clone(), content).unwrap();
+
+        let result = DuoMcpConfig::get_or_create(mcp_config_path.clone());
+        assert!(result.is_ok(), "Expected Ok, got {:?}", result.err());
     }
 }
