@@ -15,10 +15,7 @@ use parser_core::{
         analyzer::KotlinAnalyzer,
         types::{KotlinDefinitionInfo, KotlinImportedSymbolInfo, KotlinReferenceInfo},
     },
-    parser::{
-        GenericParser, LanguageParser, ParseResult, SupportedLanguage,
-        detect_language_from_extension,
-    },
+    parser::{ParserType, SupportedLanguage, UnifiedParseResult, detect_language_from_extension},
     python::{
         analyzer::PythonAnalyzer,
         types::{PythonDefinitionInfo, PythonImportedSymbolInfo, PythonReferenceInfo},
@@ -225,11 +222,11 @@ impl<'a> FileProcessor<'a> {
             });
         }
 
-        // Use unified pipeline for all languages (GenericParser + rules + analyzer)
+        // Use unified pipeline for all languages (ParserType + rules + analyzer)
         {
-            // 2. Parse the file
+            // 2. Parse the file using language-specific parser (prism for Ruby, swc for TypeScript, ast-grep for others)
             let parse_start = Instant::now();
-            let parser = GenericParser::default_for_language(language);
+            let parser = ParserType::for_language(language);
             let parse_result = match parser.parse(self.content, Some(&self.path)) {
                 Ok(result) => result,
                 Err(e) => {
@@ -243,10 +240,22 @@ impl<'a> FileProcessor<'a> {
             };
             let parse_time = parse_start.elapsed();
 
-            // 3. Run rules to find matches
+            // 3. Run rules to find matches (only for ast-grep results)
             let rules_start = Instant::now();
-            let rule_manager = RuleManager::new(language);
-            let matches = run_rules(&parse_result.ast, Some(&self.path), &rule_manager);
+            let matches = match &parse_result {
+                UnifiedParseResult::AstGrep(ast_result) => {
+                    let rule_manager = RuleManager::new(language);
+                    run_rules(&ast_result.ast, Some(&self.path), &rule_manager)
+                }
+                UnifiedParseResult::Ruby(_) => {
+                    // Ruby uses prism parser, no ast-grep rules
+                    Vec::new()
+                }
+                UnifiedParseResult::TypeScript(_) => {
+                    // TypeScript uses swc parser, no ast-grep rules
+                    Vec::new()
+                }
+            };
             let rules_time = rules_start.elapsed();
 
             // 4. Use language-specific analyzer to extract constructs
@@ -294,127 +303,189 @@ impl<'a> FileProcessor<'a> {
     fn analyze_file(
         &self,
         language: SupportedLanguage,
-        parse_result: &ParseResult,
+        parse_result: &UnifiedParseResult,
         matches: &[MatchWithNodes],
     ) -> Result<(Definitions, Option<ImportedSymbols>, Option<References>), anyhow::Error> {
         debug!("Starting to analyze file {}.", self.path);
         let result = match language {
             SupportedLanguage::Ruby => {
-                let analyzer = RubyAnalyzer::new();
-                match analyzer.parse_and_analyze(self.content) {
-                    Ok(analysis_result) => {
-                        // Return references directly instead of converting to expressions
-                        let references = if analysis_result.references.is_empty() {
-                            None
-                        } else {
-                            Some(References::Ruby(analysis_result.references))
-                        };
-
-                        Ok((
-                            Definitions::Ruby(analysis_result.definitions),
-                            if analysis_result.imports.is_empty() {
+                if let UnifiedParseResult::Ruby(ruby_result) = parse_result {
+                    let analyzer = RubyAnalyzer::new();
+                    match analyzer.analyze_with_prism(self.content, &ruby_result.ast) {
+                        Ok(analysis_result) => {
+                            // Return references directly instead of converting to expressions
+                            let references = if analysis_result.references.is_empty() {
                                 None
                             } else {
-                                Some(ImportedSymbols::Ruby(analysis_result.imports))
-                            },
-                            references,
-                        ))
+                                Some(References::Ruby(analysis_result.references))
+                            };
+
+                            Ok((
+                                Definitions::Ruby(analysis_result.definitions),
+                                if analysis_result.imports.is_empty() {
+                                    None
+                                } else {
+                                    Some(ImportedSymbols::Ruby(analysis_result.imports))
+                                },
+                                references,
+                            ))
+                        }
+                        Err(e) => Err(anyhow::anyhow!(
+                            "Failed to analyze Ruby file '{}': {}",
+                            self.path,
+                            e
+                        )),
                     }
-                    Err(e) => Err(anyhow::anyhow!(
-                        "Failed to analyze Ruby file '{}': {}",
-                        self.path,
-                        e
-                    )),
+                } else {
+                    Err(anyhow::anyhow!(
+                        "Expected Ruby parse result for Ruby file '{}'",
+                        self.path
+                    ))
                 }
             }
             SupportedLanguage::Python => {
-                let analyzer = PythonAnalyzer::new();
-                match analyzer.analyze(matches, parse_result) {
-                    Ok(analysis_result) => Ok((
-                        Definitions::Python(analysis_result.definitions),
-                        Some(ImportedSymbols::Python(analysis_result.imports)),
-                        Some(References::Python(analysis_result.references)),
-                    )),
-                    Err(e) => Err(anyhow::anyhow!(
-                        "Failed to analyze Python file '{}': {}",
-                        self.path,
-                        e
-                    )),
+                if let UnifiedParseResult::AstGrep(ast_result) = parse_result {
+                    let analyzer = PythonAnalyzer::new();
+                    match analyzer.analyze(matches, ast_result) {
+                        Ok(analysis_result) => Ok((
+                            Definitions::Python(analysis_result.definitions),
+                            Some(ImportedSymbols::Python(analysis_result.imports)),
+                            Some(References::Python(analysis_result.references)),
+                        )),
+                        Err(e) => Err(anyhow::anyhow!(
+                            "Failed to analyze Python file '{}': {}",
+                            self.path,
+                            e
+                        )),
+                    }
+                } else {
+                    Err(anyhow::anyhow!(
+                        "Expected AstGrep parse result for Python file '{}'",
+                        self.path
+                    ))
                 }
             }
             SupportedLanguage::Kotlin => {
-                let analyzer = KotlinAnalyzer::new();
-                match analyzer.analyze(parse_result) {
-                    Ok(analysis_result) => Ok((
-                        Definitions::Kotlin(analysis_result.definitions),
-                        Some(ImportedSymbols::Kotlin(analysis_result.imports)),
-                        Some(References::Kotlin(analysis_result.references)),
-                    )),
-                    Err(e) => Err(anyhow::anyhow!(
-                        "Failed to analyze Kotlin file '{}': {}",
-                        self.path,
-                        e
-                    )),
+                if let UnifiedParseResult::AstGrep(ast_result) = parse_result {
+                    let analyzer = KotlinAnalyzer::new();
+                    match analyzer.analyze(ast_result) {
+                        Ok(analysis_result) => Ok((
+                            Definitions::Kotlin(analysis_result.definitions),
+                            Some(ImportedSymbols::Kotlin(analysis_result.imports)),
+                            Some(References::Kotlin(analysis_result.references)),
+                        )),
+                        Err(e) => Err(anyhow::anyhow!(
+                            "Failed to analyze Kotlin file '{}': {}",
+                            self.path,
+                            e
+                        )),
+                    }
+                } else {
+                    Err(anyhow::anyhow!(
+                        "Expected AstGrep parse result for Kotlin file '{}'",
+                        self.path
+                    ))
                 }
             }
             SupportedLanguage::Java => {
-                let analyzer = JavaAnalyzer::new();
-                match analyzer.analyze(parse_result) {
-                    Ok(analysis_result) => Ok((
-                        Definitions::Java(analysis_result.definitions),
-                        Some(ImportedSymbols::Java(analysis_result.imports)),
-                        Some(References::Java(analysis_result.references)),
-                    )),
-                    Err(e) => Err(anyhow::anyhow!(
-                        "Failed to analyze Java file '{}': {}",
-                        self.path,
-                        e
-                    )),
+                if let UnifiedParseResult::AstGrep(ast_result) = parse_result {
+                    let analyzer = JavaAnalyzer::new();
+                    match analyzer.analyze(ast_result) {
+                        Ok(analysis_result) => Ok((
+                            Definitions::Java(analysis_result.definitions),
+                            Some(ImportedSymbols::Java(analysis_result.imports)),
+                            Some(References::Java(analysis_result.references)),
+                        )),
+                        Err(e) => Err(anyhow::anyhow!(
+                            "Failed to analyze Java file '{}': {}",
+                            self.path,
+                            e
+                        )),
+                    }
+                } else {
+                    Err(anyhow::anyhow!(
+                        "Expected AstGrep parse result for Java file '{}'",
+                        self.path
+                    ))
                 }
             }
             SupportedLanguage::CSharp => {
-                let analyzer = CSharpAnalyzer::new();
-                match analyzer.analyze(parse_result) {
-                    Ok(analysis_result) => Ok((
-                        Definitions::CSharp(analysis_result.definitions),
-                        Some(ImportedSymbols::CSharp(analysis_result.imports)),
-                        None, // CSharp doesn't extract references currently
-                    )),
-                    Err(e) => Err(anyhow::anyhow!(
-                        "Failed to analyze CSharp file '{}': {}",
-                        self.path,
-                        e
-                    )),
+                if let UnifiedParseResult::AstGrep(ast_result) = parse_result {
+                    let analyzer = CSharpAnalyzer::new();
+                    match analyzer.analyze(ast_result) {
+                        Ok(analysis_result) => Ok((
+                            Definitions::CSharp(analysis_result.definitions),
+                            Some(ImportedSymbols::CSharp(analysis_result.imports)),
+                            None, // CSharp doesn't extract references currently
+                        )),
+                        Err(e) => Err(anyhow::anyhow!(
+                            "Failed to analyze CSharp file '{}': {}",
+                            self.path,
+                            e
+                        )),
+                    }
+                } else {
+                    Err(anyhow::anyhow!(
+                        "Expected AstGrep parse result for CSharp file '{}'",
+                        self.path
+                    ))
                 }
             }
             SupportedLanguage::TypeScript => {
                 let analyzer = TypeScriptAnalyzer::new();
-                match analyzer.analyze(parse_result) {
-                    Ok(analysis_result) => Ok((
-                        Definitions::TypeScript(analysis_result.definitions),
-                        Some(ImportedSymbols::TypeScript(analysis_result.imports)),
-                        Some(References::TypeScript(analysis_result.references)),
-                    )),
-                    Err(e) => Err(anyhow::anyhow!(
-                        "Failed to analyze TypeScript file '{}': {}",
-                        self.path,
-                        e
+                match parse_result {
+                    UnifiedParseResult::AstGrep(ast_result) => match analyzer.analyze(ast_result) {
+                        Ok(analysis_result) => Ok((
+                            Definitions::TypeScript(analysis_result.definitions),
+                            Some(ImportedSymbols::TypeScript(analysis_result.imports)),
+                            Some(References::TypeScript(analysis_result.references)),
+                        )),
+                        Err(e) => Err(anyhow::anyhow!(
+                            "Failed to analyze TypeScript file '{}': {}",
+                            self.path,
+                            e
+                        )),
+                    },
+                    UnifiedParseResult::TypeScript(typescript_result) => {
+                        match analyzer.analyze_swc(typescript_result) {
+                            Ok(analysis_result) => Ok((
+                                Definitions::TypeScript(analysis_result.definitions),
+                                Some(ImportedSymbols::TypeScript(analysis_result.imports)),
+                                Some(References::TypeScript(analysis_result.references)),
+                            )),
+                            Err(e) => Err(anyhow::anyhow!(
+                                "Failed to analyze TypeScript file '{}': {}",
+                                self.path,
+                                e
+                            )),
+                        }
+                    }
+                    _ => Err(anyhow::anyhow!(
+                        "Expected TypeScript or AstGrep parse result for TypeScript file '{}'",
+                        self.path
                     )),
                 }
             }
             SupportedLanguage::Rust => {
-                let analyzer = RustAnalyzer::new();
-                match analyzer.analyze(matches, parse_result) {
-                    Ok(analysis_result) => Ok((
-                        Definitions::Rust(analysis_result.definitions),
-                        Some(ImportedSymbols::Rust(analysis_result.imports)),
-                        None, // Rust doesn't extract references currently
-                    )),
-                    Err(e) => Err(anyhow::anyhow!(
-                        "Failed to analyze Rust file '{}': {}",
-                        self.path,
-                        e
-                    )),
+                if let UnifiedParseResult::AstGrep(ast_result) = parse_result {
+                    let analyzer = RustAnalyzer::new();
+                    match analyzer.analyze(matches, ast_result) {
+                        Ok(analysis_result) => Ok((
+                            Definitions::Rust(analysis_result.definitions),
+                            Some(ImportedSymbols::Rust(analysis_result.imports)),
+                            None, // Rust doesn't extract references currently
+                        )),
+                        Err(e) => Err(anyhow::anyhow!(
+                            "Failed to analyze Rust file '{}': {}",
+                            self.path,
+                            e
+                        )),
+                    }
+                } else {
+                    Err(anyhow::anyhow!(
+                        "Expected AstGrep parse result for Rust file '{}'",
+                        self.path
+                    ))
                 }
             } // Note: Use _ => { Ok(Definitions::Unknown(vec![])) } if you want to comment out certain match arms
         };
