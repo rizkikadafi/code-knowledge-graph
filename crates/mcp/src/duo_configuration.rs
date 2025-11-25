@@ -84,7 +84,7 @@ impl DuoMcpConfig {
 // Helper function that adds the local HTTP server to the MCP configuration.
 pub fn add_local_http_server_to_mcp_config(mcp_config_path: PathBuf, port: u16) -> Result<()> {
     let expanded_path = naively_expand_shell_path(mcp_config_path)?;
-    let config = DuoMcpConfig::get_or_create(expanded_path.clone())?;
+    let config = DuoMcpConfig::get_or_create(expanded_path)?;
 
     if config.mcp_servers.contains_key(MCP_NAME) {
         return Ok(());
