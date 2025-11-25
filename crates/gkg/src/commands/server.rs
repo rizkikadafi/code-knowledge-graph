@@ -11,6 +11,7 @@ use std::process::Command;
 #[cfg(unix)]
 use std::process::Stdio;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use std::{fs, process};
 use tracing::info;
 
@@ -35,6 +36,17 @@ pub fn print_server_info(port: u16) -> Result<()> {
     Ok(())
 }
 
+async fn wait_for_server_running(timeout: Duration) -> Result<Option<u16>> {
+    let start = Instant::now();
+    while start.elapsed() < timeout {
+        if let Some(port) = is_server_running()? {
+            return Ok(Some(port));
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    Ok(None)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub async fn start(
     register_duo_mcp: Option<std::path::PathBuf>,
@@ -49,7 +61,8 @@ pub async fn start(
     if detached {
         let instance = get_single_instance()?;
         if !instance.is_single() {
-            if let Some(existing_port) = is_server_running()? {
+            // Wait for the existing server to write its lock file to avoid race conditions during startup
+            if let Some(existing_port) = wait_for_server_running(Duration::from_secs(5)).await? {
                 if let Some(mcp_config_path) = register_duo_mcp {
                     add_local_http_server_to_mcp_config(mcp_config_path, existing_port)?;
                 }
@@ -161,7 +174,8 @@ pub async fn start(
             Some(on_ready),
         )
         .await
-    } else if let Some(port) = is_server_running()? {
+    // Wait for the existing server to write its lock file to avoid race conditions during startup
+    } else if let Some(port) = wait_for_server_running(Duration::from_secs(5)).await? {
         if let Some(mcp_config_path) = register_duo_mcp {
             add_local_http_server_to_mcp_config(mcp_config_path, port)?;
         }
