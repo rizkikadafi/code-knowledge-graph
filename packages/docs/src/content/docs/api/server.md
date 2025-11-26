@@ -101,7 +101,59 @@ Index a new workspace folder or re-index an existing one.
 
 #### `DELETE /api/workspace/delete`
 
-Delete a workspace and all its associated data.
+Delete a workspace and all its associated data (including all projects within it).
+
+**Request Body:**
+
+```json
+{
+  "workspace_folder_path": "/path/to/workspace"
+}
+```
+
+**Response (Success):**
+
+```json
+{
+  "workspace_folder_path": "/path/to/workspace",
+  "removed": true
+}
+```
+
+**Error Responses:**
+
+- `400 Bad Request`: Empty workspace path
+- `404 Not Found`: Workspace not found
+- `500 Internal Server Error`: Failed to remove workspace
+
+#### `DELETE /api/project/delete`
+
+Delete a specific project from a workspace.
+
+**Request Body:**
+
+```json
+{
+  "workspace_folder_path": "/path/to/workspace",
+  "project_path": "/path/to/workspace/project"
+}
+```
+
+**Response (Success):**
+
+```json
+{
+  "workspace_folder_path": "/path/to/workspace",
+  "project_path": "/path/to/workspace/project",
+  "removed": true
+}
+```
+
+**Error Responses:**
+
+- `400 Bad Request`: Empty workspace or project path
+- `404 Not Found`: Workspace or project not found
+- `500 Internal Server Error`: Failed to remove project
 
 ### Graph Queries
 
@@ -191,6 +243,24 @@ curl -X POST http://localhost:27495/api/workspace/index \
 ```bash
 # Get all workspaces and their projects
 curl http://localhost:27495/api/workspace/list
+```
+
+### Delete a Workspace
+
+```bash
+# Delete a workspace and all its projects
+curl -X DELETE http://localhost:27495/api/workspace/delete \
+  -H "Content-Type: application/json" \
+  -d '{"workspace_folder_path": "/path/to/my/workspace"}'
+```
+
+### Delete a Project
+
+```bash
+# Delete a specific project from a workspace
+curl -X DELETE http://localhost:27495/api/project/delete \
+  -H "Content-Type: application/json" \
+  -d '{"workspace_folder_path": "/path/to/workspace", "project_path": "/path/to/workspace/project"}'
 ```
 
 ### Server Information
