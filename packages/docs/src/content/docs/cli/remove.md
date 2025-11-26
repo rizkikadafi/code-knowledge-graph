@@ -104,5 +104,3 @@ You can also remove workspaces and projects through the web interface:
 
 - [`gkg clean`](/cli/clean) - Remove all indexed data
 - [`gkg index`](/cli/index-cmd) - Index repositories in a workspace
-
-
