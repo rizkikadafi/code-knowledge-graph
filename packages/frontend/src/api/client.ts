@@ -11,6 +11,8 @@ import type {
   GraphSearchSuccessResponse,
   GraphStatsSuccessResponse,
   HttpMethod,
+  ProjectDeleteBodyRequest,
+  ProjectDeleteSuccessResponse,
   ServerInfoResponse,
   WorkspaceDeleteBodyRequest,
   WorkspaceDeleteSuccessResponse,
@@ -25,6 +27,7 @@ const endpointPaths = {
   info: '/api/info',
   workspace_list: '/api/workspace/list',
   workspace_delete: '/api/workspace/delete',
+  project_delete: '/api/project/delete',
   workspace_index: '/api/workspace/index',
   index: '/api/workspace/index',
   events: '/api/events',
@@ -241,6 +244,10 @@ export class ApiClient extends HttpClient {
 
   async deleteWorkspace(data: WorkspaceDeleteBodyRequest): Promise<WorkspaceDeleteSuccessResponse> {
     return this.delete<WorkspaceDeleteSuccessResponse>(endpointPaths.workspace_delete, data);
+  }
+
+  async deleteProject(data: ProjectDeleteBodyRequest): Promise<ProjectDeleteSuccessResponse> {
+    return this.delete<ProjectDeleteSuccessResponse>(endpointPaths.project_delete, data);
   }
 
   async fetchGraphData(

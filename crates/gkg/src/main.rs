@@ -5,12 +5,14 @@ mod cli;
 mod commands;
 mod utils;
 
-use crate::commands::{clean, index, list, query, server};
+use crate::commands::{clean, index, list, query, remove, server};
 use cli::{Commands, DevToolsCommands, GkgCli, ServerCommands, ServerStartArgs};
 use database::kuzu::database::KuzuDatabase;
 use event_bus::EventBus;
 use monitoring::LogMode;
+use std::process;
 use std::sync::Arc;
+use tracing::error;
 use workspace_manager::WorkspaceManager;
 
 #[tokio::main]
@@ -28,6 +30,7 @@ async fn main() -> anyhow::Result<()> {
             ..
         } => false,
         Commands::Server { action: None, .. } => false,
+        Commands::Remove { .. } => false,
         Commands::Clean => false,
         Commands::DevTools { .. } => false,
     };
@@ -45,6 +48,7 @@ async fn main() -> anyhow::Result<()> {
             Some(ServerCommands::Stop) => LogMode::ServerForeground,
             None => LogMode::ServerForeground, // Default to start command
         },
+        Commands::Remove { .. } => LogMode::Cli,
         Commands::Clean => LogMode::Cli,
         Commands::DevTools { .. } => LogMode::Cli,
     };
@@ -54,6 +58,20 @@ async fn main() -> anyhow::Result<()> {
     let workspace_manager = Arc::new(WorkspaceManager::new_system_default()?);
     let event_bus = Arc::new(EventBus::new());
     let database = Arc::new(KuzuDatabase::new());
+
+    // Commands that require the server to be stopped
+    let requires_no_server = matches!(
+        &cli.command,
+        Commands::Index { .. } | Commands::Remove { .. } | Commands::Clean
+    );
+
+    if requires_no_server
+        && let Some(port) = utils::is_server_running()? {
+            error!(
+                "Error: gkg server is running on port {port}. Stop it before running this command."
+            );
+            process::exit(1);
+        }
 
     match cli.command {
         Commands::Index {
@@ -111,6 +129,22 @@ async fn main() -> anyhow::Result<()> {
                 .await
             }
         },
+        Commands::Remove {
+            workspace,
+            project,
+            workspace_folder,
+        } => {
+            use crate::commands::remove::RemoveArgs;
+            remove::run(
+                Arc::clone(&workspace_manager),
+                Arc::clone(&database),
+                RemoveArgs {
+                    workspace,
+                    project,
+                    workspace_folder,
+                },
+            )
+        }
         Commands::Clean => clean::run(Arc::clone(&workspace_manager)),
         Commands::DevTools { command } => match command {
             DevToolsCommands::Query {

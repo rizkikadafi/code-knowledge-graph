@@ -79,6 +79,36 @@ Open your web browser and navigate to `http://localhost:27495` to access the Git
 
 For more information on the server, see the [gkg server](/cli/server) command.
 
+## Managing Workspaces and Projects
+
+As your codebase evolves, you may need to remove workspaces or projects from the Knowledge Graph.
+
+### Remove a Workspace
+
+To remove an entire workspace and all its projects:
+
+```bash
+gkg remove --workspace /path/to/your/workspace
+```
+
+### Remove a Single Project
+
+To remove just one project from a workspace:
+
+```bash
+gkg remove --project /path/to/project --workspace-folder /path/to/workspace
+```
+
+### Using the Web Interface
+
+You can also manage workspaces and projects through the web interface:
+
+1. Hover over a workspace or project in the sidebar
+2. Click the actions menu (three dots)
+3. Select "Delete Workspace" or "Delete Project"
+
+For more details, see the [gkg remove](/cli/remove) command documentation.
+
 ## IDE integration
 
 GitLab Knowledge Graph integrates with your IDE. See [IDE Integration](/getting-started/ide-integration) for details.
