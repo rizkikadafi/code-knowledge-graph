@@ -1,3 +1,16 @@
+## [0.24.0](https://gitlab.com/gitlab-org/rust/knowledge-graph/compare/v0.23.0...v0.24.0) (2025-11-26)
+
+### :sparkles: Features
+
+* add delete project and workspace feature ([b2449fe](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/b2449feabde0aab35eb2ade0c81d96a13905eb32)) by Jean-Gabriel Doyon
+* **indexer:** replace ts/js parsing codepath with swc + switch to UnifiedParseResult ([0cdd642](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/0cdd642b7b45425a273173d1f3a51204d37554f1)) by Michael Usachenko
+* **mcp:** do not overwrite existing config ([701e294](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/701e294e8cd6110f46591fb7c098efdb3e62dca5)) by Jean-Gabriel Doyon
+* **mcp:** support trailing coma when reading duo MCP config ([778fd02](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/778fd027593340a536a81555aa5af3faaa7b4ddb)) by Jean-Gabriel Doyon
+
+### :bug: Fixes
+
+* **cli:** wait for server running to avoid lock file race condition ([27a0aeb](https://gitlab.com/gitlab-org/rust/knowledge-graph/commit/27a0aebc728d619c303205a8736060a98a25c208)) by Jean-Gabriel Doyon
+
 ## [0.23.0](https://gitlab.com/gitlab-org/rust/knowledge-graph/compare/v0.22.2...v0.23.0) (2025-11-19)
 
 ### :sparkles: Features
