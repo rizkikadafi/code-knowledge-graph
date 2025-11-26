@@ -1,11 +1,19 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import { AlertCircle, RotateCcw } from 'lucide-vue-next';
+import { computed, ref } from 'vue';
+import { AlertCircle, RotateCcw, Trash2 } from 'lucide-vue-next';
 import type { TSProjectInfo, WorkspaceIndexBodyRequest } from '@gitlab-org/gkg';
 import WorkspaceListItemHeader from './WorkspaceListItemHeader.vue';
 import { Button } from '@/components/ui/button';
 import { apiClient } from '@/api/client';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { useDeleteProject } from '@/hooks/api';
 
 interface Props {
   project: TSProjectInfo;
@@ -18,6 +26,10 @@ const emit = defineEmits<{
   openProject: [projectPath: string];
   refresh: [];
 }>();
+
+const { mutate: deleteProject, isPending: isDeleting } = useDeleteProject();
+
+const showDeleteConfirm = ref(false);
 
 const formatPath = (path: string) => {
   const parts = path.split('/');
@@ -45,6 +57,23 @@ const handleReindexClick = async () => {
     // no-op
   }
 };
+
+const handleDelete = () => {
+  if (!props.project?.project_path || !props.workspacePath) return;
+
+  deleteProject(
+    {
+      workspace_folder_path: props.workspacePath,
+      project_path: props.project.project_path,
+    },
+    {
+      onSuccess: () => {
+        showDeleteConfirm.value = false;
+        emit('refresh');
+      },
+    },
+  );
+};
 </script>
 
 <template>
@@ -54,26 +83,67 @@ const handleReindexClick = async () => {
     @click="handleProjectClick"
   >
     <div
-      v-if="isIndexed"
       class="absolute top-1 right-1 opacity-0 group-hover/project:opacity-100 transition-opacity"
     >
       <Button
+        v-if="isIndexed"
         variant="ghost"
         size="sm"
-        class="h-5 w-5 p-0 hover:bg-muted/60"
+        class="h-5 w-5 p-0 hover:bg-muted/60 cursor-pointer"
         :aria-label="`Re-index ${formatPath(project?.project_path || 'project')}`"
+        :title="`Re-index`"
         @click.stop="handleReindexClick"
       >
-        <Tooltip>
-          <TooltipTrigger class="cursor-pointer">
-            <RotateCcw class="h-3 w-3" />
-          </TooltipTrigger>
-          <TooltipContent>Re-index</TooltipContent>
-        </Tooltip>
+        <RotateCcw class="h-3 w-3" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        class="h-5 w-5 p-0 hover:bg-destructive/80 hover:text-destructive-foreground cursor-pointer"
+        :aria-label="`Delete ${formatPath(project?.project_path || 'project')}`"
+        :title="`Delete`"
+        :disabled="isDeleting"
+        @click.stop="showDeleteConfirm = true"
+      >
+        <Trash2 class="h-3 w-3" />
       </Button>
     </div>
 
-    <div class="flex flex-col space-y-2 p-2">
+    <!-- Delete Confirmation Dialog -->
+    <Dialog :open="showDeleteConfirm" @update:open="showDeleteConfirm = $event">
+      <DialogContent class="max-w-sm" @click.stop>
+        <DialogHeader>
+          <DialogTitle class="text-sm">Delete Project</DialogTitle>
+          <DialogDescription class="text-xs">
+            Are you sure you want to delete this project? This will remove all indexed data for:
+            <span class="block mt-1 font-mono break-all">{{
+              project?.project_path || 'Unknown path'
+            }}</span>
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter class="gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            class="h-7 text-xs cursor-pointer"
+            @click="showDeleteConfirm = false"
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="destructive"
+            size="sm"
+            class="h-7 text-xs cursor-pointer"
+            :disabled="isDeleting"
+            @click="handleDelete"
+          >
+            {{ isDeleting ? 'Deleting...' : 'Delete' }}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <div class="flex flex-col space-y-2 p-2 pr-8">
       <WorkspaceListItemHeader
         :name="formatPath(project?.project_path || 'Unknown project')"
         :status="project?.status || 'unknown'"
