@@ -20,7 +20,8 @@ use crate::{
         },
         health::health_handler,
         info::{InfoEndpoint, info_handler},
-        workspace_delete::{WorkspaceDeleteEndpoint, delete_handler},
+        project_delete::{ProjectDeleteEndpoint, delete_handler as project_delete_handler},
+        workspace_delete::{WorkspaceDeleteEndpoint, delete_handler as workspace_delete_handler},
         workspace_index::{WorkspaceIndexEndpoint, index_handler},
         workspace_list::{WorkspaceListEndpoint, workspace_list_handler},
     },
@@ -141,7 +142,11 @@ pub async fn run(
             }),
         )
         .route(WorkspaceIndexEndpoint::PATH, post(index_handler))
-        .route(WorkspaceDeleteEndpoint::PATH, delete(delete_handler))
+        .route(
+            WorkspaceDeleteEndpoint::PATH,
+            delete(workspace_delete_handler),
+        )
+        .route(ProjectDeleteEndpoint::PATH, delete(project_delete_handler))
         .route(EventsEndpoint::PATH, get(events_handler))
         .route(WorkspaceListEndpoint::PATH, get(workspace_list_handler))
         .route(GraphInitialEndpoint::PATH, get(graph_initial_handler))
