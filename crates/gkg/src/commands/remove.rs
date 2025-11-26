@@ -4,7 +4,6 @@ use std::process;
 use std::sync::Arc;
 use tracing::{error, info};
 
-use crate::utils::is_server_running;
 use workspace_manager::WorkspaceManager;
 
 pub struct RemoveArgs {
@@ -18,17 +17,10 @@ pub fn run(
     database: Arc<KuzuDatabase>,
     args: RemoveArgs,
 ) -> Result<()> {
-    if let Some(port) = is_server_running()? {
-        error!(
-            "Error: gkg server is running on port {port}. Stop it before removing workspaces or projects."
-        );
-        process::exit(1);
-    }
-
     match (&args.workspace, &args.project, &args.workspace_folder) {
         // Remove entire workspace
         (Some(workspace_path), None, None) => {
-            remove_workspace(&workspace_manager, &database, workspace_path)
+            remove_workspace_folder(&workspace_manager, &database, workspace_path)
         }
         // Remove specific project
         (None, Some(project_path), Some(workspace_folder_path)) => remove_project(
@@ -65,7 +57,7 @@ pub fn run(
     }
 }
 
-fn remove_workspace(
+fn remove_workspace_folder(
     workspace_manager: &WorkspaceManager,
     database: &KuzuDatabase,
     workspace_path: &str,
