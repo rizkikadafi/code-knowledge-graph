@@ -6,6 +6,7 @@ import type {
   ProjectIndexingEvent,
   WorkspaceIndexBodyRequest,
   WorkspaceDeleteBodyRequest,
+  ProjectDeleteBodyRequest,
 } from '@gitlab-org/gkg';
 import { apiClient } from '@/api/client';
 
@@ -30,6 +31,18 @@ export const useDeleteWorkspace = () => {
 
   return useMutation({
     mutationFn: (data: WorkspaceDeleteBodyRequest) => apiClient.deleteWorkspace(data),
+    onSuccess: () => {
+      // eslint-disable-next-line no-void
+      void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
+    },
+  });
+};
+
+export const useDeleteProject = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (data: ProjectDeleteBodyRequest) => apiClient.deleteProject(data),
     onSuccess: () => {
       // eslint-disable-next-line no-void
       void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
