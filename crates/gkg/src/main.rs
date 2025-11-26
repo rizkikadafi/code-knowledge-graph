@@ -65,13 +65,10 @@ async fn main() -> anyhow::Result<()> {
         Commands::Index { .. } | Commands::Remove { .. } | Commands::Clean
     );
 
-    if requires_no_server
-        && let Some(port) = utils::is_server_running()? {
-            error!(
-                "Error: gkg server is running on port {port}. Stop it before running this command."
-            );
-            process::exit(1);
-        }
+    if requires_no_server && let Some(port) = utils::is_server_running()? {
+        error!("Error: gkg server is running on port {port}. Stop it before running this command.");
+        process::exit(1);
+    }
 
     match cli.command {
         Commands::Index {
