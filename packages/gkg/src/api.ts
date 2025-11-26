@@ -2,7 +2,7 @@
 import type { TSProjectInfo } from "./project_info";
 import type { TSWorkspaceFolderInfo } from "./workspace_folder";
 
-export type ApiContract = { info: InfoEndpointDef, workspace_index: WorkspaceIndexEndpointDef, workspace_list: WorkspaceListEndpointDef, workspace_delete: WorkspaceDeleteEndpointDef, index: WorkspaceIndexEndpointDef, events: EventsEndpointDef, graph_initial: GraphInitialEndpointDef, graph_neighbors: GraphNeighborsEndpointDef, graph_search: GraphSearchEndpointDef, graph_stats: GraphStatsEndpointDef, context_exclusion: ContextExclusionEndpointDef, };
+export type ApiContract = { info: InfoEndpointDef, workspace_index: WorkspaceIndexEndpointDef, workspace_list: WorkspaceListEndpointDef, workspace_delete: WorkspaceDeleteEndpointDef, project_delete: ProjectDeleteEndpointDef, index: WorkspaceIndexEndpointDef, events: EventsEndpointDef, graph_initial: GraphInitialEndpointDef, graph_neighbors: GraphNeighborsEndpointDef, graph_search: GraphSearchEndpointDef, graph_stats: GraphStatsEndpointDef, context_exclusion: ContextExclusionEndpointDef, };
 
 export type ContextExclusionBodyRequest = { project_path: string, patterns: Array<string>, };
 
@@ -95,6 +95,14 @@ export type JobInfo = { id: string, job: Job, created_at: string, started_at: st
 export type JobPriority = "Low" | "Normal" | "High";
 
 export type JobStatus = "Pending" | "Running" | "Completed" | "Failed" | "Cancelled";
+
+export type ProjectDeleteBodyRequest = { workspace_folder_path: string, project_path: string, };
+
+export type ProjectDeleteEndpointDef = { method: HttpMethod, path: "/api/project/delete", path_request: EmptyRequest, body_request: ProjectDeleteBodyRequest, query_request: EmptyRequest, responses: ProjectDeleteResponses, };
+
+export type ProjectDeleteResponses = { "200": ProjectDeleteSuccessResponse, "400": StatusResponse, "404": StatusResponse, "500": StatusResponse, };
+
+export type ProjectDeleteSuccessResponse = { workspace_folder_path: string, project_path: string, removed: boolean, };
 
 export type ServerInfoResponse = { port: number, version: string, };
 

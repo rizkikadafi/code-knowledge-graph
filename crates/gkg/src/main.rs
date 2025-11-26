@@ -5,7 +5,7 @@ mod cli;
 mod commands;
 mod utils;
 
-use crate::commands::{clean, index, list, query, server};
+use crate::commands::{clean, index, list, query, remove, server};
 use cli::{Commands, DevToolsCommands, GkgCli, ServerCommands, ServerStartArgs};
 use database::kuzu::database::KuzuDatabase;
 use event_bus::EventBus;
@@ -28,6 +28,7 @@ async fn main() -> anyhow::Result<()> {
             ..
         } => false,
         Commands::Server { action: None, .. } => false,
+        Commands::Remove { .. } => false,
         Commands::Clean => false,
         Commands::DevTools { .. } => false,
     };
@@ -45,6 +46,7 @@ async fn main() -> anyhow::Result<()> {
             Some(ServerCommands::Stop) => LogMode::ServerForeground,
             None => LogMode::ServerForeground, // Default to start command
         },
+        Commands::Remove { .. } => LogMode::Cli,
         Commands::Clean => LogMode::Cli,
         Commands::DevTools { .. } => LogMode::Cli,
     };
@@ -111,6 +113,22 @@ async fn main() -> anyhow::Result<()> {
                 .await
             }
         },
+        Commands::Remove {
+            workspace,
+            project,
+            workspace_folder,
+        } => {
+            use crate::commands::remove::RemoveArgs;
+            remove::run(
+                Arc::clone(&workspace_manager),
+                Arc::clone(&database),
+                RemoveArgs {
+                    workspace,
+                    project,
+                    workspace_folder,
+                },
+            )
+        }
         Commands::Clean => clean::run(Arc::clone(&workspace_manager)),
         Commands::DevTools { command } => match command {
             DevToolsCommands::Query {

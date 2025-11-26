@@ -52,6 +52,20 @@ pub enum Commands {
         #[command(subcommand)]
         action: Option<ServerCommands>,
     },
+    /// Remove a workspace or project from the knowledge graph
+    Remove {
+        /// Workspace folder path to remove (removes entire workspace and all its projects)
+        #[arg(long, conflicts_with = "project")]
+        workspace: Option<String>,
+
+        /// Project path to remove (requires --workspace-folder)
+        #[arg(long, requires = "workspace_folder")]
+        project: Option<String>,
+
+        /// Workspace folder containing the project to remove
+        #[arg(long)]
+        workspace_folder: Option<String>,
+    },
     /// Remove all indexed data
     Clean,
     /// Developer tools (enabled for debug builds or with --features dev-tools in release builds)
