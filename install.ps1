@@ -123,6 +123,10 @@ try {
         throw "curl failed with exit code $LASTEXITCODE. Output: $result"
     }
 } catch {
+    if (-not $env:HTTPS_PROXY) {
+        Write-Error "`$env:HTTPS_PROXY was not set. If connecting to $downloadUrl requires a proxy set this variable."
+    }
+
     if (-not $env:GITLAB_TOKEN) {
         Write-Error "Failed to download $GkgName. If the repository requires authentication, please set GITLAB_TOKEN environment variable."
     } else {
