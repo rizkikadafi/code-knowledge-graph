@@ -1,7 +1,6 @@
 # GitLab Knowledge Graph (gkg) Installation Script for Windows
 # Usage: irm https://example.com/install.ps1 | iex
 #    or: irm https://example.com/install.ps1 -OutFile install.ps1; .\install.ps1 -Version v1.2.3
-#    or: $env:GITLAB_TOKEN="your-token"; irm https://example.com/install.ps1 | iex
 # To run the already downloaded script:
 # Get-Content install.ps1 -Raw | iex
 
@@ -37,9 +36,6 @@ OPTIONS:
     -Force                   Force installation even if gkg already exists
     -Help                    Show this help message
 
-ENVIRONMENT VARIABLES:
-    GITLAB_TOKEN       GitLab personal access token for authentication
-
 EXAMPLES:
     # Install latest version
     irm https://example.com/install.ps1 | iex
@@ -49,9 +45,6 @@ EXAMPLES:
 
     # Install to a custom directory
     irm https://example.com/install.ps1 -OutFile install.ps1; .\install.ps1 -InstallDir "C:\Tools\gkg"
-
-    # Install with GitLab authentication
-    `$env:GITLAB_TOKEN="your-token"; irm https://example.com/install.ps1 | iex
 
     # Force reinstall
     irm https://example.com/install.ps1 -OutFile install.ps1; .\install.ps1 -Force
@@ -104,11 +97,6 @@ $curlArgs = @(
     "--show-error"      # Show errors
 )
 
-if ($env:GITLAB_TOKEN) {
-    Write-Host "Using GitLab authentication token..."
-    $curlArgs += @("--header", "Authorization: Bearer $env:GITLAB_TOKEN")
-}
-
 # Download the tarball
 $tempDir = Join-Path $env:TEMP ([System.IO.Path]::GetRandomFileName())
 New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
@@ -123,11 +111,7 @@ try {
         throw "curl failed with exit code $LASTEXITCODE. Output: $result"
     }
 } catch {
-    if (-not $env:GITLAB_TOKEN) {
-        Write-Error "Failed to download $GkgName. If the repository requires authentication, please set GITLAB_TOKEN environment variable."
-    } else {
-        Write-Error "Failed to download $GkgName. Please check your internet connection, GitLab token permissions, and the version number."
-    }
+    Write-Error "Failed to download $GkgName. Please check your internet connection and the version number."
     Write-Error "Error details: $_"
     Remove-Item -Recurse -Force $tempDir
     return
