@@ -1,0 +1,8 @@
+{
+    "name": "code-indexer",
+    "version": "0.24.0",
+    "description": "A framework to create a structured, queryable graph database from code repositories to power AI features and enhance developer productivity.",
+    "workspaces": [
+        "packages/*"
+    ]
+}
