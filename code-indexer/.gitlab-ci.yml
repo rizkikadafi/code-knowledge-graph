@@ -255,14 +255,14 @@ rust-unit-test-report:
       # Run benchmark with unique filename
       OUTPUT_FILE="gkg-benchmark-${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}-${ARCH}-${SCENARIO}.json"
       gitlab-xtasks benchmark hyperfine \
-        --config code-indexer/gkg-benchmark-config.toml \
+        --config gkg-benchmark-config.toml \
         --architecture "$ARCH" \
         --scenario "$SCENARIO" \
         --output-file "$OUTPUT_FILE"
       echo "GKG benchmark completed for scenario: $SCENARIO on architecture: $ARCH"
   artifacts:
     paths:
-      - gkg-benchmark-*.json
+      - code-indexer/gkg-benchmark-*.json
     expire_in: 3 weeks
 
 # Linux GKG benchmark execution
@@ -309,6 +309,7 @@ gkg-benchmark-analyze:
     - *install-gitlab-xtasks
     - |
       # Generate markdown report with metadata
+      # Artifacts are downloaded to repo root, but we're in code-indexer/
       gitlab-xtasks benchmark analyze \
         --pattern "gkg-benchmark-*.json" \
         --output-format markdown \
@@ -343,9 +344,9 @@ gkg-benchmark-analyze:
       fi
   artifacts:
     paths:
-      - gkg-benchmark-results.md
-      - gkg-benchmark-results.json
-      - gkg-benchmark-*.json
+      - code-indexer/gkg-benchmark-results.md
+      - code-indexer/gkg-benchmark-results.json
+      - code-indexer/gkg-benchmark-*.json
     expire_in: 1 week
   extends: .rust-job-template
 
