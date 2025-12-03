@@ -102,7 +102,7 @@ frontend-build:
     - npm run build --workspace=@gitlab-org/gkg
   artifacts:
     paths:
-      - packages/frontend/dist/
+      - code-indexer/packages/frontend/dist/
     expire_in: 24 hours
 
 .docs-build-template:
@@ -130,10 +130,10 @@ docs-build:main:
   pages:
     path_prefix: "$PAGES_PREFIX"
     expire_in: never
-    publish: packages/docs/dist
+    publish: code-indexer/packages/docs/dist
   artifacts:
     paths:
-      - packages/docs/dist/
+      - code-indexer/packages/docs/dist/
     expire_in: never
   environment:
     name: "Docs"
@@ -148,10 +148,10 @@ docs-build:preview:
   pages:
     path_prefix: "$PAGES_PREFIX"
     expire_in: 1 week
-    publish: packages/docs/dist
+    publish: code-indexer/packages/docs/dist
   artifacts:
     paths:
-      - packages/docs/dist/
+      - code-indexer/packages/docs/dist/
     expire_in: 1 week
   environment:
     name: "Docs ${PAGES_PREFIX}"
@@ -239,11 +239,11 @@ rust-unit-test-report:
         cargo install --locked hyperfine
       fi
       # Build gkg with no-frontend feature before running the benchmark
-      cargo build --bin gkg --release --features no-frontend
+      cd code-indexer && cargo build --bin gkg --release --features no-frontend
       # Run benchmark with unique filename
       OUTPUT_FILE="gkg-benchmark-${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}-${ARCH}-${SCENARIO}.json"
       gitlab-xtasks benchmark hyperfine \
-        --config gkg-benchmark-config.toml \
+        --config code-indexer/gkg-benchmark-config.toml \
         --architecture "$ARCH" \
         --scenario "$SCENARIO" \
         --output-file "$OUTPUT_FILE"
@@ -274,7 +274,7 @@ gkg-benchmark-macos:
     ARCH: "macos-arm64"
     RUNNER_OS: "macOS"
   before_script:
-    - source ./scripts/macos-kuzu-install.sh
+    - source ./code-indexer/scripts/macos-kuzu-install.sh
     - rustc --version && cargo --version
     - rustup set auto-self-update disable
   parallel:
@@ -357,10 +357,11 @@ cargo-update:
     - start-release
   extends: .rust-job-template
   script:
+    - cd code-indexer
     - cargo install cargo-edit
-    - cargo set-version $(cat .VERSION)
+    - cargo set-version $(cat ../.VERSION)
     - |
-      tar -czf cargo-files.tar.gz \
+      tar -czf ../cargo-files.tar.gz \
         Cargo.toml \
         Cargo.lock \
         crates/*/Cargo.toml
@@ -378,12 +379,12 @@ cargo-update:
     - frontend-build
     - cargo-update
   before_script:
-    - tar -xzf cargo-files.tar.gz
+    - cd code-indexer && tar -xzf ../cargo-files.tar.gz
   script:
     - apt-get update && apt-get install -y build-essential cmake gcc g++ python3 libclang-dev
     - rustup target add ${ARCH}-unknown-linux-gnu
-    - ./scripts/build.sh
-    - BIN_NAME=http-server-deployed ./scripts/build.sh
+    - cd code-indexer && ./scripts/build.sh && mv gkg-*.tar.gz ../
+    - cd code-indexer && BIN_NAME=http-server-deployed ./scripts/build.sh && mv gkg-server-*.tar.gz ../
   variables:
     PLATFORM: Linux
   artifacts:
@@ -403,11 +404,11 @@ cargo-update:
     - frontend-build
     - cargo-update
   before_script:
-    - tar -xzf cargo-files.tar.gz
+    - cd code-indexer && tar -xzf ../cargo-files.tar.gz
   script:
     - brew install cmake python jq
     - rustup target add ${ARCH}-apple-darwin
-    - ./scripts/build.sh
+    - cd code-indexer && ./scripts/build.sh && mv gkg-*.tar.gz ../
   variables:
     PLATFORM: Darwin
   artifacts:
@@ -449,12 +450,12 @@ build:windows-x86_64:
     - frontend-build
     - cargo-update
   before_script:
-    - '.\scripts\windows-prepare.ps1 ${KUZU_VERSION}'
-    - tar -xzf cargo-files.tar.gz
+    - '.\code-indexer\scripts\windows-prepare.ps1 ${KUZU_VERSION}'
+    - cd code-indexer; tar -xzf ../cargo-files.tar.gz
   script:
-    - cargo build --release --bin gkg --locked
-    - Copy-Item -Path C:\install\libkuzu\*.dll -Destination target\release\
-    - tar -czvf gkg-windows-x86_64.tar.gz -C target/release gkg.exe *.dll
+    - cd code-indexer; cargo build --release --bin gkg --locked
+    - Copy-Item -Path C:\install\libkuzu\*.dll -Destination code-indexer\target\release\
+    - tar -czvf gkg-windows-x86_64.tar.gz -C code-indexer/target/release gkg.exe *.dll
   artifacts:
     paths:
       - ./gkg-windows-x86_64.tar.gz
@@ -477,9 +478,9 @@ build:code-sign:
             "$CI_PROJECT_PATH" == "gitlab-org/rust/knowledge-graph" &&
             "$CI_COMMIT_BRANCH" == "$CI_DEFAULT_BRANCH" ]]; then
         echo "Signing binaries..."
-        ./scripts/sign-and-repackage.sh ./gkg-windows-x86_64.tar.gz windows
-        ./scripts/sign-and-repackage.sh ./gkg-darwin-aarch64.tar.gz macos
-        ./scripts/sign-and-repackage.sh ./gkg-darwin-x86_64.tar.gz macos
+        ./code-indexer/scripts/sign-and-repackage.sh ./gkg-windows-x86_64.tar.gz windows
+        ./code-indexer/scripts/sign-and-repackage.sh ./gkg-darwin-aarch64.tar.gz macos
+        ./code-indexer/scripts/sign-and-repackage.sh ./gkg-darwin-x86_64.tar.gz macos
       else
         echo "Not signing binaries"
       fi
@@ -503,7 +504,7 @@ release:
     - cargo-update
   before_script:
     # Use the new Cargo.lock from cargo-update step
-    - tar -xzf cargo-files.tar.gz
+    - cd code-indexer && tar -xzf ../cargo-files.tar.gz && cd ..
     # Validate that the repository contains a package.json and extract a few values from it.
     - |
       if [[ ! -f package.json ]]; then
