@@ -64,7 +64,7 @@ rust-fmt-check:
     - *install-mise
     - rustup component add --toolchain stable-x86_64-unknown-linux-gnu rustfmt
   script:
-    - mise run rust-fmt
+    - cd code-indexer && mise run rust-fmt
   extends: .rust-job-template
 
 rust-lint-check:
@@ -75,7 +75,7 @@ rust-lint-check:
     - *install-mise
     - rustup component add --toolchain stable-x86_64-unknown-linux-gnu clippy
   script:
-    - mise run rust-clippy
+    - cd code-indexer && mise run rust-clippy
   extends: .rust-job-template
 
 xtasks-verify-newlines:
@@ -86,7 +86,7 @@ xtasks-verify-newlines:
     - *install-gitlab-xtasks
     - *install-mise
   script:
-    - mise run newlines-check
+    - cd code-indexer && mise run newlines-check
   extends: .rust-job-template
 
 frontend-build:
@@ -114,7 +114,7 @@ frontend-build:
   before_script:
     - npm ci
     - *install-mise
-    - mise run docs-lint
+    - cd code-indexer && mise run docs-lint
   script:
     - npm run build --workspace=docs
     - echo "Pages accessible through ${CI_PAGES_URL}"
@@ -206,13 +206,13 @@ rust-unit-test-report:
   before_script:
     - *install-mise
   script:
-    - mise run rust-test
+    - cd code-indexer && mise run rust-test
   extends: .rust-job-template
   artifacts:
     when: always
     reports:
       junit:
-        - target/nextest/ci/junit.xml
+        - code-indexer/target/nextest/ci/junit.xml
 
 # Shared benchmark template for GKG indexing performance tests
 .gkg-benchmark-template:
