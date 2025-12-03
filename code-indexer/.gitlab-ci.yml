@@ -255,7 +255,7 @@ rust-unit-test-report:
       # Run benchmark with unique filename
       OUTPUT_FILE="gkg-benchmark-${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}-${ARCH}-${SCENARIO}.json"
       gitlab-xtasks benchmark hyperfine \
-        --config code-indexer/gkg-benchmark-config.toml \
+        --config gkg-benchmark-config.toml \
         --architecture "$ARCH" \
         --scenario "$SCENARIO" \
         --output-file "$OUTPUT_FILE"

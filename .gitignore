@@ -25,8 +25,8 @@ yarn-debug.log
 # MacOS
 .DS_Store
 
-# Compiled libraries
-lib/
+# Compiled libraries (Rust)
+/lib/
 
 # IDEs
 .idea/
