@@ -19,7 +19,7 @@ function copyGitLabFonts() {
     if (fontsCopied) return;
 
     try {
-      const fontsSource = "../../node_modules/@gitlab/fonts";
+      const fontsSource = "../../../node_modules/@gitlab/fonts";
       const fontsDest = "src/fonts";
 
       if (!existsSync(fontsSource)) {
@@ -201,7 +201,7 @@ export default defineConfig({
       ],
       editLink: {
         baseUrl:
-          "https://gitlab.com/gitlab-org/rust/knowledge-graph/-/edit/main/packages/docs",
+          "https://gitlab.com/gitlab-org/rust/knowledge-graph/-/edit/main/code-indexer/packages/docs",
       },
     }),
   ],
