@@ -19,7 +19,7 @@ function copyGitLabFonts() {
     if (fontsCopied) return;
 
     try {
-      const fontsSource = "../../node_modules/@gitlab/fonts";
+      const fontsSource = "../../../node_modules/@gitlab/fonts";
       const fontsDest = "src/fonts";
 
       if (!existsSync(fontsSource)) {
