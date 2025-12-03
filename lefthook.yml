@@ -19,12 +19,12 @@ pre-commit:
     frontend-lint:
       tags: lint
       files: git diff --name-only --diff-filter=d --staged
-      glob: "packages/frontend/**/*.{js,ts,vue,json}"
+      glob: "code-indexer/packages/frontend/**/*.{js,ts,vue,json}"
       run: mise run frontend-lint:fix
     docs-lint: &docs-lint
       tags: lint
       files: git diff --name-only --diff-filter=d --staged
-      glob: "packages/docs/src/**/*.{md,mdx,astro,js,ts,json}"
+      glob: "code-indexer/packages/docs/src/**/*.{md,mdx,astro,js,ts,json}"
       run: mise run docs-lint:fix
     gitlab-ci: &gitlab-ci
       tags: lint
@@ -52,7 +52,7 @@ pre-push:
     frontend-build:
       tags: build
       files: git diff --name-only --diff-filter=d $(git merge-base origin/main HEAD)..HEAD
-      glob: "packages/**/*.{js,ts,astro,vue,json}"
+      glob: "code-indexer/packages/**/*.{js,ts,astro,vue,json}"
       run: mise run frontend-build
     docs-lint:
       <<: *docs-lint

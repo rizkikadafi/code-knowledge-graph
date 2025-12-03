@@ -201,7 +201,7 @@ export default defineConfig({
       ],
       editLink: {
         baseUrl:
-          "https://gitlab.com/gitlab-org/rust/knowledge-graph/-/edit/main/packages/docs",
+          "https://gitlab.com/gitlab-org/rust/knowledge-graph/-/edit/main/code-indexer/packages/docs",
       },
     }),
   ],
