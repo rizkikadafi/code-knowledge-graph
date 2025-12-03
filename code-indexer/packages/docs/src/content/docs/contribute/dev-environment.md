@@ -9,7 +9,7 @@ GitLab Knowledge Graph is a multi-package workspace:
 
 - **Backend (Rust)**: CLI/server `gkg`.
 - **Frontend (TypeScript + Vue 3 + Vite)**: `@gitlab-org/gkg-frontend` UI, `@gitlab-org/gkg` TypeScript bindings.
-- **Docs (Astro + Starlight)**: `packages/docs`.
+- **Docs (Astro + Starlight)**: `code-indexer/packages/docs`.
 
 Dependencies (see `Cargo.toml` and package manifests):
 
