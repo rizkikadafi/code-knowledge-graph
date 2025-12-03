@@ -72,15 +72,18 @@ export default [
         "tsx": "never",
         "vue": "never"
       }],
+      // Disable import-x/default for Vue SFCs - they use <script setup> which implicitly provides default export
+      "import-x/default": "off",
     },
     settings: {
       "import-x/parsers": {
-        "@typescript-eslint/parser": [".ts", ".tsx"]
+        "@typescript-eslint/parser": [".ts", ".tsx"],
+        "vue-eslint-parser": [".vue"]
       },
       "import-x/resolver": {
         "typescript": {
           "alwaysTryTypes": true,
-          "project": ["./tsconfig.json"]
+          "project": ["./tsconfig.json", "./tsconfig.app.json"]
         }
       }
     }
