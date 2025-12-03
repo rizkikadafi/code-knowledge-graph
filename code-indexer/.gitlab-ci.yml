@@ -102,8 +102,6 @@ frontend-build:
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-  before_script:
-    - *code-indexer-directory
   script:
     - npm ci
     - npm run build --workspace=@gitlab-org/gkg-frontend
@@ -121,8 +119,8 @@ frontend-build:
     npm_config_cache: "${CI_PROJECT_DIR}/.npm"
   before_script:
     - *install-mise
-    - *code-indexer-directory
     - npm ci
+    - *code-indexer-directory
     - mise run docs-lint
   script:
     - npm run build --workspace=docs
@@ -525,8 +523,7 @@ release:
     - cargo-update
   before_script:
     # Use the new Cargo.lock from cargo-update step
-    - *code-indexer-directory
-    - tar -xzf ../cargo-files.tar.gz
+    - cd code-indexer && tar -xzf ../cargo-files.tar.gz
     # Validate that the repository contains a package.json and extract a few values from it.
     - |
       if [[ ! -f package.json ]]; then
