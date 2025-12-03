@@ -32,6 +32,9 @@ include:
   fi
   mise --version
 
+.code-indexer-directory: &code-indexer-directory |
+  cd code-indexer
+
 .rust-job-template:
   tags:
     - saas-linux-large-amd64
@@ -62,9 +65,10 @@ rust-fmt-check:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   before_script:
     - *install-mise
+    - *code-indexer-directory
     - rustup component add --toolchain stable-x86_64-unknown-linux-gnu rustfmt
   script:
-    - cd code-indexer && mise run rust-fmt
+    - mise run rust-fmt
   extends: .rust-job-template
 
 rust-lint-check:
@@ -73,9 +77,10 @@ rust-lint-check:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   before_script:
     - *install-mise
+    - *code-indexer-directory
     - rustup component add --toolchain stable-x86_64-unknown-linux-gnu clippy
   script:
-    - cd code-indexer && mise run rust-clippy
+    - mise run rust-clippy
   extends: .rust-job-template
 
 xtasks-verify-newlines:
@@ -85,8 +90,9 @@ xtasks-verify-newlines:
   before_script:
     - *install-gitlab-xtasks
     - *install-mise
+    - *code-indexer-directory
   script:
-    - cd code-indexer && mise run newlines-check
+    - mise run newlines-check
   extends: .rust-job-template
 
 frontend-build:
@@ -96,6 +102,8 @@ frontend-build:
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  before_script:
+    - *code-indexer-directory
   script:
     - npm ci
     - npm run build --workspace=@gitlab-org/gkg-frontend
@@ -114,7 +122,8 @@ frontend-build:
   before_script:
     - npm ci
     - *install-mise
-    - cd code-indexer && mise run docs-lint
+    - *code-indexer-directory
+    - mise run docs-lint
   script:
     - npm run build --workspace=docs
     - echo "Pages accessible through ${CI_PAGES_URL}"
@@ -167,6 +176,8 @@ docs-comment:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   variables:
     PAGES_PREFIX: "$CI_COMMIT_REF_SLUG"
+  before_script:
+    - *code-indexer-directory
   script:
     - *install-gitlab-xtasks
     - |
@@ -205,8 +216,9 @@ rust-unit-test-report:
     RUST_BACKTRACE: 1
   before_script:
     - *install-mise
+    - *code-indexer-directory
   script:
-    - cd code-indexer && mise run rust-test
+    - mise run rust-test
   extends: .rust-job-template
   artifacts:
     when: always
@@ -221,6 +233,8 @@ rust-unit-test-report:
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   interruptible: true
+  before_script:
+    - *code-indexer-directory
   script:
     - export CARGO_INSTALL_ROOT="${CARGO_HOME:-$HOME/.cargo}"
     - export PATH="${CARGO_INSTALL_ROOT}/bin:$HOME/.cargo/bin:$PATH"
@@ -239,7 +253,7 @@ rust-unit-test-report:
         cargo install --locked hyperfine
       fi
       # Build gkg with no-frontend feature before running the benchmark
-      cd code-indexer && cargo build --bin gkg --release --features no-frontend
+      cargo build --bin gkg --release --features no-frontend
       # Run benchmark with unique filename
       OUTPUT_FILE="gkg-benchmark-${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}-${ARCH}-${SCENARIO}.json"
       gitlab-xtasks benchmark hyperfine \
@@ -274,7 +288,8 @@ gkg-benchmark-macos:
     ARCH: "macos-arm64"
     RUNNER_OS: "macOS"
   before_script:
-    - source ./code-indexer/scripts/macos-kuzu-install.sh
+    - *code-indexer-directory
+    - source ./scripts/macos-kuzu-install.sh
     - rustc --version && cargo --version
     - rustup set auto-self-update disable
   parallel:
@@ -290,6 +305,8 @@ gkg-benchmark-analyze:
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   interruptible: true
+  before_script:
+    - *code-indexer-directory
   script:
     - *install-gitlab-xtasks
     - |
@@ -356,8 +373,9 @@ cargo-update:
   needs:
     - start-release
   extends: .rust-job-template
+  before_script:
+    - *code-indexer-directory
   script:
-    - cd code-indexer
     - cargo install cargo-edit
     - cargo set-version $(cat ../.VERSION)
     - |
@@ -379,12 +397,13 @@ cargo-update:
     - frontend-build
     - cargo-update
   before_script:
-    - cd code-indexer && tar -xzf ../cargo-files.tar.gz
+    - *code-indexer-directory
+    - tar -xzf ../cargo-files.tar.gz
   script:
     - apt-get update && apt-get install -y build-essential cmake gcc g++ python3 libclang-dev
     - rustup target add ${ARCH}-unknown-linux-gnu
-    - cd code-indexer && ./scripts/build.sh && mv gkg-*.tar.gz ../
-    - cd code-indexer && BIN_NAME=http-server-deployed ./scripts/build.sh && mv gkg-server-*.tar.gz ../
+    - ./scripts/build.sh && mv gkg-*.tar.gz ../
+    - BIN_NAME=http-server-deployed ./scripts/build.sh && mv gkg-server-*.tar.gz ../
   variables:
     PLATFORM: Linux
   artifacts:
@@ -404,11 +423,12 @@ cargo-update:
     - frontend-build
     - cargo-update
   before_script:
-    - cd code-indexer && tar -xzf ../cargo-files.tar.gz
+    - *code-indexer-directory
+    - tar -xzf ../cargo-files.tar.gz
   script:
     - brew install cmake python jq
     - rustup target add ${ARCH}-apple-darwin
-    - cd code-indexer && ./scripts/build.sh && mv gkg-*.tar.gz ../
+    - ./scripts/build.sh && mv gkg-*.tar.gz ../
   variables:
     PLATFORM: Darwin
   artifacts:
@@ -451,10 +471,11 @@ build:windows-x86_64:
     - cargo-update
   before_script:
     - '.\code-indexer\scripts\windows-prepare.ps1 ${KUZU_VERSION}'
-    - cd code-indexer; tar -xzf ../cargo-files.tar.gz
+    - *code-indexer-directory
+    - tar -xzf ../cargo-files.tar.gz
   script:
-    - cd code-indexer; cargo build --release --bin gkg --locked
-    - Copy-Item -Path C:\install\libkuzu\*.dll -Destination code-indexer\target\release\
+    - cargo build --release --bin gkg --locked
+    - Copy-Item -Path C:\install\libkuzu\*.dll -Destination target\release\
     - tar -czvf gkg-windows-x86_64.tar.gz -C code-indexer/target/release gkg.exe *.dll
   artifacts:
     paths:
@@ -504,7 +525,8 @@ release:
     - cargo-update
   before_script:
     # Use the new Cargo.lock from cargo-update step
-    - cd code-indexer && tar -xzf ../cargo-files.tar.gz && cd ..
+    - *code-indexer-directory
+    - tar -xzf ../cargo-files.tar.gz
     # Validate that the repository contains a package.json and extract a few values from it.
     - |
       if [[ ! -f package.json ]]; then
