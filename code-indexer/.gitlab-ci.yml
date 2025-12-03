@@ -120,9 +120,9 @@ frontend-build:
   variables:
     npm_config_cache: "${CI_PROJECT_DIR}/.npm"
   before_script:
-    - npm ci
     - *install-mise
     - *code-indexer-directory
+    - npm ci
     - mise run docs-lint
   script:
     - npm run build --workspace=docs
