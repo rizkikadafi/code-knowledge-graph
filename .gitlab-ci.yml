@@ -1,2 +1,28 @@
+stages:
+  - lint
+  - build
+  - test
+  - benchmark
+  - prepare-release
+  - build-release
+  - release
+
 include:
   - local: 'code-indexer/.gitlab-ci.yml'
+
+danger-review:
+  stage: lint
+  needs: []
+  before_script:
+    - bundle init
+    - bundle add gitlab-dangerfiles
+
+mr-title-check:
+  image: ${GITLAB_DEPENDENCY_PROXY}node:lts-alpine
+  stage: lint
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+  before_script:
+    - npm install -g @commitlint/cli @commitlint/config-conventional
+  script:
+    - ./scripts/check-mr-title.sh

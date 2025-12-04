@@ -1,12 +1,3 @@
-stages:
-  - lint
-  - build
-  - test
-  - benchmark
-  - prepare-release
-  - build-release
-  - release
-
 variables:
   KUZU_VERSION: "0.11.1"
   GITLAB_XTASKS_VERSION: "1.3.0"
@@ -41,23 +32,6 @@ include:
   image: registry.gitlab.com/gitlab-org/rust/build-images/rust-kuzu:1.89.0-${KUZU_VERSION}-linux-x86_64
   before_script:
     - rustup set auto-self-update disable
-
-danger-review:
-  stage: lint
-  needs: []
-  before_script:
-    - bundle init
-    - bundle add gitlab-dangerfiles
-
-mr-title-check:
-  image: ${GITLAB_DEPENDENCY_PROXY}node:lts-alpine
-  stage: lint
-  rules:
-    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
-  before_script:
-    - npm install -g @commitlint/cli @commitlint/config-conventional
-  script:
-    - ./scripts/check-mr-title.sh
 
 rust-fmt-check:
   stage: lint
