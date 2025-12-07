@@ -3,6 +3,7 @@ node = "22"
 python = "3.12"
 rust = "stable"
 uv = "latest"
+go = "1.25.5"
 
 # compiles cli for release
 [tasks.build]
@@ -153,3 +154,36 @@ run = "cd observability && docker-compose logs -f"
 [tasks."observability:clean"]
 description = "Stop the observability stack and remove all data volumes"
 run = "cd observability && docker-compose down -v"
+
+[tasks."indexer:dev"]
+description = "Start the indexer in development mode"
+run = "air -c .air.indexer.toml"
+
+[tasks."indexer:build"]
+description = "Build the indexer binary"
+run = "go build -o ./tmp/indexer ./cmd/indexer"
+
+# Go tasks
+[tasks.go-fmt]
+description = "Check Go formatting"
+run = "gofmt -l -d ."
+
+[tasks."go-fmt:fix"]
+description = "Fix Go formatting"
+run = "gofmt -w ."
+
+[tasks.go-lint]
+description = "Run Go linter (golangci-lint)"
+run = "golangci-lint run ./..."
+
+[tasks."go-lint:fix"]
+description = "Fix Go linter issues"
+run = "golangci-lint run --fix ./..."
+
+[tasks.go-test]
+description = "Run Go tests"
+run = "go test ./..."
+
+[tasks.go-vet]
+description = "Run Go vet"
+run = "go vet ./..."
