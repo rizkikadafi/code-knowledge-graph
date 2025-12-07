@@ -136,14 +136,14 @@ go-tests:
     when: always
   extends: .go-job-template
 
-go-indexer-build:
+sdlc-build:
   stage: build
   needs: []
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   script:
-    - mise run indexer:build
+    - go build -o ./tmp/main ./cmd
   extends: .go-job-template
 
 frontend-build:

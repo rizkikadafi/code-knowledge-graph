@@ -156,13 +156,13 @@ run = "cd observability && docker-compose logs -f"
 description = "Stop the observability stack and remove all data volumes"
 run = "cd observability && docker-compose down -v"
 
-[tasks."indexer:dev"]
-description = "Start the indexer in development mode"
-run = "air -c .air.indexer.toml"
+[tasks."sdlc:dev"]
+description = "Start the SDLC Knowledge Graph in development mode"
+run = "air -c .air.toml"
 
-[tasks."indexer:build"]
-description = "Build the indexer binary"
-run = "go build -o ./tmp/indexer ./cmd/indexer"
+[tasks."sdlc:build"]
+description = "Build the SDLC Knowledge Graph binary"
+run = "go build -o ./tmp/main ./cmd"
 
 # Go tasks
 [tasks.go-fmt]
