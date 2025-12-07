@@ -1,13 +1,13 @@
 package main
 
 import (
-	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 )
 
 func printHelp() {
-	fmt.Fprintf(os.Stderr, `Usage: %s <command> [options]
+	usage := `Usage: %s <command> [options]
 
 Commands:
   indexer       Run the indexer
@@ -15,7 +15,8 @@ Commands:
 For command specific help:
   %s <command> -help
 
-`, os.Args[0], os.Args[0])
+`
+	slog.Error("usage", "message", usage)
 }
 
 func main() {
@@ -35,9 +36,9 @@ func main() {
 	// Run the appropriate command
 	switch strings.ToLower(command) {
 	case "indexer":
-		fmt.Println("Indexer not yet implemented")
+		slog.Info("Indexer not yet implemented")
 	default:
-		fmt.Fprintf(os.Stderr, "Unknown command: %s\n\n", command)
+		slog.Error("Unknown command", "command", command)
 		printHelp()
 		os.Exit(1)
 	}

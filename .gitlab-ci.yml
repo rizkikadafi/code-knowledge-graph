@@ -44,7 +44,7 @@ include:
     - saas-linux-medium-amd64
   image: golang:1.25
   variables:
-    GOLANGCI_LINT_VERSION: "v2.7.2"
+    GOLANGCI_LINT_VERSION: "v2.7.0"
 
 danger-review:
   stage: lint
@@ -115,7 +115,7 @@ go-lint-check:
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   before_script:
-    - go install github.com/golangci/golangci-lint/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}
+    - go install github.com/golangci/golangci-lint@${GOLANGCI_LINT_VERSION}
   script:
     - golangci-lint run ./...
   extends: .go-job-template
