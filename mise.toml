@@ -3,7 +3,7 @@ node = "22"
 python = "3.12"
 rust = "stable"
 uv = "latest"
-go = "1.25"
+go = "1.25.5"
 
 # compiles cli for release
 [tasks.build]

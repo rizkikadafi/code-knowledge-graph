@@ -96,7 +96,7 @@ xtasks-verify-newlines:
     - mise run newlines-check
   extends: .rust-job-template
 
-sdlc-indexer-fmt-check:
+go-fmt-check:
   stage: lint
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
@@ -110,7 +110,7 @@ sdlc-indexer-fmt-check:
       fi
   extends: .go-job-template
 
-sdlc-indexer-lint-check:
+go-lint-check:
   stage: lint
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
@@ -120,7 +120,7 @@ sdlc-indexer-lint-check:
     - golangci-lint run ./...
   extends: .go-job-template
 
-sdlc-indexer-test:
+go-tests:
   stage: test
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
@@ -134,6 +134,16 @@ sdlc-indexer-test:
         coverage_format: cobertura
         path: coverage.out
     when: always
+  extends: .go-job-template
+
+go-indexer-build:
+  stage: build
+  needs: []
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - mise run indexer:build
   extends: .go-job-template
 
 frontend-build:
