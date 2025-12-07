@@ -33,7 +33,6 @@ func main() {
 		os.Exit(0)
 	}
 
-	// Run the appropriate command
 	switch strings.ToLower(command) {
 	case "indexer":
 		slog.Info("Indexer not yet implemented")
