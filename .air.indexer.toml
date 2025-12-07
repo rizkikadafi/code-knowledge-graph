@@ -1,5 +1,5 @@
 [build]
-  cmd = "go build -o ./tmp/indexer ./cmd/indexer"
+  cmd = "mise run indexer:build"
   bin = "./tmp/indexer"
   include_ext = ["go"]
   include_dir = ["cmd/indexer"]
