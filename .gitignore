@@ -1,3 +1,7 @@
+# Go
+tmp/
+vendor/
+
 # Rust
 .cargo/
 target
