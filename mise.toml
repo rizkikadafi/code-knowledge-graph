@@ -3,6 +3,9 @@ node = "22"
 python = "3.12"
 rust = "stable"
 uv = "latest"
+go = "1.25.5"
+golangci-lint = "v2.7.0"
+"go:github.com/air-verse/air" = "latest"
 
 # compiles cli for release
 [tasks.build]
@@ -153,3 +156,36 @@ run = "cd observability && docker-compose logs -f"
 [tasks."observability:clean"]
 description = "Stop the observability stack and remove all data volumes"
 run = "cd observability && docker-compose down -v"
+
+[tasks."sdlc:dev"]
+description = "Start the SDLC Knowledge Graph in development mode"
+run = "air -c .air.toml"
+
+[tasks."sdlc:build"]
+description = "Build the SDLC Knowledge Graph binary"
+run = "go build -o ./tmp/main ./cmd"
+
+# Go tasks
+[tasks.go-fmt]
+description = "Check Go formatting"
+run = "gofmt -l -d ."
+
+[tasks."go-fmt:fix"]
+description = "Fix Go formatting"
+run = "gofmt -w ."
+
+[tasks.go-lint]
+description = "Run Go linter (golangci-lint)"
+run = "golangci-lint run ./..."
+
+[tasks."go-lint:fix"]
+description = "Fix Go linter issues"
+run = "golangci-lint run --fix ./..."
+
+[tasks.go-test]
+description = "Run Go tests"
+run = "go test ./..."
+
+[tasks.go-vet]
+description = "Run Go vet"
+run = "go vet ./..."
