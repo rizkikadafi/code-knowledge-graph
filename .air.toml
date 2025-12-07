@@ -1,5 +1,5 @@
 [build]
-  cmd = "mise run sdlc:build"
+  cmd = "mise run go:build"
   bin = "./tmp/main"
   include_ext = ["go"]
   include_dir = ["cmd", "internal"]

@@ -136,7 +136,7 @@ go-tests:
     when: always
   extends: .go-job-template
 
-sdlc-build:
+go-build:
   stage: build
   needs: []
   rules:

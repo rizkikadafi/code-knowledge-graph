@@ -157,15 +157,15 @@ run = "cd observability && docker-compose logs -f"
 description = "Stop the observability stack and remove all data volumes"
 run = "cd observability && docker-compose down -v"
 
-[tasks."sdlc:dev"]
-description = "Start the SDLC Knowledge Graph in development mode"
+# Go tasks
+[tasks."go:dev"]
+description = "Start the Go server in development mode with hot reload"
 run = "air -c .air.toml"
 
-[tasks."sdlc:build"]
-description = "Build the SDLC Knowledge Graph binary"
+[tasks."go:build"]
+description = "Build the Go binary"
 run = "go build -o ./tmp/main ./cmd"
 
-# Go tasks
 [tasks.go-fmt]
 description = "Check Go formatting"
 run = "gofmt -l -d ."
