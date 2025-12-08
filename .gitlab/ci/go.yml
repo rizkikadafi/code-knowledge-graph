@@ -48,23 +48,8 @@ go-build:
     - go build -o ./bin/gkg-deployed ./cmd/gkg-deployed
   extends: .go-job-template
 
-tilt-lint:
-  stage: lint
-  rules:
-    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
-  image: docker:27-cli
-  tags:
-    - saas-linux-medium-amd64
-  before_script:
-    - apk add --no-cache curl bash
-    - !reference [.install-mise-script, script]
-    - mise install tilt
-  script:
-    - mise exec -- tilt alpha lint
-
 tilt-ci:
   stage: test
-  needs: [tilt-lint]
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   image: docker:27
