@@ -70,7 +70,9 @@ tilt-ci:
     - curl -Lo ./kind https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-amd64
     - chmod +x ./kind && mv ./kind /usr/local/bin/kind
     - curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+    - mkdir -p $HOME/.local/bin && export PATH="$HOME/.local/bin:$PATH"
     - curl -fsSL https://raw.githubusercontent.com/tilt-dev/tilt/master/scripts/install.sh | bash
   script:
+    - export PATH="$HOME/.local/bin:$PATH"
     - kind create cluster --wait 5m
     - tilt ci
