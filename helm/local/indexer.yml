@@ -18,8 +18,6 @@ spec:
           image: knowledge-graph-indexer
           args:
             - indexer
-            - -stream=test_stream
-            - -subject=issues
           env:
             - name: NATS_HOST
               value: "nats.default.svc.cluster.local"
