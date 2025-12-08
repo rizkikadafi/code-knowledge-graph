@@ -43,11 +43,11 @@ func NewClient(url string) (*Client, error) {
 }
 
 func (c *Client) Close() {
+	if c.conn != nil {
+		defer c.conn.Close()
+	}
 	if c.decoder != nil {
 		c.decoder.Close()
-	}
-	if c.conn != nil {
-		c.conn.Close()
 	}
 }
 
