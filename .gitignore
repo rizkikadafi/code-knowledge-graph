@@ -1,6 +1,10 @@
 # Go
 tmp/
 vendor/
+bin/
+
+# Helm charts (cloned at runtime)
+.charts/
 
 # Rust
 .cargo/
