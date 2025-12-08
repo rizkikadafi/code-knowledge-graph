@@ -5,6 +5,7 @@ COPY go.mod go.sum ./
 COPY pkg/pb/go.mod pkg/pb/
 RUN go mod download
 COPY cmd/gkg-deployed/ cmd/gkg-deployed/
+COPY internal/ internal/
 COPY pkg/ pkg/
 RUN CGO_ENABLED=0 go build -o /gkg-deployed ./cmd/gkg-deployed/
 
