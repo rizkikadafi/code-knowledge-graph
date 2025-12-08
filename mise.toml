@@ -6,6 +6,8 @@ uv = "latest"
 go = "1.25.5"
 golangci-lint = "v2.7.0"
 "go:github.com/air-verse/air" = "latest"
+tilt = "latest"
+helm = "3"
 
 # compiles cli for release
 [tasks.build]
