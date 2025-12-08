@@ -103,9 +103,9 @@ gkg-benchmark-macos:
     ARCH: "macos-arm64"
     RUNNER_OS: "macOS"
   before_script:
-    - !reference [.install-gitlab-xtasks-script, script]
     - export CARGO_INSTALL_ROOT="${CARGO_HOME:-$HOME/.cargo}"
     - export PATH="${CARGO_INSTALL_ROOT}/bin:$HOME/.cargo/bin:$PATH"
+    - !reference [.install-gitlab-xtasks-script, script]
     - source ./scripts/macos-kuzu-install.sh
     - rustc --version && cargo --version
     - rustup set auto-self-update disable
