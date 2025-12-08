@@ -22,7 +22,13 @@ frontend-build:
     npm_config_cache: "${CI_PROJECT_DIR}/.npm"
   before_script:
     - npm ci
-    - *install-mise
+    - |
+      if ! command -v mise >/dev/null 2>&1; then
+        echo "Installing mise..."
+        curl https://mise.run | sh
+        export PATH="$HOME/.local/bin:$PATH"
+      fi
+      mise --version
     - mise run docs-lint
   script:
     - npm run build --workspace=docs
@@ -77,7 +83,7 @@ docs-comment:
   variables:
     PAGES_PREFIX: "$CI_COMMIT_REF_SLUG"
   script:
-    - *install-gitlab-xtasks
+    - cargo install --git https://gitlab.com/gitlab-org/rust/gitlab-xtasks --tag v${GITLAB_XTASKS_VERSION} --force
     - |
       # Construct the docs URL based on the branch
       DOCS_URL="${CI_PAGES_URL}/${PAGES_PREFIX}"

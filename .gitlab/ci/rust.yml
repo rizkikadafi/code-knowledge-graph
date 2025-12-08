@@ -3,7 +3,13 @@ rust-fmt-check:
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   before_script:
-    - *install-mise
+    - |
+      if ! command -v mise >/dev/null 2>&1; then
+        echo "Installing mise..."
+        curl https://mise.run | sh
+        export PATH="$HOME/.local/bin:$PATH"
+      fi
+      mise --version
     - rustup component add --toolchain stable-x86_64-unknown-linux-gnu rustfmt
   script:
     - mise run rust-fmt
@@ -14,7 +20,13 @@ rust-lint-check:
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   before_script:
-    - *install-mise
+    - |
+      if ! command -v mise >/dev/null 2>&1; then
+        echo "Installing mise..."
+        curl https://mise.run | sh
+        export PATH="$HOME/.local/bin:$PATH"
+      fi
+      mise --version
     - rustup component add --toolchain stable-x86_64-unknown-linux-gnu clippy
   script:
     - mise run rust-clippy
@@ -30,7 +42,13 @@ rust-unit-test-report:
   variables:
     RUST_BACKTRACE: 1
   before_script:
-    - *install-mise
+    - |
+      if ! command -v mise >/dev/null 2>&1; then
+        echo "Installing mise..."
+        curl https://mise.run | sh
+        export PATH="$HOME/.local/bin:$PATH"
+      fi
+      mise --version
   script:
     - mise run rust-test
   extends: .rust-job-template
@@ -50,7 +68,7 @@ rust-unit-test-report:
   script:
     - export CARGO_INSTALL_ROOT="${CARGO_HOME:-$HOME/.cargo}"
     - export PATH="${CARGO_INSTALL_ROOT}/bin:$HOME/.cargo/bin:$PATH"
-    - *install-gitlab-xtasks
+    - cargo install --git https://gitlab.com/gitlab-org/rust/gitlab-xtasks --tag v${GITLAB_XTASKS_VERSION} --force
     - |
       # Debug: Show where gitlab-xtasks was installed
       which gitlab-xtasks || echo "gitlab-xtasks not found in PATH"
@@ -117,7 +135,7 @@ gkg-benchmark-analyze:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   interruptible: true
   script:
-    - *install-gitlab-xtasks
+    - cargo install --git https://gitlab.com/gitlab-org/rust/gitlab-xtasks --tag v${GITLAB_XTASKS_VERSION} --force
     - |
       # Generate markdown report with metadata
       gitlab-xtasks benchmark analyze \
