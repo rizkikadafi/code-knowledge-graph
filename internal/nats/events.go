@@ -29,6 +29,10 @@ func LogEvents(pkg *pb.LogicalReplicationEvents) error {
 func extractRow(columns []string, event *pb.ReplicationEvent) map[string]any {
 	row := make(map[string]any, len(event.Columns))
 	for _, col := range event.Columns {
+		if int(col.ColumnIndex) >= len(columns) {
+			break
+		}
+
 		name := columns[col.ColumnIndex]
 		row[name] = extractValue(col.Value)
 	}
