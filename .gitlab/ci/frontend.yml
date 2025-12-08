@@ -1,0 +1,104 @@
+frontend-build:
+  stage: build
+  image: node:22.17.0
+  needs: []
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - npm ci
+    - npm run build --workspace=@gitlab-org/gkg-frontend
+    - npm run build --workspace=@gitlab-org/gkg
+  artifacts:
+    paths:
+      - packages/frontend/dist/
+    expire_in: 24 hours
+
+.docs-build-template:
+  stage: build
+  image: node:22.17.0
+  needs: []
+  variables:
+    npm_config_cache: "${CI_PROJECT_DIR}/.npm"
+  before_script:
+    - npm ci
+    - *install-mise
+    - mise run docs-lint
+  script:
+    - npm run build --workspace=docs
+    - echo "Pages accessible through ${CI_PAGES_URL}"
+
+# Workaround to not expire gitlab pages for main branch
+# but keep the expiration for other branches on merge requests
+docs-build:main:
+  extends: .docs-build-template
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  variables:
+    PAGES_PREFIX: ""
+  pages:
+    path_prefix: "$PAGES_PREFIX"
+    expire_in: never
+    publish: packages/docs/dist
+  artifacts:
+    paths:
+      - packages/docs/dist/
+    expire_in: never
+  environment:
+    name: "Docs"
+    url: $CI_PAGES_URL
+
+docs-build:preview:
+  extends: .docs-build-template
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+  variables:
+    PAGES_PREFIX: "$CI_COMMIT_REF_SLUG"
+  pages:
+    path_prefix: "$PAGES_PREFIX"
+    expire_in: 1 week
+    publish: packages/docs/dist
+  artifacts:
+    paths:
+      - packages/docs/dist/
+    expire_in: 1 week
+  environment:
+    name: "Docs ${PAGES_PREFIX}"
+    url: $CI_PAGES_URL
+
+docs-comment:
+  tags:
+    - saas-linux-medium-amd64
+  stage: build
+  needs:
+    - docs-build:preview
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+  variables:
+    PAGES_PREFIX: "$CI_COMMIT_REF_SLUG"
+  script:
+    - *install-gitlab-xtasks
+    - |
+      # Construct the docs URL based on the branch
+      DOCS_URL="${CI_PAGES_URL}/${PAGES_PREFIX}"
+
+      # Create markdown comment content
+      cat > docs-ready-comment.md << EOF
+      ## 📚 Documentation Preview Ready
+
+      The documentation for this merge request has been built and deployed.
+
+      **📖 View Documentation:** [${DOCS_URL}](${DOCS_URL})
+
+      This preview will be available until the merge request is closed or merged.
+      EOF
+
+      # Post the comment
+      gitlab-xtasks comment post \
+        --type add-or-edit \
+        --unique-id "docs-preview-comment" \
+        --file-path docs-ready-comment.md
+
+      echo "Documentation preview comment posted successfully"
+      echo "Documentation available at: ${DOCS_URL}"
+  extends: .rust-job-template
