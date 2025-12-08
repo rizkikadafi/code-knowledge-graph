@@ -1,3 +1,5 @@
+default_registry('localhost:5000')
+
 load('ext://helm_resource', 'helm_resource', 'helm_repo')
 
 k8s_yaml('./helm/local/clickhouse.yml')
