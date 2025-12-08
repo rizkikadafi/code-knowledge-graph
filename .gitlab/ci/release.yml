@@ -1,0 +1,192 @@
+start-release:
+  when: manual
+  allow_failure: false
+  image: node:22.17.0
+  stage: prepare-release
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - npm ci
+    - npm run semantic-release -- --dry-run
+  artifacts:
+    paths:
+      - .VERSION
+    expire_in: 7 days
+
+cargo-update:
+  stage: build-release
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  needs:
+    - start-release
+  extends: .rust-job-template
+  script:
+    - cargo install cargo-edit
+    - cargo set-version $(cat .VERSION)
+    - |
+      tar -czf cargo-files.tar.gz \
+        Cargo.toml \
+        Cargo.lock \
+        crates/*/Cargo.toml
+  artifacts:
+    paths:
+      - cargo-files.tar.gz
+    expire_in: 7 days
+
+.linux-build-template:
+  image: rust:1.88.0-bookworm
+  stage: build-release
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  needs:
+    - frontend-build
+    - cargo-update
+  before_script:
+    - tar -xzf cargo-files.tar.gz
+  script:
+    - apt-get update && apt-get install -y build-essential cmake gcc g++ python3 libclang-dev
+    - rustup target add ${ARCH}-unknown-linux-gnu
+    - ./scripts/build.sh
+    - BIN_NAME=http-server-deployed ./scripts/build.sh
+  variables:
+    PLATFORM: Linux
+  artifacts:
+    paths:
+      - ./gkg-linux-${ARCH}.tar.gz
+      - ./gkg-server-${ARCH}.tar.gz
+    expire_in: 7 days
+
+.darwin-build-template:
+  image: macos-15-xcode-16
+  tags:
+    - saas-macos-medium-m1
+  stage: build-release
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  needs:
+    - frontend-build
+    - cargo-update
+  before_script:
+    - tar -xzf cargo-files.tar.gz
+  script:
+    - brew install cmake python jq
+    - rustup target add ${ARCH}-apple-darwin
+    - ./scripts/build.sh
+  variables:
+    PLATFORM: Darwin
+  artifacts:
+    paths:
+      - ./gkg-darwin-${ARCH}.tar.gz
+    expire_in: 7 days
+
+build:linux-aarch64-gnu:
+  extends: .linux-build-template
+  tags:
+    - saas-linux-large-arm64
+  variables:
+    ARCH: aarch64
+
+build:linux-x86_64-gnu:
+  extends: .linux-build-template
+  tags:
+    - saas-linux-large-amd64
+  variables:
+    ARCH: x86_64
+
+build:darwin-aarch64:
+  extends: .darwin-build-template
+  variables:
+    ARCH: aarch64
+
+build:darwin-x86_64:
+  extends: .darwin-build-template
+  variables:
+    ARCH: x86_64
+
+build:windows-x86_64:
+  tags:
+    - saas-windows-medium-amd64
+  stage: build-release
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  needs:
+    - frontend-build
+    - cargo-update
+  before_script:
+    - '.\scripts\windows-prepare.ps1 ${KUZU_VERSION}'
+    - tar -xzf cargo-files.tar.gz
+  script:
+    - cargo build --release --bin gkg --locked
+    - Copy-Item -Path C:\install\libkuzu\*.dll -Destination target\release\
+    - tar -czvf gkg-windows-x86_64.tar.gz -C target/release gkg.exe *.dll
+  artifacts:
+    paths:
+      - ./gkg-windows-x86_64.tar.gz
+    expire_in: 7 days
+  timeout: 2h
+
+build:code-sign:
+  image: ${CI_REGISTRY}/gitlab-com/gl-infra/common-ci-tasks-images/code-signer:1.1.0
+  extends: .google-oidc:auth
+  stage: build-release
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  needs:
+    - build:windows-x86_64
+    - build:darwin-aarch64
+    - build:darwin-x86_64
+  script:
+    - |
+      if [[ "$CI_SERVER_HOST" == "gitlab.com" &&
+            "$CI_PROJECT_PATH" == "gitlab-org/rust/knowledge-graph" &&
+            "$CI_COMMIT_BRANCH" == "$CI_DEFAULT_BRANCH" ]]; then
+        echo "Signing binaries..."
+        ./scripts/sign-and-repackage.sh ./gkg-windows-x86_64.tar.gz windows
+        ./scripts/sign-and-repackage.sh ./gkg-darwin-aarch64.tar.gz macos
+        ./scripts/sign-and-repackage.sh ./gkg-darwin-x86_64.tar.gz macos
+      else
+        echo "Not signing binaries"
+      fi
+  artifacts:
+    paths:
+      - ./gkg-windows-x86_64.tar.gz
+      - ./gkg-darwin-aarch64.tar.gz
+      - ./gkg-darwin-x86_64.tar.gz
+    expire_in: 7 days
+  timeout: 2h
+
+release:
+  image: registry.gitlab.com/gitlab-org/editor-extensions/build-images/node-codesign:22.14.0
+  stage: release
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  needs:
+    - build:linux-aarch64-gnu
+    - build:linux-x86_64-gnu
+    - build:code-sign
+    - cargo-update
+  before_script:
+    # Use the new Cargo.lock from cargo-update step
+    - tar -xzf cargo-files.tar.gz
+    # Validate that the repository contains a package.json and extract a few values from it.
+    - |
+      if [[ ! -f package.json ]]; then
+        echo "No package.json found! A package.json file is required to publish a package to GitLab's NPM registry."
+        echo 'For more information, see https://docs.gitlab.com/ee/user/packages/npm_registry/#creating-a-project'
+        exit 1
+      fi
+    - NPM_PACKAGE_NAME=$(node -p "require('./package.json').name")
+    # Validate that the package name is properly scoped to the project's root namespace.
+    # For more information, see https://docs.gitlab.com/user/packages/npm_registry/#naming-convention
+    - |
+      if [[ ! $NPM_PACKAGE_NAME =~ ^@$CI_PROJECT_ROOT_NAMESPACE/ ]]; then
+        echo "Invalid package scope! Packages must be scoped in the root namespace of the project, e.g. \"@${CI_PROJECT_ROOT_NAMESPACE}/${CI_PROJECT_NAME}\""
+        echo 'For more information, see https://docs.gitlab.com/user/packages/npm_registry/#naming-convention'
+        exit 1
+      fi
+  script:
+    - npm ci
+    # Generate SHA256 checksums for all binaries
+    - for file in *.tar.gz; do if [ -f "$file" ]; then sha256sum "$file" > "${file}.sha256"; fi; done
+    - npm run semantic-release
+  allow_failure: false
