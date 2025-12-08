@@ -4,11 +4,11 @@ WORKDIR /app
 COPY go.mod go.sum ./
 COPY pkg/pb/go.mod pkg/pb/
 RUN go mod download
-COPY cmd/gkg-indexer/ cmd/gkg-indexer/
+COPY cmd/gkg-deployed/ cmd/gkg-deployed/
 COPY pkg/ pkg/
-RUN CGO_ENABLED=0 go build -o /indexer ./cmd/gkg-indexer/
+RUN CGO_ENABLED=0 go build -o /gkg-deployed ./cmd/gkg-deployed/
 
 FROM alpine:3.20
-COPY --from=builder /indexer /indexer
-ENTRYPOINT ["/indexer"]
-CMD ["indexer"]
+COPY --from=builder /gkg-deployed /gkg-deployed
+ENTRYPOINT ["/gkg-deployed"]
+CMD ["gkg-deployed"]
