@@ -20,11 +20,19 @@ import (
 	pb "gitlab.com/gitlab-org/analytics-section/siphon/pkg/pb"
 )
 
+var (
+	// Overridden at build time via -ldflags
+	Version   = "dev"
+	BuildTime = ""
+	GitTag    = ""
+)
+
 func printHelp() {
 	usage := `Usage: %s <command> [options]
 
 Commands:
   indexer       Run the indexer (consumes NATS events)
+  version       Print version information
 
 For command specific help:
   %s <command> -help
@@ -46,6 +54,11 @@ func main() {
 		os.Exit(0)
 	}
 
+	if command == "version" {
+		printVersion()
+		os.Exit(0)
+	}
+
 	switch strings.ToLower(command) {
 	case "indexer":
 		runIndexer(os.Args[2:])
@@ -53,6 +66,19 @@ func main() {
 		slog.Error("Unknown command", "command", command)
 		printHelp()
 		os.Exit(1)
+	}
+}
+
+func printVersion() {
+	version := Version
+	if GitTag != "" && GitTag != Version {
+		version = fmt.Sprintf("%s (%s)", Version, GitTag)
+	}
+
+	if BuildTime != "" {
+		fmt.Printf("%s %s (built at: %s)\n", os.Args[0], version, BuildTime)
+	} else {
+		fmt.Printf("%s %s\n", os.Args[0], version)
 	}
 }
 
