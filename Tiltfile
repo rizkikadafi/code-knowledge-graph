@@ -30,8 +30,9 @@ local_resource(
 helm_resource(
     'siphon',
     '.charts/siphon/chart',
+    namespace='siphon',
     resource_deps=['siphon-chart', 'prometheus-crds'],
-    flags=['--values=./helm/local/siphon.yml'],
+    flags=['--create-namespace', '--values=./helm/local/siphon.yml'],
     labels=['siphon-nats']
 )
 
