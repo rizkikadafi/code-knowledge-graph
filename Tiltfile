@@ -1,18 +1,9 @@
 load('ext://helm_resource', 'helm_resource', 'helm_repo')
 
-helm_repo(
-    'bitnami',
-    'https://charts.bitnami.com/bitnami',
-    resource_name='bitnami-repo',
-    labels=['remote-charts']
-)
-
-helm_resource(
+k8s_yaml('./helm/local/clickhouse.yml')
+k8s_resource(
     'clickhouse',
-    'bitnami/clickhouse',
-    resource_deps=['bitnami-repo'],
-    flags=['--values=./helm/local/clickhouse.yml'],
-    labels=['knowledge-graph']
+    labels=['database']
 )
 
 helm_repo(
@@ -32,7 +23,7 @@ helm_resource(
 
 local_resource(
     'siphon-chart',
-    cmd='git clone https://gitlab.com/gitlab-org/analytics-section/platform-insights/siphon-helm-charts.git .charts/siphon 2>/dev/null || git pull',
+    cmd='git clone https://gitlab.com/gitlab-org/analytics-section/platform-insights/siphon-helm-charts.git .charts/siphon 2>/dev/null || git -C .charts/siphon pull',
     labels=['remote-charts']
 )
 

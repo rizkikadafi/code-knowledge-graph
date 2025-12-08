@@ -35,5 +35,5 @@ spec:
             - name: CLICKHOUSE_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: clickhouse
+                  name: clickhouse-secret
                   key: admin-password
