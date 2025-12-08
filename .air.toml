@@ -1,6 +1,6 @@
 [build]
   cmd = "mise run go:build"
-  bin = "./tmp/main"
+  bin = "./bin/gkg-deployed"
   include_ext = ["go"]
   include_dir = ["cmd", "internal"]
   exclude_dir = ["tmp", "vendor"]
