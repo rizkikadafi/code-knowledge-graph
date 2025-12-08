@@ -30,3 +30,19 @@ deployments:
           - table: issues
             schema: public
             subject: issues
+
+  clickhouse-consumer:
+    data:
+      config.yaml: |
+        application_identifier: "siphon_clickhouse_consumer"
+        consumer:
+          driver: "nats"
+          url: "nats.default.svc.cluster.local:4222"
+          stream_name: 'test_stream'
+          consumer_name: 'clickhouse_consumer'
+        sink:
+          driver: "clickhouse"
+          dsn: "clickhouse://default:clickhouse@clickhouse.default.svc.cluster.local:9000/default"
+        table_mapping:
+          - subject: issues
+            table: issues

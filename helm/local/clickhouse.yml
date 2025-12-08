@@ -1,0 +1,20 @@
+shards: 1
+replicaCount: 1
+
+auth:
+  username: default
+  password: clickhouse
+
+persistence:
+  size: 1Gi
+
+resources:
+  requests:
+    memory: 256Mi
+    cpu: 100m
+  limits:
+    memory: 1Gi
+    cpu: 1000m
+
+zookeeper:
+  enabled: false

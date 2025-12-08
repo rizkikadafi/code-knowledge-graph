@@ -21,3 +21,19 @@ spec:
             - -nats-url=nats://nats:4222
             - -stream=test_stream
             - -subject=issues
+          env:
+            - name: NATS_HOST
+              value: "nats.default.svc.cluster.local"
+            - name: NATS_PORT
+              value: "4222"
+            - name: CLICKHOUSE_HOST
+              value: "clickhouse.default.svc.cluster.local"
+            - name: CLICKHOUSE_PORT
+              value: "9000"
+            - name: CLICKHOUSE_USER
+              value: "default"
+            - name: CLICKHOUSE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: clickhouse
+                  key: admin-password

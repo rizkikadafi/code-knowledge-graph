@@ -1,6 +1,21 @@
 load('ext://helm_resource', 'helm_resource', 'helm_repo')
 
 helm_repo(
+    'bitnami',
+    'https://charts.bitnami.com/bitnami',
+    resource_name='bitnami-repo',
+    labels=['remote-charts']
+)
+
+helm_resource(
+    'clickhouse',
+    'bitnami/clickhouse',
+    resource_deps=['bitnami-repo'],
+    flags=['--values=./helm/local/clickhouse.yml'],
+    labels=['knowledge-graph']
+)
+
+helm_repo(
     'nats',
     'https://nats-io.github.io/k8s/helm/charts/',
     resource_name='nats-repo',

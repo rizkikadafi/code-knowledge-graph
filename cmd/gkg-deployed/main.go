@@ -56,12 +56,28 @@ func main() {
 	}
 }
 
+func getEnvOrDefault(key, defaultValue string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return defaultValue
+}
+
+func buildNATSURL() string {
+	if url := os.Getenv("NATS_URL"); url != "" {
+		return url
+	}
+	host := getEnvOrDefault("NATS_HOST", "localhost")
+	port := getEnvOrDefault("NATS_PORT", "4222")
+	return fmt.Sprintf("nats://%s:%s", host, port)
+}
+
 func runIndexer(args []string) {
 	fs := flag.NewFlagSet("indexer", flag.ExitOnError)
-	natsURL := fs.String("nats-url", "nats://localhost:4222", "NATS server URL")
-	streamName := fs.String("stream", "test_stream", "JetStream stream name")
-	subject := fs.String("subject", "issues", "Subject to subscribe to")
-	consumerName := fs.String("consumer", "knowledge-graph-indexer", "Durable consumer name")
+	natsURL := fs.String("nats-url", buildNATSURL(), "NATS server URL")
+	streamName := fs.String("stream", getEnvOrDefault("NATS_STREAM", "test_stream"), "JetStream stream name")
+	subject := fs.String("subject", getEnvOrDefault("NATS_SUBJECT", "issues"), "Subject to subscribe to")
+	consumerName := fs.String("consumer", getEnvOrDefault("NATS_CONSUMER", "knowledge-graph-indexer"), "Durable consumer name")
 	if err := fs.Parse(args); err != nil {
 		slog.Error("Failed to parse arguments", "error", err)
 		os.Exit(1)
