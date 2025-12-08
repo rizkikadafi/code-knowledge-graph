@@ -166,8 +166,13 @@ description = "Start the Go server in development mode with hot reload"
 run = "air -c .air.toml"
 
 [tasks."go:build"]
-description = "Build the Go binary"
-run = "go build -o ./bin/gkg-deployed ./cmd/gkg-deployed"
+description = "Build the Go binary with version information"
+run = '''
+VERSION=$(git describe --tags --always --dirty 2>/dev/null || echo "dev")
+BUILD_TIME=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
+GIT_TAG=$(git describe --tags --exact-match 2>/dev/null || echo "")
+go build -ldflags "-X main.Version=${VERSION} -X main.BuildTime=${BUILD_TIME} -X main.GitTag=${GIT_TAG}" -o ./bin/gkg-deployed ./cmd/gkg-deployed
+'''
 
 [tasks.go-fmt]
 description = "Check Go formatting"
