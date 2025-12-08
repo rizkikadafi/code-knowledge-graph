@@ -1,0 +1,23 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: indexer
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: indexer
+  template:
+    metadata:
+      labels:
+        app: indexer
+    spec:
+      containers:
+        - name: indexer
+          image: knowledge-graph-indexer
+          args:
+            - indexer
+            - -nats-url=nats://nats:4222
+            - -stream=test_stream
+            - -subject=issues
