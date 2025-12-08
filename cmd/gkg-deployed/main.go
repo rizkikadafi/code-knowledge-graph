@@ -82,9 +82,25 @@ func printVersion() {
 	}
 }
 
+func getEnvOrDefault(key, defaultValue string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return defaultValue
+}
+
+func buildNATSURL() string {
+	if url := os.Getenv("NATS_URL"); url != "" {
+		return url
+	}
+	host := getEnvOrDefault("NATS_HOST", "localhost")
+	port := getEnvOrDefault("NATS_PORT", "4222")
+	return fmt.Sprintf("nats://%s:%s", host, port)
+}
+
 func runIndexer(args []string) {
 	fs := flag.NewFlagSet("indexer", flag.ExitOnError)
-	natsURL := fs.String("nats-url", "nats://localhost:4222", "NATS server URL")
+	natsURL := buildNATSURL()
 	streamName := fs.String("stream", "test_stream", "JetStream stream name")
 	subject := fs.String("subject", "issues", "Subject to subscribe to")
 	consumerName := fs.String("consumer", "knowledge-graph-indexer", "Durable consumer name")
@@ -93,7 +109,7 @@ func runIndexer(args []string) {
 		os.Exit(1)
 	}
 
-	if err := runNATSConsumer(*natsURL, *streamName, *subject, *consumerName); err != nil {
+	if err := runNATSConsumer(natsURL, *streamName, *subject, *consumerName); err != nil {
 		slog.Error("Indexer failed", "error", err)
 		os.Exit(1)
 	}

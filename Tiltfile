@@ -1,5 +1,11 @@
 load('ext://helm_resource', 'helm_resource', 'helm_repo')
 
+k8s_yaml('./helm/local/clickhouse.yml')
+k8s_resource(
+    'clickhouse',
+    labels=['database']
+)
+
 helm_repo(
     'nats',
     'https://nats-io.github.io/k8s/helm/charts/',
@@ -17,7 +23,7 @@ helm_resource(
 
 local_resource(
     'siphon-chart',
-    cmd='git clone https://gitlab.com/gitlab-org/analytics-section/platform-insights/siphon-helm-charts.git .charts/siphon 2>/dev/null || git pull',
+    cmd='git clone https://gitlab.com/gitlab-org/analytics-section/platform-insights/siphon-helm-charts.git .charts/siphon 2>/dev/null || git -C .charts/siphon pull',
     labels=['remote-charts']
 )
 
