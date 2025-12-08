@@ -124,7 +124,10 @@ gkg-benchmark-analyze:
   interruptible: true
   extends:
     - .rust-job-template
-    - .install-gitlab-xtasks
+  before_script:
+    - export CARGO_INSTALL_ROOT="${CARGO_HOME:-$HOME/.cargo}"
+    - export PATH="${CARGO_INSTALL_ROOT}/bin:$HOME/.cargo/bin:$PATH"
+    - !reference [.install-gitlab-xtasks-script, script]
   script:
     - |
       # Generate markdown report with metadata
