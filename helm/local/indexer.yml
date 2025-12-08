@@ -32,7 +32,4 @@ spec:
             - name: CLICKHOUSE_USER
               value: "default"
             - name: CLICKHOUSE_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: clickhouse-secret
-                  key: admin-password
+              value: "clickhouse"
