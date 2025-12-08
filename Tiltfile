@@ -21,9 +21,18 @@ helm_resource(
     labels=['siphon-nats']
 )
 
+# Check the version of the siphon chart and download it from the GitLab repository if it's not already present
 local_resource(
     'siphon-chart',
-    cmd='git clone https://gitlab.com/gitlab-org/analytics-section/platform-insights/siphon-helm-charts.git .charts/siphon 2>/dev/null || git -C .charts/siphon pull',
+    cmd='''
+SIPHON_CHART_VERSION="1.0.1"
+if [ ! -f .charts/siphon/.version ] || [ "$(cat .charts/siphon/.version)" != "$SIPHON_CHART_VERSION" ]; then
+    rm -rf .charts/siphon
+    mkdir -p .charts/siphon
+    curl -fsSL "https://gitlab.com/gitlab-org/analytics-section/platform-insights/siphon-helm-charts/-/archive/v${SIPHON_CHART_VERSION}/siphon-helm-charts-v${SIPHON_CHART_VERSION}.tar.gz" | tar -xzf - -C .charts/siphon --strip-components=1
+    echo "$SIPHON_CHART_VERSION" > .charts/siphon/.version
+fi
+''',
     labels=['remote-charts']
 )
 
