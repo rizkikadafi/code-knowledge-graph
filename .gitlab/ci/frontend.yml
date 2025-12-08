@@ -20,9 +20,8 @@ frontend-build:
   needs: []
   variables:
     npm_config_cache: "${CI_PROJECT_DIR}/.npm"
-  extends:
-    - .install-mise
   before_script:
+    - !reference [.install-mise-script, script]
     - npm ci
     - mise run docs-lint
   script:

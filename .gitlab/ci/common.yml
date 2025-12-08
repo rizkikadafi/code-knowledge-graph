@@ -12,12 +12,12 @@ include:
     ref: 3.3.0
     file: templates/gcp_auth.yaml
 
-.install-gitlab-xtasks:
-  before_script:
+.install-gitlab-xtasks-script:
+  script:
     - cargo install --git https://gitlab.com/gitlab-org/rust/gitlab-xtasks --tag v${GITLAB_XTASKS_VERSION} --force
 
-.install-mise:
-  before_script:
+.install-mise-script:
+  script:
     - |
       if ! command -v mise >/dev/null 2>&1; then
         echo "Installing mise..."
@@ -25,6 +25,14 @@ include:
         export PATH="$HOME/.local/bin:$PATH"
       fi
     - mise --version
+
+.install-gitlab-xtasks:
+  before_script:
+    - !reference [.install-gitlab-xtasks-script, script]
+
+.install-mise:
+  before_script:
+    - !reference [.install-mise-script, script]
 
 .rust-job-template:
   tags:
