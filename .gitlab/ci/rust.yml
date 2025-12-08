@@ -49,9 +49,8 @@ rust-unit-test-report:
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   interruptible: true
-  extends:
-    - .install-gitlab-xtasks
   before_script:
+    - !reference [.install-gitlab-xtasks-script, script]
     - export CARGO_INSTALL_ROOT="${CARGO_HOME:-$HOME/.cargo}"
     - export PATH="${CARGO_INSTALL_ROOT}/bin:$HOME/.cargo/bin:$PATH"
   script:

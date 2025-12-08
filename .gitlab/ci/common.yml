@@ -71,7 +71,8 @@ xtasks-verify-newlines:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   extends:
     - .rust-job-template
-    - .install-gitlab-xtasks
-    - .install-mise
+  before_script:
+    - !reference [.install-gitlab-xtasks-script, script]
+    - !reference [.install-mise-script, script]
   script:
     - mise run newlines-check
