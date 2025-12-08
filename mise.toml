@@ -166,7 +166,7 @@ run = "air -c .air.toml"
 
 [tasks."go:build"]
 description = "Build the Go binary"
-run = "go build -o ./tmp/main ./cmd"
+run = "go build -o ./bin/gkg-deployed ./cmd/gkg-deployed"
 
 [tasks.go-fmt]
 description = "Check Go formatting"
