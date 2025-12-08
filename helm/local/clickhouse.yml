@@ -42,7 +42,7 @@ spec:
             - name: CLICKHOUSE_USER
               value: "default"
             - name: CLICKHOUSE_PASSWORD
-              valueLiteral: "clickhouse"
+              value: "clickhouse"
           resources:
             requests:
               memory: 256Mi

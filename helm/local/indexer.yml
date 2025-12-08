@@ -18,7 +18,6 @@ spec:
           image: knowledge-graph-indexer
           args:
             - indexer
-            - -nats-url=nats://nats:4222
             - -stream=test_stream
             - -subject=issues
           env:

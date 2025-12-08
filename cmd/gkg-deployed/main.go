@@ -74,16 +74,16 @@ func buildNATSURL() string {
 
 func runIndexer(args []string) {
 	fs := flag.NewFlagSet("indexer", flag.ExitOnError)
-	natsURL := fs.String("nats-url", buildNATSURL(), "NATS server URL")
-	streamName := fs.String("stream", getEnvOrDefault("NATS_STREAM", "test_stream"), "JetStream stream name")
-	subject := fs.String("subject", getEnvOrDefault("NATS_SUBJECT", "issues"), "Subject to subscribe to")
-	consumerName := fs.String("consumer", getEnvOrDefault("NATS_CONSUMER", "knowledge-graph-indexer"), "Durable consumer name")
+	natsURL := buildNATSURL()
+	streamName := fs.String("stream", "test_stream", "JetStream stream name")
+	subject := fs.String("subject", "issues", "Subject to subscribe to")
+	consumerName := fs.String("consumer", "knowledge-graph-indexer", "Durable consumer name")
 	if err := fs.Parse(args); err != nil {
 		slog.Error("Failed to parse arguments", "error", err)
 		os.Exit(1)
 	}
 
-	if err := runNATSConsumer(*natsURL, *streamName, *subject, *consumerName); err != nil {
+	if err := runNATSConsumer(natsURL, *streamName, *subject, *consumerName); err != nil {
 		slog.Error("Indexer failed", "error", err)
 		os.Exit(1)
 	}
