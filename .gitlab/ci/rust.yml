@@ -4,8 +4,8 @@ rust-fmt-check:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   extends:
     - .rust-job-template
-    - .install-mise
   before_script:
+    - !reference [.install-mise-script, script]
     - rustup component add --toolchain stable-x86_64-unknown-linux-gnu rustfmt
   script:
     - mise run rust-fmt
@@ -16,8 +16,8 @@ rust-lint-check:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   extends:
     - .rust-job-template
-    - .install-mise
   before_script:
+    - !reference [.install-mise-script, script]
     - rustup component add --toolchain stable-x86_64-unknown-linux-gnu clippy
   script:
     - mise run rust-clippy
