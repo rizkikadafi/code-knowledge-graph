@@ -2,35 +2,25 @@ rust-fmt-check:
   stage: lint
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+  extends:
+    - .rust-job-template
+    - .install-mise
   before_script:
-    - |
-      if ! command -v mise >/dev/null 2>&1; then
-        echo "Installing mise..."
-        curl https://mise.run | sh
-        export PATH="$HOME/.local/bin:$PATH"
-      fi
-      mise --version
     - rustup component add --toolchain stable-x86_64-unknown-linux-gnu rustfmt
   script:
     - mise run rust-fmt
-  extends: .rust-job-template
 
 rust-lint-check:
   stage: lint
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+  extends:
+    - .rust-job-template
+    - .install-mise
   before_script:
-    - |
-      if ! command -v mise >/dev/null 2>&1; then
-        echo "Installing mise..."
-        curl https://mise.run | sh
-        export PATH="$HOME/.local/bin:$PATH"
-      fi
-      mise --version
     - rustup component add --toolchain stable-x86_64-unknown-linux-gnu clippy
   script:
     - mise run rust-clippy
-  extends: .rust-job-template
 
 rust-unit-test-report:
   stage: test
@@ -41,17 +31,11 @@ rust-unit-test-report:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   variables:
     RUST_BACKTRACE: 1
-  before_script:
-    - |
-      if ! command -v mise >/dev/null 2>&1; then
-        echo "Installing mise..."
-        curl https://mise.run | sh
-        export PATH="$HOME/.local/bin:$PATH"
-      fi
-      mise --version
+  extends:
+    - .rust-job-template
+    - .install-mise
   script:
     - mise run rust-test
-  extends: .rust-job-template
   artifacts:
     when: always
     reports:
@@ -65,10 +49,12 @@ rust-unit-test-report:
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   interruptible: true
-  script:
+  extends:
+    - .install-gitlab-xtasks
+  before_script:
     - export CARGO_INSTALL_ROOT="${CARGO_HOME:-$HOME/.cargo}"
     - export PATH="${CARGO_INSTALL_ROOT}/bin:$HOME/.cargo/bin:$PATH"
-    - cargo install --git https://gitlab.com/gitlab-org/rust/gitlab-xtasks --tag v${GITLAB_XTASKS_VERSION} --force
+  script:
     - |
       # Debug: Show where gitlab-xtasks was installed
       which gitlab-xtasks || echo "gitlab-xtasks not found in PATH"
@@ -134,8 +120,10 @@ gkg-benchmark-analyze:
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   interruptible: true
+  extends:
+    - .rust-job-template
+    - .install-gitlab-xtasks
   script:
-    - cargo install --git https://gitlab.com/gitlab-org/rust/gitlab-xtasks --tag v${GITLAB_XTASKS_VERSION} --force
     - |
       # Generate markdown report with metadata
       gitlab-xtasks benchmark analyze \
@@ -176,4 +164,3 @@ gkg-benchmark-analyze:
       - gkg-benchmark-results.json
       - gkg-benchmark-*.json
     expire_in: 1 week
-  extends: .rust-job-template
