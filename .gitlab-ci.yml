@@ -143,7 +143,7 @@ go-build:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   script:
-    - go build -o ./tmp/main ./cmd
+    - go build -o ./tmp/main ./cmd/gkg-indexer
   extends: .go-job-template
 
 frontend-build:

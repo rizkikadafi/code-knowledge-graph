@@ -4,9 +4,9 @@ WORKDIR /app
 COPY go.mod go.sum ./
 COPY pkg/pb/go.mod pkg/pb/
 RUN go mod download
-COPY cmd/ cmd/
+COPY cmd/gkg-indexer/ cmd/gkg-indexer/
 COPY pkg/ pkg/
-RUN CGO_ENABLED=0 go build -o /indexer ./cmd/
+RUN CGO_ENABLED=0 go build -o /indexer ./cmd/gkg-indexer/
 
 FROM alpine:3.20
 COPY --from=builder /indexer /indexer
