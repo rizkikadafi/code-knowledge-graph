@@ -16,6 +16,7 @@ spec:
       containers:
         - name: indexer
           image: knowledge-graph-indexer
+          imagePullPolicy: Never
           args:
             - indexer
           env:
