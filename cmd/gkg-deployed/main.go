@@ -76,9 +76,9 @@ func printVersion() {
 	}
 
 	if BuildTime != "" {
-		fmt.Printf("%s %s (built at: %s)\n", os.Args[0], version, BuildTime)
+		_, _ = fmt.Fprintf(os.Stdout, "%s %s (built at: %s)\n", os.Args[0], version, BuildTime)
 	} else {
-		fmt.Printf("%s %s\n", os.Args[0], version)
+		_, _ = fmt.Fprintf(os.Stdout, "%s %s\n", os.Args[0], version)
 	}
 }
 
