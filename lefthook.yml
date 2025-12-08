@@ -14,7 +14,7 @@ pre-commit:
     verify-newlines: &verify-newlines
       tags: lint
       files: git diff --name-only --diff-filter=d --staged
-      glob: "*.{rs,md,yml,yaml,toml,astro,js,ts,json,mdx,vue,rb,css,mjs}"
+      glob: "*.{rs,md,yml,yaml,toml,astro,js,ts,json,mdx,vue,rb,css,mjs,go,mod,sum}"
       run: mise run newlines-check:fix
     frontend-lint:
       tags: lint
@@ -31,6 +31,25 @@ pre-commit:
       files: git diff --name-only --diff-filter=d --staged
       glob: ".gitlab-ci.yml"
       run: ./scripts/check-gitlab-ci.sh
+    go-fmt: &go-fmt
+      tags: format lint
+      files: git diff --name-only --diff-filter=d --staged
+      glob: "*.go"
+      run: mise run go-fmt:fix
+    go-lint: &go-lint
+      tags: lint
+      files: git diff --name-only --diff-filter=d --staged
+      glob: "*.{go,mod,sum}"
+      run: 'if command -v golangci-lint 2> /dev/null; then mise run go-lint:fix; else echo "golangci-lint is not found. Install golangci-lint via mise install"; fi'
+    go-vet: &go-vet
+      tags: lint
+      files: git diff --name-only --diff-filter=d --staged
+      glob: "*.go"
+      run: mise run go-vet
+    secrets-detection:
+      tags: secrets
+      files: git diff --name-only --diff-filter=d --staged
+      run: 'if command -v gitleaks > /dev/null 2>&1; then gitleaks protect --no-banner --staged --redact --verbose; else echo "WARNING: gitleaks is not installed. Please install it via mise install"; fi'
 
 pre-push:
   parallel: true
@@ -60,3 +79,17 @@ pre-push:
     gitlab-ci:
       <<: *gitlab-ci
       files: git diff --name-only --diff-filter=d $(git merge-base origin/main HEAD)..HEAD
+    go-fmt:
+      <<: *go-fmt
+      files: git diff --name-only --diff-filter=d $(git merge-base origin/main HEAD)..HEAD
+    go-lint:
+      <<: *go-lint
+      files: git diff --name-only --diff-filter=d $(git merge-base origin/main HEAD)..HEAD
+    go-vet:
+      <<: *go-vet
+      files: git diff --name-only --diff-filter=d $(git merge-base origin/main HEAD)..HEAD
+    go-test:
+      tags: test
+      files: git diff --name-only --diff-filter=d $(git merge-base origin/main HEAD)..HEAD
+      glob: "*.{go,mod,sum}"
+      run: mise run go-test
