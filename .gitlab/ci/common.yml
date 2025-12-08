@@ -1,0 +1,76 @@
+variables:
+  KUZU_VERSION: "0.11.1"
+  GITLAB_XTASKS_VERSION: "1.3.0"
+  MISE_AUTO_INSTALL: "false"
+  GCLOUD_PROJECT: gitlab-ci-runners-signing
+  SERVICE_ACCOUNT: gitlab-knowledge-graph-signer@gitlab-ci-runners-signing.iam.gserviceaccount.com
+  WI_POOL_PROVIDER: //iam.googleapis.com/projects/8522242139/locations/global/workloadIdentityPools/gitlab-pool-oidc-$CI_PROJECT_ID/providers/gitlab-jwt-$CI_PROJECT_ID
+
+include:
+  - component: ${CI_SERVER_FQDN}/gitlab-org/components/danger-review/danger-review@2.1.0
+  - project: "gitlab-com/gl-security/security-operations/infrastructure-security-public/oidc-modules"
+    ref: 3.3.0
+    file: templates/gcp_auth.yaml
+
+.install-gitlab-xtasks:
+  before_script:
+    - cargo install --git https://gitlab.com/gitlab-org/rust/gitlab-xtasks --tag v${GITLAB_XTASKS_VERSION} --force
+
+.install-mise:
+  before_script:
+    - |
+      if ! command -v mise >/dev/null 2>&1; then
+        echo "Installing mise..."
+        curl https://mise.run | sh
+        export PATH="$HOME/.local/bin:$PATH"
+      fi
+      mise --version
+
+.rust-job-template:
+  tags:
+    - saas-linux-large-amd64
+  image: registry.gitlab.com/gitlab-org/rust/build-images/rust-kuzu:1.89.0-${KUZU_VERSION}-linux-x86_64
+  before_script:
+    - rustup set auto-self-update disable
+
+.go-job-template:
+  tags:
+    - saas-linux-medium-amd64
+  image: golang:1.25
+  variables:
+    GOLANGCI_LINT_VERSION: "v2.7.0"
+
+danger-review:
+  stage: lint
+  needs: []
+  before_script:
+    - bundle init
+    - bundle add gitlab-dangerfiles
+
+mr-title-check:
+  image: ${GITLAB_DEPENDENCY_PROXY}node:lts-alpine
+  stage: lint
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+  before_script:
+    - npm install -g @commitlint/cli @commitlint/config-conventional
+  script:
+    - ./scripts/check-mr-title.sh
+
+xtasks-verify-newlines:
+  stage: lint
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+  extends:
+    - .rust-job-template
+  before_script:
+    - cargo install --git https://gitlab.com/gitlab-org/rust/gitlab-xtasks --tag v${GITLAB_XTASKS_VERSION} --force
+    - |
+      if ! command -v mise >/dev/null 2>&1; then
+        echo "Installing mise..."
+        curl https://mise.run | sh
+        export PATH="$HOME/.local/bin:$PATH"
+      fi
+      mise --version
+  script:
+    - mise run newlines-check
