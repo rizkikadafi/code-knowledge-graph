@@ -60,7 +60,7 @@ tilt-lint:
     - !reference [.install-mise-script, script]
     - mise install tilt
   script:
-    - tilt alpha lint
+    - mise exec -- tilt alpha lint
 
 tilt-ci:
   stage: test
@@ -82,10 +82,8 @@ tilt-ci:
     - apk add --no-cache curl bash
     - !reference [.install-mise-script, script]
     - mise install tilt helm kubectl
-    - curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
-    - chmod +x kubectl && mv kubectl /usr/local/bin/
     - curl -Lo ./kind https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-amd64
     - chmod +x ./kind && mv ./kind /usr/local/bin/kind
   script:
     - kind create cluster --wait 5m
-    - tilt ci
+    - mise exec -- tilt ci
