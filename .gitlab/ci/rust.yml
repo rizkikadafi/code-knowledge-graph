@@ -4,14 +4,8 @@ rust-fmt-check:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   extends:
     - .rust-job-template
+    - .install-mise
   before_script:
-    - |
-      if ! command -v mise >/dev/null 2>&1; then
-        echo "Installing mise..."
-        curl https://mise.run | sh
-        export PATH="$HOME/.local/bin:$PATH"
-      fi
-      mise --version
     - rustup component add --toolchain stable-x86_64-unknown-linux-gnu rustfmt
   script:
     - mise run rust-fmt
@@ -22,14 +16,8 @@ rust-lint-check:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   extends:
     - .rust-job-template
+    - .install-mise
   before_script:
-    - |
-      if ! command -v mise >/dev/null 2>&1; then
-        echo "Installing mise..."
-        curl https://mise.run | sh
-        export PATH="$HOME/.local/bin:$PATH"
-      fi
-      mise --version
     - rustup component add --toolchain stable-x86_64-unknown-linux-gnu clippy
   script:
     - mise run rust-clippy
@@ -45,14 +33,7 @@ rust-unit-test-report:
     RUST_BACKTRACE: 1
   extends:
     - .rust-job-template
-  before_script:
-    - |
-      if ! command -v mise >/dev/null 2>&1; then
-        echo "Installing mise..."
-        curl https://mise.run | sh
-        export PATH="$HOME/.local/bin:$PATH"
-      fi
-      mise --version
+    - .install-mise
   script:
     - mise run rust-test
   artifacts:
@@ -68,10 +49,11 @@ rust-unit-test-report:
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   interruptible: true
+  extends:
+    - .install-gitlab-xtasks
   before_script:
     - export CARGO_INSTALL_ROOT="${CARGO_HOME:-$HOME/.cargo}"
     - export PATH="${CARGO_INSTALL_ROOT}/bin:$HOME/.cargo/bin:$PATH"
-    - cargo install --git https://gitlab.com/gitlab-org/rust/gitlab-xtasks --tag v${GITLAB_XTASKS_VERSION} --force
   script:
     - |
       # Debug: Show where gitlab-xtasks was installed
@@ -140,8 +122,7 @@ gkg-benchmark-analyze:
   interruptible: true
   extends:
     - .rust-job-template
-  before_script:
-    - cargo install --git https://gitlab.com/gitlab-org/rust/gitlab-xtasks --tag v${GITLAB_XTASKS_VERSION} --force
+    - .install-gitlab-xtasks
   script:
     - |
       # Generate markdown report with metadata

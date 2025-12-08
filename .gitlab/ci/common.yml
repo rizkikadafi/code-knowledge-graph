@@ -24,7 +24,7 @@ include:
         curl https://mise.run | sh
         export PATH="$HOME/.local/bin:$PATH"
       fi
-      mise --version
+    - mise --version
 
 .rust-job-template:
   tags:
@@ -63,14 +63,7 @@ xtasks-verify-newlines:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
   extends:
     - .rust-job-template
-  before_script:
-    - cargo install --git https://gitlab.com/gitlab-org/rust/gitlab-xtasks --tag v${GITLAB_XTASKS_VERSION} --force
-    - |
-      if ! command -v mise >/dev/null 2>&1; then
-        echo "Installing mise..."
-        curl https://mise.run | sh
-        export PATH="$HOME/.local/bin:$PATH"
-      fi
-      mise --version
+    - .install-gitlab-xtasks
+    - .install-mise
   script:
     - mise run newlines-check
