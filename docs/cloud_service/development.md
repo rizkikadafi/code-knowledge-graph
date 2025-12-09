@@ -1,12 +1,12 @@
 # Cloud Service Development Environment
 
-This guide describes how to set up a local Kubernetes stack with Siphon, NATS, and the Indexer for developing the Knowledge Graph cloud service.
+This guide describes how to set up a local Kubernetes stack with Siphon, NATS, and the Knowledg Graph services for development.
 
 ## Prerequisites
 
 - [Colima](https://github.com/abiosoft/colima) or another Kubernetes runtime
 - [GDK](https://gitlab.com/gitlab-org/gitlab-development-kit) with PostgreSQL
-- `mise` for tool management
+- [mise](https://mise.jdx.dev) for tool management
 
 ## Setup
 
@@ -62,4 +62,3 @@ tilt up
 ```
 
 This starts the full local Kubernetes stack with all required services.
-
