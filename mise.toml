@@ -7,7 +7,7 @@ go = "1.25.5"
 golangci-lint = "v2.7.0"
 gitleaks = "8.30.0"
 "go:github.com/air-verse/air" = "latest"
-tilt = "latest"
+tilt = "0.36.0"
 helm = "3"
 kubectl = "latest"
 
