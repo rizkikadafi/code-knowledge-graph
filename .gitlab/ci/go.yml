@@ -63,7 +63,7 @@ tilt-ci:
   tags:
     - saas-linux-large-amd64
   before_script:
-    - apk add --no-cache curl bash sed
+    - apk add --no-cache curl bash sed python3
     - curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
     - chmod +x kubectl && mv kubectl /usr/local/bin/
     - curl -Lo ./kind https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-amd64
