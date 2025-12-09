@@ -1,5 +1,14 @@
 load('ext://helm_resource', 'helm_resource', 'helm_repo')
 
+is_ci = os.environ.get('CI', '') != ''
+
+if is_ci:
+    k8s_yaml('./helm/local/postgres.yml')
+    k8s_resource(
+        'postgres',
+        labels=['database']
+    )
+
 k8s_yaml('./helm/local/clickhouse.yml')
 k8s_resource(
     'clickhouse',
@@ -42,12 +51,15 @@ local_resource(
     labels=['remote-charts']
 )
 
+siphon_values = './helm/local/siphon-ci.yml' if is_ci else './helm/local/siphon.yml'
+siphon_deps = ['siphon-chart', 'prometheus-crds', 'postgres'] if is_ci else ['siphon-chart', 'prometheus-crds']
+
 helm_resource(
     'siphon',
     '.charts/siphon/chart',
     namespace='siphon',
-    resource_deps=['siphon-chart', 'prometheus-crds'],
-    flags=['--create-namespace', '--values=./helm/local/siphon.yml'],
+    resource_deps=siphon_deps,
+    flags=['--create-namespace', '--values=' + siphon_values],
     labels=['siphon-nats']
 )
 
