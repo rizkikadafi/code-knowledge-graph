@@ -47,3 +47,31 @@ go-build:
   script:
     - go build -o ./bin/gkg-deployed ./cmd/gkg-deployed
   extends: .go-job-template
+
+tilt-ci:
+  stage: test
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+  image: docker:27
+  services:
+    - docker:27-dind
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: "/certs"
+    DOCKER_TLS_VERIFY: 1
+    DOCKER_CERT_PATH: "$DOCKER_TLS_CERTDIR/client"
+    KIND_VERSION: "v0.25.0"
+    TILT_VERSION: "0.36.0"
+  tags:
+    - saas-linux-large-amd64
+  before_script:
+    - apk add --no-cache curl bash
+    - curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+    - chmod +x kubectl && mv kubectl /usr/local/bin/
+    - curl -Lo ./kind https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-amd64
+    - chmod +x ./kind && mv ./kind /usr/local/bin/kind
+    - curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+    - curl -fsSL "https://github.com/tilt-dev/tilt/releases/download/v${TILT_VERSION}/tilt.${TILT_VERSION}.linux.alpine.x86_64.tar.gz" | tar -xz -C /usr/local/bin tilt
+  script:
+    - kind create cluster --wait 5m
+    - tilt ci
