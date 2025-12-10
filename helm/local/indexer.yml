@@ -18,16 +18,10 @@ spec:
           image: knowledge-graph-indexer
           args:
             - indexer
-          env:
-            - name: NATS_HOST
-              value: "nats.default.svc.cluster.local"
-            - name: NATS_PORT
-              value: "4222"
-            - name: CLICKHOUSE_HOST
-              value: "clickhouse.default.svc.cluster.local"
-            - name: CLICKHOUSE_PORT
-              value: "9000"
-            - name: CLICKHOUSE_USER
-              value: "default"
-            - name: CLICKHOUSE_PASSWORD
-              value: "clickhouse"
+          envFrom:
+            - configMapRef:
+                name: clickhouse-config
+            - configMapRef:
+                name: nats-env
+            - secretRef:
+                name: clickhouse-secret

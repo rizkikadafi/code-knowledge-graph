@@ -1,0 +1,15 @@
+FROM golang:1.25-alpine AS builder
+
+WORKDIR /app
+COPY go.mod go.sum ./
+COPY pkg/pb/go.mod pkg/pb/
+RUN go mod download
+COPY cmd/migrate/ cmd/migrate/
+COPY internal/clickhouse/ internal/clickhouse/
+COPY migrations/ migrations/
+RUN CGO_ENABLED=0 go build -o /migrate ./cmd/migrate/
+
+FROM alpine:3.20
+COPY --from=builder /migrate /migrate
+ENTRYPOINT ["/migrate"]
+CMD ["up"]
