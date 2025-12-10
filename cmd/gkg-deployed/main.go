@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/indexer"
+	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/query"
 )
 
 var (
@@ -21,6 +22,7 @@ func printHelp() {
 
 Commands:
   indexer       Run the indexer (consumes NATS events)
+  query         Run the query engine
   version       Print version information
 
 For command specific help:
@@ -51,6 +53,8 @@ func main() {
 	switch strings.ToLower(command) {
 	case "indexer":
 		indexer.Run()
+	case "query":
+		query.Run()
 	default:
 		slog.Error("Unknown command", "command", command)
 		printHelp()
