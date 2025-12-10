@@ -9,7 +9,7 @@ gitleaks = "8.30.0"
 "go:github.com/air-verse/air" = "latest"
 tilt = "0.36.0"
 helm = "3"
-kubectl = "latest"
+kubectl = "1.34.2"
 
 # compiles cli for release
 [tasks.build]

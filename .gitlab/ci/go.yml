@@ -60,11 +60,12 @@ tilt-ci:
     DOCKER_TLS_CERTDIR: ""
     KIND_VERSION: "v0.25.0"
     TILT_VERSION: "0.36.0"
+    KUBECTL_VERSION: "v1.34.2"
   tags:
     - saas-linux-large-amd64
   before_script:
     - apk add --no-cache curl bash sed python3
-    - curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+    - curl -LO "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
     - chmod +x kubectl && mv kubectl /usr/local/bin/
     - curl -Lo ./kind https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-amd64
     - chmod +x ./kind && mv ./kind /usr/local/bin/kind
