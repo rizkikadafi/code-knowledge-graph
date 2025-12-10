@@ -1,0 +1,89 @@
+go-fmt-check:
+  stage: lint
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+  script:
+    - |
+      UNFORMATTED=$(gofmt -l .)
+      if [ -n "$UNFORMATTED" ]; then
+        echo "The following files are not formatted:"
+        echo "$UNFORMATTED"
+        exit 1
+      fi
+  extends: .go-job-template
+
+go-lint-check:
+  stage: lint
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+  before_script:
+    - go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}
+  script:
+    - golangci-lint run ./...
+  extends: .go-job-template
+
+go-tests:
+  stage: test
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - go test -v -race -coverprofile=coverage.out ./...
+  coverage: '/^coverage: (\d+\.\d+)% of statements/'
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.out
+    when: always
+  extends: .go-job-template
+
+go-build:
+  stage: build
+  needs: []
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - go build -o ./bin/gkg-deployed ./cmd/gkg-deployed
+  extends: .go-job-template
+
+tilt-ci:
+  stage: test
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+  image: docker:27
+  services:
+    - docker:27-dind
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    KIND_VERSION: "v0.25.0"
+    TILT_VERSION: "0.36.0"
+    KUBECTL_VERSION: "v1.34.2"
+  tags:
+    - saas-linux-large-amd64
+  before_script:
+    - apk add --no-cache curl bash sed python3
+    - curl -LO "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
+    - chmod +x kubectl && mv kubectl /usr/local/bin/
+    - curl -Lo ./kind https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-amd64
+    - chmod +x ./kind && mv ./kind /usr/local/bin/kind
+    - curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+    - curl -fsSL "https://github.com/tilt-dev/tilt/releases/download/v${TILT_VERSION}/tilt.${TILT_VERSION}.linux-alpine.x86_64.tar.gz" | tar -xz -C /usr/local/bin tilt
+  script:
+    - |
+      cat <<EOF | kind create cluster --wait 5m --config=-
+      kind: Cluster
+      apiVersion: kind.x-k8s.io/v1alpha4
+      networking:
+        apiServerAddress: "0.0.0.0"
+      kubeadmConfigPatches:
+        - |
+          kind: ClusterConfiguration
+          apiServer:
+            certSANs:
+              - "docker"
+      EOF
+    - sed -i -E 's#https://0\.0\.0\.0:#https://docker:#' ~/.kube/config
+    - tilt ci
