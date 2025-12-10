@@ -114,13 +114,13 @@ func PrintStatus(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("get status: %w", err)
 	}
 
-	fmt.Fprintln(os.Stdout, "Migration status:")
+	_, _ = fmt.Fprintln(os.Stdout, "Migration status:")
 	for _, s := range status {
 		state := "pending"
 		if s.State == goose.StateApplied {
 			state = "applied"
 		}
-		fmt.Fprintf(os.Stdout, "  %d: %s (%s)\n", s.Source.Version, s.Source.Path, state)
+		_, _ = fmt.Fprintf(os.Stdout, "  %d: %s (%s)\n", s.Source.Version, s.Source.Path, state)
 	}
 	return nil
 }

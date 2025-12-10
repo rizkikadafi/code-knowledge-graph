@@ -43,7 +43,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "Failed to initialize logger: %v\n", err)
 		os.Exit(1)
 	}
-	defer closer.Close()
+	defer func() { _ = closer.Close() }()
 
 	if len(os.Args) < 2 {
 		printHelp()
@@ -62,7 +62,7 @@ func main() {
 	if err != nil {
 		log.WithError(err).Fatal("Failed to connect to ClickHouse")
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	ctx := context.Background()
 

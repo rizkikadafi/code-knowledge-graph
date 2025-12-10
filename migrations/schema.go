@@ -26,7 +26,7 @@ func getSchemaSnapshot(ctx context.Context, db *sql.DB, database string) (Schema
 	if err != nil {
 		return nil, fmt.Errorf("query schema: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	snapshot := make(SchemaSnapshot)
 	for rows.Next() {
