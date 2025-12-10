@@ -7,8 +7,6 @@ import (
 	"os/signal"
 	"syscall"
 
-	_ "github.com/ClickHouse/clickhouse-go/v2"
-
 	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/nats"
 )
 
