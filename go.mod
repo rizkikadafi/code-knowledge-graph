@@ -1,6 +1,6 @@
 module gitlab.com/gitlab-org/rust/knowledge-graph
 
-go 1.25.3
+go 1.23
 
 require (
 	github.com/ClickHouse/clickhouse-go/v2 v2.41.0
