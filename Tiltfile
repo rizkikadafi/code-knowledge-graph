@@ -11,6 +11,7 @@ if is_ci:
         labels=['database']
     )
 
+k8s_yaml('./helm/local/config.yml')
 k8s_yaml('./helm/local/clickhouse.yml')
 k8s_resource(
     'clickhouse',
@@ -71,9 +72,24 @@ docker_build(
     dockerfile='Dockerfile.indexer'
 )
 
+docker_build(
+    'knowledge-graph-migrate',
+    '.',
+    dockerfile='Dockerfile.migrate'
+)
+
+k8s_yaml('./helm/local/migrate.yml')
+k8s_resource(
+    'migrate',
+    resource_deps=['clickhouse'],
+    labels=['database'],
+    trigger_mode=TRIGGER_MODE_MANUAL,
+    auto_init=True
+)
+
 k8s_yaml('./helm/local/indexer.yml')
 k8s_resource(
     'indexer',
-    resource_deps=['nats'],
+    resource_deps=['nats', 'clickhouse', 'migrate'],
     labels=['knowledge-graph']
 )
