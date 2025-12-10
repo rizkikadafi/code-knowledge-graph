@@ -1,3 +1,6 @@
+[env]
+GOOSE_MIGRATION_DIR = "migrations"
+
 [tools]
 node = "22"
 python = "3.12"
@@ -7,6 +10,7 @@ go = "1.25.5"
 golangci-lint = "v2.7.0"
 gitleaks = "8.30.0"
 "go:github.com/air-verse/air" = "latest"
+"go:github.com/pressly/goose/v3/cmd/goose" = "latest"
 tilt = "latest"
 helm = "3"
 
