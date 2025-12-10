@@ -9,8 +9,8 @@ import (
 	_ "github.com/ClickHouse/clickhouse-go/v2"
 	log "gitlab.com/gitlab-org/labkit/log"
 
-	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/clickhouse"
-	"gitlab.com/gitlab-org/rust/knowledge-graph/migrations"
+	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/db/clickhouse"
+	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/db"
 )
 
 func printHelp() {
@@ -58,31 +58,31 @@ func main() {
 	}
 
 	dsn := clickhouse.BuildDSN()
-	db, err := sql.Open("clickhouse", dsn)
+	conn, err := sql.Open("clickhouse", dsn)
 	if err != nil {
 		log.WithError(err).Fatal("Failed to connect to ClickHouse")
 	}
-	defer func() { _ = db.Close() }()
+	defer func() { _ = conn.Close() }()
 
 	ctx := context.Background()
 
-	if err := db.PingContext(ctx); err != nil {
+	if err := conn.PingContext(ctx); err != nil {
 		log.WithError(err).Fatal("Failed to ping ClickHouse")
 	}
 
 	switch command {
 	case "up":
-		if err := migrations.Up(ctx, db, clickhouse.Database()); err != nil {
+		if err := db.MigrateUp(ctx, conn, clickhouse.Database()); err != nil {
 			log.WithError(err).Fatal("Migration up failed")
 		}
 
 	case "down":
-		if err := migrations.Down(ctx, db); err != nil {
+		if err := db.MigrateDown(ctx, conn); err != nil {
 			log.WithError(err).Fatal("Migration down failed")
 		}
 
 	case "status":
-		if err := migrations.PrintStatus(ctx, db); err != nil {
+		if err := db.PrintMigrationStatus(ctx, conn); err != nil {
 			log.WithError(err).Fatal("Failed to get migration status")
 		}
 

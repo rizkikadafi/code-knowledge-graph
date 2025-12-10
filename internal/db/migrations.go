@@ -1,24 +1,22 @@
-package migrations
+package db
 
 import (
 	"context"
 	"database/sql"
-	"embed"
 	"errors"
 	"fmt"
 	"os"
 
 	"github.com/pressly/goose/v3"
 	log "gitlab.com/gitlab-org/labkit/log"
+
+	"gitlab.com/gitlab-org/rust/knowledge-graph/migrations"
 )
 
-//go:embed *.sql
-var embedMigrations embed.FS
-
-func Up(ctx context.Context, db *sql.DB, database string) error {
+func MigrateUp(ctx context.Context, db *sql.DB, database string) error {
 	log.WithField("database", database).Info("Starting migrations")
 
-	provider, err := goose.NewProvider(goose.DialectClickHouse, db, embedMigrations)
+	provider, err := goose.NewProvider(goose.DialectClickHouse, db, migrations.SQLFiles)
 	if err != nil {
 		return fmt.Errorf("create provider: %w", err)
 	}
@@ -80,8 +78,8 @@ func Up(ctx context.Context, db *sql.DB, database string) error {
 	return nil
 }
 
-func Down(ctx context.Context, db *sql.DB) error {
-	provider, err := goose.NewProvider(goose.DialectClickHouse, db, embedMigrations)
+func MigrateDown(ctx context.Context, db *sql.DB) error {
+	provider, err := goose.NewProvider(goose.DialectClickHouse, db, migrations.SQLFiles)
 	if err != nil {
 		return fmt.Errorf("create provider: %w", err)
 	}
@@ -103,8 +101,8 @@ func Down(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
-func PrintStatus(ctx context.Context, db *sql.DB) error {
-	provider, err := goose.NewProvider(goose.DialectClickHouse, db, embedMigrations)
+func PrintMigrationStatus(ctx context.Context, db *sql.DB) error {
+	provider, err := goose.NewProvider(goose.DialectClickHouse, db, migrations.SQLFiles)
 	if err != nil {
 		return fmt.Errorf("create provider: %w", err)
 	}

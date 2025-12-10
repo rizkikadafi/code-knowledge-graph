@@ -117,8 +117,11 @@ This enables automatic processing of existing data when schema changes occur.
 ```
 migrations/
 ├── README.md                                    # This file
-├── migrations.go                                # Goose integration (Up, Down, Status)
-├── schema.go                                    # Schema diff and table migration detection
+├── embed.go                                     # Embeds SQL files for use by internal/db
 ├── 00001_create_table_migrations_table.sql      # First migration
 └── 00002_*.sql                                  # Future migrations...
+
+internal/db/
+├── migrations.go                                # Goose integration (MigrateUp, MigrateDown, PrintMigrationStatus)
+└── schema.go                                    # Schema diff and table migration detection
 ```

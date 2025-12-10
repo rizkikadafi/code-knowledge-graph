@@ -1,4 +1,4 @@
-package migrations
+package db
 
 import (
 	"context"
@@ -9,15 +9,15 @@ import (
 	log "gitlab.com/gitlab-org/labkit/log"
 )
 
-type ColumnInfo struct {
+type columnInfo struct {
 	Table  string
 	Column string
 	Type   string
 }
 
-type SchemaSnapshot map[string]ColumnInfo
+type schemaSnapshot map[string]columnInfo
 
-func getSchemaSnapshot(ctx context.Context, db *sql.DB, database string) (SchemaSnapshot, error) {
+func getSchemaSnapshot(ctx context.Context, db *sql.DB, database string) (schemaSnapshot, error) {
 	rows, err := db.QueryContext(ctx, `
 		SELECT table, name, type
 		FROM system.columns
@@ -28,9 +28,9 @@ func getSchemaSnapshot(ctx context.Context, db *sql.DB, database string) (Schema
 	}
 	defer func() { _ = rows.Close() }()
 
-	snapshot := make(SchemaSnapshot)
+	snapshot := make(schemaSnapshot)
 	for rows.Next() {
-		var c ColumnInfo
+		var c columnInfo
 		if err := rows.Scan(&c.Table, &c.Column, &c.Type); err != nil {
 			return nil, fmt.Errorf("scan column: %w", err)
 		}
@@ -44,8 +44,8 @@ func getSchemaSnapshot(ctx context.Context, db *sql.DB, database string) (Schema
 	return snapshot, nil
 }
 
-func (s SchemaSnapshot) Diff(after SchemaSnapshot) []ColumnInfo {
-	var added []ColumnInfo
+func (s schemaSnapshot) Diff(after schemaSnapshot) []columnInfo {
+	var added []columnInfo
 	for key, col := range after {
 		if _, exists := s[key]; !exists {
 			added = append(added, col)
@@ -54,7 +54,7 @@ func (s SchemaSnapshot) Diff(after SchemaSnapshot) []ColumnInfo {
 	return added
 }
 
-func uniqueTables(columns []ColumnInfo) []string {
+func uniqueTables(columns []columnInfo) []string {
 	seen := make(map[string]bool)
 	var tables []string
 	for _, c := range columns {
@@ -66,7 +66,7 @@ func uniqueTables(columns []ColumnInfo) []string {
 	return tables
 }
 
-func registerTableMigrations(ctx context.Context, db *sql.DB, version int64, columns []ColumnInfo) error {
+func registerTableMigrations(ctx context.Context, db *sql.DB, version int64, columns []columnInfo) error {
 	tables := uniqueTables(columns)
 
 	for _, table := range tables {
