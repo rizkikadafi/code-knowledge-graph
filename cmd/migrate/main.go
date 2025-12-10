@@ -9,8 +9,8 @@ import (
 	_ "github.com/ClickHouse/clickhouse-go/v2"
 	log "gitlab.com/gitlab-org/labkit/log"
 
-	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/db/clickhouse"
 	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/db"
+	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/db/clickhouse"
 )
 
 func printHelp() {
