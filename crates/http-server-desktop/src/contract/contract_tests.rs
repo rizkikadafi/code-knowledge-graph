@@ -1,5 +1,4 @@
 use crate::contract::{EmptyRequest, EndpointConfigTypes};
-use crate::define_endpoint;
 use axum::{
     Router,
     extract::{Path, Query},
