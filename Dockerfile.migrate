@@ -5,7 +5,7 @@ COPY go.mod go.sum ./
 COPY pkg/pb/go.mod pkg/pb/
 RUN go mod download
 COPY cmd/migrate/ cmd/migrate/
-COPY internal/clickhouse/ internal/clickhouse/
+COPY internal/db/ internal/db/
 COPY migrations/ migrations/
 RUN CGO_ENABLED=0 go build -o /migrate ./cmd/migrate/
 
