@@ -29,7 +29,11 @@ func RunIndexer() {
 	registry.Register(indexer.NewSDLCIndexer())
 
 	pool := worker.NewPool(numWorkers, func(ctx context.Context, t any) error {
-		return registry.Dispatch(ctx, t.(task.Task))
+		task, ok := t.(task.Task)
+		if !ok {
+			return fmt.Errorf("expected task.Task, got %T", t)
+		}
+		return registry.Dispatch(ctx, task)
 	})
 	pool.Start(ctx)
 	defer pool.Stop()
