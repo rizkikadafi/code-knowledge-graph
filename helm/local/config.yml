@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: clickhouse-config
+  namespace: default
+data:
+  CLICKHOUSE_HOST: "clickhouse.default.svc.cluster.local"
+  CLICKHOUSE_PORT: "9000"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nats-env
+  namespace: default
+data:
+  NATS_HOST: "nats.default.svc.cluster.local"
+  NATS_PORT: "4222"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: clickhouse-secret
+  namespace: default
+stringData:
+  CLICKHOUSE_USER: "default"
+  CLICKHOUSE_PASSWORD: "clickhouse"
