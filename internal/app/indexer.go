@@ -1,0 +1,47 @@
+package app
+
+import (
+	"context"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/indexer"
+	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/nats"
+	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/worker"
+)
+
+const (
+	streamName = "gkg-indexing-tasks"
+	subject    = "gkg.indexing.tasks.>"
+
+	numWorkers = 10
+)
+
+func RunIndexer() {
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer cancel()
+
+	registry := indexer.NewRegistry()
+	registry.Register(indexer.NewSDLCIndexer())
+
+	pool := worker.NewPool(numWorkers, func(ctx context.Context, task any) error {
+		return registry.Dispatch(ctx, task.(indexer.Task))
+	})
+	pool.Start(ctx)
+	defer pool.Stop()
+
+	client, err := nats.NewClient(nats.BuildURL())
+	if err != nil {
+		slog.Error("Failed to create NATS client", "error", err)
+		os.Exit(1)
+	}
+	defer client.Close()
+
+	consumer := nats.NewConsumer(client, pool)
+	if err := consumer.Subscribe(ctx, streamName, subject); err != nil {
+		slog.Error("Consumer failed", "error", err)
+		os.Exit(1)
+	}
+}
