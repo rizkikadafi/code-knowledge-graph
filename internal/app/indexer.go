@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -31,8 +32,9 @@ func RunIndexer() {
 	pool := worker.NewPool(numWorkers, func(ctx context.Context, t any) error {
 		task, ok := t.(task.Task)
 		if !ok {
-			return fmt.Errorf("expected task.Task, got %T", t)
+			return errors.New("expected task.Task, got %T")
 		}
+
 		return registry.Dispatch(ctx, task)
 	})
 	pool.Start(ctx)
