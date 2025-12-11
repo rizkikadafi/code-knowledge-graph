@@ -1,4 +1,4 @@
-package frontend
+package parser
 
 import (
 	"fmt"
@@ -18,3 +18,7 @@ func Parse(schema string, data string) (gojsonschema.Result, error) {
 	}
 	return *result, nil
 }
+
+// TODO: we need to decide how to actually generate the AST from the JSON schema
+// should probably just recurse on the schema and emit the tree...
+// TODO: need to define what the nodes in the tree should be based on the JSON schema
