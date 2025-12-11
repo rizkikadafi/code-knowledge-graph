@@ -30,6 +30,7 @@ spec:
       labels:
         app: clickhouse
     spec:
+      terminationGracePeriodSeconds: 60
       containers:
         - name: clickhouse
           image: clickhouse/clickhouse-server:25.11
@@ -38,18 +39,34 @@ spec:
               name: native
             - containerPort: 8123
               name: http
-          env:
-            - name: CLICKHOUSE_USER
-              value: "default"
-            - name: CLICKHOUSE_PASSWORD
-              value: "clickhouse"
+          envFrom:
+            - secretRef:
+                name: clickhouse-secret
           resources:
             requests:
-              memory: 256Mi
+              memory: 1Gi
               cpu: 100m
             limits:
-              memory: 1Gi
+              memory: 4Gi
               cpu: 1000m
+          startupProbe:
+            httpGet:
+              path: /ping
+              port: 8123
+            failureThreshold: 30
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: 8123
+            periodSeconds: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /ping
+              port: 8123
+            periodSeconds: 10
+            timeoutSeconds: 5
           volumeMounts:
             - name: data
               mountPath: /var/lib/clickhouse
