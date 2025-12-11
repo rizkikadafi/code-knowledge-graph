@@ -1,4 +1,4 @@
-package nats
+package task
 
 import (
 	"context"
@@ -11,21 +11,17 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
-	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/indexer"
+	inats "gitlab.com/gitlab-org/rust/knowledge-graph/internal/nats"
 	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/worker"
 )
 
-const (
-	consumerName = "gkg-indexer-consumer"
-)
-
 type Consumer struct {
-	client       *Client
+	client       *inats.Client
 	pool         *worker.Pool
 	consumerName string
 }
 
-func NewConsumer(client *Client, pool *worker.Pool) *Consumer {
+func NewConsumer(client *inats.Client, pool *worker.Pool, consumerName string) *Consumer {
 	return &Consumer{
 		client:       client,
 		pool:         pool,
@@ -59,7 +55,7 @@ func (consumer *Consumer) Subscribe(ctx context.Context, streamName, subject str
 			return fmt.Errorf("fetching task: %w", err)
 		}
 
-		var task indexer.Task
+		var task Task
 		if err := json.Unmarshal(message.Data(), &task); err != nil {
 			slog.Error("Failed to decode task", "error", err)
 			_ = message.Nak()

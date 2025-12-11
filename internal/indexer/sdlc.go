@@ -3,7 +3,11 @@ package indexer
 import (
 	"context"
 	"log/slog"
+
+	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/task"
 )
+
+const TypeSDLC task.Type = "sdlc"
 
 type SDLCIndexer struct{}
 
@@ -11,12 +15,12 @@ func NewSDLCIndexer() *SDLCIndexer {
 	return &SDLCIndexer{}
 }
 
-func (i *SDLCIndexer) Type() Type {
+func (handler *SDLCIndexer) Type() task.Type {
 	return TypeSDLC
 }
 
-func (s *SDLCIndexer) Index(ctx context.Context, task Task) error {
-	slog.Info("SDLC indexer received task", "task", task)
+func (handler *SDLCIndexer) Handle(ctx context.Context, t task.Task) error {
+	slog.Info("SDLC indexer received task", "task", t)
 	// TODO: implement SDLC indexing logic
 	return nil
 }

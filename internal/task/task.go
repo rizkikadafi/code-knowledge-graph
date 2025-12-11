@@ -1,4 +1,4 @@
-package indexer
+package task
 
 import (
 	"context"
@@ -7,17 +7,13 @@ import (
 
 type Type string
 
-const (
-	TypeSDLC Type = "sdlc"
-)
-
 type Task struct {
 	ID      string          `json:"id"`
 	Type    Type            `json:"type"`
 	Payload json.RawMessage `json:"payload"`
 }
 
-type Indexer interface {
+type Handler interface {
 	Type() Type
-	Index(ctx context.Context, task Task) error
+	Handle(ctx context.Context, task Task) error
 }
