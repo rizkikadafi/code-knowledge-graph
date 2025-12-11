@@ -1,25 +1,24 @@
 package nats
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"log/slog"
+	"os"
 	"time"
 
-	"github.com/klauspost/compress/zstd"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
-	"google.golang.org/protobuf/proto"
-
-	pb "gitlab.com/gitlab-org/analytics-section/siphon/pkg/pb"
 )
 
 type Client struct {
-	conn    *nats.Conn
-	js      jetstream.JetStream
-	decoder *zstd.Decoder
+	connection *nats.Conn
+	jetStream  jetstream.JetStream
 }
 
 func NewClient(url string) (*Client, error) {
-	nc, err := nats.Connect(url,
+	connection, err := nats.Connect(url,
 		nats.RetryOnFailedConnect(true),
 		nats.MaxReconnects(-1),
 		nats.ReconnectWait(2*time.Second),
@@ -29,44 +28,64 @@ func NewClient(url string) (*Client, error) {
 		return nil, fmt.Errorf("connecting to NATS: %w", err)
 	}
 
-	js, err := jetstream.New(nc)
+	jetStream, err := jetstream.New(connection)
 	if err != nil {
-		nc.Close()
+		connection.Close()
 		return nil, fmt.Errorf("creating JetStream context: %w", err)
 	}
 
-	decoder, err := zstd.NewReader(nil)
-	if err != nil {
-		nc.Close()
-		return nil, fmt.Errorf("creating zstd decoder: %w", err)
-	}
-
-	return &Client{
-		conn:    nc,
-		js:      js,
-		decoder: decoder,
-	}, nil
+	return &Client{connection: connection, jetStream: jetStream}, nil
 }
 
-func (c *Client) Close() {
-	if c.conn != nil {
-		defer c.conn.Close()
-	}
-	if c.decoder != nil {
-		c.decoder.Close()
+func (client *Client) Close() {
+	if client.connection != nil {
+		client.connection.Close()
 	}
 }
 
-func (c *Client) DecodeMessage(data []byte) (*pb.LogicalReplicationEvents, error) {
-	decompressed, err := c.decoder.DecodeAll(data, nil)
-	if err != nil {
-		return nil, fmt.Errorf("decompressing: %w", err)
+func (client *Client) WaitForConsumer(ctx context.Context, streamName, subject, consumerName string) (jetstream.Consumer, error) {
+	config := jetstream.ConsumerConfig{
+		Durable:        consumerName,
+		Name:           consumerName,
+		FilterSubjects: []string{subject},
+		DeliverPolicy:  jetstream.DeliverAllPolicy,
+		AckPolicy:      jetstream.AckExplicitPolicy,
+		MaxAckPending:  1,
 	}
 
-	events := &pb.LogicalReplicationEvents{}
-	if err := proto.Unmarshal(decompressed, events); err != nil {
-		return nil, fmt.Errorf("unmarshaling protobuf: %w", err)
-	}
+	for {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		default:
+		}
 
-	return events, nil
+		consumer, err := client.jetStream.CreateOrUpdateConsumer(ctx, streamName, config)
+		if err == nil {
+			return consumer, nil
+		}
+
+		if errors.Is(err, jetstream.ErrStreamNotFound) {
+			slog.Info("Stream not found, waiting...", "stream", streamName)
+			time.Sleep(5 * time.Second)
+			continue
+		}
+		return nil, fmt.Errorf("creating consumer: %w", err)
+	}
+}
+
+func BuildURL() string {
+	if url := os.Getenv("NATS_URL"); url != "" {
+		return url
+	}
+	host := getEnvOrDefault("NATS_HOST", "localhost")
+	port := getEnvOrDefault("NATS_PORT", "4222")
+	return fmt.Sprintf("nats://%s:%s", host, port)
+}
+
+func getEnvOrDefault(key, defaultValue string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return defaultValue
 }
