@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/indexer"
+	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/app"
 )
 
 var (
@@ -50,7 +50,7 @@ func main() {
 
 	switch strings.ToLower(command) {
 	case "indexer":
-		indexer.Run()
+		app.RunIndexer()
 	default:
 		slog.Error("Unknown command", "command", command)
 		printHelp()
