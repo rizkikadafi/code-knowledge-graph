@@ -2,11 +2,11 @@ package main
 
 import (
 	"fmt"
-	"log/slog"
 	"os"
 	"strings"
 
-	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/indexer"
+	"gitlab.com/gitlab-org/labkit/log"
+	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/app"
 )
 
 var (
@@ -50,9 +50,9 @@ func main() {
 
 	switch strings.ToLower(command) {
 	case "indexer":
-		indexer.Run()
+		app.RunIndexer()
 	default:
-		slog.Error("Unknown command", "command", command)
+		log.WithField("command", command).Error("Unknown command")
 		printHelp()
 		os.Exit(1)
 	}
