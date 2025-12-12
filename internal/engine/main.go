@@ -4,14 +4,19 @@ import (
 	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/engine/parser"
 )
 
-// ParseAndBuildAST validates JSON against the schema and builds an AST
-func ParseAndBuildAST(schema string, data string) (*QueryAST, error) {
-	// First validate the JSON against the schema
-	_, err := parser.Parse(schema, data)
+// Compile validates JSON input against the schema and compiles it to an AST
+func Compile(schema, jsonInput string) (Node, error) {
+	// Validate against schema
+	if _, err := parser.Parse(schema, jsonInput); err != nil {
+		return nil, err
+	}
+
+	// Parse into Input struct
+	input, err := ParseInput(jsonInput)
 	if err != nil {
 		return nil, err
 	}
 
-	// Build the AST from the validated JSON
-	return BuildAST(data)
+	// Lower to AST
+	return Lower(input)
 }

@@ -5,259 +5,259 @@ import (
 	"strings"
 )
 
-// Visualize returns a tree-like string representation of the AST
-func (q *QueryAST) Visualize() string {
+// VisualizeNode returns a tree-like string representation of any AST node
+func VisualizeNode(n Node) string {
 	var sb strings.Builder
-	sb.WriteString("QueryAST\n")
-	sb.WriteString(fmt.Sprintf("├── query_type: %s\n", q.QueryType))
-	sb.WriteString(fmt.Sprintf("├── limit: %d\n", q.Limit))
+	visualizeSQLNode(&sb, n, "", true)
+	return sb.String()
+}
 
-	// Visualize nodes
-	sb.WriteString(fmt.Sprintf("├── nodes (%d)\n", len(q.Nodes)))
-	for i, node := range q.Nodes {
-		isLast := i == len(q.Nodes)-1 && len(q.Relationships) == 0 && len(q.Aggregations) == 0 && q.Path == nil && q.OrderBy == nil && q.AggregationSort == nil
-		prefix := "│   "
-		if isLast {
-			prefix = "    "
-		}
-		sb.WriteString(visualizeNode(&node, i, isLast, prefix))
+func visualizeSQLNode(sb *strings.Builder, n Node, prefix string, isLast bool) {
+	connector := "├── "
+	if isLast {
+		connector = "└── "
 	}
 
-	// Visualize relationships
-	if len(q.Relationships) > 0 {
-		sb.WriteString(fmt.Sprintf("├── relationships (%d)\n", len(q.Relationships)))
-		for i, rel := range q.Relationships {
-			isLast := i == len(q.Relationships)-1 && len(q.Aggregations) == 0 && q.Path == nil && q.OrderBy == nil && q.AggregationSort == nil
-			prefix := "│   "
-			if isLast {
-				prefix = "    "
+	childPrefix := prefix + "│   "
+	if isLast {
+		childPrefix = prefix + "    "
+	}
+
+	switch v := n.(type) {
+	case *Query:
+		sb.WriteString(prefix + connector + "Query\n")
+
+		// SELECT
+		sb.WriteString(childPrefix + "├── SELECT\n")
+		for i, sel := range v.Select {
+			isLastSel := i == len(v.Select)-1
+			selConn := "├── "
+			if isLastSel {
+				selConn = "└── "
 			}
-			sb.WriteString(visualizeRelationship(&rel, i, isLast, prefix))
-		}
-	}
-
-	// Visualize aggregations
-	if len(q.Aggregations) > 0 {
-		sb.WriteString(fmt.Sprintf("├── aggregations (%d)\n", len(q.Aggregations)))
-		for i, agg := range q.Aggregations {
-			isLast := i == len(q.Aggregations)-1 && q.Path == nil && q.OrderBy == nil && q.AggregationSort == nil
-			prefix := "│   "
-			if isLast {
-				prefix = "    "
+			if sel.Alias != "" {
+				sb.WriteString(childPrefix + "│   " + selConn + fmt.Sprintf("%s AS %s\n", exprStr(sel.Expr), sel.Alias))
+			} else {
+				sb.WriteString(childPrefix + "│   " + selConn + exprStr(sel.Expr) + "\n")
 			}
-			sb.WriteString(visualizeAggregation(&agg, i, isLast, prefix))
 		}
-	}
 
-	// Visualize path config
-	if q.Path != nil {
-		isLast := q.OrderBy == nil && q.AggregationSort == nil
-		sb.WriteString(visualizePath(q.Path, isLast))
-	}
+		// FROM
+		sb.WriteString(childPrefix + "├── FROM\n")
+		visualizeTableRef(sb, v.From, childPrefix+"│   ", true)
 
-	// Visualize order_by
-	if q.OrderBy != nil {
-		isLast := q.AggregationSort == nil
-		sb.WriteString(visualizeOrderBy(q.OrderBy, isLast))
-	}
-
-	// Visualize aggregation_sort
-	if q.AggregationSort != nil {
-		sb.WriteString(visualizeAggregationSort(q.AggregationSort, true))
-	}
-
-	return sb.String()
-}
-
-func visualizeNode(node *NodeSelectorAST, index int, isLast bool, parentPrefix string) string {
-	var sb strings.Builder
-	connector := "├──"
-	if isLast {
-		connector = "└──"
-	}
-
-	sb.WriteString(fmt.Sprintf("│   %s [%d] id=%q", connector, index, node.ID))
-	if node.Label != "" {
-		sb.WriteString(fmt.Sprintf(" label=%s", node.Label))
-	}
-	sb.WriteString("\n")
-
-	childPrefix := "│   │   "
-	if isLast {
-		childPrefix = "│       "
-	}
-
-	// Show node_ids if present
-	if len(node.NodeIDs) > 0 {
-		sb.WriteString(fmt.Sprintf("%s├── node_ids: %v\n", childPrefix, node.NodeIDs))
-	}
-
-	// Show id_range if present
-	if node.IDRange != nil {
-		sb.WriteString(fmt.Sprintf("%s├── id_range: [%d, %d]\n", childPrefix, node.IDRange.Start, node.IDRange.End))
-	}
-
-	// Show filters
-	if len(node.Filters) > 0 {
-		sb.WriteString(fmt.Sprintf("%s└── filters (%d)\n", childPrefix, len(node.Filters)))
-		filterKeys := make([]string, 0, len(node.Filters))
-		for k := range node.Filters {
-			filterKeys = append(filterKeys, k)
+		// WHERE
+		if v.Where != nil {
+			sb.WriteString(childPrefix + "├── WHERE\n")
+			sb.WriteString(childPrefix + "│   └── " + exprStr(v.Where) + "\n")
 		}
-		for i, key := range filterKeys {
-			filter := node.Filters[key]
-			filterConn := "├──"
-			if i == len(filterKeys)-1 {
-				filterConn = "└──"
+
+		// GROUP BY
+		if len(v.GroupBy) > 0 {
+			sb.WriteString(childPrefix + "├── GROUP BY\n")
+			for i, g := range v.GroupBy {
+				isLastG := i == len(v.GroupBy)-1
+				gConn := "├── "
+				if isLastG {
+					gConn = "└── "
+				}
+				sb.WriteString(childPrefix + "│   " + gConn + exprStr(g) + "\n")
 			}
-			sb.WriteString(fmt.Sprintf("%s    %s %s: %s\n", childPrefix, filterConn, key, formatFilter(&filter)))
 		}
-	}
 
-	return sb.String()
-}
-
-func visualizeRelationship(rel *RelationshipAST, index int, isLast bool, parentPrefix string) string {
-	var sb strings.Builder
-	connector := "├──"
-	if isLast {
-		connector = "└──"
-	}
-
-	typeStr := formatRelTypes(rel.Types)
-	sb.WriteString(fmt.Sprintf("│   %s [%d] %s -[%s]-> %s\n", connector, index, rel.From, typeStr, rel.To))
-
-	childPrefix := "│   │   "
-	if isLast {
-		childPrefix = "│       "
-	}
-
-	// Show hop configuration if non-default
-	if rel.MinHops != 1 || rel.MaxHops != 1 {
-		sb.WriteString(fmt.Sprintf("%s├── hops: [%d, %d]\n", childPrefix, rel.MinHops, rel.MaxHops))
-	}
-
-	// Show direction if not default
-	if rel.Direction != DirectionOutgoing {
-		sb.WriteString(fmt.Sprintf("%s├── direction: %s\n", childPrefix, rel.Direction))
-	}
-
-	// Show filters
-	if len(rel.Filters) > 0 {
-		sb.WriteString(fmt.Sprintf("%s└── filters (%d)\n", childPrefix, len(rel.Filters)))
-		filterKeys := make([]string, 0, len(rel.Filters))
-		for k := range rel.Filters {
-			filterKeys = append(filterKeys, k)
-		}
-		for i, key := range filterKeys {
-			filter := rel.Filters[key]
-			filterConn := "├──"
-			if i == len(filterKeys)-1 {
-				filterConn = "└──"
+		// ORDER BY
+		if len(v.OrderBy) > 0 {
+			sb.WriteString(childPrefix + "├── ORDER BY\n")
+			for i, o := range v.OrderBy {
+				isLastO := i == len(v.OrderBy)-1
+				oConn := "├── "
+				if isLastO {
+					oConn = "└── "
+				}
+				dir := "ASC"
+				if o.Desc {
+					dir = "DESC"
+				}
+				sb.WriteString(childPrefix + "│   " + oConn + fmt.Sprintf("%s %s\n", exprStr(o.Expr), dir))
 			}
-			sb.WriteString(fmt.Sprintf("%s    %s %s: %s\n", childPrefix, filterConn, key, formatFilter(&filter)))
 		}
-	}
 
-	return sb.String()
-}
+		// LIMIT
+		if v.Limit > 0 {
+			sb.WriteString(childPrefix + "└── LIMIT " + fmt.Sprintf("%d\n", v.Limit))
+		}
 
-func visualizeAggregation(agg *AggregationAST, index int, isLast bool, parentPrefix string) string {
-	var sb strings.Builder
-	connector := "├──"
-	if isLast {
-		connector = "└──"
-	}
+	case *RecursiveCTE:
+		sb.WriteString(prefix + connector + fmt.Sprintf("WITH RECURSIVE %s\n", v.Name))
 
-	sb.WriteString(fmt.Sprintf("│   %s [%d] %s", connector, index, agg.Function))
-	if agg.Property != "" {
-		sb.WriteString(fmt.Sprintf("(%s)", agg.Property))
-	}
-	if agg.Target != "" {
-		sb.WriteString(fmt.Sprintf(" ON %s", agg.Target))
-	}
-	if agg.GroupBy != "" {
-		sb.WriteString(fmt.Sprintf(" GROUP BY %s", agg.GroupBy))
-	}
-	if agg.Alias != "" {
-		sb.WriteString(fmt.Sprintf(" AS %q", agg.Alias))
-	}
-	sb.WriteString("\n")
+		sb.WriteString(childPrefix + "├── Base Case:\n")
+		visualizeSQLNode(sb, v.Base, childPrefix+"│   ", false)
 
-	return sb.String()
-}
+		sb.WriteString(childPrefix + fmt.Sprintf("├── Recursive Case (max_depth=%d):\n", v.MaxDepth))
+		visualizeSQLNode(sb, v.Recursive, childPrefix+"│   ", false)
 
-func visualizePath(path *PathConfigAST, isLast bool) string {
-	var sb strings.Builder
-	connector := "├──"
-	if isLast {
-		connector = "└──"
-	}
+		sb.WriteString(childPrefix + "└── Final Query:\n")
+		visualizeSQLNode(sb, v.Final, childPrefix+"    ", true)
 
-	sb.WriteString(fmt.Sprintf("%s path\n", connector))
-
-	prefix := "│   "
-	if isLast {
-		prefix = "    "
-	}
-
-	sb.WriteString(fmt.Sprintf("%s├── type: %s\n", prefix, path.Type))
-	sb.WriteString(fmt.Sprintf("%s├── from: %s\n", prefix, path.From))
-	sb.WriteString(fmt.Sprintf("%s├── to: %s\n", prefix, path.To))
-	sb.WriteString(fmt.Sprintf("%s├── max_depth: %d\n", prefix, path.MaxDepth))
-
-	if len(path.RelTypes) > 0 {
-		sb.WriteString(fmt.Sprintf("%s└── rel_types: %v\n", prefix, path.RelTypes))
-	}
-
-	return sb.String()
-}
-
-func visualizeOrderBy(order *OrderByAST, isLast bool) string {
-	var sb strings.Builder
-	connector := "├──"
-	if isLast {
-		connector = "└──"
-	}
-
-	sb.WriteString(fmt.Sprintf("%s order_by: %s.%s %s\n", connector, order.Node, order.Property, order.Direction))
-
-	return sb.String()
-}
-
-func visualizeAggregationSort(sort *AggregationSortAST, isLast bool) string {
-	var sb strings.Builder
-	connector := "├──"
-	if isLast {
-		connector = "└──"
-	}
-
-	sb.WriteString(fmt.Sprintf("%s aggregation_sort: agg[%d] %s\n", connector, sort.AggIndex, sort.Direction))
-
-	return sb.String()
-}
-
-func formatFilter(filter *FilterAST) string {
-	if filter.IsSimple {
-		return fmt.Sprintf("== %v", filter.Value)
-	}
-	switch filter.Op {
-	case FilterOpIsNull:
-		return "IS NULL"
-	case FilterOpIsNotNull:
-		return "IS NOT NULL"
 	default:
-		return fmt.Sprintf("%s %v", filter.Op, filter.Value)
+		sb.WriteString(prefix + connector + fmt.Sprintf("%T\n", n))
 	}
 }
 
-func formatRelTypes(types []RelationshipTypeName) string {
-	if len(types) == 1 {
-		return string(types[0])
+func visualizeTableRef(sb *strings.Builder, t TableRef, prefix string, isLast bool) {
+	connector := "├── "
+	if isLast {
+		connector = "└── "
 	}
-	strs := make([]string, len(types))
-	for i, t := range types {
-		strs[i] = string(t)
+
+	childPrefix := prefix + "│   "
+	if isLast {
+		childPrefix = prefix + "    "
 	}
-	return strings.Join(strs, "|")
+
+	switch v := t.(type) {
+	case *TableScan:
+		label := ""
+		if v.TypeFilter != "" {
+			label = fmt.Sprintf(" [%s]", v.TypeFilter)
+		}
+		sb.WriteString(prefix + connector + fmt.Sprintf("TableScan(%s AS %s)%s\n", v.Table, v.Alias, label))
+
+	case *Join:
+		sb.WriteString(prefix + connector + fmt.Sprintf("%s JOIN\n", v.Type))
+		visualizeTableRef(sb, v.Left, childPrefix, false)
+		visualizeTableRef(sb, v.Right, childPrefix, false)
+		sb.WriteString(childPrefix + "└── ON " + exprStr(v.On) + "\n")
+	}
+}
+
+// exprStr returns a concise string representation of an expression
+func exprStr(e Expr) string {
+	if e == nil {
+		return "<nil>"
+	}
+
+	switch v := e.(type) {
+	case *ColumnRef:
+		return fmt.Sprintf("%s.%s", v.Table, v.Column)
+
+	case *Literal:
+		switch val := v.Value.(type) {
+		case string:
+			return fmt.Sprintf("'%s'", val)
+		case []any:
+			strs := make([]string, len(val))
+			for i, item := range val {
+				strs[i] = fmt.Sprintf("%v", item)
+			}
+			return "[" + strings.Join(strs, ", ") + "]"
+		default:
+			return fmt.Sprintf("%v", v.Value)
+		}
+
+	case *FuncCall:
+		args := make([]string, len(v.Args))
+		for i, arg := range v.Args {
+			args[i] = exprStr(arg)
+		}
+		return fmt.Sprintf("%s(%s)", v.Name, strings.Join(args, ", "))
+
+	case *BinaryOp:
+		return fmt.Sprintf("(%s %s %s)", exprStr(v.Left), v.Op, exprStr(v.Right))
+
+	case *UnaryOp:
+		if v.Op == OpIsNull || v.Op == OpIsNotNull {
+			return fmt.Sprintf("(%s %s)", exprStr(v.Expr), v.Op)
+		}
+		return fmt.Sprintf("(%s %s)", v.Op, exprStr(v.Expr))
+
+	default:
+		return fmt.Sprintf("%T", e)
+	}
+}
+
+// PrettyPrintQuery returns a more readable SQL-like representation
+func PrettyPrintQuery(q *Query) string {
+	var sb strings.Builder
+
+	// SELECT
+	sb.WriteString("SELECT\n")
+	for i, sel := range q.Select {
+		sb.WriteString("  ")
+		sb.WriteString(exprStr(sel.Expr))
+		if sel.Alias != "" {
+			sb.WriteString(" AS ")
+			sb.WriteString(sel.Alias)
+		}
+		if i < len(q.Select)-1 {
+			sb.WriteString(",")
+		}
+		sb.WriteString("\n")
+	}
+
+	// FROM
+	sb.WriteString("FROM\n")
+	sb.WriteString(tableRefStr(q.From, "  "))
+
+	// WHERE
+	if q.Where != nil {
+		sb.WriteString("WHERE\n")
+		sb.WriteString("  " + exprStr(q.Where) + "\n")
+	}
+
+	// GROUP BY
+	if len(q.GroupBy) > 0 {
+		sb.WriteString("GROUP BY\n")
+		for i, g := range q.GroupBy {
+			sb.WriteString("  " + exprStr(g))
+			if i < len(q.GroupBy)-1 {
+				sb.WriteString(",")
+			}
+			sb.WriteString("\n")
+		}
+	}
+
+	// ORDER BY
+	if len(q.OrderBy) > 0 {
+		sb.WriteString("ORDER BY\n")
+		for i, o := range q.OrderBy {
+			sb.WriteString("  " + exprStr(o.Expr))
+			if o.Desc {
+				sb.WriteString(" DESC")
+			}
+			if i < len(q.OrderBy)-1 {
+				sb.WriteString(",")
+			}
+			sb.WriteString("\n")
+		}
+	}
+
+	// LIMIT
+	if q.Limit > 0 {
+		sb.WriteString(fmt.Sprintf("LIMIT %d\n", q.Limit))
+	}
+
+	return sb.String()
+}
+
+func tableRefStr(t TableRef, indent string) string {
+	switch v := t.(type) {
+	case *TableScan:
+		filter := ""
+		if v.TypeFilter != "" {
+			filter = fmt.Sprintf(" WHERE label = '%s'", v.TypeFilter)
+		}
+		return fmt.Sprintf("%s%s AS %s%s\n", indent, v.Table, v.Alias, filter)
+
+	case *Join:
+		var sb strings.Builder
+		sb.WriteString(tableRefStr(v.Left, indent))
+		sb.WriteString(fmt.Sprintf("%s%s JOIN\n", indent, v.Type))
+		sb.WriteString(tableRefStr(v.Right, indent+"  "))
+		sb.WriteString(fmt.Sprintf("%sON %s\n", indent+"  ", exprStr(v.On)))
+		return sb.String()
+
+	default:
+		return fmt.Sprintf("%s%T\n", indent, t)
+	}
 }

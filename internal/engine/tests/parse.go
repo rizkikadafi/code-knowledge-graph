@@ -1,6 +1,8 @@
-package parser
+package tests
 
-import "testing"
+import (
+	"testing"
+)
 
 func TestParse(t *testing.T) {
 	schema := `{"type": "object"}`
