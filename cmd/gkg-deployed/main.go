@@ -21,6 +21,7 @@ func printHelp() {
 
 Commands:
   indexer       Run the indexer (consumes NATS events)
+  query         Run the query engine
   version       Print version information
 
 For command specific help:
