@@ -1,9 +1,13 @@
-package engine
+package engine_test
 
-import "testing"
+import (
+	"testing"
+
+	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/engine"
+)
 
 func TestLowerTraversal(t *testing.T) {
-	input, err := ParseInput(`{
+	input, err := engine.ParseInput(`{
 		"query_type": "traversal",
 		"nodes": [
 			{"id": "i", "label": "Issue", "filters": {"state": "opened"}},
@@ -19,12 +23,12 @@ func TestLowerTraversal(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ast, err := Lower(input)
+	ast, err := engine.Lower(input)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	q, ok := ast.(*Query)
+	q, ok := ast.(*engine.Query)
 	if !ok {
 		t.Fatalf("expected *Query, got %T", ast)
 	}
@@ -39,12 +43,12 @@ func TestLowerTraversal(t *testing.T) {
 		t.Errorf("order by: got %d, want 1", len(q.OrderBy))
 	}
 
-	t.Log("Tree:\n" + VisualizeNode(q))
-	t.Log("SQL:\n" + PrettyPrintQuery(q))
+	t.Log("Tree:\n" + engine.VisualizeNode(q))
+	t.Log("SQL:\n" + engine.PrettyPrintQuery(q))
 }
 
 func TestLowerAggregation(t *testing.T) {
-	input, err := ParseInput(`{
+	input, err := engine.ParseInput(`{
 		"query_type": "aggregation",
 		"nodes": [
 			{"id": "i", "label": "Issue"},
@@ -63,12 +67,12 @@ func TestLowerAggregation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ast, err := Lower(input)
+	ast, err := engine.Lower(input)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	q := ast.(*Query)
+	q := ast.(*engine.Query)
 	if len(q.GroupBy) == 0 {
 		t.Error("expected GROUP BY")
 	}
@@ -76,7 +80,7 @@ func TestLowerAggregation(t *testing.T) {
 	// Check for COUNT
 	hasCount := false
 	for _, sel := range q.Select {
-		if fc, ok := sel.Expr.(*FuncCall); ok && fc.Name == "COUNT" {
+		if fc, ok := sel.Expr.(*engine.FuncCall); ok && fc.Name == "COUNT" {
 			hasCount = true
 		}
 	}
@@ -84,12 +88,12 @@ func TestLowerAggregation(t *testing.T) {
 		t.Error("expected COUNT in SELECT")
 	}
 
-	t.Log("Tree:\n" + VisualizeNode(q))
-	t.Log("SQL:\n" + PrettyPrintQuery(q))
+	t.Log("Tree:\n" + engine.VisualizeNode(q))
+	t.Log("SQL:\n" + engine.PrettyPrintQuery(q))
 }
 
 func TestLowerPathFinding(t *testing.T) {
-	input, err := ParseInput(`{
+	input, err := engine.ParseInput(`{
 		"query_type": "path_finding",
 		"nodes": [
 			{"id": "start", "label": "Issue", "node_ids": [100]},
@@ -102,12 +106,12 @@ func TestLowerPathFinding(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ast, err := Lower(input)
+	ast, err := engine.Lower(input)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	cte, ok := ast.(*RecursiveCTE)
+	cte, ok := ast.(*engine.RecursiveCTE)
 	if !ok {
 		t.Fatalf("expected *RecursiveCTE, got %T", ast)
 	}
@@ -117,12 +121,12 @@ func TestLowerPathFinding(t *testing.T) {
 	}
 
 	t.Logf("CTE: %s, depth=%d", cte.Name, cte.MaxDepth)
-	t.Log("Base:\n" + PrettyPrintQuery(cte.Base))
-	t.Log("Final:\n" + PrettyPrintQuery(cte.Final))
+	t.Log("Base:\n" + engine.PrettyPrintQuery(cte.Base))
+	t.Log("Final:\n" + engine.PrettyPrintQuery(cte.Final))
 }
 
 func TestLowerAdvancedFilters(t *testing.T) {
-	input, err := ParseInput(`{
+	input, err := engine.ParseInput(`{
 		"query_type": "traversal",
 		"nodes": [{
 			"id": "i",
@@ -140,22 +144,22 @@ func TestLowerAdvancedFilters(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ast, err := Lower(input)
+	ast, err := engine.Lower(input)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	q := ast.(*Query)
+	q := ast.(*engine.Query)
 	if q.Where == nil {
 		t.Error("expected WHERE")
 	}
 
-	t.Log("Tree:\n" + VisualizeNode(q))
-	t.Log("SQL:\n" + PrettyPrintQuery(q))
+	t.Log("Tree:\n" + engine.VisualizeNode(q))
+	t.Log("SQL:\n" + engine.PrettyPrintQuery(q))
 }
 
 func TestLowerMultiHop(t *testing.T) {
-	input, err := ParseInput(`{
+	input, err := engine.ParseInput(`{
 		"query_type": "traversal",
 		"nodes": [
 			{"id": "u", "label": "User"},
@@ -172,23 +176,23 @@ func TestLowerMultiHop(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ast, err := Lower(input)
+	ast, err := engine.Lower(input)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	q := ast.(*Query)
+	q := ast.(*engine.Query)
 	joins := countJoins(q.From)
 	if joins < 4 {
 		t.Errorf("joins: got %d, want >= 4", joins)
 	}
 
-	t.Log("Tree:\n" + VisualizeNode(q))
-	t.Log("SQL:\n" + PrettyPrintQuery(q))
+	t.Log("Tree:\n" + engine.VisualizeNode(q))
+	t.Log("SQL:\n" + engine.PrettyPrintQuery(q))
 }
 
-func countJoins(t TableRef) int {
-	if j, ok := t.(*Join); ok {
+func countJoins(t engine.TableRef) int {
+	if j, ok := t.(*engine.Join); ok {
 		return 1 + countJoins(j.Left) + countJoins(j.Right)
 	}
 	return 0
