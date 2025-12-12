@@ -11,13 +11,11 @@ type Ontology struct {
 	Tables map[string]Table `yaml:"tables"`
 }
 
-// Table represents a table definition in the ontology
 type Table struct {
 	Columns       map[string]Column      `yaml:"columns"`
 	Relationships map[string]interface{} `yaml:"relationships,omitempty"`
 }
 
-// Column represents a column definition
 type Column struct {
 	Type     string `yaml:"type"`
 	Nullable bool   `yaml:"nullable,omitempty"`
@@ -35,7 +33,6 @@ var ClickHouseTypes = map[string]string{
 	"Enum":      "String", // Enums stored as strings for flexibility
 }
 
-// Parse parses the embedded ontology.yaml and returns the Ontology struct
 func Parse() (*Ontology, error) {
 	var ont Ontology
 	if err := yaml.Unmarshal([]byte(OntologyYaml), &ont); err != nil {
@@ -44,12 +41,6 @@ func Parse() (*Ontology, error) {
 	return &ont, nil
 }
 
-// AllTables returns all tables from the ontology
-func (o *Ontology) AllTables() map[string]Table {
-	return o.Tables
-}
-
-// ToClickHouseType converts an ontology column to its ClickHouse type
 func ToClickHouseType(col Column) string {
 	baseType := ClickHouseTypes[col.Type]
 	if baseType == "" {
