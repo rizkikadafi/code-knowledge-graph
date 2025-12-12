@@ -3,11 +3,11 @@ package app
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
 
+	"gitlab.com/gitlab-org/labkit/log"
 	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/indexer"
 	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/nats"
 	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/task"
@@ -42,14 +42,14 @@ func RunIndexer() {
 
 	client, err := nats.NewClient(nats.BuildURL())
 	if err != nil {
-		slog.Error("Failed to create NATS client", "error", err)
+		log.WithError(err).Error("Failed to create NATS client")
 		os.Exit(1)
 	}
 	defer client.Close()
 
 	consumer := task.NewConsumer(client, pool, consumerName)
 	if err := consumer.Subscribe(ctx, streamName, subject); err != nil {
-		slog.Error("Consumer failed", "error", err)
+		log.WithError(err).Error("Consumer failed")
 		os.Exit(1)
 	}
 }

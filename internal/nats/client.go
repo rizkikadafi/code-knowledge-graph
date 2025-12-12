@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"time"
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"gitlab.com/gitlab-org/labkit/log"
 )
 
 type Client struct {
@@ -66,7 +66,7 @@ func (client *Client) WaitForConsumer(ctx context.Context, streamName, subject, 
 		}
 
 		if errors.Is(err, jetstream.ErrStreamNotFound) {
-			slog.Info("Stream not found, waiting...", "stream", streamName)
+			log.WithField("stream", streamName).Info("Stream not found, waiting...")
 			time.Sleep(5 * time.Second)
 			continue
 		}

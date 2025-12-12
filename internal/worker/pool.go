@@ -2,8 +2,9 @@ package worker
 
 import (
 	"context"
-	"log/slog"
 	"sync"
+
+	"gitlab.com/gitlab-org/labkit/log"
 )
 
 var (
@@ -38,7 +39,7 @@ func (pool *Pool) Start(ctx context.Context) {
 		pool.waitGroup.Add(1)
 		go pool.runWorker(ctx, i)
 	}
-	slog.Info("Worker pool started", "workers", pool.numWorkers)
+	log.WithField("workers", pool.numWorkers).Info("Worker pool started")
 }
 
 func (pool *Pool) Submit(work Work) {
@@ -48,7 +49,7 @@ func (pool *Pool) Submit(work Work) {
 func (pool *Pool) Stop() {
 	close(pool.work)
 	pool.waitGroup.Wait()
-	slog.Info("Worker pool stopped")
+	log.Info("Worker pool stopped")
 }
 
 func (pool *Pool) runWorker(ctx context.Context, id int) {
@@ -63,7 +64,7 @@ func (pool *Pool) runWorker(ctx context.Context, id int) {
 				return
 			}
 			if err := pool.handler(ctx, work.Task); err != nil {
-				slog.Error("Task failed", "worker", id, "error", err)
+				log.WithFields(log.Fields{"worker": id, "error": err}).Error("Task failed")
 				if work.OnFailure != nil {
 					work.OnFailure()
 				}

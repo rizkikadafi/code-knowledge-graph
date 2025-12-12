@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"gitlab.com/gitlab-org/labkit/log"
 
 	inats "gitlab.com/gitlab-org/rust/knowledge-graph/internal/nats"
 	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/worker"
@@ -30,19 +30,19 @@ func NewConsumer(client *inats.Client, pool *worker.Pool, consumerName string) *
 }
 
 func (consumer *Consumer) Subscribe(ctx context.Context, streamName, subject string) error {
-	slog.Info("Subscribing to tasks", "stream", streamName, "subject", subject)
+	log.WithFields(log.Fields{"stream": streamName, "subject": subject}).Info("Subscribing to tasks")
 
 	jetStreamConsumer, err := consumer.client.WaitForConsumer(ctx, streamName, subject, consumer.consumerName)
 	if err != nil {
 		return err
 	}
 
-	slog.Info("Waiting for tasks")
+	log.Info("Waiting for tasks")
 
 	for {
 		select {
 		case <-ctx.Done():
-			slog.Info("Shutting down consumer...", "consumer", consumer.consumerName)
+			log.WithField("consumer", consumer.consumerName).Info("Shutting down consumer...")
 			return nil
 		default:
 		}
@@ -57,12 +57,12 @@ func (consumer *Consumer) Subscribe(ctx context.Context, streamName, subject str
 
 		var task Task
 		if err := json.Unmarshal(message.Data(), &task); err != nil {
-			slog.Error("Failed to decode task", "error", err)
+			log.WithError(err).Error("Failed to decode task")
 			_ = message.Nak()
 			continue
 		}
 
-		slog.Info("Received task", "id", task.ID, "type", task.Type)
+		log.WithFields(log.Fields{"id": task.ID, "type": task.Type}).Info("Received task")
 		consumer.pool.Submit(worker.Work{
 			Task:      task,
 			OnSuccess: func() { _ = message.Ack() },

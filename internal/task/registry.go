@@ -3,7 +3,8 @@ package task
 import (
 	"context"
 	"fmt"
-	"log/slog"
+
+	"gitlab.com/gitlab-org/labkit/log"
 )
 
 type Registry struct {
@@ -18,7 +19,7 @@ func NewRegistry() *Registry {
 
 func (registry *Registry) Register(handler Handler) {
 	registry.handlers[handler.Type()] = handler
-	slog.Info("Registered handler", "type", handler.Type())
+	log.WithField("type", handler.Type()).Info("Registered handler")
 }
 
 func (registry *Registry) Dispatch(ctx context.Context, task Task) error {

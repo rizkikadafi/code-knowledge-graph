@@ -2,8 +2,8 @@ package indexer
 
 import (
 	"context"
-	"log/slog"
 
+	"gitlab.com/gitlab-org/labkit/log"
 	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/task"
 )
 
@@ -20,7 +20,7 @@ func (handler *SDLCIndexer) Type() task.Type {
 }
 
 func (handler *SDLCIndexer) Handle(ctx context.Context, t task.Task) error {
-	slog.Info("SDLC indexer received task", "task", t)
+	log.WithField("task", t).Info("SDLC indexer received task")
 	// TODO: implement SDLC indexing logic
 	return nil
 }
