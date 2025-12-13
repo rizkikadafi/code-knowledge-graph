@@ -51,4 +51,3 @@ func RunMigrate(args []string) {
 		os.Exit(1)
 	}
 }
-

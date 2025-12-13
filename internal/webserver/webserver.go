@@ -3,6 +3,7 @@ package webserver
 import (
 	"net/http"
 	"os"
+	"time"
 
 	log "gitlab.com/gitlab-org/labkit/log"
 )
@@ -24,10 +25,15 @@ func Run() {
 	})
 
 	addr := ":" + port
+	server := &http.Server{
+		Addr:              addr,
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
 	log.WithField("addr", addr).Info("Starting web server")
 
-	if err := http.ListenAndServe(addr, mux); err != nil {
+	if err := server.ListenAndServe(); err != nil {
 		log.WithError(err).Fatal("Web server failed")
 	}
 }
-
