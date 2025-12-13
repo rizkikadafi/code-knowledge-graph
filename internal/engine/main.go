@@ -16,3 +16,14 @@ func Compile(schema, jsonInput string) (Node, error) {
 	// Lower to AST
 	return Lower(input)
 }
+
+// func RunQuery(jsonInput string) (Node, error) {
+// 	// Compile the query
+// 	ast, err := Compile(schema, jsonInput)
+// 	if err != nil {
+// 		return nil, err
+// 	}
+
+// 	// Execute the query
+// 	return Execute(ast)
+// }
