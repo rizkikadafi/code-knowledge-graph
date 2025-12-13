@@ -65,15 +65,9 @@ helm_resource(
 )
 
 docker_build(
-    'knowledge-graph-indexer',
+    'knowledge-graph',
     '.',
-    dockerfile='Dockerfile.indexer'
-)
-
-docker_build(
-    'knowledge-graph-migrate',
-    '.',
-    dockerfile='Dockerfile.migrate'
+    dockerfile='Dockerfile'
 )
 
 k8s_yaml('./helm/local/migrate.yml')
