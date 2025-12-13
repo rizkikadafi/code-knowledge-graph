@@ -6,16 +6,17 @@ import (
 	"github.com/xeipuuv/gojsonschema"
 )
 
-// Parse validates JSON data against a JSON schema
-func Parse(schema string, data string) (gojsonschema.Result, error) {
+// ValidateSchema validates a parsed Go value against a JSON schema.
+// The value is converted to its JSON representation for validation.
+func ValidateSchema(schema string, value any) error {
 	schemaLoader := gojsonschema.NewStringLoader(schema)
-	dataLoader := gojsonschema.NewStringLoader(data)
+	dataLoader := gojsonschema.NewGoLoader(value)
 	result, err := gojsonschema.Validate(schemaLoader, dataLoader)
 	if err != nil {
-		return gojsonschema.Result{}, err
+		return fmt.Errorf("schema validation error: %w", err)
 	}
 	if !result.Valid() {
-		return *result, fmt.Errorf("invalid JSON schema: %s", result.Errors())
+		return fmt.Errorf("invalid input: %s", result.Errors())
 	}
-	return *result, nil
+	return nil
 }

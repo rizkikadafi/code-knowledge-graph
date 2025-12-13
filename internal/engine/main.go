@@ -2,14 +2,14 @@ package engine
 
 // Compile validates JSON input against the schema and compiles it to an AST
 func Compile(schema, jsonInput string) (Node, error) {
-	// Validate against schema
-	if _, err := Parse(schema, jsonInput); err != nil {
+	// Parse into Input struct (single parse of raw JSON)
+	input, err := ParseInput(jsonInput)
+	if err != nil {
 		return nil, err
 	}
 
-	// Parse into Input struct
-	input, err := ParseInput(jsonInput)
-	if err != nil {
+	// Validate the parsed struct against the schema
+	if err := ValidateSchema(schema, input); err != nil {
 		return nil, err
 	}
 

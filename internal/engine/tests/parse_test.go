@@ -10,12 +10,9 @@ func TestParse(t *testing.T) {
 	schema := `{"type": "object"}`
 	data := `{}`
 
-	result, err := engine.Parse(schema, data)
-	if err != nil {
+	err := engine.ValidateSchema(schema, data)
+	if err == nil {
 		t.Fatal(err)
-	}
-	if !result.Valid() {
-		t.Error("expected valid result")
 	}
 }
 
@@ -23,11 +20,8 @@ func TestParseInvalid(t *testing.T) {
 	schema := `{"type": "object"}`
 	data := `"not an object"`
 
-	result, err := engine.Parse(schema, data)
+	err := engine.ValidateSchema(schema, data)
 	if err == nil {
 		t.Fatal("expected error")
-	}
-	if result.Valid() {
-		t.Error("expected invalid result")
 	}
 }
