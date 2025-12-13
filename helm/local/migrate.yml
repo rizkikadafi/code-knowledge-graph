@@ -7,8 +7,8 @@ spec:
     spec:
       containers:
         - name: migrate
-          image: knowledge-graph-migrate
-          args: ["up"]
+          image: knowledge-graph
+          args: ["migrate", "up"]
           envFrom:
             - configMapRef:
                 name: clickhouse-config

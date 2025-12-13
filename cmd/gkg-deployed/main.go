@@ -5,8 +5,11 @@ import (
 	"os"
 	"strings"
 
-	"gitlab.com/gitlab-org/labkit/log"
+	log "gitlab.com/gitlab-org/labkit/log"
+
 	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/app"
+	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/db"
+	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/webserver"
 )
 
 var (
@@ -20,17 +23,38 @@ func printHelp() {
 	usage := `Usage: %s <command> [options]
 
 Commands:
-  indexer       Run the indexer (consumes NATS events)
-  version       Print version information
+  migrate <up|down|status>  Run database migrations
+  indexer                   Run the indexer (consumes NATS events)
+  webserver                 Run the web server
+  version                   Print version information
 
-For command specific help:
-  %s <command> -help
+Environment variables (for migrate/webserver):
+  CLICKHOUSE_DSN       Full connection string (takes precedence)
+  CLICKHOUSE_HOST      Host (default: localhost)
+  CLICKHOUSE_PORT      Port (default: 9000)
+  CLICKHOUSE_DATABASE  Database (default: default)
+  CLICKHOUSE_USER      User (default: default)
+  CLICKHOUSE_PASSWORD  Password (optional)
+
+Environment variables (for webserver):
+  HTTP_PORT            HTTP server port (default: 8080)
 
 `
-	_, _ = fmt.Fprintf(os.Stderr, usage, os.Args[0], os.Args[0])
+	_, _ = fmt.Fprintf(os.Stderr, usage, os.Args[0])
 }
 
 func main() {
+	closer, err := log.Initialize(
+		log.WithFormatter("json"),
+		log.WithLogLevel("info"),
+		log.WithOutputName("stderr"),
+	)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Failed to initialize logger: %v\n", err)
+		os.Exit(1)
+	}
+	defer func() { _ = closer.Close() }()
+
 	if len(os.Args) < 2 {
 		printHelp()
 		os.Exit(1)
@@ -49,8 +73,12 @@ func main() {
 	}
 
 	switch strings.ToLower(command) {
+	case "migrate":
+		db.RunMigrate(os.Args[2:])
 	case "indexer":
 		app.RunIndexer()
+	case "webserver":
+		webserver.Run()
 	default:
 		log.WithField("command", command).Error("Unknown command")
 		printHelp()
