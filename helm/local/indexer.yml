@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: indexer
-          image: knowledge-graph-indexer
+          image: knowledge-graph
           args:
             - indexer
           envFrom:
