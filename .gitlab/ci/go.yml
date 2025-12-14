@@ -87,3 +87,35 @@ tilt-ci:
       EOF
     - sed -i -E 's#https://0\.0\.0\.0:#https://docker:#' ~/.kube/config
     - tilt ci
+
+.docker-build-template:
+  stage: build
+  image: docker:27
+  services:
+    - docker:27-dind
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    IMAGE_NAME: knowledge-graph-sdlc
+  tags:
+    - saas-linux-large-amd64
+
+docker-build:
+  extends: .docker-build-template
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+  script:
+    - docker build -t ${IMAGE_NAME}:${CI_COMMIT_SHORT_SHA} .
+
+docker-build-push:
+  extends: .docker-build-template
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" $CI_REGISTRY
+    - docker pull ${CI_REGISTRY_IMAGE}/${IMAGE_NAME}:develop || true
+    - >
+      docker build
+      --cache-from ${CI_REGISTRY_IMAGE}/${IMAGE_NAME}:develop
+      -t ${CI_REGISTRY_IMAGE}/${IMAGE_NAME}:develop .
+    - docker push ${CI_REGISTRY_IMAGE}/${IMAGE_NAME}:develop
