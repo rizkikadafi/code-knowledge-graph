@@ -101,6 +101,7 @@ tilt-ci:
     - saas-linux-large-amd64
 
 docker-build:
+  needs: []
   extends: .docker-build-template
   rules:
     - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
