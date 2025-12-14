@@ -37,7 +37,7 @@ func lowerTraversal(input *Input) (*Query, error) {
 	where := buildWhere(input.Nodes, input.Relationships, edgeAliases)
 
 	// Build SELECT - return node IDs
-	var sel []SelectExpr
+	sel := make([]SelectExpr, 0, len(input.Nodes))
 	for _, n := range input.Nodes {
 		sel = append(sel, SelectExpr{
 			Expr:  Col(n.ID, "id"),
@@ -75,7 +75,7 @@ func lowerAggregation(input *Input) (*Query, error) {
 
 	where := buildWhere(input.Nodes, input.Relationships, edgeAliases)
 
-	var sel []SelectExpr
+	sel := make([]SelectExpr, 0, len(input.Aggregations)*2)
 	var groupBy []Expr
 	grouped := make(map[string]bool)
 
