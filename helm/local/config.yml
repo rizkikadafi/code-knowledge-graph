@@ -1,16 +1,17 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: clickhouse-config
+  name: clickhouse-graph-config
   namespace: default
 data:
-  CLICKHOUSE_HOST: "clickhouse.default.svc.cluster.local"
-  CLICKHOUSE_PORT: "9000"
+  CLICKHOUSE_GRAPH_HOST: "clickhouse.default.svc.cluster.local"
+  CLICKHOUSE_GRAPH_PORT: "9000"
+  CLICKHOUSE_GRAPH_DATABASE: "default"
 ---
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: nats-env
+  name: nats-enOkv
   namespace: default
 data:
   NATS_HOST: "nats.default.svc.cluster.local"
@@ -19,8 +20,27 @@ data:
 apiVersion: v1
 kind: Secret
 metadata:
-  name: clickhouse-secret
+  name: clickhouse-graph-secret
   namespace: default
 stringData:
-  CLICKHOUSE_USER: "default"
-  CLICKHOUSE_PASSWORD: "clickhouse"
+  CLICKHOUSE_GRAPH_USER: "default"
+  CLICKHOUSE_GRAPH_PASSWORD: "clickhouse"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: clickhouse-lake-config
+  namespace: default
+data:
+  CLICKHOUSE_LAKE_HOST: "localhost"
+  CLICKHOUSE_LAKE_PORT: "9001"
+  CLICKHOUSE_LAKE_DATABASE: "gitlab_clickhouse_development"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: clickhouse-lake-secret
+  namespace: default
+stringData:
+  CLICKHOUSE_LAKE_USER: "default"
+  CLICKHOUSE_LAKE_PASSWORD: "clickhouse"

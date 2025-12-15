@@ -2,12 +2,15 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"os/signal"
 	"syscall"
 
+	_ "github.com/ClickHouse/clickhouse-go/v2"
 	"gitlab.com/gitlab-org/labkit/log"
+	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/db/clickhouse"
 	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/indexer"
 	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/nats"
 	"gitlab.com/gitlab-org/rust/knowledge-graph/internal/task"
@@ -26,8 +29,32 @@ func RunIndexer() {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
+	lakeDB, err := sql.Open("clickhouse", clickhouse.BuildDataLakeDSN())
+	if err != nil {
+		log.WithError(err).Fatal("Failed to connect to Data Lake")
+	}
+	defer lakeDB.Close()
+
+	graphDB, err := sql.Open("clickhouse", clickhouse.BuildDSN())
+	if err != nil {
+		log.WithError(err).Fatal("Failed to connect to Graph DB")
+	}
+	defer graphDB.Close()
+
+	if err := lakeDB.PingContext(ctx); err != nil {
+		log.WithError(err).Fatal("Failed to ping Data Lake")
+	}
+	if err := graphDB.PingContext(ctx); err != nil {
+		log.WithError(err).Fatal("Failed to ping Graph DB")
+	}
+
+	sdlcIndexer, err := indexer.NewSDLCIndexer(lakeDB, graphDB)
+	if err != nil {
+		log.WithError(err).Fatal("Failed to create SDLC indexer")
+	}
+
 	registry := task.NewRegistry()
-	registry.Register(indexer.NewSDLCIndexer())
+	registry.Register(sdlcIndexer)
 
 	pool := worker.NewPool(numWorkers, func(ctx context.Context, t any) error {
 		task, ok := t.(task.Task)

@@ -6,19 +6,19 @@ import (
 )
 
 func Database() string {
-	return getEnvOrDefault("CLICKHOUSE_DATABASE", "default")
+	return getEnvOrDefault("CLICKHOUSE_GRAPH_DATABASE", "default")
 }
 
 func BuildDSN() string {
-	if dsn := os.Getenv("CLICKHOUSE_DSN"); dsn != "" {
+	if dsn := os.Getenv("CLICKHOUSE_GRAPH_DSN"); dsn != "" {
 		return dsn
 	}
 
-	host := getEnvOrDefault("CLICKHOUSE_HOST", "localhost")
-	port := getEnvOrDefault("CLICKHOUSE_PORT", "9000")
-	database := getEnvOrDefault("CLICKHOUSE_DATABASE", "default")
-	user := getEnvOrDefault("CLICKHOUSE_USER", "default")
-	password := os.Getenv("CLICKHOUSE_PASSWORD")
+	host := getEnvOrDefault("CLICKHOUSE_GRAPH_HOST", "localhost")
+	port := getEnvOrDefault("CLICKHOUSE_GRAPH_PORT", "9000")
+	database := getEnvOrDefault("CLICKHOUSE_GRAPH_DATABASE", "default")
+	user := getEnvOrDefault("CLICKHOUSE_GRAPH_USER", "default")
+	password := os.Getenv("CLICKHOUSE_GRAPH_PASSWORD")
 
 	if password != "" {
 		return fmt.Sprintf("clickhouse://%s:%s@%s:%s/%s", user, password, host, port, database)

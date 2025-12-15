@@ -11,7 +11,7 @@ spec:
           args: ["migrate", "up"]
           envFrom:
             - configMapRef:
-                name: clickhouse-config
+                name: clickhouse-graph-config
             - secretRef:
-                name: clickhouse-secret
+                name: clickhouse-graph-secret
       restartPolicy: Never

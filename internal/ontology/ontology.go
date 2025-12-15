@@ -12,8 +12,17 @@ type Ontology struct {
 }
 
 type Table struct {
+	OrderBy       []string               `yaml:"order_by"`
+	PrimaryKey    []string               `yaml:"primary_key,omitempty"`
 	Columns       map[string]Column      `yaml:"columns"`
 	Relationships map[string]interface{} `yaml:"relationships,omitempty"`
+}
+
+func (t Table) GetPrimaryKey() []string {
+	if len(t.PrimaryKey) > 0 {
+		return t.PrimaryKey
+	}
+	return t.OrderBy
 }
 
 type Column struct {

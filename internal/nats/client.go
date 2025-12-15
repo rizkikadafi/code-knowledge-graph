@@ -43,6 +43,11 @@ func (client *Client) Close() {
 	}
 }
 
+func (client *Client) Publish(ctx context.Context, subject string, data []byte) error {
+	_, err := client.jetStream.Publish(ctx, subject, data)
+	return err
+}
+
 func (client *Client) WaitForConsumer(ctx context.Context, streamName, subject, consumerName string) (jetstream.Consumer, error) {
 	config := jetstream.ConsumerConfig{
 		Durable:        consumerName,

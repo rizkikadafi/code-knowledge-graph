@@ -9,15 +9,15 @@ import (
 	log "gitlab.com/gitlab-org/labkit/log"
 )
 
-type columnInfo struct {
+type ColumnInfo struct {
 	Table  string
 	Column string
 	Type   string
 }
 
-type schemaSnapshot map[string]columnInfo
+type SchemaSnapshot map[string]ColumnInfo
 
-func getSchemaSnapshot(ctx context.Context, db *sql.DB, database string) (schemaSnapshot, error) {
+func GetSchemaSnapshot(ctx context.Context, db *sql.DB, database string) (SchemaSnapshot, error) {
 	rows, err := db.QueryContext(ctx, `
 		SELECT table, name, type
 		FROM system.columns
@@ -28,9 +28,9 @@ func getSchemaSnapshot(ctx context.Context, db *sql.DB, database string) (schema
 	}
 	defer func() { _ = rows.Close() }()
 
-	snapshot := make(schemaSnapshot)
+	snapshot := make(SchemaSnapshot)
 	for rows.Next() {
-		var c columnInfo
+		var c ColumnInfo
 		if err := rows.Scan(&c.Table, &c.Column, &c.Type); err != nil {
 			return nil, fmt.Errorf("scan column: %w", err)
 		}
@@ -44,8 +44,8 @@ func getSchemaSnapshot(ctx context.Context, db *sql.DB, database string) (schema
 	return snapshot, nil
 }
 
-func (s schemaSnapshot) Diff(after schemaSnapshot) []columnInfo {
-	var added []columnInfo
+func (s SchemaSnapshot) Diff(after SchemaSnapshot) []ColumnInfo {
+	var added []ColumnInfo
 	for key, col := range after {
 		if _, exists := s[key]; !exists {
 			added = append(added, col)
@@ -54,7 +54,7 @@ func (s schemaSnapshot) Diff(after schemaSnapshot) []columnInfo {
 	return added
 }
 
-func uniqueTables(columns []columnInfo) []string {
+func uniqueTables(columns []ColumnInfo) []string {
 	seen := make(map[string]bool)
 	var tables []string
 	for _, c := range columns {
@@ -66,7 +66,7 @@ func uniqueTables(columns []columnInfo) []string {
 	return tables
 }
 
-func registerTableMigrations(ctx context.Context, db *sql.DB, version int64, columns []columnInfo) error {
+func registerTableMigrations(ctx context.Context, db *sql.DB, version int64, columns []ColumnInfo) error {
 	tables := uniqueTables(columns)
 
 	for _, table := range tables {

@@ -1,5 +1,6 @@
 tables:
   users:
+    order_by: [id]
     columns:
       id: { type: Int64 }
       name: { type: String, nullable: true }
@@ -11,6 +12,7 @@ tables:
       deleted: { type: Bool, default: false }
 
   namespaces:
+    order_by: [id]
     columns:
       id: { type: Int64 }
       name: { type: String }
@@ -29,6 +31,7 @@ tables:
         table: namespaces
 
   projects:
+    order_by: [id]
     columns:
       id: { type: Int64 }
       name: { type: String, nullable: true }
@@ -52,6 +55,7 @@ tables:
         table: namespaces
 
   issues:
+    order_by: [id]
     columns:
       id: { type: Int64 }
       title: { type: String, default: "" }
@@ -91,6 +95,7 @@ tables:
         table: users
 
   merge_requests:
+    order_by: [id]
     columns:
       # merge_request_info
       id: { type: Int64 }
@@ -165,6 +170,7 @@ tables:
         table: users
 
   notes:
+    order_by: [id]
     columns:
       id: { type: Int64 }
       note: { type: String, nullable: true }
@@ -198,6 +204,7 @@ tables:
         table: users
 
   milestones:
+    order_by: [id]
     columns:
       id: { type: Int64 }
       title: { type: String }
@@ -222,6 +229,7 @@ tables:
         table: projects
 
   issue_assignees:
+    order_by: [issue_id, user_id]
     columns:
       user_id: { type: Int64 }
       issue_id: { type: Int64 }
@@ -232,6 +240,7 @@ tables:
         table: users
 
   merge_request_assignees:
+    order_by: [id]
     columns:
       id: { type: Int64 }
       user_id: { type: Int64 }
@@ -248,6 +257,7 @@ tables:
         table: projects
 
   approvals:
+    order_by: [id]
     columns:
       id: { type: Int64 }
       merge_request_id: { type: Int64 }

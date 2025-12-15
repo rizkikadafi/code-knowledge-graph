@@ -32,7 +32,7 @@ func MigrateUp(ctx context.Context, db *sql.DB, database string) error {
 	}
 
 	for {
-		before, err := getSchemaSnapshot(ctx, db, database)
+		before, err := GetSchemaSnapshot(ctx, db, database)
 		if err != nil {
 			return fmt.Errorf("snapshot before migration: %w", err)
 		}
@@ -55,7 +55,7 @@ func MigrateUp(ctx context.Context, db *sql.DB, database string) error {
 			"duration": result.Duration,
 		}).Info("Applied migration")
 
-		after, err := getSchemaSnapshot(ctx, db, database)
+		after, err := GetSchemaSnapshot(ctx, db, database)
 		if err != nil {
 			return fmt.Errorf("snapshot after migration %d: %w", result.Source.Version, err)
 		}

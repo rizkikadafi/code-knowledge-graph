@@ -85,16 +85,16 @@ go run ./cmd/migrate down
 go run ./cmd/migrate status
 ```
 
-### Environment Variables
+### Environment Variables (Knowledge Graph ClickHouse)
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `CLICKHOUSE_DSN` | Full connection string (takes precedence) | - |
-| `CLICKHOUSE_HOST` | ClickHouse host | `localhost` |
-| `CLICKHOUSE_PORT` | ClickHouse port | `9000` |
-| `CLICKHOUSE_DATABASE` | Database name | `default` |
-| `CLICKHOUSE_USER` | Username | `default` |
-| `CLICKHOUSE_PASSWORD` | Password | - |
+| `CLICKHOUSE_GRAPH_DSN` | Full connection string (takes precedence) | - |
+| `CLICKHOUSE_GRAPH_HOST` | ClickHouse host | `localhost` |
+| `CLICKHOUSE_GRAPH_PORT` | ClickHouse port | `9000` |
+| `CLICKHOUSE_GRAPH_DATABASE` | Database name | `default` |
+| `CLICKHOUSE_GRAPH_USER` | Username | `default` |
+| `CLICKHOUSE_GRAPH_PASSWORD` | Password | - |
 
 ### Kubernetes / Tilt
 

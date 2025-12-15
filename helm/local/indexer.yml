@@ -20,8 +20,12 @@ spec:
             - indexer
           envFrom:
             - configMapRef:
-                name: clickhouse-config
+                name: clickhouse-graph-config
             - configMapRef:
                 name: nats-env
             - secretRef:
-                name: clickhouse-secret
+                name: clickhouse-graph-secret
+            - configMapRef:
+                name: clickhouse-lake-config
+            - secretRef:
+                name: clickhouse-lake-secret

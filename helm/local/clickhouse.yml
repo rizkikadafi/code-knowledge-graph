@@ -39,9 +39,17 @@ spec:
               name: native
             - containerPort: 8123
               name: http
-          envFrom:
-            - secretRef:
-                name: clickhouse-secret
+          env:
+            - name: CLICKHOUSE_USER
+              valueFrom:
+                secretKeyRef:
+                  name: clickhouse-graph-secret
+                  key: CLICKHOUSE_GRAPH_USER
+            - name: CLICKHOUSE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: clickhouse-graph-secret
+                  key: CLICKHOUSE_GRAPH_PASSWORD
           resources:
             requests:
               memory: 1Gi

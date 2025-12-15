@@ -85,3 +85,10 @@ k8s_resource(
     resource_deps=['nats', 'clickhouse', 'migrate'],
     labels=['knowledge-graph']
 )
+
+k8s_yaml('./helm/local/webserver.yml')
+k8s_resource(
+    'webserver',
+    resource_deps=['nats', 'clickhouse'],
+    labels=['knowledge-graph']
+)

@@ -1,0 +1,83 @@
+entities:
+  users:
+    transformer: SimpleTransformer
+
+  namespaces: 
+    transformer: NamespaceTransformer
+
+  projects:
+    transformer: SimpleTransformer
+    traversal:
+      - source: namespace
+        key: namespace_id
+
+  issues:
+    transformer: SimpleTransformer
+    traversal:
+      - source: project
+        key: project_id
+  
+  merge_requests:
+    transformer: MergeRequestTransformer
+  
+  # Validate
+  notes:
+    transformer: SimpleTransformer
+    traversal:
+      - source: project
+        key: project_id
+  
+  milestones:
+    transformer: SimpleTransformer
+    traversal:
+      - source: project
+        key: project_id
+      - source: namespace
+        key: group_id
+  
+  issue_assignees:
+    transformer: SimpleTransformer
+    traversal:
+      - source: issue
+        key: issue_id
+  
+  merge_request_assignees:
+    transformer: SimpleTransformer
+    traversal:
+      - source: merge_request
+        key: merge_request_id
+
+  approvals:
+    transformer: SimpleTransformer
+    traversal:
+      - source: merge_request
+        key: merge_request_id
+
+traversal:
+  namespace:
+    path:
+      - table: namespace_traversal_paths_mv
+        key: id
+        value: traversal_path
+  project:
+    path:
+      - table: project_traversal_paths_mv
+        key: id
+        value: traversal_path
+  merge_request:
+    path:
+      - table: siphon_merge_requests
+        key: id
+        value: target_project_id
+      - table: project_traversal_paths_mv
+        key: id
+        value: traversal_path
+  issue:
+    path:
+      - table: siphon_issues
+        key: id
+        value: project_id
+      - table: project_traversal_paths_mv
+        key: id
+        value: traversal_path
+      
