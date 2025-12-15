@@ -25,6 +25,7 @@ func printHelp() {
 Commands:
   migrate <up|down|status>  Run database migrations
   indexer                   Run the indexer (consumes NATS events)
+  query                     Run the query engine
   webserver                 Run the web server
   version                   Print version information
 
@@ -79,6 +80,10 @@ func main() {
 		app.RunIndexer()
 	case "webserver":
 		webserver.Run()
+	case "query":
+		// engine.RunQuery(os.Args[2:])
+		printHelp()
+		os.Exit(1)
 	default:
 		log.WithField("command", command).Error("Unknown command")
 		printHelp()
