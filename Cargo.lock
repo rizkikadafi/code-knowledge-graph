@@ -1800,6 +1800,7 @@ checksum = "e629b9b98ef3dd8afe6ca2bd0f89306cec16d43d907889945bc5d6687f2f13c7"
 [[package]]
 name = "gitalisk-core"
 version = "0.7.0"
+source = "git+https://gitlab.com/gitlab-org/rust/gitalisk.git?tag=v0.7.0#a36444cb75142bdf5ce302a593e03fc2677d7830"
 dependencies = [
  "ignore",
  "serde",
@@ -6976,7 +6977,3 @@ dependencies = [
  "cc",
  "pkg-config",
 ]
-
-[[patch.unused]]
-name = "parser-core"
-version = "0.21.1"

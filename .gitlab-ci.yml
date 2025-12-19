@@ -10,6 +10,5 @@ stages:
 include:
   - local: .gitlab/ci/common.yml
   - local: .gitlab/ci/rust.yml
-  - local: .gitlab/ci/go.yml
   - local: .gitlab/ci/frontend.yml
   - local: .gitlab/ci/release.yml
