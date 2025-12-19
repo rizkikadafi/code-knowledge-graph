@@ -34,5 +34,5 @@ Please inspect the benchmarking and flamegraph results. Have you noticed any reg
 
 /assign me
 <!--
-/request_review @jgdoyon1 @michaelangeloio @michaelusa @jshobrook1 @bohdanpk 
+/request_review @jgdoyon1 @michaelangeloio @michaelusa @bohdanpk 
 -->
